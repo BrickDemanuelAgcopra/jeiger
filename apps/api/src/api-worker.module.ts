@@ -257,7 +257,7 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `webhook_endpoints`. The routes are `api-core`'s.
      */
     OutboundWebhooksJobsModule,
-    SearchModule.forRoot({ indexer: false }),
+    SearchModule.forRoot({ indexer: false, relatedQueriesBuild: true }),
     /*
      * P23, and here for the one reason this list exists: `event_drafts.
      * created_by` is an account, `EventDraftDataRightsContributor` answers for

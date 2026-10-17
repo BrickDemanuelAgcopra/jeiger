@@ -196,7 +196,8 @@ agree) and not the **viewer** (q576).
 **"People also search for" is not co-occurrence, and cannot be.** `search_query_stats` carries no
 account id and no session id (q67), so nothing here can say two phrases were typed by one reader.
 `search_related_queries` holds how far two phrases' **result sets** overlap, rebuilt nightly by
-`RelatedQueriesBuilder` in the `indexer` deployable and replaced whole in one transaction. Every input
+`RelatedQueriesBuilder` in the `api-worker` deployable (the `search-discovery` queue; it ran in the
+indexer until TASK-108z, whose SELECT-only role refused every run) and replaced whole in one transaction. Every input
 is already public, so the table holds no personal data and has **no erasure contributor** — which is
 the test of that claim rather than a convenience. Say so wherever it is described; the shelf's name
 promises the other thing. PRD §12 q574.

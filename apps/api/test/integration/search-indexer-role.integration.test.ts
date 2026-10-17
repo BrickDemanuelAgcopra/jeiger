@@ -316,7 +316,6 @@ describe('the indexer, as jeiger_indexer, against a secured OpenSearch (TASK-108
         { deadLetter: async () => undefined } as never,
         reindex,
         {} as never,
-        {} as never,
       );
 
       // Through the processor, as the console's job reaches it; before
@@ -385,12 +384,16 @@ describe('the indexer, as jeiger_indexer, against a secured OpenSearch (TASK-108
     expect(await index.indicesBehind('business')).toEqual([outcome.target]);
   });
 
-  it('reads back what it wrote: the search the related-query build runs and the vectors mget', async () => {
+  it('reads back what it wrote: the hours refresh search, the related-query build search (as jeiger_api) and the vectors mget', async () => {
     await index.bulk('business', [document('a', { name: 'Blue Bottle' })]);
     await index.refresh('business');
 
     const found = await index.search(['business'], { query: { match: { name: 'blue' } } });
     expect(found.hits.map((hit) => hit.id)).toEqual(['a']);
+    // TASK-108z: the related-query build runs in api-worker, whose OpenSearch
+    // user is jeiger_api; its search must still be answered there.
+    const asWorker = await apiIndex.search(['business'], { query: { match: { name: 'blue' } } });
+    expect(asWorker.hits.map((hit) => hit.id)).toEqual(['a']);
 
     // `knownVectors` swallows an error as "nothing known", so assert the call
     // itself: a refused mget answers per document, not with a thrown error.

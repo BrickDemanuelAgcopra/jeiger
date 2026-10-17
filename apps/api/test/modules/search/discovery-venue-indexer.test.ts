@@ -17,7 +17,6 @@ import type { ConfigStore } from '../../../src/modules/config/config-store.servi
 import { IndexerProcessor } from '../../../src/modules/search/reindex/indexer.processor.js';
 import type { ReindexService } from '../../../src/modules/search/reindex/reindex.service.js';
 import type { RebuildService } from '../../../src/modules/search/reindex/rebuild.service.js';
-import type { RelatedQueriesBuilder } from '../../../src/modules/search/discovery/related-queries.builder.js';
 import { INDEXER_JOBS } from '../../../src/modules/search/search.constants.js';
 import { FakeQueues } from '../notification/support/fakes.js';
 import { ACTOR, CATEGORY } from './support/fakes.js';
@@ -165,7 +164,6 @@ function processor(
     {
       rebuildAll: over.rebuild ?? (async () => [{ index: 'business' }]),
     } as unknown as RebuildService,
-    { build: async () => ({ phrases: 3 }) } as unknown as RelatedQueriesBuilder,
   );
   return { instance, queues };
 }
@@ -179,8 +177,9 @@ describe('IndexerProcessor', () => {
     expect(await instance.process(job(INDEXER_JOBS.refreshOpenWindows))).toEqual({
       refreshed: 4,
     });
+    // TASK-108z: a leftover from the retired schedule completes as a no-op.
     expect(await instance.process(job(INDEXER_JOBS.relatedQueries))).toEqual({
-      related: { phrases: 3 },
+      dropped: 'search.related-queries runs on search-discovery (api-worker)',
     });
     expect(await instance.process(job(INDEXER_JOBS.rebuild, { indexes: ['business'] }))).toEqual({
       rebuilt: [{ index: 'business' }],

@@ -84,6 +84,15 @@ export const QUEUE_NAMES = [
   'ads',
   /** CDC into OpenSearch (PDD §11). */
   'indexer',
+  /**
+   * The nightly "People also search for" build (`SRCH-4`, P83e), drained by
+   * `api-worker` since TASK-108z. It ran on `indexer` until then, and the
+   * indexer's PostgreSQL role is SELECT-only, so every build was refused
+   * `permission denied for table search_related_queries` (prod and staging,
+   * 2026-10-17). Its own queue because `IndexerProcessor` drains every job on
+   * `indexer`: a job name cannot pick its worker, a queue can.
+   */
+  'search-discovery',
   /** Media transcode and the moderation pipeline (MED-1). */
   'media',
   /**

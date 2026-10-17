@@ -5,10 +5,11 @@
 /**
  * The nightly "People also search for" build (feature map §5 row 6; ADR-094 §4).
  *
- * In the `indexer` deployable and nowhere else, for `ReindexService`'s reason:
+ * In the `api-worker` deployable and nowhere else (`related-queries.jobs.ts`):
  * it runs one search per published phrase and then compares every phrase with
- * every other, which is work PDD §16 puts in a separate image precisely so it
- * does not happen inside `api-core`.
+ * every other, which is work PDD §16 keeps out of `api-core`. It ran in the
+ * `indexer` until TASK-108z, whose PostgreSQL role is SELECT-only, so every
+ * run there was refused at the `DELETE` below.
  *
  * ## What it computes, and what it deliberately cannot
  *

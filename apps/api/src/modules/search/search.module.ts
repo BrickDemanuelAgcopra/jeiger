@@ -87,8 +87,13 @@ import { VenueIndexService } from './query/venue-index.service.js';
 import { IndexerProcessor } from './reindex/indexer.processor.js';
 import { IndexerScheduler } from './reindex/indexer.scheduler.js';
 import { RebuildService } from './reindex/rebuild.service.js';
+import {
+  SearchDiscoveryProcessor,
+  SearchDiscoveryScheduler,
+} from './discovery/related-queries.jobs.js';
 import { ReindexService } from './reindex/reindex.service.js';
 import { SearchController } from './search.controller.js';
+import { SEARCH_DISCOVERY_QUEUE } from './search.constants.js';
 
 export interface SearchModuleOptions {
   /**
@@ -100,6 +105,14 @@ export interface SearchModuleOptions {
    * assigns to one image, on hardware sized for something else.
    */
   readonly indexer: boolean;
+  /**
+   * Whether this process runs the nightly "People also search for" build.
+   *
+   * `true` in `api-worker` and nowhere else (TASK-108z). The build replaces
+   * `search_related_queries` whole, so it needs a role that writes, and the
+   * indexer's is SELECT-only by design: there, every run was refused.
+   */
+  readonly relatedQueriesBuild?: boolean;
 }
 
 @Global()
@@ -107,18 +120,13 @@ export interface SearchModuleOptions {
 export class SearchModule {
   static forRoot(options: SearchModuleOptions): DynamicModule {
     const indexerProviders: Provider[] = options.indexer
-      ? [
-          SearchCdcConsumer,
-          ReindexService,
-          RebuildService,
-          // P83e · `SRCH-4`. The "People also search for" relation is rebuilt
-          // by a nightly job: one search per published phrase and then every
-          // pair compared, which is exactly the work PDD §16 puts in this image
-          // rather than in `api-core`.
-          RelatedQueriesBuilder,
-          IndexerProcessor,
-          IndexerScheduler,
-        ]
+      ? [SearchCdcConsumer, ReindexService, RebuildService, IndexerProcessor, IndexerScheduler]
+      : [];
+    // P83e · `SRCH-4`, in `api-worker` since TASK-108z: one search per
+    // published phrase and then every pair compared, kept out of `api-core`,
+    // and out of the indexer because it writes (`related-queries.jobs.ts`).
+    const relatedQueriesProviders: Provider[] = options.relatedQueriesBuild
+      ? [RelatedQueriesBuilder, SearchDiscoveryProcessor, SearchDiscoveryScheduler]
       : [];
 
     return {
@@ -132,6 +140,9 @@ export class SearchModule {
         // The registration that turns `@Processor('indexer')` into a running
         // worker. Only in the deployable that drains it.
         ...(options.indexer ? [BullModule.registerQueue({ name: 'indexer' })] : []),
+        ...(options.relatedQueriesBuild
+          ? [BullModule.registerQueue({ name: SEARCH_DISCOVERY_QUEUE })]
+          : []),
       ],
       controllers: options.indexer
         ? []
@@ -193,6 +204,7 @@ export class SearchModule {
         PeopleIndexService,
         { provide: PEOPLE_INDEX, useExisting: PeopleIndexService },
         ...indexerProviders,
+        ...relatedQueriesProviders,
       ],
       exports: [SearchDocumentRegistry, ViewerAffinityRegistry, VENUE_INDEX, PEOPLE_INDEX],
     };

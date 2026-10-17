@@ -24,6 +24,9 @@
  *    upsert would never do.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { Client as OpenSearchClient } from '@opensearch-project/opensearch';
 import { DataSource, type QueryFailedError } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -43,6 +46,8 @@ import { DocumentEmbedder } from '../../src/modules/search/index/document-embedd
 import type { SearchDocument } from '../../src/modules/search/index/search-document.types.js';
 import { RelatedQueriesBuilder } from '../../src/modules/search/discovery/related-queries.builder.js';
 import { RelatedQueriesService } from '../../src/modules/search/discovery/related-queries.service.js';
+import { SearchDiscoveryProcessor } from '../../src/modules/search/discovery/related-queries.jobs.js';
+import { SEARCH_DISCOVERY_JOBS } from '../../src/modules/search/search.constants.js';
 import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
 
 const env = {
@@ -145,6 +150,33 @@ async function refusal(work: () => Promise<unknown>): Promise<string> {
   } catch (error) {
     return (error as QueryFailedError).message;
   }
+}
+
+/**
+ * TASK-108z · the grants `infra/k8s/data/base/postgres/bootstrap.sql` gives the
+ * two roles that could run the build, read from that file rather than copied,
+ * with the role renamed for a throwaway login. The indexer's is SELECT-only on
+ * purpose, and every build on prod and staging was refused under it.
+ */
+const BOOTSTRAP = readFileSync(
+  resolve(import.meta.dirname, '../../../../infra/k8s/data/base/postgres/bootstrap.sql'),
+  'utf8',
+);
+type Role = 'jeiger_worker' | 'jeiger_indexer';
+
+/**
+ * Every `GRANT … ON ALL TABLES IN SCHEMA public TO …` in bootstrap.sql that
+ * names `role`, re-addressed to `login`. All of them, so a grant added later
+ * that widens the role is applied here too.
+ */
+function grantsFor(role: Role, login: string): string[] {
+  const statements = [
+    ...BOOTSTRAP.matchAll(/GRANT ([A-Z, ]+) ON ALL TABLES IN SCHEMA public\s+TO ([a-z_, ]+);/gu),
+  ]
+    .filter((match) => (match[2] ?? '').split(/,\s*/u).includes(role))
+    .map((match) => `GRANT ${match[1] ?? ''} ON ALL TABLES IN SCHEMA public TO ${login}`);
+  if (statements.length === 0) throw new Error(`bootstrap.sql grants ${role} no table privilege`);
+  return statements;
 }
 
 describe('People also search for', () => {
@@ -459,5 +491,86 @@ describe('People also search for', () => {
       ),
     );
     expect(message).toContain('search_related_queries_rank_check');
+  });
+
+  /* ------------------------------------------------- the role that runs it */
+
+  describe('as the role of the deployable that runs it (TASK-108z)', () => {
+    const logins: string[] = [];
+    const sources: DataSource[] = [];
+
+    /** A login holding exactly `role`'s grants from bootstrap.sql. */
+    async function connectAs(role: Role): Promise<DataSource> {
+      const login = `t108z_${role}`;
+      await dataSource.query(`DROP ROLE IF EXISTS ${login}`);
+      await dataSource.query(`CREATE ROLE ${login} LOGIN PASSWORD 't108z'`);
+      await dataSource.query(`GRANT USAGE ON SCHEMA public TO ${login}`);
+      // One simple-protocol query: no parameters, so several statements are fine.
+      await dataSource.query(grantsFor(role, login).join('; '));
+      logins.push(login);
+      const url = new URL(env.DATABASE_URL);
+      url.username = login;
+      url.password = 't108z';
+      const source = new DataSource(
+        dataSourceOptionsFrom({ ...env, DATABASE_URL: url.toString() }),
+      );
+      await source.initialize();
+      sources.push(source);
+      return source;
+    }
+
+    afterAll(async () => {
+      await Promise.all(sources.filter((s) => s.isInitialized).map(async (s) => s.destroy()));
+      if (logins.length > 0) {
+        const all = logins.join(', ');
+        await dataSource.query(`DROP OWNED BY ${all}; DROP ROLE IF EXISTS ${all}`);
+      }
+    });
+
+    async function seeded(): Promise<void> {
+      await put([
+        document({ id: 'cafe-1', name: 'Blue Bottle coffee espresso bar' }),
+        document({ id: 'cafe-2', name: 'Monmouth coffee espresso roastery' }),
+      ]);
+      await searched('coffee', 40);
+      await searched('espresso', 30);
+    }
+
+    const due = {
+      name: SEARCH_DISCOVERY_JOBS.relatedQueries,
+      data: {},
+      attemptsMade: 0,
+      opts: { attempts: 1 },
+      id: 'role-related',
+    } as never;
+
+    it("api-worker's jeiger_worker runs the job end to end through its processor", async () => {
+      await seeded();
+      const worker = await connectAs('jeiger_worker');
+      const processor = new SearchDiscoveryProcessor(
+        { deadLetter: async () => undefined } as never,
+        new RelatedQueriesBuilder(worker, index, configStore()),
+      );
+
+      const outcome = await processor.process(due);
+
+      expect(outcome).toMatchObject({ skipped: null, phrases: 2 });
+      expect((await reader.relatedTo('coffee')).related.map((entry) => entry.text)).toEqual([
+        'espresso',
+      ]);
+    });
+
+    it("the indexer's jeiger_indexer is refused the write, which is why it no longer runs it", async () => {
+      await seeded();
+      const indexer = await connectAs('jeiger_indexer');
+
+      await expect(
+        new RelatedQueriesBuilder(indexer, index, configStore()).build(NOW),
+      ).rejects.toThrow('permission denied for table search_related_queries');
+      // Its reads still work: the role is narrow, not broken.
+      expect(await indexer.query('SELECT count(*)::int AS n FROM search_query_stats')).toEqual([
+        { n: 2 },
+      ]);
+    });
   });
 });
