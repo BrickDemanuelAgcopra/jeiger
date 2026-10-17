@@ -73,26 +73,48 @@ jobs:
     permissions:
       pull-requests: read
       checks: read
+      # A: reading the PR a `main` commit came from and the base its run was
+      # tested on (the `ci/tested-base` status the `ci` job writes).
+      contents: read
+      statuses: read
     outputs:
       e2e: ${{ steps.classify.outputs.e2e }}
       suites: ${{ steps.classify.outputs.suites }}
+      # B: whether the API matrix (unit, app boots, integration, coverage) runs.
+      api: ${{ steps.classify.outputs.api }}
+      # A: a push to `main` whose exact tree a pull request run already proved.
+      tested: ${{ steps.classify.outputs.tested }}
+      # A: whether this pull request run may vouch for its base. Not under rule
+      # 2, which skips suites on the strength of an EARLIER commit's run, whose
+      # base `main` may since have moved.
+      proof: ${{ steps.classify.outputs.proof }}
     steps:
       - name: Classify the change set
         id: classify
         # Which Playwright suites this run needs (owner, 2026-10-12: CI time
         # and Actions minutes). Every rule fails towards running more:
         #
-        # 1. Not a pull request (a push to `main`): every suite.
+        # 0. A push to `main` whose pull request was green on exactly this
+        #    `main` (its `ci/tested-base` status names the merge's first parent):
+        #    nothing runs again — the merge tree IS the tree that run tested
+        #    (owner, 2026-10-17: Actions minutes, option A).
+        # 1. Not a pull request (any other push to `main`): every suite.
         # 2. A push whose only new files are docs or task files, on top of a
         #    commit whose `CI` check passed: none — that commit's Playwright
         #    result stands. Its diff must be a fast-forward of fewer than 300
         #    files (the compare API's page), or this rule does not apply.
-        # 3. A pull request touching only docs and task files: none (TASK-108h).
+        # 3. A pull request touching only docs and task files: no Playwright
+        #    (TASK-108h) and no API matrix either (option B) — `quality` runs the
+        #    API's document tests (test/quality) in its place.
         # 4. A pull request touching only some apps: those apps' suites —
         #    business's too when apps/web changes, because its legs serve
         #    apps/web for the cross-app specs. apps/mobile has no suite.
-        # 5. Anything else (the API, the game server, packages, infra, the
-        #    lockfile, this workflow): every suite.
+        # 5. Anything else (the API, the game server, packages, infra/local, the
+        #    lockfile, this workflow): every suite. Option C: the rest of infra/
+        #    (cluster, data plane, observability, ops, release, docker, helm),
+        #    the API's own tests and .claude/ are NOT shared code for Playwright —
+        #    it builds and serves the apps from source against infra/local alone.
+        #    They still run every API suite.
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
@@ -101,6 +123,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.sha }}
         run: |
           all='[
             {"app":"web","filter":"@jeiger/web","shard":1,"of":2},
@@ -113,23 +136,57 @@ jobs:
             {"app":"admin","filter":"@jeiger/admin","shard":3,"of":4},
             {"app":"admin","filter":"@jeiger/admin","shard":4,"of":4}
           ]'
+          # `api` defaults to true: every rule below that does not say otherwise
+          # runs the API matrix.
+          api=true
           run_suites() {
             local suites
             suites="$(jq -c --argjson apps "$1" '[.[] | select(.app as $a | $apps | index($a))]' <<< "$all")"
             echo "Playwright suites: $(jq -r 'map(.app) | unique | join(", ")' <<< "$suites")"
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-            echo "suites=${suites}" >> "$GITHUB_OUTPUT"
+            echo "API matrix: ${api}"
+            {
+              echo "e2e=true"
+              echo "suites=${suites}"
+              echo "api=${api}"
+              echo "tested=false"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           }
           skip_all() {
             echo "::notice::$1"
-            echo "e2e=false" >> "$GITHUB_OUTPUT"
-            echo "suites=[]" >> "$GITHUB_OUTPUT"
+            echo "API matrix: ${api}"
+            {
+              echo "e2e=false"
+              echo "suites=[]"
+              echo "api=${api}"
+              echo "tested=false"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           }
           docs_only() { [[ -z "$(grep -vE '^docs/|\.md$' <<< "$1" || true)" ]]; }
 
           if [[ $EVENT != pull_request ]]; then
+            # Rule 0. Any failure to read the PR or the status runs everything.
+            pr_head="$(gh api "repos/${REPO}/commits/${SHA}/pulls" --jq '.[0].head.sha // ""' || true)"
+            parent="$(gh api "repos/${REPO}/commits/${SHA}" --jq '.parents[0].sha // ""' || true)"
+            tested_base=''
+            if [[ -n $pr_head ]]; then
+              statuses="$(gh api "repos/${REPO}/commits/${pr_head}/statuses" || echo '[]')"
+              # The newest `ci/tested-base` status, and only if it says success.
+              tested_base="$(jq -r '[.[] | select(.context == "ci/tested-base")][0]
+                | select(.state == "success") | .description // ""' <<< "$statuses" || true)"
+            fi
+            echo "pull request head: ${pr_head:-none}; first parent: ${parent:-none}; tested on: ${tested_base:-none}"
+            if [[ -n $parent && $tested_base == "$parent" ]]; then
+              echo "::notice::${pr_head:0:8} was green on exactly ${parent:0:8}: this merge's tree is the one it tested. Nothing runs again."
+              {
+                echo "e2e=false"
+                echo "suites=[]"
+                echo "api=false"
+                echo "tested=true"
+              } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "Not a pull request."
             run_suites '["web","business","admin"]'
           fi
@@ -143,7 +200,9 @@ jobs:
               --jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion] | any(. == "success")' \
               || echo false)"
             if [[ $status == ahead ]] && (( count > 0 && count < 300 )) && [[ $passed == true ]] && docs_only "$changed"; then
-              skip_all "Docs and task files only since ${BEFORE:0:8}, whose CI passed: Playwright is not run again."
+              api=false
+              echo "proof=false" >> "$GITHUB_OUTPUT"
+              skip_all "Docs and task files only since ${BEFORE:0:8}, whose CI passed: Playwright and the API matrix are not run again."
             fi
           fi
 
@@ -154,10 +213,12 @@ jobs:
             run_suites '["web","business","admin"]'
           fi
           if docs_only "$paths"; then
-            skip_all "Docs and task files only: the Playwright jobs are skipped."
+            api=false
+            skip_all "Docs and task files only: the Playwright jobs and the API matrix are skipped."
           fi
           code="$(grep -vE '^docs/|\.md$' <<< "$paths")"
-          shared="$(grep -vE '^apps/(web|business|admin|mobile)/' <<< "$code" || true)"
+          # Option C: not shared code for Playwright (see rule 5).
+          shared="$(grep -vE '^apps/(web|business|admin|mobile)/|^infra/(k8s|observability|ops|release|docker|helm)/|^apps/api/test/|^\.claude/' <<< "$code" || true)"
           if [[ -n $shared ]]; then
             echo "Shared code changed:"
             head -20 <<< "$shared"
@@ -181,6 +242,8 @@ jobs:
   # -------------------------------------------------------------------------
   quality:
     name: Lint, typecheck, unit tests, build
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     # 45, not 30: unit tests now run one package at a time (below), and the
     # three Next.js builds follow them (TASK-108f).
@@ -245,6 +308,14 @@ jobs:
 
       - name: Formatting
         run: pnpm format:check
+
+      # Option B: a docs-only change skips the API matrix, whose `unit` project
+      # is where the tests that read the documents live (CLAUDE.md's line
+      # budget, PDD §18's scenario table, the task files). They read files and
+      # need no stack, so they run here instead.
+      - name: API document tests (docs-only change)
+        if: needs.changes.outputs.api == 'false'
+        run: pnpm --filter @jeiger/api exec vitest run --project unit test/quality
 
       # P40's addition. Nothing linted shell before, and by this prompt `infra/`
       # carries about forty scripts that bootstrap a cluster, deploy the data
@@ -321,6 +392,8 @@ jobs:
   # -------------------------------------------------------------------------
   integration:
     name: API tests ${{ matrix.part }}
+    needs: [changes]
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
     # Four containers, of which Cassandra alone takes ~90s to reach UN.
     timeout-minutes: 45
@@ -430,10 +503,11 @@ jobs:
 
   coverage:
     name: API coverage floor (merged)
-    needs: [integration]
+    needs: [changes, integration]
     # On a red shard too: the merged report still says which tests failed and
-    # what the coverage was, and this job fails as well, which is correct.
-    if: always()
+    # what the coverage was, and this job fails as well, which is correct. Not
+    # when the matrix was never meant to run (option B, and A's tested merge).
+    if: always() && needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -835,6 +909,8 @@ jobs:
   # -------------------------------------------------------------------------
   audit:
     name: Dependency audit
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -893,6 +969,8 @@ jobs:
   # -------------------------------------------------------------------------
   helm:
     name: Helm chart (lint, render, snapshot)
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -928,6 +1006,8 @@ jobs:
   # -------------------------------------------------------------------------
   image-matrix:
     name: Resolve image matrix
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1052,26 +1132,56 @@ jobs:
     needs: [changes, quality, integration, coverage, e2e, helm, audit, image-matrix, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      # Option A: the `ci/tested-base` status on a green pull request's head.
+      statuses: write
     steps:
       - name: Verify every job succeeded
         # `needs.<job>.result` is 'success', 'failure', 'cancelled' or 'skipped'.
         # Skipped counts as failure here: a job that did not run has not proved
         # anything, and `if: always()` means this step is reached even then.
-        # The one exception is `e2e` skipped because `changes` classified the
-        # pull request as docs-only (TASK-108h) — not skipped because `quality`
-        # failed, which `quality`'s own result reports anyway.
+        # The exceptions are skips `changes` decided, never a skip because an
+        # upstream job failed (that job's own result reports it):
+        #   · `e2e` when `changes` said no suite (TASK-108h);
+        #   · `integration` and `coverage` when it said no API matrix (option B);
+        #   · every job when it said this `main` push was already tested (A).
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           failed="$(jq -r '
             (.changes.outputs.e2e // "") as $e2e
+            | (.changes.outputs.api // "") as $api
+            | (.changes.outputs.tested // "") as $tested
             | to_entries[]
             | select(.value.result != "success")
-            | select((.key == "e2e" and .value.result == "skipped" and $e2e == "false") | not)
+            | select((.value.result == "skipped" and (
+                (.key == "e2e" and $e2e == "false")
+                or ((.key == "integration" or .key == "coverage") and $api == "false")
+                or (.key != "changes" and $tested == "true")
+              )) | not)
             | .key' <<< "$NEEDS")"
           if [[ -n $failed ]]; then
             echo "::error::a required job did not succeed: $(xargs <<< "$failed")"
             exit 1
           fi
+
+      # Option A (owner, 2026-10-17). A green pull request run records which
+      # `main` it was tested on: the first parent of the merge commit GitHub
+      # built for it (`github.sha`), read rather than taken from the event, so
+      # it is the base the suites actually saw. `changes` reads it back on the
+      # push to `main` and runs nothing again when the merge sits on that same
+      # commit. Only after the step above passed, never under rule 2, and never
+      # failing the check: a missing status only means the merge runs it all.
+      - name: Record the base this pull request was tested on
+        if: github.event_name == 'pull_request' && needs.changes.outputs.proof != 'false'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MERGE: ${{ github.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="$(gh api "repos/${REPO}/commits/${MERGE}" --jq '.parents[0].sha')"
+          gh api -X POST "repos/${REPO}/statuses/${HEAD}" -f state=success -f context=ci/tested-base -f description="${base}" >/dev/null
+          echo "recorded: ${HEAD:0:8} tested on main at ${base:0:8}"
