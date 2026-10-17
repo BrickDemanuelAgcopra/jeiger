@@ -175,17 +175,38 @@ describe('the workflows', () => {
     );
   });
 
-  it('lets only Playwright skip a docs-only pull request', () => {
-    // The `changes` classification may skip `e2e` and nothing else: the quality
-    // job runs the tests that read the documents (TASK-108h).
+  it('lets `changes` skip exactly what TASK-108h and TASK-115 name, and nothing else', () => {
+    // TASK-108h: Playwright, by suite. TASK-115 (owner, 2026-10-17): B, the API
+    // matrix and its coverage on a docs-only change; A, everything but
+    // `changes` and `CI` on a `main` push whose tree a pull request run proved.
+    // A job gated by anything else, or on another output, fails here.
     const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
-      jobs: Record<string, { if?: string }>;
+      jobs: Record<string, { if?: string; steps?: { name?: string; if?: string; run?: string }[] }>;
     };
-    const gated = Object.entries(jobs)
-      .filter(([, job]) => (job.if ?? '').includes('needs.changes'))
-      .map(([name]) => name);
+    const gates = Object.fromEntries(
+      Object.entries(jobs)
+        .filter(([, job]) => (job.if ?? '').includes('needs.changes'))
+        .map(([name, job]) => [name, job.if]),
+    );
+    const tested = "needs.changes.outputs.tested != 'true'";
+    expect(gates).toEqual({
+      quality: tested,
+      integration: "needs.changes.outputs.api == 'true'",
+      coverage: "always() && needs.changes.outputs.api == 'true'",
+      e2e: "needs.changes.outputs.e2e == 'true'",
+      audit: tested,
+      helm: tested,
+      'image-matrix': tested,
+    });
 
-    expect(gated).toEqual(['e2e']);
+    // B never drops the tests that read the documents: when the API matrix
+    // skips, `quality` runs them, after its build (they import the workspace).
+    const steps = jobs['quality']?.steps ?? [];
+    const docs = steps.findIndex((step) => step.name === 'API document tests (docs-only change)');
+    expect(steps[docs]?.if).toBe("needs.changes.outputs.api == 'false'");
+    expect(steps[docs]?.run).toContain('test/quality');
+    expect(steps[docs]?.run).toContain('test/infra');
+    expect(docs).toBeGreaterThan(steps.findIndex((step) => step.name === 'Build'));
   });
 
   it('can choose every Playwright suite, each shard once', () => {
