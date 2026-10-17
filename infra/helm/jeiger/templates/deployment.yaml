@@ -124,13 +124,19 @@ spec:
                                  is what lets the collector's `metric_expiration`
                                  retire a dead replica's series instead of
                                  republishing its last value for ever.
-            k8s.namespace.name   `prod` or `staging`. THE environment label:
-                                 `deployment.environment.name` is NODE_ENV and
-                                 reads `production` in both, so every per-
-                                 environment query and the whole SLO depend on
-                                 this one.
+            k8s.namespace.name   `prod` or `staging`. THE environment label: every
+                                 per-environment query and the whole SLO depend
+                                 on this one.
             k8s.pod.name         the same string as service.instance.id, under the
                                  name a Kubernetes-aware reader looks for.
+            deployment.environment.name
+                                 `global.env`, `staging` or `prod` (TASK-108z).
+                                 `otel.ts` sets it from NODE_ENV, which is
+                                 `production` in both, so staging's metrics
+                                 said `production`. The env detector's
+                                 resource is merged first and the SDK keeps
+                                 the first value of an attribute, so this one
+                                 wins (`otel-resource.test.ts`).
           */}}
           env:
             - name: POD_NAME
@@ -142,7 +148,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.namespace
             - name: OTEL_RESOURCE_ATTRIBUTES
-              value: service.instance.id=$(POD_NAME),k8s.pod.name=$(POD_NAME),k8s.namespace.name=$(POD_NAMESPACE)
+              value: service.instance.id=$(POD_NAME),k8s.pod.name=$(POD_NAME),k8s.namespace.name=$(POD_NAMESPACE),deployment.environment.name={{ include "jeiger.env" $ }}
           envFrom:
             {{- include "jeiger.envFrom" (dict "name" $name "d" $d) | nindent 12 }}
           {{- with (include "jeiger.probes" (dict "d" $d) | trim) }}{{ . | nindent 10 }}{{- end }}

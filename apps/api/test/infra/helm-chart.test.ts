@@ -919,3 +919,35 @@ describe('helm chart — the api startup budget (TASK-108x)', () => {
     },
   );
 });
+
+describe('helm chart — the environment a metric says it came from (TASK-108z)', () => {
+  it('names every Deployment environment as staging or prod, never NODE_ENV', () => {
+    // Staging's api-worker reported deployment_environment_name="production":
+    // otel.ts sets the attribute from NODE_ENV, which is production in both.
+    // The chart's OTEL_RESOURCE_ATTRIBUTES now carries global.env, and the
+    // SDK keeps the env detector's value (otel-resource.test.ts).
+    for (const env of ['staging', 'prod']) {
+      const deployments = parseAllDocuments(
+        readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'),
+      )
+        .map((doc) => doc.toJS() as Record<string, unknown> | null)
+        .filter((doc) => doc?.['kind'] === 'Deployment') as {
+        metadata: { name: string };
+        spec: {
+          template: { spec: { containers: { env?: { name: string; value?: string }[] }[] } };
+        };
+      }[];
+      expect(deployments.length, env).toBeGreaterThan(0);
+      for (const deployment of deployments) {
+        for (const container of deployment.spec.template.spec.containers) {
+          const attributes = container.env?.find(
+            (e) => e.name === 'OTEL_RESOURCE_ATTRIBUTES',
+          )?.value;
+          expect(attributes, `${env}/${deployment.metadata.name}`).toContain(
+            `deployment.environment.name=${env}`,
+          );
+        }
+      }
+    }
+  });
+});

@@ -64,8 +64,9 @@
 #
 # Every rule is `by (k8s_namespace_name)`, so `staging` and `prod` have separate
 # error budgets on one Prometheus (ADR-047 §1). `deployment_environment_name` is
-# deliberately NOT used for this: `otel.ts` sets it from `NODE_ENV`, which is
-# `production` in both — a label that looks like the environment and is not.
+# deliberately NOT used for this: it read `production` in both until TASK-108z
+# (`otel.ts` sets it from `NODE_ENV`; the chart now overrides it with
+# `global.env`), and a pod outside the chart still reports NODE_ENV.
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
