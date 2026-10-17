@@ -1144,7 +1144,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      # Option A: the `ci/tested-base` status on a green pull request's head.
+      # Option A: the `ci/tested-base` status on a green pull request's head,
+      # and reading the merge commit GitHub built to name its first parent.
+      # Without `contents: read` that read answered 403 ("Resource not
+      # accessible by integration") on #75's own run, so no status was written
+      # and its merge ran everything (TASK-115).
+      contents: read
       statuses: write
     steps:
       - name: Verify every job succeeded

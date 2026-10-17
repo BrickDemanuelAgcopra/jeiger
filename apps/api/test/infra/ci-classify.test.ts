@@ -159,6 +159,15 @@ describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
   });
 });
 
+describe('ci.yml: the job that records the tested base can read what it needs', () => {
+  it('`CI` holds contents: read (the merge commit) and statuses: write (the status)', () => {
+    // #75's own run: statuses: write alone, and the merge-commit read was 403.
+    const ci = (workflow.jobs['ci'] as unknown as { permissions?: Record<string, string> })
+      .permissions;
+    expect(ci).toEqual({ contents: 'read', statuses: 'write' });
+  });
+});
+
 describe.skipIf(!tools)('ci.yml changes/classify, a push to main (option A, rule 0)', () => {
   function push(fixtures: { pulls: unknown; parents: string[]; statuses?: unknown }) {
     return run(
