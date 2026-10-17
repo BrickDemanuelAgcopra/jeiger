@@ -19,10 +19,11 @@
  * The subclass throws; this class decides whether the throw was the last word.
  */
 
-import { Logger } from '@nestjs/common';
+import { Inject, Logger, Optional } from '@nestjs/common';
 import { WorkerHost } from '@nestjs/bullmq';
 import { UnrecoverableError, type Job } from 'bullmq';
 
+import { DatabaseService } from '../database/database.service.js';
 import { DEFAULT_JOB_ATTEMPTS } from './job-options.js';
 import type { QueueName } from './queue.constants.js';
 import type { QueueService } from './queue.service.js';
@@ -44,6 +45,28 @@ export function isFinalAttempt(job: Pick<Job, 'attemptsMade' | 'opts'>, error: u
 export abstract class JeigerWorkerHost<TData = unknown, TResult = unknown> extends WorkerHost {
   protected readonly logger = new Logger(this.constructor.name);
 
+  /**
+   * The PostgreSQL connection, made before any job is handled.
+   *
+   * The `DataSource` is built with `manualInitialization` and connected by
+   * `DatabaseService` in `onApplicationBootstrap`, which carries on when
+   * PostgreSQL is unreachable (a pod must not crash-loop on a database blip).
+   * TypeORM builds entity metadata in `initialize()`, so a job that runs
+   * before that — a repeatable job due at boot, or any job after a first
+   * connect that failed — reached its repository and failed with
+   * `No metadata for "RpsGameRow" was found` (staging, 2026-10-15T12:57Z, the
+   * `rps-outage-sweep` job, TASK-108z). Request paths already call
+   * `ensureInitialized()` through the readiness probe; a processor never did.
+   * Now it does, so a database that is down fails the job with the real
+   * connection error and BullMQ's retry, never a misleading metadata error.
+   *
+   * Property-injected and optional so the forty-odd subclasses keep their
+   * constructors, and a processor built by hand in a unit test has none.
+   */
+  @Optional()
+  @Inject(DatabaseService)
+  private readonly database?: DatabaseService;
+
   constructor(protected readonly queues: QueueService) {
     super();
   }
@@ -63,6 +86,7 @@ export abstract class JeigerWorkerHost<TData = unknown, TResult = unknown> exten
   override async process(job: Job): Promise<TResult> {
     const typed = job as Job<TData>;
     try {
+      if (this.database !== undefined) await this.database.ensureInitialized();
       return await this.handle(typed);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
