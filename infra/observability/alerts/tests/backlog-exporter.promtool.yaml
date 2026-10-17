@@ -1,0 +1,118 @@
+# promtool unit tests for JeigerQueueBacklogAge and JeigerQueueExporterAbsent
+# (alerts/queues.rules.yaml).
+#
+# Run by apps/api/test/infra/alert-rules-promtool.test.ts, as the other
+# *.promtool.yaml files are. Never applied: 01-install.sh applies
+# alerts/*.rules.yaml only.
+#
+# What the rules must do (prod operator R7, 2026-10-17): one alert per
+# environment, each carrying its own `k8s_namespace_name`, so a staging backlog
+# or a staging exporter outage raises a staging alert (routed to the ticket) and
+# never a prod one, and a prod exporter that is gone is not hidden by staging's
+# series.
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 30s
+
+tests:
+  - name: prod's and staging's backlogs on one queue are two alerts
+    interval: 1m
+    input_series:
+      # Two api-worker replicas per environment report the same level.
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="settlement",k8s_namespace_name="prod",service_instance_id="p1"}'
+        values: '400x30'
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="settlement",k8s_namespace_name="prod",service_instance_id="p2"}'
+        values: '400x30'
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="settlement",k8s_namespace_name="staging",service_instance_id="s1"}'
+        values: '900x30'
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="settlement",k8s_namespace_name="staging",service_instance_id="s2"}'
+        values: '900x30'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: JeigerQueueBacklogAge
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: JeigerQueueBacklogAge
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              queue: settlement
+              k8s_namespace_name: prod
+          - exp_labels:
+              severity: page
+              service: api-worker
+              queue: settlement
+              k8s_namespace_name: staging
+
+  - name: a staging-only backlog raises only the staging alert
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="notification",k8s_namespace_name="prod",service_instance_id="p1"}'
+        values: '10x30'
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="notification",k8s_namespace_name="staging",service_instance_id="s1"}'
+        values: '600x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: JeigerQueueBacklogAge
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              queue: notification
+              k8s_namespace_name: staging
+
+  - name: staging's exporter absent while prod's reports raises only the staging alert
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_waiting{queue="settlement",k8s_namespace_name="prod",service_instance_id="p1"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: JeigerQueueExporterAbsent
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: JeigerQueueExporterAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              k8s_namespace_name: staging
+
+  - name: prod's exporter absent while staging's reports raises only the prod alert
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_waiting{queue="settlement",k8s_namespace_name="staging",service_instance_id="s1"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: JeigerQueueExporterAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              k8s_namespace_name: prod
+
+  - name: both environments reporting raises nothing; neither reporting raises both
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_waiting{queue="settlement",k8s_namespace_name="prod",service_instance_id="p1"}'
+        values: '0x30 _x30'
+      - series: 'jeiger_queue_waiting{queue="settlement",k8s_namespace_name="staging",service_instance_id="s1"}'
+        values: '0x30 _x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: JeigerQueueExporterAbsent
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: JeigerQueueExporterAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              k8s_namespace_name: prod
+          - exp_labels:
+              severity: page
+              service: api-worker
+              k8s_namespace_name: staging

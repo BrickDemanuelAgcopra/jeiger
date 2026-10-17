@@ -54,7 +54,7 @@ spec:
               A failover now would lose that much committed data. Check the replica's
               CPU and disk, and whether WAL archiving to the object store is keeping up
               — a stalled archiver holds WAL on the primary and eventually fills it.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpostgresreplicationlag
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpostgresreplicationlag
 
         - alert: JeigerPostgresMetricsAbsent
           # `cnpg_pg_replication_lag` is the one metric name in this file that was
@@ -81,7 +81,7 @@ spec:
               `kubectl get --raw /api/v1/namespaces/<env>-data/pods/pg-jeiger-1:9187/proxy/metrics`
               — and fix `alerts/datastores.rules.yaml` to match. Until then there is no
               replication alerting.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpostgresmetricsabsent
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpostgresmetricsabsent
 
     # =======================================================================
     - name: jeiger-disk
@@ -138,7 +138,7 @@ spec:
               compaction needs free space. `allowVolumeExpansion` is false on the
               `jeiger-data` class, so the fix is deleting data or moving a
               StatefulSet, not resizing.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigervolumealmostfull
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigervolumealmostfull
 
         - alert: JeigerVolumeFillingUp
           # The same filesystem, predicted rather than observed. `predict_linear`
@@ -169,7 +169,7 @@ spec:
               means nothing. Decide now whether the growth is expected — Loki's
               retention, Prometheus's, a Cassandra keyspace without a TTL — rather
               than at 2am when the page fires.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigervolumefillingup
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigervolumefillingup
 
         - alert: JeigerDiskMetricsAbsent
           # The third `absent()` guard, and the one with the most history behind it.
@@ -193,7 +193,7 @@ spec:
               that the namespace still enforces `privileged` (it needs hostPID,
               hostNetwork and a hostPath mount), and that its ServiceMonitor carries
               `jeiger.com/observability: "true"`.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerdiskmetricsabsent
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerdiskmetricsabsent
 
     # =======================================================================
     - name: jeiger-redis
@@ -220,7 +220,7 @@ spec:
               replica — confirm that it is, because `apps/api` reads a single REDIS_URL
               and has no Sentinel awareness of its own. Sessions, quotas, rate limits
               and every queue are behind this.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerredisdown
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerredisdown
 
         - alert: JeigerRedisMemoryHigh
           # PDD §17: "Redis memory".
@@ -250,7 +250,7 @@ spec:
               start disappearing with no error anywhere; with `noeviction`, writes start
               failing and BullMQ cannot enqueue. Check `redis_evicted_keys_total` for
               which it is, and whether a key prefix is growing without a TTL.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerredismemoryhigh
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerredismemoryhigh
 
     # =======================================================================
     - name: jeiger-opensearch
@@ -278,7 +278,7 @@ spec:
               Check `elasticsearch_cluster_health_unassigned_shards` and the allocation
               explain API. A reindex (`pnpm --filter api search:reindex`) rebuilds from
               PostgreSQL, which is the source of truth.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeropensearchclusterred
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeropensearchclusterred
 
         - alert: JeigerOpenSearchQueryLatencyHigh
           # PDD §17: "OpenSearch query latency". PRD §8 sets the number: "search
@@ -310,7 +310,7 @@ spec:
               500ms objective. Check JVM heap pressure
               (`elasticsearch_jvm_memory_used_bytes`), the thread-pool rejection count,
               and whether a shard has moved to a node that is also running a compaction.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeropensearchquerylatencyhigh
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeropensearchquerylatencyhigh
 
     # =======================================================================
     - name: jeiger-cassandra
@@ -339,7 +339,7 @@ spec:
               (JeigerVolumeAlmostFull is the other end of this) and
               `nodetool compactionstats`. PDD §20 names Cassandra operations as a risk
               for exactly this reason.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigercassandracompactionbacklog
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigercassandracompactionbacklog
 
         - alert: JeigerCassandraMetricsAbsent
           # `cassandra_*` names are defined by JEIGER's own
@@ -366,4 +366,4 @@ spec:
               `infra/k8s/data/base/cassandra/jmx-exporter-config.yaml` no longer produce
               that name. Check `jmx_scrape_error` on the same endpoint — it is 1 when
               the sidecar reached the pod and failed to read the MBeans.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigercassandrametricsabsent
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigercassandrametricsabsent

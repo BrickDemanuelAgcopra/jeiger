@@ -98,7 +98,8 @@ account, or Gmail rewrites the sender.
 **Proving it reaches a human:** `02-verify.sh prod` must pass the notification check.
 Then send one `severity=page` test alert to Alertmanager's v2 API. A page goes to email
 **and** Telegram; a ticket goes to Telegram only, silently. Check that it arrives on
-both.
+both. With `amtool alert add`, pass both `--start` and `--end`: with `--end` alone the
+alert's start equals its end, and the email's "Started" line shows the end time.
 
 ### Silencing
 
@@ -109,6 +110,15 @@ kubectl -n observability port-forward svc/kube-prometheus-stack-alertmanager 909
 
 Silence the narrowest matcher that covers it, and always set an end time. A silence
 with no expiry is how an alert stops existing.
+
+### The chart's own alerts
+
+kube-prometheus-stack's rules (`KubePodCrashLooping`, `KubeHpaMaxedOut`, …) link to
+`runbooks.prometheus-operator.dev`, not here. 44 of their rendered descriptions end
+"on cluster ." because `cluster` is an external label, added after the text is
+rendered. `KubeHpaMaxedOut`'s is replaced in
+`values/kube-prometheus-stack.values.yaml`; the rest are accepted as they are (prod
+operator R11, TASK-108z).
 
 ---
 
@@ -192,7 +202,9 @@ staging overnight.
 ### JeigerQueueBacklogAge
 
 **What fired.** The oldest _eligible_ job on a queue has been waiting more than five
-minutes (PDD §17's threshold).
+minutes (PDD §17's threshold), in the environment the alert names
+(`k8s_namespace_name`; one alert per environment and queue since TASK-108z, R7). A
+staging backlog routes to the ticket and never pages.
 
 **What it means.** Something that should have happened has not: a settlement, a
 notification, an erasure with a legal deadline. Note that **age excludes intended
@@ -247,7 +259,10 @@ it elapses, because that fallback is visible to users.
 
 ### JeigerQueueExporterAbsent
 
-**What fired.** No `jeiger_queue_waiting` for fifteen minutes.
+**What fired.** No `jeiger_queue_waiting` from the environment the alert names for
+fifteen minutes (`k8s_namespace_name`; one `absent()` per environment since
+TASK-108z, R7, so staging's series can no longer hide a prod api-worker that is
+gone). Prod pages; staging routes to the ticket.
 
 **What it means.** `api-worker` is the only deployable that reports queue depth
 (`queue-metrics.module.ts`), so either it is down — in which case no background work

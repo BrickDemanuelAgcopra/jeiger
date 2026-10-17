@@ -54,7 +54,7 @@ data:
                 five minutes. Sentinel enters TILT when its own timer jumps by more than
                 two seconds (the process was not scheduled, or the clock moved), and for
                 30 s it neither votes nor fails over.
-              runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentineltilt
+              runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentineltilt
           - alert: JeigerSentinelQuorumLost
             expr: |
               count by (env) (
@@ -71,7 +71,7 @@ data:
                 At least two of the three Sentinels in {{ $labels.env }} entered TILT within
                 the same two minutes. Failover needs two votes (quorum 2), so while they are
                 tilted a lost Redis master would not be replaced.
-              runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentinelquorumlost
+              runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentinelquorumlost
           - alert: JeigerSentinelSdownFlapping
             expr: |
               sum by (env, pod) (
@@ -87,4 +87,4 @@ data:
                 down more than four times in fifteen minutes. Against a Sentinel that is
                 usually the peer tilting or stalling; against a redis-server it is a real
                 outage and JeigerRedisDown should be firing too.
-              runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentinelsdownflapping
+              runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersentinelsdownflapping

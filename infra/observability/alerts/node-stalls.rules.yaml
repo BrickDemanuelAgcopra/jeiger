@@ -64,7 +64,7 @@ spec:
               for two minutes. Processes on the node run late without being busy, which
               is what makes etcd log slow requests and Sentinel enter TILT. Compare the
               other two nodes: all three at once points at the provider.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodecpusteal
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodecpusteal
 
         - alert: JeigerNodeIowait
           expr: |
@@ -82,7 +82,7 @@ spec:
               {{ $labels.nodename }}'s CPUs have spent more than 10 % of the last two
               minutes idle with I/O outstanding. etcd fsyncs its WAL on every write, so a
               slow disk shows up here before it shows up as slow requests.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodeiowait
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodeiowait
 
         - alert: JeigerNodeIoPressure
           # PSI `full` for I/O: the share of time in which EVERY non-idle task was
@@ -102,7 +102,7 @@ spec:
               For more than 10 % of the last two minutes, every runnable task on
               {{ $labels.nodename }} was waiting on I/O at once (PSI io full). Look for
               the writer: `pidstat -d 1` on the node, or the TASK-108z capture.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodeiopressure
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodeiopressure
 
         - alert: JeigerNodeCpuPressure
           # PSI `some` for CPU: the share of time at least one runnable task was
@@ -127,7 +127,7 @@ spec:
               the TASK-108z capture measured on a healthy node. With low CPU usage
               this is steal or a CPU limit, not load; check JeigerNodeCpuSteal and
               container throttling.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodecpupressure
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernodecpupressure
 
     # =======================================================================
     - name: jeiger-etcd
@@ -150,7 +150,7 @@ spec:
               more than ten requests in five minutes. The API server, and every
               controller behind it, waits on these. Check the node's iowait and steal at
               the same minute.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdslowapplies
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdslowapplies
 
         - alert: JeigerEtcdLeaderChanges
           expr: sum by (instance) (increase(etcd_server_leader_changes_seen_total[15m])) >= 2
@@ -165,7 +165,7 @@ spec:
               twice in fifteen minutes. An election happens when the leader's heartbeats
               stop arriving in time, which a stalled leader node causes as surely as a
               network fault. Writes pause for each election.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdleaderchanges
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdleaderchanges
 
         - alert: JeigerEtcdNoLeader
           expr: etcd_server_has_leader == 0
@@ -179,4 +179,4 @@ spec:
               The etcd member on {{ $labels.instance }} has had no leader for a minute.
               If two of the three report it, the cluster has lost quorum and the API
               server refuses every write: no deploy, no rollback, no scaling.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdnoleader
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeretcdnoleader

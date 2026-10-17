@@ -40,20 +40,27 @@ spec:
           # job that is five minutes old for five more minutes is a worker that is
           # not draining, whereas a single sample over the line is a long job
           # finishing.
-          expr: max by (queue) (jeiger_queue_oldest_waiting_age_seconds) > 300
+          #
+          # `by (k8s_namespace_name, queue)` since TASK-108z (prod operator R7,
+          # 2026-10-17), as JeigerGameTimerJobsFailing below: a bare
+          # `max by (queue)` merged the environments into one series, so a staging
+          # backlog paged under no environment label. Each
+          # environment is its own alert now; staging's routes to `jeiger-ticket`
+          # on that label (`config/alertmanager.yaml.tmpl`), so it never pages.
+          expr: max by (k8s_namespace_name, queue) (jeiger_queue_oldest_waiting_age_seconds) > 300
           for: 5m
           labels:
             severity: page
             service: api-worker
           annotations:
-            summary: 'Queue {{ $labels.queue }} has work waiting {{ $value | humanizeDuration }}'
+            summary: 'Queue {{ $labels.queue }} in {{ $labels.k8s_namespace_name }} has work waiting {{ $value | humanizeDuration }}'
             description: >-
-              The oldest eligible job on {{ $labels.queue }} has been waiting more than
+              The oldest eligible job on {{ $labels.queue }} in {{ $labels.k8s_namespace_name }} has been waiting more than
               five minutes. Something that should have happened has not: a settlement,
               a notification, an erasure with a legal deadline. Check whether the worker
               that drains this queue is running and whether its KEDA ScaledObject is
               scaling.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueuebacklogage
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueuebacklogage
 
         # -------------------------------------------------------------------
         - alert: JeigerQueueDeadLetterNotEmpty
@@ -83,7 +90,7 @@ spec:
               retries them and nothing evicts them. Read them with the ops console or
               `QueueService.queueFor("{{ $labels.queue }}.dead-letter")`, fix the cause,
               and re-enqueue deliberately.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueuedeadletternotempty
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueuedeadletternotempty
 
         # -------------------------------------------------------------------
         - alert: JeigerGameTimerJobsFailing
@@ -132,7 +139,7 @@ spec:
               match blocks the Date Event confirmation it decides.
               `rps.outage_grace_minutes` is the fallback of last resort; check the
               worker before it elapses.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigergametimerjobsfailing
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigergametimerjobsfailing
 
         # -------------------------------------------------------------------
         - alert: JeigerQueueExporterAbsent
@@ -141,19 +148,31 @@ spec:
           # platform. `api-worker` is the only process that reports queue depth
           # (`queue-metrics.module.ts`), so this fires when that deployable is gone
           # — which is also when nothing is draining any queue.
-          expr: absent(jeiger_queue_waiting)
+          #
+          # ONE `absent()` PER ENVIRONMENT since TASK-108z (prod operator R7,
+          # 2026-10-17). A bare `absent(jeiger_queue_waiting)` is satisfied by
+          # either environment's series, so a prod api-worker that was gone read
+          # as healthy while staging's still reported. `absent()` of a selector
+          # with an equality matcher returns that label, so each branch carries
+          # its `k8s_namespace_name` explicitly; adding an environment means
+          # adding its branch. `page`, so prod pages; staging's routes to
+          # `jeiger-ticket` on the label (`config/alertmanager.yaml.tmpl`).
+          expr: |
+            absent(jeiger_queue_waiting{k8s_namespace_name="prod"})
+            or
+            absent(jeiger_queue_waiting{k8s_namespace_name="staging"})
           for: 15m
           labels:
-            severity: ticket
+            severity: page
             service: api-worker
           annotations:
-            summary: 'No BullMQ queue metrics for 15 minutes — the queue alerts cannot fire'
+            summary: 'No BullMQ queue metrics from {{ $labels.k8s_namespace_name }} for 15 minutes — its queue alerts cannot fire'
             description: >-
-              `jeiger_queue_waiting` has been absent for fifteen minutes. api-worker is
+              `jeiger_queue_waiting` from {{ $labels.k8s_namespace_name }} has been absent for fifteen minutes. api-worker is
               the only deployable that reports it, so either that Deployment is down —
               in which case no background work is happening at all — or its OTLP export
               has stopped. Every queue alert above is inert until this resolves.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueueexporterabsent
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueueexporterabsent
 
     # -----------------------------------------------------------------------
     - name: jeiger-notifications
@@ -191,7 +210,7 @@ spec:
               Every refusal is a `notification_log` row with a reason, so start there:
               a credential, a suppression sweep, or a provider outage. The provider order
               is the `notification.email_provider_order` config row.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernotificationdeliveryfailing
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernotificationdeliveryfailing
 
     # -----------------------------------------------------------------------
     - name: jeiger-log-pipeline
@@ -222,4 +241,4 @@ spec:
               (ADR-047 §3), the usual causes are its ServiceAccount losing `pods/log`
               or the API server refusing the watch. Until this resolves, Grafana's log
               panels are empty for reasons that have nothing to do with the platform.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerlogshippingstopped
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerlogshippingstopped

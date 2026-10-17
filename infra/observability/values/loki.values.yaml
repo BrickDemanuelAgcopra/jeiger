@@ -70,6 +70,14 @@ loki:
         directory: /rules
     alertmanager_url: http://kube-prometheus-stack-alertmanager.observability.svc.cluster.local:9093
     enable_api: true
+    # The `cluster` label every PrometheusRule alert carries from Prometheus'
+    # `externalLabels` (values/kube-prometheus-stack.values.yaml), so the Sentinel
+    # alerts group, inhibit and read like the rest (prod operator R11, TASK-108z).
+    # Loki 3.7.7 attaches these to every alert its ruler sends; it parses
+    # `ruler.external_labels` strictly (a misspelt key fails `-verify-config`).
+    # The test holds the two values equal.
+    external_labels:
+      cluster: jeiger
 
   # Single tenant. Multi-tenancy would mean every reader and every writer carrying
   # an `X-Scope-OrgID`, and the thing that would separate tenants here is

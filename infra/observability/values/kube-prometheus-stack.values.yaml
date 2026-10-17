@@ -222,6 +222,16 @@ defaultRules:
   # the chart's rules and JEIGER's alike.
   labels:
     jeiger.com/observability: 'true'
+  # Upstream's text ends "on cluster {{ $labels.cluster }}.", but `cluster` is an
+  # EXTERNAL label (prometheusSpec.externalLabels): Prometheus adds it when it
+  # sends the alert, after the annotations are rendered, so every KubeHpaMaxedOut
+  # notification read "on cluster ." (prod operator R11, TASK-108z). Chart 90.2.0 drops its own
+  # `description` when this map supplies one (templates/prometheus/rules-1.14/
+  # kubernetes-apps.yaml). Only KubeHpaMaxedOut, as ruled: 44 other rendered
+  # upstream annotations carry the same phrase and are accepted (docs/ALERTS.md).
+  additionalRuleAnnotations:
+    KubeHpaMaxedOut:
+      description: 'HPA {{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} has been running at max replicas for longer than 15 minutes.'
 
 # ---------------------------------------------------------------------------
 # Prometheus

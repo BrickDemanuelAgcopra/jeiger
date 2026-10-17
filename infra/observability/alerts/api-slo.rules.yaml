@@ -202,7 +202,7 @@ spec:
               api-core is returning 5xx at more than 14.4x the rate the 99.9% objective
               allows, over the last hour and the last five minutes. At this rate the
               thirty-day error budget is exhausted in about two days. This is an outage.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnfast
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnfast
 
         - alert: JeigerApiErrorBudgetBurnMedium
           # 6x: the budget is gone in five days. Not an outage, but a regression
@@ -223,7 +223,7 @@ spec:
               for the last six hours. At this rate the thirty-day error budget is gone in
               about five days. Something released recently is failing a fraction of
               requests.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnmedium
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnmedium
 
         # ---- ticket -------------------------------------------------------
         - alert: JeigerApiErrorBudgetBurnSlow
@@ -245,7 +245,7 @@ spec:
               objective sustains. Nothing is down, and the budget will be gone in about
               ten days if this continues. Find which route is failing on the API
               dashboard's per-module panel.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnslow
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnslow
 
         - alert: JeigerApiErrorBudgetBurnVerySlow
           # 1x: exactly on budget. Not currently failing the objective — *just*
@@ -266,7 +266,7 @@ spec:
               spends the whole thirty-day budget. The objective is being met with no
               margin, so the next real incident breaks it. This is a backlog item, not
               an incident.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnveryslow
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnveryslow
 
     # -----------------------------------------------------------------------
     - name: jeiger-api-availability
@@ -299,4 +299,4 @@ spec:
               path is broken — check the otel-collector pod, its ServiceMonitor target,
               and that api-core still has OTEL_EXPORTER_OTLP_ENDPOINT. Every burn-rate
               alert above is inert until this resolves.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapinotelemetry
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapinotelemetry
