@@ -106,6 +106,28 @@ loki.source.kubernetes "jeiger" {
 // What to do with a line
 // ---------------------------------------------------------------------------
 loki.process "jeiger" {
+  // FIRST, before anything reads the line: no Telegram bot token reaches Loki
+  // (prod operator ruling R10, 2026-10-17). Alertmanager logs a failed send
+  // with its request URL, and the Telegram client puts the token in the URL
+  // (`https://api.telegram.org/bot<token>/sendMessage`), so one retried page
+  // put the live token in the alertmanager log and from there in Loki.
+  //
+  // `stage.replace` replaces each capture group with `replace`, so the
+  // surrounding text stays readable. Two stages: the URL form, whatever the
+  // token looks like, and the bare token shape (bot id, a colon, 35 characters)
+  // wherever else a library might print it. Backslashes are doubled because an
+  // Alloy string unescapes them once before RE2 sees the expression.
+  // `test/infra/alloy-redaction.test.ts` runs these stages in the real Alloy.
+  stage.replace {
+    expression = "api\\.telegram\\.org/bot([^/\\s\"]+)"
+    replace    = "<redacted>"
+  }
+
+  stage.replace {
+    expression = "([0-9]{8,10}:[A-Za-z0-9_-]{35})"
+    replace    = "<redacted>"
+  }
+
   // pino writes one JSON object per line (`logging.module.ts`). Three fields are
   // pulled out and exactly one of them becomes a label.
   //
