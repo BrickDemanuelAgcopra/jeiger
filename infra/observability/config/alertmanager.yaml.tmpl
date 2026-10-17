@@ -127,7 +127,11 @@ route:
   # finely turns one incident into forty notifications; grouping too coarsely
   # (`group_by: [...]` with nothing) batches unrelated problems into one message
   # whose subject line describes only the first of them.
-  group_by: ['alertname', 'cluster', 'namespace', 'service']
+  #
+  # `k8s_namespace_name` is the environment label on JEIGER's own series (the
+  # collector sets it; Kubernetes' alerts carry `namespace`, the Loki rules
+  # `env`), so a prod and a staging alert of one name are two notifications.
+  group_by: ['alertname', 'cluster', 'namespace', 'k8s_namespace_name', 'env', 'service']
 
   # 30s before the first notification of a new group, so a rollout that trips
   # three rules in the same second sends one message. 5m between updates to a
@@ -157,6 +161,28 @@ route:
     - receiver: jeiger-null
       matchers:
         - 'alertname = InfoInhibitor'
+      continue: false
+
+    # Staging never pages (prod operator, 2026-10-17). Its page- and
+    # ticket-level alerts go to the silent Telegram ticket, whichever label
+    # names the environment: `namespace` on Kubernetes' own alerts
+    # (`staging`, `staging-data`), `k8s_namespace_name` on JEIGER's metric
+    # alerts, `env` on the Loki (Sentinel) ones. Its `info` stays with the
+    # null route below, like prod's.
+    - receiver: jeiger-ticket
+      matchers:
+        - 'namespace =~ "staging.*"'
+        - 'severity !~ "info|none"'
+      continue: false
+    - receiver: jeiger-ticket
+      matchers:
+        - 'k8s_namespace_name =~ "staging.*"'
+        - 'severity !~ "info|none"'
+      continue: false
+    - receiver: jeiger-ticket
+      matchers:
+        - 'env =~ "staging.*"'
+        - 'severity !~ "info|none"'
       continue: false
 
     - receiver: jeiger-page
@@ -190,7 +216,7 @@ receivers:
           # Only what tells groups apart: `cluster` is the same on every series
           # here (one cluster, or none), and a group spanning namespaces has no
           # common one, which printed "(jeiger/)" and "(/)" on the first install.
-          Subject: '[{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}{{ with .CommonLabels.namespace }} ({{ . }}){{ end }}{{ if gt (len .Alerts) 1 }} · {{ len .Alerts }} alerts{{ end }}'
+          Subject: '[{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}{{ with .CommonLabels.namespace }} ({{ . }}){{ else }}{{ with .CommonLabels.k8s_namespace_name }} ({{ . }}){{ else }}{{ with .CommonLabels.env }} ({{ . }}){{ end }}{{ end }}{{ end }}{{ if gt (len .Alerts) 1 }} · {{ len .Alerts }} alerts{{ end }}'
         html: |
           <h2>{{ .CommonLabels.alertname }} — {{ .Status | toUpper }}</h2>
           <p><b>{{ .Alerts | len }}</b> alert(s) in this group.</p>
@@ -209,14 +235,21 @@ receivers:
       # placeholder can never carry YAML of its own.
       - chat_id: ${ALERT_TELEGRAM_CHAT_ID}
         send_resolved: true
-        # Plain text. The default, HTML, makes Telegram reject the whole message
-        # when a summary or label holds a `<` or `&` (a PromQL comparison, a URL
-        # query string) — and a rejected page is a page nobody sees.
-        parse_mode: ''
-        # Telegram refuses a message over 4096 characters, and Alertmanager then
-        # sends "message length exceeds Telegram limits" instead of the alert —
-        # which one KubeJobFailed group of a dozen jobs did on the first live
-        # install. So: at most eight alerts, one line each (its summary and only
+        # HTML, said explicitly because it is what runs either way. This file
+        # asked for '' (plain text) until TASK-108z's first live install, but the
+        # Prometheus Operator re-renders it into `config_out/` through a struct
+        # whose `parse_mode` is `omitempty` (operator v0.93.1,
+        # pkg/alertmanager/types.go), so '' was dropped and Alertmanager's
+        # default, HTML, applied. HTML is safe for a `<` or `&` in a summary:
+        # Alertmanager renders it with Go's html/template, which escapes them
+        # (notify.TmplHTML -> ExecuteHTMLString).
+        parse_mode: 'HTML'
+        # Telegram takes at most 4096 characters. In HTML mode Alertmanager
+        # v0.34.0 then REPLACES the whole message with "message length exceeds
+        # Telegram limits" (notify/telegram/telegram.go:83-101; plain text would
+        # truncate instead, which would cut the runbook line) — one KubeJobFailed
+        # group of a dozen jobs did that on the first live install. So: at most
+        # eight alerts, one line each (its summary and only
         # the labels that tell it apart from the rest of the group), then the
         # description and runbook ONCE, since a group shares an alertname. A
         # page's email carries the full list.
@@ -228,7 +261,7 @@ receivers:
         # A YAML anchor, so jeiger-ticket sends the same shape without a second
         # copy to drift (Alertmanager's YAML parser resolves anchors).
         message: &telegram_message |-
-          [{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}{{ with .CommonLabels.namespace }} · {{ . }}{{ end }}{{ if gt (len .Alerts) 1 }} · {{ len .Alerts }} alerts{{ end }}{{ range $i, $a := .Alerts }}{{ if lt $i 8 }}
+          [{{ .Status | toUpper }}] {{ .GroupLabels.alertname }}{{ with .CommonLabels.namespace }} · {{ . }}{{ else }}{{ with .CommonLabels.k8s_namespace_name }} · {{ . }}{{ else }}{{ with .CommonLabels.env }} · {{ . }}{{ end }}{{ end }}{{ end }}{{ if gt (len .Alerts) 1 }} · {{ len .Alerts }} alerts{{ end }}{{ range $i, $a := .Alerts }}{{ if lt $i 8 }}
           • {{ $a.Annotations.summary }}{{ range ($a.Labels.Remove $.CommonLabels.Names).SortedPairs }} {{ .Name }}={{ .Value }}{{ end }}{{ end }}{{ end }}{{ if gt (len .Alerts) 8 }}
           • … the first 8 of {{ len .Alerts }}; Alertmanager has them all{{ end }}
 
@@ -240,7 +273,7 @@ receivers:
     telegram_configs:
       - chat_id: ${ALERT_TELEGRAM_CHAT_ID}
         send_resolved: true
-        parse_mode: ''
+        parse_mode: 'HTML'
         # In the chat when somebody looks; no sound, no buzz. See the header.
         disable_notifications: true
         message: *telegram_message

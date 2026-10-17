@@ -91,18 +91,34 @@ spec:
           # Deliberately NOT scoped to failures alone: a rising `failed` count and
           # a stalled `waiting` queue both mean cycles are not being resolved, so
           # the alert is an `or` and fires on either.
+          #
+          # A RISE, not a level (TASK-108z, prod operator 2026-10-17). The failed
+          # set keeps a job for seven days (`KEEP_FAILED`), so `failed > 0` paged
+          # for a week after one failure — staging did, from the first live
+          # install. `jeiger_queue_failed` is a GAUGE that `removeOnFail` trims, so
+          # `increase()` would read a trim as a counter reset and page on it; the
+          # comparison with fifteen minutes ago fires on a new failure only, and a
+          # trim (a fall) never does.
+          #
+          # `by (k8s_namespace_name)`, the environment label the collector sets
+          # (`values/otel-collector.values.yaml`), so prod and staging are
+          # separate alerts and the notification says which one. A bare `max()`
+          # had dropped it. Staging's are routed to `jeiger-ticket` in
+          # `config/alertmanager.yaml.tmpl`, so staging never pages.
           expr: |
-            max(jeiger_queue_failed{queue="game-forfeit"}) > 0
+            max by (k8s_namespace_name) (jeiger_queue_failed{queue="game-forfeit"})
+              > max by (k8s_namespace_name) (jeiger_queue_failed{queue="game-forfeit"} offset 15m)
             or
-            max(jeiger_queue_oldest_waiting_age_seconds{queue="game-forfeit"}) > 120
+            max by (k8s_namespace_name) (jeiger_queue_oldest_waiting_age_seconds{queue="game-forfeit"}) > 120
           for: 5m
           labels:
             severity: page
             service: api-worker
           annotations:
-            summary: 'RPS forfeit resolution is failing or stalled'
+            summary: 'RPS forfeit resolution is failing or stalled in {{ $labels.k8s_namespace_name }}'
             description: >-
-              The game-forfeit queue has failed jobs or work older than two minutes. An
+              The game-forfeit queue in {{ $labels.k8s_namespace_name }} has had a new failed job in the last
+              fifteen minutes, or holds work older than two minutes. An
               RPS cycle whose deadline passes with no client connected is resolved by
               this queue and by nothing else, so matches are hanging — and a hanging
               match blocks the Date Event confirmation it decides.
