@@ -264,6 +264,7 @@ holding an internal role — as **environment** secrets:
 ```
 SMOKE_USER_EMAIL / SMOKE_USER_PASSWORD
 SMOKE_ADMIN_EMAIL / SMOKE_ADMIN_PASSWORD
+SMOKE_ADMIN_TOTP_SECRET            # prod: the admin's authenticator secret (below)
 ```
 
 **In staging, the seed creates them** (P41a). `STAGING_ACCOUNTS` in
@@ -291,11 +292,22 @@ to run there three separate ways, deliberately, because it creates a Super Admin
 whose password is derivable. Until production's two accounts exist, a production
 release runs the negative variants.
 
-Use an account without a second factor: `POST /auth/login` answers a challenge
-rather than a session for an account that has one, and the smoke suite reports
-that as a failure because it cannot tell it from a broken login. That is why the
-staging seed writes `security.mfa_required_for_internal_roles = false` — the
-bluntest fix, and PRD §12 question 211 records the better one.
+**The admin's second factor.** `security.mfa_required_for_internal_roles` is true
+in production and stays true (prod operator ruling R3, 2026-10-17; PRD §12 q211),
+so the admin account's `POST /auth/login` answers a challenge rather than a
+session. `smoke.sh` completes it: it computes the current code from
+`SMOKE_ADMIN_TOTP_SECRET` and answers `POST /auth/mfa/verify` with
+`{mfaToken, method: "totp", code}`, with the server's parameters (SHA1, 6 digits,
+30 s). The secret is the base32 string the enrolment screen shows (spaces and case
+do not matter); it is an **environment secret on `prod`**, which the owner adds
+when the admin smoke account enrols its authenticator, and it is read from the
+environment inside `python3`, never put on a command line or printed. A challenge
+with no secret set is a smoke **failure**, not a skip. A code is accepted once per
+30-second step, so a run that starts in the same step as the previous one waits
+for the next step and answers once more. The staging seed still writes
+`security.mfa_required_for_internal_roles = false`, so staging's admin gets a
+session directly and needs no secret. The consumer account must still have no
+second factor.
 
 Without them the deploy fails. To run the negative variants instead — a 401
 from an unknown account still proves PostgreSQL, the blind index and the Argon2

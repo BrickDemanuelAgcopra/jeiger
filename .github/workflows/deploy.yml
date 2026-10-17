@@ -311,6 +311,7 @@ jobs:
           SMOKE_USER_PASSWORD: ${{ secrets.SMOKE_USER_PASSWORD }}
           SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
           SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+          SMOKE_ADMIN_TOTP_SECRET: ${{ secrets.SMOKE_ADMIN_TOTP_SECRET }}
           SMOKE_ALLOW_ANONYMOUS: ${{ vars.SMOKE_ALLOW_ANONYMOUS }}
         run: |
           infra/release/deploy.sh \
@@ -375,6 +376,7 @@ jobs:
           SMOKE_USER_PASSWORD: ${{ secrets.SMOKE_USER_PASSWORD }}
           SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
           SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+          SMOKE_ADMIN_TOTP_SECRET: ${{ secrets.SMOKE_ADMIN_TOTP_SECRET }}
           SMOKE_ALLOW_ANONYMOUS: ${{ vars.SMOKE_ALLOW_ANONYMOUS }}
         run: |
           infra/release/deploy.sh \

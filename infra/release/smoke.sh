@@ -59,6 +59,8 @@
 #
 #   SMOKE_USER_EMAIL / SMOKE_USER_PASSWORD     an ordinary consumer account
 #   SMOKE_ADMIN_EMAIL / SMOKE_ADMIN_PASSWORD   an account holding an internal role
+#   SMOKE_ADMIN_TOTP_SECRET                    its authenticator secret (base32), when the
+#                                              admin login answers a second-factor challenge
 #   SMOKE_ALLOW_ANONYMOUS=true                 run the negative variants instead
 #
 # The negative variants are not nothing: an unknown e-mail address reaching
@@ -278,6 +280,65 @@ expect() {
   return 0
 }
 
+# totp_code — the current authenticator code for SMOKE_ADMIN_TOTP_SECRET.
+#
+# An internal role must have a second factor in production
+# (`security.mfa_required_for_internal_roles` stays true; prod operator R3,
+# PRD §12 q211), so the admin login answers a challenge, and smoke completes it
+# with the code an authenticator app would show. RFC 6238 with the server's own
+# parameters (`TOTP_PARAMETERS`, identity.constants.ts: SHA1, 6 digits, 30 s;
+# the secret is otpauth's base32), in python3's standard library, which every
+# runner and node already has. The secret is read from the ENVIRONMENT inside
+# python, never put on a command line (any account can read /proc/*/cmdline)
+# and never printed. SMOKE_TOTP_AT pins the time, for the unit test only.
+totp_code() {
+  python3 -I -c '
+import base64, hashlib, hmac, os, struct, time
+secret = "".join(os.environ["SMOKE_ADMIN_TOTP_SECRET"].split()).upper()
+key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+at = int(os.environ.get("SMOKE_TOTP_AT") or time.time())
+mac = hmac.new(key, struct.pack(">Q", at // 30), hashlib.sha1).digest()
+offset = mac[-1] & 15
+print("%06d" % ((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000))
+'
+}
+
+# mfa_verify <mfaToken> — answers the challenge with the current code; echoes
+# the status, the session in $TMP/body (`POST /auth/mfa/verify`, mfa.controller.ts).
+mfa_verify() {
+  local code
+  code="$(totp_code)" || return 1
+  http POST "${api}/auth/mfa/verify" -H 'content-type: application/json' \
+    -d "$(jq -nc --arg t "$1" --arg c "$code" '{mfaToken: $t, method: "totp", code: $c}')"
+}
+
+# admin_mfa — completes an admin login that answered `{mfaRequired: true, …}`
+# (in $TMP/body). Records the result; never returns non-zero (see `expect`).
+#
+# `TotpService` accepts a code once per 30-second step and burns that step, so
+# a smoke run that starts in the same step as the previous one (the rollback
+# gate right after a failed one) is refused with 401. It then waits for the
+# next step and answers once more; the challenge allows five attempts.
+admin_mfa() {
+  local token status
+  token="$(jq -r '.mfaToken // empty' "${TMP}/body")"
+  if [[ -z ${SMOKE_ADMIN_TOTP_SECRET-} ]]; then
+    fail '  the admin login answered a second-factor challenge and SMOKE_ADMIN_TOTP_SECRET is unset (PRD §12 q211)'
+    return 0
+  fi
+  if [[ -z $token ]]; then
+    fail '  the admin login challenge carried no mfaToken'
+    return 0
+  fi
+  status="$(mfa_verify "$token")" || status='000'
+  if [[ $status == '401' ]]; then
+    detail 'the code was refused; waiting for the next 30-second step (a step is accepted once)'
+    sleep "${SMOKE_TOTP_WAIT:-$((31 - $(date +%s) % 30))}"
+    status="$(mfa_verify "$token")" || status='000'
+  fi
+  expect 'POST /auth/mfa/verify (admin, totp)' 200 "$status"
+}
+
 # ---------------------------------------------------------------------------
 # 3. api-core
 # ---------------------------------------------------------------------------
@@ -377,6 +438,9 @@ SMOKE_ALLOW_ANONYMOUS=true to run the negative variants instead, deliberately.'
     fi
 
     expect 'POST /auth/login (admin)' 200 "$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")"
+    if ((LAST_OK)) && jq -e '.mfaRequired == true' "${TMP}/body" >/dev/null 2>&1; then
+      admin_mfa
+    fi
     if ((LAST_OK)); then
       admin_token="$(jq -r '.tokens.accessToken // empty' "${TMP}/body")"
       if [[ -n $admin_token ]]; then
