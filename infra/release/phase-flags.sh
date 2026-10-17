@@ -33,7 +33,7 @@ phase_flags_main() {
   local PHASE="$1"
   shift
 
-  local ENVIRONMENT='' NAMESPACE='' WAVE='' TO='' SMOKE_TAG=''
+  local ENVIRONMENT='' NAMESPACE='' WAVE='' TO='' SMOKE_TAG='' API_URL=''
   local ENABLE=0 OFF=0 SHOW_ONLY=0
 
   while (($#)); do
@@ -70,14 +70,31 @@ phase_flags_main() {
         SMOKE_TAG="${2-}"
         shift 2
         ;;
+      --api-url)
+        API_URL="${2-}"
+        shift 2
+        ;;
       *) die "unknown argument: $1" ;;
     esac
   done
 
   require_environment "$ENVIRONMENT"
-  require_cmd kubectl curl jq node
   NAMESPACE="${NAMESPACE:-$ENVIRONMENT}"
   [[ -z $SMOKE_TAG ]] || require_release_tag "$SMOKE_TAG"
+  # --api-url (lib.sh, R5): no kubectl here, so the gate between steps cannot
+  # be smoke.sh, which port-forwards to every deployable. SMOKE_COMMAND is the
+  # command that runs it where kubectl is (an ssh to jeiger-1); it must exit 0
+  # for the step to pass, exactly as smoke.sh's own exit decides it otherwise.
+  local -a FORWARD_ARGS=()
+  if [[ -n $API_URL ]]; then
+    require_api_url "$API_URL" "$ENVIRONMENT"
+    require_cmd curl jq node
+    FORWARD_ARGS=(--api-url "$API_URL")
+    [[ -z $SMOKE_TAG || -n ${SMOKE_COMMAND-} ]] ||
+      die '--api-url with --smoke-tag needs SMOKE_COMMAND: the smoke run that reaches the cluster (docs/RELEASE.md).'
+  else
+    require_cmd kubectl curl jq node
+  fi
 
   local -a FLAGS=()
   if ((SHOW_ONLY == 0)); then
@@ -106,17 +123,7 @@ phase_flags_main() {
   # A session of our own: the states before a step, --off, and the read-back
   # -------------------------------------------------------------------------
 
-  kubectl port-forward -n "$NAMESPACE" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
-  FORWARD_PID=$!
-  local PORT=''
-  for _ in $(seq 1 60); do
-    PORT="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p;/^Forwarding from/q' "${TMP}/pf.log")"
-    [[ -n $PORT ]] && break
-    kill -0 "$FORWARD_PID" 2>/dev/null || break
-    sleep 0.25
-  done
-  [[ -n $PORT ]] || die "port-forward to api-core in ${NAMESPACE} did not open"
-  API="http://127.0.0.1:${PORT}/api/v1"
+  open_api "$NAMESPACE" "$API_URL"
 
   [[ -n ${SMOKE_ADMIN_EMAIL-} && -n ${SMOKE_ADMIN_PASSWORD-} ]] ||
     die 'SMOKE_ADMIN_EMAIL and SMOKE_ADMIN_PASSWORD are required.'
@@ -152,10 +159,10 @@ phase_flags_main() {
       log "${flag}"
       if ((ENABLE)); then
         "${HERE}/flag-rollout.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" \
-          --flag "$flag" --enable
+          --flag "$flag" --enable "${FORWARD_ARGS[@]}"
       else
         "${HERE}/flag-rollout.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" \
-          --flag "$flag" --to "$TO"
+          --flag "$flag" --to "$TO" "${FORWARD_ARGS[@]}"
       fi || die "${flag} did not move; the rest of wave ${WAVE} was left where it was"
     done
   fi
@@ -205,8 +212,12 @@ phase_flags_main() {
   # -------------------------------------------------------------------------
 
   if [[ -n $SMOKE_TAG ]] && ((FAILED == 0)); then
-    log "smoke against ${SMOKE_TAG} after this step"
-    "${HERE}/smoke.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" --tag "$SMOKE_TAG" &&
+    log "smoke against ${SMOKE_TAG} after this step${API_URL:+ (SMOKE_COMMAND)}"
+    if [[ -n $API_URL ]]; then
+      bash -c "$SMOKE_COMMAND"
+    else
+      "${HERE}/smoke.sh" --environment "$ENVIRONMENT" --namespace "$NAMESPACE" --tag "$SMOKE_TAG"
+    fi &&
       pass "smoke passed after wave ${WAVE:-show}" ||
       fail "smoke failed after wave ${WAVE:-show} — put the wave back with --off"
   fi

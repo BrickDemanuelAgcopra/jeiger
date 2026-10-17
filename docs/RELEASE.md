@@ -341,6 +341,32 @@ page is a 403 for every visitor who is not logged in, while every signed-in chec
 reports the rollout complete. The script warns at `--to 100`; PRD §12 question
 215 has the detail.
 
+### From a workstation, through a tunnel (`--api-url`)
+
+`flag-rollout.sh` needs `node` and the built `@jeiger/contracts` (it computes the
+expected share with the shipped `isInRollout`), and no cluster node has Node. So on
+the real staging cluster the pilot and flag scripts run from a workstation, reaching
+`api-core` through a port-forward that brick opens on jeiger-1 (prod operator ruling
+R5, 2026-10-17):
+
+```sh
+# jeiger-1, as brick: the forward listens on the node's loopback only
+sudo k3s kubectl -n staging port-forward --address 127.0.0.1 svc/api-core 13001:3001
+# the workstation: a tunnel bound to its own loopback
+ssh -N -L 127.0.0.1:13001:127.0.0.1:13001 brick@84.247.158.100
+# then, with the SMOKE_ADMIN_* / PILOT_* / SMOKE_USER_* variables exported
+infra/release/pilot-date-events.sh --environment staging --api-url http://127.0.0.1:13001
+infra/release/phase4-flags.sh --environment staging --api-url http://127.0.0.1:13001 \
+  --wave b --enable --smoke-tag v0.6.0      # needs SMOKE_COMMAND, below
+```
+
+In this mode the scripts run no `kubectl`. `--api-url` must be
+`http://127.0.0.1:<port>`, and **production is refused** until prod has an admin path
+(R2's bootstrap command, R3's TOTP smoke step). `phase-flags.sh` cannot run
+`smoke.sh` between steps without kubectl, so `--smoke-tag` also needs `SMOKE_COMMAND`:
+a command that runs `smoke.sh` where kubectl is (an `ssh` to jeiger-1) and whose exit
+status is the gate. `apps/api/test/infra/api-url-mode.test.ts` holds all of it.
+
 ---
 
 ## Rehearsing it without a VPS
