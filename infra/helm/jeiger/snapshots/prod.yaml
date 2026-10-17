@@ -274,7 +274,7 @@ data:
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
   EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
-  EMAIL_PROVIDER: "sendgrid"
+  EMAIL_PROVIDER: "smtp"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
@@ -331,7 +331,7 @@ data:
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
   EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
-  EMAIL_PROVIDER: "sendgrid"
+  EMAIL_PROVIDER: "smtp"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
@@ -463,7 +463,7 @@ data:
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
   EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
-  EMAIL_PROVIDER: "sendgrid"
+  EMAIL_PROVIDER: "smtp"
   LOG_LEVEL: "info"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
@@ -776,7 +776,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 871823f012e591952f0f5f7138c48b7d74929e0cb994c1c045a4ab6ecfda631a
+        checksum/config: 431a12942a9bc73a5cce6339eeb0e918bcd4fa0573a7b1dbc98dab3768fe615c
     spec:
       serviceAccountName: api-core
       automountServiceAccountToken: false
@@ -949,7 +949,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 83de1da244e5c0049818d77c0ebb79a92e98dc5d008abd8500d57d478e209790
+        checksum/config: f896ce29d30a8ac1c7ca695bb24c547c0d4cfd1deff8b0583651d4d7cf5c9f2e
     spec:
       serviceAccountName: api-worker
       automountServiceAccountToken: false
@@ -1348,7 +1348,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 8aad178369b16d36d971a9d7020488e1b749fe43941783efdffb3aafdd00e663
+        checksum/config: 52344383c609fb0bda306117ab96c0b558b4c1f173df95c63721b5e9b78aded7
     spec:
       serviceAccountName: notification-worker
       automountServiceAccountToken: false
@@ -3401,7 +3401,7 @@ data:
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
   EMAIL_FROM_ADDRESS: "no-reply@jeiger.com"
   EMAIL_FROM_NAME: "JEIGER"
-  EMAIL_PROVIDER: "sendgrid"
+  EMAIL_PROVIDER: "smtp"
   JWT_AUDIENCE: "jeiger"
   JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"

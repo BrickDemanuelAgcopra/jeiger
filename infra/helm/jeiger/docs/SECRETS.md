@@ -119,6 +119,9 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
 
 # --- notification-worker ------------------------------------------------
 # No OpenSearch: it indexes nothing, and `workerEnvSchema` does not ask for it.
+# No SMTP_URL here either: the Amazon SES relay (TASK-112) is merged in
+# afterwards with `seal-app-secrets.sh "$NS" --smtp-url` (see below the
+# recipe), and the worker boots without it, with email unavailable.
 ./seal.sh "$NS" jeiger-notification-worker \
   "DATABASE_URL=postgresql://jeiger_worker:${PG_WORKER}@${PG_HOST}/jeiger" \
   "CASSANDRA_PASSWORD=${CA_WORKER}" \
@@ -185,6 +188,27 @@ variable in all three.
 Third-party credentials (`STRIPE_*`, `TWILIO_*`) come from those providers'
 dashboards and differ between staging and production — a staging deployment
 holding a live Stripe key is a real charge away from being a problem.
+
+`SMTP_URL` (TASK-112, PRD §12 q1222) is Amazon SES's SMTP interface and lives in
+`notification-worker` only — no other deployable sends email. It is the one key
+`notification-worker.secretKeys` names that the recipe above leaves out: an
+environment runs without email (`SmtpEmailAdapter` reports unconfigured and every
+email dead-letters), while a placeholder URL would be dialled. Add it to the
+existing SealedSecret on a server node:
+
+```sh
+sudo infra/k8s/bootstrap/seal-app-secrets.sh "$NS" --smtp-url   # ssh -t: it asks
+```
+
+It asks for the SMTP user name and password from the SES console's SMTP
+credentials CSV (IAM SMTP credentials, `ses:SendRawEmail` only — not Mail Manager),
+percent-encodes the password, builds `smtps://…@email-smtp.us-east-2.amazonaws.com:465`
+(`SES_SMTP_HOST` overrides the endpoint), merges it with `kubeseal --merge-into`
+on a copy, and splices the one new line into the committed file after checking
+every other key's ciphertext is unchanged. A rerun rotates it. Then a
+sealed-manifest PR, `kubectl apply` from the merge commit, and
+`kubectl -n "$NS" rollout restart deployment/notification-worker`. Give staging
+and production separate SMTP credentials, so either can be revoked alone.
 
 Store billing (P78, ADR-086) is optional per store and `api-core` only. The
 identifiers (`APPLE_BUNDLE_ID`, `APPLE_APP_APPLE_ID`, `APPLE_API_ISSUER_ID`,

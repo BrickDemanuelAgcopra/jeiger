@@ -5314,13 +5314,15 @@ const notificationKeys = [
   define({
     key: 'notification.email_provider_order',
     schema: z.array(z.enum(['smtp', 'sendgrid', 'brevo'])).min(1),
-    // SendGrid first because the P09 prompt names it first ("SendGrid **and**
-    // Brevo (failover order in config)"). `smtp` is in the schema but not the
-    // default: it is the local Mailpit sink and a staging relay, and a
-    // deployment that wants it says so.
-    default: ['sendgrid', 'brevo'],
+    // `smtp` first since TASK-112 (PRD §12 q1222): production and staging send
+    // through Amazon SES's SMTP interface, and locally the same adapter is the
+    // Mailpit sink. SendGrid and Brevo stay behind it as unconfigured fallbacks
+    // — an adapter with no credential is skipped — so a key sealed for either
+    // later is a failover, never a silent change of primary.
+    default: ['smtp', 'sendgrid', 'brevo'],
     scope: 'brand',
-    source: 'P09 prompt ("SendGrid and Brevo (failover order in config)"); feature map §36',
+    source:
+      'P09 prompt ("SendGrid and Brevo (failover order in config)"); feature map §36; PRD §12 q1222 (SES over SMTP)',
     description:
       'Email providers in the order they are tried; the next one is used when the previous fails.',
   }),

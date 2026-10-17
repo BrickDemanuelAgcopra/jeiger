@@ -33,6 +33,20 @@ function providerKeys(): string[] {
   return keys.split(/\s+/u).filter((key) => key.length > 0);
 }
 
+/**
+ * Keys a deployable's `secretKeys` names that the secrets mode does not seal,
+ * because a later mode merges them into the Secret it wrote (TASK-112).
+ */
+const MERGED_LATER: Record<string, readonly string[]> = { 'notification-worker': ['SMTP_URL'] };
+
+/** The `--smtp-url` mode's block: from its `if` to the `fi` that closes it. */
+function smtpUrlMode(): string[] {
+  const start = logicalLines.findIndex((line) => line === 'if [[ $MODE == --smtp-url ]]; then');
+  const end = logicalLines.findIndex((line, index) => index > start && line === 'fi');
+  expect(start, 'seal-app-secrets.sh has no --smtp-url mode').toBeGreaterThan(-1);
+  return logicalLines.slice(start + 1, end).map((line) => line.trim());
+}
+
 /** Each `seal "$NS" jeiger-<name> …` call, with the keys it writes. */
 function sealedSecrets(): Map<string, string[]> {
   const sealed = new Map<string, string[]>();
@@ -65,9 +79,61 @@ describe('seal-app-secrets.sh', () => {
 
     expect(deployables.length).toBeGreaterThan(0);
     for (const [name, deployable] of deployables) {
+      const later = MERGED_LATER[name] ?? [];
       expect(sealed.get(name), `seal-app-secrets.sh seals no jeiger-${name}`).toBeDefined();
-      expect(sealed.get(name), `jeiger-${name}`).toEqual((deployable.secretKeys ?? []).toSorted());
+      expect(sealed.get(name), `jeiger-${name}`).toEqual(
+        (deployable.secretKeys ?? []).filter((key) => !later.includes(key)).toSorted(),
+      );
     }
+    for (const [name, keys] of Object.entries(MERGED_LATER)) {
+      for (const key of keys) expect(values.deployables[name]?.secretKeys).toContain(key);
+    }
+  });
+
+  // TASK-112: SMTP_URL is the one key the secrets mode leaves out, so the mode
+  // that adds it must add exactly it, to exactly that Secret, the way seal.sh
+  // seals everything else: from a file, strict scope, into the committed file.
+  it('merges SMTP_URL, and nothing else, into the notification-worker Secret', () => {
+    const mode = smtpUrlMode();
+    const create = mode.filter((line) => line.startsWith('kubectl create secret generic '));
+    expect(create).toHaveLength(1);
+    expect(create[0]).toMatch(/^kubectl create secret generic jeiger-notification-worker /u);
+    expect(
+      [...create[0]!.matchAll(/--from-(\w+)=([A-Za-z0-9_.]+)=/gu)].map((m) => m.slice(1)),
+    ).toEqual([['file', 'SMTP_URL']]);
+    expect(create[0]).toContain('--dry-run=client');
+    expect(create[0]).toMatch(/\|$/u);
+
+    const seal = mode[mode.indexOf(create[0]!) + 1] ?? '';
+    expect(seal).toMatch(/^kubeseal /u);
+    expect(seal).toContain('--scope strict');
+    expect(seal).toContain('--namespace "$NS"');
+    expect(seal).toContain('--merge-into "${WORK}/merged.yaml"');
+
+    // The committed file is written once, from the spliced copy, and only
+    // after the three checks that refuse a merge which touched anything else.
+    const write = mode.indexOf('cat -- "${WORK}/spliced.yaml" >"$file"');
+    expect(mode.filter((line) => line.includes('>"$file"'))).toHaveLength(1);
+    const refusals = mode
+      .map((line, index) => ({ line, index }))
+      .filter(({ line }) => line.includes('the committed file is unchanged.'));
+    expect(refusals).toHaveLength(3);
+    for (const { index } of refusals) expect(index).toBeLessThan(write);
+  });
+
+  it('reads the SES password at a hidden prompt and percent-encodes it from files', () => {
+    const mode = smtpUrlMode();
+    expect(mode).toContain("read -rsp 'SES SMTP password (not echoed): ' smtp_password");
+    expect(mode).toContain('unset smtp_password');
+    const from = mode.indexOf("python3 -I -c '");
+    const to = mode.findIndex((line, index) => index > from && line.startsWith("' "));
+    expect(from).toBeGreaterThan(-1);
+    const encode = mode.slice(from, to + 1).join('\n');
+    expect(encode).toContain('quote(password, safe="")');
+    expect(encode).toContain('unquote(parts.password) == password');
+    // Both credentials reach python3 as file paths, never as argv values.
+    expect(encode).toContain('"${WORK}/smtp-user" "${WORK}/smtp-password"');
+    expect(encode).not.toMatch(/\$smtp_password|\$\{smtp_password\}/u);
   });
 
   // Review of PR #23: an unanswered STRIPE_WEBHOOK_SECRET sealed as the literal

@@ -30,7 +30,7 @@ This document describes the technical design that satisfies the JEIGER PRD: surf
 | Packaging | Docker, Kubernetes on Contabo VPS | Horizontal scaling, rolling deploys |
 | Observability | Grafana, Prometheus, Loki, Tempo (OpenTelemetry) | Metrics, logs, traces in one pane |
 | Payments | Stripe + Stripe Connect (web), Apple / Google billing (mobile) | Subscriptions, consumables, split payments, payouts |
-| Messaging providers | Twilio (SMS/voice), SendGrid/Brevo (email), FCM/APNs (push) | Invitation and RPS notifications |
+| Messaging providers | Twilio (SMS/voice), Amazon SES over SMTP (email; SendGrid/Brevo as unconfigured fallbacks — TASK-112, PRD §12 q1222), FCM/APNs (push) | Invitation and RPS notifications |
 
 ## 3. High-Level Architecture
 
@@ -1241,7 +1241,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 → delay policy (immediate / scheduled / batched) → throttle → provider adapter → delivery log → retry on failure
 ```
 
-- Implemented with BullMQ queues per channel; providers behind adapters (Twilio, SendGrid/Brevo, FCM/APNs).
+- Implemented with BullMQ queues per channel; providers behind adapters (Twilio, SMTP — Amazon SES in staging and production, Mailpit locally — then SendGrid/Brevo as fallbacks, FCM/APNs). `notification.email_provider_order` defaults to `[smtp, sendgrid, brevo]` (TASK-112, PRD §12 q1222).
 - New trigger family: `event.invitation`, `event.counter_proposal`, `event.decision`, `rps.challenge`, `rps.accepted`, `rps.declined`, `rps.cycle_opened`, `rps.countdown`, `rps.result`, `gift.received`, `gift.redeemed`, `wishlist.item_gifted`.
 - Deep links follow `jeiger://` (mobile) and `https://jeiger.com/…` (web) with universal-link association; the Play button and invitation forms resolve to the correct surface.
 - A link **shared by a person** is the `https://` one on every surface, never the `jeiger://` one: a

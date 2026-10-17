@@ -1,6 +1,6 @@
 /**
- * SMTP — Mailpit locally, a relay in staging (the P09 prompt: "Local: SMTP →
- * Mailpit").
+ * SMTP — Mailpit locally (the P09 prompt: "Local: SMTP → Mailpit"), and Amazon
+ * SES's SMTP interface in staging and production (TASK-112, PRD §12 q1222).
  *
  * `SMTP_URL` is parsed into an options object rather than handed to
  * `createTransport` as a string, because the string overload takes no connection
@@ -14,9 +14,13 @@
  * hundred messages over a few connections rather than a hundred TCP handshakes.
  *
  * Configured means `SMTP_URL` is set. It is optional in the schema because a
- * production deployment sends through SendGrid or Brevo and has no relay at all;
- * `isConfigured()` returning false is how the registry skips this adapter
- * without treating a missing URL as an outage.
+ * deployable that sends no email (api-core, api-worker) has no relay, and an
+ * environment whose relay is not sealed yet still boots: `isConfigured()`
+ * returning false is how the registry skips this adapter without treating a
+ * missing URL as an outage. In staging and production the URL is
+ * `smtps://…@email-smtp.<region>.amazonaws.com:465`, sealed by
+ * `seal-app-secrets.sh <env> --smtp-url`, which percent-encodes the SES
+ * password's `/`, `+` and `=` for the decoding below.
  */
 
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
