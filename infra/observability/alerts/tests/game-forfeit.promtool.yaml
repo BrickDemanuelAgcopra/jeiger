@@ -1,0 +1,101 @@
+# promtool unit tests for JeigerGameTimerJobsFailing (alerts/queues.rules.yaml).
+#
+# Run by apps/api/test/infra/alert-rules-promtool.test.ts, which extracts the
+# PrometheusRule's groups into `rules.yaml` beside this file (annotations
+# removed: they are prose, and promtool would compare them verbatim) and runs
+# the `promtool` of the Prometheus prod runs. Never applied: 01-install.sh
+# applies alerts/*.rules.yaml only.
+#
+# What the rule must do (prod operator, 2026-10-17): page on a NEW failure, per
+# environment; never on a failed set that is merely still there (it is kept
+# seven days) or that shrinks (removeOnFail trims it); and on a stalled queue.
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 30s
+
+tests:
+  - name: a new failure in prod fires for prod only, then clears once it is fifteen minutes old
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_failed{queue="game-forfeit",k8s_namespace_name="prod",service_instance_id="a"}'
+        values: '0x30 1x40'
+      - series: 'jeiger_queue_failed{queue="game-forfeit",k8s_namespace_name="staging",service_instance_id="b"}'
+        values: '0x70'
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="game-forfeit",k8s_namespace_name="prod",service_instance_id="a"}'
+        values: '0x70'
+    alert_rule_test:
+      - eval_time: 33m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts: []
+      - eval_time: 38m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              k8s_namespace_name: prod
+      - eval_time: 55m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts: []
+
+  - name: a failed set that is only still there never fires (the seven-day page this replaces)
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_failed{queue="game-forfeit",k8s_namespace_name="staging",service_instance_id="b"}'
+        values: '3x70'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts: []
+
+  - name: a trim (the gauge falls) never fires
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_failed{queue="game-forfeit",k8s_namespace_name="prod",service_instance_id="a"}'
+        values: '5x20 2x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts: []
+
+  - name: a stalled queue fires for its environment
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_failed{queue="game-forfeit",k8s_namespace_name="staging",service_instance_id="b"}'
+        values: '0x40'
+      - series: 'jeiger_queue_oldest_waiting_age_seconds{queue="game-forfeit",k8s_namespace_name="staging",service_instance_id="b"}'
+        values: '0x10 300x30'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              k8s_namespace_name: staging
+
+  - name: two replicas reporting the same level are one alert, not two
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_failed{queue="game-forfeit",k8s_namespace_name="prod",service_instance_id="a"}'
+        values: '0x20 1x20'
+      - series: 'jeiger_queue_failed{queue="game-forfeit",k8s_namespace_name="prod",service_instance_id="b"}'
+        values: '0x20 1x20'
+    alert_rule_test:
+      - eval_time: 28m
+        alertname: JeigerGameTimerJobsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              service: api-worker
+              k8s_namespace_name: prod

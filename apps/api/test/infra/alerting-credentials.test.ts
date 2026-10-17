@@ -287,11 +287,15 @@ describe('config/alertmanager.yaml.tmpl: page → email + Telegram, ticket → T
     expect(config.receivers.some((r) => r.slack_configs)).toBe(false);
   });
 
-  it('the chat ID renders as an integer, and messages are plain text', () => {
+  // HTML, said explicitly: the Prometheus Operator drops an empty
+  // `parse_mode` (`omitempty`), so '' ran as Alertmanager's default HTML
+  // anyway, which is how the first live install got the "exceeds Telegram
+  // limits" replacement. HTML escapes `<` and `&` (html/template).
+  it('the chat ID renders as an integer, and the parse mode is the one that actually runs (HTML)', () => {
     for (const name of ['jeiger-page', 'jeiger-ticket']) {
       for (const tg of receiver(name).telegram_configs ?? []) {
         expect(tg.chat_id, name).toBe(-5430869167);
-        expect(tg.parse_mode, name).toBe('');
+        expect(tg.parse_mode, name).toBe('HTML');
       }
     }
   });
