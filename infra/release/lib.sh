@@ -108,3 +108,49 @@ image_tag() {
     *) die "infra/docker/images.json has no entry for '${image}'." ;;
   esac
 }
+
+# require_api_url <url> <environment> — the `--api-url` mode of the scripts that
+# talk to `api-core` (pilot-date-events.sh, phase-flags.sh, flag-rollout.sh;
+# prod operator ruling R5, 2026-10-17).
+#
+# These scripts need `node` and the built `@jeiger/contracts` (flag-rollout's
+# `isInRollout`), and no cluster node has Node. So they run from a workstation,
+# and `api-core` is reached through a port-forward that brick opens on jeiger-1
+# (`--address 127.0.0.1`) and an `ssh -L` tunnel bound to 127.0.0.1. The URL
+# must therefore be a loopback address: anything else would be a script sending
+# an admin's password to whatever host a typo named. Production is refused in
+# this mode until it has an admin path of its own (R2's bootstrap command, R3's
+# TOTP smoke step).
+require_api_url() {
+  local url="${1-}" environment="${2-}"
+  [[ $url =~ ^http://127\.0\.0\.1:[1-9][0-9]{1,4}$ ]] ||
+    die "--api-url must be http://127.0.0.1:<port>, the local end of an ssh -L tunnel; got '${url}'"
+  [[ $environment != prod ]] ||
+    die '--api-url refuses --environment prod until prod has an admin path (R2 bootstrap, R3 TOTP smoke).'
+}
+
+# open_api <namespace> <api-url or ''> — sets API to `<base>/api/v1`.
+#
+# With an --api-url (already checked by require_api_url), nothing is forwarded.
+# Without one, `kubectl port-forward svc/api-core` on a free local port, the way
+# smoke.sh reaches the cluster, with its pid in FORWARD_PID for the caller's
+# cleanup trap. The forward's output goes to "${TMP}/pf.log", so TMP must exist.
+open_api() {
+  local namespace="$1" url="$2" port=''
+  if [[ -n $url ]]; then
+    # shellcheck disable=SC2034 # API is read by the script that sourced this file.
+    API="${url}/api/v1"
+    return 0
+  fi
+  kubectl port-forward -n "$namespace" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
+  FORWARD_PID=$!
+  for _ in $(seq 1 60); do
+    port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p;/^Forwarding from/q' "${TMP}/pf.log")"
+    [[ -n $port ]] && break
+    kill -0 "$FORWARD_PID" 2>/dev/null || break
+    sleep 0.25
+  done
+  [[ -n $port ]] || die "port-forward to api-core in ${namespace} did not open"
+  # shellcheck disable=SC2034 # API is read by the script that sourced this file.
+  API="http://127.0.0.1:${port}/api/v1"
+}

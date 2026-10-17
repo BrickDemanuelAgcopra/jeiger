@@ -79,6 +79,7 @@ SAMPLES=2000
 SHOW_ONLY=0
 ENABLE=0
 NAMESPACE=''
+API_URL=''
 
 while (($#)); do
   case "$1" in
@@ -110,6 +111,10 @@ while (($#)); do
       SHOW_ONLY=1
       shift
       ;;
+    --api-url)
+      API_URL="${2-}"
+      shift 2
+      ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -118,10 +123,15 @@ require_environment "$ENVIRONMENT"
 [[ -n $FLAG ]] || die 'usage: flag-rollout.sh --environment <env> --flag <key> [--to <0-100> | --show]'
 ((SHOW_ONLY || ENABLE)) || [[ $TO =~ ^([0-9]|[1-9][0-9]|100)$ ]] ||
   die "--to must be a whole percent from 0 to 100; got '${TO}'"
-require_cmd kubectl curl node
+if [[ -n $API_URL ]]; then
+  require_api_url "$API_URL" "$ENVIRONMENT"
+  require_cmd curl node
+else
+  require_cmd kubectl curl node
+fi
 
 NAMESPACE="${NAMESPACE:-$ENVIRONMENT}"
-readonly ENVIRONMENT FLAG TO SAMPLES SHOW_ONLY ENABLE NAMESPACE
+readonly ENVIRONMENT FLAG TO SAMPLES SHOW_ONLY ENABLE NAMESPACE API_URL
 
 # The same two counters and the same two words `smoke.sh` prints, defined here
 # rather than moved into `lib.sh`: `smoke.sh` also carries a `LAST_OK` its
@@ -155,19 +165,9 @@ trap cleanup EXIT
 # Reach the API the way `smoke.sh` does: a port-forward, not DNS.
 # ---------------------------------------------------------------------------
 
-log "api-core in ${NAMESPACE}"
-kubectl port-forward -n "$NAMESPACE" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
-FORWARD_PID=$!
-
-PORT=''
-for _ in $(seq 1 60); do
-  PORT="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p;/^Forwarding from/q' "${TMP}/pf.log")"
-  [[ -n $PORT ]] && break
-  kill -0 "$FORWARD_PID" 2>/dev/null || break
-  sleep 0.25
-done
-[[ -n $PORT ]] || die "port-forward to api-core in ${NAMESPACE} did not open"
-readonly API="http://127.0.0.1:${PORT}/api/v1"
+log "api-core in ${NAMESPACE}${API_URL:+ via ${API_URL}}"
+open_api "$NAMESPACE" "$API_URL"
+readonly API
 
 # `login <email> <password>` — echoes `<accessToken> <userId>`, or dies.
 login() {

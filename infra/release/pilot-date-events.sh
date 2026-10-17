@@ -78,6 +78,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 ENVIRONMENT=''
 NAMESPACE=''
+API_URL=''
 COUNTRY='CA'
 CITIES='Toronto,Ottawa,Hamilton'
 SHOW_ONLY=0
@@ -121,6 +122,10 @@ while (($#)); do
       OFF=1
       shift
       ;;
+    --api-url)
+      API_URL="${2-}"
+      shift 2
+      ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -134,10 +139,15 @@ require_environment "$ENVIRONMENT"
 [[ ",${CITIES}," != *",${OUTSIDE_CITY},"* ]] ||
   die "--cities includes ${OUTSIDE_CITY}, the out-of-pilot city probe"
 FIRST_CITY="${CITIES%%,*}"
-require_cmd kubectl curl jq
+if [[ -n $API_URL ]]; then
+  require_api_url "$API_URL" "$ENVIRONMENT"
+  require_cmd curl jq
+else
+  require_cmd kubectl curl jq
+fi
 
 NAMESPACE="${NAMESPACE:-$ENVIRONMENT}"
-readonly ENVIRONMENT NAMESPACE COUNTRY CITIES FIRST_CITY SHOW_ONLY OFF
+readonly ENVIRONMENT NAMESPACE COUNTRY CITIES FIRST_CITY SHOW_ONLY OFF API_URL
 
 PASSED=0
 FAILED=0
@@ -166,19 +176,9 @@ trap cleanup EXIT
 # Reach the API the way `smoke.sh` does: a port-forward, not DNS.
 # ---------------------------------------------------------------------------
 
-log "api-core in ${NAMESPACE}"
-kubectl port-forward -n "$NAMESPACE" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
-FORWARD_PID=$!
-
-PORT=''
-for _ in $(seq 1 60); do
-  PORT="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p;/^Forwarding from/q' "${TMP}/pf.log")"
-  [[ -n $PORT ]] && break
-  kill -0 "$FORWARD_PID" 2>/dev/null || break
-  sleep 0.25
-done
-[[ -n $PORT ]] || die "port-forward to api-core in ${NAMESPACE} did not open"
-readonly API="http://127.0.0.1:${PORT}/api/v1"
+log "api-core in ${NAMESPACE}${API_URL:+ via ${API_URL}}"
+open_api "$NAMESPACE" "$API_URL"
+readonly API
 
 json_string() { printf '%s' "$1" | jq -Rs .; }
 
@@ -192,7 +192,9 @@ login() {
   if printf '%s' "$body" | jq -e 'has("mfa") or has("challengeId")' >/dev/null; then
     die "${email} answered an MFA challenge rather than a session"
   fi
-  printf '%s' "$body" | jq -er '"\(.tokens.accessToken) \(.user.id)"' ||
+  # Both fields must be strings: `jq -e` over a string interpolation succeeds on
+  # nulls, so a 401's body used to print "signed in" with the token `null`.
+  printf '%s' "$body" | jq -er 'if (.tokens.accessToken | type) == "string" and (.user.id | type) == "string" then "\(.tokens.accessToken) \(.user.id)" else empty end' ||
     die "could not sign in as ${email}: $(printf '%s' "$body" | head -c 200)"
 }
 
