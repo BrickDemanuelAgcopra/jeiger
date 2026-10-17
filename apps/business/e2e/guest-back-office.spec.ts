@@ -385,11 +385,17 @@ test('with the add-on: every back-office surface adds, and the API keeps it', as
   await page.goto(`/b/${businessId}/reservations/calendar`);
   await expect(page.getByTestId('book-calendar')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('report-seatings')).toContainText('1');
-  await expect(page.getByTestId('report-toGo')).toHaveText('1');
   await expect(page.getByTestId('report-texts')).toContainText('1 sent');
   // The day's turn is unmeasured until a table clears: a dash, never "0 minutes".
   await expect(page.getByTestId('report-turn')).toHaveText('—');
   await expectAccessible(page);
+
+  // The to-go order counts on its pickup's day, which from 23:40 London time is
+  // tomorrow's report, not today's (the to-go list's PR #29 failure, met again
+  // here at 22:56 UTC on #73's run). `toGoDay` is the day the order was placed on.
+  await page.goto(`/b/${businessId}/reservations/calendar${toGoQuery()}`);
+  await expect(page.getByTestId('book-calendar')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('report-toGo')).toHaveText('1');
 });
 
 test('without the add-on: adding is refused; reading, forgetting and moving an order along are not', async ({
