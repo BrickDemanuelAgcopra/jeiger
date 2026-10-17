@@ -94,10 +94,15 @@ jobs:
         # Which Playwright suites this run needs (owner, 2026-10-12: CI time
         # and Actions minutes). Every rule fails towards running more:
         #
-        # 0. A push to `main` whose pull request was green on exactly this
-        #    `main` (its `ci/tested-base` status names the merge's first parent):
-        #    nothing runs again — the merge tree IS the tree that run tested
-        #    (owner, 2026-10-17: Actions minutes, option A).
+        # 0. A push to `main` that is a merge commit whose parents are exactly
+        #    [the `main` its pull request was green on, that pull request's head]
+        #    (the PR is the one whose `merge_commit_sha` is this commit; the base
+        #    is its head's `ci/tested-base` status): nothing runs again — the
+        #    merge tree IS the tree that run tested (owner, 2026-10-17: Actions
+        #    minutes, option A). A squash or rebase merge has other parents and
+        #    runs everything. `pnpm audit` is skipped with the rest: a new
+        #    advisory is caught by the next pull request run, by Dependabot, and
+        #    by the audit step of docs/ops/CHECKLIST-release.md before any tag.
         # 1. Not a pull request (any other push to `main`): every suite.
         # 2. A push whose only new files are docs or task files, on top of a
         #    commit whose `CI` check passed: none — that commit's Playwright
@@ -167,8 +172,9 @@ jobs:
 
           if [[ $EVENT != pull_request ]]; then
             # Rule 0. Any failure to read the PR or the status runs everything.
-            pr_head="$(gh api "repos/${REPO}/commits/${SHA}/pulls" --jq '.[0].head.sha // ""' || true)"
-            parent="$(gh api "repos/${REPO}/commits/${SHA}" --jq '.parents[0].sha // ""' || true)"
+            pulls="$(gh api "repos/${REPO}/commits/${SHA}/pulls" || echo '[]')"
+            pr_head="$(jq -r --arg sha "$SHA" 'map(select(.merge_commit_sha == $sha))[0].head.sha // ""' <<< "$pulls" || true)"
+            parents="$(gh api "repos/${REPO}/commits/${SHA}" --jq '[.parents[].sha]' || echo '[]')"
             tested_base=''
             if [[ -n $pr_head ]]; then
               statuses="$(gh api "repos/${REPO}/commits/${pr_head}/statuses" || echo '[]')"
@@ -176,9 +182,10 @@ jobs:
               tested_base="$(jq -r '[.[] | select(.context == "ci/tested-base")][0]
                 | select(.state == "success") | .description // ""' <<< "$statuses" || true)"
             fi
-            echo "pull request head: ${pr_head:-none}; first parent: ${parent:-none}; tested on: ${tested_base:-none}"
-            if [[ -n $parent && $tested_base == "$parent" ]]; then
-              echo "::notice::${pr_head:0:8} was green on exactly ${parent:0:8}: this merge's tree is the one it tested. Nothing runs again."
+            echo "pull request head: ${pr_head:-none}; parents: $(jq -c . <<< "$parents"); tested on: ${tested_base:-none}"
+            if [[ -n $tested_base && -n $pr_head ]] &&
+              jq -e --arg base "$tested_base" --arg head "$pr_head" '. == [$base, $head]' <<< "$parents" >/dev/null; then
+              echo "::notice::${pr_head:0:8} was green on exactly ${tested_base:0:8}, and this merge is [${tested_base:0:8}, ${pr_head:0:8}]: its tree is the one that run tested. Nothing runs again."
               {
                 echo "e2e=false"
                 echo "suites=[]"
@@ -309,14 +316,6 @@ jobs:
       - name: Formatting
         run: pnpm format:check
 
-      # Option B: a docs-only change skips the API matrix, whose `unit` project
-      # is where the tests that read the documents live (CLAUDE.md's line
-      # budget, PDD §18's scenario table, the task files). They read files and
-      # need no stack, so they run here instead.
-      - name: API document tests (docs-only change)
-        if: needs.changes.outputs.api == 'false'
-        run: pnpm --filter @jeiger/api exec vitest run --project unit test/quality
-
       # P40's addition. Nothing linted shell before, and by this prompt `infra/`
       # carries about forty scripts that bootstrap a cluster, deploy the data
       # stores, drive a release and roll it back — all run by hand, none covered by
@@ -356,6 +355,18 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # Option B: a docs-only change skips the API matrix, whose `unit` project
+      # is where the tests that read the documents live: test/quality
+      # (CLAUDE.md's line budget, PDD §18's scenario table, the task files) and
+      # test/infra, which reads infra/**/*.md — ALERTS.md's runbook anchors
+      # (observability.test.ts), RUNBOOK.md (data-deploy, data-runbook) and
+      # RELEASE.md (release-workflow) (prod operator, #75 review). They read
+      # files and need no stack, so they run here instead — after the build, because
+      # most of them import the workspace packages (@jeiger/contracts' dist).
+      - name: API document tests (docs-only change)
+        if: needs.changes.outputs.api == 'false'
+        run: pnpm --filter @jeiger/api exec vitest run --project unit test/quality test/infra
 
       # After the build, because it reads `.next/static` — which is the point.
       # P28's acceptance criterion is that only `NEXT_PUBLIC_*` reaches the
