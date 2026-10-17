@@ -35,12 +35,16 @@ const hasDocker = spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 
  * "permission denied" (CI, #76's first run; Docker Desktop ignores modes, so
  * Windows never showed it). Run as the host's own user where there is one, and
  * open the directory as well.
+ *
+ * `--quiet` because the first case on a fresh runner pulls the image, and the
+ * pull's "Status: Downloaded newer image" line followed amtool's answer into
+ * the output (#76's second run); `stdout` is the tool's answer alone.
  */
 function docker(
   image: string,
   mount: string,
   args: string[],
-): { status: number | null; out: string } {
+): { status: number | null; stdout: string; out: string } {
   chmodSync(mount, 0o755);
   const user =
     process.getuid && process.getgid ? ['--user', `${process.getuid()}:${process.getgid()}`] : [];
@@ -49,6 +53,7 @@ function docker(
     [
       'run',
       '--rm',
+      '--quiet',
       ...user,
       '-v',
       `${mount}:/work:ro`,
@@ -61,7 +66,11 @@ function docker(
     ],
     { encoding: 'utf8', timeout: 180_000 },
   );
-  return { status: result.status, out: `${result.stdout}${result.stderr}` };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    out: `${result.stdout}${result.stderr}`,
+  };
 }
 
 interface RuleGroup {
@@ -135,7 +144,7 @@ describe.skipIf(!hasDocker)('Alertmanager routing: staging never pages', () => {
         ...labels.split(' '),
       ]);
       expect(r.status, r.out).toBe(0);
-      expect(r.out.trim().split('\n').at(-1)).toBe(receiver);
+      expect(r.stdout.trim().split('\n').at(-1), r.out).toBe(receiver);
     },
     200_000,
   );
