@@ -141,7 +141,8 @@ The resulting rule set, and why each line is scoped the way it is:
 | ---------- | ----- | ---------------- | --------------------------------------------------------- |
 | 80         | tcp   | anywhere         | The ingress controller. ACME HTTP-01 needs it too.        |
 | 443        | tcp   | anywhere         | The ingress controller.                                   |
-| `SSH_PORT` | tcp   | `ADMIN_SSH_CIDR` | Operators. Not the internet.                              |
+| `SSH_PORT` | tcp   | `ADMIN_SSH_CIDR` | Operators.                                                |
+| `SSH_PORT` | tcp   | anywhere         | **Only with `SSH_FROM_ANYWHERE=1`** (prod fleet), below.  |
 | 6443       | tcp   | `PRIVATE_CIDR`   | The Kubernetes API, between nodes.                        |
 | 6443       | tcp   | anywhere         | **Added by `07-ci-access.sh`** — see below.               |
 | 10250      | tcp   | `PRIVATE_CIDR`   | The kubelet, which can exec into any pod on the node.     |
@@ -163,6 +164,16 @@ DPT=9100` / `DPT=2381` in `journalctl -k`.
 Default `deny incoming`, `deny routed`, `allow outgoing`. The captured output is
 [`evidence/ufw-status.redacted.txt`](evidence/ufw-status.redacted.txt) — taken
 before `07-ci-access.sh` existed, so it shows 6443 on the private CIDR only.
+
+**SSH from anywhere is the owner's decision, and the production fleet runs it.** It was hand-added on
+2026-10-14 and recorded on 2026-10-16 as `SSH_FROM_ANYWHERE=1`, which keeps the `ADMIN_SSH_CIDR` rule and
+adds `ufw allow 22/tcp comment 'ssh (anywhere, keys only)'` (v4 and v6). The reason: the owner reaches the
+nodes from more than one network, and a home address changes. A node that stops answering SSH can only be
+reached through Contabo's web console. What still holds: keys only, no root login, no passwords or
+keyboard-interactive (section 2), and fail2ban's sshd jail (section 3). The cost is that every scanner on
+the internet reaches sshd, so a pre-auth sshd vulnerability would be exposed; unattended-upgrades is what
+answers that. To revert: `ufw delete allow 22/tcp` on each node, after confirming each `ADMIN_SSH_CIDR` rule
+is present. The drift the 2026-10-16 capture shows is listed in its header.
 
 **The second 6443 rule is P39's, and it is a real amendment rather than a
 clarification.** The release pipeline runs on GitHub-hosted runners, which have

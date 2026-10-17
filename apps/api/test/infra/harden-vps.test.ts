@@ -172,3 +172,51 @@ describe('01-harden-vps.sh 4c: no cache-dropping or trimming cron job (TASK-108z
     expect(script).not.toMatch(/systemctl\s+(stop|disable|mask)[^\n]*fstrim/u);
   });
 });
+
+/** Every `ufw` call configure_ufw makes (on stderr: the script sends ufw stdout to /dev/null), one line each, with SSH_FROM_ANYWHERE set as given. */
+function ufwCalls(anywhere: '0' | '1'): string[] {
+  const result = spawnSync('bash', [], {
+    input: [
+      'set -euo pipefail',
+      'ufw() { printf "ufw %s\n" "$*" >&2; }',
+      'log() { :; }',
+      `SSH_FROM_ANYWHERE=${anywhere} SSH_PORT=22 ADMIN_SSH_CIDR=203.0.113.4/32`,
+      'PRIVATE_CIDR=10.0.0.0/22 POD_CIDR=10.42.0.0/16 SERVICE_CIDR=10.43.0.0/16',
+      fn(script, 'configure_ufw'),
+      'configure_ufw',
+    ].join('\n'),
+    encoding: 'utf8',
+    cwd: repo,
+  });
+  expect(result.status, result.stderr).toBe(0);
+  return result.stderr.split('\n').filter((line) => line.startsWith('ufw allow'));
+}
+
+describe('01-harden-vps.sh 5: SSH from anywhere only on request (owner, 2026-10-16)', () => {
+  const anywhere = 'ufw allow 22/tcp comment ssh (anywhere, keys only)';
+  const admin =
+    'ufw allow from 203.0.113.4/32 to any port 22 proto tcp comment ssh (admin cidr only)';
+
+  it.skipIf(!hasBash)('SSH_FROM_ANYWHERE=0 opens 22 to the admin CIDR alone', () => {
+    const calls = ufwCalls('0');
+    expect(calls).toContain(admin);
+    // Port 22 only: `/22` in the private CIDR is not SSH.
+    expect(calls.filter((c) => / port 22 |^ufw allow 22\//.test(c))).toEqual([admin]);
+  });
+
+  it.skipIf(!hasBash)('SSH_FROM_ANYWHERE=1 keeps the admin rule and adds the fleet rule', () => {
+    const calls = ufwCalls('1');
+    expect(calls).toContain(admin);
+    expect(calls).toContain(anywhere);
+    // Nothing else opens to anywhere but 80, 443 and 22.
+    expect(calls.filter((c) => !c.includes(' from ')).map((c) => c.split(' ')[2])).toEqual([
+      '80/tcp',
+      '443/tcp',
+      '22/tcp',
+    ]);
+  });
+
+  it('asks before it opens SSH to the world', () => {
+    expect(script).toMatch(/if \[\[ \$SSH_FROM_ANYWHERE == 1 \]\]; then\n  confirm_destructive/);
+  });
+});
