@@ -13,7 +13,7 @@
  * Skipped where Docker is not running; CI's runners have it.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -29,16 +29,27 @@ const ALERTMANAGER = 'quay.io/prometheus/alertmanager:v0.34.0';
 
 const hasDocker = spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0;
 
+/**
+ * The images run as `nobody`, and `mkdtemp` makes a 0700 directory owned by
+ * whoever runs the tests: on a Linux runner the container then reads
+ * "permission denied" (CI, #76's first run; Docker Desktop ignores modes, so
+ * Windows never showed it). Run as the host's own user where there is one, and
+ * open the directory as well.
+ */
 function docker(
   image: string,
   mount: string,
   args: string[],
 ): { status: number | null; out: string } {
+  chmodSync(mount, 0o755);
+  const user =
+    process.getuid && process.getgid ? ['--user', `${process.getuid()}:${process.getgid()}`] : [];
   const result = spawnSync(
     'docker',
     [
       'run',
       '--rm',
+      ...user,
       '-v',
       `${mount}:/work:ro`,
       '-w',
