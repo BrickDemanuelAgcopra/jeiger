@@ -620,6 +620,9 @@ deployables:
       - messaging-retention
       - product-stats
       - quota
+      # TASK-108z · `SRCH-4`: the nightly "People also search for" build. It ran on
+      # the indexer's queue, whose SELECT-only role refused every run.
+      - search-discovery
       # P99a · `AIP-1`: a finished call's transcription and summary (waits on a vendor),
       # and the receptionist retention sweep that deletes recordings at the provider.
       - receptionist

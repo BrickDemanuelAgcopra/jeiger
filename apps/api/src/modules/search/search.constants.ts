@@ -263,6 +263,20 @@ export const INDEXER_JOBS = {
   reindex: 'search.reindex',
   refreshOpenWindows: 'search.refresh-open-windows',
   rebuild: 'search.rebuild',
+  /**
+   * P83e · `SRCH-4`. No longer scheduled here: the build moved to the
+   * `search-discovery` queue in `api-worker` (TASK-108z). The name stays so a
+   * job the old schedule left behind is recognised and dropped, not
+   * dead-lettered as unknown.
+   */
+  relatedQueries: 'search.related-queries',
+} as const;
+
+/** The `search-discovery` queue, drained by `api-worker` (TASK-108z). */
+export const SEARCH_DISCOVERY_QUEUE = 'search-discovery' as const;
+
+/** Jobs on the `search-discovery` queue. */
+export const SEARCH_DISCOVERY_JOBS = {
   /** P83e · `SRCH-4` — the nightly "People also search for" build. */
   relatedQueries: 'search.related-queries',
 } as const;
@@ -275,9 +289,9 @@ export const OPEN_WINDOW_REFRESH_CRON = '17 3 * * *';
  * open-window refresh and well after midnight UTC.
  *
  * Off the hour for `OPEN_WINDOW_REFRESH_CRON`'s reason, and at a *different*
- * minute from it because the two run in the same process on the same queue:
- * a shared minute would have a run of two hundred searches competing with the
- * hours re-expansion for the same cluster, every night, for no reason.
+ * minute from it: the two now run in different processes (TASK-108z), but
+ * against the same cluster, and a shared minute would have a run of two hundred
+ * searches competing with the hours re-expansion every night for no reason.
  */
 export const RELATED_QUERIES_CRON = '43 2 * * *';
 

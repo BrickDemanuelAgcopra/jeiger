@@ -44,10 +44,6 @@ import { JeigerWorkerHost } from '../../../infra/queue/base.processor.js';
 import type { QueueName } from '../../../infra/queue/queue.constants.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { INDEXER_JOBS } from '../search.constants.js';
-import {
-  RelatedQueriesBuilder,
-  type RelatedQueriesBuildOutcome,
-} from '../discovery/related-queries.builder.js';
 import { RebuildService, type RebuildOutcome } from './rebuild.service.js';
 import { ReindexService, type ReindexOutcome } from './reindex.service.js';
 
@@ -61,7 +57,8 @@ export interface IndexerJobResult {
   readonly outcomes?: readonly ReindexOutcome[];
   readonly refreshed?: number;
   readonly rebuilt?: readonly RebuildOutcome[];
-  readonly related?: RelatedQueriesBuildOutcome;
+  /** A related-query job the old schedule left on this queue, dropped. */
+  readonly dropped?: string;
 }
 
 @Processor('indexer')
@@ -73,7 +70,6 @@ export class IndexerProcessor extends JeigerWorkerHost<ReindexJob, IndexerJobRes
     queues: QueueService,
     private readonly reindex: ReindexService,
     private readonly rebuild: RebuildService,
-    private readonly related: RelatedQueriesBuilder,
   ) {
     super(queues);
   }
@@ -84,14 +80,15 @@ export class IndexerProcessor extends JeigerWorkerHost<ReindexJob, IndexerJobRes
     }
 
     /*
-     * P83e · `search.related-queries`. Idempotent, so it takes the shared retry
-     * policy rather than `rebuild`'s `UnrecoverableError`: the build replaces
-     * the whole set in one transaction, so a run that failed left yesterday's
-     * relations exactly where they were and a retry simply computes the same
-     * answer again.
+     * P83e · `search.related-queries` ran here until TASK-108z and now runs in
+     * `api-worker` (`related-queries.jobs.ts`): this process's PostgreSQL role
+     * cannot write the table it replaces. `IndexerScheduler` removes the old
+     * schedule on boot; a job it already created is completed as a no-op
+     * rather than dead-lettered, because the build it stood for runs on the
+     * other queue the same night.
      */
     if (job.name === INDEXER_JOBS.relatedQueries) {
-      return { related: await this.related.build() };
+      return { dropped: 'search.related-queries runs on search-discovery (api-worker)' };
     }
 
     /*
