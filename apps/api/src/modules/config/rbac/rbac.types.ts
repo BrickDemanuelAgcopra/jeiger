@@ -80,3 +80,16 @@ export class RoleGrantRejectedError extends Error {
     this.name = 'RoleGrantRejectedError';
   }
 }
+
+/**
+ * The first Super Admin is granted once, by `identity:bootstrap-super-admin`
+ * (prod operator ruling R2, 2026-10-17). Refused once anybody holds a role
+ * that carries `permission.role.assign`: from then on the admin console grants
+ * roles, audited under a person's id.
+ */
+export class BootstrapRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BootstrapRefusedError';
+  }
+}

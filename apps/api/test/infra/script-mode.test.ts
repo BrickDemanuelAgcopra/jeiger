@@ -24,6 +24,7 @@ const src = resolve(import.meta.dirname, '../../src');
 const SCRIPTS = {
   'modules/search/scripts/reindex.ts': 'IndexerModule',
   'infra/staging-seed/scripts/seed-staging.ts': 'AppModule',
+  'modules/identity/scripts/bootstrap-super-admin.ts': 'AppModule',
 } as const;
 
 function sourceFiles(dir: string): string[] {
@@ -42,7 +43,7 @@ function importsOf(text: string): string[] {
 }
 
 describe('script mode (TASK-108o)', () => {
-  it('is turned on by exactly the two scripts, and by nothing a deployable loads', () => {
+  it('is turned on by exactly the listed scripts, and by nothing a deployable loads', () => {
     const entering = sourceFiles(src)
       .filter((file) =>
         importsOf(readFileSync(file, 'utf8')).some((path) =>

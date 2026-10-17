@@ -29,10 +29,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import {
   BUSINESS_MODULES,
+  ROLES,
+  SUPER_ADMIN_ROLE,
   grantsAllow,
   grantsReachingChildren,
   rbacAllows,
   roleDefinition,
+  rolesHavePermission,
   type FeatureKey,
   type PermissionKey,
   type RoleAssignment,
@@ -56,10 +59,26 @@ import {
   rbacCacheKey,
   type CachedGrant,
 } from './rbac-cache.js';
-import { RoleGrantRejectedError, type RbacReader } from './rbac.types.js';
+import { BootstrapRefusedError, RoleGrantRejectedError, type RbacReader } from './rbac.types.js';
 
 /** PostgreSQL's `unique_violation` — two operators granting the same role at once. */
 const UNIQUE_VIOLATION = '23505';
+
+/**
+ * The roles whose holder may grant roles. A bootstrap is refused while anybody
+ * holds one, whatever the scope: the console is then the way in.
+ */
+const ROLE_GRANTING_ROLES: readonly string[] = ROLES.filter((role) =>
+  rolesHavePermission([role.key], 'permission.role.assign'),
+).map((role) => role.key);
+
+/** One lock for every bootstrap, so two at once cannot both find nobody. */
+const BOOTSTRAP_LOCK_KEY = 'rbac.bootstrap-super-admin';
+
+/** A bootstrap's own audit fields, beside the grant's (R2). */
+interface GrantContext {
+  readonly bootstrapNote: string;
+}
 
 /** What a caller asks for when granting. */
 export interface GrantInput {
@@ -199,7 +218,27 @@ export class RbacService implements RbacReader {
    * the cache is invalidated **after** the commit: deleting the entry first
    * would let a concurrent read repopulate it from the pre-commit state.
    */
-  async grant(input: GrantInput, actorId: string | null): Promise<RoleAssignment> {
+  /**
+   * The first Super Admin (prod operator ruling R2, 2026-10-17; ADR-048). A
+   * production database has no staging seed, so nobody holds a role that can
+   * grant one. This is `grant` itself, under a lock, after checking that
+   * nobody holds any role carrying `permission.role.assign`; the one
+   * `admin_audit` row names no person (`actorId` null) and carries
+   * `actor: "bootstrap"` and the operator's note.
+   */
+  async bootstrapSuperAdmin(userId: string, note: string): Promise<RoleAssignment> {
+    const trimmed = note.trim();
+    if (trimmed.length === 0) {
+      throw new BootstrapRefusedError('A bootstrap needs a note saying who ran it and why.');
+    }
+    return this.grant({ userId, role: SUPER_ADMIN_ROLE }, null, { bootstrapNote: trimmed });
+  }
+
+  async grant(
+    input: GrantInput,
+    actorId: string | null,
+    context?: GrantContext,
+  ): Promise<RoleAssignment> {
     const definition = roleDefinition(input.role);
     if (definition === undefined) {
       throw new RoleGrantRejectedError('unknown_role', `No such role: ${input.role}.`);
@@ -242,6 +281,7 @@ export class RbacService implements RbacReader {
 
     const assignment = await this.dataSource
       .transaction(async (manager) => {
+        if (context !== undefined) await assertNobodyGrantsRoles(manager);
         const row = manager.create(UserRole, {
           userId: input.userId,
           roleId: role.id,
@@ -268,6 +308,9 @@ export class RbacService implements RbacReader {
               scopeId: saved.scopeId,
               jobTitle: saved.jobTitle,
               modules: saved.modules,
+              ...(context === undefined
+                ? {}
+                : { bootstrap: { actor: 'bootstrap', note: context.bootstrapNote } }),
             },
           },
           manager,
@@ -455,4 +498,26 @@ function rethrowDuplicateGrant(error: unknown): never {
     }
   }
   throw error;
+}
+
+/**
+ * Inside the grant's transaction: take the bootstrap lock, then refuse if any
+ * role that carries `permission.role.assign` is held by anybody.
+ */
+async function assertNobodyGrantsRoles(manager: EntityManager): Promise<void> {
+  await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [BOOTSTRAP_LOCK_KEY]);
+  const rows: { holders: number }[] = await manager.query(
+    `SELECT count(*)::int AS holders
+       FROM user_roles ur
+       JOIN roles r ON r.id = ur.role_id
+      WHERE r.key = ANY($1)`,
+    [ROLE_GRANTING_ROLES],
+  );
+  const holders = rows[0]?.holders ?? 0;
+  if (holders > 0) {
+    throw new BootstrapRefusedError(
+      `Refused: ${String(holders)} grant(s) of a role carrying permission.role.assign already exist. ` +
+        'Grant roles through the admin console.',
+    );
+  }
 }
