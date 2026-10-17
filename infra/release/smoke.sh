@@ -4,6 +4,7 @@
 #   infra/release/smoke.sh --environment staging --tag v0.1.0-rc.1
 #   infra/release/smoke.sh --environment prod --tag v0.1.0 --ingress
 #   infra/release/smoke.sh --environment staging --tag v0.1.0-rc.2 --fail-deliberately
+#   infra/release/smoke.sh --environment prod --tag v0.1.0 --ingress --tls-wait 300
 #
 # Called by `deploy.sh` after every `helm upgrade`, and by a human when they
 # want to know whether an environment is healthy right now.
@@ -42,6 +43,18 @@
 # `--ingress` to check the edge as well, which is the form a real staging run
 # uses.
 #
+# **A first install waits for its certificates, for a bounded time.** The
+# Certificates cert-manager issues for a new Ingress (DNS-01) can arrive after
+# the pods are Ready: prod's first install (v0.6.0, deploy run 38925381600)
+# failed one check, jeiger.com "unrecognized name", because web-consumer-tls was
+# issued about a minute after smoke ran. `deploy.sh` passes `--tls-wait 300` on
+# a first install, and the edge check then retries a host that did not answer
+# every `SMOKE_TLS_RETRY_SECONDS` (15) until the bound, logging each attempt.
+# It polls the hosts rather than the Certificates because the deploy identity
+# may not read `cert-manager.io` (40-ci-access-namespace.yaml.tmpl). Only a host
+# that sent nothing is retried: a status, any status, is the answer. The bound
+# covers the waiting, so the last attempt may end up to its own 20 s later.
+#
 # ## Credentials
 #
 #   SMOKE_USER_EMAIL / SMOKE_USER_PASSWORD     an ordinary consumer account
@@ -59,6 +72,7 @@ ENVIRONMENT=''
 TAG=''
 NAMESPACE=''
 CHECK_INGRESS=0
+TLS_WAIT=0
 FAIL_DELIBERATELY=0
 
 while (($#)); do
@@ -83,6 +97,11 @@ while (($#)); do
       CHECK_INGRESS=0
       shift
       ;;
+    --tls-wait)
+      TLS_WAIT="${2-}"
+      [[ $TLS_WAIT =~ ^[0-9]+$ ]] || die "--tls-wait takes a number of seconds, not '${TLS_WAIT}'"
+      shift 2
+      ;;
     # The switch that proves the rollback path in `deploy.sh` is real. It fails
     # one check and leaves every other one running, so the transcript shows a
     # rollback triggered by a failing gate rather than by a broken script.
@@ -98,7 +117,9 @@ require_environment "$ENVIRONMENT"
 require_release_tag "$TAG"
 require_cmd kubectl curl jq
 NAMESPACE="${NAMESPACE:-$ENVIRONMENT}"
-readonly ENVIRONMENT TAG NAMESPACE CHECK_INGRESS FAIL_DELIBERATELY
+TLS_RETRY_SECONDS="${SMOKE_TLS_RETRY_SECONDS:-15}"
+[[ $TLS_RETRY_SECONDS =~ ^[1-9][0-9]*$ ]] || die "SMOKE_TLS_RETRY_SECONDS must be a positive number"
+readonly ENVIRONMENT TAG NAMESPACE CHECK_INGRESS TLS_WAIT TLS_RETRY_SECONDS FAIL_DELIBERATELY
 
 # `LAST_OK` rather than a return code, because a failing check must not end the
 # run: `set -e` would exit on the first `return 1` and the summary — the part
@@ -466,22 +487,41 @@ fi
 # 5. The edge, when asked
 # ---------------------------------------------------------------------------
 
-if ((CHECK_INGRESS)); then
-  log 'ingress and TLS'
-  mapfile -t hosts < <(kubectl get ingress -n "$NAMESPACE" \
-    -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' | tr -d '\r' | grep . | sort -u)
-  ((${#hosts[@]})) || fail 'no Ingress hosts found'
-  for host in "${hosts[@]}"; do
+# check_tls <host> — one host at the edge, retried while `SECONDS` leaves room
+# for another wait before `TLS_DEADLINE` (see the header). Records the result.
+check_tls() {
+  local host="$1" status attempt=1
+  while :; do
     # No `-k`. A certificate that does not verify is a failed release: every
     # browser and every mobile client would refuse it, and the whole point of
     # cert-manager is that this never needs a human.
     status="$(http_code --max-time 20 -o /dev/null "https://${host}/")"
-    if [[ $status == '000' ]]; then
-      fail "https://${host}/ did not answer: $(head -c 160 "${TMP}/curl.err" | tr -d '\n')"
-    else
-      pass "https://${host}/ → ${status} with a verified certificate"
-    fi
+    if [[ $status != '000' ]]; then break; fi
+    ((SECONDS + TLS_RETRY_SECONDS <= TLS_DEADLINE)) || break
+    printf '  wait  https://%s/ attempt %d did not answer (%s); retrying in %ds, %ds left\n' \
+      "$host" "$attempt" "$(head -c 120 "${TMP}/curl.err" | tr -d '\n')" \
+      "$TLS_RETRY_SECONDS" "$((TLS_DEADLINE - SECONDS))"
+    sleep "$TLS_RETRY_SECONDS"
+    attempt=$((attempt + 1))
   done
+  if [[ $status == '000' ]]; then
+    fail "https://${host}/ did not answer after ${attempt} attempt(s): $(head -c 160 "${TMP}/curl.err" | tr -d '\n')"
+  else
+    local after=''
+    if ((attempt > 1)); then after=" (attempt ${attempt})"; fi
+    pass "https://${host}/ → ${status} with a verified certificate${after}"
+  fi
+}
+
+if ((CHECK_INGRESS)); then
+  log 'ingress and TLS'
+  # One bound for every host: the Certificates are issued in parallel.
+  TLS_DEADLINE=$((SECONDS + TLS_WAIT))
+  if ((TLS_WAIT)); then detail "a host that does not answer is retried for up to ${TLS_WAIT}s (first install)"; fi
+  mapfile -t hosts < <(kubectl get ingress -n "$NAMESPACE" \
+    -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' | tr -d '\r' | grep . | sort -u)
+  ((${#hosts[@]})) || fail 'no Ingress hosts found'
+  for host in "${hosts[@]}"; do check_tls "$host"; done
 fi
 
 # ---------------------------------------------------------------------------

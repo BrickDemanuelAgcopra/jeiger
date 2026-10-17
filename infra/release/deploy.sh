@@ -126,6 +126,10 @@ if [[ -n $PREVIOUS_REVISION ]]; then
   log "current release: revision ${PREVIOUS_REVISION} at ${PREVIOUS_TAG:-an unrecorded tag}"
 else
   log "no release named ${RELEASE_NAME} in ${NAMESPACE} — this is a first install"
+  # Its Ingresses are new, so their Certificates may be issued after the pods
+  # are Ready: prod's first install failed smoke on one host that way (run
+  # 38925381600). The gate waits for the edge, bounded; see smoke.sh's header.
+  GATE_ARGS+=(--tls-wait 300)
 fi
 
 # ---------------------------------------------------------------------------

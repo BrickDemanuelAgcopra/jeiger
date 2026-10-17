@@ -106,7 +106,16 @@ infra/release/smoke.sh --environment staging --tag v0.1.0-rc.1
    release), `GET /admin/flags` with an internal role.
 4. `/api/health` on each web surface.
 5. With `--ingress`: every Ingress host answers over TLS **with a certificate
-   that verifies**. No `-k`.
+   that verifies**. No `-k`. On a **first install** `deploy.sh` adds
+   `--tls-wait 300`: a host that sends nothing is retried every 15 s for up to
+   5 minutes, one line per attempt, then fails. A first install's Ingresses are
+   new, and cert-manager can issue their Certificates after the pods are Ready.
+   Prod's first install (v0.6.0, deploy run 38925381600) failed exactly this
+   way: smoke 26/1, jeiger.com `unrecognized name`, because web-consumer-tls
+   (DNS-01) was issued about a minute after smoke ran. The re-run passed 27/0.
+   The check polls the hosts, not the Certificates, because the deploy identity
+   cannot read `cert-manager.io` objects, and the wait does not widen that. An
+   upgrade does not wait: its certificates already exist.
 
 It reaches the application through `kubectl port-forward` rather than public
 DNS, so it works before a hostname exists and from a runner with no route to
