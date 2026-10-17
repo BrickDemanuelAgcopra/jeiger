@@ -48,6 +48,20 @@ const ALERT_DIR = join(OBS_DIR, 'alerts');
 const LOKI_RULE_DIR = join(OBS_DIR, 'loki-rules');
 
 /**
+ * Where every `runbook_url` points: this repository's own ALERTS.md (prod
+ * operator R11, TASK-108z). The rules said `github.com/jeiger/jeiger`, a
+ * repository that does not exist (404, checked 2026-10-17), so the runbook line
+ * of every notification led nowhere. Pinned here, and swept below for any other
+ * spelling anywhere under infra/observability.
+ */
+const RUNBOOK_BASE =
+  'https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#';
+const RUNBOOK_URL = new RegExp(
+  `^${RUNBOOK_BASE.replaceAll(/[.*+?^${}()|[\]\\/]/gu, '\\$&')}[a-z]+$`,
+  'u',
+);
+
+/**
  * PDD §17's table, one dashboard per row, plus the Notification dashboard the
  * P40 prompt asks for separately. The file names are asserted rather than
  * discovered: a dashboard deleted in a refactor is exactly the kind of loss
@@ -579,9 +593,7 @@ describe('alert rules', () => {
       // The runbook URL is put in the notification itself
       // (`config/alertmanager.yaml.tmpl`), so an empty one is a page with
       // nowhere to go.
-      expect(rule.annotations?.['runbook_url'] ?? '').toMatch(
-        /^https:\/\/github\.com\/jeiger\/jeiger\/blob\/main\/infra\/observability\/docs\/ALERTS\.md#[a-z]+$/u,
-      );
+      expect(rule.annotations?.['runbook_url'] ?? '').toMatch(RUNBOOK_URL);
     },
   );
 
@@ -597,6 +609,19 @@ describe('alert rules', () => {
    * hyphens, punctuation dropped. Every `runbook_url` in this repository ends in a
    * bare `[a-z]+`, so comparing against the squashed heading text is exact.
    */
+  it('every runbook_url under infra/observability, docs included, uses the pinned base', () => {
+    const files = readdirSync(OBS_DIR, { recursive: true, encoding: 'utf8' }).filter((f) =>
+      /\.(ya?ml|md|tmpl)$/u.test(f),
+    );
+    const urls = files.flatMap((f) =>
+      [...readFileSync(join(OBS_DIR, f), 'utf8').matchAll(/runbook_url: *(\S+)/gu)].map(
+        (m) => `${f}: ${m[1] ?? ''}`,
+      ),
+    );
+    expect(urls.length).toBeGreaterThanOrEqual(37);
+    expect(urls.filter((u) => !u.split(': ')[1]?.startsWith(RUNBOOK_BASE))).toEqual([]);
+  });
+
   it('every runbook_url points at a section that exists in ALERTS.md', () => {
     const runbook = readFileSync(join(OBS_DIR, 'docs/ALERTS.md'), 'utf8');
     const anchors = new Set<string>();
@@ -719,6 +744,23 @@ describe('Loki alert rules (loki-rules/, TASK-108z)', () => {
     expect(lokiAlertRules.map((r) => r.rule.alert)).toContain(name);
   });
 
+  it('sends the same `cluster` label Prometheus puts on every PrometheusRule alert', () => {
+    // R11: the ruler's alerts carried no `cluster`, so they grouped and read
+    // unlike every other alert. Loki 3.7.7 adds `ruler.external_labels` to each
+    // alert it sends (checked against the image with a capture server).
+    const values = (file: string): Record<string, unknown> =>
+      parse(readFileSync(join(OBS_DIR, 'values', file), 'utf8')) as Record<string, unknown>;
+    const loki = values('loki.values.yaml') as {
+      loki?: { rulerConfig?: { external_labels?: Record<string, string> } };
+    };
+    const kps = values('kube-prometheus-stack.values.yaml') as {
+      prometheus?: { prometheusSpec?: { externalLabels?: Record<string, string> } };
+    };
+    const cluster = kps.prometheus?.prometheusSpec?.externalLabels?.['cluster'];
+    expect(cluster).toBeTruthy();
+    expect(loki.loki?.rulerConfig?.external_labels).toEqual({ cluster });
+  });
+
   it('shares no alert name with a PrometheusRule', () => {
     // One Alertmanager receives both sets, and it groups and silences by name.
     const names = [...alertRules, ...lokiAlertRules].map((r) => r.rule.alert);
@@ -733,9 +775,7 @@ describe('Loki alert rules (loki-rules/, TASK-108z)', () => {
       expect(rule.annotations?.['summary'] ?? '').not.toBe('');
       expect((rule.annotations?.['description'] ?? '').length).toBeGreaterThan(40);
       const url = rule.annotations?.['runbook_url'] ?? '';
-      expect(url).toMatch(
-        /^https:\/\/github\.com\/jeiger\/jeiger\/blob\/main\/infra\/observability\/docs\/ALERTS\.md#[a-z]+$/u,
-      );
+      expect(url).toMatch(RUNBOOK_URL);
       const runbook = readFileSync(join(OBS_DIR, 'docs/ALERTS.md'), 'utf8');
       const anchor = url.split('#')[1] ?? '';
       const headings = [...runbook.matchAll(/^#{2,3} (.+)$/gmu)].map((m) =>
@@ -752,6 +792,23 @@ describe('Loki alert rules (loki-rules/, TASK-108z)', () => {
       expect(rule.expr).toContain('namespace=~"prod-data|staging-data"');
       expect(rule.expr).toContain('container="sentinel"');
     }
+  });
+});
+
+describe("the chart's own alert text (R11, TASK-108z)", () => {
+  it('KubeHpaMaxedOut says which HPA, without the external label it cannot render', () => {
+    // Upstream ends "on cluster {{ $labels.cluster }}.", and `cluster` is added by
+    // Prometheus after the annotations render, so it read "on cluster .". Chart
+    // 90.2.0 uses this map's description in place of its own.
+    const kps = parse(
+      readFileSync(join(OBS_DIR, 'values/kube-prometheus-stack.values.yaml'), 'utf8'),
+    ) as {
+      defaultRules?: { additionalRuleAnnotations?: Record<string, { description?: string }> };
+    };
+    const description =
+      kps.defaultRules?.additionalRuleAnnotations?.['KubeHpaMaxedOut']?.description ?? '';
+    expect(description).toContain('{{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }}');
+    expect(description).not.toContain('cluster');
   });
 });
 

@@ -99,6 +99,10 @@ const PROMTOOL_FILES = [
     'dead-letter.promtool.yaml',
     'raises one dead-letter alert per environment and queue, never merging prod into staging',
   ],
+  [
+    'backlog-exporter.promtool.yaml',
+    'raises the backlog and exporter-absent alerts per environment, a staging one never as prod',
+  ],
 ] as const;
 
 describe.skipIf(!hasDocker)('the queue alerts, under promtool', () => {
@@ -153,6 +157,20 @@ describe.skipIf(!hasDocker)('Alertmanager routing: staging never pages', () => {
     ],
     [
       'severity=ticket k8s_namespace_name=staging alertname=JeigerQueueDeadLetterNotEmpty queue=indexer',
+      'jeiger-ticket',
+    ],
+    // R7 (TASK-108z): the backlog and exporter alerts carry their environment.
+    [
+      'severity=page k8s_namespace_name=prod alertname=JeigerQueueBacklogAge queue=settlement',
+      'jeiger-page',
+    ],
+    [
+      'severity=page k8s_namespace_name=staging alertname=JeigerQueueBacklogAge queue=settlement',
+      'jeiger-ticket',
+    ],
+    ['severity=page k8s_namespace_name=prod alertname=JeigerQueueExporterAbsent', 'jeiger-page'],
+    [
+      'severity=page k8s_namespace_name=staging alertname=JeigerQueueExporterAbsent',
       'jeiger-ticket',
     ],
     ['severity=info namespace=staging alertname=Anything', 'jeiger-null'],

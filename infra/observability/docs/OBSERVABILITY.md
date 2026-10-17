@@ -214,7 +214,7 @@ Put it in the `alerts/*.yaml` file whose subject matches, and give it all of:
     summary: '…' # one line, with a label interpolated
     description: >- # what it means and what to do first
       …
-    runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersomethingspecific
+    runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigersomethingspecific
 ```
 
 `severity` decides who hears about it: `page` goes to email **and** Telegram,

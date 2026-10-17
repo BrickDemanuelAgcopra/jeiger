@@ -54,7 +54,7 @@ spec:
               satisfied and the events are being recorded `failed` in `webhook_events`
               with the error on them. Every one is a revenue event the platform has not
               acted on. Query that table for `status = 'failed'`.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerwebhookhandlerfailing
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerwebhookhandlerfailing
 
         # -------------------------------------------------------------------
         - alert: JeigerPaymentIntentFailureRateHigh
@@ -91,7 +91,7 @@ spec:
               this is not that. Check the Stripe dashboard for a Radar rule or an
               account restriction, and the `fee_schedule` and price book for a
               zero-amount or wrong-currency charge.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpaymentintentfailureratehigh
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpaymentintentfailureratehigh
 
         # -------------------------------------------------------------------
         - alert: JeigerWebhookIgnoredSpike
@@ -122,7 +122,7 @@ spec:
               family that SHOULD be handled and is not, in which case renewals or
               disputes are being silently discarded. The `event_type` label on
               `jeiger_commerce_webhooks_total{outcome="ignored"}` names the families.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerwebhookignoredspike
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerwebhookignoredspike
 
     # -----------------------------------------------------------------------
     - name: jeiger-entitlement
@@ -170,4 +170,4 @@ spec:
               throwing all look like this — and the API returns 200 throughout, so no
               error-rate alert will fire. The `reason` label names which step: check the
               API dashboard's deny-reason panel and then that step's store.
-            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerentitlementdenyingeverything
+            runbook_url: https://github.com/BrickDemanuelAgcopra/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerentitlementdenyingeverything
