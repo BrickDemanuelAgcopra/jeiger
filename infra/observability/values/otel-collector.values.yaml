@@ -230,13 +230,13 @@ config:
       #                                is what lets `metric_expiration` retire a
       #                                dead replica instead of reporting its last
       #                                value for ever.
-      #   k8s.namespace.name           `prod` or `staging`. THE environment label:
-      #                                `deployment.environment.name` is NODE_ENV
-      #                                and reads `production` in both.
+      #   k8s.namespace.name           `prod` or `staging`. THE environment label.
       #   host.name                    the node, so "only the pods on node 3 are
       #                                slow" is visible.
-      #   deployment.environment.name  kept anyway, because it separates a
-      #                                developer's `development` from a cluster.
+      #   deployment.environment.name  `staging` or `prod` from the chart since
+      #                                TASK-108z (it read `production` in both,
+      #                                from NODE_ENV), and a developer's
+      #                                `development` locally.
       resource_constant_labels:
         included:
           - service.name

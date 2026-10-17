@@ -15,7 +15,7 @@
       {
         "name": "env",
         "label": "Environment",
-        "description": "The application namespace. One Prometheus serves both (ADR-047 §1), and k8s_namespace_name is what separates them — NOT deployment_environment_name, which is NODE_ENV and reads `production` in both.",
+        "description": "The application namespace. One Prometheus serves both (ADR-047 §1), and k8s_namespace_name is what separates them — NOT deployment_environment_name, which read `production` in both until TASK-108z and still reads NODE_ENV outside the chart.",
         "type": "custom",
         "query": "staging,prod",
         "multi": true,
