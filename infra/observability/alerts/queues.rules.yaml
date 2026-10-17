@@ -63,15 +63,23 @@ spec:
           # so the threshold is zero — and because nothing drains it
           # automatically, the alert stays up until a human acts. That is the
           # intent, not a flaw.
-          expr: max by (queue) (jeiger_queue_dead_letter) > 0
+          #
+          # `by (k8s_namespace_name, queue)` since TASK-108z, as
+          # JeigerGameTimerJobsFailing below: a bare `max by (queue)` merged the
+          # environments, so prod's one dead-lettered indexer job (2026-10-17)
+          # read as staging's four, under a label naming neither. Each
+          # environment is its own alert now, with its own count. Staging's are
+          # routed to `jeiger-ticket` by `config/alertmanager.yaml.tmpl` on that
+          # label, which a ticket reaches anyway.
+          expr: max by (k8s_namespace_name, queue) (jeiger_queue_dead_letter) > 0
           for: 10m
           labels:
             severity: ticket
             service: api-worker
           annotations:
-            summary: '{{ $value }} job(s) dead-lettered on {{ $labels.queue }}'
+            summary: '{{ $value }} job(s) dead-lettered on {{ $labels.queue }} in {{ $labels.k8s_namespace_name }}'
             description: >-
-              One or more jobs on {{ $labels.queue }} exhausted every retry. Nothing
+              One or more jobs on {{ $labels.queue }} in {{ $labels.k8s_namespace_name }} exhausted every retry. Nothing
               retries them and nothing evicts them. Read them with the ops console or
               `QueueService.queueFor("{{ $labels.queue }}.dead-letter")`, fix the cause,
               and re-enqueue deliberately.

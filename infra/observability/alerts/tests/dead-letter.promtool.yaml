@@ -1,0 +1,62 @@
+# promtool unit tests for JeigerQueueDeadLetterNotEmpty (alerts/queues.rules.yaml).
+#
+# Run by apps/api/test/infra/alert-rules-promtool.test.ts, as
+# game-forfeit.promtool.yaml is. Never applied: 01-install.sh applies
+# alerts/*.rules.yaml only.
+#
+# What the rule must do (prod operator, 2026-10-17, F3 i): one alert per
+# environment and queue, carrying that environment's own count. The bare
+# `max by (queue)` it replaces reported prod's one dead-lettered indexer job
+# as staging's four, under no environment label at all.
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 30s
+
+tests:
+  - name: prod's and staging's dead letters on one queue are two alerts, each with its own count
+    interval: 1m
+    input_series:
+      # Two api-worker replicas per environment report the same level.
+      - series: 'jeiger_queue_dead_letter{queue="indexer",k8s_namespace_name="prod",service_instance_id="p1"}'
+        values: '1x30'
+      - series: 'jeiger_queue_dead_letter{queue="indexer",k8s_namespace_name="prod",service_instance_id="p2"}'
+        values: '1x30'
+      - series: 'jeiger_queue_dead_letter{queue="indexer",k8s_namespace_name="staging",service_instance_id="s1"}'
+        values: '4x30'
+      - series: 'jeiger_queue_dead_letter{queue="indexer",k8s_namespace_name="staging",service_instance_id="s2"}'
+        values: '4x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: JeigerQueueDeadLetterNotEmpty
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: JeigerQueueDeadLetterNotEmpty
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              service: api-worker
+              queue: indexer
+              k8s_namespace_name: prod
+          - exp_labels:
+              severity: ticket
+              service: api-worker
+              queue: indexer
+              k8s_namespace_name: staging
+
+  - name: an environment with an empty dead-letter queue raises nothing
+    interval: 1m
+    input_series:
+      - series: 'jeiger_queue_dead_letter{queue="settlement",k8s_namespace_name="prod",service_instance_id="p1"}'
+        values: '0x30'
+      - series: 'jeiger_queue_dead_letter{queue="settlement",k8s_namespace_name="staging",service_instance_id="s1"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: JeigerQueueDeadLetterNotEmpty
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              service: api-worker
+              queue: settlement
+              k8s_namespace_name: staging
