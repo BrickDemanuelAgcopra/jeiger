@@ -392,7 +392,7 @@ test('with the add-on: every back-office surface adds, and the API keeps it', as
 
   // The to-go order counts on its pickup's day, which from 23:40 London time is
   // tomorrow's report, not today's (the to-go list's PR #29 failure, met again
-  // here at 22:56 UTC on #73's run). `toGoDay` is the day the order was placed on.
+  // here at 22:56 UTC on #73's run). `toGoDay` is the order's pickup day.
   await page.goto(`/b/${businessId}/reservations/calendar${toGoQuery()}`);
   await expect(page.getByTestId('book-calendar')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('report-toGo')).toHaveText('1');

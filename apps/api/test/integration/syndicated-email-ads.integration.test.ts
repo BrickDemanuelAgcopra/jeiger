@@ -122,6 +122,19 @@ function candidate(campaignId: string, businessId: string, subjectId: string, he
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * Bookings here run `today()`..`today()`, so a test that straddles 00:00 UTC
+ * books yesterday and fills today, and serves nothing: #72's run failed
+ * "forgets a person" that way at 00:00 UTC on 2026-10-17. No test in this file
+ * takes a minute, so one that would start in the last minute of a UTC day
+ * starts in the next one instead.
+ */
+async function clearOfMidnight(): Promise<void> {
+  const now = Date.now();
+  const left = 86_400_000 - (now % 86_400_000);
+  if (left < 60_000) await new Promise((done) => setTimeout(done, left + 1_000));
+}
+
 beforeAll(async () => {
   dataSource = new DataSource(dataSourceOptionsFrom(env));
   await dataSource.initialize();
@@ -142,6 +155,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await clearOfMidnight();
   await redis.flushdb();
   // Fresh append-only and guarded tables: this migration down and up.
   const runner = dataSource.createQueryRunner();
