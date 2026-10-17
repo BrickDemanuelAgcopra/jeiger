@@ -5,6 +5,7 @@
 #   sudo ./seal-app-secrets.sh staging                 # the Secrets SECRETS.md lists
 #   sudo ./seal-app-secrets.sh staging --ghcr-pull     # the registry credential (asks)
 #   sudo ./seal-app-secrets.sh staging --print-smoke   # the deploy gate's two passwords
+#   sudo ./seal-app-secrets.sh staging --smtp-url      # the SES relay, merged in (asks)
 #
 # The application-plane twin of infra/k8s/data/seal-secrets.sh, and it runs
 # where that one does: on a server node, as root, AFTER the data plane is up —
@@ -60,9 +61,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 ENV_NAME="${1-}"
 MODE="${2-secrets}"
 [[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
-  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke]'
+  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url]'
 case "$MODE" in
-  secrets | --ghcr-pull | --print-smoke) ;;
+  secrets | --ghcr-pull | --print-smoke | --smtp-url) ;;
   *) die "unknown argument: ${MODE}" ;;
 esac
 
@@ -147,6 +148,103 @@ if [[ $MODE == --ghcr-pull ]]; then
   sed -i 's#^  template:$#  template:\n    type: kubernetes.io/dockerconfigjson#' "$file"
   grep -q '^    type: kubernetes.io/dockerconfigjson$' "$file" || die "could not set the type in ${file}"
   log "done. Apply with: kubectl apply -f ${file}"
+  exit 0
+fi
+
+# --- --smtp-url ---------------------------------------------------------------
+# TASK-112 (PRD §12 q1222): the Amazon SES SMTP relay, as `SMTP_URL`, MERGED
+# into the notification-worker's existing SealedSecret. The secrets mode never
+# seals it: an environment runs without email (the adapter reports
+# unavailable), while any placeholder URL would be dialled.
+#
+# It asks for the two values in the SES console's SMTP credentials CSV and
+# builds the URL itself, because the IAM-derived password routinely holds `/`,
+# `+` or `=`, which must be percent-encoded (`parseSmtpUrl` decodes them) and
+# which a hand-built URL gets wrong silently. `smtps://…:465` is TLS from the
+# first byte. SES_SMTP_HOST overrides the region's endpoint; the default is the
+# owner's choice of us-east-2 (2026-10-17: the AWS account allows no Tokyo).
+#
+# The merge runs on a copy, and only the new `SMTP_URL` line is spliced into
+# the committed file, so its diff is one line and every other key's ciphertext
+# is byte-identical — checked before the file is touched.
+if [[ $MODE == --smtp-url ]]; then
+  [[ -t 0 ]] || die '--smtp-url reads the credentials from a terminal: run it with ssh -t.'
+  require_cmd python3 awk
+  file="$(sealed_path "$NS" jeiger-notification-worker)"
+  [[ -s $file ]] || die "${file} does not exist; this mode adds to the Secret the secrets mode sealed."
+  smtp_host="${SES_SMTP_HOST:-email-smtp.us-east-2.amazonaws.com}"
+  [[ $smtp_host =~ ^email-smtp\.[a-z]{2}(-[a-z]+)+-[0-9]\.amazonaws\.com$ ]] ||
+    die "SES_SMTP_HOST=${smtp_host} is not an SES SMTP endpoint (email-smtp.<region>.amazonaws.com)."
+
+  read -rp "SES SMTP user name for ${ENV_NAME} (the CSV's 'SMTP user name', AKIA…): " smtp_user
+  [[ $smtp_user =~ ^AKIA[A-Z0-9]{16}$ ]] ||
+    die 'that is not an SES SMTP user name (AKIA and 16 more capitals or digits).'
+  read -rsp 'SES SMTP password (not echoed): ' smtp_password
+  printf '\n'
+  [[ -n $smtp_password ]] || die 'no password given.'
+  put "${WORK}/smtp-user" "$smtp_user"
+  put "${WORK}/smtp-password" "$smtp_password"
+  unset smtp_password
+
+  # Percent-encode in python3, reading both values from the 0700 files (never
+  # argv, which every account on the node can read in /proc), and prove the
+  # URL decodes back to exactly what was typed before anything is sealed.
+  python3 -I -c '
+import sys
+from urllib.parse import quote, unquote, urlsplit
+user = open(sys.argv[1], encoding="utf-8").read()
+password = open(sys.argv[2], encoding="utf-8").read()
+url = "smtps://%s:%s@%s:465" % (quote(user, safe=""), quote(password, safe=""), sys.argv[3])
+parts = urlsplit(url)
+assert (parts.scheme, parts.hostname, parts.port) == ("smtps", sys.argv[3], 465), "shape"
+assert unquote(parts.username) == user and unquote(parts.password) == password, "round trip"
+open(sys.argv[4], "w", encoding="utf-8").write(url)
+' "${WORK}/smtp-user" "${WORK}/smtp-password" "$smtp_host" "${WORK}/smtp-url" ||
+    die 'could not build SMTP_URL from those values; nothing was sealed.'
+
+  cp -- "$file" "${WORK}/merged.yaml"
+  set +o pipefail # so a kubeseal failure is reported, not masked by kubectl's exit
+  kubectl create secret generic jeiger-notification-worker \
+    --namespace "$NS" --dry-run=client -o yaml \
+    "--from-file=SMTP_URL=${WORK}/smtp-url" |
+    kubeseal \
+      --controller-namespace "$SEALED_SECRETS_NAMESPACE" \
+      --controller-name sealed-secrets-controller \
+      --namespace "$NS" \
+      --scope strict \
+      --format yaml \
+      --merge-into "${WORK}/merged.yaml"
+  set -o pipefail
+
+  # The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
+  entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
+  new_line="$(entries "${WORK}/merged.yaml" | grep '^    SMTP_URL: ' || true)"
+  [[ $(grep -c . <<<"$new_line") == 1 && $new_line =~ ^\ {4}SMTP_URL:\ Ag[A-Za-z0-9+/=]+$ ]] ||
+    die 'the merged manifest has no single sealed SMTP_URL; the committed file is unchanged.'
+  [[ "$(entries "$file" | grep -v '^    SMTP_URL: ')" == "$(entries "${WORK}/merged.yaml" | grep -v '^    SMTP_URL: ')" ]] ||
+    die 'the merge changed another key; the committed file is unchanged.'
+
+  # Splice: drop any previous SMTP_URL line and put the new one where kubeseal's
+  # sorted order would, before the first key that sorts after it.
+  NEW_LINE="$new_line" awk '
+    /^  encryptedData:$/ { inside = 1; print; next }
+    inside && /^  [^ ]/ { if (!done) print ENVIRON["NEW_LINE"]; done = 1; inside = 0 }
+    inside && /^    SMTP_URL: / { next }
+    inside && !done && /^    [A-Za-z0-9_.-]+: / {
+      key = $1; sub(/:$/, "", key)
+      if (key > "SMTP_URL") { print ENVIRON["NEW_LINE"]; done = 1 }
+    }
+    { print }
+  ' "$file" >"${WORK}/spliced.yaml"
+  [[ "$(entries "${WORK}/spliced.yaml")" == "$(entries "${WORK}/merged.yaml")" ]] ||
+    die 'the spliced manifest does not match the merged one; the committed file is unchanged.'
+  cat -- "${WORK}/spliced.yaml" >"$file"
+
+  log "sealed SMTP_URL into ${file} (smtps, ${smtp_host}:465). Next:
+  git diff -- ${file}      # one added (or changed) SMTP_URL line, nothing else
+  a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
+  kubectl apply -f ${file}
+  kubectl -n ${NS} rollout restart deployment/notification-worker"
   exit 0
 fi
 

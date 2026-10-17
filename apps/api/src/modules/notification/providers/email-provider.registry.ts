@@ -14,9 +14,11 @@
  *  2. `notification.email_provider_order` (a `config` row, resolvable per brand)
  *     gives the order. Names in it that are not available are skipped.
  *  3. If that leaves nothing, `EMAIL_PROVIDER` — the deployment's own declared
- *     provider — is used if *it* is available. This is what makes local
- *     development work without a config row: the order is `[sendgrid, brevo]`,
- *     neither has a key, and `EMAIL_PROVIDER=smtp` points at Mailpit.
+ *     provider — is used if *it* is available. The default order has put
+ *     `smtp` first since TASK-112 (SES in staging and prod, Mailpit locally);
+ *     this is what still sends when a row leaves `smtp` out — a brand
+ *     override, or a database whose row predates that — and neither SendGrid
+ *     nor Brevo has a key.
  *
  * **Failover is per message, and only over a throw.** The first available
  * adapter is tried; if it throws, the next is tried, and so on. A vendor that

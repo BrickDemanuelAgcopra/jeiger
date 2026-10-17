@@ -143,8 +143,9 @@ describe('EmailProviderRegistry — failover', () => {
   });
 
   it('falls back to EMAIL_PROVIDER when nothing in the order has credentials', async () => {
-    // The local development case: order is [sendgrid, brevo], neither has a key,
-    // and EMAIL_PROVIDER=smtp points at Mailpit.
+    // A row that leaves smtp out (the pre-TASK-112 default [sendgrid, brevo],
+    // or a brand override), neither has a key, and EMAIL_PROVIDER=smtp names
+    // the relay — Mailpit locally, SES in staging and prod.
     const smtp = new FakeEmailProvider('smtp');
     const sendgrid = new FakeEmailProvider('sendgrid');
     sendgrid.configured = false;
@@ -213,6 +214,23 @@ describe('parseSmtpUrl', () => {
   it('percent-decodes a password, which a URL requires for `@` and `:`', () => {
     expect(parseSmtpUrl('smtp://u:p%40ss%3Aword@host')).toMatchObject({
       auth: { user: 'u', pass: 'p@ss:word' },
+    });
+  });
+
+  // TASK-112: the exact string `seal-app-secrets.sh --smtp-url` builds for an
+  // SES password holding `/`, `+` and `=` (its python3 `quote(…, safe="")`),
+  // taken from a run of that mode against stub kubectl/kubeseal (the user
+  // name here is neutral: no key-ID-shaped string in the repository).
+  it('decodes the SES relay URL the sealing script builds', () => {
+    expect(
+      parseSmtpUrl(
+        'smtps://ses-smtp-user:Ab%2Fcd%2Bef%3Dgh%2Fij%2BKL%3D%3D@email-smtp.us-east-2.amazonaws.com:465',
+      ),
+    ).toMatchObject({
+      host: 'email-smtp.us-east-2.amazonaws.com',
+      port: 465,
+      secure: true,
+      auth: { user: 'ses-smtp-user', pass: 'Ab/cd+ef=gh/ij+KL==' },
     });
   });
 

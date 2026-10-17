@@ -190,6 +190,10 @@ for entry in "${DEPLOYABLES[@]}"; do
   args=()
   IFS=',' read -ra keyList <<<"$keys"
   for key in "${keyList[@]}"; do
+    # TASK-112: the SES relay has no local equivalent and no placeholder —
+    # any URL would be dialled. Absent, `SmtpEmailAdapter.isConfigured()` is
+    # false and email reports unavailable, which is the rehearsal's state.
+    [[ $key == SMTP_URL ]] && continue
     args+=(--from-literal="${key}=$(value_for "$key" "$role")")
   done
 

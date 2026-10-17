@@ -101,7 +101,13 @@ describe('CONFIG_KEYS', () => {
   });
 
   it('catalogues the notification engine’s rules (NOT-1, P09)', () => {
-    expect(configKey('notification.email_provider_order')?.default).toEqual(['sendgrid', 'brevo']);
+    // TASK-112 (q1222): SES over the SMTP adapter is the primary; SendGrid and
+    // Brevo are fallbacks that only count once a key is sealed for them.
+    expect(configKey('notification.email_provider_order')?.default).toEqual([
+      'smtp',
+      'sendgrid',
+      'brevo',
+    ]);
     expect(configKey('notification.default_locale')?.default).toBe('en');
     // PDD §12 fixes both halves of a deep link; they are configuration so a
     // white-label brand (MON-4) can change them without a deploy.

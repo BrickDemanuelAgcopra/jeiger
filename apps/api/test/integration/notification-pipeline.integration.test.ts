@@ -134,8 +134,9 @@ beforeAll(async () => {
   await app.init();
   notifications = app.get(NotificationsService);
 
-  // The default order is `[sendgrid, brevo]`; brevo has no key here, so this is
-  // `[failingPrimary, smtp]` — the failover chain the last suite asserts on.
+  // The default order puts `smtp` first (TASK-112); this row puts the failing
+  // `sendgrid` ahead of it, so the chain is `[failingPrimary, smtp]` — the
+  // failover chain the last suite asserts on.
   await dataSource.query(
     `INSERT INTO config (key, scope, value_json) VALUES
        ('notification.email_provider_order', 'global', $1::jsonb)

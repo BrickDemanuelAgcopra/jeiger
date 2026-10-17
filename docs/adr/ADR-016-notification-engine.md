@@ -73,6 +73,13 @@ available adapters. If that leaves nothing, `EMAIL_PROVIDER` is used, which is w
 development work without a config row: the order is `[sendgrid, brevo]`, neither has a key, and
 `EMAIL_PROVIDER=smtp` points at Mailpit.
 
+**Amended by TASK-112 (2026-10-17, PRD §12 q1222):** the default order is `[smtp, sendgrid, brevo]`.
+Staging and production send through Amazon SES's SMTP interface with the same `smtp` adapter that is
+Mailpit locally (`SMTP_URL`, sealed into `notification-worker` only), and SendGrid and Brevo stay as
+unconfigured fallbacks, so a key sealed for either later is a failover rather than a new primary.
+Migration `EmailProviderOrderSmtpFirst` moves a seeded, unedited global row to the new order; the
+`EMAIL_PROVIDER` fallback above still covers a row (a brand's, or an edited one) that leaves `smtp` out.
+
 Failover is per message and only over a _throw_: a vendor that accepted the message is done. SMS has
 no failover chain — a second vendor is a second sender identity, a second set of opt-out records and
 a second compliance registration, and PDD §12 names one.

@@ -155,7 +155,11 @@ stores:
 # names a *deployment*, not a rule an administrator tunes.
 platform:
   email:
-    provider: sendgrid
+    # TASK-112 (PRD §12 q1222): Amazon SES's SMTP interface, through the same
+    # `SmtpEmailAdapter` that is Mailpit locally. The relay itself is the
+    # notification-worker's sealed `SMTP_URL`; without it email reports
+    # unavailable and every send dead-letters, as before.
+    provider: smtp
     fromAddress: no-reply@jeiger.com
     fromName: JEIGER
   ai:
@@ -795,6 +799,12 @@ deployables:
       - REDIS_URL
       - S3_ACCESS_KEY_ID
       - S3_SECRET_ACCESS_KEY
+      # TASK-112: the SES SMTP relay (`smtps://…@email-smtp.<region>…:465`).
+      # Optional in the schema, and the only optional key here: it is merged
+      # into an existing Secret by `seal-app-secrets.sh <env> --smtp-url`, and
+      # an absent one leaves email unavailable rather than the pod unstartable
+      # (`envFrom` reads the Secret whole). Only this deployable sends email.
+      - SMTP_URL
       - STRIPE_CONNECT_CLIENT_ID
       - STRIPE_SECRET_KEY
       - STRIPE_WEBHOOK_SECRET
