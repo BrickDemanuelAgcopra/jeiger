@@ -212,7 +212,9 @@ replicas stay flat is a ScaledObject problem, not a worker problem.
 
 ### JeigerQueueDeadLetterNotEmpty
 
-**What fired.** A job exhausted every retry.
+**What fired.** A job exhausted every retry, in the environment the alert names
+(`k8s_namespace_name`; one alert per environment and queue since TASK-108z, so the
+count is that environment's own).
 
 **What it means.** Evidence. Nothing retries it and nothing evicts it — that is the
 design (`queue.constants.ts`: "it has to survive until someone has looked at it").

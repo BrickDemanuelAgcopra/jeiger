@@ -13,7 +13,7 @@
  * Skipped where Docker is not running; CI's runners have it.
  */
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -89,18 +89,38 @@ function ruleFileOf(path: string): string {
   return stringify({ groups: crd.spec.groups });
 }
 
-describe.skipIf(!hasDocker)('the game-forfeit alert, under promtool', () => {
-  it('pages on a new failure per environment, never on a failed set that is only kept or trimmed', () => {
-    const work = mkdtempSync(join(tmpdir(), 'promtool-'));
-    writeFileSync(join(work, 'rules.yaml'), ruleFileOf(join(obs, 'alerts/queues.rules.yaml')));
-    writeFileSync(
-      join(work, 'game-forfeit.promtool.yaml'),
-      readFileSync(join(obs, 'alerts/tests/game-forfeit.promtool.yaml'), 'utf8'),
-    );
-    const r = docker(PROMETHEUS, work, ['promtool', 'test', 'rules', 'game-forfeit.promtool.yaml']);
-    expect(r.out).toContain('SUCCESS');
-    expect(r.status, r.out).toBe(0);
-  }, 200_000);
+/** Every promtool test file, and the queue alert each one holds (TASK-108z). */
+const PROMTOOL_FILES = [
+  [
+    'game-forfeit.promtool.yaml',
+    'pages on a new failure per environment, never on a failed set that is only kept or trimmed',
+  ],
+  [
+    'dead-letter.promtool.yaml',
+    'raises one dead-letter alert per environment and queue, never merging prod into staging',
+  ],
+] as const;
+
+describe.skipIf(!hasDocker)('the queue alerts, under promtool', () => {
+  it('runs every tests/*.promtool.yaml file, so a new one cannot be forgotten', () => {
+    const onDisk = readdirSync(join(obs, 'alerts/tests'))
+      .filter((name) => name.endsWith('.promtool.yaml'))
+      .toSorted();
+    expect(onDisk).toEqual(PROMTOOL_FILES.map(([file]) => file).toSorted());
+  });
+
+  it.each(PROMTOOL_FILES)(
+    '%s: %s',
+    (file) => {
+      const work = mkdtempSync(join(tmpdir(), 'promtool-'));
+      writeFileSync(join(work, 'rules.yaml'), ruleFileOf(join(obs, 'alerts/queues.rules.yaml')));
+      writeFileSync(join(work, file), readFileSync(join(obs, 'alerts/tests', file), 'utf8'));
+      const r = docker(PROMETHEUS, work, ['promtool', 'test', 'rules', file]);
+      expect(r.out).toContain('SUCCESS');
+      expect(r.status, r.out).toBe(0);
+    },
+    200_000,
+  );
 });
 
 describe.skipIf(!hasDocker)('Alertmanager routing: staging never pages', () => {
@@ -126,6 +146,15 @@ describe.skipIf(!hasDocker)('Alertmanager routing: staging never pages', () => {
     ['severity=warning namespace=staging-data alertname=KubeJobFailed', 'jeiger-ticket'],
     ['severity=page env=staging alertname=JeigerSentinelQuorumLost', 'jeiger-ticket'],
     ['severity=page env=prod alertname=JeigerSentinelQuorumLost', 'jeiger-page'],
+    // TASK-108z F3 i: the dead-letter alert carries its environment now.
+    [
+      'severity=ticket k8s_namespace_name=prod alertname=JeigerQueueDeadLetterNotEmpty queue=indexer',
+      'jeiger-ticket',
+    ],
+    [
+      'severity=ticket k8s_namespace_name=staging alertname=JeigerQueueDeadLetterNotEmpty queue=indexer',
+      'jeiger-ticket',
+    ],
     ['severity=info namespace=staging alertname=Anything', 'jeiger-null'],
     ['severity=none alertname=Watchdog', 'jeiger-null'],
   ])(
