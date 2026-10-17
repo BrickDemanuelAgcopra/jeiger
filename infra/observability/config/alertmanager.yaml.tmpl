@@ -248,8 +248,10 @@ receivers:
         # v0.34.0 then REPLACES the whole message with "message length exceeds
         # Telegram limits" (notify/telegram/telegram.go:83-101; plain text would
         # truncate instead, which would cut the runbook line) — one KubeJobFailed
-        # group of a dozen jobs did that on the first live install. So: at most
-        # eight alerts, one line each (its summary and only
+        # group of a dozen jobs did that on the first live install. The cap below
+        # is what keeps every message under the limit, and so what protects its
+        # runbook line from that replacement: at most eight alerts, one line each
+        # (its summary and only
         # the labels that tell it apart from the rest of the group), then the
         # description and runbook ONCE, since a group shares an alertname. A
         # page's email carries the full list.
