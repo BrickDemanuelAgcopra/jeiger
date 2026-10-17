@@ -318,7 +318,7 @@ describe('infra/release', () => {
     for (const name of scripts) {
       expect(read(`infra/release/${name}`), name).not.toMatch(/\|\|\s*printf\s+'000'/u);
     }
-    const tls = smokeScript.slice(smokeScript.indexOf("log 'ingress and TLS'"));
+    const tls = smokeScript.slice(smokeScript.indexOf('check_tls() {'));
     expect(tls).toContain('status="$(http_code --max-time 20 -o /dev/null "https://${host}/")"');
     expect(tls).toContain("if [[ $status == '000' ]]; then");
   });
@@ -369,6 +369,98 @@ describe('infra/release', () => {
         rmSync(dir, { recursive: true, force: true });
       }
     },
+  );
+
+  it('waits for the edge on a first install only', () => {
+    // Prod's first install (deploy run 38925381600) failed smoke on jeiger.com,
+    // "unrecognized name": its Certificate was issued about a minute later.
+    const firstInstall = deployScript.slice(
+      deployScript.indexOf('this is a first install'),
+      deployScript.indexOf('# The upgrade'),
+    );
+    expect(firstInstall).toContain('GATE_ARGS+=(--tls-wait 300)');
+    expect(deployScript.match(/--tls-wait/gu)).toHaveLength(1);
+    expect(smokeScript).toContain('TLS_DEADLINE=$((SECONDS + TLS_WAIT))');
+    expect(smokeScript).toContain('for host in "${hosts[@]}"; do check_tls "$host"; done');
+  });
+
+  it.skipIf(!hasCurl)(
+    'retries a host that did not answer until the bound, and no longer',
+    async () => {
+      const tlsHelpers = ['http_code', 'check_tls'].map(
+        (name) => new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}$`, 'mu').exec(smokeScript)?.[0],
+      );
+      expect(tlsHelpers).not.toContain(undefined);
+      const dir = mkdtempSync(resolve(tmpdir(), 'smoke-tls-'));
+      /**
+       * `curl` is a function, so `http_code` calls the stub: it refuses the
+       * handshake the way curl does (`000` from `-w`, the message on stderr,
+       * exit 35) `failures` times, then answers 200; -1 never answers. Each
+       * call is a line in `calls`, because the stub runs in `$(…)`.
+       */
+      const run = (failures: number, wait: number) =>
+        new Promise<{ stdout: string; calls: number; ms: number }>((done) => {
+          const started = Date.now();
+          const child = spawn('bash', [], { env: { ...process.env, TMP: dir } });
+          let stdout = '';
+          child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+          child.on('close', () => {
+            const calls = readFileSync(resolve(dir, 'calls'), 'utf8').split('\n').filter(Boolean);
+            done({ stdout, calls: calls.length, ms: Date.now() - started });
+          });
+          child.stdin.end(
+            [
+              'rm -f "$TMP/calls"',
+              'curl() {',
+              '  echo x >>"$TMP/calls"',
+              `  local n; n=$(wc -l <"$TMP/calls")`,
+              `  if ((${failures} < 0 || n <= ${failures})); then`,
+              "    printf '000'; echo 'curl: (35) TLS alert, unrecognized name (624)' >&2; return 35",
+              '  fi',
+              "  printf '200'",
+              '}',
+              'pass() { echo "PASS $1"; }',
+              'fail() { echo "FAIL $1"; }',
+              ...(tlsHelpers as string[]),
+              'TLS_RETRY_SECONDS=1',
+              `TLS_DEADLINE=$((SECONDS + ${wait}))`,
+              'check_tls jeiger.com',
+              '',
+            ].join('\n'),
+          );
+        });
+      try {
+        // Refused twice, then answered inside the bound: the release passes.
+        const late = await run(2, 10);
+        expect(late.stdout).toContain(
+          'PASS https://jeiger.com/ → 200 with a verified certificate (attempt 3)',
+        );
+        expect(
+          late.stdout.match(/^ {2}wait {2}https:\/\/jeiger\.com\/ attempt \d/gmu),
+        ).toHaveLength(2);
+        expect(late.stdout).toContain('unrecognized name');
+        expect(late.calls).toBe(3);
+
+        // Never answered: it fails, at the bound and not before.
+        const never = await run(-1, 3);
+        expect(never.stdout).toMatch(
+          /^FAIL https:\/\/jeiger\.com\/ did not answer after \d+ attempt/mu,
+        );
+        expect(never.stdout).not.toContain('PASS');
+        expect(never.calls).toBeGreaterThanOrEqual(3);
+        expect(never.ms).toBeGreaterThanOrEqual(2_000);
+        expect(never.ms).toBeLessThan(8_000);
+
+        // No bound (every upgrade): one attempt, as before.
+        const once = await run(1, 0);
+        expect(once.stdout).toContain('FAIL https://jeiger.com/ did not answer after 1 attempt(s)');
+        expect(once.stdout).not.toContain('wait  ');
+        expect(once.calls).toBe(1);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    30_000,
   );
 
   it('gives each deploy job time for an upgrade, a rollback and two smoke runs', () => {
