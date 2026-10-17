@@ -163,7 +163,8 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   API** — GitHub-hosted runners have no stable egress addresses, so the API is defended by anonymous
   auth off, an OIDC authenticator admitting one repository's `deploy.yml`, and namespace-scoped RBAC
   rather than by a firewall (ADR-046 §3, PRD §12 q201). **SSH (22) is open to the world too**, by the
-  owner's decision (2026-10-16): keys only, no root, fail2ban (`SSH_FROM_ANYWHERE=1`, bootstrap README).
+  owner's decision (2026-10-16, PRD §12 q185): keys only, no root, fail2ban (`SSH_FROM_ANYWHERE=1`,
+  bootstrap README).
   No data store is ever internet-exposed.
 - `pnpm audit` in CI; no unresolved high/critical advisories.
 
