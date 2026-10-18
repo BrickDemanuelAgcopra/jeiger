@@ -351,7 +351,7 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
       .filter((doc): doc is K8sDoc => doc !== null);
 
   /** Requests and limits of the whole release at each deployable's ceiling, plus one surge pod each. */
-  const peak = (env: string): { requests: Quantities; limits: Quantities } => {
+  const peak = (env: string): { requests: Quantities; limits: Quantities; pods: number } => {
     const docs = docsOf(readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'));
     const ceiling = new Map<string, number>();
     for (const doc of docs) {
@@ -367,7 +367,7 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
         );
       }
     }
-    const total = { requests: { cpu: 0, memory: 0 }, limits: { cpu: 0, memory: 0 } };
+    const total = { requests: { cpu: 0, memory: 0 }, limits: { cpu: 0, memory: 0 }, pods: 0 };
     for (const doc of docs.filter((d) => d.kind === 'Deployment')) {
       const name = doc.metadata?.name ?? '?';
       const spec = doc.spec as {
@@ -382,6 +382,7 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
       };
       const pods = (ceiling.get(name) ?? spec.replicas ?? 0) + 1;
       expect(pods, `${env}/${name} has a replica count`).toBeGreaterThan(1);
+      total.pods += pods;
       for (const { resources } of spec.template.spec.containers) {
         for (const kind of ['requests', 'limits'] as const) {
           total[kind].cpu += pods * cpu(resources[kind].cpu);
@@ -412,6 +413,20 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
       expect(limits.cpu, `${env} limits.cpu`).toBeLessThanOrEqual(cpu(hard['limits.cpu'] ?? '0'));
       expect(limits.memory, `${env} limits.memory`).toBeLessThanOrEqual(
         memoryMi(hard['limits.memory'] ?? '0'),
+      );
+    }
+  });
+
+  it('holds it in pods too, with room for the hook and test pods (TASK-117e)', () => {
+    // A `pods` count a release outgrows refuses the surge pod exactly as a CPU
+    // limit does. Prod's peak was 62 against 60 before media-origin (two
+    // replicas and a surge pod) made it 65; the two pre-install hooks and a
+    // `helm test` pod run beside the roll.
+    const HOOK_AND_TEST_PODS = 3;
+    for (const env of ['staging', 'prod']) {
+      const { pods } = peak(env);
+      expect(pods + HOOK_AND_TEST_PODS, `${env} pods`).toBeLessThanOrEqual(
+        Number(quota(env)['pods'] ?? '0'),
       );
     }
   });
