@@ -17,7 +17,14 @@
  *    stored key and nothing has to keep a second one in step.
  */
 
-import type { AUDIO_VARIANT_NAME, MediaOwnerType, MediaVariantName } from '@jeiger/contracts';
+import {
+  IMAGE_VARIANT_NAMES,
+  type AUDIO_VARIANT_NAME,
+  type MediaKind,
+  type MediaOwnerType,
+  type MediaVariantName,
+  type MediaVariants,
+} from '@jeiger/contracts';
 
 import { assertValidObjectKey } from '../../../infra/storage/storage.service.js';
 import { MEDIA_KEY_PREFIX } from './media.constants.js';
@@ -28,13 +35,13 @@ export function mediaPrefix(ownerType: MediaOwnerType, ownerId: string, mediaId:
 }
 
 /**
- * The uploaded bytes, exactly as they arrived.
+ * The uploaded bytes, exactly as they arrived — for a video or a voice note,
+ * and only until its transcode succeeds (TASK-117f). An image's upload is
+ * never stored.
  *
- * Private bucket only, always. It is moderation evidence — what an appeal
- * argues about — and it is the one object that has *not* been through the
- * re-encode, so serving it would hand out whatever was appended after the PNG
- * header. For the same reason P85a's detectors are shown a **derived variant**
- * rather than this: it still carries its EXIF (ADR-099).
+ * Private bucket only, always. It is the one object that has *not* been
+ * through the re-encode, so serving it would hand out whatever was appended
+ * after the header, and it still carries its metadata (ADR-099).
  */
 export function originalKey(
   ownerType: MediaOwnerType,
@@ -54,4 +61,27 @@ export function variantKey(
   format: string,
 ): string {
   return assertValidObjectKey(`${mediaPrefix(ownerType, ownerId, mediaId)}${variant}.${format}`);
+}
+
+/**
+ * The variant that stands in for the upload once there is no original
+ * (TASK-117f): an image's widest rung, a video's MP4, a voice note's AAC.
+ * `null` while there is nothing derived yet (a video awaiting its transcode).
+ *
+ * By name rather than by position, because with two `media.image_formats` the
+ * renderer writes a file per format and only the first is in `variants`.
+ */
+export function evidenceKeyOf(kind: MediaKind, variants: MediaVariants): string | null {
+  switch (kind) {
+    case 'image': {
+      const widest = IMAGE_VARIANT_NAMES.toReversed()
+        .map((name) => variants[name])
+        .find((variant) => variant !== undefined);
+      return widest?.key ?? null;
+    }
+    case 'video':
+      return variants.mp4?.key ?? null;
+    case 'audio':
+      return variants.audio?.key ?? null;
+  }
 }

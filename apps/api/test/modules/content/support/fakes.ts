@@ -84,6 +84,13 @@ export class FakeStorage {
     return object.body.length;
   }
 
+  async getObject(kind: BucketKind, key: string, maxBytes: number): Promise<Buffer> {
+    const object = this.objects.get(`${kind}:${key}`);
+    if (!object) throw new Error(`No object ${kind}:${key}.`);
+    if (object.body.length > maxBytes) throw new Error(`Object "${key}" is too large.`);
+    return object.body;
+  }
+
   async signedGetUrl(kind: BucketKind, key: string, ttl?: number): Promise<string> {
     this.signed.push({ key, ttl });
     return `https://private.example/${key}?X-Amz-Expires=${String(ttl ?? 0)}`;
@@ -91,6 +98,19 @@ export class FakeStorage {
 
   publicUrl(key: string): string {
     return `https://cdn.example/${key}`;
+  }
+
+  async listPrefix(
+    kind: BucketKind,
+    prefix: string,
+  ): Promise<{ key: string; sizeBytes: number; lastModified: Date | null }[]> {
+    return this.keysIn(kind)
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => ({
+        key,
+        sizeBytes: this.objects.get(`${kind}:${key}`)?.body.length ?? 0,
+        lastModified: null,
+      }));
   }
 
   keysIn(kind: BucketKind): string[] {
@@ -220,9 +240,21 @@ export class FakeMediaStore {
       width: number;
       height: number;
       durationSeconds: number;
+      originalKey: string;
     },
   ): Promise<void> {
     Object.assign(await this.require(mediaId), input);
+  }
+
+  async setOriginalKey(mediaId: string, originalKey: string): Promise<void> {
+    (await this.require(mediaId)).originalKey = originalKey;
+  }
+
+  async pageAfter(afterId: string | null, limit: number): Promise<MediaRow[]> {
+    return this.rows
+      .filter((row) => afterId === null || row.id > afterId)
+      .toSorted((left, right) => (left.id < right.id ? -1 : 1))
+      .slice(0, limit);
   }
 
   async markPublished(mediaId: string, published: boolean): Promise<void> {

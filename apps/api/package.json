@@ -20,6 +20,7 @@
     "db:seed:staging": "node --env-file-if-exists=.env dist/infra/staging-seed/scripts/seed-staging.js",
     "launch:catalogue": "node --env-file-if-exists=.env dist/infra/launch-catalogue/scripts/launch-catalogue.js",
     "launch:catalogue:check": "node dist/infra/launch-catalogue/scripts/check-launch-photos.js",
+    "media:storage-diet": "node --env-file-if-exists=.env dist/modules/content/media/scripts/media-storage-diet.js",
     "notify:probe": "node --env-file-if-exists=.env dist/modules/notification/scripts/provider-probe.js",
     "search:reindex": "node --env-file-if-exists=.env dist/modules/search/scripts/reindex.js",
     "identity:bootstrap-super-admin": "node --env-file-if-exists=.env dist/modules/identity/scripts/bootstrap-super-admin.js",

@@ -8,8 +8,8 @@ pages then say "Permanently closed", and search and the home masonry drop them.
 
 ## Before the prod run
 
-1. **Public media is served** (TASK-117e). Until `https://cdn.jeiger.com/…` answers, every photo on
-   the site is broken, these included.
+1. **Public media is served** (TASK-117e). Until `https://img.<media-domain>/…` answers, every
+   photo on the site is broken, these included.
 2. **The photos pass the check**, on the machine that has them:
    ```sh
    pnpm --filter api build
@@ -20,6 +20,18 @@ pages then say "Permanently closed", and search and the home masonry drop them.
    `launch-catalogue.data.ts` and `photo-prompts.md` (the unit test holds them equal), and rename
    the photo files.
 4. **The operator account exists**: the Super Admin whose address is passed as `--actor`.
+5. **The storage diet has run** (TASK-117f), on the release that ships it, while nobody is
+   moderating. It drops the raw uploads and second copies stored before it; the catalogue then
+   costs ~0.65 MB a photo instead of ~4.4 MB. Dry run first, then the real one, then once more to
+   see it report nothing:
+   ```sh
+   kubectl -n prod exec <api-core-pod> -- node dist/modules/content/media/scripts/media-storage-diet.js
+   kubectl -n prod exec <api-core-pod> -- node dist/modules/content/media/scripts/media-storage-diet.js --confirm
+   kubectl -n prod exec <api-core-pod> -- node dist/modules/content/media/scripts/media-storage-diet.js
+   ```
+   Any `MISSING` line is a variant in neither bucket: the row is left as it was; report it. The
+   buckets keep a deleted object's bytes for one more day (`provision.sh`'s non-current expiry),
+   so the disk shrinks the day after.
 
 ## The prod run (owner writes, through the prod operator)
 

@@ -296,6 +296,38 @@ describe('a moderator’s decision', () => {
     expect(h.storage.keysIn('private')).toEqual([item.variants.thumb!.key]);
   });
 
+  /*
+   * TASK-117f: publishing moves the variants, so an item is stored once in
+   * whichever bucket `published` names, through every decision.
+   */
+  it('moves an item between the buckets and keeps one copy at every step', async () => {
+    const h = harness(new AlwaysApprove());
+    const item = row();
+    const key = item.variants.thumb!.key;
+    h.store.rows.push(item);
+    await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+
+    const where = () => ({
+      private: h.storage.keysIn('private'),
+      public: h.storage.keysIn('public'),
+    });
+
+    await h.service.decide(item.id, 'approved', MODERATOR, undefined);
+    expect(where()).toEqual({ private: [], public: [key] });
+
+    await h.service.decide(item.id, 'rejected', MODERATOR, 'Nudity.');
+    expect(where()).toEqual({ private: [key], public: [] });
+
+    await h.service.decide(item.id, 'approved', MODERATOR, 'On appeal.');
+    expect(where()).toEqual({ private: [], public: [key] });
+
+    // Approving what is already published copies nothing, so it cannot fail on
+    // the private copy that is no longer there.
+    await h.service.decide(item.id, 'approved', MODERATOR, 'Again.');
+    expect(where()).toEqual({ private: [], public: [key] });
+    expect(h.storage.objects.get(`public:${key}`)?.body.toString()).toBe('b');
+  });
+
   it('records who decided and why, so a rejection can be appealed', async () => {
     const h = harness(new AlwaysApprove());
     const item = row();

@@ -180,7 +180,7 @@ describe('a video', () => {
 });
 
 describe('an image', () => {
-  it('turns a renderer failure of any shape into ImageDecodeError and drops the original', async () => {
+  it('turns a renderer failure of any shape into ImageDecodeError and stores nothing', async () => {
     const h = await harness();
     // Out of range for every encoder: the renderer throws a plain Error.
     h.config.set('media.image_quality', 1_000);
@@ -192,13 +192,17 @@ describe('an image', () => {
     expect(h.store.rows).toHaveLength(0);
   });
 
-  it('takes the dimensions from the source when no variant is configured', async () => {
+  it('refuses an image when no variant is configured, and stores nothing (TASK-117f)', async () => {
+    // The config schema refuses an empty ladder; this is the guard behind it.
+    // With no original kept, an image with no variant would be stored nowhere.
     const h = await harness();
     h.config.set('media.image_variants', []);
 
-    const row = await h.service.ingest(PRINCIPAL, upload, await h.land('a.png', await png()));
-
-    expect(row).toMatchObject({ width: 32, height: 32, variants: {} });
+    await expect(
+      h.service.ingest(PRINCIPAL, upload, await h.land('a.png', await png())),
+    ).rejects.toThrow(/produced no variant/u);
+    expect(h.storage.objects.size).toBe(0);
+    expect(h.store.rows).toHaveLength(0);
   });
 
   it('publishes an approved item on a public owner type', async () => {

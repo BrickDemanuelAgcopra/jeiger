@@ -156,5 +156,6 @@ state); nothing else changes. Remove the `media-origin` release values. Put `ano
    Still open: which name to buy.
 2. **Origin lock:** admit only Cloudflare's IP ranges on the `img` Ingress? Recommended: yes.
 3. **Cache life:** start at one day until the purge follow-up exists? Recommended: yes.
-4. **Storage size** before the launch catalogue and real merchants: see TASK-117f (storage diet).
-   Prod's MinIO volume is 300 GB, about 68,000 photos at today's 4.4 MB each.
+4. ~~Storage size~~ **Decided 2026-10-18:** TASK-117f (storage diet, built) stores a photo once,
+   ~0.65 MB, so the 300 GB volume holds ~460,000; past that, IDrive e2 (TASK-117g). A published
+   photo then lives in `media-public` alone, which is the bucket this plan serves.

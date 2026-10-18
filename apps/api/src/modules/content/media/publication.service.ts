@@ -8,9 +8,13 @@
  *
  * The whole public/private distinction is in this file, and it is one rule:
  *
- * > **Everything is written to the private bucket. An item is copied to the
+ * > **Everything is written to the private bucket. An item is moved to the
  * > public bucket only once it is `approved` *and* its owner type is in
  * > `media.public_owner_types`.**
+ *
+ * Moved, not copied (TASK-117f): a published item's variants live in the
+ * public bucket alone, and an unpublish moves them back. `published` on the
+ * row says which bucket holds them, and every reader here follows it.
  *
  * Written that way round rather than "write public things to the public
  * bucket", because the moderation pipeline runs *after* the variants exist. An
@@ -53,13 +57,16 @@ export class MediaPublicationService {
   }
 
   /**
-   * Copy every variant into the public bucket.
+   * Copy every variant into the public bucket, the first half of a move.
    *
    * Under the *same* key, so the CDN URL is derivable from the stored key and
    * nothing keeps a second one in step. Idempotent — a copy over an identical
    * object is a no-op with a cost — which is what lets an approval be retried.
+   * A row already marked published has dropped its private copies, so there is
+   * nothing to copy and nothing is.
    */
   async publish(row: MediaRow): Promise<void> {
+    if (row.published) return;
     for (const variant of Object.values(row.variants)) {
       await this.storage.copyObject(
         { kind: 'private', key: variant.key },
@@ -69,12 +76,33 @@ export class MediaPublicationService {
     }
   }
 
+  /** The second half of a move up, once the row says published. */
+  async dropPrivateCopies(row: MediaRow): Promise<void> {
+    for (const variant of Object.values(row.variants)) {
+      await this.storage.deleteObject('private', variant.key);
+    }
+  }
+
   /**
-   * Remove every variant from the public bucket.
+   * Copy every variant back into the private bucket, the first half of an
+   * unpublish. A rejection after an approval runs it, and the private copies
+   * are then what the moderation console shows and what an appeal argues
+   * about.
+   */
+  async restorePrivateCopies(row: MediaRow): Promise<void> {
+    for (const variant of Object.values(row.variants)) {
+      await this.storage.copyObject(
+        { kind: 'public', key: variant.key },
+        { kind: 'private', key: variant.key },
+        variant.contentType,
+      );
+    }
+  }
+
+  /**
+   * Remove every variant from the public bucket, once the row says private.
    *
-   * What a rejection after an approval runs, and what makes "published" a
-   * reversible state rather than a one-way door. The private copies stay: they
-   * are what the moderation console shows and what an appeal argues about.
+   * What makes "published" a reversible state rather than a one-way door.
    */
   async unpublish(row: MediaRow): Promise<void> {
     for (const variant of Object.values(row.variants)) {
@@ -93,14 +121,18 @@ export class MediaPublicationService {
    * Failures are logged and the sweep continues. A row whose objects are half
    * deleted is a leak of storage cost; a row that survives because one delete
    * 500'd is a photo the user believes is gone.
+   *
+   * Both buckets whatever `published` says: a move interrupted part-way can
+   * leave a copy in the bucket the row does not name, and an erasure must not
+   * depend on every move having finished.
    */
   async deleteObjects(row: MediaRow): Promise<void> {
-    const keys = Object.values(row.variants).map((variant) => variant.key);
-    keys.push(row.originalKey);
+    const keys = new Set(Object.values(row.variants).map((variant) => variant.key));
+    keys.add(row.originalKey);
 
     for (const key of keys) {
       await this.deleteQuietly('private', key);
-      if (row.published) await this.deleteQuietly('public', key);
+      await this.deleteQuietly('public', key);
     }
   }
 
@@ -117,17 +149,15 @@ export class MediaPublicationService {
   /**
    * One variant's bytes (P84c, for `MEDIA_PIXELS`).
    *
-   * Always the **private** bucket, whatever the row's publication state:
-   * `publish` copies rather than moves, so the private object is the one copy
-   * that exists for every item in every state. Reading the public one instead
-   * would work for an approved profile photo and silently fail for a pending
-   * one, which is exactly the item this is most often asked for.
+   * From the bucket the row's `published` names, since publishing moves the
+   * variants (TASK-117f). Before then this always read the private bucket;
+   * that would now fail for every published photo.
    *
    * The ceiling is the caller's and is enforced by `StorageService.getObject`,
    * which checks it against the chunks as well as the header.
    */
-  async bytesOf(variant: MediaVariant, maxBytes: number): Promise<Buffer> {
-    return this.storage.getObject('private', variant.key, maxBytes);
+  async bytesOf(row: MediaRow, variant: MediaVariant, maxBytes: number): Promise<Buffer> {
+    return this.storage.getObject(row.published ? 'public' : 'private', variant.key, maxBytes);
   }
 
   /**

@@ -50,6 +50,7 @@ describe('MediaStore reads and writes', () => {
       width: null,
       height: null,
       durationSeconds: 12,
+      originalKey: 'media/business/o/m/mp4.mp4',
     };
     await h.store.applyTranscode('m', transcode);
     await h.store.updateDetails('m', { caption: 'Hi' });

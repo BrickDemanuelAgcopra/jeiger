@@ -318,6 +318,44 @@ describe('the media tables', () => {
   });
 
   describe('the queries', () => {
+    it('pages the whole table by id, across owners, for the storage diet (TASK-117f)', async () => {
+      const ids: string[] = [];
+      for (let index = 0; index < 5; index += 1) {
+        const owner = index % 2 === 0 ? OWNER : OTHER_OWNER;
+        // oxlint-disable-next-line no-await-in-loop -- positions must be sequential.
+        ids.push((await store.insertAtEnd(newMedia({ ownerId: owner }))).id);
+      }
+
+      const seen: string[] = [];
+      let after: string | null = null;
+      for (;;) {
+        // oxlint-disable-next-line no-await-in-loop -- each page starts after the last.
+        const page: MediaRow[] = await store.pageAfter(after, 2);
+        seen.push(...page.map((row) => row.id));
+        if (page.length < 2) break;
+        after = page.at(-1)?.id ?? null;
+      }
+
+      expect(seen).toEqual(ids.toSorted());
+    });
+
+    it('repoints original_key at a variant and changes nothing else (TASK-117f)', async () => {
+      const row = await store.insertAtEnd(newMedia());
+      const variant = row.variants.thumb!.key;
+
+      await store.setOriginalKey(row.id, variant);
+
+      const after = await store.require(row.id);
+      expect(after.originalKey).toBe(variant);
+      expect(after).toMatchObject({
+        status: row.status,
+        published: row.published,
+        variants: row.variants,
+        contentHash: row.contentHash,
+        originalMime: row.originalMime,
+      });
+    });
+
     it('counts pending and approved items against the per-entity limit, not rejected ones', async () => {
       await store.insertAtEnd(newMedia({ status: 'approved' }));
       await store.insertAtEnd(newMedia({ status: 'pending' }));

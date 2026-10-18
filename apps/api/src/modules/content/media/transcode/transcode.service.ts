@@ -16,6 +16,9 @@
  *  4. Upload both variants privately.
  *  5. Run the moderation pipeline — now that there is something to look at —
  *     and publish if it approved and the owner type is public.
+ *  6. Drop the original (TASK-117f). The served file becomes `original_key`,
+ *     in the same write as the variants, so a redelivery that finds variants
+ *     skips and never needs the original again.
  *
  * Every temporary file is removed in a `finally`, including on the paths that
  * throw. A worker pod that leaked a 500 MB scratch file per failed job would
@@ -113,6 +116,8 @@ export class TranscodeService {
     const outputPath = join(scratch, 'output.mp4');
     const posterPath = join(scratch, 'poster.webp');
 
+    // Read before the row is rewritten: `applyTranscode` replaces it.
+    const uploaded = row.originalKey;
     await this.storage.getObjectToFile('private', row.originalKey, inputPath);
 
     const [maxDuration, maxHeight, maxBitrateKbps, posterSecond] = await Promise.all([
@@ -223,6 +228,7 @@ export class TranscodeService {
       width: result.mp4.width,
       height: result.mp4.height,
       durationSeconds: Math.round(facts.durationSeconds),
+      originalKey: mp4Key,
     });
 
     if (
@@ -232,6 +238,7 @@ export class TranscodeService {
     ) {
       await this.media.publishRow({ ...row, variants });
     }
+    await this.dropOriginal(row.id, uploaded);
 
     await this.events.changed({
       mediaId: row.id,
@@ -254,6 +261,8 @@ export class TranscodeService {
   private async transcodeAudio(row: MediaRow, scratch: string): Promise<'transcoded' | 'rejected'> {
     const inputPath = join(scratch, 'source');
     const outputPath = join(scratch, 'output.m4a');
+    // Read before the row is rewritten: `applyTranscode` replaces it.
+    const uploaded = row.originalKey;
     await this.storage.getObjectToFile('private', row.originalKey, inputPath);
 
     const [maxSeconds, bitrateKbps] = await Promise.all([
@@ -307,6 +316,7 @@ export class TranscodeService {
       width: null,
       height: null,
       durationSeconds: Math.max(1, Math.round(facts.durationSeconds)),
+      originalKey: key,
     });
     if (
       verdict.status === 'approved' &&
@@ -315,6 +325,7 @@ export class TranscodeService {
     ) {
       await this.media.publishRow({ ...row, variants });
     }
+    await this.dropOriginal(row.id, uploaded);
     await this.events.changed({
       mediaId: row.id,
       ownerType: row.ownerType,
@@ -359,6 +370,24 @@ export class TranscodeService {
       action: 'rejected',
       actorId: null,
     });
+  }
+
+  /**
+   * The uploaded file, once the row names the served one instead.
+   *
+   * Quietly: the transcode has succeeded and the row is right, so a failed
+   * delete is a stray object for the storage-diet backfill, not a failed job.
+   */
+  private async dropOriginal(mediaId: string, key: string): Promise<void> {
+    try {
+      await this.storage.deleteObject('private', key);
+    } catch (error) {
+      this.logger.warn(
+        `Could not drop the original of media ${mediaId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
   }
 
   /** `MEDIA_TMP_DIR`, or the platform temporary directory when it is empty. */

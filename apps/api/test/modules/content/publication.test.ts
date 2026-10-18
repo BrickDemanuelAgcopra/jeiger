@@ -204,6 +204,72 @@ describe('publication', () => {
   });
 });
 
+describe('the move (TASK-117f)', () => {
+  it('drops the private copies once published, and restores them on the way back', async () => {
+    const { publication, storage } = service();
+    const item = row();
+    for (const variant of Object.values(item.variants)) {
+      await storage.putObject(
+        'private',
+        variant.key,
+        Buffer.from(variant.name),
+        variant.contentType,
+      );
+    }
+    const keys = Object.values(item.variants)
+      .map((v) => v.key)
+      .toSorted();
+
+    await publication.publish(item);
+    await publication.dropPrivateCopies({ ...item, published: true });
+    expect(storage.keysIn('private')).toEqual([]);
+    expect(storage.keysIn('public')).toEqual(keys);
+
+    await publication.restorePrivateCopies({ ...item, published: true });
+    await publication.unpublish(item);
+    expect(storage.keysIn('public')).toEqual([]);
+    expect(storage.keysIn('private')).toEqual(keys);
+    expect(storage.objects.get(`private:${item.variants.thumb!.key}`)?.body.toString()).toBe(
+      'thumb',
+    );
+  });
+
+  it('copies nothing for a row already published, whose private copies are gone', async () => {
+    const { publication, storage } = service();
+    const item = row({ published: true });
+    for (const variant of Object.values(item.variants)) {
+      await storage.putObject('public', variant.key, Buffer.from('b'), variant.contentType);
+    }
+
+    await expect(publication.publish(item)).resolves.toBeUndefined();
+    expect(storage.keysIn('private')).toEqual([]);
+  });
+
+  it('reads pixels from the bucket the row names', async () => {
+    const { publication, storage } = service();
+    const variant = row().variants.thumb!;
+    await storage.putObject(
+      'public',
+      variant.key,
+      Buffer.from(`public:${variant.key}`),
+      'image/webp',
+    );
+    await storage.putObject(
+      'private',
+      variant.key,
+      Buffer.from(`private:${variant.key}`),
+      'image/webp',
+    );
+
+    expect((await publication.bytesOf(row({ published: true }), variant, 10_000)).toString()).toBe(
+      `public:${variant.key}`,
+    );
+    expect((await publication.bytesOf(row(), variant, 10_000)).toString()).toBe(
+      `private:${variant.key}`,
+    );
+  });
+});
+
 describe('deletion', () => {
   it('sweeps both buckets and takes the uploaded original with it', async () => {
     const { publication, storage } = service();
@@ -211,6 +277,18 @@ describe('deletion', () => {
     for (const key of [...Object.values(item.variants).map((v) => v.key), item.originalKey]) {
       await storage.putObject('private', key, Buffer.from('b'), 'image/webp');
       await storage.putObject('public', key, Buffer.from('b'), 'image/webp');
+    }
+
+    await publication.deleteObjects(item);
+
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it('sweeps the public bucket too when the row says private, after an interrupted move', async () => {
+    const { publication, storage } = service();
+    const item = row({ published: false });
+    for (const variant of Object.values(item.variants)) {
+      await storage.putObject('public', variant.key, Buffer.from('b'), variant.contentType);
     }
 
     await publication.deleteObjects(item);

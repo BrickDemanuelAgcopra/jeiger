@@ -68,7 +68,7 @@ function service(
   };
   const publication = {
     linksFor: vi.fn(async () => options.links ?? {}),
-    bytesOf: vi.fn(async (v: MediaVariant) =>
+    bytesOf: vi.fn(async (_row: unknown, v: MediaVariant) =>
       options.bytes === undefined ? Buffer.from(v.name) : options.bytes(v),
     ),
   };
@@ -196,7 +196,12 @@ describe('MEDIA_PIXELS', () => {
       width: 800,
       height: 800,
     });
-    expect(h.publication.bytesOf).toHaveBeenCalledWith(variant('medium', 800), 1_000);
+    // The row travels with the variant: its `published` names the bucket (TASK-117f).
+    expect(h.publication.bytesOf).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'm1' }),
+      variant('medium', 800),
+      1_000,
+    );
   });
 
   it('falls back to the narrowest variant when none fits, and skips an item with none', async () => {

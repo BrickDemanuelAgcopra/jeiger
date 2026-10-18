@@ -295,9 +295,27 @@ export class MediaStore {
       readonly width: number | null;
       readonly height: number | null;
       readonly durationSeconds: number;
+      /** TASK-117f: the served file, which replaces the dropped upload. */
+      readonly originalKey: string;
     },
   ): Promise<void> {
     await this.media.update({ id: mediaId }, { ...input });
+  }
+
+  /** TASK-117f's backfill: point the row at the variant that replaces its upload. */
+  async setOriginalKey(mediaId: string, originalKey: string): Promise<void> {
+    await this.media.update({ id: mediaId }, { originalKey });
+  }
+
+  /**
+   * Every row, a page at a time in id order, for a sweep over the whole table
+   * (TASK-117f's backfill). Keyset rather than offset: the sweep updates rows
+   * as it goes, and an id never changes.
+   */
+  async pageAfter(afterId: string | null, limit: number): Promise<MediaRow[]> {
+    const query = this.media.createQueryBuilder('media').orderBy('media.id', 'ASC').limit(limit);
+    if (afterId !== null) query.where('media.id > :afterId', { afterId });
+    return query.getMany();
   }
 
   async updateDetails(

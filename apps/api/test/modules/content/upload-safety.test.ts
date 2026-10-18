@@ -293,7 +293,7 @@ describe('EXIF', () => {
     }
   });
 
-  it('keeps the *original* privately, EXIF and all, as moderation evidence', async () => {
+  it('keeps no original: the widest variant is the evidence, and no object carries GPS (TASK-117f)', async () => {
     const h = await harness();
     const withGps = await sharp({
       create: { width: 400, height: 300, channels: 3, background: '#112233' },
@@ -308,10 +308,18 @@ describe('EXIF', () => {
       await land(h.scratch, 'evidence.jpg', withGps),
     );
 
-    const original = h.storage.objects.get(`private:${row.originalKey}`);
-    expect(original?.body.equals(withGps)).toBe(true);
-    // …and it is not in `variants_json`, so nothing can serve it.
-    expect(Object.values(row.variants).map((v) => v.key)).not.toContain(row.originalKey);
+    // Every stored object is a variant, so the uploaded bytes are nowhere.
+    const variantKeys = Object.values(row.variants).map((v) => v.key);
+    expect(h.storage.keysIn('private')).toEqual(variantKeys.toSorted());
+    expect(row.originalKey).toBe(
+      row.variants.large?.key ?? row.variants.medium?.key ?? row.variants.small?.key,
+    );
+    for (const { body } of h.storage.objects.values()) {
+      expect(body.equals(withGps)).toBe(false);
+      expect((await sharp(body).metadata()).exif).toBeUndefined();
+    }
+    // What was uploaded is still described on the row.
+    expect(row).toMatchObject({ originalMime: 'image/jpeg', byteSize: withGps.length });
   });
 });
 

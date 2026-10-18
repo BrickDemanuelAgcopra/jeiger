@@ -26,6 +26,7 @@ const SCRIPTS = {
   'infra/staging-seed/scripts/seed-staging.ts': 'AppModule',
   'modules/identity/scripts/bootstrap-super-admin.ts': 'AppModule',
   'infra/launch-catalogue/scripts/launch-catalogue.ts': 'AppModule',
+  'modules/content/media/scripts/media-storage-diet.ts': 'AppModule',
 } as const;
 
 function sourceFiles(dir: string): string[] {
