@@ -1,4 +1,26 @@
 ---
+# Source: jeiger/templates/media-origin.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: media-origin
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: media-origin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.com/env: staging
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-origin
+      app.kubernetes.io/instance: jeiger
+
+---
 # Source: jeiger/templates/pdb.yaml
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -244,7 +266,7 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_api"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CDN_BASE_URL: "https://img-staging.brisrania.com"
   COLYSEUS_URL: "ws://colyseus.staging.svc.cluster.local:2567"
   CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
@@ -301,7 +323,7 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_worker"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CDN_BASE_URL: "https://img-staging.brisrania.com"
   CMS_REVALIDATE_URL: "http://web-consumer-pods.staging.svc.cluster.local:3000/api/revalidate"
   CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
@@ -383,7 +405,7 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_indexer"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CDN_BASE_URL: "https://img-staging.brisrania.com"
   CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
@@ -434,7 +456,7 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_worker"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CDN_BASE_URL: "https://img-staging.brisrania.com"
   CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
   DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
@@ -470,7 +492,7 @@ metadata:
 data:
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
   NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
-  NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.com"
+  NEXT_PUBLIC_CDN_URL: "https://img-staging.brisrania.com"
   NEXT_PUBLIC_SITE_URL: "https://admin.staging.jeiger.com"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
@@ -494,7 +516,7 @@ metadata:
 data:
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
   NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
-  NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.com"
+  NEXT_PUBLIC_CDN_URL: "https://img-staging.brisrania.com"
   NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.com"
   NEXT_PUBLIC_SITE_URL: "https://business.staging.jeiger.com"
   NODE_ENV: "production"
@@ -523,12 +545,197 @@ data:
   APPLE_APP_ID: "6L8XT3VQ29.app.jeiger.staging"
   CALLS_JITSI_ORIGIN: ""
   NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
-  NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.com"
+  NEXT_PUBLIC_CDN_URL: "https://img-staging.brisrania.com"
   NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.com"
   NEXT_PUBLIC_SITE_URL: "https://staging.jeiger.com"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
   OTEL_SERVICE_NAME: "jeiger-web-consumer"
+
+---
+# Source: jeiger/templates/media-origin.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: media-origin
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: media-origin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.com/env: staging
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr warn;
+
+    events {
+      worker_connections 1024;
+    }
+
+    http {
+      server_tokens off;
+      access_log /dev/stdout;
+      # The root filesystem is read-only; every scratch path is the emptyDir.
+      client_body_temp_path /tmp/client_temp;
+      proxy_temp_path /tmp/proxy_temp;
+      fastcgi_temp_path /tmp/fastcgi_temp;
+      uwsgi_temp_path /tmp/uwsgi_temp;
+      scgi_temp_path /tmp/scgi_temp;
+
+      # The client address is the one the ingress controller saw, and only the
+      # controller's pod network is believed to report it.
+      set_real_ip_from 10.42.0.0/16;
+      real_ip_header X-Real-IP;
+
+      # The origin lock. Decided in the server's rewrite phase, before a
+      # location is chosen, so its 403 is never rewritten by the 404 mapping
+      # below: a Cloudflare range missing from `allowFrom` must read as a
+      # refusal, not as a photo that is gone. `geo` reads the address realip
+      # has already replaced. `/healthz` is outside it, for the kubelet.
+      geo $media_from_allowed {
+        default 0;
+        173.245.48.0/20 1;
+        103.21.244.0/22 1;
+        103.22.200.0/22 1;
+        103.31.4.0/22 1;
+        141.101.64.0/18 1;
+        108.162.192.0/18 1;
+        190.93.240.0/20 1;
+        188.114.96.0/20 1;
+        197.234.240.0/22 1;
+        198.41.128.0/17 1;
+        162.158.0.0/15 1;
+        104.16.0.0/13 1;
+        104.24.0.0/14 1;
+        172.64.0.0/13 1;
+        131.0.72.0/22 1;
+        2400:cb00::/32 1;
+        2606:4700::/32 1;
+        2803:f800::/32 1;
+        2405:b500::/32 1;
+        2405:8100::/32 1;
+        2a06:98c0::/29 1;
+        2c0f:f248::/32 1;
+      }
+      map "$media_from_allowed:$uri" $media_locked {
+        "~^0:/media/" 1;
+        default 0;
+      }
+
+      # A photo may be cached for a day; a refusal or a miss never.
+      map $status $media_cache_control {
+        200 "public, max-age=86400";
+        206 "public, max-age=86400";
+        304 "public, max-age=86400";
+        default "no-store";
+      }
+
+      upstream minio {
+        server minio.staging-data.svc.cluster.local:9000;
+        keepalive 16;
+      }
+
+      server {
+        listen 8080;
+        server_name _;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cache-Control $media_cache_control always;
+
+        if ($media_locked) {
+          return 403;
+        }
+
+        location = /healthz {
+          access_log off;
+          default_type text/plain;
+          return 200 "ok\n";
+        }
+
+        location /media/ {
+          if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+          }
+
+          # No query string reaches MinIO: `?versionId=`, `?acl` and every
+          # other sub-resource are refused there anyway, and this keeps
+          # Cloudflare's cache key to the path.
+          set $args "";
+          proxy_pass http://minio/media-public/media/;
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_set_header Authorization "";
+          proxy_set_header Cookie "";
+
+          # What MinIO says about itself and its storage stays here.
+          proxy_hide_header Cache-Control;
+          proxy_hide_header X-Content-Type-Options;
+          proxy_hide_header X-Xss-Protection;
+          proxy_hide_header Content-Security-Policy;
+          proxy_hide_header Strict-Transport-Security;
+          proxy_hide_header Vary;
+          proxy_hide_header Set-Cookie;
+          proxy_hide_header X-Amz-Request-Id;
+          proxy_hide_header X-Amz-Id-2;
+          proxy_hide_header X-Amz-Version-Id;
+          proxy_hide_header X-Amz-Delete-Marker;
+          proxy_hide_header X-Amz-Storage-Class;
+          proxy_hide_header X-Amz-Server-Side-Encryption;
+          proxy_hide_header X-Amz-Tagging-Count;
+          proxy_hide_header X-Amz-Replication-Status;
+          proxy_hide_header X-Amz-Expiration;
+          proxy_hide_header X-Ratelimit-Limit;
+          proxy_hide_header X-Ratelimit-Remaining;
+
+          # Without ListBucket a missing key is MinIO's 403; to a reader both
+          # are "not here".
+          proxy_intercept_errors on;
+          error_page 403 404 =404 /__missing;
+        }
+
+        location = /__missing {
+          internal;
+          default_type text/plain;
+          return 404 "not found\n";
+        }
+
+        location / {
+          default_type text/plain;
+          return 404 "not found\n";
+        }
+      }
+    }
+
+---
+# Source: jeiger/templates/media-origin.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: media-origin
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: media-origin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.com/env: staging
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: media-origin
+    app.kubernetes.io/instance: jeiger
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
 
 ---
 # Source: jeiger/templates/service.yaml
@@ -753,7 +960,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 694cdb9ecc75b07f09d64c582718c6f7034c94391104effe0c51120bc53778d8
+        checksum/config: 3bf4a5c6a8f6d140180ba06a83c918d1e577938d0163183e0f0838d5d728e646
     spec:
       serviceAccountName: api-core
       automountServiceAccountToken: false
@@ -926,7 +1133,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: f3eb88bc36d0761f1eb15e2b792b7d55cfbb368a82b1a92e262c48162022511f
+        checksum/config: ec9c08a1a619413b02961df7bc8366f59514fcbfee91b9427c7569877592befc
     spec:
       serviceAccountName: api-worker
       automountServiceAccountToken: false
@@ -1195,7 +1402,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 398ea8fbc6d7fd3342ed310e6520406311ed78b69b9a163bdaee0015fefc52b9
+        checksum/config: 8aca9adbf4e85e9c4b759f421b9f263b173fb929b7ce8519b9707f9e546bf98c
     spec:
       serviceAccountName: indexer
       automountServiceAccountToken: false
@@ -1325,7 +1532,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: ce5959d381ce01cf560d107877bbf97c60cdfcc73dce3eaa6e6ddc6a24bfd8f8
+        checksum/config: b4f239d6f424fd7dc6094af679c27982fce8803b38c6d52b3bddfc5c440f2b4a
     spec:
       serviceAccountName: notification-worker
       automountServiceAccountToken: false
@@ -1446,7 +1653,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 39e6b0f862bbd1af373a4f03a0783a9365eb08b52eb9f5c840531cbd9976db01
+        checksum/config: 3c984845a752499c15e1e9be2b6d208f22e2d66cd6e7e401a4004846aea09baa
     spec:
       serviceAccountName: web-admin
       automountServiceAccountToken: false
@@ -1584,7 +1791,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 16bfeed2fa17f26196575712a50792f1dc68d97db5e20e334239673acc6a8c1c
+        checksum/config: 42c09431e64d9a8f6cdad7632215b684a131fea03a0fc6cc432a12be90bb8838
     spec:
       serviceAccountName: web-business
       automountServiceAccountToken: false
@@ -1722,7 +1929,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: d875b3315a74c5df2dc64a37b874b5a41b8cf4e382f0733f23dad7a1024f5d22
+        checksum/config: ee895e522d6bcd017c353f611ea09d78caade6f6991035b86f69d3bf0e284aae
     spec:
       serviceAccountName: web-consumer
       automountServiceAccountToken: false
@@ -1812,6 +2019,123 @@ spec:
               - ALL
             readOnlyRootFilesystem: true
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+---
+# Source: jeiger/templates/media-origin.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-origin
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: media-origin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.com/env: staging
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-origin
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: media-origin
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.com/env: staging
+        # Reachable from the ingress controller (`allow-from-ingress-controller`)
+        # and allowed to MinIO's :9000 alone (`allow-media-origin-to-minio` and
+        # the data namespace's `allow-from-media-origin`). Deliberately not a
+        # data-client: that label opens every store.
+        jeiger.com/public: "true"
+        jeiger.com/media-origin: "true"
+      annotations:
+        checksum/config: 219793fc0717baf1bd5a027da2fc9d02e271e5e6ae0dfd91ea30d981418c7f72
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        # `nginx` in the image.
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: media-origin
+              app.kubernetes.io/instance: jeiger
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - name: config
+          configMap:
+            name: media-origin
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:782bb89768cc87b7f95c18b95baa1af250e5d451f26794f59363540161147c01
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          lifecycle:
+            preStop:
+              # Same race as the deployables: let the controllers drop this
+              # endpoint before nginx stops accepting.
+              sleep:
+                seconds: 10
+          resources:
+            limits:
+              cpu: 500m
+              memory: 128Mi
+            requests:
+              cpu: 20m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
             - name: tmp
               mountPath: /tmp
 
@@ -2223,6 +2547,49 @@ spec:
             backend:
               service:
                 name: web-consumer
+                port:
+                  name: http
+
+---
+# Source: jeiger/templates/media-origin.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: media-origin
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: media-origin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.com/env: staging
+  annotations:
+    # DNS-01 on the media domain's own zone: the issuer's solver must list it
+    # in `dnsZones` (05-apply-issuers.sh `DNS01_EXTRA_ZONES`), and the
+    # Cloudflare token must be allowed to edit it.
+    cert-manager.io/cluster-issuer: letsencrypt-dns01
+    # No app pins this host, but every Ingress in the chart keeps one key across
+    # renewals and a test holds them to it; nothing is gained by differing.
+    cert-manager.io/private-key-rotation-policy: Never
+    cert-manager.io/private-key-algorithm: RSA
+    cert-manager.io/private-key-size: "2048"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "img-staging.brisrania.com"
+      secretName: media-origin-tls
+  rules:
+    - host: "img-staging.brisrania.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: media-origin
                 port:
                   name: http
 
@@ -3381,7 +3748,7 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_api"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CDN_BASE_URL: "https://img-staging.brisrania.com"
   COLYSEUS_URL: "ws://colyseus.staging.svc.cluster.local:2567"
   CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"
@@ -3440,7 +3807,7 @@ data:
   CASSANDRA_LOCAL_DATACENTER: "dc1"
   CASSANDRA_PORT: "9042"
   CASSANDRA_USERNAME: "jeiger_api"
-  CDN_BASE_URL: "https://cdn.staging.jeiger.com"
+  CDN_BASE_URL: "https://img-staging.brisrania.com"
   COLYSEUS_URL: "ws://colyseus.staging.svc.cluster.local:2567"
   CORS_ALLOWED_ORIGINS: "https://staging.jeiger.com,https://business.staging.jeiger.com,https://admin.staging.jeiger.com"
   DATABASE_POOL_MAX: "20"

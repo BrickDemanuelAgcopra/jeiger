@@ -4,7 +4,7 @@
 #   infra/release/web-build-args.sh staging web-consumer
 #   NEXT_PUBLIC_API_URL=https://api.staging.jeiger.com
 #   NEXT_PUBLIC_SITE_URL=https://staging.jeiger.com
-#   NEXT_PUBLIC_CDN_URL=https://cdn.staging.jeiger.com
+#   NEXT_PUBLIC_CDN_URL=https://img-staging.brisrania.com
 #   NEXT_PUBLIC_COLYSEUS_URL=wss://game.staging.jeiger.com
 #
 # ## Why this renders the chart instead of reading the values file

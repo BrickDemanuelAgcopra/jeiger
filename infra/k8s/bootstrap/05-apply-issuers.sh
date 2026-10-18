@@ -5,6 +5,8 @@
 # Usage:
 #   ACME_EMAIL=ops@example.com ./05-apply-issuers.sh
 #   ACME_EMAIL=... DNS01_ZONE=jeiger.com ./05-apply-issuers.sh   # adds DNS-01
+#   ACME_EMAIL=... DNS01_ZONE=jeiger.com DNS01_EXTRA_ZONES=brisrania.com \
+#     ./05-apply-issuers.sh        # and lets it answer for more zones (TASK-117e)
 #   ./05-apply-issuers.sh --local                                # local CA only
 #
 # The two ACME issuers are rendered from templates rather than committed as
@@ -37,6 +39,7 @@ render() {
   body="$(cat "$template")"
   body="${body//\$\{ACME_EMAIL\}/${ACME_EMAIL-}}"
   body="${body//\$\{DNS01_ZONE\}/${DNS01_ZONE-}}"
+  body="${body//\$\{DNS01_EXTRA_ZONE_ITEMS\}/${DNS01_EXTRA_ZONE_ITEMS-}}"
   printf '%s\n' "$body" >"$output"
   chmod 600 "$output"
   if grep -q '\${' "$output"; then
@@ -82,7 +85,15 @@ does not exist in the ${CERT_MANAGER_NAMESPACE} namespace. Seal it first:
 
 then commit the SealedSecret and apply it. See docs/SEALED-SECRETS.md."
     fi
-    log "DNS-01 issuer for zone ${DNS01_ZONE}"
+    # Space-separated, each a plain domain name, rendered as more `- <zone>`
+    # lines under the solver's `dnsZones` (TASK-117e: the media domain).
+    DNS01_EXTRA_ZONE_ITEMS=''
+    for zone in ${DNS01_EXTRA_ZONES-}; do
+      [[ $zone =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
+        die "DNS01_EXTRA_ZONES has '${zone}', which is not a domain name."
+      DNS01_EXTRA_ZONE_ITEMS+=$'\n'"            - ${zone}"
+    done
+    log "DNS-01 issuer for zone(s) ${DNS01_ZONE} ${DNS01_EXTRA_ZONES-}"
     render "${BOOTSTRAP_DIR}/manifests/31-cluster-issuer-dns01.yaml.tmpl" \
       "${RENDER_DIR}/31-cluster-issuer-dns01.yaml"
     apply_manifest "${RENDER_DIR}/31-cluster-issuer-dns01.yaml"

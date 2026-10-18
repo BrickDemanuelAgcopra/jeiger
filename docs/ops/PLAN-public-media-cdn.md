@@ -1,8 +1,10 @@
 # Plan — public media on jeiger.com (TASK-117e)
 
-**Status:** draft for the owner and the prod operator, 2026-10-18. Nothing here is applied.
-**Decided by the owner (2026-10-18):** media is served from a **separate domain**, written below as
-`<media-domain>` until it is bought, with the image host `img.<media-domain>`.
+**Status:** built 2026-10-18 on `feat/task-117a-launch-catalogue` (not pushed, nothing applied).
+**Decided by the owner (2026-10-18):** media is served from a **separate domain**,
+**`brisrania.com`** (registered at Cloudflare), written below as `<media-domain>`: the image host
+is `img.brisrania.com` in prod and `img-staging.brisrania.com` in staging. The origin lock is on
+and the cache life is one day.
 **Why now:** no product or listing photo can show on jeiger.com, real merchants' included, and the
 launch catalogue (TASK-117a) is ready apart from this.
 
@@ -33,6 +35,22 @@ browser / app ──https──▶ Cloudflare edge (cache) ──https──▶ 
 ```
 
 ### Part 1 — a read-only origin inside the cluster
+
+As built (`templates/media-origin.yaml`, `mediaOrigin` in `values.yaml`, `provision.sh`,
+`20-network-policies.yaml`, `05-apply-issuers.sh`; probe evidence in
+`infra/helm/jeiger/evidence/media-origin.txt`). Three things differ from the first draft below,
+each for a reason found while building:
+
+- **The origin lock is in `media-origin`'s nginx, not on the Ingress.** NGINX Inc.'s controller
+  5.6.1 allow-lists a plain Ingress only through a Policy custom resource, and it runs with
+  `enableCustomResources: false`, so the annotation would be ignored. The controller sets
+  `X-Real-IP $remote_addr` (the hostPort peer, i.e. the Cloudflare edge), and the origin believes
+  it only from the pod network.
+- **The DNS-01 issuer lists the new zone** (`DNS01_EXTRA_ZONES=brisrania.com`); its solver
+  answers only for zones in `dnsZones`.
+- **NetworkPolicies only add.** The new pair opens MinIO's :9000 to `media-origin` alone; they
+  cannot take away the egress every app-namespace pod already has (DNS, intra-namespace,
+  internet), so "egress to MinIO only" is not something a policy here can express.
 
 A small web server whose only job is to hand out files from `media-public`.
 
@@ -121,15 +139,19 @@ So:
 
 ## Rollout (who does what)
 
-| #   | Step                                                                                                               | Who                        |
-| --- | ------------------------------------------------------------------------------------------------------------------ | -------------------------- |
-| 0   | Buy `<media-domain>`, Cloudflare zone, nameservers, `CAA`; widen or add the DNS-01 token and seal it               | owner                      |
-| 1   | Code: `provision.sh` policy, `media-origin` chart templates, NetworkPolicy, Ingress, the new host in values, tests | local Claude (PR)          |
-| 2   | Review the PR, `VERDICT`                                                                                           | prod operator              |
-| 3   | Staging: apply the provision job, release; the staging image host DNS-only first, then proxied                     | owner via prod operator    |
-| 4   | Cloudflare: `img` record (proxied), SSL Full (strict), cache rule                                                  | owner (Cloudflare console) |
-| 5   | Prod release with the tag                                                                                          | prod operator              |
-| 6   | Verify (below), then the launch catalogue seed, then `masonry_home_v2` on                                          | owner via prod operator    |
+| #   | Step                                                                                                                                                                                                                 | Who                        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 0   | ✅ `brisrania.com` registered at Cloudflare (2026-10-18). Add `CAA 0 issue "letsencrypt.org"` and the `iodef` line; SSL/TLS **Full (strict)**; edit the existing DNS-01 token to add this zone (DNS:Edit, Zone:Read) | owner (Cloudflare console) |
+| 1   | ✅ Code (this branch)                                                                                                                                                                                                | local Claude (PR)          |
+| 2   | Review the PR, `VERDICT`                                                                                                                                                                                             | prod operator              |
+| 3   | Cluster, once per cluster: `03-apply-cluster-config.sh` (the four NetworkPolicies), then `ACME_EMAIL=… DNS01_ZONE=jeiger.com DNS01_EXTRA_ZONES=brisrania.com ./05-apply-issuers.sh`                                  | owner via prod operator    |
+| 4   | Data plane, per environment: `infra/k8s/data/02-deploy.sh staging --skip-opensearch` (re-runs the provision Job; read its log for `media-public reads media/* anonymously`)                                          | owner via prod operator    |
+| 5   | Staging release with the tag; wait for `media-origin-tls` to be Ready; then the `img-staging` `A` records, **proxied**, and the cache rule                                                                           | prod operator, then owner  |
+| 6   | Verify staging (below), then steps 4–5 for prod with `img`                                                                                                                                                           | prod operator, then owner  |
+| 7   | The storage-diet backfill (TASK-117f), the launch catalogue seed, then `masonry_home_v2` on                                                                                                                          | owner via prod operator    |
+
+The records are created **after** the certificate, not before: DNS-01 needs no `A` record, and a
+proxied record in front of an origin with no valid certificate answers 526 under Full (strict).
 
 ## How we know it works (acceptance)
 
@@ -152,10 +174,11 @@ state); nothing else changes. Remove the `media-origin` release values. Put `ano
 
 ## Decisions needed from the owner
 
-1. ~~Pinning: carve-out or a separate media domain?~~ **Decided 2026-10-18: separate domain.**
-   Still open: which name to buy.
-2. **Origin lock:** admit only Cloudflare's IP ranges on the `img` Ingress? Recommended: yes.
-3. **Cache life:** start at one day until the purge follow-up exists? Recommended: yes.
+1. ~~Pinning: carve-out or a separate media domain?~~ **Decided 2026-10-18: separate domain,
+   `brisrania.com`.**
+2. ~~Origin lock~~ **Decided 2026-10-18: on**, Cloudflare's ranges fetched 2026-10-18, enforced by
+   `media-origin` itself (see Part 1).
+3. ~~Cache life~~ **Decided 2026-10-18: one day** until the purge follow-up exists.
 4. ~~Storage size~~ **Decided 2026-10-18:** TASK-117f (storage diet, built) stores a photo once,
    ~0.65 MB, so the 300 GB volume holds ~460,000; past that, IDrive e2 (TASK-117g). A published
    photo then lives in `media-public` alone, which is the bucket this plan serves.

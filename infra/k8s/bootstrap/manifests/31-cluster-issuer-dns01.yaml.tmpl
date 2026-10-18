@@ -1,7 +1,14 @@
 # The DNS-01 issuer — optional, and the reason staging gets one certificate
 # instead of six.
 #
-# Substituted: ${ACME_EMAIL} ${DNS01_ZONE}
+# Substituted: ${ACME_EMAIL} ${DNS01_ZONE} and DNS01_EXTRA_ZONE_ITEMS (written
+# without its braces here, because the render substitutes inside comments too).
+#
+# DNS01_EXTRA_ZONE_ITEMS is one more `- <zone>` line per name in
+# DNS01_EXTRA_ZONES, or nothing. TASK-117e adds the media domain this way
+# (`brisrania.com`, `img.` and `img-staging.`): the solver only answers for a
+# zone its selector lists, and the same Cloudflare token must be allowed to
+# edit that zone too (Zone:DNS:Edit and Zone:Zone:Read on it).
 #
 # Why it exists at all, when HTTP-01 already works:
 #
@@ -57,7 +64,7 @@ spec:
               key: api-token
         selector:
           dnsZones:
-            - ${DNS01_ZONE}
+            - ${DNS01_ZONE}${DNS01_EXTRA_ZONE_ITEMS}
 ---
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -77,4 +84,4 @@ spec:
               key: api-token
         selector:
           dnsZones:
-            - ${DNS01_ZONE}
+            - ${DNS01_ZONE}${DNS01_EXTRA_ZONE_ITEMS}

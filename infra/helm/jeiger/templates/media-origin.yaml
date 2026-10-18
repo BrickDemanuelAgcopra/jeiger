@@ -1,0 +1,331 @@
+{{/*
+`media-origin` — the read-only origin Cloudflare fetches public media from
+(TASK-117e, `MED-1`, docs/ops/PLAN-public-media-cdn.md). Off unless
+`mediaOrigin.enabled`; values.yaml explains every choice below.
+
+Not a deployable: it is somebody else's image (nginx-unprivileged, pinned by
+digest) and no application code, so it is not in `images.json` and not in
+`deployables`. It shares their labels, their security contexts and their
+Ingress conventions.
+
+  /media/**   GET/HEAD only (405 otherwise), from Cloudflare only (403
+              otherwise), proxied to `media-public/media/**` with no query
+              string, no `Authorization` and no `Cookie`. A key MinIO refuses
+              or lacks is a 404 with `no-store`.
+  /healthz    the kubelet's probe; open to it, answers 200.
+  anything    404.
+*/}}
+{{- if .Values.mediaOrigin.enabled }}
+{{- $m := .Values.mediaOrigin }}
+{{- $name := "media-origin" }}
+{{- $host := include "jeiger.host" (dict "root" $ "key" "cdn") }}
+{{- $objectStore := printf "%s:%s" (include "jeiger.storeHost" (dict "root" $ "service" .Values.stores.objectStore.service)) .Values.stores.objectStore.port }}
+{{- if lt (int $m.replicas) 2 }}
+{{- fail "mediaOrigin.replicas must be at least 2: its PodDisruptionBudget keeps one, and one replica would make every node holding it undrainable." }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr warn;
+
+    events {
+      worker_connections 1024;
+    }
+
+    http {
+      server_tokens off;
+      access_log /dev/stdout;
+      # The root filesystem is read-only; every scratch path is the emptyDir.
+      client_body_temp_path /tmp/client_temp;
+      proxy_temp_path /tmp/proxy_temp;
+      fastcgi_temp_path /tmp/fastcgi_temp;
+      uwsgi_temp_path /tmp/uwsgi_temp;
+      scgi_temp_path /tmp/scgi_temp;
+
+      # The client address is the one the ingress controller saw, and only the
+      # controller's pod network is believed to report it.
+      {{- range $m.trustedProxyCidrs }}
+      set_real_ip_from {{ . }};
+      {{- end }}
+      real_ip_header X-Real-IP;
+
+      # The origin lock. Decided in the server's rewrite phase, before a
+      # location is chosen, so its 403 is never rewritten by the 404 mapping
+      # below: a Cloudflare range missing from `allowFrom` must read as a
+      # refusal, not as a photo that is gone. `geo` reads the address realip
+      # has already replaced. `/healthz` is outside it, for the kubelet.
+      geo $media_from_allowed {
+        {{- if $m.allowFrom }}
+        default 0;
+        {{- range $m.allowFrom }}
+        {{ . }} 1;
+        {{- end }}
+        {{- else }}
+        default 1;
+        {{- end }}
+      }
+      map "$media_from_allowed:$uri" $media_locked {
+        "~^0:/media/" 1;
+        default 0;
+      }
+
+      # A photo may be cached for a day; a refusal or a miss never.
+      map $status $media_cache_control {
+        200 "{{ $m.cacheControl }}";
+        206 "{{ $m.cacheControl }}";
+        304 "{{ $m.cacheControl }}";
+        default "no-store";
+      }
+
+      upstream minio {
+        server {{ $objectStore }};
+        keepalive 16;
+      }
+
+      server {
+        listen 8080;
+        server_name _;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cache-Control $media_cache_control always;
+
+        if ($media_locked) {
+          return 403;
+        }
+
+        location = /healthz {
+          access_log off;
+          default_type text/plain;
+          return 200 "ok\n";
+        }
+
+        location /media/ {
+          if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+          }
+
+          # No query string reaches MinIO: `?versionId=`, `?acl` and every
+          # other sub-resource are refused there anyway, and this keeps
+          # Cloudflare's cache key to the path.
+          set $args "";
+          proxy_pass http://minio/media-public/media/;
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_set_header Authorization "";
+          proxy_set_header Cookie "";
+
+          # What MinIO says about itself and its storage stays here.
+          proxy_hide_header Cache-Control;
+          proxy_hide_header X-Content-Type-Options;
+          proxy_hide_header X-Xss-Protection;
+          proxy_hide_header Content-Security-Policy;
+          proxy_hide_header Strict-Transport-Security;
+          proxy_hide_header Vary;
+          proxy_hide_header Set-Cookie;
+          proxy_hide_header X-Amz-Request-Id;
+          proxy_hide_header X-Amz-Id-2;
+          proxy_hide_header X-Amz-Version-Id;
+          proxy_hide_header X-Amz-Delete-Marker;
+          proxy_hide_header X-Amz-Storage-Class;
+          proxy_hide_header X-Amz-Server-Side-Encryption;
+          proxy_hide_header X-Amz-Tagging-Count;
+          proxy_hide_header X-Amz-Replication-Status;
+          proxy_hide_header X-Amz-Expiration;
+          proxy_hide_header X-Ratelimit-Limit;
+          proxy_hide_header X-Ratelimit-Remaining;
+
+          # Without ListBucket a missing key is MinIO's 403; to a reader both
+          # are "not here".
+          proxy_intercept_errors on;
+          error_page 403 404 =404 /__missing;
+        }
+
+        location = /__missing {
+          internal;
+          default_type text/plain;
+          return 404 "not found\n";
+        }
+
+        location / {
+          default_type text/plain;
+          return 404 "not found\n";
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  replicas: {{ $m.replicas }}
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 8 }}
+        {{- include "jeiger.commonLabels" (dict "root" $) | nindent 8 }}
+        # Reachable from the ingress controller (`allow-from-ingress-controller`)
+        # and allowed to MinIO's :9000 alone (`allow-media-origin-to-minio` and
+        # the data namespace's `allow-from-media-origin`). Deliberately not a
+        # data-client: that label opens every store.
+        jeiger.com/public: "true"
+        jeiger.com/media-origin: "true"
+      annotations:
+        checksum/config: {{ printf "%v%v%v%v" $m.allowFrom $m.trustedProxyCidrs $m.cacheControl $objectStore | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        # `nginx` in the image.
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ .Values.topologySpread.maxSkew }}
+          topologyKey: {{ .Values.topologySpread.topologyKey }}
+          whenUnsatisfiable: {{ .Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 14 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      containers:
+        - name: nginx
+          image: {{ $m.image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          lifecycle:
+            preStop:
+              # Same race as the deployables: let the controllers drop this
+              # endpoint before nginx stops accepting.
+              sleep:
+                seconds: 10
+          resources:
+            {{- toYaml $m.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    # DNS-01 on the media domain's own zone: the issuer's solver must list it
+    # in `dnsZones` (05-apply-issuers.sh `DNS01_EXTRA_ZONES`), and the
+    # Cloudflare token must be allowed to edit it.
+    cert-manager.io/cluster-issuer: {{ .Values.global.clusterIssuer }}
+    # No app pins this host, but every Ingress in the chart keeps one key across
+    # renewals and a test holds them to it; nothing is gained by differing.
+    cert-manager.io/private-key-rotation-policy: Never
+    cert-manager.io/private-key-algorithm: RSA
+    cert-manager.io/private-key-size: "2048"
+spec:
+  ingressClassName: {{ .Values.global.ingressClassName }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ $name }}-tls
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+{{- end }}
