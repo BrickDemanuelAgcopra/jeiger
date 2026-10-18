@@ -37,9 +37,9 @@ hosts:
   admin: admin.jeiger.com
   api: api.jeiger.com
   game: game.jeiger.com
-  # As in staging: named so nothing has to be re-sealed when a CDN exists, and
-  # serving nothing until one does. PRD §12.
-  cdn: cdn.jeiger.com
+  # TASK-117e: `media-origin` behind Cloudflare, on the media domain
+  # (owner, 2026-10-18).
+  cdn: img.brisrania.com
   # `www.jeiger.com` is a CNAME to the apex (docs/DNS.md) and is listed here so
   # the consumer Ingress claims it and its certificate covers it.
   #
@@ -65,6 +65,10 @@ hosts:
 #
 # Reference data (`db:seed`) is a different thing and production needs it. It is
 # run deliberately rather than by this hook — see `docs/RELEASE.md`.
+# TASK-117e: serve `media-public` at `hosts.cdn` (see values.yaml).
+mediaOrigin:
+  enabled: true
+
 seed:
   enabled: false
 

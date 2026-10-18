@@ -29,7 +29,7 @@
         "EXPO_PUBLIC_API_URL": "https://api.staging.jeiger.com",
         "EXPO_PUBLIC_SITE_URL": "https://staging.jeiger.com",
         "EXPO_PUBLIC_COLYSEUS_URL": "wss://game.staging.jeiger.com",
-        "EXPO_PUBLIC_CDN_URL": "https://cdn.staging.jeiger.com"
+        "EXPO_PUBLIC_CDN_URL": "https://img-staging.brisrania.com"
       },
       "android": { "buildType": "app-bundle" }
     },
@@ -42,7 +42,7 @@
         "EXPO_PUBLIC_API_URL": "https://api.jeiger.com",
         "EXPO_PUBLIC_SITE_URL": "https://jeiger.com",
         "EXPO_PUBLIC_COLYSEUS_URL": "wss://game.jeiger.com",
-        "EXPO_PUBLIC_CDN_URL": "https://cdn.jeiger.com"
+        "EXPO_PUBLIC_CDN_URL": "https://img.brisrania.com"
       },
       "android": { "buildType": "app-bundle" }
     }

@@ -98,6 +98,11 @@ spec:
 # PRD §12 q1219.
 # `helm-chart.test.ts` ("a release fits its namespace quota") recomputes the
 # peak from the chart's snapshots, so a values change that outgrows this fails CI.
+#
+# TASK-117e AMENDED `pods`, 60 -> 70 (owner, 2026-10-18). The same arithmetic in
+# pods: every ceiling plus a surge pod was already 62, and media-origin's two
+# replicas and surge pod make it 65, plus the two hooks and a `helm test` pod.
+# The test now checks pods as well, which is how 62 > 60 went unseen.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -109,7 +114,7 @@ spec:
     requests.memory: 24Gi
     limits.cpu: '88'
     limits.memory: 96Gi
-    pods: '60'
+    pods: '70'
     persistentvolumeclaims: '10'
     services.loadbalancers: '0'
     services.nodeports: '0'

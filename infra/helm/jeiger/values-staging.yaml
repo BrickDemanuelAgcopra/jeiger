@@ -43,9 +43,10 @@ hosts:
   admin: admin.staging.jeiger.com
   api: api.staging.jeiger.com
   game: game.staging.jeiger.com
-  # No CDN is deployed anywhere yet — see the note in values.yaml and PRD §12.
-  # The name is set so that when one exists, nothing has to be re-sealed.
-  cdn: cdn.staging.jeiger.com
+  # TASK-117e: `media-origin` behind Cloudflare, on the media domain
+  # (owner, 2026-10-18). One label under the zone, like prod's, because
+  # Cloudflare's Universal SSL covers `*.brisrania.com` and nothing deeper.
+  cdn: img-staging.brisrania.com
 
 # The mobile app this origin is associated with — P41b · TASK-041b.
 #
@@ -86,6 +87,10 @@ platform:
 # — every account's password is derived from it, so the same value on every run
 # reproduces the same credentials. `infra/helm/jeiger/docs/SECRETS.md` has the
 # recipe.
+# TASK-117e: serve `media-public` at `hosts.cdn` (see values.yaml).
+mediaOrigin:
+  enabled: true
+
 seed:
   enabled: true
 

@@ -20,12 +20,16 @@
  *     body was arriving; this is the rule an administrator sets.
  *  5. **Re-encode (image) or accept-and-enqueue (video).** Nothing that was
  *     uploaded is ever served.
- *  6. **Store the original privately, then the variants.**
+ *  6. **Store the variants privately** — and, for a video or a voice note, the
+ *     original until its transcode succeeds. An image keeps no original
+ *     (TASK-117f): its 2048 px variant is the moderation evidence, and the
+ *     uploaded bytes, EXIF and GPS position included, are never stored.
  *  7. **Run the moderation pipeline, then persist.** MED-1 requires moderation
  *     "before content persists or sends", and the row is written with the
  *     verdict already in it — there is no window in which an unmoderated item
  *     exists in the table.
  *  8. **Publish to the CDN only if approved and the owner type is public.**
+ *     Publishing moves the variants, so a published item is stored once.
  *
  * The temp file is unlinked in a `finally` on every path, including the ones
  * that throw. A worker or an API pod that leaked one per rejected upload would
@@ -75,7 +79,7 @@ import { MODERATION_PIPELINE } from './moderation/moderation.tokens.js';
 import type { ModerationPipeline, ModerationPixels, ModerationSubject } from './media.types.js';
 import { MediaOwnerRegistry } from './owners/media-owner.registry.js';
 import { MediaPublicationService } from './publication.service.js';
-import { originalKey, variantKey } from './storage-keys.js';
+import { evidenceKeyOf, originalKey, variantKey } from './storage-keys.js';
 import type { TranscodeJob } from './transcode/transcode.job.js';
 
 /**
@@ -179,22 +183,29 @@ export class MediaService {
 
     const contentHash = await hashFile(file.path);
     const mediaId = randomUUID();
-    const objectKey = originalKey(request.ownerType, request.ownerId, mediaId, sniffed.ext);
 
-    // 6a. The original, privately, always — moderation evidence, never served.
-    // Streamed rather than buffered: this is the one object that can be half a
-    // gigabyte, and `readFile` on it is that much heap per concurrent upload.
-    await this.storage.putObjectFromFile('private', objectKey, file.path, sniffed.mime, file.size);
-
-    const context = { principal, request, file, sniffed, contentHash, mediaId, objectKey };
+    const context = { principal, request, file, sniffed, contentHash, mediaId };
     switch (sniffed.kind) {
       case 'image':
         return this.ingestImage(context);
       case 'video':
-      case 'audio':
+      case 'audio': {
+        // 6a. The original, privately, until the transcode has read it.
+        // Streamed rather than buffered: this is the one object that can be
+        // half a gigabyte, and `readFile` on it is that much heap per
+        // concurrent upload.
+        const objectKey = originalKey(request.ownerType, request.ownerId, mediaId, sniffed.ext);
+        await this.storage.putObjectFromFile(
+          'private',
+          objectKey,
+          file.path,
+          sniffed.mime,
+          file.size,
+        );
         // A voice note takes the video path: accepted pending, transcoded by
         // `api-worker`, moderated once there is something to look at.
-        return this.ingestVideo(context);
+        return this.ingestVideo(context, objectKey);
+      }
     }
   }
 
@@ -219,9 +230,8 @@ export class MediaService {
     try {
       rendered = await renderImage(source, options);
     } catch (error) {
-      // The original is already in the bucket; a file we cannot render is a
-      // file we will not keep.
-      await this.storage.deleteObject('private', input.objectKey).catch(() => undefined);
+      // Nothing is in a bucket yet: an image's bytes are stored only once
+      // they have been re-encoded.
       throw error instanceof ImageDecodeError
         ? error
         : new ImageDecodeError(String(error), 'undecodable');
@@ -242,8 +252,19 @@ export class MediaService {
     }
 
     const largest = rendered.variants.at(-1);
+    const variants = variantsRecord(stored);
+    const evidence = evidenceKeyOf('image', variants);
+    if (evidence === null) {
+      // Unreachable while `media.image_variants` keeps its `min(1)`: with no
+      // original kept, an image with no variant would be stored nowhere.
+      throw new Error('The image pipeline produced no variant; check media.image_variants.');
+    }
     return this.persist(input, {
-      variants: variantsRecord(stored),
+      // TASK-117f: the widest variant stands in for the original. It is what a
+      // moderator and an appeal see, erasure sweeps it with the rest, and it
+      // carries no EXIF.
+      originalKey: evidence,
+      variants,
       width: largest?.width ?? rendered.facts.width,
       height: largest?.height ?? rendered.facts.height,
       durationSeconds: null,
@@ -271,7 +292,7 @@ export class MediaService {
    * P71: a voice note (`audio`) takes the same path — the transcode produces
    * its one AAC file.
    */
-  private async ingestVideo(input: IngestContext): Promise<MediaRow> {
+  private async ingestVideo(input: IngestContext, objectKey: string): Promise<MediaRow> {
     const row = await this.store.insertAtEnd({
       // The id the object keys were built from, not one the database invents:
       // the original is already at `media/<owner>/<id>/original.<ext>`.
@@ -288,7 +309,8 @@ export class MediaService {
       label: input.request.label ?? null,
       beforeAfter: input.request.beforeAfter ?? null,
       moderation: null,
-      originalKey: input.objectKey,
+      // Until the transcode succeeds; then the served file takes its place.
+      originalKey: objectKey,
       originalMime: input.sniffed.mime,
       contentHash: input.contentHash,
       byteSize: input.file.size,
@@ -320,6 +342,7 @@ export class MediaService {
   private async persist(
     input: IngestContext,
     produced: {
+      readonly originalKey: string;
       readonly variants: MediaVariants;
       readonly width: number;
       readonly height: number;
@@ -373,7 +396,7 @@ export class MediaService {
       label: input.request.label ?? null,
       beforeAfter: input.request.beforeAfter ?? null,
       moderation: verdict,
-      originalKey: input.objectKey,
+      originalKey: produced.originalKey,
       originalMime: input.sniffed.mime,
       contentHash: input.contentHash,
       byteSize: input.file.size,
@@ -469,20 +492,24 @@ export class MediaService {
       ...(note === undefined ? {} : { note }),
     };
 
-    await this.store.applyDecision(mediaId, status, verdict, nextSensitive);
-    const updated = { ...row, status, sensitive: nextSensitive, moderation: verdict };
-
-    if (
+    const publishable =
       status === 'approved' &&
       !nextSensitive &&
-      (await this.publication.isPublicOwnerType(row.ownerType))
-    ) {
-      await this.publishRow(updated);
-    } else if (row.published) {
-      await this.publication.unpublish(row);
-      await this.store.markPublished(mediaId, false);
-      updated.published = false;
+      (await this.publication.isPublicOwnerType(row.ownerType));
+    const updated = { ...row, status, sensitive: nextSensitive, moderation: verdict };
+
+    if (!publishable) {
+      // Before the decision is written. `media_published_check` refuses a
+      // rejected row that still says published, so recording the rejection
+      // first failed on PostgreSQL for every published item (found in the
+      // review of PR #93); and if this throws, the row keeps its old decision
+      // and the moderator's retry repeats the whole unpublish. Run whatever
+      // `published` says: an unpublish interrupted before its mark, or one by
+      // a pod from before TASK-117f, can leave public copies behind (B2).
+      await this.unpublishRow(updated);
     }
+    await this.store.applyDecision(mediaId, status, verdict, nextSensitive);
+    if (publishable) await this.publishRow(updated);
 
     await this.events.changed({
       mediaId,
@@ -530,11 +557,19 @@ export class MediaService {
     });
   }
 
-  /** The same sweep, for the moderation console and the erasure job. */
+  /**
+   * The same sweep, for the moderation console and the erasure job.
+   *
+   * Swept again once the row is gone (prod review of PR #93, nit 3): a
+   * moderator's unpublish running at the same moment can copy a variant back
+   * into the private bucket after the first sweep, and with the row deleted
+   * nothing would ever know that object was there.
+   */
   async deleteRowAndObjects(row: MediaRow): Promise<void> {
     await this.publication.deleteObjects(row);
     await this.store.deleteReportsFor(row.id);
     await this.store.deleteRow(row.id);
+    await this.publication.deleteObjects(row);
   }
 
   /**
@@ -578,11 +613,38 @@ export class MediaService {
 
   /* ------------------------------------------------------------------ shared */
 
-  /** Promote every variant to the public bucket and remember that we did. */
+  /**
+   * Put every variant in the public bucket and remember that we did.
+   *
+   * Copy, mark, then — only once `media.publish_moves_variants` is on — drop
+   * the private copies (TASK-117f). A crash at any point leaves the row
+   * readable from the bucket its `published` names: before the mark both
+   * buckets hold the bytes and the row says private; after it, the public
+   * copies exist. A retry repeats each step harmlessly.
+   */
   async publishRow(row: MediaRow): Promise<void> {
     await this.publication.publish(row);
     await this.store.markPublished(row.id, true);
     row.published = true;
+    if (await this.publication.movesVariants()) {
+      await this.publication.dropPrivateCopies(row);
+    }
+  }
+
+  /**
+   * {@link publishRow} in reverse: copy back what the private bucket lacks,
+   * delete the public copies, and only then mark the row private.
+   *
+   * Marked last (prod review of PR #93, B2), so a failure anywhere leaves the
+   * row saying published, and the next decision retries the whole unpublish
+   * rather than skipping it: the restore copies nothing the second time, and
+   * the delete repeats.
+   */
+  async unpublishRow(row: MediaRow): Promise<void> {
+    await this.publication.restorePrivateCopies(row);
+    await this.publication.unpublish(row);
+    if (row.published) await this.store.markPublished(row.id, false);
+    row.published = false;
   }
 
   /**
@@ -667,7 +729,6 @@ interface IngestContext {
   readonly sniffed: { readonly mime: string; readonly ext: string; readonly kind: MediaKind };
   readonly contentHash: string;
   readonly mediaId: string;
-  readonly objectKey: string;
 }
 
 /**

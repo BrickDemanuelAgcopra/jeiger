@@ -1,0 +1,44 @@
+TASK-117e media-origin, live probe 2026-10-18 (local Docker).
+MinIO + mc: the data plane's pinned images; provision.sh run unmodified (new set-json policy).
+nginx: nginx-unprivileged 1.30.6-alpine@sha256:782bb897...7c01, the chart's rendered nginx.conf with upstream -> minio:9000
+and the docker subnet added to set_real_ip_from (the probe client plays the ingress controller, sending X-Real-IP).
+Run read-only, --user 101, --cap-drop ALL, tmpfs /tmp. 173.245.48.1 is in Cloudflare's list; 8.8.8.8 is not.
+
+GET media key, from Cloudflare                             200
+HEAD media key, from Cloudflare                            200
+GET media key, from 8.8.8.8 (bypass)                       403
+GET media key, no X-Real-IP (peer not Cloudflare)          403
+GET missing media key                                      404
+GET / (listing)                                            404
+GET private bucket key via path                            404
+GET public non-media key                                   404
+GET traversal /media/../media-public/other                 404
+GET encoded traversal                                      404
+GET with ?versionId=x                                      200
+PUT media key                                              405
+DELETE media key                                           405
+POST media key                                             405
+GET /healthz (kubelet, no header)                          200
+--- headers of a 200:
+HTTP/1.1 200 OK
+Server: nginx
+Date: <omitted>
+Content-Type: image/webp
+Content-Length: 13
+Connection: keep-alive
+Accept-Ranges: bytes
+ETag: "c1680696fec1460b6726190a43c706aa"
+Last-Modified: <omitted>
+X-Content-Type-Options: nosniff
+Cache-Control: public, max-age=86400
+
+--- headers of a 404:
+HTTP/1.1 404 Not Found
+Server: nginx
+Date: <omitted>
+Content-Type: text/plain
+Content-Length: 10
+Connection: keep-alive
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+

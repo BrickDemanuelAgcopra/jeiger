@@ -156,6 +156,7 @@ function harness(pipeline: ModerationPipeline): {
   store: FakeMediaStore;
   storage: FakeStorage;
   bus: FakeEventBus;
+  config: FakeConfig;
 } {
   const store = new FakeMediaStore();
   const storage = new FakeStorage();
@@ -176,7 +177,7 @@ function harness(pipeline: ModerationPipeline): {
     pipeline,
   );
 
-  return { service, store, storage, bus };
+  return { service, store, storage, bus, config };
 }
 
 class Broken implements ModerationPipeline {
@@ -294,6 +295,146 @@ describe('a moderator’s decision', () => {
     expect(h.storage.keysIn('public')).toEqual([]);
     // The private copy stays: it is what an appeal argues about.
     expect(h.storage.keysIn('private')).toEqual([item.variants.thumb!.key]);
+  });
+
+  /*
+   * TASK-117f: publishing moves the variants, so an item is stored once in
+   * whichever bucket `published` names, through every decision.
+   */
+  it('keeps both copies of a published item while the move is off, as before TASK-117f', async () => {
+    // The default: a pod from before TASK-117f reads the private copy and
+    // unpublishes by deleting the public one (prod review of PR #93, B1).
+    const h = harness(new AlwaysApprove());
+    const item = row();
+    const key = item.variants.thumb!.key;
+    h.store.rows.push(item);
+    await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+
+    await h.service.decide(item.id, 'approved', MODERATOR, undefined);
+    expect([h.storage.keysIn('private'), h.storage.keysIn('public')]).toEqual([[key], [key]]);
+
+    await h.service.decide(item.id, 'rejected', MODERATOR, 'Nudity.');
+    expect([h.storage.keysIn('private'), h.storage.keysIn('public')]).toEqual([[key], []]);
+  });
+
+  it('leaves the row published when the public delete fails, and the retry finishes the job', async () => {
+    // Prod review of PR #93, B2: marked last, so a failure is retried rather
+    // than skipped, and the restore does not copy what is already there.
+    const h = harness(new AlwaysApprove());
+    h.config.set('media.publish_moves_variants', true);
+    const item = row();
+    const key = item.variants.thumb!.key;
+    h.store.rows.push(item);
+    await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+    await h.service.decide(item.id, 'approved', MODERATOR, undefined);
+    expect(h.storage.keysIn('private')).toEqual([]);
+
+    const deleteObject = h.storage.deleteObject.bind(h.storage);
+    h.storage.deleteObject = async (kind, objectKey) => {
+      if (kind === 'public') throw new Error('S3 said no');
+      return deleteObject(kind, objectKey);
+    };
+    await expect(h.service.decide(item.id, 'rejected', MODERATOR, 'Nudity.')).rejects.toThrow(
+      'S3 said no',
+    );
+    // Nothing recorded: the row still says approved and published, and the
+    // photo is in both buckets, so nothing was lost.
+    expect(item).toMatchObject({ status: 'approved', published: true });
+    expect([h.storage.keysIn('private'), h.storage.keysIn('public')]).toEqual([[key], [key]]);
+
+    h.storage.deleteObject = deleteObject;
+    await h.service.decide(item.id, 'rejected', MODERATOR, 'Nudity.');
+    expect(item).toMatchObject({ status: 'rejected', published: false });
+    expect([h.storage.keysIn('private'), h.storage.keysIn('public')]).toEqual([[key], []]);
+  });
+
+  it('finishes an unpublish whose mark failed after the public copy was deleted', async () => {
+    // The restore must skip a private copy that exists: the public one it would
+    // copy from is already gone.
+    const h = harness(new AlwaysApprove());
+    h.config.set('media.publish_moves_variants', true);
+    const item = row();
+    const key = item.variants.thumb!.key;
+    h.store.rows.push(item);
+    await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+    await h.service.decide(item.id, 'approved', MODERATOR, undefined);
+
+    const markPublished = h.store.markPublished.bind(h.store);
+    h.store.markPublished = async () => {
+      throw new Error('database blip');
+    };
+    await expect(h.service.decide(item.id, 'rejected', MODERATOR, undefined)).rejects.toThrow(
+      'database blip',
+    );
+    expect([h.storage.keysIn('private'), h.storage.keysIn('public')]).toEqual([[key], []]);
+
+    h.store.markPublished = markPublished;
+    await h.service.decide(item.id, 'rejected', MODERATOR, undefined);
+    expect(item).toMatchObject({ status: 'rejected', published: false });
+    expect(h.storage.keysIn('private')).toEqual([key]);
+  });
+
+  it('sweeps again after deleting the row, for a copy an unpublish put back meanwhile', async () => {
+    // Prod review of PR #93, nit 3.
+    const h = harness(new AlwaysApprove());
+    const item = row({ status: 'approved', published: true });
+    const key = item.variants.thumb!.key;
+    h.store.rows.push(item);
+    await h.storage.putObject('public', key, Buffer.from('b'), 'image/webp');
+    const deleteRow = h.store.deleteRow.bind(h.store);
+    h.store.deleteRow = async (id) => {
+      // A moderator's restore lands between the first sweep and the delete.
+      await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+      return deleteRow(id);
+    };
+
+    await h.service.deleteRowAndObjects(item);
+
+    expect(h.storage.objects.size).toBe(0);
+  });
+
+  it('sweeps public copies on a rejection even when the row already says private', async () => {
+    const h = harness(new AlwaysApprove());
+    const item = row({ status: 'approved', published: false });
+    const key = item.variants.thumb!.key;
+    h.store.rows.push(item);
+    // What an unpublish interrupted by a pod from before TASK-117f leaves.
+    await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+    await h.storage.putObject('public', key, Buffer.from('b'), 'image/webp');
+
+    await h.service.decide(item.id, 'rejected', MODERATOR, undefined);
+
+    expect(h.storage.keysIn('public')).toEqual([]);
+    expect(h.storage.keysIn('private')).toEqual([key]);
+  });
+
+  it('moves an item between the buckets and keeps one copy at every step, once the move is on', async () => {
+    const h = harness(new AlwaysApprove());
+    h.config.set('media.publish_moves_variants', true);
+    const item = row();
+    const key = item.variants.thumb!.key;
+    h.store.rows.push(item);
+    await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+
+    const where = () => ({
+      private: h.storage.keysIn('private'),
+      public: h.storage.keysIn('public'),
+    });
+
+    await h.service.decide(item.id, 'approved', MODERATOR, undefined);
+    expect(where()).toEqual({ private: [], public: [key] });
+
+    await h.service.decide(item.id, 'rejected', MODERATOR, 'Nudity.');
+    expect(where()).toEqual({ private: [key], public: [] });
+
+    await h.service.decide(item.id, 'approved', MODERATOR, 'On appeal.');
+    expect(where()).toEqual({ private: [], public: [key] });
+
+    // Approving what is already published copies nothing, so it cannot fail on
+    // the private copy that is no longer there.
+    await h.service.decide(item.id, 'approved', MODERATOR, 'Again.');
+    expect(where()).toEqual({ private: [], public: [key] });
+    expect(h.storage.objects.get(`public:${key}`)?.body.toString()).toBe('b');
   });
 
   it('records who decided and why, so a rejection can be appealed', async () => {

@@ -58,12 +58,15 @@ export class MediaDataRightsContributor implements OnModuleInit {
 
     let objects = 0;
     for (const row of rows.values()) {
-      objects += Object.keys(row.variants).length + 1;
+      objects += objectKeysOf(row).length;
       // Sequentially: a burst of deletes against one prefix is how an erasure
       // becomes a rate-limit error, and this job's deadline is a legal one.
       await this.publication.deleteObjects(row);
       await this.store.deleteReportsFor(row.id);
       await this.store.deleteRow(row.id);
+      // Again once the row is gone: an unpublish racing the first sweep may
+      // have copied a variant back (`MediaService.deleteRowAndObjects`).
+      await this.publication.deleteObjects(row);
     }
 
     const reportsFiled = await this.store.deleteReportsBy(userId);
@@ -95,7 +98,7 @@ export class MediaDataRightsContributor implements OnModuleInit {
         caption: row.caption,
         label: row.label,
         byteSize: row.byteSize,
-        objectKeys: [row.originalKey, ...Object.values(row.variants).map((v) => v.key)],
+        objectKeys: objectKeysOf(row),
         createdAt: row.createdAt.toISOString(),
       })),
       reportsFiled: reports.map((report) => ({
@@ -106,4 +109,12 @@ export class MediaDataRightsContributor implements OnModuleInit {
       })),
     };
   }
+}
+
+/**
+ * Every object one row names, once each. An image's `original_key` is its
+ * widest variant since TASK-117f, so the two lists overlap.
+ */
+function objectKeysOf(row: MediaRow): string[] {
+  return [...new Set([row.originalKey, ...Object.values(row.variants).map((v) => v.key)])];
 }

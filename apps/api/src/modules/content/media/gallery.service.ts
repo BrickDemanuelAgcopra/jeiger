@@ -235,7 +235,7 @@ export class GalleryService implements MediaCardsPort, MediaEvidencePort, MediaP
       if (variant === undefined) continue;
       try {
         // oxlint-disable-next-line no-await-in-loop -- see the docstring.
-        const data = await this.publication.bytesOf(variant, request.maxBytes);
+        const data = await this.publication.bytesOf(row, variant, request.maxBytes);
         found.set(row.id, {
           mediaId: row.id,
           data,

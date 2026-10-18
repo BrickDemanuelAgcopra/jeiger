@@ -179,9 +179,44 @@ describe('the transcode job', () => {
     expect(row.variants.poster?.contentType).toBe('image/webp');
     expect(row.variants.mp4?.durationSeconds).toBeCloseTo(12.5);
 
-    // Both objects actually reached the private bucket.
-    expect(h.storage.keysIn('private')).toContain(row.variants.mp4!.key);
-    expect(h.storage.keysIn('private')).toContain(row.variants.poster!.key);
+    // Both objects were stored and published (a business is a public owner
+    // type); with `media.publish_moves_variants` off, as shipped, the private
+    // copies stay too. The upload itself is gone (TASK-117f).
+    const variants = [row.variants.mp4!.key, row.variants.poster!.key].toSorted();
+    expect(h.storage.keysIn('public')).toEqual(variants);
+    expect(h.storage.keysIn('private')).toEqual(variants);
+  });
+
+  it('drops the upload once the MP4 replaces it as original_key (TASK-117f)', async () => {
+    const h = harness();
+    const row = videoRow({ ownerType: 'profile', ownerId: USER });
+    const upload = row.originalKey;
+    h.store.rows.push(row);
+    await h.storage.putObject('private', upload, Buffer.from('source'), 'video/mp4');
+
+    await h.transcodes.run(row.id);
+
+    expect(row.originalKey).toBe(row.variants.mp4!.key);
+    expect(h.storage.keysIn('private')).toEqual(
+      [row.variants.mp4!.key, row.variants.poster!.key].toSorted(),
+    );
+    expect(h.storage.keysIn('private')).not.toContain(upload);
+  });
+
+  it('keeps the upload of a clip it rejects for length, since nothing replaces it', async () => {
+    const h = harness({
+      durationSeconds: 600,
+      width: 1_280,
+      height: 720,
+      videoCodec: 'h264',
+      audioCodec: 'aac',
+    });
+    const row = videoRow();
+    h.store.rows.push(row);
+    await h.storage.putObject('private', row.originalKey, Buffer.from('source'), 'video/mp4');
+
+    expect(await h.transcodes.run(row.id)).toBe('rejected');
+    expect(h.storage.keysIn('private')).toEqual([row.originalKey]);
   });
 
   it('runs the moderation pipeline only once there is something to look at', async () => {
@@ -330,7 +365,9 @@ describe('the transcode job, for a voice note', () => {
     expect(row.durationSeconds).toBe(6);
     expect(h.audioTranscoder.requests[0]?.bitrateKbps).toBe(64);
     expect(h.transcoder.requests).toHaveLength(0);
-    expect(h.storage.keysIn('private')).toContain(row.variants.audio!.key);
+    // The AAC file replaced the recording, which is gone (TASK-117f).
+    expect(h.storage.keysIn('private')).toEqual([row.variants.audio!.key]);
+    expect(row.originalKey).toBe(row.variants.audio!.key);
     expect(h.storage.keysIn('public')).toHaveLength(0);
   });
 

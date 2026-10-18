@@ -83,6 +83,7 @@ const chartFiles = [
   'templates/deployment.yaml',
   'templates/hpa.yaml',
   'templates/ingress.yaml',
+  'templates/media-origin.yaml',
   'templates/migrations-job.yaml',
   'templates/pdb.yaml',
   'templates/scaledobject.yaml',
@@ -350,7 +351,7 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
       .filter((doc): doc is K8sDoc => doc !== null);
 
   /** Requests and limits of the whole release at each deployable's ceiling, plus one surge pod each. */
-  const peak = (env: string): { requests: Quantities; limits: Quantities } => {
+  const peak = (env: string): { requests: Quantities; limits: Quantities; pods: number } => {
     const docs = docsOf(readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'));
     const ceiling = new Map<string, number>();
     for (const doc of docs) {
@@ -366,7 +367,7 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
         );
       }
     }
-    const total = { requests: { cpu: 0, memory: 0 }, limits: { cpu: 0, memory: 0 } };
+    const total = { requests: { cpu: 0, memory: 0 }, limits: { cpu: 0, memory: 0 }, pods: 0 };
     for (const doc of docs.filter((d) => d.kind === 'Deployment')) {
       const name = doc.metadata?.name ?? '?';
       const spec = doc.spec as {
@@ -381,6 +382,7 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
       };
       const pods = (ceiling.get(name) ?? spec.replicas ?? 0) + 1;
       expect(pods, `${env}/${name} has a replica count`).toBeGreaterThan(1);
+      total.pods += pods;
       for (const { resources } of spec.template.spec.containers) {
         for (const kind of ['requests', 'limits'] as const) {
           total[kind].cpu += pods * cpu(resources[kind].cpu);
@@ -411,6 +413,20 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
       expect(limits.cpu, `${env} limits.cpu`).toBeLessThanOrEqual(cpu(hard['limits.cpu'] ?? '0'));
       expect(limits.memory, `${env} limits.memory`).toBeLessThanOrEqual(
         memoryMi(hard['limits.memory'] ?? '0'),
+      );
+    }
+  });
+
+  it('holds it in pods too, with room for the hook and test pods (TASK-117e)', () => {
+    // A `pods` count a release outgrows refuses the surge pod exactly as a CPU
+    // limit does. Prod's peak was 62 against 60 before media-origin (two
+    // replicas and a surge pod) made it 65; the two pre-install hooks and a
+    // `helm test` pod run beside the roll.
+    const HOOK_AND_TEST_PODS = 3;
+    for (const env of ['staging', 'prod']) {
+      const { pods } = peak(env);
+      expect(pods + HOOK_AND_TEST_PODS, `${env} pods`).toBeLessThanOrEqual(
+        Number(quota(env)['pods'] ?? '0'),
       );
     }
   });
@@ -939,6 +955,8 @@ describe('helm chart — the environment a metric says it came from (TASK-108z)'
       }[];
       expect(deployments.length, env).toBeGreaterThan(0);
       for (const deployment of deployments) {
+        // nginx (TASK-117e) runs no OpenTelemetry SDK, so it reports nothing.
+        if (deployment.metadata.name === 'media-origin') continue;
         for (const container of deployment.spec.template.spec.containers) {
           const attributes = container.env?.find(
             (e) => e.name === 'OTEL_RESOURCE_ATTRIBUTES',
@@ -949,5 +967,216 @@ describe('helm chart — the environment a metric says it came from (TASK-108z)'
         }
       }
     }
+  });
+});
+
+/** The text between two markers, which must both be present. */
+const between = (text: string, open: string, close: string): string => {
+  const start = text.indexOf(open);
+  expect(start, open).toBeGreaterThanOrEqual(0);
+  const end = text.indexOf(close, start + open.length);
+  expect(end, close).toBeGreaterThan(start);
+  return text.slice(start + open.length, end);
+};
+
+interface MediaDoc {
+  kind?: string;
+  metadata?: { name?: string; namespace?: string };
+  spec?: unknown;
+  data?: Record<string, string>;
+}
+
+const mediaDocsOf = (text: string): MediaDoc[] =>
+  parseAllDocuments(text)
+    .map((doc) => doc.toJS() as MediaDoc | null)
+    .filter((doc): doc is MediaDoc => doc !== null);
+
+const mediaNamed = (docs: MediaDoc[], kind: string) =>
+  docs.find((doc) => doc.kind === kind && doc.metadata?.name === 'media-origin');
+
+describe('helm chart — the media origin (TASK-117e)', () => {
+  const rendered = (env: string): MediaDoc[] =>
+    mediaDocsOf(readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'));
+  const cdnHost = (env: string) =>
+    (
+      parse(readFileSync(resolve(chartDir, `values-${env}.yaml`), 'utf8')) as {
+        hosts: { cdn: string };
+      }
+    ).hosts.cdn;
+  const mediaOrigin = (
+    parse(readFileSync(resolve(chartDir, 'values.yaml'), 'utf8')) as {
+      mediaOrigin: { image: string; allowFrom: string[]; cacheControl: string };
+    }
+  ).mediaOrigin;
+  it.each(['staging', 'prod'])(
+    'serves hosts.cdn from a pinned, unprivileged nginx in %s',
+    (env) => {
+      const docs = rendered(env);
+      const deployment = mediaNamed(docs, 'Deployment') as
+        | {
+            spec: {
+              replicas: number;
+              template: {
+                metadata: { labels: Record<string, string> };
+                spec: {
+                  securityContext: { runAsNonRoot: boolean };
+                  containers: {
+                    image: string;
+                    securityContext: { readOnlyRootFilesystem: boolean };
+                  }[];
+                };
+              };
+            };
+          }
+        | undefined;
+      expect(deployment, 'Deployment/media-origin').toBeDefined();
+      expect(deployment?.spec.replicas).toBeGreaterThanOrEqual(2);
+      const pod = deployment?.spec.template;
+      expect(pod?.metadata.labels['jeiger.com/public']).toBe('true');
+      expect(pod?.metadata.labels['jeiger.com/media-origin']).toBe('true');
+      // Not a data-client: that label opens every store, not MinIO's :9000.
+      expect(pod?.metadata.labels['jeiger.com/data-client']).toBeUndefined();
+      expect(pod?.spec.securityContext.runAsNonRoot).toBe(true);
+      expect(pod?.spec.containers[0]?.securityContext.readOnlyRootFilesystem).toBe(true);
+      expect(pod?.spec.containers[0]?.image).toBe(mediaOrigin.image);
+
+      expect(mediaNamed(docs, 'PodDisruptionBudget')).toBeDefined();
+      const ingress = JSON.stringify(mediaNamed(docs, 'Ingress'));
+      expect(ingress).toContain(`"host":"${cdnHost(env)}"`);
+      expect(ingress).toContain('"secretName":"media-origin-tls"');
+    },
+  );
+
+  it.each(['staging', 'prod'])(
+    'reads media-public/media/** only, with no credential, in %s',
+    (env) => {
+      const conf = mediaNamed(rendered(env), 'ConfigMap')?.data?.['nginx.conf'] ?? '';
+      expect(conf).toContain(`server minio.${env}-data.svc.cluster.local:9000;`);
+      expect(conf).toContain('location /media/ {');
+      expect(conf).toContain('proxy_pass http://minio/media-public/media/;');
+      expect(conf).toContain('if ($request_method !~ ^(GET|HEAD)$) {');
+      expect(conf).toContain('return 405;');
+      expect(conf).toContain('set $args "";');
+      expect(conf).toContain('proxy_set_header Authorization "";');
+      expect(conf).toContain('proxy_set_header Cookie "";');
+      expect(conf).toContain(`200 "${mediaOrigin.cacheControl}";`);
+      expect(conf).toContain('add_header X-Content-Type-Options nosniff always;');
+      // The origin lock: every Cloudflare range admitted, everything else refused.
+      const lock = between(conf, 'geo $media_from_allowed {', '}');
+      expect(lock).toContain('default 0;');
+      for (const cidr of mediaOrigin.allowFrom) expect(lock).toContain(`${cidr} 1;`);
+      expect(conf).toContain('real_ip_header X-Real-IP;');
+      expect(conf).toContain('return 403;');
+    },
+  );
+
+  it('keeps the media host off jeiger.com, out of the pin-set, and in the phone builds', () => {
+    // A Cloudflare-proxied host presents Cloudflare's certificate, and the app
+    // pins jeiger.com with includeSubdomains (docs/ops/PLAN-public-media-cdn.md).
+    const pinning = readFileSync(
+      resolve(repoRoot, 'apps/mobile/plugins/with-tls-pinning.js'),
+      'utf8',
+    );
+    const pinned = JSON.parse(
+      between(pinning, 'const PINNED_HOSTS = ', ';').replaceAll("'", '"'),
+    ) as string[];
+    expect(pinned.length).toBeGreaterThan(0);
+    const eas = JSON.parse(readFileSync(resolve(repoRoot, 'apps/mobile/eas.json'), 'utf8')) as {
+      build: Record<string, { env?: Record<string, string> }>;
+    };
+
+    for (const [env, profile] of [
+      ['staging', 'staging'],
+      ['prod', 'production'],
+    ] as const) {
+      const host = cdnHost(env);
+      for (const pin of [...pinned, 'jeiger.com']) {
+        expect(host === pin || host.endsWith(`.${pin}`), `${host} is under ${pin}`).toBe(false);
+      }
+      expect(eas.build[profile]?.env?.['EXPO_PUBLIC_CDN_URL']).toBe(`https://${host}`);
+    }
+  });
+
+  it('opens MinIO :9000 to the media origin alone, in each environment', () => {
+    const policies = mediaDocsOf(
+      readFileSync(
+        resolve(chartDir, '../../k8s/bootstrap/manifests/20-network-policies.yaml'),
+        'utf8',
+      ),
+    );
+    for (const env of ['prod', 'staging']) {
+      const policy = (name: string, namespace: string) =>
+        policies.find((p) => p.metadata?.name === name && p.metadata.namespace === namespace);
+      expect(policy('allow-media-origin-to-minio', env), `egress in ${env}`).toMatchObject({
+        spec: {
+          podSelector: { matchLabels: { 'jeiger.com/media-origin': 'true' } },
+          egress: [
+            {
+              to: [
+                {
+                  namespaceSelector: {
+                    matchLabels: { 'jeiger.com/env': env, 'jeiger.com/tier': 'data' },
+                  },
+                  podSelector: { matchLabels: { 'app.kubernetes.io/name': 'minio' } },
+                },
+              ],
+              ports: [{ protocol: 'TCP', port: 9000 }],
+            },
+          ],
+        },
+      });
+      expect(
+        policy('allow-from-media-origin', `${env}-data`),
+        `ingress in ${env}-data`,
+      ).toMatchObject({
+        spec: {
+          podSelector: { matchLabels: { 'app.kubernetes.io/name': 'minio' } },
+          ingress: [
+            {
+              from: [
+                {
+                  namespaceSelector: {
+                    matchLabels: { 'jeiger.com/env': env, 'jeiger.com/tier': 'app' },
+                  },
+                  podSelector: { matchLabels: { 'jeiger.com/media-origin': 'true' } },
+                },
+              ],
+              ports: [{ protocol: 'TCP', port: 9000 }],
+            },
+          ],
+        },
+      });
+    }
+  });
+
+  it('grants anonymous GetObject on media-public/media/* and nothing else', () => {
+    const script = readFileSync(
+      resolve(repoRoot, 'infra/k8s/data/base/minio/provision.sh'),
+      'utf8',
+    ).replaceAll('\r\n', '\n');
+    const body = between(
+      script,
+      "cat > /tmp/policy-media-public-anonymous.json <<'JSON'\n",
+      '\nJSON\n',
+    );
+    expect(JSON.parse(body)).toEqual({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: { AWS: ['*'] },
+          Action: ['s3:GetObject'],
+          Resource: ['arn:aws:s3:::media-public/media/*'],
+        },
+      ],
+    });
+    // Applied to media-public alone, after every bucket was set to none.
+    const applied = script.split('\n').filter((line) => line.startsWith('mc anonymous set-json '));
+    expect(applied).toEqual([
+      'mc anonymous set-json /tmp/policy-media-public-anonymous.json "$alias_name/media-public"',
+    ]);
+    expect(script.indexOf('mc anonymous set none')).toBeLessThan(
+      script.indexOf('mc anonymous set-json'),
+    );
   });
 });

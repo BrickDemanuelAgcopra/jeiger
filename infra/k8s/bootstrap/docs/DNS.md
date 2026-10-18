@@ -71,6 +71,44 @@ The practical difference: staging can be closed to the public and still have a
 trusted certificate, instead of six HTTP-01 challenges that each need a reachable
 `:80` — or a browser warning that everybody learns to click through.
 
+## The media domain, `brisrania.com` (TASK-117e)
+
+Public photos are served from a zone of their own, registered at Cloudflare
+(owner, 2026-10-18): the mobile app pins `jeiger.com` **with its subdomains**, and
+a Cloudflare-proxied host presents Cloudflare's certificate, so a `cdn.jeiger.com`
+would have broken every image in the app. It also keeps `jeiger.com`'s cookies off
+every image request. `docs/ops/PLAN-public-media-cdn.md` is the plan.
+
+| Host                        | Type    | Value           | Proxy                | Serves                   |
+| --------------------------- | ------- | --------------- | -------------------- | ------------------------ |
+| `img.brisrania.com`         | `A` × n | node-1 … node-n | **proxied** (orange) | `media-origin` (prod)    |
+| `img-staging.brisrania.com` | `A` × n | node-1 … node-n | **proxied** (orange) | `media-origin` (staging) |
+
+Unlike every `jeiger.com` host, these two are proxied: they are static,
+unauthenticated and throttle nothing, so neither reason for "DNS only" applies.
+The staging host is one label deep, like prod's, because Cloudflare's Universal
+SSL covers `*.brisrania.com` and nothing deeper.
+
+- **SSL/TLS: Full (strict)** on the zone. Cloudflare checks the origin's Let's
+  Encrypt certificate, which cert-manager issues through DNS-01 like every other
+  host. Create the records proxied only once that certificate exists, or the
+  first requests answer 526.
+- **The issuer must list the zone.** The DNS-01 solver answers only for zones in
+  its `dnsZones` selector: re-run `05-apply-issuers.sh` with
+  `DNS01_EXTRA_ZONES=brisrania.com`, and give the existing Cloudflare token
+  `Zone:DNS:Edit` and `Zone:Zone:Read` on this zone too (editing a token's scope
+  keeps its value, so nothing is re-sealed).
+- **A cache rule** for both hosts: eligible for cache, edge and browser TTL
+  "respect origin". The origin says `public, max-age=86400` for a photo and
+  `no-store` for anything else.
+- **CAA:** `brisrania.com. CAA 0 issue "letsencrypt.org"` and the `iodef` line as
+  below. Cloudflare then adds its own CAs' entries for Universal SSL
+  automatically; they do not appear in the dashboard, only in
+  `dig brisrania.com caa +short`.
+- **The origin refuses anyone but Cloudflare**, by Cloudflare's published ranges
+  (`mediaOrigin.allowFrom`), so a request to a node address with this `Host`
+  answers 403. Re-fetch the ranges when Cloudflare announces a change.
+
 ## CAA
 
 Worth setting once, on the apex, and it applies to every subdomain:

@@ -88,15 +88,91 @@ hosts:
   admin: ''
   api: ''
   game: ''
-  # Where public media is served from. NOTHING IN THIS CHART SERVES IT — the
-  # `media-public` bucket lives in the data namespace, which no Ingress may
-  # reach, and `provision.sh` sets `anonymous none` on it because the design is
-  # a CDN that authenticates to MinIO. PRD §12 carries the gap; `CDN_BASE_URL`
-  # is set to the name that CDN will have so nothing has to be re-sealed later.
+  # Where public media is served from (TASK-117e): `media-origin` below, behind
+  # Cloudflare. Feeds `CDN_BASE_URL` (the API mints every public photo URL from
+  # it) and `NEXT_PUBLIC_CDN_URL` (the web apps' CSP `img-src` and `next/image`
+  # allow-list). On a domain of its own, NOT under jeiger.com: the mobile app
+  # pins `jeiger.com` with includeSubdomains, and a Cloudflare-proxied host
+  # presents Cloudflare's certificate (docs/ops/PLAN-public-media-cdn.md).
   cdn: ''
   # Extra hostnames the consumer Ingress also answers on. Production adds
   # `www.`; see the note in values-prod.yaml about the redirect.
   consumerExtra: []
+
+# The read-only origin Cloudflare fetches public media from (TASK-117e,
+# docs/ops/PLAN-public-media-cdn.md). Off unless an environment opts in.
+#
+# One nginx, two jobs: answer GET/HEAD for `/media/**` out of the
+# `media-public` bucket, and refuse everything else. The bucket grants
+# anonymous `s3:GetObject` on `media/*` only (`provision.sh`), so this proxy
+# holds no credential at all.
+#
+# ## The origin lock is enforced here, not on the Ingress
+#
+# The controller is NGINX Inc.'s 5.6.1, whose only allow-list for a plain
+# Ingress is an `accessControl` Policy named by `nginx.org/policies` — a
+# custom resource, and the controller runs with `enableCustomResources: false`
+# (`values/nginx-ingress.values.yaml`). Without the CRDs it ignores that
+# annotation with a warning, which would be a lock that is not there. So the
+# lock is this nginx's own `allow`/`deny`, on the client address the
+# controller forwards:
+#
+#   - the controller sets `X-Real-IP $remote_addr` on every proxied request
+#     (`version1/nginx.ingress.tmpl` at v5.6.1), and with no `set-real-ip-from`
+#     configured `$remote_addr` is the TCP peer, which the hostPort DaemonSet
+#     receives unrewritten: a Cloudflare edge, or whoever bypassed it;
+#   - this nginx believes `X-Real-IP` only from `trustedProxyCidrs`, the pod
+#     network the controller pods live in (`01-harden-vps.sh` POD_CIDR);
+#   - `allowFrom` is Cloudflare's published list. An empty list turns the lock
+#     off.
+#
+# A pod inside the app namespace could forge `X-Real-IP` (the namespace admits
+# pod-to-pod traffic); the lock is against the internet, not against our own
+# pods, and the bucket serves nothing but already-public photos either way.
+mediaOrigin:
+  enabled: false
+  # nginx 1.30 (stable) on Alpine, unprivileged (uid 101, :8080). The digest is
+  # the multi-arch index of `1.30.6-alpine`, resolved 2026-10-18.
+  image: docker.io/nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:782bb89768cc87b7f95c18b95baa1af250e5d451f26794f59363540161147c01
+  replicas: 2
+  # A day, until the purge-on-erasure follow-up exists: Cloudflare and browsers
+  # may hold a deleted photo that long (AUTH-6, the plan's "Deleted photos").
+  cacheControl: public, max-age=86400
+  trustedProxyCidrs:
+    - 10.42.0.0/16
+  # https://www.cloudflare.com/ips-v4 and /ips-v6, fetched 2026-10-18. Re-fetch
+  # when Cloudflare announces a change: a range missing here is a Cloudflare
+  # edge whose cache fills fail with 403.
+  allowFrom:
+    - 173.245.48.0/20
+    - 103.21.244.0/22
+    - 103.22.200.0/22
+    - 103.31.4.0/22
+    - 141.101.64.0/18
+    - 108.162.192.0/18
+    - 190.93.240.0/20
+    - 188.114.96.0/20
+    - 197.234.240.0/22
+    - 198.41.128.0/17
+    - 162.158.0.0/15
+    - 104.16.0.0/13
+    - 104.24.0.0/14
+    - 172.64.0.0/13
+    - 131.0.72.0/22
+    - 2400:cb00::/32
+    - 2606:4700::/32
+    - 2803:f800::/32
+    - 2405:b500::/32
+    - 2405:8100::/32
+    - 2a06:98c0::/29
+    - 2c0f:f248::/32
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi
 
 # Where the data plane is. Service names come from `infra/k8s/data` (ADR-044) —
 # a rename there is a rename here.

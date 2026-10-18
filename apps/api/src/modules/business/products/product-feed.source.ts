@@ -15,6 +15,11 @@
  * make, and leaving it out would put a suspended listing's catalogue on the
  * home page. The third is `HOME-1` being a grid of *pictures*.
  *
+ * Two more since TASK-117a: no `discontinued` product, and nothing from a
+ * listing with an approved permanent closure in effect (`PERMANENTLY_CLOSED`).
+ * A business that shut down keeps its page, which says so, but its catalogue
+ * leaves the home feed.
+ *
  * ## `ST_DWithin` filters and `ST_Distance` measures, in that order
  *
  * The `WHERE` carries the `ST_DWithin` so the GIST index answers it; the
@@ -49,6 +54,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  FEED_HIDDEN_STOCK_STATUSES,
   PUBLIC_BUSINESS_STATUSES,
   PUBLIC_PRODUCT_STATUSES,
   type CardActionColumn,
@@ -157,6 +163,25 @@ interface CardRecord {
   image_id: string | null;
 }
 
+/**
+ * "This listing has shut for good" (`BIZ-1`, feature map §7), as a predicate
+ * over `b`.
+ *
+ * Only an `approved` closure counts, as in the hours engine
+ * (`HoursService`): a `requested` one is the business asking, and a
+ * `reopened` one is over. It takes effect on its first day in the listing's
+ * own zone, so a shop closing "from 1 November" in Tokyo leaves the feed at
+ * Tokyo midnight. In both queries: `cards` re-reads it, so a closure
+ * approved while an ordering is cached removes the card from the next page.
+ */
+const PERMANENTLY_CLOSED = `EXISTS (
+  SELECT 1 FROM business_closures bc
+   WHERE bc.business_id = b.id
+     AND bc.kind = 'permanent'
+     AND bc.status = 'approved'
+     AND bc.starts_on <= (now() AT TIME ZONE coalesce(b.timezone, 'UTC'))::date
+)`;
+
 @Injectable()
 export class ProductFeedSource implements ProductFeedPort {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -190,6 +215,8 @@ export class ProductFeedSource implements ProductFeedPort {
        WHERE p.status = ANY($3::text[])
          AND b.status = ANY($4::text[])
          AND array_length(p.images, 1) >= 1
+         AND p.stock_status <> ALL($8::text[])
+         AND NOT ${PERMANENTLY_CLOSED}
          AND ($5::uuid IS NULL OR p.category_id = $5)
          AND (
            centre.point IS NULL
@@ -206,6 +233,7 @@ export class ProductFeedSource implements ProductFeedPort {
         query.categoryId ?? null,
         query.anchor === null ? null : query.anchor.radiusKm * METRES_PER_KM,
         query.limit,
+        [...FEED_HIDDEN_STOCK_STATUSES],
       ],
     );
 
@@ -246,8 +274,15 @@ export class ProductFeedSource implements ProductFeedPort {
        WHERE p.id = ANY($1::uuid[])
          AND p.status = ANY($2::text[])
          AND b.status = ANY($3::text[])
+         AND p.stock_status <> ALL($4::text[])
+         AND NOT ${PERMANENTLY_CLOSED}
       `,
-      [[...productIds], [...PUBLIC_PRODUCT_STATUSES], [...PUBLIC_BUSINESS_STATUSES]],
+      [
+        [...productIds],
+        [...PUBLIC_PRODUCT_STATUSES],
+        [...PUBLIC_BUSINESS_STATUSES],
+        [...FEED_HIDDEN_STOCK_STATUSES],
+      ],
     );
 
     return new Map(

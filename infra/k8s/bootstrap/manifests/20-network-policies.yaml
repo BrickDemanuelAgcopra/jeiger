@@ -21,6 +21,10 @@
 #                                                 which is what keeps "no data
 #                                                 store is ever internet-exposed"
 #                                                 true in BOTH directions.
+#                jeiger.com/media-origin: "true"  the chart's `media-origin`
+#                                                 (TASK-117e): MinIO's :9000 in
+#                                                 its own data namespace, and
+#                                                 no other store.
 #                jeiger.com/kube-api: "true"      a pod in an APP namespace that
 #                                                 must reach the Kubernetes API
 #                                                 server. Added by P38; in
@@ -200,6 +204,35 @@ spec:
               jeiger.com/env: prod
               jeiger.com/tier: data
 ---
+# TASK-117e: `media-origin` reads `media-public` and nothing else in the data
+# namespace — MinIO's S3 port, not every store, which is why it is not a
+# data-client. Policies only add, so this cannot narrow the namespace-wide
+# rules above (DNS, intra-namespace, internet); it opens one path.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-media-origin-to-minio
+  namespace: prod
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.com/media-origin: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.com/env: prod
+              jeiger.com/tier: data
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: minio
+              app.kubernetes.io/component: object-store
+      ports:
+        - protocol: TCP
+          port: 9000
+---
 # Outbound to the internet, minus every private range — so a compromised pod
 # cannot sweep the Contabo private network it shares with the data stores, or
 # reach a cloud metadata endpoint. The cluster's own pod (10.42/16) and service
@@ -325,6 +358,35 @@ spec:
               jeiger.com/env: staging
               jeiger.com/tier: data
 ---
+# TASK-117e: `media-origin` reads `media-public` and nothing else in the data
+# namespace — MinIO's S3 port, not every store, which is why it is not a
+# data-client. Policies only add, so this cannot narrow the namespace-wide
+# rules above (DNS, intra-namespace, internet); it opens one path.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-media-origin-to-minio
+  namespace: staging
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.com/media-origin: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.com/env: staging
+              jeiger.com/tier: data
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: minio
+              app.kubernetes.io/component: object-store
+      ports:
+        - protocol: TCP
+          port: 9000
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -437,6 +499,34 @@ spec:
             matchLabels:
               jeiger.com/data-client: 'true'
 ---
+# TASK-117e: the other half of `allow-media-origin-to-minio` — MinIO admits the
+# media origin of its own environment, on :9000 only. The bucket policy is what
+# limits it to anonymous reads of `media-public/media/*`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-media-origin
+  namespace: prod-data
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+      app.kubernetes.io/component: object-store
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.com/env: prod
+              jeiger.com/tier: app
+          podSelector:
+            matchLabels:
+              jeiger.com/media-origin: 'true'
+      ports:
+        - protocol: TCP
+          port: 9000
+---
 # P37's backup CronJob runs in this namespace and has to reach the object store,
 # so it opts in by label. The stores themselves never carry it, which is the
 # difference between one job that can call out and four databases that can.
@@ -534,6 +624,34 @@ spec:
           podSelector:
             matchLabels:
               jeiger.com/data-client: 'true'
+---
+# TASK-117e: the other half of `allow-media-origin-to-minio` — MinIO admits the
+# media origin of its own environment, on :9000 only. The bucket policy is what
+# limits it to anonymous reads of `media-public/media/*`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-media-origin
+  namespace: staging-data
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+      app.kubernetes.io/component: object-store
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.com/env: staging
+              jeiger.com/tier: app
+          podSelector:
+            matchLabels:
+              jeiger.com/media-origin: 'true'
+      ports:
+        - protocol: TCP
+          port: 9000
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

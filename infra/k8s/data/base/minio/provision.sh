@@ -39,10 +39,10 @@ done
 # ---------------------------------------------------------------------------
 # Buckets
 # ---------------------------------------------------------------------------
-# `media-public` is NOT public. It is the bucket whose objects the CDN serves
-# through a signed URL; `media-private` never leaves the API. Anonymous access
-# is cleared explicitly on both, so no MinIO default can make user media
-# world-readable.
+# Anonymous access is cleared explicitly on all three, so no MinIO default can
+# make user media world-readable. `media-public` then gets one narrow grant
+# below (TASK-117e); `media-private` never leaves the API and `pg-backups`
+# never leaves the cluster.
 #
 # Versioning on all three (PDD §16: "object-store versioning"), which is what
 # makes an accidental overwrite recoverable — and, on the archive bucket, what
@@ -54,6 +54,37 @@ for bucket in pg-backups media-private media-public; do
   mc version enable "$alias_name/$bucket"
   echo "minio-provision: bucket $bucket ready (private, versioned)"
 done
+
+# `media-public`: anonymous `s3:GetObject` on `media/*` and nothing else
+# (TASK-117e, docs/ops/PLAN-public-media-cdn.md). Only an approved photo of a
+# public owner type is ever moved into this bucket (`MediaPublicationService`),
+# and the chart's `media-origin` reads it so Cloudflare can cache it.
+#
+#   - No `s3:ListBucket`, so nobody can enumerate the bucket; a missing key is
+#     a 403, which `media-origin` answers as 404.
+#   - No `s3:GetObjectVersion`, so a `?versionId=` request cannot reach the
+#     non-current version an erasure leaves behind for a day (lifecycle below).
+#   - "Anonymous" means any pod the NetworkPolicies let reach MinIO. MinIO
+#     itself is never exposed outside the cluster.
+#
+# Written out rather than `mc anonymous set download`, whose exact grant must
+# not be assumed. `set-json` replaces the whole bucket policy, so this
+# converges on every run, after the `set none` above.
+cat > /tmp/policy-media-public-anonymous.json <<'JSON'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": ["*"] },
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::media-public/media/*"]
+    }
+  ]
+}
+JSON
+mc anonymous set-json /tmp/policy-media-public-anonymous.json "$alias_name/media-public"
+echo 'minio-provision: media-public reads media/* anonymously (GetObject only)'
 
 # Object locking is deliberately NOT enabled. It can only be set at bucket
 # creation, it cannot be turned off afterwards, and a WORM bucket makes the
