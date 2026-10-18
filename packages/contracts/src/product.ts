@@ -84,6 +84,14 @@ export const StockStatusSchema = z.enum(STOCK_STATUSES);
 export type StockStatus = z.infer<typeof StockStatusSchema>;
 
 /**
+ * The stock statuses the masonry home feed leaves out (`HOME-1`).
+ *
+ * `discontinued` never comes back, so a card for it is a dead end. An
+ * `out_of_stock` product stays: it will be back, and the card says so.
+ */
+export const FEED_HIDDEN_STOCK_STATUSES: readonly StockStatus[] = ['discontinued'];
+
+/**
  * `HOME-2`'s two icons and `HOME-3`'s five meatball entries, as one closed set.
  *
  * PDD §7 step 4 names `like|wishlist|rate|gift|create_event` and feature map §6

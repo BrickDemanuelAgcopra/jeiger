@@ -6,6 +6,22 @@ Format: `- [ ] TASK-### · PRD IDs · scope · acceptance`. PRD IDs come from th
 
 Rules (§0.4): one prompt per session, `/clear` between them; do not start a task until the previous one is recorded in `Completed_Tasks.md` with evidence; if a task overflows a context window, split it here into `TASK-###a/b/c` and finish them in order — never skip a bullet.
 
+## ★ FIRST PRIORITY — consumer UI matches the Claude Design (owner, 2026-10-17)
+
+The owner's direction: the UI sells the product, so this block comes before every infra task below
+(TASK-108*, 113, 114, 115, 116). Infra work resumes only for a prod incident or a prod-operator blocker.
+Investigation 2026-10-17: jeiger.com and staging both serve the "product feed is not switched on yet"
+fallback, because all 80 flags are off on both. `masonry_home_v2` was rolled to 100% at TASK-041b, but
+`FlagsStagingSeedContributor` resets it to `rollout 0` in every staging release's `jeiger-seed` job.
+Prod has 0 products and staging has only text-only fixture products. The design's `AppHeader` (glass bar,
+search, Date Mode, notifications, theme toggle) is built in `packages/ui` but not used by
+`(consumer)/layout.tsx`, and `EventCard`, `CounterProposalPanel` and `Avatar` have no web caller.
+
+- [ ] TASK-117a · HOME-1..4, HOME-7 · FLAG-1 · BIZ-1 · Feature map §6, §7 · **The masonry home is what a visitor sees.** Owner's decision 2026-10-18: skip staging and seed **jeiger.com**; at launch the launch catalogue is not deleted — each business gets an approved **permanent closure** and its products go `discontinued`/`archived`, exactly as a real business that shut down. (1) A launch-catalogue command (not the staging seed hook, which the chart refuses for prod): 5+ accounts, 5+ merchants with photos and hours, 5 categories with subcategories, 20–30 products with images in mixed aspect ratios (the feed needs ≥1 approved image), all fictional names (owner 2026-10-18: no "Sample" badge, they look like real listings — so no real brand, no real storefront address, no phone number that reaches a real person, and **no payout account on any of them**, so every checkout, deposit and gift purchase is refused by the API), written through module services so search, media and caches agree, on reserved recognisable ids; no money, ledger or audit activity. (2) **Fix the gap found 2026-10-18:** the feed's candidate query (`product-feed.source.ts`) filters on product and business status only, so a permanently closed business's products and `discontinued` products still appear in the masonry — exclude them, and make the business page say "Permanently closed since …" (search already does). (3) A `close-launch-catalogue` command that files and approves the closures through the closure service. (4) Stop the staging seed resetting `masonry_home_v2`. The prod run, the flag turn-on and the closure run are owner writes via the prod operator · jeiger.com `/` shows a populated masonry of ProductCards (image, name, business, price, Featured/Sponsored badge, Share + Visit overlay, kebab menu with Like / Wishlist / Rate / Gift this / Create Event ▸ Meetup / Date) in Chromium + WebKit and on a phone viewport; screenshots committed as evidence.
+- [ ] TASK-117b · Feature map §0, §5, §6 · ADR-012 · **A side-by-side audit of the Claude Design consumer-web kit against every consumer route.** Screenshot each, list the differences (header, cards, spacing, dark-first theme, empty states) and split the fixes into 117c+ · the audit doc lists each route with a design reference and a verdict.
+- [ ] TASK-117c · Feature map §0, §5 · **The consumer shell is the design's `AppHeader`** (wordmark, primary nav, universal search, Date Mode, notifications, theme toggle, account) in place of the plain `SiteHeaderNav`, keeping the CMS navigation items · Playwright + axe on `/`, signed in and signed out, both themes.
+- [ ] TASK-117d · Feature map §6, §12, §13 · **The mobile home is the same masonry** (`packages/ui-native` `MasonryFeed`/`ProductCard`, long-press reveal, More sheet) over `GET /feed/masonry` · Detox: feed renders cards, More sheet opens with the five actions.
+
 ## Part A — Phase 0/1: Foundation & Core Platform
 
 - [x] TASK-001 · CLAUDE.md (Monorepo, Task files) · PDD §16 deployables · Feature map §0 · Repository bootstrap, docs, ADRs, task files · `pnpm install` succeeds with empty apps; `pnpm turbo run lint` passes on the empty graph; both task files exist; ADRs committed.

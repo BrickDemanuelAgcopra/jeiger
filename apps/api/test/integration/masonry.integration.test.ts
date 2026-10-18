@@ -209,12 +209,13 @@ describe('the masonry feed', () => {
       createdAt?: string;
       engagement?: number;
       imageWidth?: number;
+      stockStatus?: string;
     } = {},
   ): Promise<string> {
     const [product] = await dataSource.query<{ id: string }[]>(
       `INSERT INTO products (business_id, slug, name, currency, status, featured, images,
-                             category_id, created_at)
-       VALUES ($1, $2, $3, 'GBP', $4, $5, '{}'::uuid[], $6, $7)
+                             category_id, created_at, stock_status)
+       VALUES ($1, $2, $3, 'GBP', $4, $5, '{}'::uuid[], $6, $7, $8)
        RETURNING id`,
       [
         businessId,
@@ -224,6 +225,7 @@ describe('the masonry feed', () => {
         options.featured ?? false,
         options.categoryId ?? CATEGORY,
         options.createdAt ?? '2026-09-01T00:00:00Z',
+        options.stockStatus ?? 'in_stock',
       ],
     );
     const id = product?.id ?? '';
@@ -480,6 +482,65 @@ describe('the masonry feed', () => {
       const candidates = await feedSource.candidates({ anchor: null, limit: 100 });
 
       expect(candidates).toHaveLength(1);
+    });
+
+    it('excludes a discontinued product and keeps an out-of-stock one (TASK-117a)', async () => {
+      const shop = await seedBusiness('shop');
+      const gone = await seedProduct(shop, 'gone', { stockStatus: 'discontinued' });
+      const back = await seedProduct(shop, 'back-soon', { stockStatus: 'out_of_stock' });
+
+      const candidates = await feedSource.candidates({ anchor: null, limit: 100 });
+      const cards = await feedSource.cards([gone, back]);
+
+      expect(candidates.map((row) => row.productId)).toEqual([back]);
+      expect([...cards.keys()]).toEqual([back]);
+    });
+
+    it('drops a permanently closed listing’s catalogue, only once the closure is approved and in effect (TASK-117a)', async () => {
+      const closed = await seedBusiness('closed-for-good');
+      const asking = await seedBusiness('asking-to-close');
+      const later = await seedBusiness('closing-next-year');
+      const reopened = await seedBusiness('reopened-shop');
+      const pausing = await seedBusiness('closed-for-a-week');
+      const products = await Promise.all(
+        [closed, asking, later, reopened, pausing].map(async (id, i) =>
+          seedProduct(id, `item-${String(i)}`),
+        ),
+      );
+      const closure = async (
+        businessId: string,
+        kind: 'permanent' | 'temporary',
+        status: 'approved' | 'requested' | 'reopened',
+        startsOn: string,
+      ): Promise<void> => {
+        await dataSource.query(
+          `INSERT INTO business_closures (business_id, kind, starts_on, ends_on, status, decided_at)
+           VALUES ($1, $2, $3::date, $4::date, $5, $6)`,
+          [
+            businessId,
+            kind,
+            startsOn,
+            kind === 'temporary' ? '2999-01-01' : null,
+            status,
+            status === 'requested' ? null : new Date(),
+          ],
+        );
+      };
+      await closure(closed, 'permanent', 'approved', '2026-01-01');
+      await closure(asking, 'permanent', 'requested', '2026-01-01');
+      await closure(later, 'permanent', 'approved', '2999-01-01');
+      await closure(reopened, 'permanent', 'reopened', '2026-01-01');
+      // A temporary closure is the hours engine's ("closed today"), not the feed's.
+      await closure(pausing, 'temporary', 'approved', '2026-01-01');
+
+      const candidates = await feedSource.candidates({ anchor: null, limit: 100 });
+      const cards = await feedSource.cards(products);
+
+      expect(new Set(candidates.map((row) => row.businessId))).toEqual(
+        new Set([asking, later, reopened, pausing]),
+      );
+      expect(cards.has(products[0] ?? '')).toBe(false);
+      expect(cards.size).toBe(4);
     });
 
     it('narrows to a category when one is asked for', async () => {
