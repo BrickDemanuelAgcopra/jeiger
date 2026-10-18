@@ -26,7 +26,8 @@
 #
 #   service_name                 api-core | api-worker | notification-worker | …
 #   service_instance_id          the pod, from OTEL_RESOURCE_ATTRIBUTES
-#   deployment_environment_name  production | development
+#   deployment_environment_name  prod | staging (the chart's `global.env`, TASK-108z;
+#                                it was `production` in both before #81)
 #   k8s_namespace_name           prod | staging
 #   host_name                    the node
 #
