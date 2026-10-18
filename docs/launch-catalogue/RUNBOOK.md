@@ -21,9 +21,9 @@ pages then say "Permanently closed", and search and the home masonry drop them.
    the photo files.
 4. **The operator account exists**: the Super Admin whose address is passed as `--actor`.
 5. **The storage diet has run** (TASK-117f), on the release that ships it, while nobody is
-   moderating. It drops the raw uploads and second copies stored before it; the catalogue then
-   costs ~0.65 MB a photo instead of ~4.4 MB. Dry run first, then the real one, then once more to
-   see it report nothing:
+   moderating. With `media.publish_moves_variants` off (as shipped) it drops the raw uploads and
+   keeps both copies of a published photo, which is safe to roll back from. Dry run first, then
+   the real one, then once more to see it report nothing:
    ```sh
    kubectl -n prod exec <api-core-pod> -- node dist/modules/content/media/scripts/media-storage-diet.js
    kubectl -n prod exec <api-core-pod> -- node dist/modules/content/media/scripts/media-storage-diet.js --confirm
@@ -32,6 +32,23 @@ pages then say "Permanently closed", and search and the home masonry drop them.
    Any `MISSING` line is a variant in neither bucket: the row is left as it was; report it. The
    buckets keep a deleted object's bytes for one more day (`provision.sh`'s non-current expiry),
    so the disk shrinks the day after.
+
+## The move, and the rollback floor it sets (TASK-117f, prod review of PR #93)
+
+A published photo costs ~0.65 MB once its private copies are dropped, ~1.3 MB while both are kept.
+Dropping them is a separate, later step, because **a release from before TASK-117f cannot roll back
+over it**: such a pod unpublishes a photo by deleting its public copy and reads only the private
+bucket, so for a photo with no private copy it would delete the only one.
+
+Only after the release carrying TASK-117f has run in prod, and with the owner's **written
+acceptance** that no release older than it will be rolled back to:
+
+1. Admin config write: `media.publish_moves_variants` = `true` (global).
+2. The storage diet again — dry run, `--confirm`, dry run — which now removes the private copies of
+   published photos.
+
+From then on a rollback may only go to the TASK-117f release or later. Turning the key back off
+stops new moves; it does not put dropped copies back.
 
 ## The prod run (owner writes, through the prod operator)
 

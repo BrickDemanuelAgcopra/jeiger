@@ -1,8 +1,9 @@
 /**
  * `pnpm --filter api media:storage-diet [--confirm]` — TASK-117f's backfill.
  *
- * Drops the raw uploads of items that already have a derived variant, and the
- * second copy of every published variant (`MediaStorageDiet`). Without
+ * Drops the raw uploads of items that already have a derived variant, and —
+ * once `media.publish_moves_variants` is on — the private copy of every
+ * published variant (`MediaStorageDiet`). Without
  * `--confirm` it reports what it would remove and writes nothing; with it, it
  * removes them and reports what it did. Re-runnable: a second run reports
  * nothing to do.
@@ -23,6 +24,7 @@ import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from '../../../../app.module.js';
 import { StorageService } from '../../../../infra/storage/storage.service.js';
+import { ConfigStore } from '../../../config/config-store.service.js';
 import { MediaStore } from '../media.store.js';
 import { MediaStorageDiet } from '../storage-diet.js';
 
@@ -37,10 +39,13 @@ const context = await NestFactory.createApplicationContext(AppModule, {
 });
 
 try {
+  const movesVariants = await context
+    .get(ConfigStore, { strict: false })
+    .get('media.publish_moves_variants');
   const report = await new MediaStorageDiet({
     store: context.get(MediaStore, { strict: false }),
     storage: context.get(StorageService, { strict: false }),
-  }).run({ write });
+  }).run({ write, movesVariants });
 
   const verb = write ? 'removed' : 'would remove';
   console.log(`media:storage-diet: ${String(report.rows)} rows swept.`);
@@ -50,6 +55,11 @@ try {
   console.log(
     `  ${verb} ${String(report.duplicatesRemoved)} second copies (${mb(report.duplicateBytes)} MB), restored ${String(report.restored)} variants`,
   );
+  if (report.keptForRollback > 0) {
+    console.log(
+      `  kept ${String(report.keptForRollback)} private copies of published variants: media.publish_moves_variants is off (RUNBOOK.md)`,
+    );
+  }
   for (const key of report.missing) console.error(`  MISSING in both buckets: ${key}`);
   for (const id of report.skipped) console.error(`  SKIPPED (changed during the sweep): ${id}`);
   if (!write) console.log('Nothing was written; add --confirm to run it.');

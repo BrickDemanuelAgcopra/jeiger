@@ -81,7 +81,7 @@ export interface LaunchCatalogueDeps {
     'setWeeklyHours' | 'setTimezone' | 'closures' | 'requestClosure' | 'decideClosure'
   >;
   readonly products: Pick<ProductService, 'list' | 'create' | 'update' | 'setStatus'>;
-  readonly media: Pick<MediaService, 'ingest'>;
+  readonly media: Pick<MediaService, 'ingest' | 'requireManageable'>;
   readonly mediaLookup: Pick<MediaLookupPort, 'countFor'>;
 }
 
@@ -194,13 +194,19 @@ export class LaunchCatalogueRunner {
           ));
 
         const path = productPhotoPath(merchant, item);
-        if (product.images.length === 0) {
-          const row = await this.ingest(principal, 'product', product.id, byPath.get(path));
-          product = await this.deps.products.update(product.id, { images: [row.id] }, owner);
-          if (!(row.status === 'approved' && row.published)) {
-            unpublished.push(path);
-            continue;
-          }
+        const [imageId] = product.images;
+        let photo;
+        if (imageId === undefined) {
+          photo = await this.ingest(principal, 'product', product.id, byPath.get(path));
+          product = await this.deps.products.update(product.id, { images: [photo.id] }, owner);
+        } else {
+          // A re-run asks again: a photo moderation held on the first run is
+          // still held unless a moderator has since approved it.
+          photo = await this.deps.media.requireManageable(principal, imageId);
+        }
+        if (!(photo.status === 'approved' && photo.published)) {
+          unpublished.push(path);
+          continue;
         }
         if (product.status !== 'active') {
           await this.deps.products.setStatus(product.id, 'active', owner);

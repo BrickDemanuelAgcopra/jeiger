@@ -172,6 +172,12 @@ Each step reverses on its own. Grey-cloud or delete the `img` record, and photos
 state); nothing else changes. Remove the `media-origin` release values. Put `anonymous none` back on
 `media-public` with the provision job.
 
+**One step does not reverse:** turning on `media.publish_moves_variants` (TASK-117f). After it, and
+after the storage diet removes the private copies of published photos, no release older than the
+one carrying TASK-117f may be rolled back to: such a pod would delete a photo's only copy when it
+unpublishes it. It stays off until the owner accepts that in writing
+(`docs/launch-catalogue/RUNBOOK.md`, "The move, and the rollback floor it sets").
+
 ## Decisions needed from the owner
 
 1. ~~Pinning: carve-out or a separate media domain?~~ **Decided 2026-10-18: separate domain,

@@ -64,6 +64,9 @@ export class MediaDataRightsContributor implements OnModuleInit {
       await this.publication.deleteObjects(row);
       await this.store.deleteReportsFor(row.id);
       await this.store.deleteRow(row.id);
+      // Again once the row is gone: an unpublish racing the first sweep may
+      // have copied a variant back (`MediaService.deleteRowAndObjects`).
+      await this.publication.deleteObjects(row);
     }
 
     const reportsFiled = await this.store.deleteReportsBy(userId);

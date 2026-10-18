@@ -3061,6 +3061,20 @@ const mediaKeys = [
       'Owner types whose **approved** media is copied to the public bucket and served from the CDN. Everything else — profile media included — is served through short-TTL signed URLs only.',
   }),
   define({
+    key: 'media.publish_moves_variants',
+    schema: z.boolean(),
+    // Off until the release that reads both buckets is the rollback floor: a pod
+    // from before TASK-117f unpublishes by deleting the public copies, so once
+    // a published photo has no private copy, such a pod would delete its only
+    // one. Turning this on is the contract step of that expand/contract.
+    default: false,
+    scope: 'global',
+    source:
+      'TASK-117f (storage diet, owner 2026-10-18) and the prod review of PR #93 (B1): expand/contract, with the contract a config write rather than a second release',
+    description:
+      'When true, publishing an item moves its variants to the public bucket (its private copies are dropped) and `media:storage-diet` removes the private copies of items already published. When false, published items keep both copies, as before TASK-117f. Once true, no release older than the one that introduced this key may be rolled back to.',
+  }),
+  define({
     key: 'media.popular_window_days',
     schema: z.int().positive().max(3_650),
     default: 30,

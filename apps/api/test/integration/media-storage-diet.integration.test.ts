@@ -112,7 +112,9 @@ beforeAll(async () => {
     }),
   );
 
-  const config = new FakeConfig();
+  // The contract step (prod review of PR #93, B1): this suite is about the
+  // shape once the move is on. Off, the shipped default, is in the unit tests.
+  const config = new FakeConfig().set('media.publish_moves_variants', true);
   const owners = new MediaOwnerRegistry();
   owners.register({
     ownerType: 'business',
@@ -276,7 +278,7 @@ describe('the storage diet on a real MinIO (TASK-117f)', () => {
     expect(before.private).toHaveLength(Object.keys(row.variants).length + 1);
 
     const diet = new MediaStorageDiet({ store: store as never, storage });
-    const first = await diet.run({ write: true });
+    const first = await diet.run({ write: true, movesVariants: true });
 
     expect(first.originalsRemoved).toBe(1);
     expect(first.duplicatesRemoved).toBe(Object.keys(row.variants).length);
@@ -284,7 +286,7 @@ describe('the storage diet on a real MinIO (TASK-117f)', () => {
     expect((await stored(row)).private).toEqual([]);
     expect(old.originalKey).toBe(row.variants.large?.key);
 
-    const second = await diet.run({ write: true });
+    const second = await diet.run({ write: true, movesVariants: true });
     expect(second).toMatchObject({ originalsRemoved: 0, duplicatesRemoved: 0, repointed: 0 });
   });
 });

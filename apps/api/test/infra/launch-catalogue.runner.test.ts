@@ -39,6 +39,7 @@ type Writes = Record<string, number>;
 const id = (): string => randomUUID();
 
 function world(options: { held?: ReadonlySet<string>; strangerOwns?: string } = {}) {
+  const media = new Map<string, { id: string; status: string; published: boolean }>();
   const writes: Writes = {};
   const wrote = (name: string): void => {
     writes[name] = (writes[name] ?? 0) + 1;
@@ -182,7 +183,14 @@ function world(options: { held?: ReadonlySet<string>; strangerOwns?: string } = 
         const key = `${request.ownerType}:${request.ownerId}`;
         mediaCount.set(key, (mediaCount.get(key) ?? 0) + 1);
         const held = options.held?.has(ingestedPath) === true;
-        return { id: id(), status: held ? 'pending' : 'approved', published: !held };
+        const row = { id: id(), status: held ? 'pending' : 'approved', published: !held };
+        media.set(row.id, row);
+        return row;
+      },
+      requireManageable: async (_: unknown, mediaId: string) => {
+        const row = media.get(mediaId);
+        if (row === undefined) throw new Error('no media');
+        return row;
       },
     },
     mediaLookup: {
@@ -289,6 +297,11 @@ describe('seed', () => {
     const held = productPhotoPath(first, product);
     const w = world({ held: new Set([held]) });
 
+    expect(await w.runner.seed(w.photos, ACTOR)).toEqual([held]);
+    expect(w.products.filter((row) => row.status === 'active')).toHaveLength(31);
+
+    // A re-run finds the product's photo and asks its state again: still held,
+    // so the product stays inactive (prod review of PR #93, nit 5).
     expect(await w.runner.seed(w.photos, ACTOR)).toEqual([held]);
     expect(w.products.filter((row) => row.status === 'active')).toHaveLength(31);
   });

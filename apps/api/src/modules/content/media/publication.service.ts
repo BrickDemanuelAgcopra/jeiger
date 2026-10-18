@@ -8,13 +8,17 @@
  *
  * The whole public/private distinction is in this file, and it is one rule:
  *
- * > **Everything is written to the private bucket. An item is moved to the
+ * > **Everything is written to the private bucket. An item reaches the
  * > public bucket only once it is `approved` *and* its owner type is in
  * > `media.public_owner_types`.**
  *
- * Moved, not copied (TASK-117f): a published item's variants live in the
- * public bucket alone, and an unpublish moves them back. `published` on the
- * row says which bucket holds them, and every reader here follows it.
+ * TASK-117f makes publishing a **move** — the private copies are dropped —
+ * but only once `media.publish_moves_variants` is on. Until then a published
+ * item keeps both copies, as before, because a pod from before TASK-117f
+ * unpublishes by deleting the public copies and reads only the private bucket
+ * (the prod review of PR #93, B1). Every method here works whichever shape a
+ * row is in: a copy fills only what is missing, and a read falls back to the
+ * other bucket.
  *
  * Written that way round rather than "write public things to the public
  * bucket", because the moderation pipeline runs *after* the variants exist. An
@@ -38,8 +42,10 @@ import type {
 } from '@jeiger/contracts';
 
 import { StorageService } from '../../../infra/storage/storage.service.js';
+import type { BucketKind } from '../../../infra/storage/storage.types.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import type { MediaRow } from './entities/media.entity.js';
+import { mediaPrefix } from './storage-keys.js';
 
 @Injectable()
 export class MediaPublicationService {
@@ -57,23 +63,20 @@ export class MediaPublicationService {
   }
 
   /**
-   * Copy every variant into the public bucket, the first half of a move.
+   * Make sure every variant is in the public bucket.
    *
    * Under the *same* key, so the CDN URL is derivable from the stored key and
-   * nothing keeps a second one in step. Idempotent — a copy over an identical
-   * object is a no-op with a cost — which is what lets an approval be retried.
-   * A row already marked published has dropped its private copies, so there is
-   * nothing to copy and nothing is.
+   * nothing keeps a second one in step. Only a variant the public bucket lacks
+   * is copied, so an approval can be retried in any state a crash left: before
+   * TASK-117f's move both copies exist, after it only the public one does.
    */
   async publish(row: MediaRow): Promise<void> {
-    if (row.published) return;
-    for (const variant of Object.values(row.variants)) {
-      await this.storage.copyObject(
-        { kind: 'private', key: variant.key },
-        { kind: 'public', key: variant.key },
-        variant.contentType,
-      );
-    }
+    await this.fill(row, 'private', 'public');
+  }
+
+  /** Whether publishing drops the private copies (`media.publish_moves_variants`). */
+  async movesVariants(): Promise<boolean> {
+    return this.config.get('media.publish_moves_variants');
   }
 
   /** The second half of a move up, once the row says published. */
@@ -84,16 +87,27 @@ export class MediaPublicationService {
   }
 
   /**
-   * Copy every variant back into the private bucket, the first half of an
-   * unpublish. A rejection after an approval runs it, and the private copies
-   * are then what the moderation console shows and what an appeal argues
-   * about.
+   * Make sure every variant is in the private bucket, the first step of an
+   * unpublish. Only a variant the private bucket lacks is copied back, so a
+   * retry after a crash, or a row that was never moved, copies nothing. The
+   * private copies are then what the moderation console shows and what an
+   * appeal argues about.
    */
   async restorePrivateCopies(row: MediaRow): Promise<void> {
+    await this.fill(row, 'public', 'private');
+  }
+
+  /** Copy each variant `to` lacks from `from`; a variant in neither is left to the caller's read. */
+  private async fill(row: MediaRow, from: BucketKind, to: BucketKind): Promise<void> {
+    const prefix = mediaPrefix(row.ownerType, row.ownerId, row.id);
+    const keysIn = async (kind: BucketKind) =>
+      new Set((await this.storage.listPrefix(kind, prefix)).map((o) => o.key));
+    const [present, available] = [await keysIn(to), await keysIn(from)];
     for (const variant of Object.values(row.variants)) {
+      if (present.has(variant.key) || !available.has(variant.key)) continue;
       await this.storage.copyObject(
-        { kind: 'public', key: variant.key },
-        { kind: 'private', key: variant.key },
+        { kind: from, key: variant.key },
+        { kind: to, key: variant.key },
         variant.contentType,
       );
     }
@@ -149,15 +163,27 @@ export class MediaPublicationService {
   /**
    * One variant's bytes (P84c, for `MEDIA_PIXELS`).
    *
-   * From the bucket the row's `published` names, since publishing moves the
-   * variants (TASK-117f). Before then this always read the private bucket;
-   * that would now fail for every published photo.
+   * The bucket the row's `published` names first, then the other: until
+   * TASK-117f's move is on the private bucket holds every variant of every
+   * item, and once it is a published item's are in the public one alone. A
+   * read that fails in both throws the first bucket's error.
    *
    * The ceiling is the caller's and is enforced by `StorageService.getObject`,
    * which checks it against the chunks as well as the header.
    */
   async bytesOf(row: MediaRow, variant: MediaVariant, maxBytes: number): Promise<Buffer> {
-    return this.storage.getObject(row.published ? 'public' : 'private', variant.key, maxBytes);
+    const [first, second] = row.published
+      ? (['public', 'private'] as const)
+      : (['private', 'public'] as const);
+    try {
+      return await this.storage.getObject(first, variant.key, maxBytes);
+    } catch (error) {
+      try {
+        return await this.storage.getObject(second, variant.key, maxBytes);
+      } catch {
+        throw error;
+      }
+    }
   }
 
   /**

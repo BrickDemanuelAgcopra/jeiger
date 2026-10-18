@@ -179,12 +179,12 @@ describe('the transcode job', () => {
     expect(row.variants.poster?.contentType).toBe('image/webp');
     expect(row.variants.mp4?.durationSeconds).toBeCloseTo(12.5);
 
-    // Both objects were stored, and published (a business is a public owner
-    // type) they live in the public bucket alone (TASK-117f).
-    expect(h.storage.keysIn('public')).toEqual(
-      [row.variants.mp4!.key, row.variants.poster!.key].toSorted(),
-    );
-    expect(h.storage.keysIn('private')).toEqual([]);
+    // Both objects were stored and published (a business is a public owner
+    // type); with `media.publish_moves_variants` off, as shipped, the private
+    // copies stay too. The upload itself is gone (TASK-117f).
+    const variants = [row.variants.mp4!.key, row.variants.poster!.key].toSorted();
+    expect(h.storage.keysIn('public')).toEqual(variants);
+    expect(h.storage.keysIn('private')).toEqual(variants);
   });
 
   it('drops the upload once the MP4 replaces it as original_key (TASK-117f)', async () => {

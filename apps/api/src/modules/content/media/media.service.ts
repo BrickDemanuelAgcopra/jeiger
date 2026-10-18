@@ -492,18 +492,24 @@ export class MediaService {
       ...(note === undefined ? {} : { note }),
     };
 
-    await this.store.applyDecision(mediaId, status, verdict, nextSensitive);
-    const updated = { ...row, status, sensitive: nextSensitive, moderation: verdict };
-
-    if (
+    const publishable =
       status === 'approved' &&
       !nextSensitive &&
-      (await this.publication.isPublicOwnerType(row.ownerType))
-    ) {
-      await this.publishRow(updated);
-    } else if (row.published) {
+      (await this.publication.isPublicOwnerType(row.ownerType));
+    const updated = { ...row, status, sensitive: nextSensitive, moderation: verdict };
+
+    if (!publishable) {
+      // Before the decision is written. `media_published_check` refuses a
+      // rejected row that still says published, so recording the rejection
+      // first failed on PostgreSQL for every published item (found in the
+      // review of PR #93); and if this throws, the row keeps its old decision
+      // and the moderator's retry repeats the whole unpublish. Run whatever
+      // `published` says: an unpublish interrupted before its mark, or one by
+      // a pod from before TASK-117f, can leave public copies behind (B2).
       await this.unpublishRow(updated);
     }
+    await this.store.applyDecision(mediaId, status, verdict, nextSensitive);
+    if (publishable) await this.publishRow(updated);
 
     await this.events.changed({
       mediaId,
@@ -551,11 +557,19 @@ export class MediaService {
     });
   }
 
-  /** The same sweep, for the moderation console and the erasure job. */
+  /**
+   * The same sweep, for the moderation console and the erasure job.
+   *
+   * Swept again once the row is gone (prod review of PR #93, nit 3): a
+   * moderator's unpublish running at the same moment can copy a variant back
+   * into the private bucket after the first sweep, and with the row deleted
+   * nothing would ever know that object was there.
+   */
   async deleteRowAndObjects(row: MediaRow): Promise<void> {
     await this.publication.deleteObjects(row);
     await this.store.deleteReportsFor(row.id);
     await this.store.deleteRow(row.id);
+    await this.publication.deleteObjects(row);
   }
 
   /**
@@ -600,26 +614,37 @@ export class MediaService {
   /* ------------------------------------------------------------------ shared */
 
   /**
-   * Move every variant to the public bucket and remember that we did.
+   * Put every variant in the public bucket and remember that we did.
    *
-   * Copy, mark, then drop the private copies (TASK-117f), so a crash at any
-   * point leaves the row readable from the bucket its `published` names: before
-   * the mark both buckets hold the bytes and the row says private; after it,
-   * the public copies exist. A retry repeats each step harmlessly.
+   * Copy, mark, then — only once `media.publish_moves_variants` is on — drop
+   * the private copies (TASK-117f). A crash at any point leaves the row
+   * readable from the bucket its `published` names: before the mark both
+   * buckets hold the bytes and the row says private; after it, the public
+   * copies exist. A retry repeats each step harmlessly.
    */
   async publishRow(row: MediaRow): Promise<void> {
     await this.publication.publish(row);
     await this.store.markPublished(row.id, true);
     row.published = true;
-    await this.publication.dropPrivateCopies(row);
+    if (await this.publication.movesVariants()) {
+      await this.publication.dropPrivateCopies(row);
+    }
   }
 
-  /** {@link publishRow} in reverse: copy back, mark, then drop the public copies. */
+  /**
+   * {@link publishRow} in reverse: copy back what the private bucket lacks,
+   * delete the public copies, and only then mark the row private.
+   *
+   * Marked last (prod review of PR #93, B2), so a failure anywhere leaves the
+   * row saying published, and the next decision retries the whole unpublish
+   * rather than skipping it: the restore copies nothing the second time, and
+   * the delete repeats.
+   */
   async unpublishRow(row: MediaRow): Promise<void> {
     await this.publication.restorePrivateCopies(row);
-    await this.store.markPublished(row.id, false);
-    row.published = false;
     await this.publication.unpublish(row);
+    if (row.published) await this.store.markPublished(row.id, false);
+    row.published = false;
   }
 
   /**

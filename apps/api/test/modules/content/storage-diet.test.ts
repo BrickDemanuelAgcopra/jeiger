@@ -99,7 +99,7 @@ describe('the storage diet backfill', () => {
       await oldShape(h.storage, item);
     }
 
-    const first = await h.diet.run({ write: true });
+    const first = await h.diet.run({ write: true, movesVariants: true });
 
     expect(first).toMatchObject({
       rows: 2,
@@ -127,7 +127,7 @@ describe('the storage diet backfill', () => {
     expect(published.originalKey).toBe(published.variants.large!.key);
     expect(pending.originalKey).toBe(pending.variants.large!.key);
 
-    const second = await h.diet.run({ write: true });
+    const second = await h.diet.run({ write: true, movesVariants: true });
     expect(second).toMatchObject({
       rows: 2,
       originalsRemoved: 0,
@@ -145,7 +145,7 @@ describe('the storage diet backfill', () => {
     const before = [...h.storage.objects.keys()].toSorted();
     const key = item.originalKey;
 
-    const report = await h.diet.run({ write: false });
+    const report = await h.diet.run({ write: false, movesVariants: true });
 
     expect(report).toMatchObject({ originalsRemoved: 1, repointed: 1, duplicatesRemoved: 2 });
     expect([...h.storage.objects.keys()].toSorted()).toEqual(before);
@@ -170,7 +170,7 @@ describe('the storage diet backfill', () => {
     h.store.rows.push(video);
     await h.storage.putObject('private', video.originalKey, Buffer.alloc(10), 'video/mp4');
 
-    const report = await h.diet.run({ write: true });
+    const report = await h.diet.run({ write: true, movesVariants: true });
 
     expect(report.restored).toBe(1);
     expect(h.storage.keysIn('public')).toContain(item.variants.large!.key);
@@ -185,10 +185,48 @@ describe('the storage diet backfill', () => {
     await oldShape(h.storage, item);
     await h.storage.deleteObject('private', item.variants.large!.key);
 
-    const report = await h.diet.run({ write: true });
+    const report = await h.diet.run({ write: true, movesVariants: true });
 
     expect(report.missing).toEqual([item.variants.large!.key]);
     expect(h.storage.keysIn('private')).toContain(item.originalKey);
+  });
+
+  it('keeps a published item’s private copies while the move is off, and still drops its upload', async () => {
+    // Prod review of PR #93, B1: a pod from before TASK-117f reads the private
+    // copies and unpublishes by deleting the public ones.
+    const h = harness();
+    const item = row('a0000000-0000-4000-8000-000000000008', { published: true });
+    h.store.rows.push(item);
+    await oldShape(h.storage, item);
+    const variantKeys = Object.values(item.variants)
+      .map((v) => v.key)
+      .toSorted();
+
+    const report = await h.diet.run({ write: true, movesVariants: false });
+
+    expect(report).toMatchObject({ originalsRemoved: 1, duplicatesRemoved: 0, keptForRollback: 2 });
+    expect(h.storage.keysIn('private')).toEqual(variantKeys);
+    expect(h.storage.keysIn('public')).toEqual(variantKeys);
+    expect(item.originalKey).toBe(item.variants.large!.key);
+  });
+
+  it('skips a row whose original_key changed under the sweep, and keeps its upload', async () => {
+    const h = harness();
+    const item = row('a0000000-0000-4000-8000-000000000009');
+    h.store.rows.push(item);
+    await oldShape(h.storage, item);
+    const upload = item.originalKey;
+    // Another writer repoints the row between the listing and the upload step.
+    const byId = h.store.byId.bind(h.store);
+    h.store.byId = async (id) => {
+      const current = await byId(id);
+      return current === null ? null : { ...current, originalKey: 'elsewhere' };
+    };
+
+    const report = await h.diet.run({ write: true, movesVariants: true });
+
+    expect(report.skipped).toEqual([item.id]);
+    expect(h.storage.keysIn('private')).toContain(upload);
   });
 
   it('skips a row whose published changed under the sweep', async () => {
@@ -205,7 +243,7 @@ describe('the storage diet backfill', () => {
       return listPrefix(kind, prefix);
     };
 
-    const report = await h.diet.run({ write: true });
+    const report = await h.diet.run({ write: true, movesVariants: true });
 
     expect(report.skipped).toEqual([item.id]);
     expect(h.storage.keysIn('private')).toContain(item.variants.thumb!.key);

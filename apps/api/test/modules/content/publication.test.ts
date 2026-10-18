@@ -270,6 +270,29 @@ describe('the move (TASK-117f)', () => {
   });
 });
 
+describe('reading pixels from either shape', () => {
+  it('falls back to the private copy of a published item, and to the public copy of a moved one', async () => {
+    const { publication, storage } = service();
+    const variant = row().variants.thumb!;
+    await storage.putObject('private', variant.key, Buffer.from('private'), 'image/webp');
+
+    // Published before the move was on: only the private copy is asked for second.
+    expect((await publication.bytesOf(row({ published: true }), variant, 10_000)).toString()).toBe(
+      'private',
+    );
+
+    await storage.deleteObject('private', variant.key);
+    await storage.putObject('public', variant.key, Buffer.from('public'), 'image/webp');
+    // A row read just before a publish marked it: the public copy answers.
+    expect((await publication.bytesOf(row(), variant, 10_000)).toString()).toBe('public');
+
+    await storage.deleteObject('public', variant.key);
+    await expect(publication.bytesOf(row(), variant, 10_000)).rejects.toThrow(
+      /No object private:/u,
+    );
+  });
+});
+
 describe('deletion', () => {
   it('sweeps both buckets and takes the uploaded original with it', async () => {
     const { publication, storage } = service();

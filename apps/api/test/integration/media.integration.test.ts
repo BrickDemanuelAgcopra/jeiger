@@ -33,6 +33,16 @@ import { MediaDetectors1789006700000 } from '../../src/migrations/1789006700000-
 import { MediaReportRow } from '../../src/modules/content/media/entities/media-report.entity.js';
 import { MediaRow } from '../../src/modules/content/media/entities/media.entity.js';
 import { MediaStore, type NewMedia } from '../../src/modules/content/media/media.store.js';
+import type { EventBusPublisher } from '../../src/infra/event-bus/event-bus.publisher.js';
+import type { QueueService } from '../../src/infra/queue/queue.service.js';
+import type { StorageService } from '../../src/infra/storage/storage.service.js';
+import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
+import { MediaEvents } from '../../src/modules/content/media/media.events.js';
+import { MediaService } from '../../src/modules/content/media/media.service.js';
+import { MediaOwnerRegistry } from '../../src/modules/content/media/owners/media-owner.registry.js';
+import { MediaPublicationService } from '../../src/modules/content/media/publication.service.js';
+import { FakeConfig } from '../modules/identity/support/fakes.js';
+import { FakeEventBus, FakeQueue, FakeStorage } from '../modules/content/support/fakes.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -399,6 +409,39 @@ describe('the media tables', () => {
 
       expect(total).toBe(2);
       expect(rows.map((row) => row.id)).toEqual([first.id, second.id]);
+    });
+  });
+
+  describe('a moderator’s decision on PostgreSQL (prod review of PR #93)', () => {
+    function service(storage: FakeStorage): MediaService {
+      const config = new FakeConfig();
+      return new MediaService(
+        store,
+        new MediaOwnerRegistry(),
+        storage as unknown as StorageService,
+        new MediaPublicationService(
+          storage as unknown as StorageService,
+          config as unknown as ConfigStore,
+        ),
+        config as unknown as ConfigStore,
+        new FakeQueue() as unknown as QueueService,
+        new MediaEvents(new FakeEventBus() as unknown as EventBusPublisher),
+        { name: 'unused', run: async () => ({ status: 'approved', signals: [] }) },
+      );
+    }
+
+    it('rejects a published item, which media_published_check refused while the status went first', async () => {
+      const row = await store.insertAtEnd(newMedia({ status: 'approved', published: true }));
+      const storage = new FakeStorage();
+      const key = row.variants.thumb!.key;
+      await storage.putObject('private', key, Buffer.from('b'), 'image/webp');
+      await storage.putObject('public', key, Buffer.from('b'), 'image/webp');
+
+      await service(storage).decide(row.id, 'rejected', REPORTER, 'Nudity.');
+
+      expect(await store.require(row.id)).toMatchObject({ status: 'rejected', published: false });
+      expect(storage.keysIn('public')).toEqual([]);
+      expect(storage.keysIn('private')).toEqual([key]);
     });
   });
 
