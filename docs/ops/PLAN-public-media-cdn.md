@@ -1,6 +1,8 @@
 # Plan — public media on jeiger.com (TASK-117e)
 
 **Status:** draft for the owner and the prod operator, 2026-10-18. Nothing here is applied.
+**Decided by the owner (2026-10-18):** media is served from a **separate domain**, written below as
+`<media-domain>` until it is bought, with the image host `img.<media-domain>`.
 **Why now:** no product or listing photo can show on jeiger.com, real merchants' included, and the
 launch catalogue (TASK-117a) is ready apart from this.
 
@@ -21,7 +23,7 @@ launch catalogue (TASK-117a) is ready apart from this.
 ## The recommended fix, in two parts
 
 ```
-browser / app ──https──▶ Cloudflare edge (cache) ──https──▶ ingress (cdn.jeiger.com)
+browser / app ──https──▶ Cloudflare edge (cache) ──https──▶ ingress (img.<media-domain>)
                                                               │
                                                               ▼
                                                media-origin (nginx, read-only, 2 pods)
@@ -53,42 +55,58 @@ A small web server whose only job is to hand out files from `media-public`.
    - Its config file lives in the chart, so a review sees every rule.
 3. **NetworkPolicy.** `media-origin` → MinIO `:9000`, and nothing else. Today only the api, worker
    and game pods may reach data stores (CLAUDE.md), and this adds exactly one more, read-only one.
-4. **Ingress `cdn.jeiger.com` → `media-origin`.** The certificate is issued by
-   `letsencrypt-dns01`, like every other host, with the stable key.
+4. **Ingress `img.<media-domain>` → `media-origin`.** The certificate is issued through DNS-01,
+   like every other host. The Cloudflare token today is scoped to the `jeiger.com` zone only, so it
+   gains the new zone, or a second token is sealed, and the issuer gets a `dnsZones` selector for it.
+   This host serves no app, so it does not need the pinned stable key.
 
 ### Part 2 — Cloudflare in front
 
-1. **DNS:** `cdn` gets `A` × node-1…n, as every host does, but **proxied (orange cloud) for this
-   host only**.
-   - Every other host stays "DNS only". `DNS.md` gives two reasons: the per-IP throttles must see
-     client IPs, and TLS must end in the cluster.
+1. **The domain (owner).** Buy `<media-domain>` (about $10–15 a year; candidates such as
+   `jeigermedia.com` or `jeigercdn.com`, whichever is free). Add it to Cloudflare as its own zone
+   on the free plan, and point the registrar's nameservers at Cloudflare. Add a `CAA` record for
+   Let's Encrypt, as `DNS.md` does for `jeiger.com`.
+2. **DNS:** `img` gets `A` × node-1…n, **proxied (orange cloud)**.
+   - `jeiger.com`'s hosts are untouched and stay "DNS only". `DNS.md` gives two reasons for that:
+     the per-IP throttles must see client IPs, and TLS must end in the cluster.
    - Neither reason applies to a static, unauthenticated image host, which has no throttle and no
      session.
-2. **SSL/TLS: Full (strict).** Cloudflare connects to the origin over HTTPS and checks its
-   Let's Encrypt certificate. This zone setting only affects proxied hosts, which is `cdn` alone.
-3. **A cache rule** for `cdn.jeiger.com`: cache everything, and respect the origin's
+3. **SSL/TLS: Full (strict)** on the new zone. Cloudflare connects to the origin over HTTPS and
+   checks its Let's Encrypt certificate. `jeiger.com`'s zone settings do not change.
+4. **A cache rule** for `img.<media-domain>`: cache everything, and respect the origin's
    `Cache-Control`.
-4. **Optional:** the `cdn` Ingress admits only Cloudflare's published IP ranges, so nobody bypasses
-   the cache to load the nodes directly.
-5. **Cost:** Cloudflare's free plan. Serving the site's own images is a CDN's ordinary use.
+5. **Origin lock (recommended):** the `img` Ingress admits only Cloudflare's published IP ranges, so
+   nobody bypasses the cache to load the nodes directly.
+6. **Cost:** the domain, plus Cloudflare's free plan. Serving the site's own images is a CDN's
+   ordinary use.
 
 ## Two things the plan must not break
 
-### The phone app's certificate pinning
+### The phone app's certificate pinning — why a separate domain
 
-`apps/mobile/plugins/with-tls-pinning.js` pins `jeiger.com` **with `includeSubdomains`**, so
-`cdn.jeiger.com` is pinned. Behind Cloudflare it would present Cloudflare's certificate, and the app
-would refuse every image. The apps are not in the stores yet (TASK-110 is open), so either fix costs
-no shipped build:
+`apps/mobile/plugins/with-tls-pinning.js` pins `jeiger.com` **with `includeSubdomains`**. A
+Cloudflare-proxied `cdn.jeiger.com` would present Cloudflare's certificate, and the app would refuse
+every image. `<media-domain>` is not under `jeiger.com`, so it is not pinned and the pin-set does not
+change. It also gives:
 
-- **(a) Recommended:** carve `cdn.jeiger.com` out of the pin-set. Android gets a more specific
-  `<domain-config>` with no `<pin-set>`; iOS gets its own ATS domain entry with no pins.
-  - The photos are public, so pinning them protects nothing secret.
-  - The API, sign-in and payments stay pinned.
-  - Before relying on the precedence rule ("the most specific domain wins"), it is checked against
-    Android's and Apple's documentation, and then on a device.
-- **(b)** Serve media from a separate domain (for example `jeigermedia.com`, about $10 a year).
-  This needs no pinning change, and no `jeiger.com` cookie can ever be sent with an image request.
+- **Isolation:** user uploads are served from a domain that holds no `jeiger.com` cookie or
+  storage, so a file that ever slipped past the upload checks could not reach a session. This is
+  the reason large sites keep media apart (`pinimg.com`, `fbcdn.net`).
+- **Lighter requests:** a browser sends no `jeiger.com` cookie with an image request.
+
+A test keeps it this way: the media host must never be added to `PINNED_HOSTS`.
+
+### Where the new host has to be named
+
+Only configuration. URLs are built from `CDN_BASE_URL` when read (`StorageService.publicUrl`), and
+no table stores one, so nothing in the database changes.
+
+- `hosts.cdn` in `values-prod.yaml`, plus a staging host (e.g. `img-staging.<media-domain>`) in
+  `values-staging.yaml`.
+- That one value feeds `CDN_BASE_URL` (api) and `NEXT_PUBLIC_CDN_URL` (the three web apps, whose CSP
+  `img-src` and `next/image` `remotePatterns` are derived from it). The web images are built per
+  environment (`docs/RELEASE.md`), so a new value means a new web build.
+- The mobile app's CDN setting, if it names one.
 
 ### Deleted photos (`AUTH-6` erasure, moderation removals)
 
@@ -103,18 +121,19 @@ So:
 
 ## Rollout (who does what)
 
-| #   | Step                                                                                                             | Who                        |
-| --- | ---------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 1   | Code: `provision.sh` policy, `media-origin` chart templates, NetworkPolicy, Ingress, mobile pin carve-out, tests | local Claude (PR)          |
-| 2   | Review the PR, `VERDICT`                                                                                         | prod operator              |
-| 3   | Staging: apply the provision job, release; `cdn.staging.jeiger.com` DNS-only first, then proxied                 | owner via prod operator    |
-| 4   | Cloudflare: `cdn` record (proxied), SSL Full (strict), cache rule                                                | owner (Cloudflare console) |
-| 5   | Prod release with the tag                                                                                        | prod operator              |
-| 6   | Verify (below), then the launch catalogue seed, then `masonry_home_v2` on                                        | owner via prod operator    |
+| #   | Step                                                                                                               | Who                        |
+| --- | ------------------------------------------------------------------------------------------------------------------ | -------------------------- |
+| 0   | Buy `<media-domain>`, Cloudflare zone, nameservers, `CAA`; widen or add the DNS-01 token and seal it               | owner                      |
+| 1   | Code: `provision.sh` policy, `media-origin` chart templates, NetworkPolicy, Ingress, the new host in values, tests | local Claude (PR)          |
+| 2   | Review the PR, `VERDICT`                                                                                           | prod operator              |
+| 3   | Staging: apply the provision job, release; the staging image host DNS-only first, then proxied                     | owner via prod operator    |
+| 4   | Cloudflare: `img` record (proxied), SSL Full (strict), cache rule                                                  | owner (Cloudflare console) |
+| 5   | Prod release with the tag                                                                                          | prod operator              |
+| 6   | Verify (below), then the launch catalogue seed, then `masonry_home_v2` on                                          | owner via prod operator    |
 
 ## How we know it works (acceptance)
 
-- `curl -I https://cdn.jeiger.com/<a published variant key>` from outside answers `200`,
+- `curl -I https://img.<media-domain>/<a published variant key>` from outside answers `200`,
   `content-type: image/webp`, `cf-cache-status` present, and the second request answers `HIT`.
 - A key under `media-private` (through the same host) answers `404`; a bucket listing (`/`)
   answers `404`; a `PUT` or `DELETE` answers `405`.
@@ -122,17 +141,20 @@ So:
 - The API's boot log still says `Bucket "media-private" is private`.
 - jeiger.com in a browser shows the masonry with photos, and the browser's CSP report shows no
   `img-src` violation.
-- An Android build with the carve-out loads the feed's photos while `api.jeiger.com` stays pinned:
-  a proxy with a foreign certificate is refused for the API and accepted for nothing else.
+- The phone app loads the feed's photos with its pin-set unchanged, and an image request sends no
+  `jeiger.com` cookie.
 
 ## Rollback
 
-Each step reverses on its own. Grey-cloud or delete the `cdn` record, and photos stop loading (today's
+Each step reverses on its own. Grey-cloud or delete the `img` record, and photos stop loading (today's
 state); nothing else changes. Remove the `media-origin` release values. Put `anonymous none` back on
 `media-public` with the provision job.
 
 ## Decisions needed from the owner
 
-1. **Pinning:** (a) carve `cdn.jeiger.com` out (recommended), or (b) a separate media domain?
-2. **Origin lock:** admit only Cloudflare's IP ranges on the `cdn` Ingress? Recommended: yes.
+1. ~~Pinning: carve-out or a separate media domain?~~ **Decided 2026-10-18: separate domain.**
+   Still open: which name to buy.
+2. **Origin lock:** admit only Cloudflare's IP ranges on the `img` Ingress? Recommended: yes.
 3. **Cache life:** start at one day until the purge follow-up exists? Recommended: yes.
+4. **Storage size** before the launch catalogue and real merchants: see TASK-117f (storage diet).
+   Prod's MinIO volume is 300 GB, about 68,000 photos at today's 4.4 MB each.
