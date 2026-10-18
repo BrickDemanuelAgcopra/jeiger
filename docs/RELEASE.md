@@ -285,12 +285,22 @@ STAGING_SEED_SECRET=<the sealed value> \
   pnpm --filter api db:seed:staging --print-credentials
 ```
 
-`infra/helm/jeiger/docs/SECRETS.md` has the recipe for the secret itself.
+`infra/helm/jeiger/docs/SECRETS.md` has the recipe for the secret itself. On a
+server node, `sudo infra/k8s/bootstrap/seal-app-secrets.sh staging --print-smoke`
+prints the same four values from the live seed secret, to a terminal only; that is
+how the `staging` Environment's four `SMOKE_*` secrets were set (2026-10-18, PRD §12
+q204).
 
-**In production, nobody owns them yet** — PRD §12 question 204. The seed refuses
-to run there three separate ways, deliberately, because it creates a Super Admin
-whose password is derivable. Until production's two accounts exist, a production
-release runs the negative variants.
+**In production, they are signed up by hand** — PRD §12 question 204. The seed
+refuses to run there three separate ways, deliberately, because it creates a Super
+Admin whose password is derivable. The sign-up page is
+`https://jeiger.com/register` (nothing on the home page links to it yet). The
+consumer account holds no role; the admin account gets `readonly_auditor`, not
+`super_admin` (prod operator ruling, 2026-10-18). The two are the only roles holding
+`permission.flag.read`, which `GET /admin/flags` asks, and this account's password
+and second factor both live in GitHub secrets, so it must not be able to change
+anything. Until production's two accounts exist, a production release runs
+the negative variants.
 
 **The admin's second factor.** `security.mfa_required_for_internal_roles` is true
 in production and stays true (prod operator ruling R3, 2026-10-17; PRD §12 q211),
@@ -298,9 +308,13 @@ so the admin account's `POST /auth/login` answers a challenge rather than a
 session. `smoke.sh` completes it: it computes the current code from
 `SMOKE_ADMIN_TOTP_SECRET` and answers `POST /auth/mfa/verify` with
 `{mfaToken, method: "totp", code}`, with the server's parameters (SHA1, 6 digits,
-30 s). The secret is the base32 string the enrolment screen shows (spaces and case
-do not matter); it is an **environment secret on `prod`**, which the owner adds
-when the admin smoke account enrols its authenticator, and it is read from the
+30 s). The secret is the base32 string `POST /api/v1/me/mfa/totp` returns once
+(spaces and case do not matter). **There is no enrolment screen**: the web settings
+page only shows whether a factor is on, so enrolment is the API's two steps — that
+call, then `POST /api/v1/me/mfa/totp/confirm` with a current code — made while the
+account still holds no internal role, so its login still returns a session. The
+secret is an **environment secret on `prod`** (`SMOKE_ADMIN_TOTP_SECRET`), added by
+the owner when the admin smoke account enrols, and it is read from the
 environment inside `python3`, never put on a command line or printed. A challenge
 with no secret set is a smoke **failure**, not a skip. A code is accepted once per
 30-second step, so a run that starts in the same step as the previous one waits
