@@ -296,7 +296,12 @@ refuses to run there three separate ways, deliberately, because it creates a Sup
 Admin whose password is derivable. The sign-up page is
 `https://jeiger.com/register` (nothing on the home page links to it yet). The
 consumer account holds no role; the admin account gets `readonly_auditor`, not
-`super_admin` (prod operator ruling, 2026-10-18). The two are the only roles holding
+`super_admin` (prod operator ruling, 2026-10-18), granted through the console by
+the owner's own Super Admin. A new production database has none, so first the owner
+signs up a personal account at the same page and runs
+`identity:bootstrap-super-admin` on that email (PRD §12 q1226) — never on a smoke
+account, whose credentials live in GitHub secrets: the command is refused once it
+has run, so whoever it names stays the first Super Admin. The two are the only roles holding
 `permission.flag.read`, which `GET /admin/flags` asks, and this account's password
 and second factor both live in GitHub secrets, so it must not be able to change
 anything. Until production's two accounts exist, a production release runs
