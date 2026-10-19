@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto';
 import { Module, RequestMethod } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { LoggerModule } from 'nestjs-pino';
-import { stdSerializers } from 'pino-http';
+import type { StdSerializedResults } from 'pino-http';
 
 import { EnvService } from '../env/env.service.js';
 import { REDACT_CENSOR, REDACT_PATHS, redactUrl } from './redaction.js';
@@ -31,14 +31,17 @@ import { REDACT_CENSOR, REDACT_PATHS, redactUrl } from './redaction.js';
  * pino-http's own request serialiser, with the query string redacted.
  *
  * `pino-http` wraps whatever is passed as `serializers.req` in
- * `wrapRequestSerializer`, so this receives the raw `IncomingMessage` and must
- * produce the whole object — hence delegating to `stdSerializers.req` rather than
- * re-deriving `id`, `method`, `headers`, `remoteAddress` and the rest. Mutated in
- * place rather than spread: the standard serialiser builds its result on a
- * prototype, and spreading would drop whatever it left there.
+ * `wrapRequestSerializer`, which runs `stdSerializers.req` on the raw
+ * `IncomingMessage` first and hands this function the RESULT (pino-std-serializers
+ * 7.1.0: `customSerializer(reqSerializer(req))`). So this only redacts. Calling
+ * `stdSerializers.req` again here, as it did until TASK-118, serialised the
+ * serialised copy, which has no socket: every line lost `remoteAddress` and
+ * `remotePort`. Mutated in place rather than spread: the standard serialiser
+ * builds its result on a prototype, and spreading would drop whatever it left there.
  */
-const redactedRequestSerializer = (request: Parameters<typeof stdSerializers.req>[0]) => {
-  const serialised = stdSerializers.req(request);
+export const redactedRequestSerializer = (
+  serialised: StdSerializedResults['req'],
+): StdSerializedResults['req'] => {
   if (typeof serialised.url === 'string') serialised.url = redactUrl(serialised.url);
   return serialised;
 };
@@ -49,10 +52,14 @@ const redactedRequestSerializer = (request: Parameters<typeof stdSerializers.req
  * invitation link, it is the place a URL is most likely to be carrying something.
  *
  * Symmetric with the request serialiser on purpose: closing one half of a leak and
- * leaving its twin open is how the `req.url` hole survived since P04.
+ * leaving its twin open is how the `req.url` hole survived since P04. It receives
+ * the serialised response too. Serialising that again read `headersSent` from a
+ * copy that has none, and logged `"statusCode":null` on every line in prod and
+ * staging, so no 4xx or 5xx was countable from the logs (TASK-118).
  */
-const redactedResponseSerializer = (response: Parameters<typeof stdSerializers.res>[0]) => {
-  const serialised = stdSerializers.res(response);
+export const redactedResponseSerializer = (
+  serialised: StdSerializedResults['res'],
+): StdSerializedResults['res'] => {
   const location = serialised.headers?.location;
   if (typeof location === 'string') {
     // REPLACED, not mutated. `res.getHeaders()` returns a shallow copy and would be
