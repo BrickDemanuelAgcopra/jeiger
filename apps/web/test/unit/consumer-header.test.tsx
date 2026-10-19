@@ -1,0 +1,316 @@
+/**
+ * The consumer shell's header (TASK-117c · feature map §0, §5): the design's
+ * `AppHeader` with the sections, search, Date Mode, the inboxes, the theme
+ * toggle and the account menu — signed in and signed out, in both languages.
+ *
+ * The two async Server Components it nests (`BrandHomeLink`, `SiteHeaderNav`)
+ * are stood in for — each has its own test — so this one is about the header's
+ * own decisions. `SiteHeaderNav` here draws the built-in nav, as it does until
+ * an editor publishes a `web` menu.
+ */
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createTranslator, NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DatingModeResponse } from '@jeiger/contracts';
+
+import en from '../../messages/en.json';
+import es from '../../messages/es.json';
+
+import { CSRF_FIELD } from '@/lib/csrf-field';
+
+const state = vi.hoisted(() => ({
+  locale: 'en' as 'en' | 'es',
+  pathname: '/',
+  datingMode: undefined as DatingModeResponse | undefined,
+}));
+
+vi.mock('next-intl/server', () => ({
+  getTranslations: async (namespace: string) =>
+    createTranslator({
+      locale: state.locale,
+      messages: state.locale === 'en' ? en : es,
+      namespace: namespace as never,
+    }),
+}));
+vi.mock('next/navigation', () => ({ usePathname: () => state.pathname }));
+const setDatingModeAction = vi.hoisted(() => vi.fn());
+vi.mock('@/actions/mode.actions', () => ({
+  readDatingMode: async () => state.datingMode,
+  setDatingModeAction,
+}));
+vi.mock('@/actions/auth.actions', () => ({ logoutAction: vi.fn() }));
+vi.mock('@/components/brand/brand-home-link', () => ({
+  BrandHomeLink: () => <a href="/">JEIGER home</a>,
+}));
+vi.mock('@/components/cms/site-chrome', () => ({
+  SiteHeaderNav: ({ builtIn }: { builtIn: React.ReactNode }) => builtIn,
+}));
+
+// Radix's switch measures itself; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+
+const { ConsumerHeader } = await import('@/components/shell/consumer-header');
+const { isCurrentSection } = await import('@/components/shell/header-nav-link');
+
+const OFF_EFFECTS = {
+  hiddenFromCandidates: true,
+  pauseMatchTimers: true,
+  chatsReadable: true,
+  chatsWritable: false,
+};
+
+const DATE_MODE_OFF: DatingModeResponse = {
+  enabled: false,
+  canEnable: true,
+  blockedReason: null,
+  changedAt: null,
+  offEffects: OFF_EFFECTS,
+};
+
+/** jsdom has no `matchMedia`; the OS preference is dark unless a test says otherwise. */
+function stubMatchMedia(prefersLight: boolean): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: prefersLight && query === '(prefers-color-scheme: light)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
+
+async function draw(signedIn: boolean): Promise<HTMLElement> {
+  render(
+    <NextIntlClientProvider locale={state.locale} messages={state.locale === 'en' ? en : es}>
+      {await ConsumerHeader({ signedIn, csrf: 'csrf-token' })}
+    </NextIntlClientProvider>,
+  );
+  return screen.getByRole('banner');
+}
+
+/** jsdom cannot follow a link; the menu's own click listener still sees the click. */
+function stayOnPage(event: MouseEvent): void {
+  event.preventDefault();
+}
+
+beforeEach(() => {
+  document.addEventListener('click', stayOnPage);
+  setDatingModeAction.mockReset();
+  state.locale = 'en';
+  state.pathname = '/';
+  state.datingMode = undefined;
+  stubMatchMedia(false);
+  document.documentElement.removeAttribute('data-theme');
+  localStorage.clear();
+});
+
+afterEach(() => {
+  document.removeEventListener('click', stayOnPage);
+  vi.unstubAllGlobals();
+});
+
+describe('ConsumerHeader, signed out', () => {
+  it('draws the public sections, the search form and Sign in — nothing that needs an account', async () => {
+    const header = await draw(false);
+    const nav = within(header).getByRole('navigation', { name: 'Primary' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Home', 'Groups', 'Talk']);
+
+    const field = within(header).getByRole('searchbox', { name: 'Search' });
+    expect(field).toHaveAttribute('name', 'q');
+    expect(field.closest('form')).toHaveAttribute('action', '/search');
+    expect(field.closest('form')).toHaveAttribute('method', 'get');
+
+    expect(within(header).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(within(header).queryByRole('link', { name: 'Notifications' })).toBeNull();
+    expect(within(header).queryByRole('link', { name: 'Messages' })).toBeNull();
+    expect(within(header).queryByTestId('account-menu')).toBeNull();
+    expect(within(header).queryByRole('switch')).toBeNull();
+  });
+
+  it('keeps search reachable where the field is hidden, as an icon link', async () => {
+    const header = await draw(false);
+    expect(within(header).getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
+  });
+
+  it('draws no skip link of its own — the root layout already has one', async () => {
+    const header = await draw(false);
+    expect(within(header).queryByRole('link', { name: /skip/iu })).toBeNull();
+  });
+});
+
+describe('ConsumerHeader, signed in', () => {
+  it('adds the account-only sections, the two inboxes and the account menu', async () => {
+    state.datingMode = DATE_MODE_OFF;
+    const header = await draw(true);
+    const nav = within(header).getByRole('navigation', { name: 'Primary' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Home', 'Groups', 'Events', 'Talk', 'Dating']);
+
+    expect(within(header).getByRole('link', { name: 'Notifications' })).toHaveAttribute(
+      'href',
+      '/notifications',
+    );
+    expect(within(header).getByRole('link', { name: 'Messages' })).toHaveAttribute(
+      'href',
+      '/messages',
+    );
+
+    const menu = within(header).getByTestId('account-menu');
+    expect(menu.querySelector('summary')).toHaveAttribute('aria-label', 'Account menu');
+    expect(
+      within(menu)
+        .getAllByRole('link', { hidden: true })
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Profile', '/profile'],
+      ['Friends', '/friends'],
+      ['Collections', '/collections'],
+      ['Settings', '/settings'],
+    ]);
+    expect(within(menu).getByRole('button', { name: 'Sign out', hidden: true })).toHaveAttribute(
+      'type',
+      'submit',
+    );
+    expect(within(header).queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+
+  it('draws Date Mode as the server reads it, and posts the requested value', async () => {
+    state.datingMode = DATE_MODE_OFF;
+    setDatingModeAction.mockResolvedValue({ ok: true, data: { ...DATE_MODE_OFF, enabled: true } });
+    const header = await draw(true);
+    const toggle = within(header).getByRole('switch', { name: 'Date Mode' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(setDatingModeAction).toHaveBeenCalledTimes(1));
+    const sent = setDatingModeAction.mock.calls[0]?.[1] as FormData;
+    expect(sent.get('enabled')).toBe('on');
+    expect(sent.get(CSRF_FIELD)).toBe('csrf-token');
+    // Flipped by the answer, not by the press.
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+  });
+
+  it('leaves the switch where it was when the change is refused, and says why', async () => {
+    state.datingMode = DATE_MODE_OFF;
+    setDatingModeAction.mockResolvedValue({
+      ok: false,
+      message: 'Add and verify a phone number to turn on Date Mode.',
+    });
+    const header = await draw(true);
+    const toggle = within(header).getByRole('switch', { name: 'Date Mode' });
+
+    fireEvent.click(toggle);
+    expect(
+      await within(header).findByText('Add and verify a phone number to turn on Date Mode.'),
+    ).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('links to Settings instead of a dead switch when Date Mode cannot be turned on', async () => {
+    state.datingMode = { ...DATE_MODE_OFF, canEnable: false, blockedReason: 'phone_unverified' };
+    const header = await draw(true);
+    expect(within(header).queryByRole('switch')).toBeNull();
+    expect(within(header).getByRole('link', { name: 'Set up Date Mode' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+  });
+
+  it('draws no Date Mode at all when its read failed', async () => {
+    const header = await draw(true);
+    expect(within(header).queryByRole('switch')).toBeNull();
+    expect(within(header).queryByTestId('header-date-mode-setup')).toBeNull();
+  });
+
+  it('closes the account menu when one of its links is followed, and on Escape', async () => {
+    state.datingMode = DATE_MODE_OFF;
+    const header = await draw(true);
+    const menu = within(header).getByTestId('account-menu') as HTMLDetailsElement;
+
+    menu.open = true;
+    fireEvent.click(within(menu).getByRole('link', { name: 'Friends' }));
+    expect(menu.open).toBe(false);
+
+    menu.open = true;
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(menu.open).toBe(false);
+
+    menu.open = true;
+    fireEvent.pointerDown(document.body);
+    expect(menu.open).toBe(false);
+  });
+});
+
+describe('the current section', () => {
+  it('marks the section somebody is in, and only that one', async () => {
+    state.pathname = '/groups/7d1c0b5e';
+    const header = await draw(false);
+    expect(within(header).getByRole('link', { name: 'Groups' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(header).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('treats Home as current on itself only, and a section on itself and below', () => {
+    expect(isCurrentSection('/', '/')).toBe(true);
+    expect(isCurrentSection('/', '/groups')).toBe(false);
+    expect(isCurrentSection('/groups', '/groups')).toBe(true);
+    expect(isCurrentSection('/groups', '/groups/abc/events')).toBe(true);
+    expect(isCurrentSection('/groups', '/groupsx')).toBe(false);
+  });
+});
+
+describe('the theme toggle', () => {
+  it('reads the dark default, then writes the choice where the theme script reads it', async () => {
+    const header = await draw(false);
+    const toggle = within(header).getByRole('button', { name: 'Switch to light theme' });
+
+    fireEvent.click(toggle);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(localStorage.getItem('jg-theme')).toBe('light');
+    expect(
+      await within(header).findByRole('button', { name: 'Switch to dark theme' }),
+    ).toBeInTheDocument();
+  });
+
+  it('follows an OS light preference when nothing was chosen', async () => {
+    stubMatchMedia(true);
+    const header = await draw(false);
+    expect(
+      within(header).getByRole('button', { name: 'Switch to dark theme' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('in Spanish', () => {
+  it('words every control from the catalogue', async () => {
+    state.locale = 'es';
+    state.datingMode = DATE_MODE_OFF;
+    const header = await draw(true);
+    expect(within(header).getByRole('link', { name: 'Inicio' })).toBeInTheDocument();
+    expect(within(header).getByRole('searchbox', { name: 'Buscar' })).toHaveAttribute(
+      'placeholder',
+      'Busca productos, lugares, grupos, personas…',
+    );
+    expect(within(header).getByRole('switch', { name: 'Modo Cita' })).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Notificaciones' })).toBeInTheDocument();
+    expect(
+      within(header).getByRole('button', { name: 'Cambiar al tema claro' }),
+    ).toBeInTheDocument();
+    expect(within(header).getByTestId('account-menu').querySelector('summary')).toHaveAttribute(
+      'aria-label',
+      'Menú de la cuenta',
+    );
+  });
+});

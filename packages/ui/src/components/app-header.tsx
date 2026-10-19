@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
 import type { Theme } from '../tokens.js';
+import { appHeaderLinkClass } from './app-header-link.js';
 import { Icon } from './icon.js';
 import { IconButton } from './icon-button.js';
 import { Wordmark } from './wordmark.js';
@@ -17,8 +18,23 @@ export interface NavItem {
 /** Stable empty default — a header with no nav must not re-render on each pass. */
 const NO_NAV: readonly NavItem[] = [];
 
+/** Its own wrapping row below `md`, in line from `md` up. */
+const NAV_CLASS = 'order-last w-full md:order-none md:ml-3 md:w-auto';
+
 export interface AppHeaderProps {
   nav?: readonly NavItem[];
+  /**
+   * Navigation the caller draws itself — a CMS-published menu, say — inside the
+   * same `<nav>`. Takes precedence over `nav`.
+   */
+  navigation?: ReactNode;
+  /** The mark at the start. Defaults to the JEIGER wordmark; a white-label storefront passes its own. */
+  brand?: ReactNode;
+  /**
+   * Whether the header draws its own skip link. An app whose root layout already
+   * draws one turns this off: two "Skip to content" stops in a row is one too many.
+   */
+  skipLink?: boolean;
   /** The search field. Passed in so the header does not own search state. */
   search?: ReactNode;
   /** Date Mode switch, notification and message buttons — anything trailing. */
@@ -26,6 +42,8 @@ export interface AppHeaderProps {
   /** The current theme, for the toggle's label and icon. */
   theme?: Theme;
   onThemeChange?: (theme: Theme) => void;
+  /** The toggle's accessible name, for a translated surface. Defaults to "Switch to <next> theme". */
+  themeToggleLabel?: string;
   /** The avatar or account menu. */
   account?: ReactNode;
   className?: string;
@@ -36,6 +54,12 @@ export interface AppHeaderProps {
  *
  * A glass bar that sticks to the top: wordmark, primary navigation, universal
  * search, mode and notification actions, theme toggle, account.
+ *
+ * Below `md` the imported design has no answer (its kit is a 1440 canvas), so
+ * the bar wraps: the mark and the trailing controls keep the first row, the
+ * navigation takes a second, full-width row that wraps rather than folding
+ * behind a menu (a sideways scroller would clip a CMS submenu), and the search
+ * field is hidden — the caller passes a small-screen way in through `actions`.
  *
  * Structure the imported design does not have, and that a header needs:
  *
@@ -50,10 +74,14 @@ export interface AppHeaderProps {
  */
 export function AppHeader({
   nav = NO_NAV,
+  navigation,
+  brand,
+  skipLink = true,
   search,
   actions,
   theme,
   onThemeChange,
+  themeToggleLabel,
   account,
   className,
 }: AppHeaderProps) {
@@ -63,33 +91,33 @@ export function AppHeader({
     <header
       data-slot="app-header"
       className={cn(
-        'sticky top-0 z-20 flex h-17 items-center gap-5 border-b border-border px-8',
+        'sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3',
+        'md:h-17 md:flex-nowrap md:gap-5 md:px-8 md:py-0',
         'bg-glass backdrop-blur-glass',
         className,
       )}
     >
-      <a href="#main" className="jg-skip-link">
-        Skip to content
-      </a>
+      {skipLink ? (
+        <a href="#main" className="jg-skip-link">
+          Skip to content
+        </a>
+      ) : null}
 
-      <Wordmark size="md" />
+      {brand ?? <Wordmark size="md" />}
 
-      {nav.length > 0 ? (
-        <nav aria-label="Primary" className="ml-3">
-          <ul className="flex gap-1">
+      {navigation !== undefined ? (
+        <nav aria-label="Primary" className={NAV_CLASS}>
+          {navigation}
+        </nav>
+      ) : nav.length > 0 ? (
+        <nav aria-label="Primary" className={NAV_CLASS}>
+          <ul className="flex flex-wrap gap-1">
             {nav.map((item) => (
               <li key={item.id}>
                 <a
                   href={item.href}
                   aria-current={item.current ? 'page' : undefined}
-                  className={cn(
-                    'block rounded-pill px-3 py-2 type-body-sm font-semibold',
-                    'transition-colors duration-(--dur-fast) motion-reduce:transition-none',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-                    item.current
-                      ? 'bg-surface-muted text-foreground'
-                      : 'text-foreground-muted hover:bg-surface-muted hover:text-foreground',
-                  )}
+                  className={appHeaderLinkClass(item.current === true)}
                 >
                   {item.label}
                 </a>
@@ -100,7 +128,10 @@ export function AppHeader({
       ) : null}
 
       {search ? (
-        <div className="mx-auto max-w-130 flex-1">{search}</div>
+        <>
+          <div className="mx-auto hidden max-w-130 flex-1 md:block">{search}</div>
+          <div className="flex-1 md:hidden" />
+        </>
       ) : (
         <div className="flex-1" />
       )}
@@ -109,7 +140,7 @@ export function AppHeader({
 
       {onThemeChange ? (
         <IconButton
-          label={`Switch to ${nextTheme} theme`}
+          label={themeToggleLabel ?? `Switch to ${nextTheme} theme`}
           variant="ghost"
           onClick={() => onThemeChange(nextTheme)}
         >
