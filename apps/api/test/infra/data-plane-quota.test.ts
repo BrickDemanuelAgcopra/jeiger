@@ -206,13 +206,14 @@ describe('data-plane quotas (TASK-108q)', () => {
   });
 
   it.each([
-    ['staging', 18.8],
-    ['prod', 25.8],
+    ['staging', 21.2],
+    ['prod', 28.2],
   ] as const)(
-    '%s-data peaks at the limits.cpu 10-quotas.yaml records (%s), Redis Sentinel at 500m included',
+    '%s-data peaks at the limits.cpu 10-quotas.yaml records (%s), Sentinel at 500m and jmx-exporter at 1 CPU included',
     (env, recorded) => {
-      // TASK-108r raised each Sentinel 100m -> 500m: +1.2 per namespace. The
-      // quota file's table states these peaks; this keeps the table honest.
+      // TASK-108r raised each Sentinel 100m -> 500m (+1.2 per namespace), and
+      // TASK-108z each Cassandra jmx-exporter 200m -> 1 CPU (+2.4). The quota
+      // file's table states these peaks; this keeps the table honest.
       expect(peak(env)['limits.cpu']).toBeCloseTo(recorded, 6);
     },
   );

@@ -260,7 +260,7 @@ spec:
   hard:
     requests.cpu: '8'
     requests.memory: 48Gi
-    limits.cpu: '28'
+    limits.cpu: '32'
     limits.memory: 64Gi
     pods: '24'
     persistentvolumeclaims: '24'
@@ -330,6 +330,17 @@ spec:
 # throttled into TILT and liveness restarts), +1.2 of limits here and in
 # prod-data, requests unchanged: staging-data peaks at 18.8 of 20, prod-data at
 # 25.8 of 28. No ceiling moves.
+#
+# TASK-108z raised each Cassandra jmx-exporter 25m/200m -> 100m/1 CPU (throttled
+# in 60 % of periods at 200m, so its readiness probe timed out and left zombies):
+# +0.225 requested and +2.4 limited per namespace. From data-plane-quota.test.ts:
+#
+#                  requests.cpu      limits.cpu           requests.memory
+#   staging-data   2.695 of 4        21.2 of 20 -> 24     14.3 of 16 Gi
+#   prod-data      5.145 of 8        28.2 of 28 -> 32     45.7 of 48 Gi
+#
+# so `limits.cpu` moves 20 -> 24 and 28 -> 32 (2.8 and 3.8 of headroom, room for
+# a CronJob pod and a surge); requests, memory and pods still fit unchanged.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -339,7 +350,7 @@ spec:
   hard:
     requests.cpu: '4'
     requests.memory: 16Gi
-    limits.cpu: '20'
+    limits.cpu: '24'
     limits.memory: 24Gi
     pods: '24'
     persistentvolumeclaims: '24'
