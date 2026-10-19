@@ -57,10 +57,14 @@ export default async function VerifyEmailPage({
 
     return (
       <div className="flex flex-col gap-5">
-        <h1 className="type-h2">{t('title')}</h1>
+        {/* The heading reports the outcome: "Verify your email" above "Your
+            email is verified" reads as a request still to be done. */}
+        <h1 className="type-h2">{result.ok ? t('verifiedTitle') : t('failedTitle')}</h1>
         <output className="block text-sm">{result.ok ? t('verified') : t('failed')}</output>
         <Button asChild>
-          <Link href={result.ok ? AFTER_SIGN_IN : '/verify-email'}>{t('continue')}</Link>
+          <Link href={result.ok ? AFTER_SIGN_IN : '/verify-email'}>
+            {result.ok ? t('continue') : t('requestNew')}
+          </Link>
         </Button>
       </div>
     );
