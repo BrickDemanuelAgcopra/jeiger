@@ -94,20 +94,22 @@ describe('Cassandra manifests', () => {
     expect(ports.find((port) => port.name === 'intra-node')?.containerPort).toBe(7000);
   });
 
-  it('ends the exporter probe before the kubelet would, and shares no PID namespace (TASK-108z)', () => {
+  it('bounds the exporter probe under the kubelet timeout, and lets pause reap the rest (TASK-108z)', () => {
     const set = statefulset.find((doc) => doc.kind === 'StatefulSet');
     const template = set?.spec?.['template'] as
       | { spec: { shareProcessNamespace?: boolean; containers: Record<string, unknown>[] } }
       | undefined;
     // The probe is a pipeline under `sh -c`: a kubelet timeout kills sh alone,
     // and its children land on the container's PID 1 (java), which never
-    // reaps them. wget's own -T makes sh finish, and reap, first.
+    // reaps them. wget's own -T makes sh finish, and reap, first; -T bounds
+    // each wait, not the total, so the shared PID namespace (pause as PID 1)
+    // still reaps whatever a longer scrape orphans.
     const { command, timeoutSeconds } = exporterProbe();
     const seconds = Number(/wget -T (\d+) /u.exec(command[2] ?? '')?.[1]);
     expect(seconds).toBeLessThan(timeoutSeconds);
     expect(command[2]).toContain('grep -q "^cassandra_"');
     expect(command[2]).not.toMatch(/\btimeout\b/u);
-    expect(template?.spec.shareProcessNamespace).toBeUndefined();
+    expect(template?.spec.shareProcessNamespace).toBe(true);
   });
 
   it('gives the jmx-exporter a CPU a JMX walk can finish in, and probes it half as often (TASK-108z)', () => {

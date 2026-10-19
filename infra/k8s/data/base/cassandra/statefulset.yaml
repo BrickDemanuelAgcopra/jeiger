@@ -120,9 +120,21 @@ spec:
       # stops accepting writes, and a SIGTERM that is followed by SIGKILL 30
       # seconds later leaves a commit log to replay on the next start.
       terminationGracePeriodSeconds: 300
-      # No `shareProcessNamespace` (prod operator ruling, TASK-108z): it would
-      # show Cassandra's processes to the sidecar. The zombies it was added for
-      # are prevented at the source instead — see the jmx-exporter's probe.
+      # One PID namespace for the pod, so the pause container is PID 1 and
+      # reaps orphans (pause.c's SIGCHLD handler loops on waitpid). Without it,
+      # each timed-out readiness probe on the jmx-exporter sidecar left its
+      # `wget` and `grep` as zombies under the exporter's `java`, which is that
+      # container's PID 1 and reaps nothing: about two per timeout, 1,120 on
+      # jeiger-1 after a day (TASK-108z). The probe's `wget -T` now ends most
+      # timeouts itself, but `-T` bounds each network wait, not the total, so a
+      # trickling scrape can still outlast `timeoutSeconds`; this stays as the
+      # reaper. What sharing exposes (TASK-113): each container sees the
+      # other's /proc, and both run as 999, so the sidecar can read Cassandra's
+      # environment and, through /proc/<pid>/root, its data files, the
+      # `system_auth` password hashes among them. Accepted, because the sidecar
+      # already has loopback JMX with no authentication, which is full control
+      # of the node and more than those files give.
+      shareProcessNamespace: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
@@ -397,15 +409,15 @@ spec:
             # `wget` rather than curl: the image is a JRE on Alpine, and busybox
             # wget is what it has.
             #
-            # `-T 10`, under `timeoutSeconds`, so the probe ends itself and `sh`
-            # reaps both children (TASK-108z). When the kubelet timed it out
-            # instead, it killed `sh` alone; `wget` and `grep` were orphaned to
-            # the exporter's `java`, this container's PID 1, which reaps
-            # nothing: 4,559 / 8,474 / 1,350 zombies on jeiger-1/2/3
-            # (2026-10-19). Not busybox `timeout`: measured against a hung
-            # endpoint, it left the `wget` it killed as a zombie too. An httpGet
-            # probe cannot replace this, because only the body says whether the
-            # JMX scrape worked.
+            # `-T 10`, under `timeoutSeconds`, so a scrape that stalls ends the
+            # probe itself and `sh` reaps both children (TASK-108z). When the
+            # kubelet timed it out instead, it killed `sh` alone; `wget` and
+            # `grep` were orphaned to the exporter's `java`: 4,559 / 8,474 /
+            # 1,350 zombies on jeiger-1/2/3 (2026-10-19), with the shared PID
+            # namespace above not yet rolled. Not busybox `timeout`: measured
+            # against a hung endpoint, it left the `wget` it killed as a zombie
+            # too. An httpGet probe cannot replace this, because only the body
+            # says whether the JMX scrape worked.
             exec:
               command:
                 - /bin/sh
@@ -426,7 +438,8 @@ spec:
           # periods (staging cassandra-1, 2026-10-18), `kubectl top` read 141-177m
           # on cassandra-0/1 in both namespaces (usage while capped, so demand is
           # higher), and a scrape did not answer in 40 s. Probes timed out ~1,400
-          # times in two days, each leaving zombies (see the probe's `-T` above). One CPU of limit lets a walk finish; the request is the
+          # times in two days, each leaving zombies (see shareProcessNamespace
+          # above). One CPU of limit lets a walk finish; the request is the
           # measured idle-to-busy middle. The quotas in 10-quotas.yaml carry it.
           resources:
             requests:
