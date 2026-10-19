@@ -1,0 +1,91 @@
+# DRAFT — DO NOT RUN until the prod operator's ack names this file's sha256.
+# C-prod, prod-data: quota 28 -> 32, re-apply with Cassandra AND Redis held, ONE held
+# Cassandra roll (97487660 + #96 limit + #100), Redis stays held at 3 (its own window).
+# SHA = dc903c4e (#100 merge). Run as brick on jeiger-1, one block at a time, each
+# output back to the operator before the next. Not during any release deploy.
+
+# P1a (R0 included) — no release mid-deploy, export, extract, checks, diff
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+NS=prod-data; SHA=dc903c4e753f158bfbb2a3a933b0c993681839a8
+busy="$(k get secret -A -l owner=helm -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.labels.name} {.metadata.labels.status}{"\n"}{end}' | grep -E ' pending-(install|upgrade|rollback)$' || true)"
+[ -z "$busy" ] || { echo "a Helm release is mid-deploy; stop: $busy" >&2; exit 1; }
+echo "no Helm release pending"
+sudo -u claude-ops git -C /home/claude-ops/jeiger fetch -q origin main
+if ! sudo -u claude-ops git -C /home/claude-ops/jeiger merge-base --is-ancestor "$SHA" origin/main; then echo "NOT on main: $SHA" >&2; exit 1; fi
+echo "on main: $SHA"
+rm -rf ~/jeiger-data && mkdir ~/jeiger-data
+sudo -u claude-ops git -C /home/claude-ops/jeiger archive "$SHA" infra/k8s | tar -x -C ~/jeiger-data
+awk 'BEGIN{RS="\n---\n"} /kind: ResourceQuota/ && /namespace: prod-data\n/ {printf "%s\n", $0}' \
+  ~/jeiger-data/infra/k8s/bootstrap/manifests/10-quotas.yaml > /tmp/q-prod-data.yaml
+[ "$(grep -c '^kind: ResourceQuota' /tmp/q-prod-data.yaml)" = 1 ] || { echo "not exactly one ResourceQuota" >&2; exit 1; }
+grep -qx '  namespace: prod-data' /tmp/q-prod-data.yaml || { echo "namespace is not prod-data" >&2; exit 1; }
+grep -qx "    limits.cpu: '32'" /tmp/q-prod-data.yaml || { echo "limits.cpu is not 32" >&2; exit 1; }
+echo "extract OK: 1 ResourceQuota, prod-data, limits.cpu 32"
+rc=0; k diff --server-side --field-manager=jeiger-bootstrap -f /tmp/q-prod-data.yaml || rc=$?
+[ "$rc" -le 1 ] || { echo "kubectl diff failed rc=$rc" >&2; exit 1; }
+echo "diff rc=$rc (1 = differences shown above)"
+EOF
+
+# P1b — apply and read back
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+grep -qx '  namespace: prod-data' /tmp/q-prod-data.yaml && grep -qx "    limits.cpu: '32'" /tmp/q-prod-data.yaml || { echo "extract changed; re-run P1a" >&2; exit 1; }
+k apply --server-side --force-conflicts --field-manager=jeiger-bootstrap -f /tmp/q-prod-data.yaml
+got="$(k -n prod-data get resourcequota compute -o jsonpath='{.spec.hard.limits\.cpu}')"
+echo "limits.cpu now: $got"; [ "$got" = 32 ] || exit 1
+EOF
+
+# P2 — hold Cassandra and Redis at partition 3, then re-apply the overlay without waiting
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+NS=prod-data
+busy="$(k get secret -A -l owner=helm -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.labels.name} {.metadata.labels.status}{"\n"}{end}' | grep -E ' pending-(install|upgrade|rollback)$' || true)"
+[ -z "$busy" ] || { echo "a Helm release is mid-deploy; stop: $busy" >&2; exit 1; }
+k -n $NS get sts cassandra redis -o custom-columns=NAME:.metadata.name,REPL:.spec.replicas,PART:.spec.updateStrategy.rollingUpdate.partition
+for s in cassandra redis; do
+  [ "$(k -n $NS get sts $s -o jsonpath='{.spec.replicas}')" = 3 ] || { echo "$s: replicas is not 3" >&2; exit 1; }
+  k -n $NS patch sts $s --type merge -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":3}}}}'
+  [ "$(k -n $NS get sts $s -o jsonpath='{.spec.updateStrategy.rollingUpdate.partition}')" = 3 ] || { echo "$s: hold did not take" >&2; exit 1; }
+done
+echo "held: cassandra 3, redis 3"
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh prod --no-wait --skip-opensearch </dev/null
+k -n $NS get sts cassandra redis -o custom-columns=NAME:.metadata.name,PART:.spec.updateStrategy.rollingUpdate.partition,CUR:.status.currentRevision,UPD:.status.updateRevision
+EOF
+
+# P3 — one held Cassandra roll; Redis stays at 3
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+NS=prod-data
+un() { k -n $NS exec "$1" -c cassandra -- nodetool status 2>/dev/null | grep -c '^UN' || true; }
+[ "$(un cassandra-0)" = 3 ] || { echo "ring is not 3x UN before the roll; stop" >&2; exit 1; }
+echo "pre-roll: 3x UN"
+for o in 2 1 0; do
+  k -n $NS patch sts cassandra --type merge -p "$(printf '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":%d}}}}' "$o")"
+  k -n $NS rollout status sts/cassandra --timeout=30m
+  t=$((SECONDS+1200))
+  until [ "$(un "cassandra-$o")" = 3 ]; do
+    ((SECONDS<t)) || { echo "cassandra-$o: no 3x UN in 20 min; partition left at $o" >&2; exit 1; }
+    sleep 15
+  done
+  echo "cassandra-$o rolled; ring is 3x UN ($(date -u +%H:%M:%SZ))"
+done
+k -n $NS get sts cassandra redis -o custom-columns=NAME:.metadata.name,PART:.spec.updateStrategy.rollingUpdate.partition,CUR:.status.currentRevision,UPD:.status.updateRevision
+EOF
+
+# P4 — full deploy with wait, then a snapshot by hand
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+NS=prod-data
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh prod --skip-opensearch </dev/null
+job="snap-$(date +%H%M%S)"
+k -n $NS create job "$job" --from=cronjob/cassandra-snapshot
+k -n $NS wait --for=condition=complete "job/$job" --timeout=15m || echo "not complete; read the log below"
+k -n $NS logs "job/$job" | tail -5
+for o in 0 1 2; do k -n $NS exec "cassandra-$o" -c cassandra -- nodetool listsnapshots | grep "jeiger-$(date -u +%Y%m%d)" || echo "cassandra-$o: no snapshot listed"; done
+EOF
