@@ -1,0 +1,257 @@
+# BLOCK S0, read-only, run by the local Claude as brick on jeiger-1 at 12:51Z. Script sha256 50f0e85ea797ad62b2c95a82577f4a7503312a79db09ea3bf5d97f351b13e9f8 (in this file after the output).
+# No secret printed: info replication reads the password from the pod's own mount via REDISCLI_AUTH.
+
+S0 at 2026-10-19T12:51:03Z
+
+################ staging-data
+NAME                                   READY   STATUS             RESTARTS        AGE     IP            NODE       NOMINATED NODE   READINES
+cassandra-0                            2/2     Running            2 (16m ago)     3h58m   10.42.0.83    jeiger-1   <none>           <none>
+cassandra-1                            2/2     Running            0               4h2m    10.42.1.156   jeiger-2   <none>           <none>
+cassandra-2                            2/2     Running            6 (17m ago)     4h4m    10.42.2.91    jeiger-3   <none>           <none>
+redis-0                                2/3     CrashLoopBackOff   10 (21s ago)    4d9h    10.42.0.81    jeiger-1   <none>           <none>
+redis-1                                3/3     Running            147 (48m ago)   4d9h    10.42.1.226   jeiger-2   <none>           <none>
+redis-2                                3/3     Running            22 (18m ago)    4d9h    10.42.2.79    jeiger-3   <none>           <none>
+redis-haproxy-5b576c9c48-hd62v         0/1     Unknown            0               3d20h   10.42.2.83    jeiger-3   <none>           <none>
+redis-haproxy-5b576c9c48-zdjkh         0/1     Unknown            0               3d20h   10.42.0.80    jeiger-1   <none>           <none>
+-- statefulsets
+NAME        PART   CUR                    UPD                    READY
+redis       3      redis-794f556964       redis-85d466ffb4       2
+cassandra   0      cassandra-5bc7564d8f   cassandra-5bc7564d8f   3
+-- redis-0: node jeiger-1, containers: redis=false/r8 redis-exporter=true/r1 sentinel=true/r1 
+   redis log (last 20, current then previous):
+     start-redis: sentinel at redis-0.redis-headless.staging-data.svc.cluster.local reports master 1) redis-2.redis-headless.staging-data.svc.cluster.local
+     start-redis: redis-0 replicates from 1) redis-2.redis-headless.staging-data.svc.cluster.local
+     
+     *** FATAL CONFIG FILE ERROR (Redis 8.10.1) ***
+     Reading the configuration file, at line 88
+     >>> 'replicaof 1) redis-2.redis-headless.staging-data.svc.cluster.local 6379'
+     wrong number of arguments
+     prev| start-redis: sentinel at redis-0.redis-headless.staging-data.svc.cluster.local reports master 1) redis-2.redis-headless.staging-data.svc.cluster.local
+     prev| start-redis: redis-0 replicates from 1) redis-2.redis-headless.staging-data.svc.cluster.local
+     prev| 
+     prev| *** FATAL CONFIG FILE ERROR (Redis 8.10.1) ***
+     prev| Reading the configuration file, at line 88
+     prev| >>> 'replicaof 1) redis-2.redis-headless.staging-data.svc.cluster.local 6379'
+     prev| wrong number of arguments
+   info replication:
+   sentinel:
+     redis-2.redis-headless.staging-data.svc.cluster.local
+     OK 2 usable Sentinels. Quorum and failover authorization can be reached
+-- redis-1: node jeiger-2, containers: redis=true/r0 redis-exporter=true/r0 sentinel=true/r147 
+   redis log (last 20, current then previous):
+     682013:C 19 Oct 2026 12:36:05.789 * Fork CoW for AOF rewrite: current 13 MB, peak 13 MB, average 7 MB
+     1:S 19 Oct 2026 12:36:05.803 # Warning, detected child with unmatched pid: 681708
+     1:S 19 Oct 2026 12:36:05.907 # Warning, detected child with unmatched pid: 681733
+     1:S 19 Oct 2026 12:36:06.034 # Warning, detected child with unmatched pid: 681734
+     1:S 19 Oct 2026 12:36:06.151 # Warning, detected child with unmatched pid: 681749
+     1:S 19 Oct 2026 12:36:06.255 # Warning, detected child with unmatched pid: 681750
+     1:S 19 Oct 2026 12:36:06.356 # Warning, detected child with unmatched pid: 681792
+     1:S 19 Oct 2026 12:36:06.480 # Warning, detected child with unmatched pid: 681793
+     1:S 19 Oct 2026 12:36:06.701 # Warning, detected child with unmatched pid: 681817
+     1:S 19 Oct 2026 12:36:06.809 # Warning, detected child with unmatched pid: 681818
+     1:S 19 Oct 2026 12:36:06.910 # Warning, detected child with unmatched pid: 681833
+     1:S 19 Oct 2026 12:36:07.104 # Warning, detected child with unmatched pid: 681834
+     1:S 19 Oct 2026 12:36:07.205 # Warning, detected child with unmatched pid: 681942
+     1:S 19 Oct 2026 12:36:07.307 # Warning, detected child with unmatched pid: 681943
+     1:S 19 Oct 2026 12:36:07.410 * Background AOF rewrite terminated with success
+     1:S 19 Oct 2026 12:36:07.410 * Successfully renamed the temporary AOF base file temp-rewriteaof-bg-682013.aof into appendonly.aof.11.base.rdb
+     1:S 19 Oct 2026 12:36:07.410 * Successfully renamed the temporary AOF incr file temp-appendonly.aof.incr into appendonly.aof.11.incr.aof
+     1:S 19 Oct 2026 12:36:07.557 * Removing the history file appendonly.aof.10.incr.aof in the background
+     1:S 19 Oct 2026 12:36:07.557 * Removing the history file appendonly.aof.10.base.rdb in the background
+     1:S 19 Oct 2026 12:36:07.579 * Background AOF rewrite finished successfully
+     prev| Error from server (BadRequest): previous terminated container "redis" in pod "redis-1" not found
+   info replication:
+     role:slave
+     master_host:redis-2.redis-headless.staging-data.svc.cluster.local
+     master_link_status:up
+     connected_slaves:0
+   sentinel:
+     redis-2.redis-headless.staging-data.svc.cluster.local
+     OK 3 usable Sentinels. Quorum and failover authorization can be reached
+-- redis-2: node jeiger-3, containers: redis=true/r2 redis-exporter=true/r1 sentinel=true/r19 
+   redis log (last 20, current then previous):
+     1:M 19 Oct 2026 12:35:16.740 * Setting secondary replication ID to 09a0e7cca8242ab5e2e665f883b658a9d1f5070e, valid up to offset: 526203272. New replication ID is 1a438eccae3a07cb0f7b71dfc6da5d0b1
+     1:M 19 Oct 2026 12:35:16.741 * MASTER MODE enabled (user request from 'id=25 addr=10.42.0.81:42302 laddr=10.42.2.79:6379 fd=12 name=sentinel-b540300b-cmd age=30 idle=0 flags=x db=0 sub=0 psub=0 s
+     1:M 19 Oct 2026 12:35:16.745 * CONFIG REWRITE executed with success.
+     1:M 19 Oct 2026 12:35:50.460 * Replica redis-1.redis-headless.staging-data.svc.cluster.local:6379 asks for synchronization
+     1:M 19 Oct 2026 12:35:50.460 * Partial resynchronization not accepted: Replication ID mismatch (Replica asked for '9f9bc142b57e9c7d71b6e7ecdf0437ad656482ed', my replication IDs are '1a438eccae3a0
+     1:M 19 Oct 2026 12:35:50.460 * Replication backlog created, my new replication IDs are '8856a7a4df88cd42bd0164f5998a5e94c0de7877' and '0000000000000000000000000000000000000000'
+     1:M 19 Oct 2026 12:35:50.460 * Replica redis-1.redis-headless.staging-data.svc.cluster.local:6379 is capable of rdb channel synchronization, and partial sync isn't possible. Full sync will contin
+     1:M 19 Oct 2026 12:35:50.560 * Replica redis-1.redis-headless.staging-data.svc.cluster.local:6379 asks for synchronization
+     1:M 19 Oct 2026 12:35:50.560 * Full resync requested by replica redis-1.redis-headless.staging-data.svc.cluster.local:6379 (rdb-channel)
+     1:M 19 Oct 2026 12:35:50.560 * Delay next BGSAVE for diskless SYNC
+     1:M 19 Oct 2026 12:35:55.823 * Starting BGSAVE for SYNC with target: replicas sockets (rdb-channel)
+     1:M 19 Oct 2026 12:35:55.823 * Starting to deliver RDB and replication stream to replica: redis-1.redis-headless.staging-data.svc.cluster.local:6379
+     1:M 19 Oct 2026 12:35:55.827 * Background RDB transfer started by pid 351 to replica socket
+     351:C 19 Oct 2026 12:35:56.892 * BGSAVE done, 33798 keys saved, 0 keys skipped, 20192954 bytes written.
+     351:C 19 Oct 2026 12:35:56.896 * Fork CoW for RDB: current 1 MB, peak 1 MB, average 1 MB
+     1:M 19 Oct 2026 12:35:56.970 * Background RDB transfer terminated with success
+     1:M 19 Oct 2026 12:35:56.970 * Synchronization with replica redis-1.redis-headless.staging-data.svc.cluster.local:6379 succeeded
+     1:M 19 Oct 2026 12:35:56.970 * Streamed RDB transfer with replica redis-1.redis-headless.staging-data.svc.cluster.local:6379 succeeded (socket). Waiting for REPLCONF ACK from replica to enable st
+     1:M 19 Oct 2026 12:35:56.970 * RDB transfer completed, rdb only replica (redis-1.redis-headless.staging-data.svc.cluster.local:6379) should be disconnected asap
+     1:M 19 Oct 2026 12:35:56.970 * Connection with replica (rdbchannel) redis-1.redis-headless.staging-data.svc.cluster.local:6379 lost.
+     prev| start-redis: sentinel at redis-2.redis-headless.staging-data.svc.cluster.local reports master 1) redis-0.redis-headless.staging-data.svc.cluster.local
+     prev| start-redis: redis-2 replicates from 1) redis-0.redis-headless.staging-data.svc.cluster.local
+     prev| 
+     prev| *** FATAL CONFIG FILE ERROR (Redis 8.10.1) ***
+     prev| Reading the configuration file, at line 88
+     prev| >>> 'replicaof 1) redis-0.redis-headless.staging-data.svc.cluster.local 6379'
+     prev| wrong number of arguments
+   info replication:
+     role:master
+     connected_slaves:1
+     slave0:ip=redis-1.redis-headless.staging-data.svc.cluster.local,port=6379,state=online,offset=526484282,lag=0,io-thread=0
+   sentinel:
+     redis-2.redis-headless.staging-data.svc.cluster.local
+     OK 3 usable Sentinels. Quorum and failover authorization can be reached
+-- odown/switch in sentinel logs since 11:55Z:
+   redis-0: 1:X 19 Oct 2026 12:35:16.549 # +odown master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379 #quorum 2/2
+   redis-0: 1:X 19 Oct 2026 12:35:16.549 # +try-failover master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379
+   redis-0: 1:X 19 Oct 2026 12:35:16.628 # +failover-state-select-slave master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379
+   redis-0: 1:X 19 Oct 2026 12:35:16.682 * +failover-state-send-slaveof-noone slave redis-2.redis-headless.staging-data.svc.cluster.local:6379 redis-2.redis-headless.staging-data.svc.cluster.local 637
+   redis-0: 1:X 19 Oct 2026 12:35:16.734 * +failover-state-wait-promotion slave redis-2.redis-headless.staging-data.svc.cluster.local:6379 redis-2.redis-headless.staging-data.svc.cluster.local 6379 @ 
+   redis-0: 1:X 19 Oct 2026 12:35:16.916 # +failover-state-reconf-slaves master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379
+   redis-0: 1:X 19 Oct 2026 12:35:16.968 # +failover-end master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379
+   redis-0: 1:X 19 Oct 2026 12:35:16.968 # +switch-master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379 redis-2.redis-headless.staging-data.svc.cluster.local 6379
+   redis-1: 1:X 19 Oct 2026 12:35:17.964 # +switch-master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379 redis-2.redis-headless.staging-data.svc.cluster.local 6379
+   redis-2: 1:X 19 Oct 2026 12:35:17.001 # +switch-master jeiger redis-0.redis-headless.staging-data.svc.cluster.local 6379 redis-2.redis-headless.staging-data.svc.cluster.local 6379
+-- haproxy
+NAME                             READY   STATUS    RESTARTS   AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+redis-haproxy-5b576c9c48-hd62v   0/1     Unknown   0          3d20h   10.42.2.83   jeiger-3   <none>           <none>
+redis-haproxy-5b576c9c48-zdjkh   0/1     Unknown   0          3d20h   10.42.0.80   jeiger-1   <none>           <none>
+   svc redis endpoint: 10.42.2.83 ready=false redis-haproxy-5b576c9c48-hd62v
+   svc redis endpoint: 10.42.0.80 ready=false redis-haproxy-5b576c9c48-zdjkh
+   pod/redis-haproxy-5b576c9c48-hd62v stats (svname, status):
+   pod/redis-haproxy-5b576c9c48-zdjkh stats (svname, status):
+
+################ prod-data
+NAME                                   READY   STATUS             RESTARTS        AGE     IP            NODE       NOMINATED NODE   READINES
+cassandra-0                            2/2     Running            2 (17m ago)     101m    10.42.0.102   jeiger-1   <none>           <none>
+cassandra-1                            2/2     Running            0               104m    10.42.1.164   jeiger-2   <none>           <none>
+cassandra-2                            2/2     Running            6 (17m ago)     107m    10.42.2.90    jeiger-3   <none>           <none>
+redis-0                                2/3     CrashLoopBackOff   14 (115s ago)   3d17h   10.42.2.87    jeiger-3   <none>           <none>
+redis-1                                2/3     CrashLoopBackOff   10 (53s ago)    3d17h   10.42.0.90    jeiger-1   <none>           <none>
+redis-2                                3/3     Running            142 (49m ago)   3d17h   10.42.1.14    jeiger-2   <none>           <none>
+redis-haproxy-55d68d6645-7srr4         0/1     Unknown            0               3d18h   10.42.2.69    jeiger-3   <none>           <none>
+redis-haproxy-55d68d6645-vqdgn         1/1     Running            1 (21h ago)     3d18h   10.42.1.10    jeiger-2   <none>           <none>
+-- statefulsets
+NAME        PART   CUR                    UPD                    READY
+redis       3      redis-5776896d97       redis-6685b8f6df       1
+cassandra   0      cassandra-6676964f44   cassandra-6676964f44   3
+-- redis-0: node jeiger-3, containers: redis=false/r8 redis-exporter=true/r1 sentinel=true/r5 
+   redis log (last 20, current then previous):
+     start-redis: sentinel at redis-0.redis-headless.prod-data.svc.cluster.local reports master 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     start-redis: redis-0 replicates from 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     
+     *** FATAL CONFIG FILE ERROR (Redis 8.10.1) ***
+     Reading the configuration file, at line 88
+     >>> 'replicaof 1) redis-2.redis-headless.prod-data.svc.cluster.local 6379'
+     wrong number of arguments
+     prev| start-redis: sentinel at redis-0.redis-headless.prod-data.svc.cluster.local reports master 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     prev| start-redis: redis-0 replicates from 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     prev| 
+     prev| *** FATAL CONFIG FILE ERROR (Redis 8.10.1) ***
+     prev| Reading the configuration file, at line 88
+     prev| >>> 'replicaof 1) redis-2.redis-headless.prod-data.svc.cluster.local 6379'
+     prev| wrong number of arguments
+   info replication:
+   sentinel:
+     redis-2.redis-headless.prod-data.svc.cluster.local
+     OK 3 usable Sentinels. Quorum and failover authorization can be reached
+-- redis-1: node jeiger-1, containers: redis=false/r8 redis-exporter=true/r1 sentinel=true/r1 
+   redis log (last 20, current then previous):
+     start-redis: sentinel at redis-0.redis-headless.prod-data.svc.cluster.local reports master 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     start-redis: redis-1 replicates from 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     
+     *** FATAL CONFIG FILE ERROR (Redis 8.10.1) ***
+     Reading the configuration file, at line 88
+     >>> 'replicaof 1) redis-2.redis-headless.prod-data.svc.cluster.local 6379'
+     wrong number of arguments
+     prev| start-redis: sentinel at redis-0.redis-headless.prod-data.svc.cluster.local reports master 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     prev| start-redis: redis-1 replicates from 1) redis-2.redis-headless.prod-data.svc.cluster.local
+     prev| 
+     prev| *** FATAL CONFIG FILE ERROR (Redis 8.10.1) ***
+     prev| Reading the configuration file, at line 88
+     prev| >>> 'replicaof 1) redis-2.redis-headless.prod-data.svc.cluster.local 6379'
+     prev| wrong number of arguments
+   info replication:
+   sentinel:
+     redis-2.redis-headless.prod-data.svc.cluster.local
+     OK 3 usable Sentinels. Quorum and failover authorization can be reached
+-- redis-2: node jeiger-2, containers: redis=true/r0 redis-exporter=true/r0 sentinel=true/r142 
+   redis log (last 20, current then previous):
+     579883:C 19 Oct 2026 12:34:57.306 * Fork CoW for RDB: current 3 MB, peak 3 MB, average 2 MB
+     1:M 19 Oct 2026 12:34:57.318 * Background saving terminated with success
+     1:M 19 Oct 2026 12:39:58.092 * 10 changes in 300 seconds. Saving...
+     1:M 19 Oct 2026 12:39:58.176 * Background saving started by pid 580447
+     580447:C 19 Oct 2026 12:39:58.622 * BGSAVE done, 14649 keys saved, 0 keys skipped, 8590354 bytes written.
+     580447:C 19 Oct 2026 12:39:58.654 * DB saved on disk
+     580447:C 19 Oct 2026 12:39:58.660 * Fork CoW for RDB: current 6 MB, peak 6 MB, average 4 MB
+     1:M 19 Oct 2026 12:39:58.688 * Background saving terminated with success
+     1:M 19 Oct 2026 12:44:59.072 * 10 changes in 300 seconds. Saving...
+     1:M 19 Oct 2026 12:44:59.082 * Background saving started by pid 580990
+     580990:C 19 Oct 2026 12:44:59.733 * BGSAVE done, 14610 keys saved, 0 keys skipped, 8595711 bytes written.
+     580990:C 19 Oct 2026 12:44:59.779 * DB saved on disk
+     580990:C 19 Oct 2026 12:44:59.783 * Fork CoW for RDB: current 4 MB, peak 4 MB, average 3 MB
+     1:M 19 Oct 2026 12:44:59.845 * Background saving terminated with success
+     1:M 19 Oct 2026 12:50:00.059 * 10 changes in 300 seconds. Saving...
+     1:M 19 Oct 2026 12:50:00.116 * Background saving started by pid 581527
+     581527:C 19 Oct 2026 12:50:00.525 * BGSAVE done, 14652 keys saved, 0 keys skipped, 8609950 bytes written.
+     581527:C 19 Oct 2026 12:50:00.579 * DB saved on disk
+     581527:C 19 Oct 2026 12:50:00.635 * Fork CoW for RDB: current 5 MB, peak 5 MB, average 3 MB
+     1:M 19 Oct 2026 12:50:00.844 * Background saving terminated with success
+     prev| Error from server (BadRequest): previous terminated container "redis" in pod "redis-2" not found
+   info replication:
+     role:master
+     connected_slaves:0
+   sentinel:
+     redis-2.redis-headless.prod-data.svc.cluster.local
+     OK 3 usable Sentinels. Quorum and failover authorization can be reached
+-- odown/switch in sentinel logs since 11:55Z:
+-- haproxy
+NAME                             READY   STATUS    RESTARTS      AGE     IP           NODE       NOMINATED NODE   READINESS GATES
+redis-haproxy-55d68d6645-7srr4   0/1     Unknown   0             3d18h   10.42.2.69   jeiger-3   <none>           <none>
+redis-haproxy-55d68d6645-vqdgn   1/1     Running   1 (21h ago)   3d18h   10.42.1.10   jeiger-2   <none>           <none>
+   svc redis endpoint: 10.42.1.10 ready=true redis-haproxy-55d68d6645-vqdgn
+   svc redis endpoint: 10.42.2.69 ready=false redis-haproxy-55d68d6645-7srr4
+   pod/redis-haproxy-55d68d6645-7srr4 stats (svname, status):
+   pod/redis-haproxy-55d68d6645-vqdgn stats (svname, status):
+     redis-0,DOWN
+     redis-1,DOWN
+     redis-2,UP
+
+######## the render-config initContainer, 12:54Z
+staging-data/redis-haproxy-5b576c9c48-zdjkh: /scripts/render-haproxy.sh: line 70: can't create /config/haproxy.cfg: Permission denied
+staging-data/redis-haproxy-5b576c9c48-hd62v: same
+prod-data/redis-haproxy-55d68d6645-7srr4: same
+
+######## script
+# BLOCK S0, read-only: staging-data and prod-data Redis/Sentinel/HAProxy state. No secret is printed.
+set -uo pipefail
+k() { sudo k3s kubectl "$@"; }
+date -u +"S0 at %FT%TZ"
+for NS in staging-data prod-data; do
+  echo; echo "################ $NS"
+  k -n $NS get pods -o wide | grep -E 'NAME|redis|cassandra-[0-2] ' | cut -c1-140
+  echo "-- statefulsets"; k -n $NS get sts redis cassandra -o custom-columns=NAME:.metadata.name,PART:.spec.updateStrategy.rollingUpdate.partition,CUR:.status.currentRevision,UPD:.status.updateRevision,READY:.status.readyReplicas
+  for i in 0 1 2; do
+    p=redis-$i
+    echo "-- $p: node $(k -n $NS get pod $p -o jsonpath='{.spec.nodeName}'), containers: $(k -n $NS get pod $p -o jsonpath='{range .status.containerStatuses[*]}{.name}={.ready}/r{.restartCount} {end}')"
+    echo "   redis log (last 20, current then previous):"
+    k -n $NS logs $p -c redis --tail=20 2>&1 | sed 's/^/     /' | cut -c1-200
+    k -n $NS logs $p -c redis --previous --tail=8 2>&1 | sed 's/^/     prev| /' | cut -c1-200
+    echo "   info replication:"
+    k -n $NS exec $p -c redis -- sh -c 'REDISCLI_AUTH="$(cat /secrets/REDIS_PASSWORD)" redis-cli -h 127.0.0.1 info replication 2>&1' 2>&1 | tr -d '\r' | grep -E '^(role|master_host|master_link_status|connected_slaves|slave[0-9]+):|Error|refused|ERR' | sed 's/^/     /'
+    echo "   sentinel:"
+    k -n $NS exec $p -c sentinel -- sh -c 'redis-cli -p 26379 --raw sentinel get-master-addr-by-name jeiger | head -1; redis-cli -p 26379 sentinel ckquorum jeiger' 2>&1 | tr -d '\r' | sed 's/^/     /'
+  done
+  echo "-- odown/switch in sentinel logs since 11:55Z:"
+  for i in 0 1 2; do k -n $NS logs redis-$i -c sentinel --since-time=2026-10-19T11:55:00Z 2>/dev/null | grep -E 'odown|switch-master|failover' | sed "s/^/   redis-$i: /" | cut -c1-200; done
+  echo "-- haproxy"
+  k -n $NS get pods -l app.kubernetes.io/name=redis-haproxy -o wide 2>/dev/null | cut -c1-140
+  k -n $NS get endpointslices -l kubernetes.io/service-name=redis -o jsonpath='{range .items[*].endpoints[*]}{.addresses[0]} ready={.conditions.ready} {.targetRef.name}{"\n"}{end}' | sed 's/^/   svc redis endpoint: /'
+  for hp in $(k -n $NS get pods -l app.kubernetes.io/name=redis-haproxy -o name 2>/dev/null); do
+    echo "   $hp stats (svname, status):"
+    k -n $NS exec ${hp#pod/} -- sh -c "wget -qO- 'http://127.0.0.1:8404/stats;csv'" 2>&1 | grep -E '^redis,redis-' | cut -d, -f2,18 | sed 's/^/     /'
+  done
+done
