@@ -1,0 +1,253 @@
+# prod-data Redis sentinel, read-only, 2026-10-19 09:30-09:42Z (local Claude). Raw outputs.
+# Summary sent 09:43Z (relay lost it; accepted on summary 10:20Z). No secrets: no AUTH, no Secret read.
+
+## 1. Prometheus (from jeiger-1, Prometheus pod IP), queried ~09:31Z
+== throttled ratio 30m, prod-data redis
+  redis-1 redis  0.008
+  redis-1 redis-exporter  0.904
+  redis-1 sentinel  0.043
+  redis-2 redis  0.029
+  redis-2 redis-exporter  0.96
+  redis-0 redis  0.003
+  redis-0 redis-exporter  0.804
+  redis-0 sentinel  0.02
+  redis-2 sentinel  0.056
+== cpu cores 30m
+  redis-1 redis  0.127
+  redis-1 redis-exporter  0.022
+  redis-1 sentinel  0.125
+  redis-2 redis  0.35
+  redis-2 redis-exporter  0.091
+  redis-2 sentinel  0.14
+  redis-0 redis  0.069
+  redis-0 redis-exporter  0.013
+  redis-0 sentinel  0.072
+== memory working set (MiB)
+  redis-1 redis  181.672
+  redis-1 redis-exporter  16.656
+  redis-1 sentinel  9.602
+  redis-2 redis  193.512
+  redis-2 redis-exporter  16.969
+  redis-2 sentinel  16.262
+  redis-0 redis  185.633
+  redis-0 redis-exporter  15.953
+  redis-0 sentinel  9.086
+== sentinel restarts of redis-2 per 6h window (window end, increase)
+  10-16T03:32Z -
+  10-16T09:32Z 1
+  10-16T15:32Z 0
+  10-16T21:32Z 0
+  10-17T03:32Z 0
+  10-17T09:32Z 0
+  10-17T15:32Z 0
+  10-17T21:32Z 0
+  10-18T03:32Z 0
+  10-18T09:32Z 1
+  10-18T15:32Z 22
+  10-18T21:32Z 21
+  10-19T03:32Z 40
+  10-19T09:32Z 43
+== last 2h, per 15 min
+  07:32Z 2.1
+  07:47Z 2.1
+  08:02Z 2.1
+  08:17Z 2.1
+  08:32Z 2.1
+  08:47Z 3.1
+  09:02Z 2.1
+  09:17Z 2.1
+  09:32Z 2.1
+
+## 2. Pod spec and status (reader kubeconfig)
+redis-0 node=jeiger-3   sentinel req={"cpu":"20m","memory":"96Mi"} lim={"cpu":"500m","memory":"96Mi"}  sentinel restarts=3 last Completed@2026-10-16T14:18:25Z exit=0
+redis-1 node=jeiger-1   (same resources)  sentinel restarts=0
+redis-2 node=jeiger-2   (same resources)  sentinel restarts=129 last Completed@2026-10-19T09:27:23Z exit=0
+redis containers: req 100m/1Gi lim 1/1Gi; redis-exporter req 10m/64Mi lim 100m/96Mi; restarts 0 everywhere else.
+sentinel liveness:  exec sh -c 'redis-cli -h 127.0.0.1 -p 26379 ping | grep -q PONG'  period 15 s, timeout 5 s, failureThreshold 5, initialDelay 20 s
+sentinel readiness: exec sh -c 'redis-cli -h 127.0.0.1 -p 26379 sentinel master jeiger > /dev/null'  period 15 s, timeout 5 s, failureThreshold 6
+
+## 3. Sentinel logs (kubectl logs -c sentinel, current and --previous): event counts
+sent-redis-0           lines=5357 switch-master=0 +odown=0 failover-*=0 +tilt=1256 +sdown-master=2 first=16 Oct 2026 14:18:27
+sent-redis-1           lines=5524 switch-master=1 +odown=0 failover-*=0 +tilt=5 +sdown-master=0 first=15 Oct 2026 19:12:55
+sent-redis-2           lines=39 switch-master=0 +odown=0 failover-*=0 +tilt=15 +sdown-master=0 first=19 Oct 2026 09:27:24
+sentprev-redis-0       lines=1067 switch-master=0 +odown=0 failover-*=0 +tilt=408 +sdown-master=0 first=16 Oct 2026 03:37:34
+sentprev-redis-1       lines=1 switch-master=0 +odown=0 failover-*=0 +tilt=0 +sdown-master=0 first=
+sentprev-redis-2       lines=56 switch-master=0 +odown=0 failover-*=0 +tilt=21 +sdown-master=0 first=19 Oct 2026 09:22:11
+(sentprev-redis-1: no previous container)
+
+-- every switch-master / odown / sdown-master line
+1:X 15 Oct 2026 19:13:30.435 # +switch-master jeiger redis-0.redis-headless.prod-data.svc.cluster.local 6379 redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 18 Oct 2026 08:50:07.165 # +sdown master jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 01:00:08.003 # +sdown master jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+
+-- +tilt per hour, redis-0 sentinel (current container)
+     22 16 Oct 2026 14
+     11 16 Oct 2026 15
+      8 16 Oct 2026 16
+      2 16 Oct 2026 17
+      1 16 Oct 2026 18
+      2 16 Oct 2026 19
+      2 16 Oct 2026 20
+     14 16 Oct 2026 21
+      3 16 Oct 2026 22
+      5 16 Oct 2026 23
+      3 17 Oct 2026 01
+     14 17 Oct 2026 02
+      7 17 Oct 2026 03
+     29 17 Oct 2026 04
+     13 17 Oct 2026 05
+     42 17 Oct 2026 06
+     11 17 Oct 2026 07
+     10 17 Oct 2026 08
+     18 17 Oct 2026 09
+     16 17 Oct 2026 10
+      8 17 Oct 2026 11
+     20 17 Oct 2026 12
+     50 17 Oct 2026 13
+     17 17 Oct 2026 14
+     27 17 Oct 2026 15
+     13 17 Oct 2026 16
+      6 17 Oct 2026 17
+      9 17 Oct 2026 18
+     17 17 Oct 2026 19
+     16 17 Oct 2026 20
+      4 17 Oct 2026 21
+     21 17 Oct 2026 22
+     17 17 Oct 2026 23
+      8 18 Oct 2026 00
+     49 18 Oct 2026 01
+     41 18 Oct 2026 02
+     19 18 Oct 2026 03
+      9 18 Oct 2026 04
+     14 18 Oct 2026 05
+      4 18 Oct 2026 06
+     16 18 Oct 2026 07
+     18 18 Oct 2026 08
+     16 18 Oct 2026 09
+     11 18 Oct 2026 10
+     22 18 Oct 2026 11
+     23 18 Oct 2026 12
+     43 18 Oct 2026 13
+     77 18 Oct 2026 14
+     16 18 Oct 2026 15
+     18 18 Oct 2026 16
+     17 18 Oct 2026 17
+      5 18 Oct 2026 18
+      4 18 Oct 2026 19
+      3 18 Oct 2026 20
+      3 18 Oct 2026 21
+      4 18 Oct 2026 22
+     26 18 Oct 2026 23
+     44 19 Oct 2026 00
+     24 19 Oct 2026 01
+     50 19 Oct 2026 02
+     64 19 Oct 2026 03
+     16 19 Oct 2026 04
+     24 19 Oct 2026 05
+     27 19 Oct 2026 06
+     21 19 Oct 2026 07
+     41 19 Oct 2026 08
+     21 19 Oct 2026 09
+
+-- last 10 lines with +sdown/-sdown/+tilt, each current container
+[redis-0]
+1:X 19 Oct 2026 09:25:09.314 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:27:25.462 # -sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:27:32.582 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:27:39.806 # -sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:29:01.798 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:29:29.297 # -sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:29:41.432 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:32:27.238 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:32:50.243 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:32:56.982 # +tilt #tilt mode entered
+[redis-1]
+1:X 19 Oct 2026 09:25:09.629 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:27:25.398 # -sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:27:32.496 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:27:39.797 # -sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:29:02.131 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:29:29.305 # -sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:29:41.757 # +sdown sentinel b639cb3d4d0a287f2dfe529e7119a41bd702aeec redis-2.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:32:28.275 # +sdown sentinel 531eca0e2be4bc68c5d16dd62ce923d21a41167d redis-0.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:32:28.479 # -sdown sentinel 531eca0e2be4bc68c5d16dd62ce923d21a41167d redis-0.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+1:X 19 Oct 2026 09:32:50.785 # +sdown sentinel 531eca0e2be4bc68c5d16dd62ce923d21a41167d redis-0.redis-headless.prod-data.svc.cluster.local 26379 @ jeiger redis-2.redis-headless.prod-data.svc.cluster.local 6379
+[redis-2]
+1:X 19 Oct 2026 09:29:20.961 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:29:24.858 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:29:29.279 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:29:48.975 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:29:56.574 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:29:58.620 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:30:24.091 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:30:50.605 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:32:11.330 # +tilt #tilt mode entered
+1:X 19 Oct 2026 09:32:30.608 # +tilt #tilt mode entered
+
+## 4. jeiger-2 (SSH as brick) and current master (sentinel exec from jeiger-1)
+jeiger-2 09:33:43Z loadavg: 11.03 10.42 10.54 11/6905 1675251 cpus=16
+vmstat 1 5 (us sy id wa st):
+   7 6 86 1 0
+   12 13 74 1 0
+   15 9 75 2 0
+   14 8 77 1 0
+   17 14 67 2 0
+pids: in use 5751, kernel.pid_max 4194304, threads-max 514101
+  /sys/fs/cgroup/kubepods.slice/pids.current 6216
+  /sys/fs/cgroup/kubepods.slice/pids.max 514101
+  sentinel container cgroup: kubepods-burstable-pod5e2da1a1_872f_4a76_ae9c_61d9ff196f0b.slice:cri-containerd:ea1d1eb024aabe222b8d8804f70cbd4551d9505154329ab89387435e1ed28eb1
+top pod pids.current:
+  6207 /sys/fs/cgroup/kubepods.slice
+  6184 /sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice
+  5515 /sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod05364ca9_0800_4b96_a35e_fa60acdfb6f0.slice
+== current master per sentinel
+redis-0: redis-2.redis-headless.prod-data.svc.cluster.local 6379 
+redis-1: redis-2.redis-headless.prod-data.svc.cluster.local 6379 
+redis-2: Error: Server closed the connection command terminated with exit code 1 
+
+redis-2 sentinel pod cgroup cpu.stat (container ea1d1eb0…): nr_periods 3672 nr_throttled 166; prod-data cassandra-1 pod pids 5528/max, pids.events max 0; redis-2 pod pids 27/max
+
+## 5. prod app logs, last 26 h (reader kubeconfig)
+api-core-56f456dc9f-9smlw lines=9346 redis-mentions=14
+api-core-56f456dc9f-b6lgc lines=7357 redis-mentions=40
+api-core-56f456dc9f-mnm8g lines=9027 redis-mentions=0
+api-worker-944688f68-lkxcn lines=434 redis-mentions=6
+api-worker-944688f68-thh2l lines=405 redis-mentions=1
+colyseus-6fb6c584fb-5qll9 lines=104 redis-mentions=1
+colyseus-6fb6c584fb-cq7td lines=6 redis-mentions=1
+colyseus-6fb6c584fb-j62rq lines=125 redis-mentions=0
+indexer-cf6b8b6d9-4cwbb lines=90 redis-mentions=1
+notification-worker-7b5bfc4fd6-tkj6g lines=34 redis-mentions=1
+notification-worker-7b5bfc4fd6-zndls lines=34 redis-mentions=1
+
+-- api-core 'Health Check has failed', component not up
+10-19T00:40:02Z api-core-56f456dc9f-9smlw {'postgres': ('down', 2000, 'timeout of 2000ms exceeded')} redis=up 23ms
+10-19T01:19:12Z api-core-56f456dc9f-9smlw {'postgres': ('down', 2000, 'timeout of 2000ms exceeded')} redis=up 4ms
+10-19T02:00:02Z api-core-56f456dc9f-9smlw {'cassandra': ('down', 2007, 'timeout of 2000ms exceeded')} redis=up 39ms
+10-19T03:16:00Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2013, 'timeout of 2000ms exceeded')} redis=up 46ms
+10-19T03:53:30Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2006, 'timeout of 2000ms exceeded')} redis=up 1003ms
+10-19T05:08:02Z api-core-56f456dc9f-9smlw {'postgres': ('down', 2001, 'timeout of 2000ms exceeded')} redis=up 16ms
+10-19T05:11:30Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 1998, 'timeout of 2000ms exceeded')} redis=up 138ms
+10-19T05:13:50Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2022, 'timeout of 2000ms exceeded')} redis=up 100ms
+10-19T05:35:10Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2001, 'timeout of 2000ms exceeded')} redis=up 23ms
+10-19T06:12:50Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2004, 'timeout of 2000ms exceeded')} redis=up 10ms
+10-19T06:30:12Z api-core-56f456dc9f-9smlw {'postgres': ('down', 2001, 'timeout of 2000ms exceeded')} redis=up 71ms
+10-19T06:40:50Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2000, 'timeout of 2000ms exceeded')} redis=up 5ms
+10-19T06:41:32Z api-core-56f456dc9f-9smlw {'postgres': ('down', 2001, 'timeout of 2000ms exceeded')} redis=up 40ms
+10-19T06:42:50Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2001, 'timeout of 2000ms exceeded')} redis=up 11ms
+10-19T07:14:10Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2002, 'timeout of 2000ms exceeded')} redis=up 50ms
+10-19T07:15:40Z api-core-56f456dc9f-b6lgc {'redis': ('down', 2053, 'timeout of 2000ms exceeded')} redis=down 2053ms
+10-19T07:37:50Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2002, 'timeout of 2000ms exceeded')} redis=up 53ms
+10-19T07:56:03Z api-core-56f456dc9f-9smlw {'postgres': ('down', 2001, 'timeout of 2000ms exceeded')} redis=up 298ms
+10-19T07:58:30Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2024, 'timeout of 2000ms exceeded')} redis=up 199ms
+10-19T08:03:30Z api-core-56f456dc9f-b6lgc {'redis': ('down', 1995, 'timeout of 2000ms exceeded')} redis=down 1995ms
+10-19T08:12:10Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2005, 'timeout of 2000ms exceeded')} redis=up 94ms
+10-19T08:21:10Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2016, 'timeout of 2000ms exceeded')} redis=up 39ms
+10-19T08:26:09Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 1997, 'timeout of 2000ms exceeded')} redis=up 4ms
+10-19T08:49:30Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2001, 'timeout of 2000ms exceeded')} redis=up 108ms
+10-19T09:10:10Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2011, 'timeout of 2000ms exceeded')} redis=up 5ms
+10-19T09:20:10Z api-core-56f456dc9f-b6lgc {'postgres': ('down', 2002, 'timeout of 2000ms exceeded')} redis=up 151ms
+
+-- colyseus
+RedisPresence: pub connection error: read ECONNRESET
+RedisPresence: pub connection error: read ECONNRESET
