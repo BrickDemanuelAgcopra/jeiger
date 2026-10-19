@@ -412,16 +412,27 @@ spec:
             # Cassandra takes minutes to open its native transport, and the MBeans
             # this scrapes do not all exist until it has. A tight probe here would
             # restart the sidecar repeatedly during a legitimate bootstrap.
+            #
+            # Every probe is a full JMX walk, as heavy as a Prometheus scrape, so
+            # it runs every 60 s rather than 30 (TASK-108z): half the probe load,
+            # and the same five minutes of failures before the sidecar is unready.
             initialDelaySeconds: 60
-            periodSeconds: 30
+            periodSeconds: 60
             timeoutSeconds: 15
-            failureThreshold: 10
+            failureThreshold: 5
+          # TASK-108z: at a 200m limit the exporter was throttled in 60 % of CFS
+          # periods (staging cassandra-1, 2026-10-18), `kubectl top` read 141-177m
+          # on cassandra-0/1 in both namespaces (usage while capped, so demand is
+          # higher), and a scrape did not answer in 40 s. Probes timed out ~1,400
+          # times in two days, each leaving zombies (see shareProcessNamespace
+          # above). One CPU of limit lets a walk finish; the request is the
+          # measured idle-to-busy middle. The quotas in 10-quotas.yaml carry it.
           resources:
             requests:
-              cpu: 25m
+              cpu: 100m
               memory: 192Mi
             limits:
-              cpu: 200m
+              cpu: '1'
               memory: 256Mi
       volumes:
         - name: conf

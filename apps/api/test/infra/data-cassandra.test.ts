@@ -96,6 +96,26 @@ describe('Cassandra manifests', () => {
     expect(JSON.stringify(exporter['readinessProbe'])).toContain('wget');
     expect(template?.spec.shareProcessNamespace).toBe(true);
   });
+
+  it('gives the jmx-exporter a CPU a JMX walk can finish in, and probes it half as often (TASK-108z)', () => {
+    const set = statefulset.find((doc) => doc.kind === 'StatefulSet');
+    const template = set?.spec?.['template'] as
+      { spec: { containers: Record<string, unknown>[] } } | undefined;
+    // At 200m it was throttled in 60 % of periods and a scrape did not answer
+    // in 40 s, so the 15 s probe timed out ~1,400 times in two days.
+    const exporter = template?.spec.containers.find((c) => c['name'] === 'jmx-exporter') ?? {};
+    expect(exporter['resources']).toEqual({
+      requests: { cpu: '100m', memory: '192Mi' },
+      limits: { cpu: '1', memory: '256Mi' },
+    });
+    // Every probe is a full walk: every 60 s, and still five minutes of
+    // failures (5 x 60 s, was 10 x 30 s) before the sidecar is unready.
+    expect(exporter['readinessProbe']).toMatchObject({
+      periodSeconds: 60,
+      timeoutSeconds: 15,
+      failureThreshold: 5,
+    });
+  });
 });
 
 describe('maintenance CronJobs keep going past a node they cannot reach', () => {
