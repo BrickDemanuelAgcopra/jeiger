@@ -1,0 +1,72 @@
+# R1a (R0 included) — export, checks, diff
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data; SHA=dc903c4e753f158bfbb2a3a933b0c993681839a8
+sudo -u claude-ops git -C /home/claude-ops/jeiger fetch -q origin main
+if ! sudo -u claude-ops git -C /home/claude-ops/jeiger merge-base --is-ancestor "$SHA" origin/main; then echo "NOT on main: $SHA" >&2; exit 1; fi
+echo "on main: $SHA"
+rm -rf ~/jeiger-data && mkdir ~/jeiger-data
+sudo -u claude-ops git -C /home/claude-ops/jeiger archive "$SHA" infra/k8s | tar -x -C ~/jeiger-data
+awk 'BEGIN{RS="\n---\n"} /kind: ResourceQuota/ && /namespace: staging-data\n/ {printf "%s\n", $0}' \
+  ~/jeiger-data/infra/k8s/bootstrap/manifests/10-quotas.yaml > /tmp/q-staging-data.yaml
+[ "$(grep -c '^kind: ResourceQuota' /tmp/q-staging-data.yaml)" = 1 ] || { echo "not exactly one ResourceQuota" >&2; exit 1; }
+grep -qx '  namespace: staging-data' /tmp/q-staging-data.yaml || { echo "namespace is not staging-data" >&2; exit 1; }
+grep -qx "    limits.cpu: '24'" /tmp/q-staging-data.yaml || { echo "limits.cpu is not 24" >&2; exit 1; }
+echo "extract OK: 1 ResourceQuota, staging-data, limits.cpu 24"
+rc=0; k diff --server-side --field-manager=jeiger-bootstrap -f /tmp/q-staging-data.yaml || rc=$?
+[ "$rc" -le 1 ] || { echo "kubectl diff failed rc=$rc" >&2; exit 1; }
+echo "diff rc=$rc (1 = differences shown above)"
+EOF
+
+# R1b — apply and read back
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+grep -qx '  namespace: staging-data' /tmp/q-staging-data.yaml && grep -qx "    limits.cpu: '24'" /tmp/q-staging-data.yaml || { echo "extract changed; re-run R1a" >&2; exit 1; }
+k apply --server-side --force-conflicts --field-manager=jeiger-bootstrap -f /tmp/q-staging-data.yaml
+got="$(k -n staging-data get resourcequota compute -o jsonpath='{.spec.hard.limits\.cpu}')"
+echo "limits.cpu now: $got"; [ "$got" = 24 ] || exit 1
+EOF
+
+# R2 — re-apply with the hold kept
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+k -n staging-data get sts cassandra redis -o custom-columns=NAME:.metadata.name,PART:.spec.updateStrategy.rollingUpdate.partition
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --no-wait --skip-opensearch </dev/null
+k -n staging-data get sts cassandra redis -o custom-columns=NAME:.metadata.name,PART:.spec.updateStrategy.rollingUpdate.partition,CUR:.status.currentRevision,UPD:.status.updateRevision
+EOF
+
+# R3 — one held Cassandra roll
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data
+un() { k -n $NS exec "$1" -c cassandra -- nodetool status 2>/dev/null | grep -c '^UN' || true; }
+[ "$(un cassandra-0)" = 3 ] || { echo "ring is not 3x UN before the roll; stop" >&2; exit 1; }
+echo "pre-roll: 3x UN"
+for o in 2 1 0; do
+  k -n $NS patch sts cassandra --type merge -p "$(printf '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":%d}}}}' "$o")"
+  k -n $NS rollout status sts/cassandra --timeout=30m
+  t=$((SECONDS+1200))
+  until [ "$(un "cassandra-$o")" = 3 ]; do
+    ((SECONDS<t)) || { echo "cassandra-$o: no 3x UN in 20 min; partition left at $o" >&2; exit 1; }
+    sleep 15
+  done
+  echo "cassandra-$o rolled; ring is 3x UN ($(date -u +%H:%M:%SZ))"
+done
+EOF
+
+# R4 — full deploy with wait, then a snapshot by hand
+bash <<'EOF'
+set -euo pipefail
+k() { sudo k3s kubectl "$@"; }
+NS=staging-data
+cd ~/jeiger-data/infra/k8s/data && sudo ./02-deploy.sh staging --skip-opensearch </dev/null
+job="snap-$(date +%H%M%S)"
+k -n $NS create job "$job" --from=cronjob/cassandra-snapshot
+k -n $NS wait --for=condition=complete "job/$job" --timeout=15m || echo "not complete; read the log below"
+k -n $NS logs "job/$job" | tail -5
+for o in 0 1 2; do k -n $NS exec "cassandra-$o" -c cassandra -- nodetool listsnapshots | grep "jeiger-$(date -u +%Y%m%d)" || echo "cassandra-$o: no snapshot listed"; done
+EOF
