@@ -145,7 +145,8 @@ test.describe('direct messages', () => {
       }).toPass({ timeout: 30_000 });
 
       // Both messages, in order, in one thread.
-      const bubbles = alicePage.getByRole('listitem');
+      // In the page, not the header: its navigation is a list too.
+      const bubbles = alicePage.getByRole('main').getByRole('listitem');
       await expect(bubbles).toHaveCount(2);
 
       expect(aliceAccount.displayName).not.toBe(bobAccount.displayName);

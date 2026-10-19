@@ -1218,4 +1218,6 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   with the requested value in its own hidden input (Radix's would post the current value). A menu that holds Sign out
   is a `<details>` (works without JS) whose document-level listeners close it on a followed link, Escape, an outside
   press and `popstate` — the layout survives client navigation. In specs, `getByRole('link', { name: 'Home' })` also
-  matches the brand's "JEIGER home": use `exact: true`.
+  matches the brand's "JEIGER home": use `exact: true`. **The shell is in every page's accessibility tree**:
+  its nav is a list and a `<details>` is a `group`, so a spec counting `getByRole('listitem')` or `getByRole('group')`
+  page-wide broke (`messaging`, `bee` — CI found both); scope page assertions to `getByRole('main')`.

@@ -229,7 +229,8 @@ test.describe.serial('Bee and the experiment arms (TASK-105c)', () => {
     await expect(shown(cara.page, 'bee-invite')).toHaveCount(0);
     await cara.page.goto('/dating/bee');
     await expect(shown(cara.page, 'bee-not-offered')).toContainText('invite-only pilot');
-    await expect(cara.page.getByRole('group')).toHaveCount(0);
+    // In the page, not the header: the account menu is a `<details>`, whose role is `group` too.
+    await expect(cara.page.getByRole('main').getByRole('group')).toHaveCount(0);
     expect(await exposureOf(`${KEYS}bee`, cara.userId)).toBeNull();
 
     // Invited: the invitation on People, and the read that drew it counted Ben in `bee`.
