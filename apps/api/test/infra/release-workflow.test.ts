@@ -371,17 +371,54 @@ describe('infra/release', () => {
     },
   );
 
-  it('waits for the edge on a first install only', () => {
+  it('waits for the edge on a first install, and on an upgrade that adds an Ingress host', () => {
     // Prod's first install (deploy run 38925381600) failed smoke on jeiger.com,
     // "unrecognized name": its Certificate was issued about a minute later.
+    // v0.7.0-rc.1 (run 39192437766) added img-staging.brisrania.com on an
+    // upgrade, whose Certificate is issued from scratch the same way (TASK-117e).
     const firstInstall = deployScript.slice(
       deployScript.indexOf('this is a first install'),
       deployScript.indexOf('# The upgrade'),
     );
     expect(firstInstall).toContain('GATE_ARGS+=(--tls-wait 300)');
-    expect(deployScript.match(/--tls-wait/gu)).toHaveLength(1);
+    const afterUpgrade = deployScript.slice(
+      deployScript.indexOf('is deployed"'),
+      deployScript.indexOf('# The gate'),
+    );
+    expect(afterUpgrade).toContain('added_hosts "$HOSTS_BEFORE" "$(ingress_hosts || true)"');
+    expect(afterUpgrade).toContain('GATE_ARGS+=(--tls-wait 300)');
+    // Nowhere else: a steady-state upgrade still fails a dead host at once.
+    expect(deployScript.match(/--tls-wait/gu)).toHaveLength(2);
+    // The hosts are read before the upgrade, from the live release.
+    expect(deployScript.indexOf('HOSTS_BEFORE="$(ingress_hosts')).toBeLessThan(
+      deployScript.indexOf('helm "${helm_args[@]}"'),
+    );
+    // deploy.sh and smoke.sh read the hosts with the same query.
+    const query = `jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\\n"}{end}{end}'`;
+    expect(deployScript).toContain(query);
+    expect(smokeScript).toContain(query);
     expect(smokeScript).toContain('TLS_DEADLINE=$((SECONDS + TLS_WAIT))');
     expect(smokeScript).toContain('for host in "${hosts[@]}"; do check_tls "$host"; done');
+  });
+
+  it('names exactly the hosts an upgrade adds', () => {
+    const helper = /^added_hosts\(\) \{\n[\s\S]*?\n\}$/mu.exec(deployScript)?.[0];
+    expect(helper).toBeDefined();
+    // Through the environment: on Windows, node cuts an argv value at its first
+    // newline, and these are newline-separated lists.
+    const added = (before: string, after: string) =>
+      spawnSync('bash', ['-s'], {
+        input: `${helper}\nadded_hosts "$BEFORE" "$AFTER"\n`,
+        env: { ...process.env, BEFORE: before, AFTER: after },
+        encoding: 'utf8',
+      }).stdout.trim();
+    const live = 'api.staging.jeiger.com\nstaging.jeiger.com';
+    expect(added(live, `${live}\nimg-staging.brisrania.com`)).toBe('img-staging.brisrania.com');
+    expect(added(live, live)).toBe('');
+    // A host removed is not a host to wait for; order and CRs do not matter.
+    expect(added(live, 'staging.jeiger.com')).toBe('');
+    expect(added(`${live}\n`, 'staging.jeiger.com\r\napi.staging.jeiger.com')).toBe('');
+    expect(added('', 'a.example\nb.example')).toBe('a.example\nb.example');
   });
 
   it.skipIf(!hasCurl)(
