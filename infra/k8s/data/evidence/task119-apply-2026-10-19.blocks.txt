@@ -1,0 +1,96 @@
+# DRAFT — DO NOT RUN until the prod operator's ack names this file's sha256.
+# TASK-119 apply (PR #102: start-redis.sh --raw; render-haproxy.sh renders to .new and renames).
+# ONE block, run twice as brick on jeiger-1: first `ENV=staging`, then — only if staging
+# printed "VERIFY PASSED" — `ENV=prod`. Send both outputs together.
+# No restart, no pod delete, no partition change: the crash-looping containers retry on
+# back-off and read the new redis-scripts ConfigMap.
+#
+# Usage:  ENV=staging bash task119-apply.sh 2>&1 | tee ~/task119-staging.log
+#         ENV=prod    bash task119-apply.sh 2>&1 | tee ~/task119-prod.log
+set -euo pipefail
+: "${ENV:?ENV=staging or ENV=prod}"
+case "$ENV" in staging|prod) ;; *) echo "ENV must be staging or prod" >&2; exit 1 ;; esac
+k() { sudo k3s kubectl "$@"; }
+NS="${ENV}-data"; SHA=71423525615b9c0350f77320ee33f0d5ec64b94b
+REPO=/home/claude-ops/jeiger; OUT=~/jeiger-data-119
+echo "== TASK-119 apply, $NS, $(date -u +%FT%TZ)"
+
+# ---- R0: the merge commit is on main; export it ------------------------------------
+sudo -u claude-ops git -C "$REPO" fetch -q origin main
+if ! sudo -u claude-ops git -C "$REPO" merge-base --is-ancestor "$SHA" origin/main; then echo "NOT on main: $SHA" >&2; exit 1; fi
+echo "on main: $SHA"
+
+# ---- PRE: only the two scripts move in what this overlay applies -------------------
+last="$(k get ns "$NS" -o jsonpath='{.metadata.annotations.jeiger\.com/data-applied-sha}')"
+echo "last applied to $NS: $last"
+moved="$(sudo -u claude-ops git -C "$REPO" diff --name-only "$last" "$SHA" -- infra/k8s/data | grep -vE '^infra/k8s/data/(evidence|docs)/' || true)"
+echo "applied files that move:"; printf '  %s\n' $moved
+expected="$(printf '%s\n' infra/k8s/data/base/redis/render-haproxy.sh infra/k8s/data/base/redis/start-redis.sh)"
+[ "$(printf '%s\n' $moved | sort)" = "$expected" ] || { echo "STOP: something other than the two redis scripts moves" >&2; exit 1; }
+
+rm -rf "$OUT" && mkdir "$OUT"
+sudo -u claude-ops git -C "$REPO" archive "$SHA" infra/k8s | tar -x -C "$OUT"
+grep -q -- '--raw \\$' "$OUT/infra/k8s/data/base/redis/start-redis.sh" || { echo "STOP: export lacks --raw" >&2; exit 1; }
+
+echo "-- pods"; k -n "$NS" get pods -o wide | grep -E 'NAME|redis|cassandra-[0-2] ' | cut -c1-140
+sts() { k -n "$NS" get sts "$1" -o jsonpath='{.spec.updateStrategy.rollingUpdate.partition} {.status.currentRevision} {.status.updateRevision}'; }
+before_redis="$(sts redis)"; before_cass="$(sts cassandra)"
+echo "redis     partition/cur/upd: $before_redis"; echo "cassandra partition/cur/upd: $before_cass"
+[ "${before_redis%% *}" = 3 ] || { echo "STOP: redis is not held at partition 3" >&2; exit 1; }
+echo "-- redis Service endpoints (haproxy)"
+k -n "$NS" get endpointslices -l kubernetes.io/service-name=redis -o jsonpath='{range .items[*].endpoints[*]}{.addresses[0]} ready={.conditions.ready} {.targetRef.name}{"\n"}{end}'
+echo "-- why each redis-haproxy pod is not ready (render-config log)"
+for p in $(k -n "$NS" get pods -l app.kubernetes.io/name=redis-haproxy -o name); do
+  echo "  $p: $(k -n "$NS" logs "$p" -c render-config --tail=1 2>&1 | cut -c1-160)"
+done
+
+# ---- APPLY ---------------------------------------------------------------------------
+cd "$OUT/infra/k8s/data"
+sudo ./02-deploy.sh "$ENV" --no-wait --skip-opensearch </dev/null | tee /tmp/task119-deploy.$$
+grep -q -- '-- cassandra: pod template unchanged' /tmp/task119-deploy.$$ || { echo "STOP: cassandra pod template changed" >&2; exit 1; }
+grep -qE -- '-- redis: pod template (unchanged|changes; held at partition 3 of 3)' /tmp/task119-deploy.$$ || { echo "STOP: redis guard line missing" >&2; exit 1; }
+rm -f /tmp/task119-deploy.$$
+
+# ---- VERIFY (deadline 10 min; back-off restarts can take 5) ------------------------
+pw_exec() { k -n "$NS" exec "$1" -c redis -- sh -c 'REDISCLI_AUTH="$(cat /secrets/REDIS_PASSWORD)" redis-cli -h 127.0.0.1 info replication' 2>/dev/null | tr -d '\r'; }
+check() {
+  local ok=0 m masters=0 p role link
+  [ "$(k -n "$NS" exec redis-0 -c sentinel -- grep -c -- '--raw \\$' /scripts/start-redis.sh 2>/dev/null)" = 1 ] || { echo "  start-redis.sh in the pod: no --raw yet"; ok=1; }
+  [ "$(k -n "$NS" exec redis-0 -c sentinel -- grep -c 'mv -f "\$rendered" "\$OUTPUT"' /scripts/render-haproxy.sh 2>/dev/null)" = 1 ] || { echo "  render-haproxy.sh in the pod: old"; ok=1; }
+  [ "$(sts redis)" = "$before_redis" ] || { echo "  redis partition/revisions moved: $(sts redis)"; ok=1; }
+  [ "$(sts cassandra)" = "$before_cass" ] || { echo "  cassandra partition/revisions moved: $(sts cassandra)"; ok=1; }
+  m="$(k -n "$NS" exec redis-0 -c sentinel -- redis-cli -p 26379 --raw sentinel get-master-addr-by-name jeiger 2>/dev/null | head -1 | tr -d '\r')"
+  for i in 0 1 2; do
+    p=redis-$i
+    [ "$(k -n "$NS" get pod $p -o jsonpath='{.status.containerStatuses[?(@.name=="redis")].ready}')" = true ] || { echo "  $p redis not Ready"; ok=1; continue; }
+    [ "$(k -n "$NS" exec $p -c sentinel -- redis-cli -p 26379 --raw sentinel get-master-addr-by-name jeiger 2>/dev/null | head -1 | tr -d '\r')" = "$m" ] || { echo "  $p sentinel disagrees on the master"; ok=1; }
+    role="$(pw_exec $p | sed -n 's/^role://p')"
+    if [ "$p.redis-headless.$NS.svc.cluster.local" = "$m" ]; then
+      masters=$((masters+1)); [ "$role" = master ] || { echo "  $p named master but role=$role"; ok=1; }
+      [ "$(pw_exec $p | sed -n 's/^connected_slaves://p')" = 2 ] || { echo "  master $p connected_slaves=$(pw_exec $p | sed -n 's/^connected_slaves://p')"; ok=1; }
+    else
+      link="$(pw_exec $p | sed -n 's/^master_link_status://p')"
+      [ "$role" = slave ] && [ "$link" = up ] || { echo "  $p role=$role link=$link"; ok=1; }
+    fi
+  done
+  [ "$masters" = 1 ] || { echo "  master named by sentinel ($m) is not exactly one pod"; ok=1; }
+  for p in $(k -n "$NS" get pods -l app.kubernetes.io/name=redis-haproxy -o name); do
+    [ "$(k -n "$NS" get "$p" -o jsonpath='{.status.containerStatuses[0].ready}')" = true ] || { echo "  $p not Ready"; ok=1; }
+  done
+  [ "$(k -n "$NS" get endpointslices -l kubernetes.io/service-name=redis -o jsonpath='{range .items[*].endpoints[*]}{.conditions.ready}{"\n"}{end}' | grep -c true)" -ge 2 ] || { echo "  redis Service has < 2 ready endpoints"; ok=1; }
+  if [ "$ENV" = staging ]; then
+    r="$(k -n staging get deploy api-core -o jsonpath='{.status.readyReplicas}/{.spec.replicas}')"
+    [ "${r%/*}" = "${r#*/}" ] || { echo "  staging api-core ready $r"; ok=1; }
+  fi
+  return $ok
+}
+t=$((SECONDS+600))
+until check; do
+  ((SECONDS<t)) || { echo "VERIFY FAILED after 10 min ($NS); nothing was restarted or deleted" >&2; exit 1; }
+  echo "-- not yet ($(date -u +%T)), retry in 20 s"; sleep 20
+done
+echo "-- final state"
+k -n "$NS" get pods -o wide | grep -E 'NAME|redis' | cut -c1-140
+for i in 0 1 2; do echo "redis-$i: $(pw_exec redis-$i | grep -E '^(role|master_host|master_link_status|connected_slaves):' | tr '\n' ' ')"; done
+[ "$ENV" = staging ] && k -n staging get deploy api-core
+echo "VERIFY PASSED ($NS, $(date -u +%T))"
