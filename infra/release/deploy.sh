@@ -132,6 +132,25 @@ else
   GATE_ARGS+=(--tls-wait 300)
 fi
 
+# The Ingress hosts the live release serves, read BEFORE the upgrade. A host an
+# upgrade adds gets its Certificate issued from scratch, exactly like a first
+# install's: v0.7.0-rc.1 added img-staging.brisrania.com (TASK-117e), and only
+# the image check failing first kept smoke from reaching that host while its
+# Certificate was still being issued. The same smoke reads the same hosts.
+ingress_hosts() {
+  kubectl get ingress -n "$NAMESPACE" \
+    -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' | tr -d '\r'
+}
+
+# added_hosts <before> <after> — the hosts in <after> that <before> lacks, one per line.
+added_hosts() {
+  comm -13 <(printf '%s\n' "$1" | tr -d '\r' | grep . | sort -u) \
+    <(printf '%s\n' "$2" | tr -d '\r' | grep . | sort -u)
+}
+
+HOSTS_BEFORE=''
+if [[ -n $PREVIOUS_REVISION ]]; then HOSTS_BEFORE="$(ingress_hosts || true)"; fi
+
 # ---------------------------------------------------------------------------
 # The upgrade
 # ---------------------------------------------------------------------------
@@ -176,6 +195,14 @@ fi
 NEW_REVISION="$(helm history "$RELEASE_NAME" -n "$NAMESPACE" -o json |
   jq -r '[.[] | select(.status == "deployed")] | last | .revision')"
 log "revision ${NEW_REVISION} is deployed"
+
+if [[ -n $PREVIOUS_REVISION ]]; then
+  new_hosts="$(added_hosts "$HOSTS_BEFORE" "$(ingress_hosts || true)")"
+  if [[ -n $new_hosts ]]; then
+    log "this upgrade adds Ingress host(s) ${new_hosts//$'\n'/ }; the gate waits for their certificates, as on a first install"
+    GATE_ARGS+=(--tls-wait 300)
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # The gate

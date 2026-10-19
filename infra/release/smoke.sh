@@ -174,8 +174,29 @@ mapfile -t names < <(printf '%s' "$deployments" | jq -r '.items[].metadata.name'
 
 has_deployable() { printf '%s\n' "${names[@]}" | grep -qx "$1"; }
 
+# image_problem <deployment> <comma-separated images> — prints why the images
+# are wrong for this release, or nothing when they are right.
+#
+# A deployable (an entry in infra/docker/images.json) runs this release's tag in
+# every container. Anything else the chart labels part-of=jeiger is somebody
+# else's image that no release builds — media-origin's nginx (TASK-117e) — so
+# it cannot carry the tag; it must be pinned by digest instead, which keeps a
+# floating tag a failure. v0.7.0-rc.1 died here: image_tag has no entry for it.
+image_problem() {
+  local name="$1" images="$2" expected image
+  if jq -e --arg n "$name" 'any(.[]; .name == $n)' "${REPO_ROOT}/infra/docker/images.json" >/dev/null; then
+    expected="$(image_tag "$name" "$TAG" "$ENVIRONMENT")"
+    for image in ${images//,/ }; do
+      [[ ${image##*:} == "$expected" ]] || { printf '%s' "runs ${images} — expected the tag ${expected}"; return 0; }
+    done
+  else
+    for image in ${images//,/ }; do
+      [[ $image == *@sha256:* ]] || { printf '%s' "runs ${images} — not a deployable, so it must be pinned by digest"; return 0; }
+    done
+  fi
+}
+
 for name in "${names[@]}"; do
-  expected="$(image_tag "$name" "$TAG" "$ENVIRONMENT")"
   read -r desired ready updated available images <<<"$(
     printf '%s' "$deployments" | jq -r --arg n "$name" '
       .items[] | select(.metadata.name == $n)
@@ -189,19 +210,19 @@ for name in "${names[@]}"; do
 
   # Every container of every pod template, not just the first: a sidecar added
   # later would otherwise be exempt from the version check.
-  wrong_tag=0
-  for image in ${images//,/ }; do
-    [[ ${image##*:} == "$expected" ]] || wrong_tag=1
-  done
+  problem="$(image_problem "$name" "$images")"
+  at="${images##*:}"
+  [[ $images == *@sha256:* ]] && at="${images%%@*}"
+  at="${at##*/}"
 
-  if ((wrong_tag)); then
-    fail "${name} runs ${images} — expected the tag ${expected}"
+  if [[ -n $problem ]]; then
+    fail "${name} ${problem}"
   elif ((desired == 0)); then
     fail "${name} is scaled to zero replicas"
   elif ((ready != desired || updated != desired || available != desired)); then
     fail "${name} is not fully rolled out (desired ${desired}, updated ${updated}, ready ${ready}, available ${available})"
   else
-    pass "${name} ${desired}/${desired} at ${expected}"
+    pass "${name} ${desired}/${desired} at ${at}"
   fi
 done
 
