@@ -1,0 +1,303 @@
+# C-prod (prod-data) run logs, verbatim, from jeiger-1:~/cprod/ (as brick, read only), collected 2026-10-19 ~11:45Z.
+# Blocks run: c-prod-data-2026-10-19.blocks.txt sha256 d2877fad0563b16073331febcf4700978c30aa86180482f0c2879faf0279c96d (split on the node as c-prod-P1a..P4.sh).
+# Each log's mtime is the node clock, +02:00. Per-log sha256 as on the node:
+#   171591aad17e62c7d94effbf8cdc2cc678677128dda2302f345ea029c7fc752e  P1a.log
+#   c6ba78166a5ad9536b9770fb5211c2ec27b197c6cb4afd7bba8b1cada1ec5d4a  P1b.log
+#   0655d625740e5401bfa22aea19467db78b934bdae881a60b2ca820a6bfae5cdb  P2.log
+#   487f9fd2ca5ff71f0826e2ecd89fc2f81bac9ded4ef115a1b468ac6cf857722c  P3.log
+#   d5fa5cf58e022e7ebd1993036136fa4bc0b8381d1a22f5c432f710a07255394a  P4.log
+#   P1a.log 13:01:47 · P1b.log 13:02:18 · P2.log 13:03:30 · P3.log 13:11:19 · P4.log 13:14:02 (+02:00)
+
+===== P1a.log =====
+no Helm release pending
+on main: dc903c4e753f158bfbb2a3a933b0c993681839a8
+extract OK: 1 ResourceQuota, prod-data, limits.cpu 32
+--- /tmp/LIVE-382222178/v1.ResourceQuota.prod-data.compute
++++ /tmp/MERGED-3135441086/v1.ResourceQuota.prod-data.compute
+@@ -8,7 +8,7 @@
+   uid: 43f5131f-e3fc-499b-82d6-b68966454ed7
+ spec:
+   hard:
+-    limits.cpu: "28"
++    limits.cpu: "32"
+     limits.memory: 64Gi
+     persistentvolumeclaims: "24"
+     pods: "24"
+diff rc=1 (1 = differences shown above)
+
+===== P1b.log =====
+resourcequota/compute serverside-applied
+limits.cpu now: 32
+
+===== P2.log =====
+NAME        REPL   PART
+cassandra   3      0
+redis       3      0
+statefulset.apps/cassandra patched
+statefulset.apps/redis patched
+held: cassandra 3, redis 3
+JEIGER — data stores, prod
+================================
+
+context:    default
+namespaces: prod-data, prod-restore
+applying:   dc903c4e753f158bfbb2a3a933b0c993681839a8
+last:       overlay 9cf264b36f20177c1559888cb7187c36b2881bf8, OpenSearch (never stamped)
+
+to see what changed since 9cf264b36f20177c1559888cb7187c36b2881bf8, in a clone:
+  git diff --stat 9cf264b36f20177c1559888cb7187c36b2881bf8 dc903c4e753f158bfbb2a3a933b0c993681839a8 -- infra/k8s/data
+
+==> 1. prerequisites
+ -- every Secret present
+
+==> 1b. a quorum store rolls only under a partition hold
+ -- cassandra: pod template changes; held at partition 3 of 3, release it one ordinal at a time (RUNBOOK)
+ -- redis: pod template changes; held at partition 3 of 3, release it one ordinal at a time (RUNBOOK)
+
+==> 2. re-runnable Jobs are removed before the apply
+
+==> 3. applying the overlay
+serviceaccount/cassandra-maintenance serverside-applied
+serviceaccount/opensearch-exporter serverside-applied
+serviceaccount/backup-verify serverside-applied
+role.rbac.authorization.k8s.io/cassandra-maintenance serverside-applied
+role.rbac.authorization.k8s.io/backup-verify serverside-applied
+rolebinding.rbac.authorization.k8s.io/cassandra-maintenance serverside-applied
+rolebinding.rbac.authorization.k8s.io/backup-verify serverside-applied
+configmap/cassandra-cql serverside-applied
+configmap/cassandra-jmx-exporter serverside-applied
+configmap/cassandra-scripts serverside-applied
+configmap/minio-provision-sh serverside-applied
+configmap/pg-bootstrap-sql serverside-applied
+configmap/redis-config serverside-applied
+configmap/redis-haproxy-config serverside-applied
+configmap/redis-scripts serverside-applied
+configmap/backup-verify-scripts serverside-applied
+service/cassandra serverside-applied
+service/cassandra-headless serverside-applied
+service/minio serverside-applied
+service/minio-headless serverside-applied
+service/opensearch-exporter serverside-applied
+service/redis serverside-applied
+service/redis-headless serverside-applied
+service/redis-sentinel serverside-applied
+deployment.apps/opensearch-exporter serverside-applied
+deployment.apps/redis-haproxy serverside-applied
+statefulset.apps/cassandra serverside-applied
+statefulset.apps/minio serverside-applied
+statefulset.apps/redis serverside-applied
+cronjob.batch/cassandra-repair serverside-applied
+cronjob.batch/cassandra-snapshot serverside-applied
+cronjob.batch/backup-verify serverside-applied
+poddisruptionbudget.policy/cassandra serverside-applied
+poddisruptionbudget.policy/redis serverside-applied
+poddisruptionbudget.policy/redis-haproxy serverside-applied
+objectstore.barmancloud.cnpg.io/pg-backups serverside-applied
+job.batch/cassandra-init serverside-applied
+job.batch/minio-provision serverside-applied
+certificate.cert-manager.io/opensearch-admin serverside-applied
+certificate.cert-manager.io/opensearch-ca serverside-applied
+certificate.cert-manager.io/opensearch-node serverside-applied
+issuer.cert-manager.io/opensearch-ca serverside-applied
+issuer.cert-manager.io/opensearch-selfsigned serverside-applied
+cluster.postgresql.cnpg.io/pg-jeiger serverside-applied
+scheduledbackup.postgresql.cnpg.io/pg-jeiger-nightly serverside-applied
+
+==> 4. rollouts the apply does not trigger by itself
+ -- redis-haproxy pinned to redis-credentials@258276
+ -- ObjectStore unchanged (generation 1); no rollout needed
+ -- prod-data: jeiger.com/data-applied-sha=dc903c4e753f158bfbb2a3a933b0c993681839a8
+
+==> 5. OpenSearch (Helm)
+ -- --skip-opensearch: the OpenSearch release is left as it is
+
+==> --no-wait: applied. Check progress with ./03-verify.sh
+NAME        PART   CUR                   UPD
+cassandra   3      cassandra-d4dd4bf86   cassandra-6676964f44
+redis       3      redis-5776896d97      redis-6685b8f6df
+
+===== P3.log =====
+pre-roll: 3x UN
+statefulset.apps/cassandra patched
+Waiting for partitioned roll out to finish: 0 out of 1 new pods have been updated...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 1 new pods have been updated...
+cassandra-2 rolled; ring is 3x UN (11:06:09Z)
+statefulset.apps/cassandra patched
+Waiting for partitioned roll out to finish: 1 out of 2 new pods have been updated...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 2 new pods have been updated...
+cassandra-1 rolled; ring is 3x UN (11:09:20Z)
+statefulset.apps/cassandra patched
+Waiting for partitioned roll out to finish: 2 out of 3 new pods have been updated...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 3 new pods have been updated...
+cassandra-0 rolled; ring is 3x UN (11:11:18Z)
+NAME        PART   CUR                    UPD
+cassandra   0      cassandra-6676964f44   cassandra-6676964f44
+redis       3      redis-5776896d97       redis-6685b8f6df
+
+===== P4.log =====
+JEIGER — data stores, prod
+================================
+
+context:    default
+namespaces: prod-data, prod-restore
+applying:   dc903c4e753f158bfbb2a3a933b0c993681839a8
+last:       overlay dc903c4e753f158bfbb2a3a933b0c993681839a8, OpenSearch (never stamped)
+
+to see what changed since dc903c4e753f158bfbb2a3a933b0c993681839a8, in a clone:
+  git diff --stat dc903c4e753f158bfbb2a3a933b0c993681839a8 dc903c4e753f158bfbb2a3a933b0c993681839a8 -- infra/k8s/data
+
+==> 1. prerequisites
+ -- every Secret present
+
+==> 1b. a quorum store rolls only under a partition hold
+ -- cassandra: pod template unchanged
+ -- redis: pod template unchanged
+
+==> 2. re-runnable Jobs are removed before the apply
+ -- removed the previous minio-provision Job
+ -- removed the previous cassandra-init Job
+
+==> 3. applying the overlay
+serviceaccount/cassandra-maintenance serverside-applied
+serviceaccount/opensearch-exporter serverside-applied
+serviceaccount/backup-verify serverside-applied
+role.rbac.authorization.k8s.io/cassandra-maintenance serverside-applied
+role.rbac.authorization.k8s.io/backup-verify serverside-applied
+rolebinding.rbac.authorization.k8s.io/cassandra-maintenance serverside-applied
+rolebinding.rbac.authorization.k8s.io/backup-verify serverside-applied
+configmap/cassandra-cql serverside-applied
+configmap/cassandra-jmx-exporter serverside-applied
+configmap/cassandra-scripts serverside-applied
+configmap/minio-provision-sh serverside-applied
+configmap/pg-bootstrap-sql serverside-applied
+configmap/redis-config serverside-applied
+configmap/redis-haproxy-config serverside-applied
+configmap/redis-scripts serverside-applied
+configmap/backup-verify-scripts serverside-applied
+service/cassandra serverside-applied
+service/cassandra-headless serverside-applied
+service/minio serverside-applied
+service/minio-headless serverside-applied
+service/opensearch-exporter serverside-applied
+service/redis serverside-applied
+service/redis-headless serverside-applied
+service/redis-sentinel serverside-applied
+deployment.apps/opensearch-exporter serverside-applied
+deployment.apps/redis-haproxy serverside-applied
+statefulset.apps/cassandra serverside-applied
+statefulset.apps/minio serverside-applied
+statefulset.apps/redis serverside-applied
+cronjob.batch/cassandra-repair serverside-applied
+cronjob.batch/cassandra-snapshot serverside-applied
+cronjob.batch/backup-verify serverside-applied
+poddisruptionbudget.policy/cassandra serverside-applied
+poddisruptionbudget.policy/redis serverside-applied
+poddisruptionbudget.policy/redis-haproxy serverside-applied
+objectstore.barmancloud.cnpg.io/pg-backups serverside-applied
+job.batch/cassandra-init serverside-applied
+job.batch/minio-provision serverside-applied
+certificate.cert-manager.io/opensearch-admin serverside-applied
+certificate.cert-manager.io/opensearch-ca serverside-applied
+certificate.cert-manager.io/opensearch-node serverside-applied
+issuer.cert-manager.io/opensearch-ca serverside-applied
+issuer.cert-manager.io/opensearch-selfsigned serverside-applied
+cluster.postgresql.cnpg.io/pg-jeiger serverside-applied
+scheduledbackup.postgresql.cnpg.io/pg-jeiger-nightly serverside-applied
+
+==> 4. rollouts the apply does not trigger by itself
+ -- redis-haproxy pinned to redis-credentials@258276
+ -- ObjectStore unchanged (generation 1); no rollout needed
+ -- prod-data: jeiger.com/data-applied-sha=dc903c4e753f158bfbb2a3a933b0c993681839a8
+
+==> 5. OpenSearch (Helm)
+ -- --skip-opensearch: the OpenSearch release is left as it is
+
+==> 6. waiting
+==>    MinIO
+partitioned roll out complete: 1 new pods have been updated...
+==>    PostgreSQL
+NAME        AGE   INSTANCES   READY   STATUS                     PRIMARY
+pg-jeiger   8d    2           2       Cluster in healthy state   pg-jeiger-2
+==>    Cassandra
+partitioned roll out complete: 3 new pods have been updated...
+==>    Redis
+partitioned roll out complete: 0 new pods have been updated...
+deployment "redis-haproxy" successfully rolled out
+==>    provisioning Jobs
+job.batch/minio-provision condition met
+job.batch/cassandra-init condition met
+
+==> prod data stores are up. Verify them:
+
+  ./03-verify.sh prod
+
+job.batch/snap-131259 created
+job.batch/snap-131259 condition met
+jeiger-20261018 jeiger_core      cql_migrations                 1.09 KiB  6.31 KiB     2026-10-18T00:31:10.436Z                
+
+Total TrueDiskSpaceUsed: 0 bytes
+
+cassandra-snapshot: done
+jeiger-20261019 jeiger_core      cql_migrations                 1.09 KiB  6.31 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_game      rps_game_log                   1.42 KiB  1.42 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_core      swipe_actions                  1.46 KiB  1.46 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_social    messages_by_user               1.47 KiB  1.47 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_analytics cql_migrations                 1.09 KiB  6.13 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_social    conversation_timeline_position 1.46 KiB  1.46 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_core      user_audit_trail               1.61 KiB  7.44 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_core      product_action_log             1.53 KiB  1.53 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_core      swipes_by_target               1.4 KiB   1.4 KiB      2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_social    conversation_timeline          1.56 KiB  1.56 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_social    cql_migrations                 1.09 KiB  6.24 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_game      cql_migrations                 1.09 KiB  6.11 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_core      notification_log_by_id         1.39 KiB  7.65 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_analytics analytics_events               1.59 KiB  16.48 KiB    2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_social    messages                       1.61 KiB  1.61 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_social    message_client_tokens          1.38 KiB  1.38 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_core      product_actions_by_user        1.44 KiB  1.44 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_core      notification_log               1.57 KiB  8.22 KiB     2026-10-19T00:30:42.905Z                
+jeiger-20261019 jeiger_game      cql_migrations                 1.09 KiB  6.11 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_social    conversation_timeline          1.56 KiB  1.56 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_analytics analytics_events               1.59 KiB  16.48 KiB    2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      notification_log               1.57 KiB  8.22 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      product_actions_by_user        1.44 KiB  1.44 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_social    messages_by_user               1.47 KiB  1.47 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_social    messages                       1.61 KiB  1.61 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      swipes_by_target               1.4 KiB   1.4 KiB      2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      cql_migrations                 1.09 KiB  6.31 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      product_action_log             1.53 KiB  1.53 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_game      rps_game_log                   1.42 KiB  1.42 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      swipe_actions                  1.46 KiB  1.46 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_social    message_client_tokens          1.38 KiB  1.38 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_social    cql_migrations                 1.09 KiB  6.24 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      user_audit_trail               1.61 KiB  7.44 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_core      notification_log_by_id         1.39 KiB  7.65 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_analytics cql_migrations                 1.09 KiB  6.13 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_social    conversation_timeline_position 1.46 KiB  1.46 KiB     2026-10-19T00:31:17.881Z                
+jeiger-20261019 jeiger_social    cql_migrations                 1.09 KiB  6.24 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_game      cql_migrations                 1.09 KiB  6.11 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      product_actions_by_user        1.44 KiB  1.44 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      notification_log               1.57 KiB  8.22 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_social    conversation_timeline          1.56 KiB  1.56 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_social    messages                       1.61 KiB  1.61 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      cql_migrations                 1.09 KiB  6.31 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_analytics cql_migrations                 1.09 KiB  6.13 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_social    messages_by_user               1.47 KiB  1.47 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      product_action_log             1.53 KiB  1.53 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      swipes_by_target               1.4 KiB   1.4 KiB      2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_analytics analytics_events               1.59 KiB  16.48 KiB    2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_social    conversation_timeline_position 1.46 KiB  1.46 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_social    message_client_tokens          1.38 KiB  1.38 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      user_audit_trail               1.61 KiB  7.44 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      notification_log_by_id         1.39 KiB  7.65 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_game      rps_game_log                   1.42 KiB  1.42 KiB     2026-10-19T00:31:56.585Z                
+jeiger-20261019 jeiger_core      swipe_actions                  1.46 KiB  1.46 KiB     2026-10-19T00:31:56.585Z                

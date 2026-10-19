@@ -91,7 +91,14 @@ while [ "$i" -lt "$REDIS_REPLICAS" ]; do
   # or nothing if this Sentinel has not formed an opinion yet. Sentinel itself
   # needs no password to be *asked* this; `sentinel auth-pass` is how it
   # authenticates to the data nodes, not how it authenticates its own clients.
-  answer="$(redis-cli -h "$peer" -p "$SENTINEL_PORT" --no-raw \
+  #
+  # `--raw`, never `--no-raw`: `--no-raw` forces the human format, `1) "host"`,
+  # and the line below strips the quotes but not the `1) `. That wrote
+  # `replicaof 1) redis-2... 6379`, which Redis refuses as a config error, so
+  # every replica that restarted while a Sentinel had an answer crash-looped
+  # (prod-data and staging-data, 2026-10-19, after two nodes were powered off).
+  # `data-redis.test.ts` runs this script against a real Sentinel.
+  answer="$(redis-cli -h "$peer" -p "$SENTINEL_PORT" --raw \
     sentinel get-master-addr-by-name "$REDIS_MASTER_SET" 2>/dev/null || true)"
   candidate="$(printf '%s' "$answer" | head -1 | tr -d '"' | tr -d '\r')"
   case "$candidate" in
