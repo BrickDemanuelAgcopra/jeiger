@@ -64,21 +64,33 @@ while [ "$i" -lt "$REDIS_REPLICAS" ]; do
   i=$((i + 1))
 done
 
+# Rendered beside the live file and renamed over it, never written in place.
+# This init container runs again in the SAME pod whenever the pod's sandbox is
+# re-created (a node reboot), and the emptyDir still holds the previous
+# render, mode 0400: `> "$OUTPUT"` could not open it ("Permission denied"), so
+# every proxy on a rebooted node stayed down and staging lost Redis entirely
+# (2026-10-19, TASK-119). The directory is writable, so a rename replaces the
+# read-only file. `data-redis.test.ts` runs this script twice as uid 99.
+rendered="${OUTPUT}.new"
+rm -f "$rendered"
+
 # The password reaches the config only here. `sed` with a `|` delimiter because
 # a generated password may contain `/`; the value is written to a file on an
 # emptyDir that only this pod can read, and never to a log or an argument list.
-sed -e "s|__REDIS_PASSWORD__|${password}|g" "$TEMPLATE" > "$OUTPUT"
+sed -e "s|__REDIS_PASSWORD__|${password}|g" "$TEMPLATE" > "$rendered"
 
 # Append the generated backend servers at the marker.
-printf '%s' "$servers" >> "$OUTPUT"
+printf '%s' "$servers" >> "$rendered"
 
-chmod 0400 "$OUTPUT"
+chmod 0400 "$rendered"
 
 # Prove the result parses before the main container tries to start on it. A
 # broken config here is an initContainer that fails with the parse error in its
 # log, rather than a CrashLoopBackOff whose log is truncated at the same error
-# every ten seconds.
-haproxy -c -f "$OUTPUT"
+# every ten seconds. Checked before the rename, so a bad render never replaces
+# a good one.
+haproxy -c -f "$rendered"
+mv -f "$rendered" "$OUTPUT"
 
 echo 'render-haproxy: configuration written and validated'
 echo "render-haproxy: backend is ${REDIS_REPLICAS} node(s) under ${domain}"

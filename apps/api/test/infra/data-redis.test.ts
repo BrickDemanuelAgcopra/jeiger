@@ -2,6 +2,7 @@
  * TASK-108r · the Redis Sentinel container's CPU limit.
  * TASK-108w · the HAProxy config render-haproxy.sh writes.
  * TASK-119 · start-redis.sh, run against a real Sentinel in the pinned image.
+ * TASK-119 · render-haproxy.sh, run twice in one pod's emptyDir as uid 99.
  *
  * At 100m the sentinel was throttled in 26–40% of all CFS periods, its event
  * loop stalled past the 2 s TILT threshold, and liveness restarted it (prod
@@ -182,6 +183,69 @@ describe('start-redis.sh against a real Sentinel (TASK-119)', () => {
       expect(result.stdout).toContain('role:slave\n');
       expect(result.stdout).toContain(`master_host:${master}\n`);
       expect(result.stdout).toContain('master_link_status:up');
+    },
+    180_000,
+  );
+});
+
+/** The pinned HAProxy image, as the proxy Deployment's `render-config` initContainer names it. */
+const haproxyImage = (() => {
+  const doc = parseAllDocuments(readFileSync(join(redisDir, 'haproxy.yaml'), 'utf8'))
+    .map(
+      (d) =>
+        d.toJS() as {
+          kind?: string;
+          spec?: { template?: { spec?: { initContainers?: { name: string; image?: string }[] } } };
+        } | null,
+    )
+    .find((d) => d?.kind === 'Deployment');
+  return (
+    doc?.spec?.template?.spec?.initContainers?.find((c) => c.name === 'render-config')?.image ?? ''
+  );
+})();
+
+/**
+ * Runs the real render-haproxy.sh, with its real `haproxy -c`, twice in one
+ * directory as uid 99 (the pod's user). The second run is the initContainer
+ * running again in the same pod after a node reboot, when the emptyDir still
+ * holds the first render at mode 0400. Only the three mount paths move.
+ */
+function renderTwice(): { status: number | null; stdout: string; stderr: string } {
+  const run = [
+    'set -eu',
+    'W=/tmp/w',
+    'mkdir -p "$W/config-template" "$W/config" "$W/secrets"',
+    'cat > "$W/config-template/haproxy.cfg.template" <<\'JEIGER_TEMPLATE_EOF\'',
+    readFileSync(join(redisDir, 'haproxy.cfg.template'), 'utf8').replace(/\n$/u, ''),
+    'JEIGER_TEMPLATE_EOF',
+    'cat > "$W/render.sh" <<\'JEIGER_SCRIPT_EOF\'',
+    readFileSync(join(redisDir, 'render-haproxy.sh'), 'utf8').replace(/\n$/u, ''),
+    'JEIGER_SCRIPT_EOF',
+    'printf \'not-a-real-password\' > "$W/secrets/REDIS_PASSWORD"',
+    'sed -i "s|/config-template/|$W/config-template/|; s|/config/haproxy.cfg|$W/config/haproxy.cfg|; s|/secrets/REDIS_PASSWORD|$W/secrets/REDIS_PASSWORD|" "$W/render.sh"',
+    'POD_NAMESPACE=staging-data sh "$W/render.sh" >/dev/null 2>&1',
+    'echo "first: $(stat -c %a "$W/config/haproxy.cfg")"',
+    'POD_NAMESPACE=staging-data sh "$W/render.sh" 2>&1 | grep -E "^render-haproxy|Permission denied|ALERT"',
+    'echo "second: $(stat -c %a "$W/config/haproxy.cfg")"',
+    'echo "servers: $(grep -c "^    server redis-" "$W/config/haproxy.cfg")"',
+    'echo "leftover: $(ls "$W/config" | tr "\n" " ")"',
+  ].join('\n');
+  return docker(['run', '--rm', '-i', '--user', '99', '--entrypoint', 'sh', haproxyImage], run);
+}
+
+describe('render-haproxy.sh when the initContainer runs again (TASK-119)', () => {
+  it.skipIf(!hasDocker)(
+    'replaces its own read-only render instead of failing on it',
+    () => {
+      expect(haproxyImage).toMatch(/^haproxy:[\w.-]+@sha256:[\da-f]{64}$/u);
+      const result = renderTwice();
+      expect(result.stdout).not.toContain('Permission denied');
+      expect(result.status, result.stderr + result.stdout).toBe(0);
+      expect(result.stdout).toContain('first: 400\n');
+      expect(result.stdout).toContain('render-haproxy: configuration written and validated\n');
+      expect(result.stdout).toContain('second: 400\n');
+      expect(result.stdout).toContain('servers: 3\n');
+      expect(result.stdout).toContain('leftover: haproxy.cfg \n');
     },
     180_000,
   );
