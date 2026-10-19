@@ -24,8 +24,16 @@ import { REDACT_CENSOR, REDACT_PATHS, SENSITIVE_QUERY_PARAMS } from '../src/logg
 
 interface LoggedRequest {
   msg: string;
-  req: { method: string; url: string; remoteAddress?: string; remotePort?: number };
+  req: {
+    method: string;
+    url: string;
+    remoteAddress?: string;
+    remotePort?: number;
+    headers: Record<string, unknown>;
+  };
   res: { statusCode: number | null; headers: Record<string, unknown> };
+  /** The line as written, to search for a value that must not be anywhere in it. */
+  raw: string;
 }
 
 const SECRET = 's3cr3t-value';
@@ -37,7 +45,7 @@ let base = '';
 
 beforeAll(async () => {
   const logger = pino({ redact: { paths: [...REDACT_PATHS], censor: REDACT_CENSOR } }, {
-    write: (chunk: string) => lines.push(JSON.parse(chunk) as LoggedRequest),
+    write: (chunk: string) => lines.push({ ...(JSON.parse(chunk) as LoggedRequest), raw: chunk }),
   } as unknown as pino.DestinationStream);
   const httpLogger = pinoHttp({
     logger,
@@ -50,6 +58,12 @@ beforeAll(async () => {
       response.statusCode = 200;
     } else if (path === '/down') {
       response.statusCode = 503;
+    } else if (path === '/session') {
+      response.statusCode = 200;
+      response.setHeader('set-cookie', [
+        `jeiger_at=${SECRET}-access; HttpOnly; Secure; SameSite=Lax`,
+        `jeiger_rt=${SECRET}-refresh; HttpOnly; Secure; SameSite=Lax`,
+      ]);
     } else if (path === '/redirect') {
       response.statusCode = 302;
       response.setHeader('location', `https://idp.example/cb?${PARAM}=${SECRET}&keep=1`);
@@ -67,9 +81,9 @@ afterAll(async () => {
 });
 
 /** Make one request and return the line pino-http logged for it. */
-async function logged(path: string): Promise<LoggedRequest> {
+async function logged(path: string, headers: Record<string, string> = {}): Promise<LoggedRequest> {
   const before = lines.length;
-  await fetch(`${base}${path}`, { redirect: 'manual' });
+  await fetch(`${base}${path}`, { redirect: 'manual', headers });
   await vi.waitFor(() => expect(lines.length).toBeGreaterThan(before));
   const line = lines[before];
   if (line === undefined) throw new Error('no log line');
@@ -102,5 +116,20 @@ describe('the request log line (TASK-118)', () => {
     const line = await logged('/ok');
     expect(line.req.remoteAddress).toBe('127.0.0.1');
     expect(line.req.remotePort).toEqual(expect.any(Number));
+  });
+
+  // TASK-118 puts `res.headers` back on every line (the double serialisation had
+  // hidden it behind a copy), so the credentials a response sets are now in the
+  // log path: REDACT_PATHS must hold them, on the real line (prod review of #101).
+  it('censors the cookies a response sets, and the credentials a request sends', async () => {
+    const line = await logged('/session', {
+      cookie: `jeiger_at=${SECRET}-sent`,
+      authorization: `Bearer ${SECRET}-bearer`,
+    });
+    expect(line.res.statusCode).toBe(200);
+    expect(line.res.headers['set-cookie']).toBe(REDACT_CENSOR);
+    expect(line.req.headers.cookie).toBe(REDACT_CENSOR);
+    expect(line.req.headers.authorization).toBe(REDACT_CENSOR);
+    expect(line.raw).not.toContain(SECRET);
   });
 });
