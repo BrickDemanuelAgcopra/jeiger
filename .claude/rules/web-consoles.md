@@ -1207,3 +1207,17 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   `/api/csp-report` log one `style-src-elem` inline violation** (Playwright's caret `<style>`); the DOM
   `securitypolicyviolation` collector is the evidence, the server log is not. A test that navigates to a page
   the sweep does not walk (a 404) collects violations itself, or it proves nothing about the policy.
+- **A shell built from a design-system component the app must fill with server data (`apps/web` `AppHeader`, TASK-117c).**
+  When a `'use client'` kit component needs app-owned pieces (a brand read per host, a CMS menu, session-dependent
+  controls), give it **slots** (`brand`, `navigation`, `actions`, `account`) and keep its defaults for the kit's own
+  rendering; the app's Server Component renders the async parts and hands them to a thin client frame that owns only
+  the state the component needs (the theme). **A helper exported from a `'use client'` module is a client reference on
+  the server and cannot be called** there — put shared class builders (`appHeaderLinkClass`) in a module without the
+  directive. A theme read from `data-theme`/`prefers-color-scheme` is `useSyncExternalStore` with an `undefined` server
+  snapshot, never state set in an effect. A switch whose save can be refused is **controlled by the server's answer**
+  with the requested value in its own hidden input (Radix's would post the current value). A menu that holds Sign out
+  is a `<details>` (works without JS) whose document-level listeners close it on a followed link, Escape, an outside
+  press and `popstate` — the layout survives client navigation. In specs, `getByRole('link', { name: 'Home' })` also
+  matches the brand's "JEIGER home": use `exact: true`. **The shell is in every page's accessibility tree**:
+  its nav is a list and a `<details>` is a `group`, so a spec counting `getByRole('listitem')` or `getByRole('group')`
+  page-wide broke (`messaging`, `bee` — CI found both); scope page assertions to `getByRole('main')`.

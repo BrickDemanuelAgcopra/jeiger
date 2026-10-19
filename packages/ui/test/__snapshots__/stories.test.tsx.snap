@@ -2258,6 +2258,44 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
+          class="lucide lucide-circle-user lucide-user-circle shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <circle
+            cx="12"
+            cy="10"
+            r="3"
+          />
+          <path
+            d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          circle-user
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
           class="lucide lucide-clock shrink-0 size-5"
           data-slot="icon"
           fill="none"
@@ -24499,7 +24537,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
   data-theme="dark"
 >
   <header
-    class="sticky top-0 z-20 flex h-17 items-center gap-5 border-b border-border px-8 bg-glass backdrop-blur-glass"
+    class="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:h-17 md:flex-nowrap md:gap-5 md:px-8 md:py-0 bg-glass backdrop-blur-glass"
     data-slot="app-header"
   >
     <a
@@ -24526,10 +24564,10 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
     </span>
     <nav
       aria-label="Primary"
-      class="ml-3"
+      class="order-last w-full md:order-none md:ml-3 md:w-auto"
     >
       <ul
-        class="flex gap-1"
+        class="flex flex-wrap gap-1"
       >
         <li>
           <a
@@ -24575,7 +24613,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
       </ul>
     </nav>
     <div
-      class="mx-auto max-w-130 flex-1"
+      class="mx-auto hidden max-w-130 flex-1 md:block"
     >
       <search
         class="block w-full"
@@ -24640,6 +24678,9 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
         </div>
       </search>
     </div>
+    <div
+      class="flex-1 md:hidden"
+    />
     <div
       class="inline-flex items-center gap-2.5"
       data-slot="switch-field"

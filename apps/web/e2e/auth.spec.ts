@@ -151,6 +151,8 @@ test.describe('register → verify → login → logout', () => {
 
     /* ------------------------------------------------------------ logout */
 
+    // TASK-117c: Sign out lives in the header's account menu.
+    await page.getByLabel('Account menu').click();
     await page.getByRole('button', { name: /sign out/iu }).click();
     await expect(page).toHaveURL(/\/login/u, { timeout: 30_000 });
 

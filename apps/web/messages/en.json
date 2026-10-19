@@ -23,7 +23,12 @@
     "friends": "Friends",
     "profile": "Profile",
     "dating": "Dating",
-    "talk": "Talk"
+    "talk": "Talk",
+    "searchPlaceholder": "Search products, places, groups, people…",
+    "dateMode": "Date Mode",
+    "dateModeSetUp": "Set up Date Mode",
+    "themeToDark": "Switch to dark theme",
+    "themeToLight": "Switch to light theme"
   },
   "home": {
     "title": "Discover what's around you",

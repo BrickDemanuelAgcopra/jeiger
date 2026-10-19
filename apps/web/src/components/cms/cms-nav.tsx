@@ -18,28 +18,34 @@
  */
 
 import type { CmsNavNode } from '@jeiger/contracts';
+import { appHeaderLinkClass } from '@jeiger/ui';
 
 import { CmsLink } from '@/components/cms/cms-link';
 
 const LINK = 'underline-offset-4 hover:underline';
 
-/** The header's items, inline. */
+/**
+ * The header's items, inline, in `AppHeader`'s own link look (TASK-117c). A CMS
+ * item cannot know whether it is the current page, so none claims to be.
+ */
 export function CmsHeaderNav({
   items,
 }: {
   readonly items: readonly CmsNavNode[];
 }): React.JSX.Element {
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+    <ul className="flex flex-wrap items-center gap-1">
       {items.map((item) => (
         <li key={item.id}>
           {item.children.length === 0 ? (
-            <CmsLink href={item.href} className={LINK}>
+            <CmsLink href={item.href} className={appHeaderLinkClass(false)}>
               {item.label}
             </CmsLink>
           ) : (
             <details className="relative">
-              <summary className="cursor-pointer">{item.label}</summary>
+              <summary className={`cursor-pointer ${appHeaderLinkClass(false)}`}>
+                {item.label}
+              </summary>
               <ul className="absolute z-20 mt-2 flex min-w-40 flex-col gap-2 rounded-md border border-border bg-surface p-3 shadow-md">
                 <li>
                   <CmsLink href={item.href} className={LINK}>

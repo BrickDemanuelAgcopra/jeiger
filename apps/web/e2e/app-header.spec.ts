@@ -1,0 +1,185 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+import { API_REQUIRED, apiIsUp, freshAccount, hydrated, registerThroughForm } from './support/api';
+import { DATABASE_REQUIRED, cleanUpAccounts, databaseIsLocal } from './support/fixtures';
+/* oxlint-disable no-await-in-loop -- each theme is walked on the *same* page
+   object, so the awaits are sequential by necessity. */
+
+/**
+ * TASK-117c · feature map §0, §5: **the consumer shell is the design's
+ * `AppHeader`**, checked on `/` signed out and signed in, in both themes, with
+ * axe, at a desktop width and at the design's mobile width (390).
+ *
+ * axe runs with the same WCAG A/AA tags as `a11y.spec.ts` and the same one rule
+ * tracked there rather than here (`color-contrast`: the light theme's ember
+ * pair, PRD §12). Each state is screenshotted into the test's output folder —
+ * the proof the task's acceptance asks for.
+ *
+ * The theme is set the two ways a visitor sets it: the OS preference
+ * (`emulateMedia`), and the header's toggle, whose choice must survive a reload
+ * because `ThemeScript` reads it back before first paint.
+ */
+
+const PREFIX = 'p117c';
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const TRACKED_SEPARATELY = ['color-contrast'];
+
+test.describe.configure({ timeout: 180_000 });
+
+async function expectNoAxeViolations(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(TAGS)
+    .disableRules(TRACKED_SEPARATELY)
+    .analyze();
+  expect(
+    violations,
+    violations
+      .map(
+        (violation) =>
+          `${violation.id} (${violation.impact}): ${violation.help}\n` +
+          violation.nodes.map((node) => `    ${node.html}`).join('\n'),
+      )
+      .join('\n'),
+  ).toEqual([]);
+}
+
+/** What the stylesheet resolved: dark-first, light on the OS preference or a stored choice. */
+async function resolvedTheme(page: Page): Promise<'dark' | 'light'> {
+  return page.evaluate(() => {
+    const chosen = document.documentElement.getAttribute('data-theme');
+    if (chosen === 'dark' || chosen === 'light') return chosen;
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  });
+}
+
+async function shoot(page: Page, name: string): Promise<void> {
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+}
+
+test.describe('the consumer header, signed out', () => {
+  for (const scheme of ['dark', 'light'] as const) {
+    test(`on / in the ${scheme} theme: the AppHeader with no axe violations`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/', { waitUntil: 'networkidle' });
+
+      const header = page.locator('header[data-slot="app-header"]');
+      await expect(header).toBeVisible();
+      await expect(header.getByRole('navigation', { name: 'Primary' })).toBeVisible();
+      await expect(header.getByRole('searchbox', { name: 'Search' })).toBeVisible();
+      await expect(header.getByRole('link', { name: 'Sign in' })).toBeVisible();
+      await expect(header.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(await resolvedTheme(page)).toBe(scheme);
+
+      await expectNoAxeViolations(page);
+      await shoot(page, `signed-out-${scheme}`);
+    });
+  }
+
+  test('the theme toggle flips the page and the choice survives a reload', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/');
+    await hydrated(page, 'header[data-slot="app-header"]');
+
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.getByRole('button', { name: 'Switch to dark theme' })).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    expect(await resolvedTheme(page)).toBe('light');
+  });
+
+  test('searching from the header lands on the search page with the words', async ({ page }) => {
+    await page.goto('/');
+    const field = page.getByRole('searchbox', { name: 'Search' });
+    await field.fill('tea');
+    await field.press('Enter');
+    await expect(page).toHaveURL(/\/search\?q=tea/u);
+  });
+
+  test('at 390 wide: no sideways scroll, the nav wraps below, search is an icon', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    const header = page.locator('header[data-slot="app-header"]');
+    await expect(header.getByRole('searchbox', { name: 'Search' })).toBeHidden();
+    await expect(header.getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
+    await expect(header.getByRole('navigation', { name: 'Primary' })).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+
+    await expectNoAxeViolations(page);
+    await shoot(page, 'signed-out-mobile');
+  });
+});
+
+test.describe('the consumer header, signed in', () => {
+  test.beforeAll(async () => {
+    test.skip(!(await apiIsUp()), API_REQUIRED);
+    test.skip(!(await databaseIsLocal()), DATABASE_REQUIRED);
+  });
+
+  test.afterAll(async () => {
+    if (!(await databaseIsLocal())) return;
+    await cleanUpAccounts(PREFIX);
+  });
+
+  test('on / in both themes: inboxes, Date Mode, the account menu — and no axe violations', async ({
+    page,
+  }) => {
+    const account = { ...freshAccount(), displayName: `${PREFIX} ${Date.now().toString(36)}` };
+    await registerThroughForm(page, account);
+
+    for (const scheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/', { waitUntil: 'networkidle' });
+      const header = page.locator('header[data-slot="app-header"]');
+
+      await expect(header.getByRole('link', { name: 'Events' })).toBeVisible();
+      await expect(header.getByRole('link', { name: 'Notifications' })).toHaveAttribute(
+        'href',
+        '/notifications',
+      );
+      await expect(header.getByRole('link', { name: 'Messages' })).toHaveAttribute(
+        'href',
+        '/messages',
+      );
+      // A fresh account has no verified phone, so Date Mode is a way to set it up.
+      await expect(header.getByRole('link', { name: 'Set up Date Mode' })).toHaveAttribute(
+        'href',
+        '/settings',
+      );
+      expect(await resolvedTheme(page)).toBe(scheme);
+
+      await expectNoAxeViolations(page);
+      await shoot(page, `signed-in-${scheme}`);
+    }
+
+    // The account menu holds the personal pages and Sign out, and closes on Escape.
+    await hydrated(page, '[data-testid="account-menu"]');
+    await page.getByLabel('Account menu').click();
+    const menu = page.getByTestId('account-menu');
+    await expect(menu.getByRole('link', { name: 'Profile' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expectNoAxeViolations(page);
+    await shoot(page, 'signed-in-account-menu');
+
+    await page.keyboard.press('Escape');
+    await expect(menu.getByRole('link', { name: 'Profile' })).toBeHidden();
+
+    // A link inside it navigates, and the menu is closed on the next page.
+    await page.getByLabel('Account menu').click();
+    await menu.getByRole('link', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/\/settings$/u);
+    await expect(menu.getByRole('link', { name: 'Profile' })).toBeHidden();
+  });
+});

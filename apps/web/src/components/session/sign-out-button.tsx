@@ -24,13 +24,20 @@ import { Button } from '@jeiger/ui';
 import { logoutAction } from '@/actions/auth.actions';
 import { CsrfField } from '@/components/forms/form-parts';
 
-export function SignOutButton({ csrf }: { readonly csrf: string }): React.JSX.Element {
+export function SignOutButton({
+  csrf,
+  className,
+}: {
+  readonly csrf: string;
+  /** Lets a menu line the button up with the links above it. */
+  readonly className?: string;
+}): React.JSX.Element {
   const t = useTranslations('nav');
 
   return (
     <form action={logoutAction}>
       <CsrfField token={csrf} />
-      <Button type="submit" variant="ghost">
+      <Button type="submit" variant="ghost" className={className}>
         {t('signOut')}
       </Button>
     </form>

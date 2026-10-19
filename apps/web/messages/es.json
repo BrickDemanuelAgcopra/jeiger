@@ -23,7 +23,12 @@
     "friends": "Amigos",
     "profile": "Perfil",
     "dating": "Citas",
-    "talk": "Talk"
+    "talk": "Talk",
+    "searchPlaceholder": "Busca productos, lugares, grupos, personas…",
+    "dateMode": "Modo Cita",
+    "dateModeSetUp": "Activar el Modo Cita",
+    "themeToDark": "Cambiar al tema oscuro",
+    "themeToLight": "Cambiar al tema claro"
   },
   "home": {
     "title": "Descubre lo que hay cerca",
