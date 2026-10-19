@@ -125,11 +125,15 @@ spec:
       # each timed-out readiness probe on the jmx-exporter sidecar left its
       # `wget` and `grep` as zombies under the exporter's `java`, which is that
       # container's PID 1 and reaps nothing: about two per timeout, 1,120 on
-      # jeiger-1 after a day (TASK-108z). What sharing exposes: each container
-      # sees the other's /proc. Both run as 999, so the sidecar could read
-      # Cassandra's environment and files. That adds nothing: Cassandra's
-      # environment holds no secret, and the sidecar already has loopback JMX
-      # with no authentication, which is full control of the node.
+      # jeiger-1 after a day (TASK-108z). The probe's `wget -T` now ends most
+      # timeouts itself, but `-T` bounds each network wait, not the total, so a
+      # trickling scrape can still outlast `timeoutSeconds`; this stays as the
+      # reaper. What sharing exposes (TASK-113): each container sees the
+      # other's /proc, and both run as 999, so the sidecar can read Cassandra's
+      # environment and, through /proc/<pid>/root, its data files, the
+      # `system_auth` password hashes among them. Accepted, because the sidecar
+      # already has loopback JMX with no authentication, which is full control
+      # of the node and more than those files give.
       shareProcessNamespace: true
       securityContext:
         runAsNonRoot: true
@@ -404,11 +408,21 @@ spec:
             #
             # `wget` rather than curl: the image is a JRE on Alpine, and busybox
             # wget is what it has.
+            #
+            # `-T 10`, under `timeoutSeconds`, so a scrape that stalls ends the
+            # probe itself and `sh` reaps both children (TASK-108z). When the
+            # kubelet timed it out instead, it killed `sh` alone; `wget` and
+            # `grep` were orphaned to the exporter's `java`: 4,559 / 8,474 /
+            # 1,350 zombies on jeiger-1/2/3 (2026-10-19), with the shared PID
+            # namespace above not yet rolled. Not busybox `timeout`: measured
+            # against a hung endpoint, it left the `wget` it killed as a zombie
+            # too. An httpGet probe cannot replace this, because only the body
+            # says whether the JMX scrape worked.
             exec:
               command:
                 - /bin/sh
                 - -c
-                - 'wget -qO- http://127.0.0.1:9404/metrics | grep -q "^cassandra_"'
+                - 'wget -T 10 -qO- http://127.0.0.1:9404/metrics | grep -q "^cassandra_"'
             # Cassandra takes minutes to open its native transport, and the MBeans
             # this scrapes do not all exist until it has. A tight probe here would
             # restart the sidecar repeatedly during a legitimate bootstrap.

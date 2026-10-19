@@ -42,6 +42,16 @@ const docs = (file: string): Doc[] =>
 const statefulset = docs('statefulset.yaml');
 const maintenance = readFileSync(resolve(base, 'maintenance.yaml'), 'utf8');
 
+function exporterProbe(): { command: string[]; timeoutSeconds: number } {
+  const set = statefulset.find((doc) => doc.kind === 'StatefulSet');
+  const template = set?.spec?.['template'] as
+    { spec: { containers: Record<string, unknown>[] } } | undefined;
+  const exporter = template?.spec.containers.find((c) => c['name'] === 'jmx-exporter') ?? {};
+  const probe = exporter['readinessProbe'] as
+    { exec: { command: string[] }; timeoutSeconds: number } | undefined;
+  return { command: probe?.exec.command ?? [], timeoutSeconds: probe?.timeoutSeconds ?? 0 };
+}
+
 describe('Cassandra manifests', () => {
   it('selects the nodes, never a Job, in both Services and the PodDisruptionBudget', () => {
     const services = statefulset.filter((doc) => doc.kind === 'Service');
@@ -84,16 +94,21 @@ describe('Cassandra manifests', () => {
     expect(ports.find((port) => port.name === 'intra-node')?.containerPort).toBe(7000);
   });
 
-  it('shares one PID namespace, so pause reaps what a timed-out exec probe orphans (TASK-108z)', () => {
+  it('bounds the exporter probe under the kubelet timeout, and lets pause reap the rest (TASK-108z)', () => {
     const set = statefulset.find((doc) => doc.kind === 'StatefulSet');
     const template = set?.spec?.['template'] as
       | { spec: { shareProcessNamespace?: boolean; containers: Record<string, unknown>[] } }
       | undefined;
-    // The sidecar's probe is a pipeline run under `sh -c`: a timeout kills sh
-    // alone, and its children land on the container's PID 1 (java), which
-    // never reaps them. 1,120 zombies on jeiger-1 in a day.
-    const exporter = template?.spec.containers.find((c) => c['name'] === 'jmx-exporter') ?? {};
-    expect(JSON.stringify(exporter['readinessProbe'])).toContain('wget');
+    // The probe is a pipeline under `sh -c`: a kubelet timeout kills sh alone,
+    // and its children land on the container's PID 1 (java), which never
+    // reaps them. wget's own -T makes sh finish, and reap, first; -T bounds
+    // each wait, not the total, so the shared PID namespace (pause as PID 1)
+    // still reaps whatever a longer scrape orphans.
+    const { command, timeoutSeconds } = exporterProbe();
+    const seconds = Number(/wget -T (\d+) /u.exec(command[2] ?? '')?.[1]);
+    expect(seconds).toBeLessThan(timeoutSeconds);
+    expect(command[2]).toContain('grep -q "^cassandra_"');
+    expect(command[2]).not.toMatch(/\btimeout\b/u);
     expect(template?.spec.shareProcessNamespace).toBe(true);
   });
 
@@ -224,4 +239,72 @@ describe('maintenance CronJobs keep going past a node they cannot reach', () => 
     expect(result.stdout).toContain('cassandra-repair: cassandra-2 done');
     expect(result.stdout).not.toContain('ring repaired');
   });
+});
+
+const docker = (...args: string[]) =>
+  spawnSync('docker', args, { encoding: 'utf8', timeout: 120_000 });
+
+/**
+ * TASK-108z: the exporter's readiness probe, run as the kubelet runs it, in the
+ * busybox the exporter image is built on, against an endpoint that accepts and
+ * never answers (a JMX walk that does not finish). PID 1 is `sleep`, which
+ * reaps nothing, as the exporter's `java` reaps nothing. The probe must fail on
+ * its own inside `timeoutSeconds` and leave no zombie; the old probe ran until
+ * the kubelet killed `sh` and orphaned `wget` and `grep`. Skipped where Docker
+ * is not running; CI's runners have it.
+ */
+describe('the jmx-exporter readiness probe orphans nothing (TASK-108z)', () => {
+  const hasDocker = spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0;
+  const dockerfile = readFileSync(resolve(base, '../../images/jmx-exporter.Dockerfile'), 'utf8');
+  const image = /^ARG JMX_EXPORTER_BASE_IMAGE=(\S+)$/mu.exec(dockerfile)?.[1] ?? '';
+  const name = `jeiger-probe-${process.pid}-${Date.now()}`;
+  const listen = (script: string): void => {
+    expect(docker('exec', '-d', name, 'sh', '-c', `${script} | nc -l -p 9404`).status).toBe(0);
+    const up = docker(
+      'exec',
+      name,
+      'sh',
+      '-c',
+      'for i in $(seq 50); do netstat -ltn | grep -q ":9404 " && exit 0; sleep 0.1; done; exit 1',
+    );
+    expect(up.status, 'listener on :9404').toBe(0);
+  };
+  const zombies = (): string[] =>
+    docker('exec', name, 'ps', '-o', 'stat,args')
+      .stdout.split('\n')
+      .filter((l) => l.startsWith('Z'));
+
+  it.skipIf(!hasDocker)(
+    'passes a healthy scrape, fails a hung one in time, and leaves no zombie',
+    () => {
+      expect(image).toMatch(/@sha256:[0-9a-f]{64}$/u);
+      const { command, timeoutSeconds } = exporterProbe();
+      try {
+        const started = docker(
+          'run',
+          '-d',
+          '--name',
+          name,
+          '--entrypoint',
+          '/bin/sleep',
+          image,
+          '600',
+        );
+        expect(started.status, started.stderr).toBe(0);
+
+        listen(String.raw`printf 'HTTP/1.0 200 OK\r\n\r\njmx_scrape_error 0\ncassandra_up 1\n'`);
+        expect(docker('exec', name, ...command).status, 'healthy').toBe(0);
+
+        listen('sleep 600');
+        const before = Date.now();
+        const hung = docker('exec', name, ...command);
+        expect(hung.status, 'hung').not.toBe(0);
+        expect(Date.now() - before).toBeLessThan(timeoutSeconds * 1000);
+        expect(zombies()).toEqual([]);
+      } finally {
+        docker('rm', '-f', name);
+      }
+    },
+    180_000,
+  );
 });
