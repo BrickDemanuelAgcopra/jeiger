@@ -298,8 +298,11 @@ Admin whose password is derivable. The sign-up page is
 consumer account holds no role; the admin account gets `readonly_auditor`, not
 `super_admin` (prod operator ruling, 2026-10-18), granted through the console by
 the owner's own Super Admin. A new production database has none, so first the owner
-signs up a personal account at the same page and runs
-`identity:bootstrap-super-admin` on that email (PRD §12 q1226) — never on a smoke
+signs up a personal account at the same page, enrols a TOTP factor on it through
+the API's two calls (below) while it still holds no role, and only then runs
+`identity:bootstrap-super-admin` on that email (PRD §12 q1226). The order matters:
+the admin console turns away staff who have no second factor and has no screen to
+enrol one, so the Super Admin must already hold a factor when it is created — never on a smoke
 account, whose credentials live in GitHub secrets: the command is refused once it
 has run, so whoever it names stays the first Super Admin. The two are the only roles holding
 `permission.flag.read`, which `GET /admin/flags` asks, and this account's password
