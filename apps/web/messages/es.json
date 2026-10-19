@@ -80,7 +80,10 @@
       "resent": "Enviado. Revisa tu bandeja de entrada.",
       "verifying": "Verificando tu correo…",
       "verified": "Tu correo está verificado.",
+      "verifiedTitle": "Correo verificado",
       "failed": "Ese enlace ya no es válido. Solicita uno nuevo.",
+      "failedTitle": "Este enlace caducó",
+      "requestNew": "Obtener un enlace nuevo",
       "continue": "Continuar"
     },
     "password": {

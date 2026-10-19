@@ -80,7 +80,10 @@
       "resent": "Sent. Check your inbox.",
       "verifying": "Verifying your email…",
       "verified": "Your email is verified.",
+      "verifiedTitle": "Email verified",
       "failed": "That link is no longer valid. Request a new one.",
+      "failedTitle": "This link has expired",
+      "requestNew": "Get a new link",
       "continue": "Continue"
     },
     "password": {
