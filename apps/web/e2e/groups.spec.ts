@@ -18,7 +18,14 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 import { API_REQUIRED, apiIsUp } from './support/api';
-import { DATABASE_REQUIRED, cleanUpGroups, databaseIsLocal, seedGroup } from './support/fixtures';
+import {
+  DATABASE_REQUIRED,
+  cleanUpGroups,
+  databaseIsLocal,
+  deleteEvents,
+  plantGroupEvent,
+  seedGroup,
+} from './support/fixtures';
 
 const PREFIX = 'p51web';
 
@@ -26,6 +33,8 @@ let ready = false;
 const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const PRIVATE_SLUG = `${PREFIX}-private-${unique}`;
 const PUBLIC_SLUG = `${PREFIX}-public-${unique}`;
+const CALENDAR_SLUG = `${PREFIX}-calendar-${unique}`;
+const planted: string[] = [];
 
 test.beforeAll(async () => {
   if (!(await apiIsUp()) || !(await databaseIsLocal())) return;
@@ -37,10 +46,35 @@ test.beforeAll(async () => {
     hidden: ['member_list', 'descriptions', 'discussions'],
   });
   await seedGroup({ name: `P51 Open Walkers ${unique}`, slug: PUBLIC_SLUG, visibility: 'public' });
+  // TASK-117j · a third group, so the public group's empty calendar stays empty.
+  const calendar = await seedGroup({
+    name: `P51 Calendar Club ${unique}`,
+    slug: CALENDAR_SLUG,
+    visibility: 'public',
+  });
+  planted.push(
+    await plantGroupEvent({
+      groupId: calendar.id,
+      title: `P51 card meetup ${unique}`,
+      type: 'meetup',
+      status: 'published',
+      format: 'in_person',
+      isPaid: true,
+    }),
+    await plantGroupEvent({
+      groupId: calendar.id,
+      title: `P51 card standard ${unique}`,
+      type: 'standard',
+      status: 'cancelled',
+      format: 'online',
+      isPaid: false,
+    }),
+  );
   ready = true;
 });
 
 test.afterAll(async () => {
+  await deleteEvents(planted);
   if (ready) await cleanUpGroups(PREFIX);
 });
 
@@ -99,6 +133,33 @@ test.describe('group pages for a visitor', () => {
 
     await page.goto(`/groups/${PUBLIC_SLUG}/events`);
     await expect(page.getByText('No upcoming events.')).toBeVisible();
+  });
+
+  test('the events tab draws each event as the kit’s card, with what the summary carries (TASK-117j)', async ({
+    page,
+  }) => {
+    await page.goto(`/groups/${CALENDAR_SLUG}/events`);
+    const list = page.getByTestId('group-events');
+    const meetup = list.getByRole('listitem').filter({ hasText: `P51 card meetup ${unique}` });
+    const standard = list.getByRole('listitem').filter({ hasText: `P51 card standard ${unique}` });
+    await expect(meetup.locator('[data-slot="event-card"]')).toBeVisible();
+    await expect(meetup.getByText('Meetup Event', { exact: true })).toBeVisible();
+    await expect(meetup.getByText('In person', { exact: true })).toBeVisible();
+    await expect(meetup.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(standard.getByText('Cancelled', { exact: true })).toBeVisible();
+    await expect(standard.getByText('Online', { exact: true })).toBeVisible();
+    await expect(standard.getByText('Paid', { exact: true })).toHaveCount(0);
+    // The title is the card's one link, and it opens the event page.
+    await expect(meetup.getByRole('link', { name: `P51 card meetup ${unique}` })).toHaveAttribute(
+      'href',
+      new RegExp(`^/events/${planted[0]}$`, 'u'),
+    );
+
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .disableRules(['color-contrast'])
+      .analyze();
+    expect(violations.map((violation) => violation.id)).toEqual([]);
   });
 
   test('a group that is not approved, or does not exist, is the same not-found page', async ({
