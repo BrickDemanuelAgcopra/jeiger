@@ -34,7 +34,9 @@
 set -euo pipefail
 API=https://api.jeiger.com/api/v1
 WEB=https://jeiger.com
-FALLBACK='The product feed is not switched on yet.'
+# The fallback's own heading. Its sentence alone is no marker: every page ships the whole
+# message catalogue in its RSC payload, so the sentence is in the HTML whichever branch drew.
+FALLBACK='id="feed-heading"'
 mode="${1:?usage: bash masonry-home-prod.sh verify|rolledback}"
 stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
 echo "== masonry_home_v2 $mode, $(date -u +%FT%TZ)"
@@ -51,6 +53,7 @@ raw = sys.stdin.read()
 page = json.loads(raw)
 urls = re.findall(r"https://img\.brisrania\.com/media/[^\"\s]+", raw)
 print(len(page.get("items", [])), len(urls), urls[0] if urls else "-")')
+  sample=$(printf '%s' "$sample" | tr -d '\015')  # a CRLF python (Windows) would leave a CR on the URL
   echo "   V1 cards on the first page: $cards; img.brisrania.com URLs in it: $photos"
   [ "$cards" -gt 0 ] || stop 'V1: the feed is empty'
   [ "$photos" -gt 0 ] || stop 'V1: no card carries an img.brisrania.com photo'
@@ -62,9 +65,9 @@ print(len(page.get("items", [])), len(urls), urls[0] if urls else "-")')
   # V3 · jeiger.com's home draws the masonry (polled: the web's flag read revalidates each minute).
   for i in $(seq 1 12); do
     html=$(curl -s -m 30 "$WEB/")
-    items=$(printf '%s' "$html" | { grep -o 'data-slot="masonry-item"' || true; } | wc -l | tr -d ' ')
+    items=$(printf '%s' "$html" | { grep -o 'data-slot="product-card"' || true; } | wc -l | tr -d ' ')
     if printf '%s' "$html" | grep -qF "$FALLBACK"; then off=yes; else off=no; fi
-    echo "   V3 attempt $i: masonry items in the HTML: $items, fallback sentence present: $off"
+    echo "   V3 attempt $i: masonry items in the HTML: $items, fallback heading present: $off"
     [ "$items" -gt 0 ] && [ "$off" = no ] && { echo '== VERIFY PASSED'; exit 0; }
     sleep 15
   done
