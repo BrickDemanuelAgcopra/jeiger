@@ -81,6 +81,8 @@ import {
   interleaveSponsored,
   PRODUCT_CARD_ACTIONS,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
+  PRODUCT_CARD_ACTION_QUOTA_KEYS,
+  productCardActionDecision,
   MasonryCursorSchema,
   allow,
   arrangeMasonry,
@@ -433,13 +435,25 @@ export class MasonryService {
    * allowance by rendering.
    */
   private async actionsFor(context: EntitlementContext): Promise<MasonryActions> {
-    const gated = [...new Set(Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS))];
+    // TASK-127 (`HOME-3`): an action's quota key is peeked beside its own key,
+    // in the same never-consuming `canAll`.
+    const gated = [
+      ...new Set([
+        ...Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS),
+        ...Object.values(PRODUCT_CARD_ACTION_QUOTA_KEYS),
+      ]),
+    ];
     const decisions = await this.entitlements.canAll(context, gated);
 
     const actions: Partial<Record<ProductCardAction, Decision>> = {};
     for (const action of PRODUCT_CARD_ACTIONS) {
       const key = PRODUCT_CARD_ACTION_FEATURE_KEYS[action];
-      actions[action] = key === undefined ? allow() : (decisions[key] ?? allow());
+      const quotaKey = PRODUCT_CARD_ACTION_QUOTA_KEYS[action];
+      const own = key === undefined ? allow() : (decisions[key] ?? allow());
+      actions[action] = productCardActionDecision(
+        own,
+        quotaKey === undefined ? undefined : decisions[quotaKey],
+      );
     }
     return actions as MasonryActions;
   }

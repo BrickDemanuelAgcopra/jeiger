@@ -15,6 +15,8 @@ import {
   eventStateSchema,
   feedProductSchema,
   isTerminalEventState,
+  PRODUCT_CARD_ACTION_QUOTA_KEYS,
+  productCardActionDecision,
   productCardActionSchema,
   schemeDefersApportionment,
 } from '../src/event.js';
@@ -191,5 +193,30 @@ describe('Date Event invitee refusals (P61, date_event.require_match)', () => {
     expect(COST_SHARE_ERROR_CODES).toEqual(
       expect.arrayContaining(['invitee_needs_account', 'invitee_not_a_match']),
     );
+  });
+});
+
+describe('productCardActionDecision (TASK-127, HOME-3)', () => {
+  const allowed = { allowed: true } as const;
+
+  it('peeks the allowance a Meetup spends on publish', () => {
+    expect(PRODUCT_CARD_ACTION_QUOTA_KEYS['create-meetup-event']).toBe('events.per_month');
+  });
+
+  it('shows the entry while the allowance lasts', () => {
+    expect(productCardActionDecision(allowed, allowed)).toEqual(allowed);
+    expect(productCardActionDecision(allowed, undefined)).toEqual(allowed);
+  });
+
+  it('marks it once the allowance is used up, or when the plan grants none', () => {
+    const used = { allowed: false, reason: 'quota', resetsAt: '2026-11-01T00:00:00.000Z' } as const;
+    expect(productCardActionDecision(allowed, used)).toEqual(used);
+    const none = { allowed: false, reason: 'plan' } as const;
+    expect(productCardActionDecision(allowed, none)).toEqual(none);
+  });
+
+  it('keeps the action\'s own refusal: not allowed at all is not "used up"', () => {
+    const own = { allowed: false, reason: 'geo' } as const;
+    expect(productCardActionDecision(own, { allowed: false, reason: 'quota' })).toEqual(own);
   });
 });

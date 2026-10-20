@@ -14,6 +14,7 @@
 
 import { z } from 'zod';
 
+import type { Decision } from './entitlement.js';
 import type { FeatureKey } from './feature-keys.js';
 import type { FlagKey } from './flag-keys.js';
 import { PhoneNumberSchema } from './identity.js';
@@ -209,6 +210,38 @@ export const PRODUCT_CARD_ACTION_FEATURE_KEYS: Readonly<
   'create-meetup-event': 'event.create.meetup',
   'create-date-event': 'event.create.date',
 };
+
+/**
+ * The quota an action's own key does not cover but its outcome spends
+ * (TASK-127, PRD `HOME-3`).
+ *
+ * A Meetup Event is free to draft and spends `events.per_month` when it is
+ * published (`POST /events/:id/publish`). The owner's rule: the menu entry
+ * shows normally until that allowance is used up, and only then is it marked
+ * Upgrade. So the feed asks this key beside the action's own one (`canAll`
+ * peeks; nothing is spent by rendering) and `productCardActionDecision`
+ * combines the two answers.
+ */
+export const PRODUCT_CARD_ACTION_QUOTA_KEYS: Readonly<
+  Partial<Record<ProductCardAction, FeatureKey>>
+> = {
+  'create-meetup-event': 'events.per_month',
+};
+
+/**
+ * One card action's decision, from its own key's and its quota key's
+ * (`PRODUCT_CARD_ACTION_QUOTA_KEYS`).
+ *
+ * The action's own refusal wins: a person who may not create Meetups at all is
+ * told that, not that their allowance ran out. Allowed, the quota's refusal is
+ * the answer: `quota` once the allowance is used, and `plan` when the plan
+ * grants the action but no allowance, because publishing would be refused.
+ * Both render as Upgrade.
+ */
+export function productCardActionDecision(own: Decision, quota: Decision | undefined): Decision {
+  if (!own.allowed || quota === undefined || quota.allowed) return own;
+  return quota;
+}
 
 /*
  * ---------------------------------------------------------------------------

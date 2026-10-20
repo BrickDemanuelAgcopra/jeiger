@@ -453,6 +453,18 @@ describe('MasonryService', () => {
       expect(page.actions['create-meetup-event']).toEqual({ allowed: true });
     });
 
+    it('marks Meetup with the allowance it would spend, peeked beside its own key (TASK-127)', async () => {
+      const capped = harness({ deniedKeys: ['events.per_month'] });
+      const { candidates, cards } = pool();
+      capped.products.setCandidates(candidates);
+      capped.products.setCards(cards);
+
+      const page = await capped.service.page(request());
+
+      expect(page.actions['create-meetup-event']).toEqual({ allowed: false, reason: 'plan' });
+      expect(capped.entitlements.consumed).toBe(false);
+    });
+
     it('never consumes an allowance by rendering a screen', async () => {
       await subject.service.page(request());
 
