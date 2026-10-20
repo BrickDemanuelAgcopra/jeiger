@@ -1,0 +1,10 @@
+# verify, amended block 632618f8 (sha256 f7e36fac…), run from the owner's PC
+== masonry_home_v2 verify, 2026-10-20T13:21:32Z
+   V1 GET /feed/masonry -> 200
+   V1 cards on the first page: 32; img.brisrania.com URLs in it: 128
+   V2 a card photo -> 200 image/webp
+   V3 attempt 1: masonry items in the HTML: 20, fallback heading present: no
+== VERIFY PASSED
+
+# screenshots (Playwright, signed out): chromium-desktop cards 32, webkit-desktop cards 32, webkit-iphone cards 20 (server-rendered first page); #feed-heading 0 in all three
+# V1 first page: 32 cards = exactly the 32 launch-catalogue products (none outside, none missing)
