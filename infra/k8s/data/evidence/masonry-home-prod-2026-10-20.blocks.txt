@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-117a · HOME-1..4, FLAG-1 · docs/launch-catalogue/RUNBOOK.md "Then turn masonry_home_v2 on
+# (an admin flag write) and check / in a browser." ONE flag block: the write (F1), the verify
+# (V1–V3), the rollback (R1–R2). Precondition met 2026-10-20 02:14Z and 02:20Z: the launch
+# catalogue seeded on prod with ALL PASSED (32 products, 8 merchants, photos on img.brisrania.com).
+#
+# ---- F1 · the write (owner, admin console, signed in as a936ccb9 with TOTP) -----------------
+#   https://admin.jeiger.com → System ▸ Feature flags → row `masonry_home_v2`:
+#     State      = enabled          (NOT `rollout`: rollout buckets by user id, so every visitor
+#                                     who is not signed in would still get the fallback)
+#     Rollout %  = leave as is      (the form says "Only read in rollout.")
+#     Targeting  = {}               (the form says "JSON. Empty means everyone.")
+#   Save → the page says "Saved. /flags/evaluate answers the new rule." The write is audited
+#   (admin_audit) and the API's flag cache entry is deleted in the same request, so the API
+#   answers at once; jeiger.com caches its anonymous flag read for about a minute
+#   (`cacheLife('minutes')`: revalidate 60 s), so the home page follows within ~1–2 minutes.
+#
+# ---- V1–V3 · the verify (read-only; this script) ----------------------------------------------
+#   bash masonry-home-prod.sh verify      after F1: expects the masonry
+#   bash masonry-home-prod.sh rolledback  after R1: expects the fallback again
+#
+# ---- R1–R2 · the rollback = flag off ----------------------------------------------------------
+#   R1 (owner, same row): State = disabled, Save.
+#   R2: bash masonry-home-prod.sh rolledback
+#   Nothing else moves: the catalogue stays seeded, no cache needs purging.
+#
+# Known, not a blocker: jeiger.com is DNS-only (no Cloudflare), so the web forwards no visitor
+# coordinates and the feed has no geographic anchor — every visitor sees the whole catalogue.
+# If jeiger.com is ever proxied WITH Cloudflare's visitor-location headers, the feed would keep
+# only products within feed.proximity_radius_km (50 km) of the visitor, and the New York
+# catalogue would vanish for everyone else. Revisit before such a change.
+set -euo pipefail
+API=https://api.jeiger.com/api/v1
+WEB=https://jeiger.com
+FALLBACK='The product feed is not switched on yet.'
+mode="${1:?usage: bash masonry-home-prod.sh verify|rolledback}"
+stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+echo "== masonry_home_v2 $mode, $(date -u +%FT%TZ)"
+
+if [ "$mode" = verify ]; then
+  # V1 · the API serves the feed, and its cards point at the public media host.
+  body=$(curl -s -m 20 -w '\n%{http_code}' "$API/feed/masonry?limit=40")
+  code=${body##*$'\n'}; body=${body%$'\n'*}
+  echo "   V1 GET /feed/masonry -> $code"
+  [ "$code" = 200 ] || stop "V1: feed answered $code: $(printf '%s' "$body" | head -c 200)"
+  read -r cards photos sample < <(printf '%s' "$body" | python -I -c '
+import json, re, sys
+raw = sys.stdin.read()
+page = json.loads(raw)
+urls = re.findall(r"https://img\.brisrania\.com/media/[^\"\s]+", raw)
+print(len(page.get("items", [])), len(urls), urls[0] if urls else "-")')
+  echo "   V1 cards on the first page: $cards; img.brisrania.com URLs in it: $photos"
+  [ "$cards" -gt 0 ] || stop 'V1: the feed is empty'
+  [ "$photos" -gt 0 ] || stop 'V1: no card carries an img.brisrania.com photo'
+  # V2 · one of those photos through Cloudflare.
+  h=$(curl -s -o /dev/null -m 20 -D - "$sample" | tr -d '\r')
+  st=$(printf '%s\n' "$h" | head -1 | cut -d' ' -f2); ct=$(printf '%s\n' "$h" | grep -i '^content-type:' | cut -d' ' -f2)
+  echo "   V2 a card photo -> $st $ct"
+  [ "$st" = 200 ] && [ "$ct" = image/webp ] || stop 'V2: a card photo is not served as image/webp'
+  # V3 · jeiger.com's home draws the masonry (polled: the web's flag read revalidates each minute).
+  for i in $(seq 1 12); do
+    html=$(curl -s -m 30 "$WEB/")
+    items=$(printf '%s' "$html" | grep -o 'data-slot="masonry-item"' | wc -l | tr -d ' ')
+    if printf '%s' "$html" | grep -qF "$FALLBACK"; then off=yes; else off=no; fi
+    echo "   V3 attempt $i: masonry items in the HTML: $items, fallback sentence present: $off"
+    [ "$items" -gt 0 ] && [ "$off" = no ] && { echo '== VERIFY PASSED'; exit 0; }
+    sleep 15
+  done
+  stop 'V3: jeiger.com still draws the fallback after 3 minutes'
+fi
+
+if [ "$mode" = rolledback ]; then
+  code=$(curl -s -o /tmp/masonry-off.json -m 20 -w '%{http_code}' "$API/feed/masonry?limit=1")
+  reason=$(python -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("details") or {}).get("reason"))' /tmp/masonry-off.json)
+  echo "   R2 GET /feed/masonry -> $code reason=$reason"
+  [ "$code" = 403 ] && [ "$reason" = flag ] || stop 'R2: the API still serves the feed'
+  for i in $(seq 1 12); do
+    if curl -s -m 30 "$WEB/" | grep -qF "$FALLBACK"; then echo "   R2 attempt $i: the fallback is back"; echo '== ROLLBACK VERIFIED'; exit 0; fi
+    echo "   R2 attempt $i: the masonry is still drawn (web cache), waiting 15 s"; sleep 15
+  done
+  stop 'R2: jeiger.com still draws the masonry after 3 minutes'
+fi
+stop "unknown mode: $mode"
