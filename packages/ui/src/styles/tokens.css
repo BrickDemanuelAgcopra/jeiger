@@ -199,6 +199,10 @@
 
 /* --- Menu surface ---------------------------------------------------------
  * Shared by the product card's meatball menu and its Create Event submenu.
+ *
+ * Opaque, not glass (TASK-117q): the menu opens over a card's title and
+ * price, and 72% glass with a blur still let that text read through between
+ * the entries on a phone. A menu is text; its surface must be solid.
  */
 .jg-menu {
   z-index: 50;
@@ -206,10 +210,8 @@
   padding: 0.375rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-glass);
+  background: var(--color-surface);
   color: var(--color-foreground);
-  backdrop-filter: blur(var(--blur-glass));
-  -webkit-backdrop-filter: blur(var(--blur-glass));
   box-shadow: var(--shadow-lg);
 }
 

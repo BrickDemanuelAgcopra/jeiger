@@ -277,3 +277,13 @@ describe('every utility the source names resolves', () => {
     }
   }, 120_000);
 });
+
+describe('the menu surface', () => {
+  it('is opaque, so the card under an open menu never reads through it (TASK-117q)', () => {
+    const css = readFileSync(componentStyles, 'utf8');
+    const block = css.slice(css.indexOf('.jg-menu {'), css.indexOf('}', css.indexOf('.jg-menu {')));
+
+    expect(block).toContain('background: var(--color-surface);');
+    expect(block).not.toMatch(/glass|backdrop-filter/u);
+  });
+});
