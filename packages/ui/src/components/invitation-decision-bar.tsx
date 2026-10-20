@@ -8,7 +8,26 @@ import { Icon } from './icon.js';
 export type InvitationDecision = 'approve' | 'counter' | 'reject';
 
 export interface InvitationDecisionBarProps {
-  onDecide: (decision: InvitationDecision) => void;
+  /**
+   * Called on every press. Optional in form mode (`submitName`), where Approve
+   * and Reject submit the form and Counter-propose only opens the caller's fields.
+   */
+  onDecide?: (decision: InvitationDecision) => void;
+  /**
+   * Form mode: Approve and Reject become submit buttons carrying
+   * `name=submitName value=approve|reject`, so a Server Action form works before
+   * hydration. Counter-propose stays `type="button"`.
+   */
+  submitName?: string;
+  /** The three buttons' words, in the app's language. Default: the kit's English. */
+  labels?: { approve?: string; counter?: string; reject?: string };
+  /** Hide Approve or Reject — the server's form decides which answers exist. */
+  canApprove?: boolean;
+  canReject?: boolean;
+  /** Counter-propose's disclosure state, when it opens fields rather than deciding. */
+  counterExpanded?: boolean;
+  /** The id of the fields Counter-propose opens. */
+  counterControls?: string;
   /** The invitee's own share, in minor units — shown on the Approve button. */
   shareMinor?: number;
   currency?: string;
@@ -39,6 +58,12 @@ export interface InvitationDecisionBarProps {
  */
 export function InvitationDecisionBar({
   onDecide,
+  submitName,
+  labels,
+  canApprove = true,
+  canReject = true,
+  counterExpanded,
+  counterControls,
   shareMinor,
   currency,
   canCounter = true,
@@ -50,19 +75,27 @@ export function InvitationDecisionBar({
     shareMinor !== undefined && currency !== undefined
       ? formatMoney(shareMinor, currency, locale)
       : null;
+  /** A submit button in form mode; otherwise nothing extra, so the kit's markup is unchanged. */
+  const submits = (value: 'approve' | 'reject') =>
+    submitName === undefined ? {} : { type: 'submit' as const, name: submitName, value };
+  /** The second row's buttons share the row; a lone one takes all of it. */
+  const lone = canCounter !== canReject;
 
   return (
     <div data-slot="invitation-decision-bar" className={cn('grid grid-cols-2 gap-2.5', className)}>
-      <Button
-        size="xl"
-        fullWidth
-        disabled={busy}
-        iconLeft={<Icon name="check" />}
-        onClick={() => onDecide('approve')}
-        className="col-span-2"
-      >
-        {share ? `Approve · pay ${share}` : 'Approve'}
-      </Button>
+      {canApprove ? (
+        <Button
+          size="xl"
+          fullWidth
+          disabled={busy}
+          iconLeft={<Icon name="check" />}
+          onClick={() => onDecide?.('approve')}
+          className="col-span-2"
+          {...submits('approve')}
+        >
+          {labels?.approve ?? (share ? `Approve · pay ${share}` : 'Approve')}
+        </Button>
+      ) : null}
 
       {canCounter ? (
         <Button
@@ -71,23 +104,30 @@ export function InvitationDecisionBar({
           fullWidth
           disabled={busy}
           iconLeft={<Icon name="repeat" />}
-          onClick={() => onDecide('counter')}
+          onClick={() => onDecide?.('counter')}
+          {...(submitName === undefined ? {} : { type: 'button' as const })}
+          {...(counterExpanded === undefined ? {} : { 'aria-expanded': counterExpanded })}
+          {...(counterControls === undefined ? {} : { 'aria-controls': counterControls })}
+          className={lone ? 'col-span-2' : undefined}
         >
-          Counter-propose
+          {labels?.counter ?? 'Counter-propose'}
         </Button>
       ) : null}
 
-      <Button
-        size="lg"
-        variant="outline"
-        fullWidth
-        disabled={busy}
-        iconLeft={<Icon name="x" />}
-        onClick={() => onDecide('reject')}
-        className={canCounter ? undefined : 'col-span-2'}
-      >
-        Reject
-      </Button>
+      {canReject ? (
+        <Button
+          size="lg"
+          variant="outline"
+          fullWidth
+          disabled={busy}
+          iconLeft={<Icon name="x" />}
+          onClick={() => onDecide?.('reject')}
+          className={lone ? 'col-span-2' : undefined}
+          {...submits('reject')}
+        >
+          {labels?.reject ?? 'Reject'}
+        </Button>
+      ) : null}
     </div>
   );
 }

@@ -17,8 +17,8 @@
  *   the same venue search the organizer's form uses. Any or all of them,
  *   because the API takes all three in one proposal.
  *
- * The buttons are real submit buttons carrying `action`, so the form works
- * before hydration; Counter-propose only opens the fields. Enter in the venue
+ * The buttons are the kit's `InvitationDecisionBar` in form mode: real submit
+ * buttons carrying `action`, so the form works before hydration; Counter-propose only opens the fields. Enter in the venue
  * search runs the search instead of submitting — otherwise it would press the
  * first submit button in the form, which is Approve.
  *
@@ -31,7 +31,7 @@
 
 import { useActionState, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Badge, Button, Input, Select } from '@jeiger/ui';
+import { Badge, Button, Input, InvitationDecisionBar, Select } from '@jeiger/ui';
 import type { InvitationForm, VenueResult } from '@jeiger/contracts';
 
 import { answerInvitationByLink, answerMyInvitation } from '@/actions/invitation.actions';
@@ -105,37 +105,24 @@ export function AnswerForm(props: AnswerFormProps): React.JSX.Element {
 
       <FormError result={result} />
 
-      <div className="flex flex-wrap gap-2">
-        {canApprove ? (
-          <Button type="submit" name="action" value="approve" loading={pending} size="lg">
-            {t('approve')}
-          </Button>
-        ) : null}
-        {canCounter ? (
-          <Button
-            type="button"
-            variant="secondary"
-            size="lg"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpened(!open)}
-          >
-            {t('counter')}
-          </Button>
-        ) : null}
-        {canReject ? (
-          <Button
-            type="submit"
-            name="action"
-            value="reject"
-            variant="outline"
-            size="lg"
-            disabled={pending}
-          >
-            {t('reject')}
-          </Button>
-        ) : null}
-      </div>
+      {/*
+        The kit's decision bar (feature map §12): Approve across the top, then
+        Counter-propose and Reject. Approve and Reject submit `action`;
+        Counter-propose only opens the fields below.
+      */}
+      <InvitationDecisionBar
+        submitName="action"
+        labels={{ approve: t('approve'), counter: t('counter'), reject: t('reject') }}
+        canApprove={canApprove}
+        canCounter={canCounter}
+        canReject={canReject}
+        busy={pending}
+        counterExpanded={open}
+        counterControls={panelId}
+        onDecide={(decision) => {
+          if (decision === 'counter') setOpened(!open);
+        }}
+      />
       <p className="text-xs text-foreground-muted">{t('approveNote')}</p>
 
       {canCounter && open ? (
