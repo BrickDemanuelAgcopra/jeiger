@@ -39,6 +39,7 @@ import {
   FEATURE_AUDIENCES,
   PlanEntitlementsInputSchema,
   PlanInputSchema,
+  QUOTA_PERIODS,
   entitlementValueSchemaFor,
   isFeatureKey,
   type EntitlementValue,
@@ -212,7 +213,8 @@ export async function setEntitlementsAction(
     if (!shape.success) {
       return failure(
         `The value for ${key} does not match the shape that key requires — a boolean key takes ` +
-          'a bare true or false, a limit takes {"limit": n}, a quota takes {"limit": n, "period": …}.',
+          'a bare true or false, a limit takes {"limit": n}, a quota takes {"limit": n, "period": p} ' +
+          `with p one of ${QUOTA_PERIODS.map((period) => `"${period}"`).join(', ')}.`,
         {
           fieldErrors: [
             {
