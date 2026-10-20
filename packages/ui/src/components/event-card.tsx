@@ -8,9 +8,13 @@ import { Card } from './card.js';
 export interface EventSummary {
   id: string;
   title: string;
-  /** `meetup` or `date` (feature map §11, PDD §8.1). */
-  kind: 'meetup' | 'date';
-  state: EventState;
+  /**
+   * `meetup` or `date` (feature map §11, PDD §8.1) — the eyebrow's colour. An
+   * event of another type leaves it out and names itself with `kindLabel`.
+   */
+  kind?: 'meetup' | 'date';
+  /** PDD §8.1's negotiation state; only the organizer's view carries it. */
+  state?: EventState;
   /** Pre-formatted and already in the event's timezone — that conversion is the caller's. */
   when: string;
   venueName?: string;
@@ -27,6 +31,17 @@ export interface EventCardProps {
   actions?: ReactNode;
   /** Heading level for the event title — see `ProductCard.headingLevel`. */
   headingLevel?: 2 | 3 | 4;
+  /**
+   * The eyebrow's words, in the app's language. Defaults to the kit's English
+   * name for `kind`; with neither, there is no eyebrow.
+   */
+  kindLabel?: string;
+  /**
+   * What sits where the state badge does — a caller with no negotiation state
+   * (a public view, a list) shows its own status here, already translated.
+   * Defaults to `Badge state=` when `state` is set.
+   */
+  badge?: ReactNode;
   className?: string;
 }
 
@@ -46,9 +61,18 @@ const KIND_LABEL = {
  * State is a `Badge state=` rather than a tone, so the six-state machine can
  * only ever be rendered with its own colours and its own labels.
  */
-export function EventCard({ event, href, actions, headingLevel = 3, className }: EventCardProps) {
+export function EventCard({
+  event,
+  href,
+  actions,
+  headingLevel = 3,
+  kindLabel,
+  badge,
+  className,
+}: EventCardProps) {
   const { title, kind, state, when, venueName, participantCount, coverUrl, organizer } = event;
   const Heading = `h${headingLevel}` as const;
+  const eyebrow = kindLabel ?? (kind === undefined ? undefined : KIND_LABEL[kind]);
 
   const meta = [
     when,
@@ -73,14 +97,21 @@ export function EventCard({ event, href, actions, headingLevel = 3, className }:
 
         <div className="absolute right-5 bottom-4 left-5 flex items-end justify-between gap-3 text-bone">
           <div className="min-w-0">
-            <p className={cn('type-label', kind === 'date' ? 'text-uv' : 'text-ember-300')}>
-              {KIND_LABEL[kind]}
-            </p>
+            {eyebrow === undefined ? null : (
+              <p
+                className={cn(
+                  'type-label',
+                  kind === 'date' ? 'text-uv' : kind === 'meetup' ? 'text-ember-300' : 'text-bone',
+                )}
+              >
+                {eyebrow}
+              </p>
+            )}
             <Heading className="type-h2 mt-1">
               {href ? (
                 <a
                   href={href}
-                  className="jg-stretched focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  className="jg-stretched text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                 >
                   {title}
                 </a>
@@ -89,7 +120,11 @@ export function EventCard({ event, href, actions, headingLevel = 3, className }:
               )}
             </Heading>
           </div>
-          <Badge state={state} className="z-10 shrink-0" />
+          {badge !== undefined ? (
+            <span className="z-10 shrink-0">{badge}</span>
+          ) : state === undefined ? null : (
+            <Badge state={state} className="z-10 shrink-0" />
+          )}
         </div>
       </div>
 
