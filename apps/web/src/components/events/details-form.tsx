@@ -63,6 +63,9 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
   const descriptionId = useId();
 
   const zone = event.timezone ?? defaultTimeZone;
+  // `Intl.supportedValuesOf` has no `UTC`, the app's own default: without it in
+  // the list the select cannot show the zone it was given and shows the first.
+  const zoneOptions = timeZones.includes(zone) ? timeZones : [zone, ...timeZones];
   const local = event.startsAt === null ? undefined : isoToZonedLocal(event.startsAt, zone);
   const [description, setDescription] = useState(event.description ?? '');
   const [format, setFormat] = useState<string>(event.format);
@@ -150,11 +153,20 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
             defaultValue={event.durationMin ?? ''}
             error={errorFor(result, 'durationMin')}
           />
+          {/*
+            Keyed on the stored zone (TASK-124). React resets a form once its
+            action settles, and a mounted <select> does not take a new
+            `defaultValue`: on a new event the reset fell back to the zone the
+            select was first drawn with (the list's first entry), so the next
+            save stored that zone and moved the start. A new key after each
+            save draws the select with the zone the server now holds.
+          */}
           <Select
+            key={zone}
             label={t('timezoneLabel')}
             name="timezone"
             defaultValue={zone}
-            options={timeZones}
+            options={zoneOptions}
           />
         </div>
 
