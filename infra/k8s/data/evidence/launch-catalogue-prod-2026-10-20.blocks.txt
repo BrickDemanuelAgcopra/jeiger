@@ -70,7 +70,7 @@ echo '== B1: copy the photos into the pod'
 tar cf - -C "$PHOTOS" businesses products | "$SSH" -o BatchMode=yes "$JEIGER1" "sudo k3s kubectl -n prod exec -i $POD -- sh -c 'rm -rf /tmp/launch-photos && mkdir -p /tmp/launch-photos && tar xf - -C /tmp/launch-photos'"
 n=$(kx 'sh -c "find /tmp/launch-photos -type f | wc -l"'); echo "   files in pod: $n"; [ "$n" = 48 ] || stop "B1: $n files in the pod, want 48"
 # The bytes, not just the count: one digest over every file's sha256, on both sides.
-here=$(cd "$PHOTOS" && find businesses products -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-64)
+here=$(cd "$PHOTOS" && find businesses products -type f | LC_ALL=C sort | xargs sha256sum | sed 's/ [*]/  /' | sha256sum | cut -c1-64)
 there=$(kx 'sh -c "cd /tmp/launch-photos && find businesses products -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-64"')
 echo "   digest here $here, in pod $there"; [ "$here" = "$there" ] || stop 'B1: the photos in the pod differ from the PC'
 
