@@ -236,7 +236,16 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'attendee_list.full': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'fee.exempt': { kind: 'boolean', audience: ['consumer', 'organizer'] },
 
-  'groups.max': { kind: 'limit', audience: ['organizer'] },
+  /*
+   * Consumers too (PRD §12 q1233, TASK-129). Every account registers as a
+   * `consumer`, and with this key on the organizer audience alone nobody on
+   * prod could create a group: the organizer tiers are unpriced and prod takes
+   * no payments. The owner's Option C sells a small allowance on consumer Free
+   * now (`{"limit":1}`) and keeps the organizer tiers for more. The audience is
+   * what puts the column on a plan's Entitlements matrix; the resolver never
+   * asked it.
+   */
+  'groups.max': { kind: 'limit', audience: ['consumer', 'organizer'] },
   'events.per_month': { kind: 'quota', audience: ['consumer', 'organizer'] },
   'attendees.max': { kind: 'limit', audience: ['organizer'] },
   'event.online': { kind: 'boolean', audience: ['organizer'] },

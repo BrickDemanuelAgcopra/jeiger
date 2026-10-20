@@ -61,6 +61,42 @@ within `entitlement.cache_ttl_seconds` (≤ 60 s).
 4. Open the link signed out. Approve, or counter-propose: the event page shows **Confirmed** after the
    organizer approves.
 
+## Groups on the same save (TASK-129, PRD §12 q1233)
+
+The owner chose **Option C**: consumers on Free may create **one** group now, the organizer tiers sell
+more once payments are live, and **every new group still waits for approval**
+(`group.approval_required` stays `true`). `POST /groups` is `@Requires('groups.max')`; TASK-129 added
+`consumer` to that key's catalogue audience, which is what puts the row on Free's Entitlements screen.
+The resolver never asked the audience, so **nothing changes on prod until the cell is written**.
+
+**Order.** The row appears in the console only once the release carrying TASK-129 is deployed
+(`web-admin` draws the rows from `@jeiger/contracts`). Then **one** Save matrix on Free with **all
+three** cells; a save that leaves out the two Meetup cells switches Meetup off:
+
+| Cell                  | Value                            | Why                                     |
+| --------------------- | -------------------------------- | --------------------------------------- |
+| `event.create.meetup` | `true`                           | unchanged, carried by the save          |
+| `events.per_month`    | `{"limit":3,"period":"monthly"}` | unchanged, carried by the save          |
+| `groups.max`          | `{"limit":1}`                    | one group per account at a time (owner) |
+
+**Proven on the prod-like database (2026-10-20):** that exact save through
+`PUT /admin/plans/:id/entitlements` (the console's route), audited as `plan.entitlements.set` with the
+three cells; a fresh account (`user_type = consumer`) then had `groups.max` allowed (limit 1, remaining
+1), `event.create.meetup` allowed and `events.per_month` 3 of 3; `POST /groups` → 201 `pending`; a
+second → 400 "This plan allows 1 group at a time." (`too_many`); signed out the group read 404 until a
+Super Admin approved it (`POST /admin/groups/:id/decision`), then 200; a second consumer joined
+(`active`). The dashboard's `/groups/new` screen itself was **not** walked there.
+
+**Check (owner, after the save; ≤ 60 s for caches):**
+
+1. Signed in as an ordinary consumer, `https://business.jeiger.com/groups/new`: create a group. It
+   opens the group's console, which says it is pending.
+2. `https://admin.jeiger.com` → **Groups ▸ Pending Approval**: approve it.
+3. Signed out, the group's page reads; a second account can join.
+
+**Rollback:** remove the `groups.max` cell in the same screen (again saving the two Meetup cells).
+Groups already created stay; nobody can create another.
+
 ## Rollback
 
 Delete the `event.create.meetup` cell, or set it off. The menu entry then answers `plan` again, and
