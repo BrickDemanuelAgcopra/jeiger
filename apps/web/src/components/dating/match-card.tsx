@@ -24,7 +24,7 @@
 import { useActionState, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { Button } from '@jeiger/ui';
+import { Avatar, Button } from '@jeiger/ui';
 import type { DatingMatch } from '@jeiger/contracts';
 
 import { askToVerify, extendMatch, rematch, suggestDate, unmatch } from '@/actions/dating.actions';
@@ -82,9 +82,19 @@ export function MatchCard({
       data-match-id={match.id}
     >
       <div className="flex flex-wrap items-center gap-3">
-        {person?.photo == null ? null : (
-          <img src={person.photo.url} alt="" className="size-14 rounded-full object-cover" />
-        )}
+        {/*
+          The kit's avatar (feature map §15, matching): the photo, else initials, and the
+          verified ring. A photo the server marked sensitive is not drawn here:
+          an avatar has no room for the cover's reveal and report, so it drops
+          the picture rather than drawing it unasked (q633) — the initials stand
+          in, and the person's full card keeps the cover.
+        */}
+        <Avatar
+          size="lg"
+          name={name}
+          verified={person?.verified ?? false}
+          {...(person?.photo == null || person.photo.sensitive ? {} : { src: person.photo.url })}
+        />
         <h2 className="type-h3">{name}</h2>
         <span className="rounded-full border border-border px-2 py-0.5 type-caption">
           {t(`status.${match.status}`)}
