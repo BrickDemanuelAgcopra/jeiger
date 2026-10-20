@@ -2727,7 +2727,7 @@
       "apply": "Show",
       "notBuilt": "This board has not been built yet. Check back after tonight’s update.",
       "empty": "Nobody is on this board yet.",
-      "hidden": "You have chosen not to appear on leaderboards, so you are not listed here. You can change that in Profile › Privacy.",
+      "hidden": "You are not shown on leaderboards, so you are not listed here. You can change that in Profile › Privacy.",
       "yourRank": "Your rank: {rank}",
       "unranked": "You are not on this board yet.",
       "computedAt": "Built {when}",

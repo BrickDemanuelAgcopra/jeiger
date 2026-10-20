@@ -2727,7 +2727,7 @@
       "apply": "Mostrar",
       "notBuilt": "Esta tabla aún no se ha construido. Vuelve después de la actualización de esta noche.",
       "empty": "Todavía no hay nadie en esta tabla.",
-      "hidden": "Has elegido no aparecer en las clasificaciones, así que no figuras aquí. Puedes cambiarlo en Perfil › Privacidad.",
+      "hidden": "No apareces en las clasificaciones, así que no figuras aquí. Puedes cambiarlo en Perfil › Privacidad.",
       "yourRank": "Tu puesto: {rank}",
       "unranked": "Todavía no estás en esta tabla.",
       "computedAt": "Construida {when}",

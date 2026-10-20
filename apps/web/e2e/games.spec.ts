@@ -30,7 +30,7 @@ test.describe('games', () => {
     await cleanUpAccounts(PREFIX);
   });
 
-  test('a new player sees an empty record and an unbuilt board, then opts out', async ({
+  test('a new player sees an empty record, starts off the boards, then opts in and out', async ({
     page,
   }) => {
     const account = { ...freshAccount(), displayName: `${PREFIX}${Date.now().toString(36)}` };
@@ -43,8 +43,19 @@ test.describe('games', () => {
     await expect(page.getByText(/have not finished a challenge yet/iu)).toBeVisible();
     await expect(page.getByText(/no rps badge yet/iu)).toBeVisible();
 
+    // TASK-125 (q684): a new account's profile row hides it from the boards
+    // until the person changes it.
     await page.getByRole('link', { name: /leaderboard/iu }).click();
     await expect(page.getByRole('heading', { level: 1, name: /leaderboard/iu })).toBeVisible();
+    await expect(page.getByText(/not shown on leaderboards/iu)).toBeVisible();
+
+    await page.goto('/profile/privacy');
+    await expect(page.getByLabel(/keep me off the rps leaderboards/iu)).toBeChecked();
+    await page.getByLabel(/keep me off the rps leaderboards/iu).uncheck();
+    await page.getByRole('button', { name: /^save$/iu }).click();
+    await expect(page.getByText(/^saved\.$/iu)).toBeVisible();
+
+    await page.goto('/games/leaderboard?period=all_time');
     await expect(page.getByText(/not on this board yet/iu)).toBeVisible();
 
     await page.goto('/profile/privacy');
@@ -53,7 +64,7 @@ test.describe('games', () => {
     await expect(page.getByText(/^saved\.$/iu)).toBeVisible();
 
     await page.goto('/games/leaderboard?period=all_time');
-    await expect(page.getByText(/chosen not to appear on leaderboards/iu)).toBeVisible();
+    await expect(page.getByText(/not shown on leaderboards/iu)).toBeVisible();
     await expect(page.getByText(/not on this board yet/iu)).toHaveCount(0);
   });
 

@@ -109,8 +109,8 @@ export default function LeaderboardScreen() {
                 style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
                 testID="leaderboard-hidden"
               >
-                You have chosen not to appear on leaderboards, so you are not listed here. You can
-                change that in Settings › Privacy.
+                You are not shown on leaderboards, so you are not listed here. You can change that
+                in Settings › Privacy.
               </Text>
             ) : board.viewer.rank !== null ? (
               <Text
