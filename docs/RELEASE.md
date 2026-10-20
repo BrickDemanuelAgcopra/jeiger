@@ -96,7 +96,17 @@ infra/release/smoke.sh --environment staging --tag v0.1.0-rc.1
 1. **The rollout, at the expected tag.** Every Deployment the chart owns is
    fully rolled out _and_ its containers run this release's image tag. A smoke
    suite that quietly passes against the previous release's pods is worse than
-   none.
+   none. The check **waits up to `SMOKE_ROLLOUT_WAIT` seconds (120 by default)**
+   for every Deployment to settle, because an autoscaler may add a pod while
+   the smoke runs (TASK-126). v0.7.2's staging smoke (deploy run 39461871552,
+   attempt 2) failed a healthy release that way: KEDA scaled
+   notification-worker 2 → 3 on start-up CPU, the third pod was still pulling
+   its image, the one-shot check read "desired 3, updated 3, ready 2", and
+   `deploy.sh` rolled back. After the wait, a Deployment that is still settling
+   passes only when **every pod is on this release's template** (`updated` and
+   pods equal `desired`) **and ready and available reach its HPA's
+   `minReplicas`**, read from `kubectl get hpa`. A Deployment no HPA scales
+   gets the strict rule. The image checks are unchanged.
 2. `/health/live`, then `/health/ready` — the one that matters, because the API
    deliberately boots with a store unreachable and readiness is the only thing
    that notices.
