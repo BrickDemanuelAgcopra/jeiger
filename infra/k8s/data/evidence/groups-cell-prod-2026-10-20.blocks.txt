@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-129 · GRP-1 · PLAN-1 · PRD §12 q1233 · docs/launch-meetup/RUNBOOK.md "Groups on the same save".
+# V1 of meetup-cell-prod-2026-10-20 (75caaa11), extended to groups.max.
+#
+# Precondition: v0.7.3 is deployed. Until then web-admin draws Free's matrix from the old contracts,
+# which offer no groups.max row (the key was organizer-only before TASK-129).
+#
+# ---- F1 · the write (owner, admin console, signed in with TOTP) -----------------------------
+#   https://admin.jeiger.com → Subscriptions ▸ Entitlements → Free → in the matrix, ALL THREE:
+#     event.create.meetup   true                               (keep: Save matrix replaces the
+#     events.per_month      {"limit":3,"period":"monthly"}      whole matrix, so a save without
+#     groups.max            {"limit":1}                         these two switches Meetup off)
+#   → Save matrix. Cached matrices lapse within entitlement.cache_ttl_seconds (≤ 60 s).
+#
+# ---- V1 · the verify (read-only; local runs this from the PC over SSH) --------------------------
+#   bash groups-cell-prod.sh verify
+#   Expects the three cells on Free and the latest plan.entitlements.set audit row carrying all
+#   three. Then the owner, signed in as an ordinary consumer: business.jeiger.com → "Create a
+#   group" → the new group's console says it is pending; admin.jeiger.com → Groups ▸ Pending
+#   Approval → approve; signed out the group reads, and a second account can join.
+#
+# ---- R1 · the rollback --------------------------------------------------------------------------
+#   Same screen: clear groups.max (keep the two Meetup cells), Save matrix. Groups already created
+#   stay; nobody can create another.
+set -euo pipefail
+mode="${1:?usage: bash groups-cell-prod.sh verify}"
+[ "$mode" = verify ] || { echo "STOP: unknown mode: $mode" >&2; exit 1; }
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+out="$("$SSH" -o BatchMode=yes -o ConnectTimeout=15 brick@84.247.158.100 \
+  'sudo -n k3s kubectl -n prod-data exec -i pg-jeiger-2 -c postgres -- psql -X -q -d jeiger -At -F "|"' <<'SQL'
+BEGIN READ ONLY;
+SELECT 'cell', e.feature_key, e.value_json::text
+  FROM plans p JOIN entitlements e ON e.plan_id = p.id
+ WHERE p.slug = 'free' AND p.audience = 'consumer'
+   AND e.feature_key IN ('event.create.meetup', 'events.per_month', 'groups.max')
+ ORDER BY e.feature_key;
+SELECT 'audit', at, after_json::text FROM admin_audit
+ WHERE action = 'plan.entitlements.set' ORDER BY at DESC LIMIT 1;
+SELECT 'approval', value_json::text FROM config WHERE key = 'group.approval_required';
+ROLLBACK;
+SQL
+)"
+printf '%s\n' "$out"
+grep -q '^cell|event.create.meetup|true$' <<<"$out" || { echo 'STOP: V1: Free has no event.create.meetup = true' >&2; exit 1; }
+grep -q '^cell|events.per_month|{"limit": 3, "period": "monthly"}$' <<<"$out" ||
+  { echo 'STOP: V1: events.per_month on Free is not {"limit": 3, "period": "monthly"}' >&2; exit 1; }
+grep -q '^cell|groups.max|{"limit": 1}$' <<<"$out" || { echo 'STOP: V1: groups.max on Free is not {"limit": 1}' >&2; exit 1; }
+audit="$(grep '^audit|' <<<"$out" || true)"
+for key in event.create.meetup events.per_month groups.max; do
+  grep -qF "\"featureKey\": \"$key\"" <<<"$audit" ||
+    { echo "STOP: V1: the latest plan.entitlements.set does not carry $key" >&2; exit 1; }
+done
+if grep -q '^approval|false$' <<<"$out"; then
+  echo 'STOP: V1: group.approval_required is false (the owner kept the queue)' >&2; exit 1
+fi
+echo '== VERIFY PASSED (now the owner creates a group as a consumer, and approves it)'
