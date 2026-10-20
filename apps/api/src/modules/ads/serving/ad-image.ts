@@ -2,16 +2,19 @@
  * A creative's picture, drawn the way the masonry draws a product's: the same
  * approved-only `MediaView` → variant ladder (`toMasonryImage`, a pure
  * function in the feed's presenter), so a sponsored card and an organic one
- * render from one shape. `null` when the image is not (or no longer) approved.
+ * render from one shape. `null` when the image is not (or no longer) approved,
+ * or is marked sensitive: the ad is drawn without it, as a co-brand logo is (q633).
  */
 
 import type { AdCoBrandLogo, MasonryImage, MediaView } from '@jeiger/contracts';
 
+import { drawableUnasked } from '../../content/media/media-cards.port.js';
 import { toMasonryImage } from '../../feed/feed.presenter.js';
 
 export function toAdImage(media: MediaView | undefined): MasonryImage | null {
-  if (media === undefined) return null;
-  return toMasonryImage(media) ?? null;
+  const drawable = drawableUnasked(media);
+  if (drawable === undefined) return null;
+  return toMasonryImage(drawable) ?? null;
 }
 
 /**

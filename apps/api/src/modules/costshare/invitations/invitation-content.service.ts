@@ -35,7 +35,11 @@ import {
 
 import { ProductRejectedError, ProductService } from '../../business/products/product.service.js';
 import { VenueService } from '../../business/venue/venue.service.js';
-import { MEDIA_CARDS, type MediaCardsPort } from '../../content/media/media-cards.port.js';
+import {
+  drawableUnasked,
+  MEDIA_CARDS,
+  type MediaCardsPort,
+} from '../../content/media/media-cards.port.js';
 import {
   EVENT_NEGOTIATION,
   type EventNegotiationPort,
@@ -145,15 +149,20 @@ export class InvitationContentService {
   }
 }
 
-/** The first published (CDN) variant in email order, or `null`. Never a signed URL. */
+/**
+ * The first published (CDN) variant in email order, or `null`. Never a signed
+ * URL, and never a sensitive picture: an email has no cover to put over it, so
+ * the product goes out without its image (q633).
+ */
 export function publicImageUrl(view: MediaView | undefined): string | null {
-  if (view === undefined) return null;
+  const drawable = drawableUnasked(view);
+  if (drawable === undefined) return null;
   const ordered = [
     ...EMAIL_VARIANT_ORDER,
     ...MEDIA_VARIANT_NAMES.filter((name) => !EMAIL_VARIANT_ORDER.includes(name)),
   ];
   for (const name of ordered) {
-    const url = view.variants[name]?.url;
+    const url = drawable.variants[name]?.url;
     if (url !== undefined) return url;
   }
   return null;

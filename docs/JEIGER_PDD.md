@@ -1871,10 +1871,12 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 
 1. Ship Phase 1 with `date_events`, `rps_challenge`, `gift_this` flags **off**; masonry behind `masonry_home_v2` at 10% → 100%.
    *Implemented by P41a as the chart's `post-install,post-upgrade` seed hook — `db:seed` (reference data,
-   safe anywhere) then `db:seed:staging` (the fixture). The three "off" flags and `masonry_home_v2` at
-   `rollout 0` are written on every release rather than left to `ON CONFLICT DO NOTHING`, because staging
-   is long-lived and flags are what people toggle in it: a release has to put the environment back to the
-   state this step names rather than inherit last week's experiment. The seed refuses production three
+   safe anywhere) then `db:seed:staging` (the fixture). The three "off" flags are written on every
+   release rather than left to `ON CONFLICT DO NOTHING`, because staging is long-lived and flags are what
+   people toggle in it: a release has to put the environment back to the state this step names rather
+   than inherit last week's experiment. `masonry_home_v2` was reset to `rollout 0` the same way until
+   TASK-117a (2026-10-20): the home is the masonry now, so the flag is an administrator decision on staging
+   as on prod and the seed no longer writes it. The seed refuses production three
    independent ways — `JEIGER_ENV` with no override, `STAGING_SEED_ALLOW`, and a Helm `fail` that will not
    render the hook for a `prod` release — because it creates thirty-four accounts whose passwords are
    derivable from one secret. ADR-048.*

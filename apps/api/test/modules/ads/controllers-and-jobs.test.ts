@@ -971,4 +971,8 @@ describe('toAdImage', () => {
     expect(toAdImage({ id: IMAGE, variants: {} } as never)).toBeNull();
     expect(toAdImage(media(IMAGE))).toMatchObject({ mediaId: IMAGE, aspect: 0.5 });
   });
+
+  it('draws no picture marked sensitive, even one with a public URL (TASK-117m, q633)', () => {
+    expect(toAdImage({ ...(media(IMAGE) as object), sensitive: true } as never)).toBeNull();
+  });
 });

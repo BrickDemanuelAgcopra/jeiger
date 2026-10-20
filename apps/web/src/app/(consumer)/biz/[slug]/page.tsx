@@ -26,6 +26,7 @@ import { BusinessAiDigest } from '@/components/business/ai-digest';
 import { FairPrice } from '@/components/business/fair-price';
 import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
+import { BusinessSlideshow } from '@/components/business/slideshow';
 import { business, fairPriceEstimates, gallery, products } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { cachedImages, drawableUnasked, toResolvedImage } from '@/lib/server/media';
@@ -160,56 +161,12 @@ export default async function BusinessOverviewPage({
 
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
-          {listing.slideshowMediaIds.length === 0 ? null : (
-            <section aria-labelledby="slideshow-heading" className="flex flex-col gap-2">
-              <h2 id="slideshow-heading" className="type-h3">
-                {t('slideshow')}
-              </h2>
-              {/*
-                A scrollable strip in the **owner's** order, not a carousel that
-                moves by itself: `slideshowMediaIds` is a sequence somebody
-                chose, and auto-advancing it would take that choice away from
-                anybody reading slowly. Keyboard and touch both scroll it.
-              */}
-              {/*
-                Each slide is a link to the gallery, which is what makes the
-                strip reachable with a keyboard: a scrolling region whose
-                children cannot take focus needs `tabIndex` to satisfy WCAG
-                2.1.1, and a region of bare `<img>`s would have been exactly
-                that. The links are also the obvious thing to want — somebody
-                looking at the fourth photo wants the rest of them.
-              */}
-              <ul className="flex snap-x gap-2 overflow-x-auto">
-                {listing.slideshowMediaIds.map((mediaId) => {
-                  const image = slideshow.get(mediaId);
-                  if (image === undefined) return null;
-                  return (
-                    <li key={mediaId} className="w-64 shrink-0 snap-start">
-                      <Link
-                        href={`${path}/photos`}
-                        className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {/* Not `next/image`: see the header — a photo on a host
-                            an operator has not allow-listed should simply not
-                            show rather than fail the whole render. */}
-                        <img
-                          src={image.url}
-                          srcSet={image.srcSet}
-                          sizes="256px"
-                          alt=""
-                          width={image.width}
-                          height={image.height}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-40 w-64 rounded-md object-cover"
-                        />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+          <BusinessSlideshow
+            heading={t('slideshow')}
+            mediaIds={listing.slideshowMediaIds}
+            images={slideshow}
+            galleryHref={`${path}/photos`}
+          />
 
           {listing.description === null ? null : (
             <section aria-labelledby="about-heading" className="flex flex-col gap-2">

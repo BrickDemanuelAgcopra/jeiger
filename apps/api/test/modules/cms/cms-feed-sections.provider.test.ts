@@ -165,6 +165,14 @@ describe('CmsFeedSectionsProvider', () => {
     expect(imageUrlOf(undefined)).toBeNull();
   });
 
+  it('drops a picture marked sensitive and keeps the band (TASK-117m, q633)', () => {
+    const item = {
+      sensitive: true,
+      variants: { large: { url: 'https://cdn.example/l.webp' } },
+    } as unknown as MediaView;
+    expect(imageUrlOf(item)).toBeNull();
+  });
+
   it('reaches the page through the registry, in position order', async () => {
     await live('b', sectionBody({ afterPosition: 12 }));
     await live('a', sectionBody({ afterPosition: 0 }));

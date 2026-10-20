@@ -112,7 +112,11 @@ import {
   type ProductFeedPort,
 } from '../business/products/product-feed.port.js';
 import { ConfigStore } from '../config/config-store.service.js';
-import { MEDIA_CARDS, type MediaCardsPort } from '../content/media/media-cards.port.js';
+import {
+  drawableUnasked,
+  MEDIA_CARDS,
+  type MediaCardsPort,
+} from '../content/media/media-cards.port.js';
 import { EntitlementResolver } from '../entitlement/can/entitlement-resolver.service.js';
 import type { EntitlementContext } from '../entitlement/can/entitlement-context.js';
 import { FlagsService } from '../flags/flags.service.js';
@@ -386,11 +390,12 @@ export class MasonryService {
       const row = rows.get(position.productId);
       if (row === undefined) continue;
 
-      const image = row.imageId === null ? undefined : images.get(row.imageId);
+      const image = row.imageId === null ? undefined : drawableUnasked(images.get(row.imageId));
       const rendered: MasonryImage | undefined =
         image === undefined ? undefined : toMasonryImage(image);
       // `HOME-1` is a grid of pictures. A row whose only image is pending
-      // moderation has nothing to render, and an empty tile is worse than one
+      // moderation, or marked sensitive (a tile has no room for a cover,
+      // q633), has nothing to render, and an empty tile is worse than one
       // fewer card.
       if (rendered === undefined) continue;
 
