@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-124 · HOME-4 · PLAN-2 · docs/launch-meetup/RUNBOOK.md. Meetup is not reachable on prod.
+#
+# Diagnosis (read-only, 2026-10-20 ~19:05Z, prod-data pg-jeiger-2, BEGIN READ ONLY):
+#   - Free (slug free, audience consumer, is_default, active) has ONE cell:
+#       events.per_month = {"limit": 3, "period": "monthly"}
+#     and NO event.create.meetup cell.
+#   - admin_audit has one plan write today: 16:56:09Z plan.entitlements.set on plan f56a6a87 by
+#     a936ccb9, before {"entitlements": []}, after [events.per_month only]. event.create.meetup was
+#     never saved. Save matrix replaces the whole matrix, so the save carried only the quota.
+#   - Not (a): geo_feature_rules has no event.create.* row, and eligibility_rules is empty.
+#   - Not (b): the verification hook gates dating.*, event.create.date and rps.challenge only
+#     (DATE_MODE_GATED_KEYS), not event.create.meetup.
+#   - The smoke user 982b71fb: consumer, active, no country, no roles, no subscription, so on Free.
+#   So can('event.create.meetup') denies at step 4: {allowed: false, reason: "plan"}. One fact does
+#   not fit the owner's report: the card shows a `plan` refusal as an entry marked "Upgrade", so
+#   Create Event ▸ Meetup Event should have shown, marked. The check after F1 settles both.
+#
+# ---- F1 · the write (owner, admin console, signed in with TOTP) -----------------------------
+#   https://admin.jeiger.com → Subscriptions ▸ Entitlements → Free → in the matrix:
+#     event.create.meetup   true
+#     events.per_month      {"limit":3,"period":"monthly"}     (keep it: Save matrix replaces the
+#                                                               whole matrix)
+#   → Save matrix. Cached matrices lapse within entitlement.cache_ttl_seconds (≤ 60 s).
+#
+# ---- V1 · the verify (read-only; local runs this from the PC over SSH) --------------------------
+#   bash meetup-cell-prod.sh verify
+#   Expects both cells on Free and a plan.entitlements.set audit row after F1 carrying both.
+#   Then the owner, signed in as a consumer: a card's ⋯ shows Create Event ▸ Meetup Event, not
+#   marked "Upgrade".
+#
+# ---- R1 · the rollback --------------------------------------------------------------------------
+#   Same screen: clear event.create.meetup (keep events.per_month), Save matrix. Nothing else moves.
+set -euo pipefail
+mode="${1:?usage: bash meetup-cell-prod.sh verify}"
+[ "$mode" = verify ] || { echo "STOP: unknown mode: $mode" >&2; exit 1; }
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+out="$("$SSH" -o BatchMode=yes -o ConnectTimeout=15 brick@84.247.158.100 \
+  'sudo -n k3s kubectl -n prod-data exec -i pg-jeiger-2 -c postgres -- psql -X -q -d jeiger -At -F "|"' <<'SQL'
+BEGIN READ ONLY;
+SELECT 'cell', e.feature_key, e.value_json::text
+  FROM plans p JOIN entitlements e ON e.plan_id = p.id
+ WHERE p.slug = 'free' AND p.audience = 'consumer'
+   AND e.feature_key IN ('event.create.meetup', 'events.per_month')
+ ORDER BY e.feature_key;
+SELECT 'audit', at, after_json::text FROM admin_audit
+ WHERE action = 'plan.entitlements.set' ORDER BY at DESC LIMIT 1;
+ROLLBACK;
+SQL
+)"
+printf '%s\n' "$out"
+grep -q '^cell|event.create.meetup|true$' <<<"$out" || { echo 'STOP: V1: Free has no event.create.meetup = true' >&2; exit 1; }
+grep -q '^cell|events.per_month|{"limit": 3, "period": "monthly"}$' <<<"$out" ||
+  { echo 'STOP: V1: events.per_month on Free is not {"limit": 3, "period": "monthly"}' >&2; exit 1; }
+echo '== VERIFY PASSED (now the owner checks the menu, signed in as a consumer)'
