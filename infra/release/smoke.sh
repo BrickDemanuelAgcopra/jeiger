@@ -162,8 +162,63 @@ trap cleanup EXIT
 
 log "rollout in ${NAMESPACE} at ${TAG}"
 
-deployments="$(kubectl get deploy -n "$NAMESPACE" \
-  -l app.kubernetes.io/part-of=jeiger -o json 2>/dev/null || printf '')"
+# rollout_verdict <desired> <ready> <updated> <available> <replicas> <hpa min, or empty>
+# prints `ok`, `ok-hpa` or `fail <why>`.
+#
+# `ok` is a finished rollout: every count, and `.status.replicas` (pods of any
+# template), equal to `.spec.replicas`. `ok-hpa` is the one other healthy state
+# (TASK-126): an autoscaler raised `.spec.replicas` while the smoke ran, so the
+# newest pod is still starting. It needs every pod on the release template
+# (`updated == replicas == desired`, so no old pod is left) and at least the
+# HPA's `minReplicas` ready and available. v0.7.2's first staging smoke (deploy
+# run 39461871552, attempt 2) failed a healthy release on exactly this: KEDA
+# scaled notification-worker 2 -> 3 on start-up CPU and the third pod was still
+# pulling its image ("desired 3, updated 3, ready 2"), so deploy.sh rolled back.
+rollout_verdict() {
+  local desired="$1" ready="$2" updated="$3" available="$4" replicas="$5" hpa_min="$6"
+  if ((desired == 0)); then
+    printf 'fail is scaled to zero replicas'
+  elif ((ready == desired && updated == desired && available == desired && replicas == desired)); then
+    printf 'ok'
+  elif [[ -n $hpa_min ]] && ((hpa_min > 0 && updated == desired && replicas == desired &&
+    ready >= hpa_min && available >= hpa_min)); then
+    printf 'ok-hpa'
+  else
+    printf 'fail is not fully rolled out (desired %s, updated %s, ready %s, available %s, pods %s%s)' \
+      "$desired" "$updated" "$ready" "$available" "$replicas" "${hpa_min:+, HPA min ${hpa_min}}"
+  fi
+}
+
+# The Deployments, re-read until every one is fully rolled out or the wait runs
+# out (SMOKE_ROLLOUT_WAIT seconds, 120 by default): a pod an autoscaler added a
+# moment ago is not a failed release. Bounded, so a rollout that is genuinely
+# stuck still fails the smoke, and `rollout_verdict` then decides.
+read_deployments() {
+  kubectl get deploy -n "$NAMESPACE" -l app.kubernetes.io/part-of=jeiger -o json 2>/dev/null || printf ''
+}
+all_rolled_out() {
+  printf '%s' "$1" | jq -e '
+    .items | length > 0 and all(.[];
+      (.spec.replicas // 0) > 0
+      and (.status.readyReplicas // 0) == (.spec.replicas // 0)
+      and (.status.updatedReplicas // 0) == (.spec.replicas // 0)
+      and (.status.availableReplicas // 0) == (.spec.replicas // 0)
+      and (.status.replicas // 0) == (.spec.replicas // 0))' >/dev/null
+}
+rollout_deadline=$((SECONDS + ${SMOKE_ROLLOUT_WAIT:-120}))
+deployments="$(read_deployments)"
+while [[ -n $deployments ]] && ! all_rolled_out "$deployments" && ((SECONDS < rollout_deadline)); do
+  sleep 5
+  deployments="$(read_deployments)"
+done
+
+# Each Deployment's HPA floor, keyed by the Deployment it scales (a KEDA
+# ScaledObject owns an HPA named keda-hpa-<name>). Unreadable means none: the
+# strict rule then applies.
+hpa_mins="$(kubectl get hpa -n "$NAMESPACE" -o json 2>/dev/null | jq -c '
+  [.items[] | select(.spec.scaleTargetRef.kind == "Deployment")
+   | {key: .spec.scaleTargetRef.name, value: (.spec.minReplicas // 1)}] | from_entries' 2>/dev/null || true)"
+[[ -n $hpa_mins ]] || hpa_mins='{}'
 
 [[ -n $deployments ]] ||
   die "no Deployments labelled app.kubernetes.io/part-of=jeiger in namespace ${NAMESPACE}.
@@ -197,13 +252,14 @@ image_problem() {
 }
 
 for name in "${names[@]}"; do
-  read -r desired ready updated available images <<<"$(
+  read -r desired ready updated available replicas images <<<"$(
     printf '%s' "$deployments" | jq -r --arg n "$name" '
       .items[] | select(.metadata.name == $n)
       | [ (.spec.replicas // 0),
           (.status.readyReplicas // 0),
           (.status.updatedReplicas // 0),
           (.status.availableReplicas // 0),
+          (.status.replicas // 0),
           ([.spec.template.spec.containers[].image] | join(",")) ]
       | @tsv'
   )"
@@ -215,14 +271,17 @@ for name in "${names[@]}"; do
   [[ $images == *@sha256:* ]] && at="${images%%@*}"
   at="${at##*/}"
 
+  hpa_min="$(printf '%s' "$hpa_mins" | jq -r --arg n "$name" '.[$n] // empty')"
+  verdict="$(rollout_verdict "$desired" "$ready" "$updated" "$available" "$replicas" "$hpa_min")"
+
   if [[ -n $problem ]]; then
     fail "${name} ${problem}"
-  elif ((desired == 0)); then
-    fail "${name} is scaled to zero replicas"
-  elif ((ready != desired || updated != desired || available != desired)); then
-    fail "${name} is not fully rolled out (desired ${desired}, updated ${updated}, ready ${ready}, available ${available})"
-  else
+  elif [[ $verdict == ok ]]; then
     pass "${name} ${desired}/${desired} at ${at}"
+  elif [[ $verdict == ok-hpa ]]; then
+    pass "${name} ${ready}/${desired} ready at ${at}: an autoscaler scaled it up mid-rollout; every pod is on this release (HPA min ${hpa_min})"
+  else
+    fail "${name} ${verdict#fail }"
   fi
 done
 
