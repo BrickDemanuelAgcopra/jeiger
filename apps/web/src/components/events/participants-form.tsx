@@ -10,6 +10,11 @@
  * duplicate check are per add, and a batch would fail as a whole for one bad
  * address. A Date Event is two people (`CS-2`), so its list stops at one
  * invitee. Nothing is sent from here: invitations go at "Send invitations".
+ *
+ * The add form dispatches from `onSubmit` ({@link useKeptForm}): a refused add
+ * — a phone number not in international format, an address already on the
+ * list — keeps the name, email and phone as typed, with the reason beside the
+ * box it is about (TASK-130). Only a successful add empties the row.
  */
 
 import { useActionState, useEffect, useRef } from 'react';
@@ -21,6 +26,7 @@ import type { EventParticipant } from '@jeiger/contracts';
 import { addParticipant, removeParticipant } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 
 export interface ParticipantsFormProps {
   readonly csrf: string;
@@ -42,7 +48,7 @@ export function ParticipantsForm({
   const t = useTranslations('events.participants');
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
-  const [added, addAction, adding] = useActionState(addParticipant, undefined);
+  const { result: added, pending: adding, formProps: addForm } = useKeptForm(addParticipant);
   const [removed, removeAction, removing] = useActionState(removeParticipant, undefined);
 
   useEffect(() => {
@@ -104,7 +110,7 @@ export function ParticipantsForm({
       {locked || full ? null : (
         <form
           ref={form}
-          action={addAction}
+          {...addForm}
           aria-label={t('addLabel')}
           className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-3"
         >

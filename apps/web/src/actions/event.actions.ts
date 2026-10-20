@@ -59,6 +59,7 @@ import {
 } from '@jeiger/contracts';
 
 import { eventEditHref, eventHref, parseMajorToMinor, zonedLocalToIso } from '@/lib/event-form';
+import { participantFieldErrors, participantPhoneOf } from '@/lib/participant-form';
 import { answerPathOf } from '@/lib/registration-answers';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -561,13 +562,13 @@ export async function addParticipant(
   const parsed = EventParticipantWriteSchema.safeParse({
     name: field(form, 'name') ?? '',
     email: field(form, 'email'),
-    phone: field(form, 'phone'),
+    phone: participantPhoneOf(field(form, 'phone')),
   });
   if (!parsed.success) {
-    return fromZod(
-      parsed.error,
-      'A participant needs a name and an email address or a phone number.',
-    );
+    return failure('That person could not be added. Check the highlighted boxes.', {
+      fieldErrors: participantFieldErrors(parsed.error),
+      code: 'validation_failed',
+    });
   }
 
   try {

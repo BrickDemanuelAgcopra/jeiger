@@ -359,7 +359,7 @@ Loaded only when Claude works with files matching the paths above.
   **React 19 resets a `<form action>` once the action settles — a refusal included** — so the answer that asks
   somebody to try again empties what they wrote: the e2e saw a thread refused for the daily allowance come back
   with a blank title, and once the title was held in state, with its **category** back on "Choose…", because a
-  reset `<select>` is not restored from React state. A form whose refusal is expected (an allowance, a flag, a 422) dispatches from **`onSubmit` in a transition** (`useForumForm`: `preventDefault`, `new FormData`,
+  reset `<select>` is not restored from React state. A form whose refusal is expected (an allowance, a flag, a 422) dispatches from **`onSubmit` in a transition** (`useKeptForm` in `components/forms/kept-form.ts`, née `useForumForm`: `preventDefault`, `new FormData`,
   `startTransition(() => dispatch(data))`), keeps `action` for a browser with no JavaScript, holds its fields in
   state, and takes `pending` from `useActionState` — `useFormStatus` only sees a submission React dispatched. A
   write the **current** page shows (an edit, a withdrawn reply) calls **`refresh()`** from `next/cache` rather
@@ -1222,3 +1222,15 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   its nav is a list and a `<details>` is a `group`, so a spec counting `getByRole('listitem')` or `getByRole('group')`
   page-wide broke (`messaging`, `bee` — CI found both); scope page assertions to `getByRole('main')`.
 - **A kit card's title link over a scrim, and a contrast nobody's spec checks (`packages/ui` `EventCard`, TASK-117i).** The base layer paints every `a` with `--color-link`, so a stretched title link inside a `text-bone` overlay renders ember unless the link says `text-inherit hover:text-inherit`; the stories snapshot shows the class, not the colour, so look at a screenshot. A kit component that must speak the app's language takes **slots with the kit's English as the default** (`kindLabel`, `badge`), keeping the default path's markup byte-identical so the stories snapshot proves nothing else moved; under `exactOptionalPropertyTypes` an optional field is spread in (`...(x ? { kind: x } : {})`), never passed `undefined`. Feature specs turn axe's `color-contrast` off, so text over an image is checked **by eye on the trace's screencast frame** (the last frame between the `goto` and the passing `expect`; WebKit's frames are sparse, take the largest in that window), and a contrast the kit does not settle is a question, not a guess.
+- **A refused row that wiped every box, and the forms that still do (`apps/web` participants, TASK-130).** P88e's
+  rule was written for the forum and copied by three forms; the other twenty-one `<form action>` forms in
+  `components/events/` still lose what was typed on a refusal — the owner's first participant on prod came
+  back blank with a sentence that did not say which box was wrong. The hook is shared now
+  (`useKeptForm`), and **an uncontrolled input needs nothing else**: with no React reset, the DOM keeps its
+  text, and a form that should empty on success calls `form.reset()` on `result.ok` itself. Replace zod's
+  messages with **one sentence per box** in a non-`'use server'` module the action imports
+  (`lib/participant-form.ts`), and say a cross-field rule (an email **or** a phone) **beside every box
+  that fixes it**, not only on the path the schema hung it on. A value people write with punctuation (a
+  phone) is read as they write it — strip spaces, dashes, dots and brackets — but never guessed into a
+  country. The e2e types all three boxes, asserts the reason on the phone by accessible description and
+  **every** box's value after the refusal, then adds the corrected row; mutation: main's form, red.

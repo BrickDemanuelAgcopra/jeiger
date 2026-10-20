@@ -16,7 +16,11 @@
  *    at 35%: the API's `not_in_steps` names that participant, and the message is
  *    in that row and not in the others; the total that is not 100% is under the
  *    table. Corrected, it saves.
- * 3. **My events and the calendar** list what the organizer hosts, and the
+ * 3. **A refused participant keeps what was typed** (TASK-130). A phone with
+ *    no country code is refused beside the phone box; the name, the email and
+ *    the phone are still in their boxes, and the same row with the number in
+ *    international format — spaces and all — adds the person.
+ * 4. **My events and the calendar** list what the organizer hosts, and the
  *    event pages have no axe violations and no CSP report.
  *
  * ## What the fixtures do by SQL, and why
@@ -260,6 +264,53 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();
     await expect(costShare.getByRole('alert')).toHaveCount(0);
     await expect(costShare.getByTestId('share-sum')).toHaveText('100%');
+  });
+
+  test('a refused participant keeps every box as typed, and the corrected row adds them (TASK-130)', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await signUp(page, false);
+
+    await createFromCard(page, 'Meetup Event');
+    await continueToForm(page, `${PREFIX} refused row`);
+
+    const add = page.getByRole('form', { name: 'Add a participant' });
+    const name = add.getByLabel('Name', { exact: true });
+    const email = add.getByLabel('Email', { exact: true });
+    const phone = add.getByLabel('Phone', { exact: true });
+    const address = `p52-jo-${Date.now()}@example.test`;
+    // Every fill is read back first: WebKit can leave a box empty after `fill()` (P88d).
+    await expect(async () => {
+      await name.fill('Jo');
+      await email.fill(address);
+      await phone.fill('07700 900123');
+      await expect(name).toHaveValue('Jo');
+      await expect(email).toHaveValue(address);
+      await expect(phone).toHaveValue('07700 900123');
+    }).toPass();
+    await add.getByRole('button', { name: 'Add participant' }).click();
+
+    await expect(phone).toHaveAccessibleDescription(
+      'Use international format, for example +14155550123.',
+    );
+    await expect(phone).toHaveAttribute('aria-invalid', 'true');
+    await expect(add.getByRole('alert').filter({ hasText: 'could not be added' })).toBeVisible();
+    await expect(name).toHaveValue('Jo');
+    await expect(email).toHaveValue(address);
+    await expect(phone).toHaveValue('07700 900123');
+    await expect(page.getByRole('list', { name: 'Participants' })).toHaveCount(0);
+
+    await expect(async () => {
+      await phone.fill('+44 7700 900123');
+      await expect(phone).toHaveValue('+44 7700 900123');
+    }).toPass();
+    await add.getByRole('button', { name: 'Add participant' }).click();
+    const list = page.getByRole('list', { name: 'Participants' });
+    await expect(list.getByText('Jo', { exact: true })).toBeVisible();
+    await expect(list.getByText(`${address} · +447700900123`)).toBeVisible();
+    await expect(name).toHaveValue('');
+    await expect(phone).toHaveValue('');
   });
 
   test('a new event keeps the time zone its organizer chose across two saves (TASK-124)', async ({

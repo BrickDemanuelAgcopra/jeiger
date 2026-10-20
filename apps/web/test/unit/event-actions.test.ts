@@ -8,6 +8,8 @@
  * - `sendInvitations` publishes a draft first and sends with the form's
  *   `Idempotency-Key`; a published event is not published again.
  * - Every action refuses without the CSRF check passing.
+ * - `addParticipant` reads a phone the way people type one and words each
+ *   refused box itself, sending nothing (TASK-130).
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,7 +43,7 @@ vi.mock('@/lib/server/api-client', async () => {
 });
 
 const { ApiError } = await import('@/lib/server/api-client');
-const { sendInvitations, setCostShare } = await import('@/actions/event.actions');
+const { addParticipant, sendInvitations, setCostShare } = await import('@/actions/event.actions');
 
 const EVENT = '5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11';
 const SAM = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f';
@@ -259,6 +261,58 @@ describe('sendInvitations', () => {
       form({ eventType: 'date', idempotencyKey: 'no spaces allowed' }),
     );
     expect(result.ok).toBe(false);
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('addParticipant (TASK-130)', () => {
+  it('drops spaces, dashes, dots and brackets from the phone before sending it', async () => {
+    apiFetch.mockResolvedValue({});
+    const result = await addParticipant(
+      undefined,
+      form({ name: 'Sam', email: 'sam@example.test', phone: '+1 (415) 555-01.23' }),
+    );
+    expect(result.ok).toBe(true);
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({
+      method: 'POST',
+      path: `/events/${EVENT}/participants`,
+      body: { name: 'Sam', email: 'sam@example.test', phone: '+14155550123' },
+    });
+  });
+
+  it('refuses a phone with no country code beside the phone box, and sends nothing', async () => {
+    const result = await addParticipant(
+      undefined,
+      form({ name: 'Sam', email: 'sam@example.test', phone: '07700 900123' }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'validation_failed',
+      fieldErrors: [
+        { path: 'phone', message: 'Use international format, for example +14155550123.' },
+      ],
+    });
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('says beside both boxes that an email or a phone is needed', async () => {
+    const result = await addParticipant(undefined, form({ name: 'Sam' }));
+    expect(result.ok).toBe(false);
+    expect(result.ok ? [] : result.fieldErrors.map(({ path, message }) => [path, message])).toEqual(
+      [
+        ['email', 'Add an email address or a phone number.'],
+        ['phone', 'Add an email address or a phone number.'],
+      ],
+    );
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('names an empty name and a malformed email on their own boxes', async () => {
+    const result = await addParticipant(undefined, form({ name: ' ', email: 'not-an-address' }));
+    expect(result.ok ? [] : result.fieldErrors.map(({ path }) => path).toSorted()).toEqual([
+      'email',
+      'name',
+    ]);
     expect(apiFetch).not.toHaveBeenCalled();
   });
 });

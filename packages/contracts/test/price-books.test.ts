@@ -133,7 +133,14 @@ describe('resolvePriceBook', () => {
       intro: fc.constant(null),
       priceTestId: fc.constantFrom(null, 't'),
       variant: fc.constant('a'),
-      effectiveFrom: fc.date({ min: T('2026-01-01T00:00:00Z'), max: T('2026-12-31T00:00:00Z') }),
+      // fast-check 4 draws `new Date(NaN)` unless told not to: the resolver rightly
+      // skips such a row, but the "in force" filter below does not (CI seed
+      // -158019620 on #118, TASK-130).
+      effectiveFrom: fc.date({
+        min: T('2026-01-01T00:00:00Z'),
+        max: T('2026-12-31T00:00:00Z'),
+        noInvalidDate: true,
+      }),
       effectiveUntil: fc.constant(null),
     });
     fc.assert(
