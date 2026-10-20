@@ -335,6 +335,21 @@ describe('MasonryService', () => {
       expect(again.items.map((c) => c.productId)).not.toContain(withoutImage?.productId);
     });
 
+    it('drops a card whose image is marked sensitive, even with a public URL (TASK-117m, q633)', async () => {
+      // A tile has no room for the cover, and an empty tile is worse than one
+      // fewer card. The view still carries its CDN URLs, the state no pipeline
+      // path creates today, so this fails if the sensitive check is removed.
+      const first = await subject.service.page(request());
+      const covered = first.items[1];
+
+      subject.media.sensitive.add(covered?.image.mediaId ?? '');
+      subject.orderRedis.store.clear();
+      const again = await subject.service.page(request());
+
+      expect(again.items.map((c) => c.productId)).not.toContain(covered?.productId);
+      expect(again.items).toHaveLength(first.items.length - 1);
+    });
+
     it('still advances the cursor past a dropped card, so nothing is served twice', async () => {
       // The property that makes dropping safe: the cursor is the last *ordered*
       // position, not the last card served.

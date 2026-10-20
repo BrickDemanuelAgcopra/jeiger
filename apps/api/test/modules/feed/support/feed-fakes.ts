@@ -221,6 +221,8 @@ export function cardRow(index: number, overrides: Partial<FeedCardRow> = {}): Fe
  */
 export class FakeMediaCards implements MediaCardsPort {
   missing = new Set<string>();
+  /** Answered with `sensitive: true` and their public URLs still on (TASK-117m). */
+  sensitive = new Set<string>();
   readonly calls: string[][] = [];
 
   async cardsFor(mediaIds: readonly string[]): Promise<Map<string, MediaView>> {
@@ -228,7 +230,7 @@ export class FakeMediaCards implements MediaCardsPort {
     const views = new Map<string, MediaView>();
     for (const id of mediaIds) {
       if (this.missing.has(id)) continue;
-      views.set(id, mediaView(id));
+      views.set(id, mediaView(id, this.sensitive.has(id) ? { sensitive: true } : {}));
     }
     return views;
   }

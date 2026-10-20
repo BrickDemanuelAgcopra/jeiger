@@ -25,18 +25,15 @@
  * `insertFlagDefaults`: in **production** a flag state *is* an administrator
  * decision, and a deploy that reset it would un-launch a feature.
  *
- * ## `masonry_home_v2` is left at `rollout 0`, deliberately
+ * ## `masonry_home_v2` is not written at all (TASK-117a, part 4)
  *
- * The rollout itself — 10% then 100%, with the dashboards watched in between — is
- * P41b's, and it is a sequence of deliberate steps rather than a seeded value. So
- * the seed guarantees the *starting* state, which is the one thing a rollout
- * needs and the one thing an inherited staging cannot be assumed to have:
- * `state: 'rollout'` with `rolloutPct: 0`, which resolves off for everybody while
- * putting the flag in the shape the next step edits.
- *
- * `rollout` rather than `disabled` because `disabled` means "never" whatever the
- * percentage is (`flags.ts`), so a flag left `disabled` at 10% is a rollout that
- * silently is not one.
+ * Until 2026-10-20 this seed also put `masonry_home_v2` at `rollout 0%` on every
+ * staging release, as the starting state of PDD §19's 10% → 100% rollout. The
+ * home page is now the masonry (TASK-117a), so that reset switched staging's
+ * home back to the fallback on every deploy, and whoever had turned it on had to
+ * do it again. The flag is an administrator decision on staging as it is on
+ * prod: `insertFlagDefaults` seeds it off on a fresh database, and after that
+ * only the console moves it.
  */
 
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
@@ -50,9 +47,6 @@ import { FlagsService } from './flags.service.js';
 
 /** PDD §19 step 1's three "off" flags. */
 const PHASE_ONE_OFF = ['date_events', 'rps_challenge', 'gift_this'] as const;
-
-/** The flag PDD §19 step 1 rolls out, and the state a rollout starts from. */
-const ROLLOUT_FLAG = 'masonry_home_v2';
 
 @Injectable()
 export class FlagsStagingSeedContributor implements OnModuleInit, StagingSeedContributor {
@@ -78,11 +72,7 @@ export class FlagsStagingSeedContributor implements OnModuleInit, StagingSeedCon
       await this.flags.set(key, { state: 'disabled', rolloutPct: 0, targeting: {} }, null);
     }
 
-    await this.flags.set(ROLLOUT_FLAG, { state: 'rollout', rolloutPct: 0, targeting: {} }, null);
-
-    this.logger.log(
-      `staging seed: ${String(PHASE_ONE_OFF.length)} flag(s) forced off, ${ROLLOUT_FLAG} at rollout 0%`,
-    );
-    return { written: { feature_flags: PHASE_ONE_OFF.length + 1 } };
+    this.logger.log(`staging seed: ${String(PHASE_ONE_OFF.length)} flag(s) forced off`);
+    return { written: { feature_flags: PHASE_ONE_OFF.length } };
   }
 }

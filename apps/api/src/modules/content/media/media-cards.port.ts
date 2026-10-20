@@ -53,3 +53,21 @@ export interface MediaCardsPort {
    */
   cardsFor(mediaIds: readonly string[]): Promise<Map<string, MediaView>>;
 }
+
+/**
+ * TASK-117m (q633) · the view, or `undefined` when it is marked sensitive.
+ *
+ * For a caller that draws the picture **unasked** and has nowhere to put a
+ * cover: a masonry tile, a home-feed band, an ad, an invitation email. Those
+ * skip the card or drop the picture. `cardsFor` itself still returns sensitive
+ * items, because the gallery and the co-brand logo read `sensitive` from the
+ * view and decide for themselves, so changing its answer would change theirs.
+ *
+ * Today a sensitive item is never published (P85a, `MediaService`), so it
+ * carries no public `url` and these callers drop it anyway. Nothing in the
+ * schema holds that, though: `media_published_check` asks only `approved`.
+ * This check makes the rule hold at the place that draws the picture.
+ */
+export function drawableUnasked(view: MediaView | undefined): MediaView | undefined {
+  return view?.sensitive === true ? undefined : view;
+}

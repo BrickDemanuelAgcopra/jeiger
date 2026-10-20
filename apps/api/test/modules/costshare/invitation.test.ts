@@ -478,6 +478,14 @@ describe('InvitationDispatcher (CS-4, NOT-2)', () => {
         }),
       ),
     ).toBe('https://cdn/s');
+    // TASK-117m (q633): an email has no cover, so a sensitive picture is left
+    // out even when it has a public URL, and the product goes without one.
+    expect(
+      publicImageUrl({
+        ...mediaView({ small: { url: 'https://cdn/s' } as never }),
+        sensitive: true,
+      }),
+    ).toBeNull();
   });
 });
 

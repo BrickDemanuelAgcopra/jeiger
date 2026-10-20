@@ -27,7 +27,11 @@ import {
   type MediaView,
 } from '@jeiger/contracts';
 
-import { MEDIA_CARDS, type MediaCardsPort } from '../content/media/media-cards.port.js';
+import {
+  drawableUnasked,
+  MEDIA_CARDS,
+  type MediaCardsPort,
+} from '../content/media/media-cards.port.js';
 import {
   FeedSectionRegistry,
   type FeedSectionContext,
@@ -39,10 +43,15 @@ import { CmsStore } from './cms.store.js';
 /** Largest first: a band is a wide picture. */
 const IMAGE_PREFERENCE = ['large', 'medium', 'small', 'thumb'] as const;
 
+/**
+ * A band's or an item's picture, or `null`. A sensitive one is dropped and the
+ * band drawn without it: a home-feed band has no room for a cover (q633).
+ */
 export function imageUrlOf(media: MediaView | undefined): string | null {
-  if (media === undefined) return null;
+  const drawable = drawableUnasked(media);
+  if (drawable === undefined) return null;
   for (const name of IMAGE_PREFERENCE) {
-    const url = media.variants[name]?.url;
+    const url = drawable.variants[name]?.url;
     if (url !== undefined) return url;
   }
   return null;
