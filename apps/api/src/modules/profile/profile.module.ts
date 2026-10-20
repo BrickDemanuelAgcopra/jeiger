@@ -37,6 +37,7 @@
  * | `PEOPLE_DISCOVERY` | out | feature map §19's nearby discovery, a `profiles ⋈ locations` query |
  * | `PLACE_RESIDENTS` | out | P90d · which of these accounts live in a country or city — a filter, never a list |
  * | `PROFILE_NAMES` | out | display names, batched — P42's join-request notification has to name who asked |
+ * | `PROFILE_BOOTSTRAP` | out | TASK-125 · identity creates the row at registration, with the registered name and the new-account privacy (q678, q684) |
  * | `SENSITIVE_FIELD_REGIONS` | out | P100d · which sensitive fields the catalogue offers in a country — a registration form follows the same rule |
  *
  * **P17 claimed the `profile` media owner and P18 takes it back**, which is the
@@ -88,6 +89,8 @@ import { MessagingPolicyService } from './privacy/messaging-policy.service.js';
 import { PEOPLE_DISCOVERY } from './discovery/people-discovery.port.js';
 import { PLACE_RESIDENTS } from './discovery/place-residents.port.js';
 import { PlaceResidentsService } from './discovery/place-residents.service.js';
+import { PROFILE_BOOTSTRAP } from './directory/profile-bootstrap.port.js';
+import { ProfileBootstrapService } from './directory/profile-bootstrap.service.js';
 import { PROFILE_NAMES } from './directory/profile-names.port.js';
 import { PROFILE_ATTRIBUTES } from './directory/profile-attributes.port.js';
 import { SENSITIVE_FIELD_REGIONS } from './directory/sensitive-field-regions.port.js';
@@ -218,6 +221,9 @@ import { TravelService } from './travel/travel.service.js';
      */
     ProfileNamesService,
     { provide: PROFILE_NAMES, useExisting: ProfileNamesService },
+    // TASK-125 · q678: identity creates the row at registration.
+    ProfileBootstrapService,
+    { provide: PROFILE_BOOTSTRAP, useExisting: ProfileBootstrapService },
     // P50. The rule engine's half of a badge; `modules/group`'s reputation job sets Super Organizer.
     EarnedBadgesService,
     { provide: EARNED_BADGES, useExisting: EarnedBadgesService },
@@ -277,6 +283,7 @@ import { TravelService } from './travel/travel.service.js';
     PEOPLE_DISCOVERY,
     PLACE_RESIDENTS,
     PROFILE_NAMES,
+    PROFILE_BOOTSTRAP,
     EARNED_BADGES,
     VERIFICATION_BADGES,
     PROFILE_ATTRIBUTES,

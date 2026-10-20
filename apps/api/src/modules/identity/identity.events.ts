@@ -38,16 +38,23 @@
  * which is what makes a lost event recoverable rather than permanent.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
+import {
+  PROFILE_BOOTSTRAP,
+  type ProfileBootstrapPort,
+} from '../profile/directory/profile-bootstrap.port.js';
 import type { User } from './entities/user.entity.js';
 
 @Injectable()
 export class IdentityEvents {
   private readonly logger = new Logger(IdentityEvents.name);
 
-  constructor(private readonly events: EventBusPublisher) {}
+  constructor(
+    private readonly events: EventBusPublisher,
+    @Inject(PROFILE_BOOTSTRAP) private readonly profiles: ProfileBootstrapPort,
+  ) {}
 
   /**
    * Announce a new account.
@@ -57,6 +64,20 @@ export class IdentityEvents {
    * it from which columns are null.
    */
   async registered(user: User, how: 'email' | 'phone' | 'social'): Promise<void> {
+    // TASK-125 (q678): the profile row, with the name the person registered
+    // with, so every surface that names them (`PROFILE_NAMES`) can. After the
+    // commit for the reason the event is, and best-effort for the reason the
+    // event is: the account exists either way, and the first profile edit (or
+    // the backfill) creates a row that is missing.
+    try {
+      await this.profiles.createFor(user.id, user.displayName);
+    } catch (error) {
+      this.logger.error(
+        `Could not create the profile row for ${user.id}: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+
     try {
       await this.events.publish({
         name: 'user.registered',

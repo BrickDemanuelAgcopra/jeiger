@@ -224,6 +224,34 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = Object.freeze({
 });
 
 /**
+ * The privacy a profile row starts with when the **platform** creates it at
+ * registration (TASK-125, PRD §12 q678, q684), rather than the person writing
+ * one.
+ *
+ * A row makes `/u/:userId` answer instead of "Page not found" (q684), so it
+ * must not show more than the absent row did. It is the most private setting
+ * that still lets `PROFILE_NAMES` name the person in an invitation and lets a
+ * recommendation link name them:
+ *
+ * - the four that hide things hide them, because groups, game stats and a
+ *   leaderboard place exist without the person writing anything;
+ * - `dmControl` and `allowProfileSharing` keep `DEFAULT_PROFILE_PRIVACY`'s
+ *   values, which an account with no row already resolves to: turning DMs or
+ *   sharing off would take away what such an account has today, and a
+ *   recommendation link cannot name a person whose sharing is off.
+ *
+ * The person changes any of it in their privacy settings.
+ */
+export const NEW_ACCOUNT_PROFILE_PRIVACY: ProfilePrivacy = Object.freeze({
+  hideGroups: true,
+  hideInterests: true,
+  dmControl: DEFAULT_PROFILE_PRIVACY.dmControl,
+  hideStats: true,
+  hideFromLeaderboard: true,
+  allowProfileSharing: DEFAULT_PROFILE_PRIVACY.allowProfileSharing,
+});
+
+/**
  * How a viewer stands to the profile they are looking at.
  *
  * Three values, which is exactly what `profile_field_values.visibility` can
