@@ -113,6 +113,33 @@ describe('login → feed → like → collection', () => {
       .withTimeout(TIMEOUT);
   });
 
+  it('opens the More sheet with the design’s five actions (TASK-117d)', async () => {
+    // Long-press reveals Share, Visit Site and More on the tile; More opens the sheet.
+    await element(by.id('product-card')).atIndex(0).longPress();
+    await element(by.id('card-more')).atIndex(0).tap();
+    await waitFor(element(by.id('card-actions')))
+      .toBeVisible()
+      .withTimeout(TIMEOUT);
+
+    // Like, Wishlist, Rate, Gift this — and Create event ▸ Meetup Event.
+    for (const action of ['like', 'wishlist', 'rate', 'gift', 'create-meetup-event']) {
+      // oxlint-disable-next-line no-await-in-loop -- Detox drives one device, one query at a time.
+      await detoxExpect(element(by.id(`card-action-${action}`))).toBeVisible();
+    }
+    // A fresh account has Date Mode off, so the server hides the Date Event
+    // (`mode` → `hide`), and the tile's own actions are not repeated.
+    await detoxExpect(element(by.id('card-action-create-date-event'))).not.toExist();
+    await detoxExpect(element(by.id('card-action-share'))).not.toExist();
+    await detoxExpect(element(by.id('card-action-open'))).not.toExist();
+    // The PR's proof that the sheet is the design's, kept with the run's artifacts.
+    await device.takeScreenshot('more-sheet');
+
+    await device.pressBack();
+    await waitFor(element(by.id('card-actions')))
+      .not.toBeVisible()
+      .withTimeout(TIMEOUT);
+  });
+
   it('likes a product from the card menu', async () => {
     // The tile carries Share and Visit Site; everything else is behind the
     // meatball, which opens the sheet. See `CardActionsSheet`.
