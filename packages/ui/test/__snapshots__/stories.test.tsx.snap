@@ -7075,7 +7075,7 @@ exports[`Events/Cost sharing and invitations > EventCards > renders the markup i
             class="type-h2 mt-1"
           >
             <a
-              class="jg-stretched focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+              class="jg-stretched text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
               href="/events/e1"
             >
               Ramen night before the late show
@@ -7171,7 +7171,7 @@ exports[`Events/Cost sharing and invitations > EventCards > renders the markup i
             class="type-h2 mt-1"
           >
             <a
-              class="jg-stretched focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+              class="jg-stretched text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
               href="/events/e2"
             >
               Ramen, then the planetarium

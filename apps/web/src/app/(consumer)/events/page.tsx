@@ -11,7 +11,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { Badge, Button, cn } from '@jeiger/ui';
+import { Badge, Button, cn, EventCard } from '@jeiger/ui';
 
 import { EVENT_CALENDAR_LISTS, type EventCalendarList } from '@jeiger/contracts';
 
@@ -99,22 +99,30 @@ export default async function MyEventsPage({
       ) : page.items.length === 0 ? (
         <p className="text-sm text-foreground-muted">{t(`empty.${list}`)}</p>
       ) : (
-        <ul className="flex flex-col gap-3" aria-label={t(`lists.${list}`)} data-testid="my-events">
+        // The kit's event card (feature map §11, "event lists"). The list read is
+        // the public view, which carries `status` but not PDD §8.1's negotiation
+        // state, so the corner shows the status in this language; the eyebrow is
+        // the type's own word, coloured only for the two kinds the kit pairs.
+        <ul
+          className="grid gap-4 sm:grid-cols-2"
+          aria-label={t(`lists.${list}`)}
+          data-testid="my-events"
+        >
           {page.items.map((event) => (
-            <li key={event.id} className="flex flex-col gap-1 rounded-md border border-border p-4">
-              <Link
+            <li key={event.id} className="flex">
+              <EventCard
+                className="w-full"
+                headingLevel={2}
                 href={eventHref(event.id)}
-                className="font-semibold underline-offset-4 hover:underline"
-              >
-                {event.title ?? t('untitled')}
-              </Link>
-              <span className="text-sm text-foreground-muted">
-                {formatEventWhen(event, locale) ?? t('noDate')}
-              </span>
-              <span className="flex flex-wrap gap-2">
-                <Badge size="sm">{tType(event.type)}</Badge>
-                <Badge size="sm">{tStatus(event.status)}</Badge>
-              </span>
+                event={{
+                  id: event.id,
+                  title: event.title ?? t('untitled'),
+                  ...(event.type === 'meetup' || event.type === 'date' ? { kind: event.type } : {}),
+                  when: formatEventWhen(event, locale) ?? t('noDate'),
+                }}
+                kindLabel={tType(event.type)}
+                badge={<Badge size="sm">{tStatus(event.status)}</Badge>}
+              />
             </li>
           ))}
         </ul>
