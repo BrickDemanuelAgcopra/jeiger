@@ -262,6 +262,38 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await expect(costShare.getByTestId('share-sum')).toHaveText('100%');
   });
 
+  test('a new event keeps the time zone its organizer chose across two saves (TASK-124)', async ({
+    page,
+  }) => {
+    // Found walking the Meetup journey on a prod-like database: after the first
+    // "Save details" the select showed the list's first zone, and the second
+    // save stored it, moving the start by the zones' difference.
+    test.setTimeout(180_000);
+    await signUp(page, false);
+
+    await createFromCard(page, 'Meetup Event');
+    await continueToForm(page, `${PREFIX} time zone`);
+
+    const details = page.getByRole('form', { name: 'Event details' });
+    await details.getByLabel('Date').fill('2026-11-21');
+    await details.getByLabel('Start time').fill('19:00');
+    await details.getByLabel('Duration (minutes)').fill('120');
+    await details.getByLabel('Time zone').selectOption('America/New_York');
+    await details.getByRole('button', { name: 'Save details' }).click();
+    await expect(details.getByText('Details saved.')).toBeVisible();
+    await expect(details.getByLabel('Time zone')).toHaveValue('America/New_York');
+
+    await details.getByLabel('Duration (minutes)').fill('90');
+    await details.getByRole('button', { name: 'Save details' }).click();
+    await expect(details.getByLabel('Duration (minutes)')).toHaveValue('90');
+
+    await page.reload();
+    const stored = page.getByRole('form', { name: 'Event details' });
+    await expect(stored.getByLabel('Time zone')).toHaveValue('America/New_York');
+    await expect(stored.getByLabel('Start time')).toHaveValue('19:00');
+    await expect(stored.getByLabel('Duration (minutes)')).toHaveValue('90');
+  });
+
   test('my events and the calendar list what the organizer hosts; pages are axe- and CSP-clean', async ({
     page,
     context,
