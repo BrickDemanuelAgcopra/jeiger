@@ -13,9 +13,20 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { FEATURE_KEY_META, type FeatureKey } from '@jeiger/contracts';
+import {
+  BooleanEntitlementSchema,
+  FEATURE_KEY_META,
+  LimitEntitlementSchema,
+  QuotaEntitlementSchema,
+  type FeatureKey,
+  type FeatureKind,
+} from '@jeiger/contracts';
 
-import { keysForAudience, quotaKeys } from '../../src/lib/entitlement-matrix';
+import {
+  ENTITLEMENT_TEMPLATES,
+  keysForAudience,
+  quotaKeys,
+} from '../../src/lib/entitlement-matrix';
 
 describe('keysForAudience', () => {
   it('offers exactly the keys the catalogue says that audience may hold', () => {
@@ -79,5 +90,25 @@ describe('quotaKeys', () => {
 
   it('includes a capability that is genuinely periodic', () => {
     expect(quotaKeys('consumer').map((entry) => entry.key)).toContain('dating.superswipe');
+  });
+});
+
+describe('ENTITLEMENT_TEMPLATES (TASK-124b)', () => {
+  // The placeholder is copied into a cell: if it does not parse with its
+  // kind's schema, the save is refused. The quota's said "month" and was.
+  const SCHEMA_OF = {
+    boolean: BooleanEntitlementSchema,
+    limit: LimitEntitlementSchema,
+    quota: QuotaEntitlementSchema,
+  } as const satisfies Record<FeatureKind, unknown>;
+
+  it.each(Object.entries(ENTITLEMENT_TEMPLATES))('the %s placeholder parses', (kind, text) => {
+    const parsed = SCHEMA_OF[kind as FeatureKind].safeParse(JSON.parse(text));
+    expect(parsed.error?.issues ?? []).toEqual([]);
+  });
+
+  it('has a placeholder for every kind a key can have', () => {
+    const kinds = new Set(Object.values(FEATURE_KEY_META).map((meta) => meta.kind));
+    for (const kind of kinds) expect(ENTITLEMENT_TEMPLATES[kind]).toBeDefined();
   });
 });

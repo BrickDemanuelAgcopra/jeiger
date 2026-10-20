@@ -14,6 +14,21 @@ import {
   type FeatureKind,
 } from '@jeiger/contracts';
 
+/**
+ * What a cell of each kind looks like, shown as the matrix input's placeholder.
+ *
+ * A `boolean` cell is a bare `true`, not an object — `BooleanEntitlementSchema`
+ * is `z.boolean()`. That is the shape somebody gets wrong first, and a
+ * placeholder is cheaper than a refusal they have to read. Each one must parse
+ * with its kind's schema (`entitlement-matrix.test.ts`): the quota's said
+ * `"month"` until TASK-124b, and copying it was refused.
+ */
+export const ENTITLEMENT_TEMPLATES: Readonly<Record<FeatureKind, string>> = {
+  boolean: 'true',
+  limit: '{"limit":5}',
+  quota: '{"limit":5,"period":"monthly"}',
+};
+
 /** A feature key with the metadata the grid needs: its kind and its audiences. */
 export interface MatrixKey {
   readonly key: FeatureKey;

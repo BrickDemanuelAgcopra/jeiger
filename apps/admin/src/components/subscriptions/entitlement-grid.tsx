@@ -41,21 +41,8 @@ import type { ActionResult } from '@/actions/action-result';
 import { setEntitlementsAction, type MatrixWriteResult } from '@/actions/subscriptions.actions';
 import { FormMessage } from '@/components/form-message';
 import { TableScroll } from '@/components/panel';
-import { ENTITLEMENT_KEY_NOTES } from '@/lib/entitlement-matrix';
+import { ENTITLEMENT_KEY_NOTES, ENTITLEMENT_TEMPLATES } from '@/lib/entitlement-matrix';
 import type { MatrixKey } from '@/lib/server/subscriptions';
-
-/**
- * What a cell of each kind looks like, shown as the input's placeholder.
- *
- * A `boolean` cell is a bare `true`, not an object — `BooleanEntitlementSchema`
- * is `z.boolean()`. That is the shape somebody gets wrong first, and a
- * placeholder is cheaper than a refusal they have to read.
- */
-const TEMPLATE: Readonly<Record<string, string>> = {
-  boolean: 'true',
-  limit: '{"limit":5}',
-  quota: '{"limit":5,"period":"month"}',
-};
 
 export function EntitlementGrid({
   planId,
@@ -144,7 +131,7 @@ export function EntitlementGrid({
                         aria-label={`Value for ${entry.key}`}
                         mono
                         defaultValue={value === undefined ? '' : JSON.stringify(value)}
-                        placeholder={`empty = not granted · e.g. ${TEMPLATE[entry.kind] ?? ''}`}
+                        placeholder={`empty = not granted · e.g. ${ENTITLEMENT_TEMPLATES[entry.kind]}`}
                         containerClassName="min-w-64"
                       />
                     ) : (

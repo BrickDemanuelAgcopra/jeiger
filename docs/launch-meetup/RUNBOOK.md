@@ -31,14 +31,24 @@ and nothing else. Walked through the API and then the web UI, as a freshly regis
 
 ## The writes (owner, admin console, signed in with TOTP)
 
-`https://admin.jeiger.com` → **Subscriptions**, on the default consumer plan (**Free**):
+**Done 2026-10-20 ~16:45Z**, before `v0.7.2` was tagged (the owner's decision; the operator tagged
+`v0.7.2` on `7f40b48a` at once, which carries the EVT-3 time-zone fix, #113).
 
-| Screen                       | Cell                  | Value                                                              | Why                                                                                     |
-| ---------------------------- | --------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Subscriptions ▸ Entitlements | `event.create.meetup` | granted (`true`)                                                   | draft, create, cost share, send, approve                                                |
-| Subscriptions ▸ Quotas       | `events.per_month`    | a limit of **N per month** (`{ "limit": N, "period": "monthly" }`) | spent once per publish; **N is the owner's number**, and an empty limit means unlimited |
+Both cells are on **one** screen: `https://admin.jeiger.com` → **Subscriptions ▸ Entitlements** → the
+default consumer plan (**Free**) → **Save matrix**. Save matrix replaces the plan's whole matrix, so
+the save carries every cell shown, not only the two changed ones. **Subscriptions ▸ Quotas is
+read-only**: it lists the quota cells, it does not edit them.
 
-Both writes are audited (`admin_audit`). The entitlement cache follows the write.
+| Cell                  | Value                            | Why                                      |
+| --------------------- | -------------------------------- | ---------------------------------------- |
+| `event.create.meetup` | `true`                           | draft, create, cost share, send, approve |
+| `events.per_month`    | `{"limit":3,"period":"monthly"}` | spent once per publish (owner: 3)        |
+
+The period is one of `daily`, `weekly`, `monthly` (`QUOTA_PERIODS`). The console's placeholder said
+`"month"` until TASK-124b, and a value copied from it was refused.
+
+Both writes are audited (`admin_audit`). The API does not see a write at once: cached matrices lapse
+within `entitlement.cache_ttl_seconds` (≤ 60 s).
 
 ## Check (owner, a browser, signed in as an ordinary consumer account, not the admin)
 
