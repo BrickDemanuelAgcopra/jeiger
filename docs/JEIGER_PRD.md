@@ -136,7 +136,7 @@ Requirements are grouped by domain. IDs use the prefix of the domain. Priority: 
 |---|---|---|
 | HOME-1 | Masonry grid of product cards, ordered featured → random across businesses, infinite scroll, responsive columns | P0 |
 | HOME-2 | Card shows product image, business name, price; icons **Share** and **Visit Site** | P0 |
-| HOME-3 | Card meatball menu: **Like**, **Wishlist**, **Rate**, **Gift this**, **Create Event ▸ Meetup Event / Date Event** | P0 |
+| HOME-3 | Card meatball menu: **Like**, **Wishlist**, **Rate**, **Gift this**, **Create Event ▸ Meetup Event / Date Event**. Signed out (owner, 2026-10-20, TASK-117n): Like, Wishlist and Rate are shown marked **Sign in** and lead to sign-in; Gift this and Create Event are hidden (flag-gated) | P0 |
 | HOME-4 | Create Event opens the event form pre-filled with the product as Theme | P0 |
 | HOME-5 | Gift this: send product to user/email/phone, pay via Stripe or app store; business fulfils/redeems; refund policy | P1 |
 | HOME-6 | Business dashboard shows per-product likes/wishlists/ratings/gifts/events; Super Admin has global visualizations by product, business, category, region, time | P1 |
