@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-117e check + TASK-117a launch catalogue on prod, per docs/launch-catalogue/RUNBOOK.md.
+# ONE block. The owner runs it on the PC (this machine, which holds C:\dev\jeiger-launch-photos),
+# in Git Bash:   bash launch-catalogue-prod.sh 2>&1 | tee ~/launch-catalogue-prod.log
+# It reaches the cluster only as brick@jeiger-1 over SSH (sudo k3s kubectl), and the site only
+# through public URLs. On any failure it prints STOP and exits. Send back only the lines from the
+# first STOP up, or the whole log if it ends with "ALL PASSED".
+#
+# BEFORE RUNNING (owner, Cloudflare dashboard, zone brisrania.com): set the DNS record
+# img.brisrania.com to Proxied (orange cloud). img-staging is already orange; SSL/TLS stays
+# Full (strict). Prod's origin cert (Let's Encrypt, CN=img.brisrania.com) has been issued since
+# 2026-10-19 22:44Z. While the record is grey, the origin's Cloudflare-only lock answers 403 to
+# everything, which is what step A checks for.
+#
+# What it writes: (B2) the storage diet, which on v0.7.0 with media.publish_moves_variants off
+# drops raw uploads only; (B3) the launch catalogue: 8 listings, 32 products, 48 photos, 8 owner
+# accounts with no password and suppressed addresses. Re-runnable. It does NOT turn on
+# masonry_home_v2 (that is TASK-117a's flag rollout, a separate step).
+set -euo pipefail
+JEIGER1=brick@84.247.158.100
+PHOTOS='C:/dev/jeiger-launch-photos'
+IMG=https://img.brisrania.com
+API=https://api.jeiger.com/api/v1
+WANT_IMAGE=ghcr.io/brickdemanuelagcopra/api-core:v0.7.0
+SLUGS='larkspur-rye-bakehouse ninth-lantern-coffee mossgate-florals kilnworks-clay-studio velvet-tern-jewelry wren-cinder-kitchen paper-kite-gelato second-reel-vintage'
+stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+# Windows OpenSSH holds the key (the agent); Git Bash's own ssh gets "Permission denied (publickey)".
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+# -n: no SSH call reads the terminal, except B1's photo pipe, which has its own.
+node1() { "$SSH" -n -o BatchMode=yes "$JEIGER1" "$@"; }
+code() { curl -s -o /dev/null -m 20 -w '%{http_code}' "$@"; }
+echo "== launch catalogue on prod, $(date -u +%FT%TZ)"
+
+# ---- A: public media is served through Cloudflare (read-only) ---------------------------
+echo '== A: img.brisrania.com (read-only)'
+for i in $(seq 1 12); do
+  ray=$(curl -s -o /dev/null -m 20 -D - "$IMG/media/launch-check-missing.webp" | tr -d '\r' | grep -i '^cf-ray:' || true)
+  [ -n "$ray" ] && break
+  echo "   no cf-ray yet (attempt $i of 12): is img.brisrania.com Proxied? waiting 10 s"; sleep 10
+done
+[ -n "$ray" ] || stop 'A: img.brisrania.com is not behind Cloudflare (no cf-ray). Set the record to Proxied.'
+c=$(code "$IMG/media/launch-check-missing.webp"); echo "   GET /media/<missing> via Cloudflare -> $c"; [ "$c" = 404 ] || stop "A: missing key answered $c, want 404"
+c=$(code "$IMG/");                               echo "   GET / -> $c";                            [ "$c" = 404 ] || stop "A: / answered $c, want 404"
+c=$(code "$IMG/media-private/x");                echo "   GET /media-private/x -> $c";             [ "$c" = 404 ] || stop "A: /media-private/x answered $c, want 404"
+c=$(code -X PUT "$IMG/media/x");                 echo "   PUT /media/x -> $c";                     [ "$c" = 405 ] || stop "A: PUT answered $c, want 405"
+for ip in 84.247.158.100 84.247.158.99 84.247.158.97; do
+  c=$(code --resolve "img.brisrania.com:443:$ip" "$IMG/media/x"); echo "   direct to $ip /media/x -> $c"
+  [ "$c" = 403 ] || stop "A: origin $ip answered $c off Cloudflare, want 403 (the lock)"
+done
+echo '   A PASSED'
+
+# ---- B0: pre-checks ---------------------------------------------------------------------
+echo '== B0: pre-checks'
+[ -d "$PHOTOS/businesses" ] && [ -d "$PHOTOS/products" ] || stop "B0: $PHOTOS has no businesses/ and products/"
+read -rp 'Super Admin email to record as --actor (the owner account a936ccb9): ' ACTOR
+case "$ACTOR" in *@*.*) ;; *) stop 'B0: that is not an email address' ;; esac
+POD=$(node1 "sudo k3s kubectl -n prod get pods -l app.kubernetes.io/name=api-core --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}'")
+[ -n "$POD" ] || stop 'B0: no running api-core pod'
+img=$(node1 "sudo k3s kubectl -n prod get pod $POD -o jsonpath='{.spec.containers[0].image}'")
+echo "   pod $POD image $img"; [ "$img" = "$WANT_IMAGE" ] || stop "B0: api-core runs $img, want $WANT_IMAGE"
+kx() { node1 "sudo k3s kubectl -n prod exec $POD -- $*"; }
+kx 'sh -c "command -v tar >/dev/null && df -m /tmp | tail -1"' || stop 'B0: no tar or no /tmp in the pod'
+cleanup() { kx 'rm -rf /tmp/launch-photos' >/dev/null 2>&1 && echo "   removed /tmp/launch-photos from $POD" || echo "   WARN: could not remove /tmp/launch-photos from $POD"; }
+trap cleanup EXIT
+
+# ---- B1: photos into the pod (no copy is left on jeiger-1) -------------------------------
+echo '== B1: copy the photos into the pod'
+tar cf - -C "$PHOTOS" businesses products | "$SSH" -o BatchMode=yes "$JEIGER1" "sudo k3s kubectl -n prod exec -i $POD -- sh -c 'rm -rf /tmp/launch-photos && mkdir -p /tmp/launch-photos && tar xf - -C /tmp/launch-photos'"
+n=$(kx 'sh -c "find /tmp/launch-photos -type f | wc -l"'); echo "   files in pod: $n"; [ "$n" = 48 ] || stop "B1: $n files in the pod, want 48"
+# The bytes, not just the count: one digest over every file's sha256, on both sides.
+here=$(cd "$PHOTOS" && find businesses products -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-64)
+there=$(kx 'sh -c "cd /tmp/launch-photos && find businesses products -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-64"')
+echo "   digest here $here, in pod $there"; [ "$here" = "$there" ] || stop 'B1: the photos in the pod differ from the PC'
+
+# ---- B2: storage diet (runbook prerequisite 5): dry run, real, dry run -------------------
+echo '== B2: storage diet'
+for args in '' '--confirm' ''; do
+  echo "   -- media-storage-diet ${args:-(dry run)}"
+  out=$(kx node dist/modules/content/media/scripts/media-storage-diet.js $args 2>&1) || { printf '%s\n' "$out"; stop "B2: storage diet ${args:-dry run} failed"; }
+  printf '%s\n' "$out" | sed 's/^/   /'
+  printf '%s\n' "$out" | grep -q 'MISSING' && stop 'B2: MISSING line(s) above: a variant in neither bucket'
+done
+
+# ---- B3: seed: dry run, then --confirm ---------------------------------------------------
+echo '== B3: launch:catalogue seed'
+SEED="node dist/infra/launch-catalogue/scripts/launch-catalogue.js seed --photos /tmp/launch-photos --actor $ACTOR"
+out=$(kx $SEED 2>&1) || { printf '%s\n' "$out"; stop 'B3: dry run refused'; }
+printf '%s\n' "$out" | sed 's/^/   /'
+printf '%s\n' "$out" | grep -q '48 of 48 photos ready' || stop 'B3: the pod does not see 48 of 48 photos'
+out=$(kx $SEED --confirm 2>&1) || { printf '%s\n' "$out"; stop 'B3: seed failed (re-runnable once the cause is fixed)'; }
+printf '%s\n' "$out" | sed 's/^/   /'
+printf '%s\n' "$out" | grep -q 'NOT PUBLISHED' && stop 'B3: moderation held photo(s) above; their products stay inactive'
+[ "$(printf '%s\n' "$out" | grep -c '  seeded ')" = 8 ] || stop 'B3: did not print "seeded" for all 8 merchants'
+
+# ---- B4: verify through the public API and Cloudflare (read-only) ------------------------
+echo '== B4: verify'
+url=''
+for s in $SLUGS; do
+  body=$(curl -s -m 20 "$API/businesses/$s")
+  id=$(printf '%s' "$body" | python -I -c 'import json,sys; b=json.load(sys.stdin); print(b.get("id",""))')
+  [ -n "$id" ] || stop "B4: GET /businesses/$s -> $(printf '%s' "$body" | head -c 200)"
+  g=$(curl -s -m 20 "$API/galleries/business/$id")
+  u=$(printf '%s' "$g" | python -I -c '
+import json, re, sys
+urls = re.findall(r"https://img\.brisrania\.com/media/[^\"\s]+", sys.stdin.read())
+print(len(urls), urls[0] if urls else "")')
+  echo "   $s: id ${id:0:8}…, public photo URLs in gallery: ${u%% *}"
+  [ "${u%% *}" -gt 0 ] || stop "B4: $s has no img.brisrania.com URL in its gallery"
+  [ -n "$url" ] || url=${u#* }
+done
+echo "   photo: ${url%%\?*}"
+h1=$(curl -s -o /dev/null -m 20 -D - "$url" | tr -d '\r')
+h2=$(curl -s -o /dev/null -m 20 -D - "$url" | tr -d '\r')
+h3=$(curl -s -o /dev/null -m 20 -D - "${url%%\?*}?versionId=x" | tr -d '\r')
+hdr() { printf '%s\n' "$1" | grep -i "^$2:" | head -1 | cut -d' ' -f2-; }
+st1=$(printf '%s\n' "$h1" | head -1 | cut -d' ' -f2); st3=$(printf '%s\n' "$h3" | head -1 | cut -d' ' -f2)
+echo "   1st: $st1 $(hdr "$h1" content-type) cf-cache-status=$(hdr "$h1" cf-cache-status) etag=$(hdr "$h1" etag)"
+echo "   2nd: cf-cache-status=$(hdr "$h2" cf-cache-status)"
+echo "   ?versionId=x: $st3 etag=$(hdr "$h3" etag)"
+[ "$st1" = 200 ] || stop "B4: photo answered $st1"
+[ "$(hdr "$h1" content-type)" = image/webp ] || stop 'B4: photo is not image/webp'
+printf '%s\n' "$h1" | grep -qi '^set-cookie:' && stop 'B4: photo response sets a cookie'
+[ "$(hdr "$h2" cf-cache-status)" = HIT ] || stop 'B4: second request was not a Cloudflare HIT'
+[ "$st3" = 200 ] && [ "$(hdr "$h3" etag)" = "$(hdr "$h1" etag)" ] || stop 'B4: ?versionId=x did not serve the same object'
+echo '== ALL PASSED. Not done here: masonry_home_v2 (TASK-117a flag rollout).'
