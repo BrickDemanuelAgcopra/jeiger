@@ -131,6 +131,38 @@ describe('the meatball menu', () => {
     expect(screen.queryByRole('menuitem', { name: /create event/iu })).not.toBeInTheDocument();
   });
 
+  it('draws no trigger when every entry is hidden, so it never opens an empty menu (TASK-117n)', () => {
+    renderCard({
+      available: {
+        like: 'hide',
+        wishlist: 'hide',
+        rate: 'hide',
+        gift: 'hide',
+        'create-meetup-event': 'hide',
+        'create-date-event': 'hide',
+      },
+    });
+
+    expect(screen.queryByRole('button', { name: /more actions for/iu })).not.toBeInTheDocument();
+    // Share and Visit Site are not menu entries and stay.
+    expect(screen.getByRole('button', { name: `Share ${product.name}` })).toBeInTheDocument();
+  });
+
+  it('keeps the trigger while one entry is left', async () => {
+    renderCard({
+      available: {
+        like: 'hide',
+        wishlist: 'hide',
+        gift: 'hide',
+        'create-meetup-event': 'hide',
+        'create-date-event': 'hide',
+      },
+    });
+    await openMenu();
+
+    expect(await screen.findByRole('menuitem', { name: /^rate/iu })).toBeInTheDocument();
+  });
+
   it('keeps the submenu when only one kind is available', async () => {
     renderCard({ available: { 'create-date-event': 'hide' } });
     await openMenu();
@@ -160,6 +192,16 @@ describe('the title', () => {
 
     await userEvent.setup().click(title);
     expect(onAction).toHaveBeenCalledWith('open', product);
+  });
+
+  it('takes the card’s colour, not the link colour, over the photograph (TASK-117n)', () => {
+    renderCard({ href: '/somewhere' });
+
+    // The base layer paints every `a` ember; over a photo that is unreadable.
+    expect(screen.getByRole('link', { name: product.name })).toHaveClass(
+      'text-inherit',
+      'hover:text-inherit',
+    );
   });
 
   it('renders through a caller-supplied link component', () => {

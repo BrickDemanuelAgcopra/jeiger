@@ -52,10 +52,16 @@ describe('cardAvailability', () => {
 });
 
 describe('SIGNED_OUT_AVAILABILITY', () => {
-  it('hides everything that writes something', () => {
-    for (const action of ['like', 'wishlist', 'rate', 'gift'] as const) {
-      expect(SIGNED_OUT_AVAILABILITY[action]).toBe('hide');
+  it('offers the ungated writes as sign-in entries (TASK-117n)', () => {
+    // `upgrade` signed out means "an account": the entry is drawn, marked, and
+    // the feed sends the visitor to sign in.
+    for (const action of ['like', 'wishlist', 'rate'] as const) {
+      expect(SIGNED_OUT_AVAILABILITY[action]).toBe('upgrade');
     }
+  });
+
+  it('hides what a flag may have switched off', () => {
+    expect(SIGNED_OUT_AVAILABILITY.gift).toBe('hide');
     expect(SIGNED_OUT_AVAILABILITY['create-meetup-event']).toBe('hide');
     expect(SIGNED_OUT_AVAILABILITY['create-date-event']).toBe('hide');
   });

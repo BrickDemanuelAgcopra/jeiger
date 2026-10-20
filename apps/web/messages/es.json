@@ -506,6 +506,7 @@
     "likeLimitReached": "Has alcanzado el límite de «me gusta» de hoy.",
     "upgradeToCreate": "Tu plan todavía no incluye esto.",
     "upgradeLabel": "Mejorar",
+    "signInLabel": "Iniciar sesión",
     "dateInvitee": {
       "title": "Una cita en torno a {name}",
       "description": "¿Con quién es la cita? Tus coincidencias pueden ser invitadas de inmediato.",

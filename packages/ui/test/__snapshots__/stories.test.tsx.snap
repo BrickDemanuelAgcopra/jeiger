@@ -8521,7 +8521,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_3q_"
+                id="radix-_r_3m_"
                 title="More actions for Tonkotsu ramen set for two"
                 type="button"
               >
@@ -8559,23 +8559,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Tonkotsu ramen set for two
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kōya Izakaya
                 </p>
@@ -8686,7 +8686,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_3s_"
+                id="radix-_r_3o_"
                 title="More actions for Ceramic pour-over kit"
                 type="button"
               >
@@ -8724,23 +8724,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Ceramic pour-over kit
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Basalt Coffee
                 </p>
@@ -8857,7 +8857,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_3u_"
+                id="radix-_r_3q_"
                 title="More actions for Bouldering day pass"
                 type="button"
               >
@@ -8895,23 +8895,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Bouldering day pass
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Regolith Climb
                 </p>
@@ -9022,7 +9022,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_40_"
+                id="radix-_r_3s_"
                 title="More actions for Sunset kayak rental"
                 type="button"
               >
@@ -9060,23 +9060,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Sunset kayak rental
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Tidewater Co.
                 </p>
@@ -9187,7 +9187,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_42_"
+                id="radix-_r_3u_"
                 title="More actions for Omakase counter · 8 courses"
                 type="button"
               >
@@ -9225,23 +9225,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Omakase counter · 8 courses
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Umi Sushi
                 </p>
@@ -9352,7 +9352,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_44_"
+                id="radix-_r_40_"
                 title="More actions for Vinyl listening booth · 1h"
                 type="button"
               >
@@ -9390,23 +9390,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Vinyl listening booth · 1h
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Orbit Records
                 </p>
@@ -9540,7 +9540,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_46_"
+                id="radix-_r_42_"
                 title="More actions for Rooftop cinema ticket"
                 type="button"
               >
@@ -9578,23 +9578,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Rooftop cinema ticket
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Skyline Screens
                 </p>
@@ -9705,7 +9705,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_48_"
+                id="radix-_r_44_"
                 title="More actions for Pottery wheel taster"
                 type="button"
               >
@@ -9743,23 +9743,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Pottery wheel taster
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kiln & Co.
                 </p>
@@ -9870,7 +9870,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_4a_"
+                id="radix-_r_46_"
                 title="More actions for Natural wine flight"
                 type="button"
               >
@@ -9908,23 +9908,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Natural wine flight
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Cellar 42
                 </p>
@@ -10035,7 +10035,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_4c_"
+                id="radix-_r_48_"
                 title="More actions for Night trail run · guided"
                 type="button"
               >
@@ -10073,23 +10073,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Night trail run · guided
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Ridgeline Runners
                 </p>
@@ -10200,7 +10200,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_4e_"
+                id="radix-_r_4a_"
                 title="More actions for Neon glass workshop"
                 type="button"
               >
@@ -10238,23 +10238,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Neon glass workshop
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Lumen Studio
                 </p>
@@ -10371,7 +10371,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_4g_"
+                id="radix-_r_4c_"
                 title="More actions for Board-game table · 3h"
                 type="button"
               >
@@ -10409,23 +10409,23 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Board-game table · 3h
                   </button>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Meeple House
                 </p>
@@ -11576,23 +11576,23 @@ exports[`Feed/Discovery > CardActionAvailability > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <a
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     href="/biz/koya/products#p1"
                   >
                     Tonkotsu ramen set for two
                   </a>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kōya Izakaya
                 </p>
@@ -11763,23 +11763,23 @@ exports[`Feed/Discovery > CardActionAvailability > renders the markup it is comm
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <a
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     href="/biz/koya/products#p1"
                   >
                     Tonkotsu ramen set for two
                   </a>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kōya Izakaya
                 </p>
@@ -11904,69 +11904,25 @@ exports[`Feed/Discovery > CardActionAvailability > renders the markup it is comm
                   />
                 </svg>
               </button>
-              <button
-                aria-expanded="false"
-                aria-haspopup="menu"
-                aria-label="More actions for Tonkotsu ramen set for two"
-                aria-pressed="false"
-                class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
-                data-slot="icon-button"
-                data-state="closed"
-                id="radix-_r_3i_"
-                title="More actions for Tonkotsu ramen set for two"
-                type="button"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
-                  data-slot="icon"
-                  fill="none"
-                  focusable="false"
-                  height="1em"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="1.75"
-                  viewBox="0 0 24 24"
-                  width="1em"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="1"
-                  />
-                  <circle
-                    cx="19"
-                    cy="12"
-                    r="1"
-                  />
-                  <circle
-                    cx="5"
-                    cy="12"
-                    r="1"
-                  />
-                </svg>
-              </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h3
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <a
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     href="/biz/koya/products#p1"
                   >
                     Tonkotsu ramen set for two
                   </a>
                 </h3>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kōya Izakaya
                 </p>
@@ -12142,23 +12098,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Tonkotsu ramen set for two
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Kōya Izakaya
               </p>
@@ -12307,23 +12263,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Ceramic pour-over kit
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Basalt Coffee
               </p>
@@ -12478,23 +12434,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Bouldering day pass
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Regolith Climb
               </p>
@@ -12643,23 +12599,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Sunset kayak rental
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Tidewater Co.
               </p>
@@ -12808,23 +12764,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Omakase counter · 8 courses
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Umi Sushi
               </p>
@@ -12973,23 +12929,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Vinyl listening booth · 1h
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Orbit Records
               </p>
@@ -13144,23 +13100,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Rooftop cinema ticket
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Skyline Screens
               </p>
@@ -13309,23 +13265,23 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             </button>
           </div>
           <div
-            class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+            class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
           >
             <div
-              class="min-w-0"
+              class="min-w-0 flex-1 basis-20"
             >
               <h3
                 class="type-body-sm font-display font-semibold tracking-tight"
               >
                 <button
-                  class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                   type="button"
                 >
                   Pottery wheel taster
                 </button>
               </h3>
               <p
-                class="type-caption truncate text-regolith-800/80"
+                class="type-caption truncate text-regolith-800"
               >
                 Kiln & Co.
               </p>
@@ -13491,23 +13447,23 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           </button>
         </div>
         <div
-          class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+          class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
         >
           <div
-            class="min-w-0"
+            class="min-w-0 flex-1 basis-20"
           >
             <h3
               class="type-body-sm font-display font-semibold tracking-tight"
             >
               <button
-                class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                 type="button"
               >
                 Tonkotsu ramen set for two
               </button>
             </h3>
             <p
-              class="type-caption truncate text-regolith-800/80"
+              class="type-caption truncate text-regolith-800"
             >
               Kōya Izakaya
             </p>
@@ -13656,23 +13612,23 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           </button>
         </div>
         <div
-          class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+          class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
         >
           <div
-            class="min-w-0"
+            class="min-w-0 flex-1 basis-20"
           >
             <h3
               class="type-body-sm font-display font-semibold tracking-tight"
             >
               <button
-                class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                 type="button"
               >
                 Ceramic pour-over kit
               </button>
             </h3>
             <p
-              class="type-caption truncate text-regolith-800/80"
+              class="type-caption truncate text-regolith-800"
             >
               Basalt Coffee
             </p>
@@ -13827,23 +13783,23 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           </button>
         </div>
         <div
-          class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+          class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
         >
           <div
-            class="min-w-0"
+            class="min-w-0 flex-1 basis-20"
           >
             <h3
               class="type-body-sm font-display font-semibold tracking-tight"
             >
               <button
-                class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                 type="button"
               >
                 Bouldering day pass
               </button>
             </h3>
             <p
-              class="type-caption truncate text-regolith-800/80"
+              class="type-caption truncate text-regolith-800"
             >
               Regolith Climb
             </p>
@@ -13992,23 +13948,23 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           </button>
         </div>
         <div
-          class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+          class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
         >
           <div
-            class="min-w-0"
+            class="min-w-0 flex-1 basis-20"
           >
             <h3
               class="type-body-sm font-display font-semibold tracking-tight"
             >
               <button
-                class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                 type="button"
               >
                 Sunset kayak rental
               </button>
             </h3>
             <p
-              class="type-caption truncate text-regolith-800/80"
+              class="type-caption truncate text-regolith-800"
             >
               Tidewater Co.
             </p>
@@ -17986,7 +17942,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                 aria-label="Pick rock"
                 class="sr-only"
                 disabled=""
-                name="rps-pick-_r_5g_"
+                name="rps-pick-_r_5c_"
                 type="radio"
                 value="rock"
               />
@@ -18055,7 +18011,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                 aria-label="Pick paper"
                 class="sr-only"
                 disabled=""
-                name="rps-pick-_r_5g_"
+                name="rps-pick-_r_5c_"
                 type="radio"
                 value="paper"
               />
@@ -18121,7 +18077,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                 aria-label="Pick scissors"
                 class="sr-only"
                 disabled=""
-                name="rps-pick-_r_5g_"
+                name="rps-pick-_r_5c_"
                 type="radio"
                 value="scissors"
               />
@@ -18495,7 +18451,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               <input
                 aria-label="Pick rock"
                 class="sr-only"
-                name="rps-pick-_r_5e_"
+                name="rps-pick-_r_5a_"
                 type="radio"
                 value="rock"
               />
@@ -18563,7 +18519,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               <input
                 aria-label="Pick paper"
                 class="sr-only"
-                name="rps-pick-_r_5e_"
+                name="rps-pick-_r_5a_"
                 type="radio"
                 value="paper"
               />
@@ -18628,7 +18584,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               <input
                 aria-label="Pick scissors"
                 class="sr-only"
-                name="rps-pick-_r_5e_"
+                name="rps-pick-_r_5a_"
                 type="radio"
                 value="scissors"
               />
@@ -19020,7 +18976,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               <input
                 aria-label="Pick rock"
                 class="sr-only"
-                name="rps-pick-_r_5c_"
+                name="rps-pick-_r_58_"
                 type="radio"
                 value="rock"
               />
@@ -19088,7 +19044,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               <input
                 aria-label="Pick paper"
                 class="sr-only"
-                name="rps-pick-_r_5c_"
+                name="rps-pick-_r_58_"
                 type="radio"
                 value="paper"
               />
@@ -19153,7 +19109,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               <input
                 aria-label="Pick scissors"
                 class="sr-only"
-                name="rps-pick-_r_5c_"
+                name="rps-pick-_r_58_"
                 type="radio"
                 value="scissors"
               />
@@ -22166,7 +22122,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               <input
                 aria-label="Pick rock"
                 class="sr-only"
-                name="rps-pick-_r_5i_"
+                name="rps-pick-_r_5e_"
                 type="radio"
                 value="rock"
               />
@@ -22234,7 +22190,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               <input
                 aria-label="Pick paper"
                 class="sr-only"
-                name="rps-pick-_r_5i_"
+                name="rps-pick-_r_5e_"
                 type="radio"
                 value="paper"
               />
@@ -22299,7 +22255,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               <input
                 aria-label="Pick scissors"
                 class="sr-only"
-                name="rps-pick-_r_5i_"
+                name="rps-pick-_r_5e_"
                 type="radio"
                 value="scissors"
               />
@@ -24537,7 +24493,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
   data-theme="dark"
 >
   <header
-    class="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:h-17 md:flex-nowrap md:gap-5 md:px-8 md:py-0 bg-glass backdrop-blur-glass"
+    class="sticky top-0 z-20 flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b border-border px-3 py-3 sm:gap-x-3 sm:px-4 md:h-17 md:flex-nowrap md:gap-5 md:px-8 md:py-0 bg-glass backdrop-blur-glass"
     data-slot="app-header"
   >
     <a
@@ -24567,7 +24523,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
       class="order-last w-full md:order-none md:ml-3 md:w-auto"
     >
       <ul
-        class="flex flex-wrap gap-1"
+        class="flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap md:flex-wrap md:overflow-visible"
       >
         <li>
           <a
@@ -24659,7 +24615,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               aria-label="Search"
               class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-body-sm"
               data-slot="input"
-              id="_r_6m_"
+              id="_r_6i_"
               placeholder="Search products, places, groups, people…"
               type="search"
             />
@@ -24690,7 +24646,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
         class="relative inline-flex shrink-0 items-center rounded-pill border transition-colors duration-(--dur-base) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-(--opacity-disabled) data-[state=unchecked]:border-border-strong data-[state=unchecked]:bg-surface-sunken data-[state=unchecked]:inset-shadow-edge data-[state=checked]:border-transparent motion-reduce:transition-none h-7 w-12 data-[state=checked]:bg-uv data-[state=checked]:shadow-glow-uv"
         data-slot="switch"
         data-state="unchecked"
-        id="_r_6n_"
+        id="_r_6j_"
         role="switch"
         type="button"
         value="on"
@@ -24702,7 +24658,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
       </button>
       <label
         class="type-body-sm cursor-pointer font-medium whitespace-nowrap"
-        for="_r_6n_"
+        for="_r_6j_"
       >
         Date Mode
       </label>
@@ -24950,7 +24906,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
       <ul
         aria-label="Filters"
         class="contents"
-        id="_r_6o_"
+        id="_r_6k_"
       >
         <li>
           <button
@@ -25162,7 +25118,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_6p_"
+                id="radix-_r_6l_"
                 title="More actions for Tonkotsu ramen set for two"
                 type="button"
               >
@@ -25200,23 +25156,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Tonkotsu ramen set for two
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kōya Izakaya
                 </p>
@@ -25327,7 +25283,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_6r_"
+                id="radix-_r_6n_"
                 title="More actions for Ceramic pour-over kit"
                 type="button"
               >
@@ -25365,23 +25321,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Ceramic pour-over kit
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Basalt Coffee
                 </p>
@@ -25498,7 +25454,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_6t_"
+                id="radix-_r_6p_"
                 title="More actions for Bouldering day pass"
                 type="button"
               >
@@ -25536,23 +25492,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Bouldering day pass
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Regolith Climb
                 </p>
@@ -25663,7 +25619,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_6v_"
+                id="radix-_r_6r_"
                 title="More actions for Sunset kayak rental"
                 type="button"
               >
@@ -25701,23 +25657,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Sunset kayak rental
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Tidewater Co.
                 </p>
@@ -25828,7 +25784,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_71_"
+                id="radix-_r_6t_"
                 title="More actions for Omakase counter · 8 courses"
                 type="button"
               >
@@ -25866,23 +25822,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Omakase counter · 8 courses
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Umi Sushi
                 </p>
@@ -25993,7 +25949,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_73_"
+                id="radix-_r_6v_"
                 title="More actions for Vinyl listening booth · 1h"
                 type="button"
               >
@@ -26031,23 +25987,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Vinyl listening booth · 1h
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Orbit Records
                 </p>
@@ -26164,7 +26120,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_75_"
+                id="radix-_r_71_"
                 title="More actions for Rooftop cinema ticket"
                 type="button"
               >
@@ -26202,23 +26158,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Rooftop cinema ticket
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Skyline Screens
                 </p>
@@ -26329,7 +26285,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_77_"
+                id="radix-_r_73_"
                 title="More actions for Pottery wheel taster"
                 type="button"
               >
@@ -26367,23 +26323,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Pottery wheel taster
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kiln & Co.
                 </p>
@@ -26494,7 +26450,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_79_"
+                id="radix-_r_75_"
                 title="More actions for Natural wine flight"
                 type="button"
               >
@@ -26532,23 +26488,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Natural wine flight
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Cellar 42
                 </p>
@@ -26659,7 +26615,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_7b_"
+                id="radix-_r_77_"
                 title="More actions for Night trail run · guided"
                 type="button"
               >
@@ -26697,23 +26653,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Night trail run · guided
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Ridgeline Runners
                 </p>
@@ -26824,7 +26780,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_7d_"
+                id="radix-_r_79_"
                 title="More actions for Neon glass workshop"
                 type="button"
               >
@@ -26862,23 +26818,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Neon glass workshop
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Lumen Studio
                 </p>
@@ -26995,7 +26951,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_7f_"
+                id="radix-_r_7b_"
                 title="More actions for Board-game table · 3h"
                 type="button"
               >
@@ -27033,23 +26989,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Board-game table · 3h
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Meeple House
                 </p>
@@ -27160,7 +27116,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_7h_"
+                id="radix-_r_7d_"
                 title="More actions for Espresso martini masterclass"
                 type="button"
               >
@@ -27198,23 +27154,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Espresso martini masterclass
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Basalt Coffee
                 </p>
@@ -27325,7 +27281,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_7j_"
+                id="radix-_r_7f_"
                 title="More actions for Planetarium late show"
                 type="button"
               >
@@ -27363,23 +27319,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Planetarium late show
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Observatory Hall
                 </p>
@@ -27490,7 +27446,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_7l_"
+                id="radix-_r_7h_"
                 title="More actions for Hand-pulled noodle class"
                 type="button"
               >
@@ -27528,23 +27484,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Hand-pulled noodle class
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Kōya Izakaya
                 </p>
@@ -27655,7 +27611,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
                 class="relative inline-grid place-items-center rounded-full transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-(--opacity-disabled) after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:size-(--control-hit-target) after:content-[""] not-disabled:hover:-translate-y-px not-disabled:hover:scale-104 motion-reduce:transition-none motion-reduce:hover:transform-none border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm size-8 [&_svg]:size-4"
                 data-slot="icon-button"
                 data-state="closed"
-                id="radix-_r_7n_"
+                id="radix-_r_7j_"
                 title="More actions for Sauna + cold plunge session"
                 type="button"
               >
@@ -27693,23 +27649,23 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               </button>
             </div>
             <div
-              class="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5"
+              class="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3"
             >
               <div
-                class="min-w-0"
+                class="min-w-0 flex-1 basis-20"
               >
                 <h2
                   class="type-body-sm font-display font-semibold tracking-tight"
                 >
                   <button
-                    class="jg-stretched line-clamp-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                    class="jg-stretched line-clamp-2 text-left text-inherit hover:text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                     type="button"
                   >
                     Sauna + cold plunge session
                   </button>
                 </h2>
                 <p
-                  class="type-caption truncate text-regolith-800/80"
+                  class="type-caption truncate text-regolith-800"
                 >
                   Thermal Yard
                 </p>

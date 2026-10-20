@@ -111,6 +111,7 @@ describe('every utility the source names resolves', () => {
       'jg-tilt',
       'jg-aspect',
       'jg-card-scrim',
+      'jg-card-text-scrim',
       'jg-arena-grid',
       'jg-arena-horizon',
       'jg-arena-uv',

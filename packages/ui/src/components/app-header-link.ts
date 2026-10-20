@@ -21,3 +21,13 @@ export function appHeaderLinkClass(current: boolean): string {
       : 'text-foreground-muted hover:bg-surface-muted hover:text-foreground',
   );
 }
+
+/**
+ * The primary-navigation list (TASK-117n). One line at every width: below `md`
+ * it is the header's own row and scrolls sideways rather than wrapping, so five
+ * links on a 320 px phone stay one row; from `md` it wraps as before. A list
+ * with dropdowns (`<details>`) must not use it, because the scroll would clip
+ * them.
+ */
+export const APP_HEADER_NAV_LIST_CLASS =
+  'flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap md:flex-wrap md:overflow-visible';
