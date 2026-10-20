@@ -114,8 +114,13 @@ export function cardAvailability(
 /**
  * The availability a signed-out visitor gets.
  *
- * Everything that writes something is hidden; everything that reads or shares
- * is not. This is not a duplicate of the `can()` pipeline — an anonymous caller
+ * `open`, `share` and `visit` render as they are. Like, Wishlist and Rate are
+ * drawn **marked "Sign in"** (`upgrade`): they carry no flag and no plan, so
+ * the only thing between a visitor and them is an account, and choosing one
+ * goes to sign-in and back (TASK-117n; before it, all six were hidden and the
+ * card's menu opened empty). Gift this and Create Event stay hidden: each is
+ * behind a flag this page does not read for a visitor (`gift_this`,
+ * `date_events`), and offering them would promise what may be switched off. This is not a duplicate of the `can()` pipeline — an anonymous caller
  * resolves every gated key to denied there too — it is what the page uses when
  * there is no session to ask about, so a logged-out home feed makes no request
  * at all before it can render.
@@ -124,9 +129,9 @@ export function cardAvailability(
  * directory, and those three are the reason `/` is public in `lib/routes.ts`.
  */
 export const SIGNED_OUT_AVAILABILITY: ProductCardAvailability = {
-  like: 'hide',
-  wishlist: 'hide',
-  rate: 'hide',
+  like: 'upgrade',
+  wishlist: 'upgrade',
+  rate: 'upgrade',
   gift: 'hide',
   'create-meetup-event': 'hide',
   'create-date-event': 'hide',

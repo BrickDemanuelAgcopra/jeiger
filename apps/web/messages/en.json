@@ -506,6 +506,7 @@
     "likeLimitReached": "You've reached today's like limit.",
     "upgradeToCreate": "Your plan doesn't include this yet.",
     "upgradeLabel": "Upgrade",
+    "signInLabel": "Sign in",
     "dateInvitee": {
       "title": "A date around {name}",
       "description": "Who is the date with? Your matches can be invited straight away.",

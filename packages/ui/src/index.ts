@@ -184,7 +184,7 @@ export {
   type SensitiveCoverProps,
 } from './components/sensitive-cover.js';
 export { AppHeader, type AppHeaderProps, type NavItem } from './components/app-header.js';
-export { appHeaderLinkClass } from './components/app-header-link.js';
+export { APP_HEADER_NAV_LIST_CLASS, appHeaderLinkClass } from './components/app-header-link.js';
 export { SearchBar, type SearchBarProps } from './components/search-bar.js';
 export { FilterBar, type FilterBarProps, type FilterOption } from './components/filter-bar.js';
 export {

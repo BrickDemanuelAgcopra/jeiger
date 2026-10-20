@@ -32,7 +32,7 @@
 
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Button, Icon, IconButton, SearchBar } from '@jeiger/ui';
+import { APP_HEADER_NAV_LIST_CLASS, Button, Icon, IconButton, SearchBar } from '@jeiger/ui';
 
 import { readDatingMode } from '@/actions/mode.actions';
 import { BrandHomeLink } from '@/components/brand/brand-home-link';
@@ -63,7 +63,7 @@ export async function ConsumerHeader({
     <SiteHeaderNav
       signedIn={signedIn}
       builtIn={
-        <ul className="flex flex-wrap gap-1">
+        <ul className={APP_HEADER_NAV_LIST_CLASS}>
           <li>
             <HeaderNavLink href="/">{t('home')}</HeaderNavLink>
           </li>

@@ -339,6 +339,13 @@ export function MasonryFeed({
       // *performed*: the API would refuse it, and a 403 rendered as a generic
       // error tells the person nothing about what to do. The prompt does.
       if (availability[action] === 'upgrade') {
+        // Signed out, `upgrade` means "an account" (`SIGNED_OUT_AVAILABILITY`):
+        // sign in and come back to this page.
+        if (!signedIn) {
+          const here = `${globalThis.location.pathname}${globalThis.location.search}`;
+          router.push(`/login?next=${encodeURIComponent(here)}`);
+          return;
+        }
         setStatus({ text: t('upgradeToCreate'), tone: 'error' });
         return;
       }
@@ -407,7 +414,7 @@ export function MasonryFeed({
           break;
       }
     },
-    [availability, cards, items, record, router, startDate, startEvent, t, toggle],
+    [availability, cards, items, record, router, signedIn, startDate, startEvent, t, toggle],
   );
 
   return (
@@ -436,7 +443,7 @@ export function MasonryFeed({
             )}
             linkComponent={Link}
             available={availability}
-            upgradeLabel={t('upgradeLabel')}
+            upgradeLabel={signedIn ? t('upgradeLabel') : t('signInLabel')}
             liked={liked.has(card.productId)}
             wishlisted={wishlisted.has(card.productId)}
             onAction={onAction}

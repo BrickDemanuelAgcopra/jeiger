@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
 import type { Theme } from '../tokens.js';
-import { appHeaderLinkClass } from './app-header-link.js';
+import { APP_HEADER_NAV_LIST_CLASS, appHeaderLinkClass } from './app-header-link.js';
 import { Icon } from './icon.js';
 import { IconButton } from './icon-button.js';
 import { Wordmark } from './wordmark.js';
@@ -91,7 +91,8 @@ export function AppHeader({
     <header
       data-slot="app-header"
       className={cn(
-        'sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3',
+        // Tighter below `sm`, so the brand, the icons and Sign in share one row at 320 px.
+        'sticky top-0 z-20 flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b border-border px-3 py-3 sm:gap-x-3 sm:px-4',
         'md:h-17 md:flex-nowrap md:gap-5 md:px-8 md:py-0',
         'bg-glass backdrop-blur-glass',
         className,
@@ -111,7 +112,7 @@ export function AppHeader({
         </nav>
       ) : nav.length > 0 ? (
         <nav aria-label="Primary" className={NAV_CLASS}>
-          <ul className="flex flex-wrap gap-1">
+          <ul className={APP_HEADER_NAV_LIST_CLASS}>
             {nav.map((item) => (
               <li key={item.id}>
                 <a

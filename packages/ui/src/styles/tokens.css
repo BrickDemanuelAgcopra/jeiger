@@ -156,6 +156,19 @@
   );
 }
 
+/* The title block's own scrim (TASK-117n). It sits behind the text it protects,
+ * so it still covers the title when the price wraps under it on a narrow card;
+ * the card-wide scrim above is tied to the card's height, not to the text. With
+ * it, bone text measured at least 4.5:1 over every launch-catalogue photo. */
+.jg-card-text-scrim {
+  background: linear-gradient(
+    0deg,
+    oklch(0 0 0 / 0.82) 0%,
+    oklch(0 0 0 / 0.72) 70%,
+    transparent 100%
+  );
+}
+
 /* Placeholder for missing media: the imported system's diagonal hatch. */
 .jg-placeholder {
   background: repeating-linear-gradient(

@@ -87,16 +87,26 @@ test.describe('the masonry home feed', () => {
     ).toBeAttached();
   });
 
-  test('hides the account actions from a signed-out visitor', async ({ page }) => {
-    // `SIGNED_OUT_AVAILABILITY`: open, share and visit stay; the six that write
-    // something are absent rather than disabled.
+  test('offers a signed-out visitor sign-in entries, and sends them to sign in', async ({
+    page,
+  }) => {
+    // `SIGNED_OUT_AVAILABILITY` (TASK-117n): Like, Wishlist and Rate are drawn
+    // marked "Sign in"; Gift this and Create Event stay absent (flag-gated).
     await page.goto('/');
 
     const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
     await card.getByRole('button', { name: /more actions for/iu }).click();
 
-    await expect(page.getByRole('menuitemcheckbox', { name: /^Like$/u })).toHaveCount(0);
+    await expect(page.getByRole('menuitemcheckbox', { name: /^Like\s*Sign in$/u })).toBeVisible();
+    await expect(
+      page.getByRole('menuitemcheckbox', { name: /^Wishlist\s*Sign in$/u }),
+    ).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Rate\s*Sign in$/u })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Gift this/u })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: /^Create Event$/u })).toHaveCount(0);
+
+    await page.getByRole('menuitemcheckbox', { name: /^Like\s*Sign in$/u }).click();
+    await expect(page).toHaveURL(/\/login\?next=%2F$/u);
   });
 
   test('browse → like → wishlist → the product is in the collection', async ({ page }) => {
