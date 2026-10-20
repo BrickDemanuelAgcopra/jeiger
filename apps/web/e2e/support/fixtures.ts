@@ -923,6 +923,53 @@ export async function seedGroup(options: {
   }
 }
 
+/**
+ * An event in a group's calendar (TASK-117j), as `GET /groups/:groupId/events`
+ * lists it: a start ten days out, no organizer. `events.group_id` has no foreign
+ * key, so the spec that plants one removes it with `deleteEvents`.
+ */
+export async function plantGroupEvent(options: {
+  readonly groupId: string;
+  readonly title: string;
+  readonly type: 'meetup' | 'standard';
+  readonly status: 'published' | 'cancelled';
+  readonly format: 'in_person' | 'online';
+  readonly isPaid: boolean;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO events (type, status, group_id, title, description, starts_at, duration_min,
+                           timezone, format, is_paid, currency, published_at)
+       VALUES ($1, $2, $3, $4, 'A group event for the card spec.', now() + interval '10 days',
+               120, 'Europe/London', $5, $6, 'GBP', now())
+       RETURNING id`,
+      [
+        options.type,
+        options.status,
+        options.groupId,
+        options.title,
+        options.format,
+        options.isPaid,
+      ],
+    );
+    return rows[0]!.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove events a spec planted, by id. */
+export async function deleteEvents(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM events WHERE id = ANY($1::uuid[])`, [[...ids]]);
+  } finally {
+    await client.end();
+  }
+}
+
 /** Remove the groups a run created, by slug prefix. Memberships and questions cascade. */
 export async function cleanUpGroups(prefix: string): Promise<void> {
   const client = await connect();

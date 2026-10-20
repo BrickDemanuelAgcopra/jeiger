@@ -11,7 +11,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { Badge } from '@jeiger/ui';
+import { Badge, EventCard } from '@jeiger/ui';
 import type { GroupEventSummary, GroupEventWindow } from '@jeiger/contracts';
 
 import { eventHref } from '@/lib/event-form';
@@ -25,10 +25,11 @@ export default async function GroupEventsPage({
   readonly params: Promise<{ slug: string }>;
   readonly searchParams: Promise<{ when?: string | string[] }>;
 }): Promise<React.JSX.Element> {
-  const [{ slug }, query, t, locale] = await Promise.all([
+  const [{ slug }, query, t, tType, locale] = await Promise.all([
     params,
     searchParams,
     getTranslations('groups.events'),
+    getTranslations('events.new.type'),
     getLocale(),
   ]);
 
@@ -66,33 +67,41 @@ export default async function GroupEventsPage({
       {events === null || events.items.length === 0 ? (
         <p className="text-sm text-foreground-muted">{t(when === 'past' ? 'nonePast' : 'none')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border">
+        // The kit's event card (feature map §10 "group page with events", §11 "event
+        // lists"), as on My events: the type as the eyebrow, and in the corner what
+        // this summary carries (cancelled, format, paid) in this language.
+        <ul className="grid gap-4 sm:grid-cols-2" data-testid="group-events">
           {events.items.map((event) => (
-            <li key={event.id} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
-              <div className="flex min-w-0 flex-col">
-                <Link
-                  href={eventHref(event.id)}
-                  className="type-title underline-offset-4 hover:underline"
-                >
-                  {event.title ?? t('untitled')}
-                </Link>
-                <span className="text-sm text-foreground-muted">{startLabel(event, locale)}</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {event.status === 'cancelled' ? (
-                  <Badge size="sm" tone="danger">
-                    {t('cancelled')}
-                  </Badge>
-                ) : null}
-                <Badge size="sm" tone="neutral">
-                  {t(`format.${event.format}`)}
-                </Badge>
-                {event.isPaid ? (
-                  <Badge size="sm" tone="neutral">
-                    {t('paid')}
-                  </Badge>
-                ) : null}
-              </div>
+            <li key={event.id} className="flex">
+              <EventCard
+                className="w-full"
+                headingLevel={3}
+                href={eventHref(event.id)}
+                event={{
+                  id: event.id,
+                  title: event.title ?? t('untitled'),
+                  ...(event.type === 'meetup' || event.type === 'date' ? { kind: event.type } : {}),
+                  when: startLabel(event, locale),
+                }}
+                kindLabel={tType(event.type)}
+                badge={
+                  <span className="flex flex-wrap justify-end gap-1.5">
+                    {event.status === 'cancelled' ? (
+                      <Badge size="sm" tone="danger">
+                        {t('cancelled')}
+                      </Badge>
+                    ) : null}
+                    <Badge size="sm" tone="neutral">
+                      {t(`format.${event.format}`)}
+                    </Badge>
+                    {event.isPaid ? (
+                      <Badge size="sm" tone="neutral">
+                        {t('paid')}
+                      </Badge>
+                    ) : null}
+                  </span>
+                }
+              />
             </li>
           ))}
         </ul>
