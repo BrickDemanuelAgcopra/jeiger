@@ -56,13 +56,13 @@ print(len(page.get("items", [])), len(urls), urls[0] if urls else "-")')
   [ "$photos" -gt 0 ] || stop 'V1: no card carries an img.brisrania.com photo'
   # V2 · one of those photos through Cloudflare.
   h=$(curl -s -o /dev/null -m 20 -D - "$sample" | tr -d '\r')
-  st=$(printf '%s\n' "$h" | head -1 | cut -d' ' -f2); ct=$(printf '%s\n' "$h" | grep -i '^content-type:' | cut -d' ' -f2)
+  st=$(printf '%s\n' "$h" | head -1 | cut -d' ' -f2); ct=$(printf '%s\n' "$h" | { grep -i '^content-type:' || true; } | cut -d' ' -f2)
   echo "   V2 a card photo -> $st $ct"
   [ "$st" = 200 ] && [ "$ct" = image/webp ] || stop 'V2: a card photo is not served as image/webp'
   # V3 · jeiger.com's home draws the masonry (polled: the web's flag read revalidates each minute).
   for i in $(seq 1 12); do
     html=$(curl -s -m 30 "$WEB/")
-    items=$(printf '%s' "$html" | grep -o 'data-slot="masonry-item"' | wc -l | tr -d ' ')
+    items=$(printf '%s' "$html" | { grep -o 'data-slot="masonry-item"' || true; } | wc -l | tr -d ' ')
     if printf '%s' "$html" | grep -qF "$FALLBACK"; then off=yes; else off=no; fi
     echo "   V3 attempt $i: masonry items in the HTML: $items, fallback sentence present: $off"
     [ "$items" -gt 0 ] && [ "$off" = no ] && { echo '== VERIFY PASSED'; exit 0; }
