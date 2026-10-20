@@ -354,7 +354,10 @@ jobs:
           fi
 
       - name: Build
-        run: pnpm build
+        # Two builds at a time (q1228's PR): with a cold .turbo (main never saves one, so a
+        # branch's first run is cold) the five app builds at once killed the runner twice on
+        # #104 ("The runner has received a shutdown signal") with no compile error.
+        run: pnpm build --concurrency=2
 
       # Option B: a docs-only change skips the API matrix, whose `unit` project
       # is where the tests that read the documents live: test/quality
