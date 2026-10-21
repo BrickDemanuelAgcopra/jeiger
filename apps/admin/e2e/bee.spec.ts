@@ -95,8 +95,9 @@ test('the cohort manager writes bee_pilot’s invite list and countries', async 
   await expect
     .poll(async () => (await flagRowOf('bee_pilot')).targeting['cohort'])
     .toEqual([dana.userId]);
-  // A fresh account has no profile row, so the list names it by id (PRD §12 q678).
-  await expect(page.getByRole('table', { name: /^Invited/u })).toContainText(dana.userId);
+  // Registration gives the account its profile row (TASK-125, PRD §12 q678), so
+  // the list names it by its display name rather than its id.
+  await expect(page.getByRole('table', { name: /^Invited/u })).toContainText(dana.displayName);
 
   const countries = page.getByRole('form', { name: 'Pilot countries' });
   await countries.getByLabel('Countries', { exact: true }).fill('us, gb');
@@ -118,7 +119,7 @@ test('the cohort manager writes bee_pilot’s invite list and countries', async 
     await expect(page.getByTestId('bee-readiness')).toContainText('no experiment is running');
   }
 
-  await page.getByRole('button', { name: `Take ${dana.userId} off the list` }).click();
+  await page.getByRole('button', { name: `Take ${dana.displayName} off the list` }).click();
   await expect(page.getByText('Nobody is invited.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('bee-readiness')).toContainText('nobody is invited');
   await expect

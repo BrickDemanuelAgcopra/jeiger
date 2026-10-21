@@ -45,10 +45,43 @@ class FakeBus {
   }
 }
 
+/** `PROFILE_BOOTSTRAP`, recording what it was asked to create. */
+class FakeProfiles {
+  readonly created: { userId: string; displayName: string | null }[] = [];
+  fail = false;
+
+  async createFor(userId: string, displayName: string | null): Promise<void> {
+    if (this.fail) throw new Error('postgres is unreachable');
+    this.created.push({ userId, displayName });
+  }
+}
+
 describe('IdentityEvents', () => {
+  it('creates the profile row with the name the person registered with (TASK-125, q678)', async () => {
+    const bus = new FakeBus();
+    const profiles = new FakeProfiles();
+    await new IdentityEvents(bus as never, profiles).registered(
+      user({ displayName: 'Ava Reyes' }),
+      'email',
+    );
+
+    expect(profiles.created).toEqual([{ userId: USER, displayName: 'Ava Reyes' }]);
+    expect(bus.published).toHaveLength(1);
+  });
+
+  it('still publishes when the profile row cannot be created', async () => {
+    const bus = new FakeBus();
+    const profiles = new FakeProfiles();
+    profiles.fail = true;
+    await expect(
+      new IdentityEvents(bus as never, profiles).registered(user(), 'phone'),
+    ).resolves.toBeUndefined();
+    expect(bus.published).toHaveLength(1);
+  });
+
   it('names the account as its own subject', async () => {
     const bus = new FakeBus();
-    await new IdentityEvents(bus as never).registered(user(), 'email');
+    await new IdentityEvents(bus as never, new FakeProfiles()).registered(user(), 'email');
 
     expect(bus.published).toHaveLength(1);
     expect(bus.published[0]?.name).toBe('user.registered');
@@ -57,7 +90,7 @@ describe('IdentityEvents', () => {
 
   it('carries the audience, the country and the door, and no PII', async () => {
     const bus = new FakeBus();
-    await new IdentityEvents(bus as never).registered(user(), 'phone');
+    await new IdentityEvents(bus as never, new FakeProfiles()).registered(user(), 'phone');
 
     const payload = bus.published[0]?.payload as Record<string, unknown>;
     expect(payload).toEqual({ userId: USER, userType: 'consumer', country: 'GB', method: 'phone' });
@@ -69,7 +102,10 @@ describe('IdentityEvents', () => {
 
   it('carries a null country rather than inventing one', async () => {
     const bus = new FakeBus();
-    await new IdentityEvents(bus as never).registered(user({ country: null }), 'social');
+    await new IdentityEvents(bus as never, new FakeProfiles()).registered(
+      user({ country: null }),
+      'social',
+    );
     expect(bus.published[0]?.payload).toMatchObject({ country: null });
   });
 
@@ -77,7 +113,7 @@ describe('IdentityEvents', () => {
     const bus = new FakeBus();
     bus.fail = true;
     await expect(
-      new IdentityEvents(bus as never).registered(user(), 'email'),
+      new IdentityEvents(bus as never, new FakeProfiles()).registered(user(), 'email'),
     ).resolves.toBeUndefined();
   });
 });

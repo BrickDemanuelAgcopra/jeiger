@@ -112,12 +112,11 @@ test.describe('the profile editor', () => {
     await expect(page.getByText(/have been set up|has not been written/iu).first()).toBeVisible();
   });
 
-  test('says there is nothing to preview before the profile exists', async ({ page }) => {
+  test('previews a brand-new account by the name it registered with', async ({ page }) => {
     /*
-     * A brand-new account has no `profiles` row — registration does not create
-     * one and `GET /me/profile/preview` answers 404 until the first write does.
-     * The page says so rather than bouncing to sign-in, which is what it used
-     * to do and which the proxy then bounced straight back. PRD §12.
+     * TASK-125 (PRD §12 q678, q684): registration creates the `profiles` row
+     * with the registered name, so a brand-new account's preview is the name,
+     * not "nothing to preview" (which it said while the row did not exist).
      */
     const account = { ...freshAccount(), displayName: `${PREFIX}${Date.now().toString(36)}d` };
     await registerThroughForm(page, account);
@@ -125,7 +124,8 @@ test.describe('the profile editor', () => {
     await page.goto('/profile/preview');
 
     await expect(page.getByRole('heading', { level: 1, name: /preview/iu })).toBeVisible();
-    await expect(page.getByText(/nothing to preview/iu)).toBeVisible();
+    await expect(page.getByRole('main').getByText(account.displayName).first()).toBeVisible();
+    await expect(page.getByText(/nothing to preview/iu)).toHaveCount(0);
   });
 
   test('previews the profile through the same route a stranger reads', async ({ page }) => {
