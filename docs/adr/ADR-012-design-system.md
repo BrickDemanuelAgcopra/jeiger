@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-06
-- **Task:** P04b · TASK-004b; amended by P04c · TASK-004c
+- **Task:** P04b · TASK-004b; amended by P04c · TASK-004c and by TASK-117t (2026-10-21)
 - **Refs:** CLAUDE.md (Frontend, Mobile) · PDD §2 Web client, §2 Mobile client, §8.1, §8.3, §9.3 ·
   Feature map §0, §5, §6, §9, §11, §12, §13, §38 · `packages/ui/DESIGN.md` ·
   `packages/ui-native/DESIGN.md` · Claude Design project `411fa410-99a3-4930-866b-3f80064b90e5` ·
@@ -199,3 +199,32 @@ fallback, the in-app countdown reminders, and the cancelled and expired states.
   kit's hand-converted palette was off by up to 48/255 per channel and its display type had drifted by
   a full step; both were found by deriving rather than by reading. `packages/ui-native/DESIGN.md` §5
   records every such correction.
+
+## Amendment — 2026-10-21 (TASK-117t): the owner keeps the shipped palette, and dark is the default everywhere
+
+The owner reviewed four token-only palettes side by side on the same screens, in both themes and at
+phone and desktop width: Claude Design as it ships (Ember 42 action, UV 290 signal, warm "regolith"
+neutrals), an indigo accent on cool dark neutrals, a teal accent on graphite, and a light-first calm
+blue. The comparison page is a private Claude artifact
+(`https://claude.ai/artifact/MAMpfAsqNJAkyEHCysbsfJ`); its generator was never merged.
+
+**Decision (owner, 2026-10-21):** keep the Claude Design palette as it ships, and make the dark theme
+the first thing every user sees on every surface, whatever the operating system prefers. The token
+source (`packages/config/src/tailwind-preset.ts`) is unchanged; only the theme defaults moved:
+
+| Surface                       | Default before                                     | Default now                                                                 |
+| ----------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `apps/web`                    | the OS preference (light on a light-mode OS)       | dark; a stored `jg-theme` and the header toggle still win (TASK-117s, #121) |
+| `apps/business`, `apps/admin` | the OS preference (`colorScheme: 'light dark'`)    | dark, written by the server as `data-theme="dark"` on `<html>`; no toggle   |
+| `apps/mobile`                 | `ThemeProvider initial="system"`, Expo `automatic` | `ThemeProvider` defaults to `dark`, Expo `userInterfaceStyle: 'dark'`       |
+
+The light theme stays in the token source and in every component's tests: the consumer web's toggle
+still reaches it, and `ThemeProvider initial="system"` still follows the OS for an app that asks.
+
+**Known gap, carried rather than fixed.** Measured from the token source, the shipped palette misses
+WCAG 2.1 AA (4.5:1) on some text pairs, among them dark `foreground-subtle` on `canvas` (4.22:1),
+light `link` on `canvas` (3.99:1) and light `brand-foreground` on `brand` (4.16:1); the full list is
+pinned in the comparison page's table. CLAUDE.md requires AA. Changing a colour is the owner's call,
+so the values are not touched here: the pairs stay tracked as before (the dashboards' `color-contrast`
+axe rule is disabled and tracked separately; the consumer web's known-defect test runs in the light
+theme) and PRD §12 q1234 records the question.

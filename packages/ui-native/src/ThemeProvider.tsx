@@ -17,8 +17,10 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export interface ThemeProviderProps {
   children: ReactNode;
   /**
-   * Where the preference starts. `system` is what an app should ship — the same
-   * default the web takes when no `data-theme` attribute is present.
+   * Where the preference starts. `dark` is what an app ships (the owner's call,
+   * TASK-117t, ADR-012): the consumer web writes `data-theme="dark"` on a first
+   * visit too, so an OS light preference no longer decides the first screen.
+   * `system` is still there for an app that wants to follow the OS.
    */
   initial?: SchemePreference;
   /**
@@ -32,17 +34,17 @@ export interface ThemeProviderProps {
 /**
  * Wraps the app root and resolves the active theme.
  *
- * Dark is the fallback, not light: the design system is dark-first, and
- * `useColorScheme()` returns `null` on a device that has not reported a
- * preference yet — treating that as light would flash the wrong theme on first
- * paint.
+ * Dark is the default, and under `system` it is the fallback too: the design
+ * system is dark-first, and `useColorScheme()` returns `null` on a device that
+ * has not reported a preference yet — treating that as light would flash the
+ * wrong theme on first paint.
  *
  * The preference is held in memory only. Persisting it is the app's job, and
  * deliberately not this package's: CLAUDE.md forbids `AsyncStorage` for
  * anything sensitive, and a design-system package should not be choosing a
  * storage mechanism on an app's behalf.
  */
-export function ThemeProvider({ children, initial = 'system', brandColors }: ThemeProviderProps) {
+export function ThemeProvider({ children, initial = 'dark', brandColors }: ThemeProviderProps) {
   const system = useColorScheme();
   const [scheme, setScheme] = useState<SchemePreference>(initial);
 
