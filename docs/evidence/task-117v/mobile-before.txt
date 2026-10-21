@@ -1,0 +1,831 @@
+| Theme | Placement                                                  | Ground                        | Text / label       | Ratio | Verdict  |
+| ----- | ---------------------------------------------------------- | ----------------------------- | ------------------ | ----- | -------- |
+| dark  | page                                                       | canvas                        | foreground         | 19.13 | pass     |
+| dark  | GlassSurface (blurred)                                     | canvas                        | foreground         | 16.41 | pass     |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | foreground         | 16.00 | pass     |
+| dark  | glass Card                                                 | canvas                        | foreground         | 18.06 | pass     |
+| dark  | page                                                       | UV glow, on-screen peak       | foreground         | 12.25 | pass     |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | foreground         | 12.93 | pass     |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | foreground         | 14.61 | pass     |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | foreground         | 16.97 | pass     |
+| dark  | page                                                       | horizon glow, on-screen peak  | foreground         |  9.60 | pass     |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | foreground         | 11.70 | pass     |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | foreground         | 14.18 | pass     |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | foreground         | 16.51 | pass     |
+| dark  | page                                                       | low UV glow, on-screen peak   | foreground         | 13.95 | pass     |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | foreground         | 13.64 | pass     |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | foreground         | 14.86 | pass     |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | foreground         | 17.18 | pass     |
+| dark  | page                                                       | all glows, strongest pixel    | foreground         |  9.60 | pass     |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | foreground         | 11.70 | pass     |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | foreground         | 14.18 | pass     |
+| dark  | glass Card                                                 | all glows, strongest pixel    | foreground         | 16.51 | pass     |
+| dark  | page                                                       | glows at their peaks, stacked | foreground         |  5.34 | pass     |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | foreground         |  8.71 | pass     |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | foreground         | 13.06 | pass     |
+| dark  | glass Card                                                 | glows at their peaks, stacked | foreground         | 15.38 | pass     |
+| dark  | solid surface                                              | opaque                        | foreground         | 17.78 | pass     |
+| dark  | solid surface-muted                                        | opaque                        | foreground         | 16.21 | pass     |
+| dark  | page                                                       | canvas                        | foreground-muted   |  7.64 | pass     |
+| dark  | GlassSurface (blurred)                                     | canvas                        | foreground-muted   |  6.56 | pass     |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | foreground-muted   |  6.39 | pass     |
+| dark  | glass Card                                                 | canvas                        | foreground-muted   |  7.22 | pass     |
+| dark  | page                                                       | UV glow, on-screen peak       | foreground-muted   |  4.89 | pass     |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | foreground-muted   |  5.16 | pass     |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | foreground-muted   |  5.84 | pass     |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | foreground-muted   |  6.78 | pass     |
+| dark  | page                                                       | horizon glow, on-screen peak  | foreground-muted   |  3.83 | **fail** |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | foreground-muted   |  4.68 | pass     |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | foreground-muted   |  5.66 | pass     |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | foreground-muted   |  6.60 | pass     |
+| dark  | page                                                       | low UV glow, on-screen peak   | foreground-muted   |  5.57 | pass     |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | foreground-muted   |  5.45 | pass     |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | foreground-muted   |  5.94 | pass     |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | foreground-muted   |  6.87 | pass     |
+| dark  | page                                                       | all glows, strongest pixel    | foreground-muted   |  3.83 | **fail** |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | foreground-muted   |  4.68 | pass     |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | foreground-muted   |  5.66 | pass     |
+| dark  | glass Card                                                 | all glows, strongest pixel    | foreground-muted   |  6.60 | pass     |
+| dark  | page                                                       | glows at their peaks, stacked | foreground-muted   |  2.13 | **fail** |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | foreground-muted   |  3.48 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | foreground-muted   |  5.22 | pass     |
+| dark  | glass Card                                                 | glows at their peaks, stacked | foreground-muted   |  6.14 | pass     |
+| dark  | solid surface                                              | opaque                        | foreground-muted   |  7.10 | pass     |
+| dark  | solid surface-muted                                        | opaque                        | foreground-muted   |  6.48 | pass     |
+| dark  | page                                                       | canvas                        | foreground-subtle  |  4.21 | **fail** |
+| dark  | GlassSurface (blurred)                                     | canvas                        | foreground-subtle  |  3.61 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | foreground-subtle  |  3.52 | **fail** |
+| dark  | glass Card                                                 | canvas                        | foreground-subtle  |  3.97 | **fail** |
+| dark  | page                                                       | UV glow, on-screen peak       | foreground-subtle  |  2.69 | **fail** |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | foreground-subtle  |  2.84 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | foreground-subtle  |  3.21 | **fail** |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | foreground-subtle  |  3.73 | **fail** |
+| dark  | page                                                       | horizon glow, on-screen peak  | foreground-subtle  |  2.11 | **fail** |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | foreground-subtle  |  2.57 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | foreground-subtle  |  3.12 | **fail** |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | foreground-subtle  |  3.63 | **fail** |
+| dark  | page                                                       | low UV glow, on-screen peak   | foreground-subtle  |  3.07 | **fail** |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | foreground-subtle  |  3.00 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | foreground-subtle  |  3.27 | **fail** |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | foreground-subtle  |  3.78 | **fail** |
+| dark  | page                                                       | all glows, strongest pixel    | foreground-subtle  |  2.11 | **fail** |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | foreground-subtle  |  2.57 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | foreground-subtle  |  3.12 | **fail** |
+| dark  | glass Card                                                 | all glows, strongest pixel    | foreground-subtle  |  3.63 | **fail** |
+| dark  | page                                                       | glows at their peaks, stacked | foreground-subtle  |  1.17 | **fail** |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | foreground-subtle  |  1.92 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | foreground-subtle  |  2.87 | **fail** |
+| dark  | glass Card                                                 | glows at their peaks, stacked | foreground-subtle  |  3.38 | **fail** |
+| dark  | solid surface                                              | opaque                        | foreground-subtle  |  3.91 | **fail** |
+| dark  | solid surface-muted                                        | opaque                        | foreground-subtle  |  3.57 | **fail** |
+| dark  | page                                                       | canvas                        | link               | 10.90 | pass     |
+| dark  | GlassSurface (blurred)                                     | canvas                        | link               |  9.35 | pass     |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | link               |  9.12 | pass     |
+| dark  | glass Card                                                 | canvas                        | link               | 10.29 | pass     |
+| dark  | page                                                       | UV glow, on-screen peak       | link               |  6.98 | pass     |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | link               |  7.37 | pass     |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | link               |  8.33 | pass     |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | link               |  9.67 | pass     |
+| dark  | page                                                       | horizon glow, on-screen peak  | link               |  5.47 | pass     |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | link               |  6.67 | pass     |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | link               |  8.08 | pass     |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | link               |  9.41 | pass     |
+| dark  | page                                                       | low UV glow, on-screen peak   | link               |  7.95 | pass     |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | link               |  7.77 | pass     |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | link               |  8.47 | pass     |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | link               |  9.79 | pass     |
+| dark  | page                                                       | all glows, strongest pixel    | link               |  5.47 | pass     |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | link               |  6.67 | pass     |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | link               |  8.08 | pass     |
+| dark  | glass Card                                                 | all glows, strongest pixel    | link               |  9.41 | pass     |
+| dark  | page                                                       | glows at their peaks, stacked | link               |  3.04 | **fail** |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | link               |  4.96 | pass     |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | link               |  7.44 | pass     |
+| dark  | glass Card                                                 | glows at their peaks, stacked | link               |  8.77 | pass     |
+| dark  | solid surface                                              | opaque                        | link               | 10.13 | pass     |
+| dark  | solid surface-muted                                        | opaque                        | link               |  9.24 | pass     |
+| dark  | page                                                       | canvas                        | link-hover         |  8.70 | pass     |
+| dark  | GlassSurface (blurred)                                     | canvas                        | link-hover         |  7.46 | pass     |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | link-hover         |  7.28 | pass     |
+| dark  | glass Card                                                 | canvas                        | link-hover         |  8.21 | pass     |
+| dark  | page                                                       | UV glow, on-screen peak       | link-hover         |  5.57 | pass     |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | link-hover         |  5.88 | pass     |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | link-hover         |  6.65 | pass     |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | link-hover         |  7.72 | pass     |
+| dark  | page                                                       | horizon glow, on-screen peak  | link-hover         |  4.37 | **fail** |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | link-hover         |  5.32 | pass     |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | link-hover         |  6.45 | pass     |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | link-hover         |  7.51 | pass     |
+| dark  | page                                                       | low UV glow, on-screen peak   | link-hover         |  6.34 | pass     |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | link-hover         |  6.20 | pass     |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | link-hover         |  6.76 | pass     |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | link-hover         |  7.82 | pass     |
+| dark  | page                                                       | all glows, strongest pixel    | link-hover         |  4.37 | **fail** |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | link-hover         |  5.32 | pass     |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | link-hover         |  6.45 | pass     |
+| dark  | glass Card                                                 | all glows, strongest pixel    | link-hover         |  7.51 | pass     |
+| dark  | page                                                       | glows at their peaks, stacked | link-hover         |  2.43 | **fail** |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | link-hover         |  3.96 | **fail** |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | link-hover         |  5.94 | pass     |
+| dark  | glass Card                                                 | glows at their peaks, stacked | link-hover         |  6.99 | pass     |
+| dark  | solid surface                                              | opaque                        | link-hover         |  8.09 | pass     |
+| dark  | solid surface-muted                                        | opaque                        | link-hover         |  7.37 | pass     |
+| dark  | page                                                       | canvas                        | danger             |  5.53 | open ok  |
+| dark  | GlassSurface (blurred)                                     | canvas                        | danger             |  4.75 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | danger             |  4.63 | open ok  |
+| dark  | glass Card                                                 | canvas                        | danger             |  5.22 | open ok  |
+| dark  | page                                                       | UV glow, on-screen peak       | danger             |  3.54 | open     |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | danger             |  3.74 | open     |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | danger             |  4.23 | open     |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | danger             |  4.91 | open ok  |
+| dark  | page                                                       | horizon glow, on-screen peak  | danger             |  2.78 | open     |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | danger             |  3.39 | open     |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | danger             |  4.10 | open     |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | danger             |  4.78 | open ok  |
+| dark  | page                                                       | low UV glow, on-screen peak   | danger             |  4.03 | open     |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | danger             |  3.94 | open     |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | danger             |  4.30 | open     |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | danger             |  4.97 | open ok  |
+| dark  | page                                                       | all glows, strongest pixel    | danger             |  2.78 | open     |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | danger             |  3.39 | open     |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | danger             |  4.10 | open     |
+| dark  | glass Card                                                 | all glows, strongest pixel    | danger             |  4.78 | open ok  |
+| dark  | page                                                       | glows at their peaks, stacked | danger             |  1.54 | open     |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | danger             |  2.52 | open     |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | danger             |  3.78 | open     |
+| dark  | glass Card                                                 | glows at their peaks, stacked | danger             |  4.45 | open     |
+| dark  | solid surface                                              | opaque                        | danger             |  5.14 | open ok  |
+| dark  | solid surface-muted                                        | opaque                        | danger             |  4.69 | open ok  |
+| dark  | page                                                       | canvas                        | success            |  8.27 | open ok  |
+| dark  | GlassSurface (blurred)                                     | canvas                        | success            |  7.09 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | success            |  6.91 | open ok  |
+| dark  | glass Card                                                 | canvas                        | success            |  7.80 | open ok  |
+| dark  | page                                                       | UV glow, on-screen peak       | success            |  5.29 | open ok  |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | success            |  5.59 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | success            |  6.32 | open ok  |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | success            |  7.34 | open ok  |
+| dark  | page                                                       | horizon glow, on-screen peak  | success            |  4.15 | open     |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | success            |  5.06 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | success            |  6.13 | open ok  |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | success            |  7.14 | open ok  |
+| dark  | page                                                       | low UV glow, on-screen peak   | success            |  6.03 | open ok  |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | success            |  5.89 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | success            |  6.42 | open ok  |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | success            |  7.43 | open ok  |
+| dark  | page                                                       | all glows, strongest pixel    | success            |  4.15 | open     |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | success            |  5.06 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | success            |  6.13 | open ok  |
+| dark  | glass Card                                                 | all glows, strongest pixel    | success            |  7.14 | open ok  |
+| dark  | page                                                       | glows at their peaks, stacked | success            |  2.31 | open     |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | success            |  3.76 | open     |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | success            |  5.64 | open ok  |
+| dark  | glass Card                                                 | glows at their peaks, stacked | success            |  6.65 | open ok  |
+| dark  | solid surface                                              | opaque                        | success            |  7.69 | open ok  |
+| dark  | solid surface-muted                                        | opaque                        | success            |  7.01 | open ok  |
+| dark  | page                                                       | canvas                        | warning            | 10.10 | open ok  |
+| dark  | GlassSurface (blurred)                                     | canvas                        | warning            |  8.67 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | warning            |  8.45 | open ok  |
+| dark  | glass Card                                                 | canvas                        | warning            |  9.54 | open ok  |
+| dark  | page                                                       | UV glow, on-screen peak       | warning            |  6.47 | open ok  |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | warning            |  6.83 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | warning            |  7.72 | open ok  |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | warning            |  8.96 | open ok  |
+| dark  | page                                                       | horizon glow, on-screen peak  | warning            |  5.07 | open ok  |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | warning            |  6.18 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | warning            |  7.49 | open ok  |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | warning            |  8.72 | open ok  |
+| dark  | page                                                       | low UV glow, on-screen peak   | warning            |  7.37 | open ok  |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | warning            |  7.20 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | warning            |  7.85 | open ok  |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | warning            |  9.08 | open ok  |
+| dark  | page                                                       | all glows, strongest pixel    | warning            |  5.07 | open ok  |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | warning            |  6.18 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | warning            |  7.49 | open ok  |
+| dark  | glass Card                                                 | all glows, strongest pixel    | warning            |  8.72 | open ok  |
+| dark  | page                                                       | glows at their peaks, stacked | warning            |  2.82 | open     |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | warning            |  4.60 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | warning            |  6.90 | open ok  |
+| dark  | glass Card                                                 | glows at their peaks, stacked | warning            |  8.12 | open ok  |
+| dark  | solid surface                                              | opaque                        | warning            |  9.39 | open ok  |
+| dark  | solid surface-muted                                        | opaque                        | warning            |  8.56 | open ok  |
+| dark  | page                                                       | canvas                        | brand              |  7.13 | open ok  |
+| dark  | GlassSurface (blurred)                                     | canvas                        | brand              |  6.11 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | brand              |  5.96 | open ok  |
+| dark  | glass Card                                                 | canvas                        | brand              |  6.73 | open ok  |
+| dark  | page                                                       | UV glow, on-screen peak       | brand              |  4.56 | open ok  |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | brand              |  4.82 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | brand              |  5.45 | open ok  |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | brand              |  6.32 | open ok  |
+| dark  | page                                                       | horizon glow, on-screen peak  | brand              |  3.58 | open     |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | brand              |  4.36 | open     |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | brand              |  5.28 | open ok  |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | brand              |  6.15 | open ok  |
+| dark  | page                                                       | low UV glow, on-screen peak   | brand              |  5.20 | open ok  |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | brand              |  5.08 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | brand              |  5.54 | open ok  |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | brand              |  6.40 | open ok  |
+| dark  | page                                                       | all glows, strongest pixel    | brand              |  3.58 | open     |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | brand              |  4.36 | open     |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | brand              |  5.28 | open ok  |
+| dark  | glass Card                                                 | all glows, strongest pixel    | brand              |  6.15 | open ok  |
+| dark  | page                                                       | glows at their peaks, stacked | brand              |  1.99 | open     |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | brand              |  3.24 | open     |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | brand              |  4.87 | open ok  |
+| dark  | glass Card                                                 | glows at their peaks, stacked | brand              |  5.73 | open ok  |
+| dark  | solid surface                                              | opaque                        | brand              |  6.63 | open ok  |
+| dark  | solid surface-muted                                        | opaque                        | brand              |  6.04 | open ok  |
+| dark  | page                                                       | canvas                        | uv                 |  7.07 | open ok  |
+| dark  | GlassSurface (blurred)                                     | canvas                        | uv                 |  6.06 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | canvas                        | uv                 |  5.91 | open ok  |
+| dark  | glass Card                                                 | canvas                        | uv                 |  6.67 | open ok  |
+| dark  | page                                                       | UV glow, on-screen peak       | uv                 |  4.52 | open ok  |
+| dark  | GlassSurface (blurred)                                     | UV glow, on-screen peak       | uv                 |  4.77 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | uv                 |  5.40 | open ok  |
+| dark  | glass Card                                                 | UV glow, on-screen peak       | uv                 |  6.27 | open ok  |
+| dark  | page                                                       | horizon glow, on-screen peak  | uv                 |  3.54 | open     |
+| dark  | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | uv                 |  4.32 | open     |
+| dark  | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | uv                 |  5.24 | open ok  |
+| dark  | glass Card                                                 | horizon glow, on-screen peak  | uv                 |  6.10 | open ok  |
+| dark  | page                                                       | low UV glow, on-screen peak   | uv                 |  5.15 | open ok  |
+| dark  | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | uv                 |  5.04 | open ok  |
+| dark  | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | uv                 |  5.49 | open ok  |
+| dark  | glass Card                                                 | low UV glow, on-screen peak   | uv                 |  6.35 | open ok  |
+| dark  | page                                                       | all glows, strongest pixel    | uv                 |  3.54 | open     |
+| dark  | GlassSurface (blurred)                                     | all glows, strongest pixel    | uv                 |  4.32 | open     |
+| dark  | GlassSurface (unblurred)                                   | all glows, strongest pixel    | uv                 |  5.24 | open ok  |
+| dark  | glass Card                                                 | all glows, strongest pixel    | uv                 |  6.10 | open ok  |
+| dark  | page                                                       | glows at their peaks, stacked | uv                 |  1.97 | open     |
+| dark  | GlassSurface (blurred)                                     | glows at their peaks, stacked | uv                 |  3.22 | open     |
+| dark  | GlassSurface (unblurred)                                   | glows at their peaks, stacked | uv                 |  4.82 | open ok  |
+| dark  | glass Card                                                 | glows at their peaks, stacked | uv                 |  5.68 | open ok  |
+| dark  | solid surface                                              | opaque                        | uv                 |  6.57 | open ok  |
+| dark  | solid surface-muted                                        | opaque                        | uv                 |  5.99 | open ok  |
+| dark  | primary, rest, page                                        | canvas                        | brand-foreground   |  5.00 | pass     |
+| dark  | primary, rest, in a panel                                  | canvas                        | brand-foreground   |  5.06 | pass     |
+| dark  | primary, rest, page                                        | UV glow, on-screen peak       | brand-foreground   |  5.49 | pass     |
+| dark  | primary, rest, in a panel                                  | UV glow, on-screen peak       | brand-foreground   |  5.32 | pass     |
+| dark  | primary, rest, page                                        | horizon glow, on-screen peak  | brand-foreground   |  5.81 | pass     |
+| dark  | primary, rest, in a panel                                  | horizon glow, on-screen peak  | brand-foreground   |  5.49 | pass     |
+| dark  | primary, rest, page                                        | low UV glow, on-screen peak   | brand-foreground   |  5.42 | pass     |
+| dark  | primary, rest, in a panel                                  | low UV glow, on-screen peak   | brand-foreground   |  5.28 | pass     |
+| dark  | primary, rest, page                                        | all glows, strongest pixel    | brand-foreground   |  5.81 | pass     |
+| dark  | primary, rest, in a panel                                  | all glows, strongest pixel    | brand-foreground   |  5.49 | pass     |
+| dark  | primary, rest, page                                        | glows at their peaks, stacked | brand-foreground   |  6.27 | pass     |
+| dark  | primary, rest, in a panel                                  | glows at their peaks, stacked | brand-foreground   |  5.71 | pass     |
+| dark  | primary, pressed, page                                     | canvas                        | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, in a panel                               | canvas                        | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, page                                     | UV glow, on-screen peak       | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, in a panel                               | UV glow, on-screen peak       | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, page                                     | horizon glow, on-screen peak  | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, in a panel                               | horizon glow, on-screen peak  | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, page                                     | low UV glow, on-screen peak   | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, in a panel                               | low UV glow, on-screen peak   | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, page                                     | all glows, strongest pixel    | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, in a panel                               | all glows, strongest pixel    | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, page                                     | glows at their peaks, stacked | brand-foreground   |  7.13 | pass     |
+| dark  | primary, pressed, in a panel                               | glows at their peaks, stacked | brand-foreground   |  7.13 | pass     |
+| dark  | uv, rest, page                                             | canvas                        | uv-foreground      |  4.97 | pass     |
+| dark  | uv, rest, in a panel                                       | canvas                        | uv-foreground      |  5.05 | pass     |
+| dark  | uv, rest, page                                             | UV glow, on-screen peak       | uv-foreground      |  5.56 | pass     |
+| dark  | uv, rest, in a panel                                       | UV glow, on-screen peak       | uv-foreground      |  5.31 | pass     |
+| dark  | uv, rest, page                                             | horizon glow, on-screen peak  | uv-foreground      |  5.67 | pass     |
+| dark  | uv, rest, in a panel                                       | horizon glow, on-screen peak  | uv-foreground      |  5.39 | pass     |
+| dark  | uv, rest, page                                             | low UV glow, on-screen peak   | uv-foreground      |  5.40 | pass     |
+| dark  | uv, rest, in a panel                                       | low UV glow, on-screen peak   | uv-foreground      |  5.29 | pass     |
+| dark  | uv, rest, page                                             | all glows, strongest pixel    | uv-foreground      |  5.67 | pass     |
+| dark  | uv, rest, in a panel                                       | all glows, strongest pixel    | uv-foreground      |  5.39 | pass     |
+| dark  | uv, rest, page                                             | glows at their peaks, stacked | uv-foreground      |  6.29 | pass     |
+| dark  | uv, rest, in a panel                                       | glows at their peaks, stacked | uv-foreground      |  5.66 | pass     |
+| dark  | uv, pressed, page                                          | canvas                        | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, in a panel                                    | canvas                        | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, page                                          | UV glow, on-screen peak       | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, in a panel                                    | UV glow, on-screen peak       | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, page                                          | horizon glow, on-screen peak  | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, in a panel                                    | horizon glow, on-screen peak  | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, page                                          | low UV glow, on-screen peak   | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, in a panel                                    | low UV glow, on-screen peak   | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, page                                          | all glows, strongest pixel    | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, in a panel                                    | all glows, strongest pixel    | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, page                                          | glows at their peaks, stacked | uv-foreground      |  7.07 | pass     |
+| dark  | uv, pressed, in a panel                                    | glows at their peaks, stacked | uv-foreground      |  7.07 | pass     |
+| dark  | danger, rest, page                                         | canvas                        | danger-foreground  |  6.37 | pass     |
+| dark  | danger, rest, in a panel                                   | canvas                        | danger-foreground  |  6.22 | pass     |
+| dark  | danger, rest, page                                         | UV glow, on-screen peak       | danger-foreground  |  5.36 | pass     |
+| dark  | danger, rest, in a panel                                   | UV glow, on-screen peak       | danger-foreground  |  5.70 | pass     |
+| dark  | danger, rest, page                                         | horizon glow, on-screen peak  | danger-foreground  |  4.85 | pass     |
+| dark  | danger, rest, in a panel                                   | horizon glow, on-screen peak  | danger-foreground  |  5.40 | pass     |
+| dark  | danger, rest, page                                         | low UV glow, on-screen peak   | danger-foreground  |  5.55 | pass     |
+| dark  | danger, rest, in a panel                                   | low UV glow, on-screen peak   | danger-foreground  |  5.82 | pass     |
+| dark  | danger, rest, page                                         | all glows, strongest pixel    | danger-foreground  |  4.85 | pass     |
+| dark  | danger, rest, in a panel                                   | all glows, strongest pixel    | danger-foreground  |  5.40 | pass     |
+| dark  | danger, rest, page                                         | glows at their peaks, stacked | danger-foreground  |  4.25 | **fail** |
+| dark  | danger, rest, in a panel                                   | glows at their peaks, stacked | danger-foreground  |  5.05 | pass     |
+| dark  | danger, pressed, page                                      | canvas                        | danger-foreground  |  6.37 | pass     |
+| dark  | danger, pressed, in a panel                                | canvas                        | danger-foreground  |  6.22 | pass     |
+| dark  | danger, pressed, page                                      | UV glow, on-screen peak       | danger-foreground  |  5.36 | pass     |
+| dark  | danger, pressed, in a panel                                | UV glow, on-screen peak       | danger-foreground  |  5.70 | pass     |
+| dark  | danger, pressed, page                                      | horizon glow, on-screen peak  | danger-foreground  |  4.85 | pass     |
+| dark  | danger, pressed, in a panel                                | horizon glow, on-screen peak  | danger-foreground  |  5.40 | pass     |
+| dark  | danger, pressed, page                                      | low UV glow, on-screen peak   | danger-foreground  |  5.55 | pass     |
+| dark  | danger, pressed, in a panel                                | low UV glow, on-screen peak   | danger-foreground  |  5.82 | pass     |
+| dark  | danger, pressed, page                                      | all glows, strongest pixel    | danger-foreground  |  4.85 | pass     |
+| dark  | danger, pressed, in a panel                                | all glows, strongest pixel    | danger-foreground  |  5.40 | pass     |
+| dark  | danger, pressed, page                                      | glows at their peaks, stacked | danger-foreground  |  4.25 | **fail** |
+| dark  | danger, pressed, in a panel                                | glows at their peaks, stacked | danger-foreground  |  5.05 | pass     |
+| dark  | neutral (and chip, off), rest, page                        | canvas                        | foreground         | 18.57 | pass     |
+| dark  | neutral (and chip, off), rest, in a panel                  | canvas                        | foreground         | 18.17 | pass     |
+| dark  | neutral (and chip, off), rest, page                        | UV glow, on-screen peak       | foreground         | 14.78 | pass     |
+| dark  | neutral (and chip, off), rest, in a panel                  | UV glow, on-screen peak       | foreground         | 16.44 | pass     |
+| dark  | neutral (and chip, off), rest, page                        | horizon glow, on-screen peak  | foreground         | 13.10 | pass     |
+| dark  | neutral (and chip, off), rest, in a panel                  | horizon glow, on-screen peak  | foreground         | 15.65 | pass     |
+| dark  | neutral (and chip, off), rest, page                        | low UV glow, on-screen peak   | foreground         | 15.68 | pass     |
+| dark  | neutral (and chip, off), rest, in a panel                  | low UV glow, on-screen peak   | foreground         | 16.84 | pass     |
+| dark  | neutral (and chip, off), rest, page                        | all glows, strongest pixel    | foreground         | 13.10 | pass     |
+| dark  | neutral (and chip, off), rest, in a panel                  | all glows, strongest pixel    | foreground         | 15.65 | pass     |
+| dark  | neutral (and chip, off), rest, page                        | glows at their peaks, stacked | foreground         |  9.46 | pass     |
+| dark  | neutral (and chip, off), rest, in a panel                  | glows at their peaks, stacked | foreground         | 13.67 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, page             | canvas                        | foreground         | 18.06 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, in a panel       | canvas                        | foreground         | 17.91 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, page             | UV glow, on-screen peak       | foreground         | 16.97 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, in a panel       | UV glow, on-screen peak       | foreground         | 17.35 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, page             | horizon glow, on-screen peak  | foreground         | 16.51 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, in a panel       | horizon glow, on-screen peak  | foreground         | 17.18 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, page             | low UV glow, on-screen peak   | foreground         | 17.18 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, in a panel       | low UV glow, on-screen peak   | foreground         | 17.49 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, page             | all glows, strongest pixel    | foreground         | 16.51 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, in a panel       | all glows, strongest pixel    | foreground         | 17.18 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, page             | glows at their peaks, stacked | foreground         | 15.38 | pass     |
+| dark  | neutral (and chip, off), rest, unblurred, in a panel       | glows at their peaks, stacked | foreground         | 16.61 | pass     |
+| dark  | neutral (and chip, off), pressed, page                     | canvas                        | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, in a panel               | canvas                        | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, page                     | UV glow, on-screen peak       | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, in a panel               | UV glow, on-screen peak       | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, page                     | horizon glow, on-screen peak  | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, in a panel               | horizon glow, on-screen peak  | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, page                     | low UV glow, on-screen peak   | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, in a panel               | low UV glow, on-screen peak   | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, page                     | all glows, strongest pixel    | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, in a panel               | all glows, strongest pixel    | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, page                     | glows at their peaks, stacked | foreground         | 16.21 | pass     |
+| dark  | neutral (and chip, off), pressed, in a panel               | glows at their peaks, stacked | foreground         | 16.21 | pass     |
+| dark  | glass Badge, rest, page                                    | canvas                        | foreground         | 18.12 | pass     |
+| dark  | glass Badge, rest, in a panel                              | canvas                        | foreground         | 17.68 | pass     |
+| dark  | glass Badge, rest, page                                    | UV glow, on-screen peak       | foreground         | 14.09 | pass     |
+| dark  | glass Badge, rest, in a panel                              | UV glow, on-screen peak       | foreground         | 15.77 | pass     |
+| dark  | glass Badge, rest, page                                    | horizon glow, on-screen peak  | foreground         | 12.49 | pass     |
+| dark  | glass Badge, rest, in a panel                              | horizon glow, on-screen peak  | foreground         | 14.97 | pass     |
+| dark  | glass Badge, rest, page                                    | low UV glow, on-screen peak   | foreground         | 14.98 | pass     |
+| dark  | glass Badge, rest, in a panel                              | low UV glow, on-screen peak   | foreground         | 16.19 | pass     |
+| dark  | glass Badge, rest, page                                    | all glows, strongest pixel    | foreground         | 12.49 | pass     |
+| dark  | glass Badge, rest, in a panel                              | all glows, strongest pixel    | foreground         | 14.97 | pass     |
+| dark  | glass Badge, rest, page                                    | glows at their peaks, stacked | foreground         |  9.04 | pass     |
+| dark  | glass Badge, rest, in a panel                              | glows at their peaks, stacked | foreground         | 13.02 | pass     |
+| dark  | glass Badge, rest, unblurred, page                         | canvas                        | foreground         | 17.54 | pass     |
+| dark  | glass Badge, rest, unblurred, in a panel                   | canvas                        | foreground         | 17.37 | pass     |
+| dark  | glass Badge, rest, unblurred, page                         | UV glow, on-screen peak       | foreground         | 16.34 | pass     |
+| dark  | glass Badge, rest, unblurred, in a panel                   | UV glow, on-screen peak       | foreground         | 16.75 | pass     |
+| dark  | glass Badge, rest, unblurred, page                         | horizon glow, on-screen peak  | foreground         | 15.86 | pass     |
+| dark  | glass Badge, rest, unblurred, in a panel                   | horizon glow, on-screen peak  | foreground         | 16.58 | pass     |
+| dark  | glass Badge, rest, unblurred, page                         | low UV glow, on-screen peak   | foreground         | 16.57 | pass     |
+| dark  | glass Badge, rest, unblurred, in a panel                   | low UV glow, on-screen peak   | foreground         | 16.90 | pass     |
+| dark  | glass Badge, rest, unblurred, page                         | all glows, strongest pixel    | foreground         | 15.86 | pass     |
+| dark  | glass Badge, rest, unblurred, in a panel                   | all glows, strongest pixel    | foreground         | 16.58 | pass     |
+| dark  | glass Badge, rest, unblurred, page                         | glows at their peaks, stacked | foreground         | 14.67 | pass     |
+| dark  | glass Badge, rest, unblurred, in a panel                   | glows at their peaks, stacked | foreground         | 15.96 | pass     |
+| dark  | chip, on, rest, page                                       | canvas                        | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, in a panel                                 | canvas                        | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, page                                       | UV glow, on-screen peak       | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, in a panel                                 | UV glow, on-screen peak       | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, page                                       | horizon glow, on-screen peak  | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, in a panel                                 | horizon glow, on-screen peak  | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, page                                       | low UV glow, on-screen peak   | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, in a panel                                 | low UV glow, on-screen peak   | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, page                                       | all glows, strongest pixel    | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, in a panel                                 | all glows, strongest pixel    | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, page                                       | glows at their peaks, stacked | foreground-inverse | 19.13 | pass     |
+| dark  | chip, on, rest, in a panel                                 | glows at their peaks, stacked | foreground-inverse | 19.13 | pass     |
+| dark  | primary, reduced transparency                              | opaque                        | brand-foreground   |  7.13 | pass     |
+| dark  | primary, reduced transparency, pressed                     | opaque                        | brand-foreground   |  4.80 | pass     |
+| dark  | uv, reduced transparency                                   | opaque                        | uv-foreground      |  7.07 | pass     |
+| dark  | uv, reduced transparency, pressed                          | opaque                        | uv-foreground      |  8.97 | pass     |
+| dark  | danger, reduced transparency                               | opaque                        | danger             |  5.14 | pass     |
+| dark  | danger, reduced transparency, pressed                      | opaque                        | danger             |  5.14 | pass     |
+| dark  | neutral, reduced transparency                              | opaque                        | foreground         | 16.21 | pass     |
+| dark  | neutral, reduced transparency, pressed                     | opaque                        | foreground         | 13.17 | pass     |
+| light | page                                                       | canvas                        | foreground         | 18.73 | pass     |
+| light | GlassSurface (blurred)                                     | canvas                        | foreground         | 19.19 | pass     |
+| light | GlassSurface (unblurred)                                   | canvas                        | foreground         | 19.37 | pass     |
+| light | glass Card                                                 | canvas                        | foreground         | 19.37 | pass     |
+| light | page                                                       | UV glow, on-screen peak       | foreground         | 16.41 | pass     |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | foreground         | 18.06 | pass     |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | foreground         | 19.09 | pass     |
+| light | glass Card                                                 | UV glow, on-screen peak       | foreground         | 19.09 | pass     |
+| light | page                                                       | horizon glow, on-screen peak  | foreground         | 15.55 | pass     |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | foreground         | 17.65 | pass     |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | foreground         | 18.99 | pass     |
+| light | glass Card                                                 | horizon glow, on-screen peak  | foreground         | 18.99 | pass     |
+| light | page                                                       | low UV glow, on-screen peak   | foreground         | 16.52 | pass     |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | foreground         | 18.17 | pass     |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | foreground         | 19.09 | pass     |
+| light | glass Card                                                 | low UV glow, on-screen peak   | foreground         | 19.09 | pass     |
+| light | page                                                       | all glows, strongest pixel    | foreground         | 15.55 | pass     |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | foreground         | 17.65 | pass     |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | foreground         | 18.99 | pass     |
+| light | glass Card                                                 | all glows, strongest pixel    | foreground         | 18.99 | pass     |
+| light | page                                                       | glows at their peaks, stacked | foreground         | 12.93 | pass     |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | foreground         | 16.38 | pass     |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | foreground         | 18.52 | pass     |
+| light | glass Card                                                 | glows at their peaks, stacked | foreground         | 18.52 | pass     |
+| light | solid surface                                              | opaque                        | foreground         | 19.53 | pass     |
+| light | solid surface-muted                                        | opaque                        | foreground         | 16.39 | pass     |
+| light | page                                                       | canvas                        | foreground-muted   |  8.62 | pass     |
+| light | GlassSurface (blurred)                                     | canvas                        | foreground-muted   |  8.83 | pass     |
+| light | GlassSurface (unblurred)                                   | canvas                        | foreground-muted   |  8.92 | pass     |
+| light | glass Card                                                 | canvas                        | foreground-muted   |  8.92 | pass     |
+| light | page                                                       | UV glow, on-screen peak       | foreground-muted   |  7.56 | pass     |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | foreground-muted   |  8.31 | pass     |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | foreground-muted   |  8.79 | pass     |
+| light | glass Card                                                 | UV glow, on-screen peak       | foreground-muted   |  8.79 | pass     |
+| light | page                                                       | horizon glow, on-screen peak  | foreground-muted   |  7.16 | pass     |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | foreground-muted   |  8.13 | pass     |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | foreground-muted   |  8.74 | pass     |
+| light | glass Card                                                 | horizon glow, on-screen peak  | foreground-muted   |  8.74 | pass     |
+| light | page                                                       | low UV glow, on-screen peak   | foreground-muted   |  7.61 | pass     |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | foreground-muted   |  8.37 | pass     |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | foreground-muted   |  8.79 | pass     |
+| light | glass Card                                                 | low UV glow, on-screen peak   | foreground-muted   |  8.79 | pass     |
+| light | page                                                       | all glows, strongest pixel    | foreground-muted   |  7.16 | pass     |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | foreground-muted   |  8.13 | pass     |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | foreground-muted   |  8.74 | pass     |
+| light | glass Card                                                 | all glows, strongest pixel    | foreground-muted   |  8.74 | pass     |
+| light | page                                                       | glows at their peaks, stacked | foreground-muted   |  5.95 | pass     |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | foreground-muted   |  7.54 | pass     |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | foreground-muted   |  8.53 | pass     |
+| light | glass Card                                                 | glows at their peaks, stacked | foreground-muted   |  8.53 | pass     |
+| light | solid surface                                              | opaque                        | foreground-muted   |  8.99 | pass     |
+| light | solid surface-muted                                        | opaque                        | foreground-muted   |  7.55 | pass     |
+| light | page                                                       | canvas                        | foreground-subtle  |  4.55 | pass     |
+| light | GlassSurface (blurred)                                     | canvas                        | foreground-subtle  |  4.66 | pass     |
+| light | GlassSurface (unblurred)                                   | canvas                        | foreground-subtle  |  4.70 | pass     |
+| light | glass Card                                                 | canvas                        | foreground-subtle  |  4.70 | pass     |
+| light | page                                                       | UV glow, on-screen peak       | foreground-subtle  |  3.98 | **fail** |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | foreground-subtle  |  4.38 | **fail** |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | foreground-subtle  |  4.63 | pass     |
+| light | glass Card                                                 | UV glow, on-screen peak       | foreground-subtle  |  4.63 | pass     |
+| light | page                                                       | horizon glow, on-screen peak  | foreground-subtle  |  3.77 | **fail** |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | foreground-subtle  |  4.29 | **fail** |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | foreground-subtle  |  4.61 | pass     |
+| light | glass Card                                                 | horizon glow, on-screen peak  | foreground-subtle  |  4.61 | pass     |
+| light | page                                                       | low UV glow, on-screen peak   | foreground-subtle  |  4.01 | **fail** |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | foreground-subtle  |  4.41 | **fail** |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | foreground-subtle  |  4.63 | pass     |
+| light | glass Card                                                 | low UV glow, on-screen peak   | foreground-subtle  |  4.63 | pass     |
+| light | page                                                       | all glows, strongest pixel    | foreground-subtle  |  3.77 | **fail** |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | foreground-subtle  |  4.29 | **fail** |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | foreground-subtle  |  4.61 | pass     |
+| light | glass Card                                                 | all glows, strongest pixel    | foreground-subtle  |  4.61 | pass     |
+| light | page                                                       | glows at their peaks, stacked | foreground-subtle  |  3.14 | **fail** |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | foreground-subtle  |  3.98 | **fail** |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | foreground-subtle  |  4.49 | **fail** |
+| light | glass Card                                                 | glows at their peaks, stacked | foreground-subtle  |  4.49 | **fail** |
+| light | solid surface                                              | opaque                        | foreground-subtle  |  4.74 | pass     |
+| light | solid surface-muted                                        | opaque                        | foreground-subtle  |  3.98 | **fail** |
+| light | page                                                       | canvas                        | link               |  6.03 | pass     |
+| light | GlassSurface (blurred)                                     | canvas                        | link               |  6.18 | pass     |
+| light | GlassSurface (unblurred)                                   | canvas                        | link               |  6.24 | pass     |
+| light | glass Card                                                 | canvas                        | link               |  6.24 | pass     |
+| light | page                                                       | UV glow, on-screen peak       | link               |  5.29 | pass     |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | link               |  5.82 | pass     |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | link               |  6.15 | pass     |
+| light | glass Card                                                 | UV glow, on-screen peak       | link               |  6.15 | pass     |
+| light | page                                                       | horizon glow, on-screen peak  | link               |  5.01 | pass     |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | link               |  5.69 | pass     |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | link               |  6.12 | pass     |
+| light | glass Card                                                 | horizon glow, on-screen peak  | link               |  6.12 | pass     |
+| light | page                                                       | low UV glow, on-screen peak   | link               |  5.32 | pass     |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | link               |  5.85 | pass     |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | link               |  6.15 | pass     |
+| light | glass Card                                                 | low UV glow, on-screen peak   | link               |  6.15 | pass     |
+| light | page                                                       | all glows, strongest pixel    | link               |  5.01 | pass     |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | link               |  5.69 | pass     |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | link               |  6.12 | pass     |
+| light | glass Card                                                 | all glows, strongest pixel    | link               |  6.12 | pass     |
+| light | page                                                       | glows at their peaks, stacked | link               |  4.16 | **fail** |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | link               |  5.28 | pass     |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | link               |  5.97 | pass     |
+| light | glass Card                                                 | glows at their peaks, stacked | link               |  5.97 | pass     |
+| light | solid surface                                              | opaque                        | link               |  6.29 | pass     |
+| light | solid surface-muted                                        | opaque                        | link               |  5.28 | pass     |
+| light | page                                                       | canvas                        | link-hover         |  6.03 | pass     |
+| light | GlassSurface (blurred)                                     | canvas                        | link-hover         |  6.18 | pass     |
+| light | GlassSurface (unblurred)                                   | canvas                        | link-hover         |  6.24 | pass     |
+| light | glass Card                                                 | canvas                        | link-hover         |  6.24 | pass     |
+| light | page                                                       | UV glow, on-screen peak       | link-hover         |  5.29 | pass     |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | link-hover         |  5.82 | pass     |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | link-hover         |  6.15 | pass     |
+| light | glass Card                                                 | UV glow, on-screen peak       | link-hover         |  6.15 | pass     |
+| light | page                                                       | horizon glow, on-screen peak  | link-hover         |  5.01 | pass     |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | link-hover         |  5.69 | pass     |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | link-hover         |  6.12 | pass     |
+| light | glass Card                                                 | horizon glow, on-screen peak  | link-hover         |  6.12 | pass     |
+| light | page                                                       | low UV glow, on-screen peak   | link-hover         |  5.32 | pass     |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | link-hover         |  5.85 | pass     |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | link-hover         |  6.15 | pass     |
+| light | glass Card                                                 | low UV glow, on-screen peak   | link-hover         |  6.15 | pass     |
+| light | page                                                       | all glows, strongest pixel    | link-hover         |  5.01 | pass     |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | link-hover         |  5.69 | pass     |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | link-hover         |  6.12 | pass     |
+| light | glass Card                                                 | all glows, strongest pixel    | link-hover         |  6.12 | pass     |
+| light | page                                                       | glows at their peaks, stacked | link-hover         |  4.16 | **fail** |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | link-hover         |  5.28 | pass     |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | link-hover         |  5.97 | pass     |
+| light | glass Card                                                 | glows at their peaks, stacked | link-hover         |  5.97 | pass     |
+| light | solid surface                                              | opaque                        | link-hover         |  6.29 | pass     |
+| light | solid surface-muted                                        | opaque                        | link-hover         |  5.28 | pass     |
+| light | page                                                       | canvas                        | danger             |  5.04 | open ok  |
+| light | GlassSurface (blurred)                                     | canvas                        | danger             |  5.16 | open ok  |
+| light | GlassSurface (unblurred)                                   | canvas                        | danger             |  5.21 | open ok  |
+| light | glass Card                                                 | canvas                        | danger             |  5.21 | open ok  |
+| light | page                                                       | UV glow, on-screen peak       | danger             |  4.41 | open     |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | danger             |  4.86 | open ok  |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | danger             |  5.13 | open ok  |
+| light | glass Card                                                 | UV glow, on-screen peak       | danger             |  5.13 | open ok  |
+| light | page                                                       | horizon glow, on-screen peak  | danger             |  4.18 | open     |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | danger             |  4.75 | open ok  |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | danger             |  5.11 | open ok  |
+| light | glass Card                                                 | horizon glow, on-screen peak  | danger             |  5.11 | open ok  |
+| light | page                                                       | low UV glow, on-screen peak   | danger             |  4.44 | open     |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | danger             |  4.89 | open ok  |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | danger             |  5.13 | open ok  |
+| light | glass Card                                                 | low UV glow, on-screen peak   | danger             |  5.13 | open ok  |
+| light | page                                                       | all glows, strongest pixel    | danger             |  4.18 | open     |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | danger             |  4.75 | open ok  |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | danger             |  5.11 | open ok  |
+| light | glass Card                                                 | all glows, strongest pixel    | danger             |  5.11 | open ok  |
+| light | page                                                       | glows at their peaks, stacked | danger             |  3.48 | open     |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | danger             |  4.41 | open     |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | danger             |  4.98 | open ok  |
+| light | glass Card                                                 | glows at their peaks, stacked | danger             |  4.98 | open ok  |
+| light | solid surface                                              | opaque                        | danger             |  5.25 | open ok  |
+| light | solid surface-muted                                        | opaque                        | danger             |  4.41 | open     |
+| light | page                                                       | canvas                        | success            |  4.12 | open     |
+| light | GlassSurface (blurred)                                     | canvas                        | success            |  4.22 | open     |
+| light | GlassSurface (unblurred)                                   | canvas                        | success            |  4.26 | open     |
+| light | glass Card                                                 | canvas                        | success            |  4.26 | open     |
+| light | page                                                       | UV glow, on-screen peak       | success            |  3.61 | open     |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | success            |  3.97 | open     |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | success            |  4.20 | open     |
+| light | glass Card                                                 | UV glow, on-screen peak       | success            |  4.20 | open     |
+| light | page                                                       | horizon glow, on-screen peak  | success            |  3.42 | open     |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | success            |  3.88 | open     |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | success            |  4.18 | open     |
+| light | glass Card                                                 | horizon glow, on-screen peak  | success            |  4.18 | open     |
+| light | page                                                       | low UV glow, on-screen peak   | success            |  3.63 | open     |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | success            |  4.00 | open     |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | success            |  4.20 | open     |
+| light | glass Card                                                 | low UV glow, on-screen peak   | success            |  4.20 | open     |
+| light | page                                                       | all glows, strongest pixel    | success            |  3.42 | open     |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | success            |  3.88 | open     |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | success            |  4.18 | open     |
+| light | glass Card                                                 | all glows, strongest pixel    | success            |  4.18 | open     |
+| light | page                                                       | glows at their peaks, stacked | success            |  2.84 | open     |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | success            |  3.60 | open     |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | success            |  4.07 | open     |
+| light | glass Card                                                 | glows at their peaks, stacked | success            |  4.07 | open     |
+| light | solid surface                                              | opaque                        | success            |  4.30 | open     |
+| light | solid surface-muted                                        | opaque                        | success            |  3.61 | open     |
+| light | page                                                       | canvas                        | warning            |  2.97 | open     |
+| light | GlassSurface (blurred)                                     | canvas                        | warning            |  3.05 | open     |
+| light | GlassSurface (unblurred)                                   | canvas                        | warning            |  3.07 | open     |
+| light | glass Card                                                 | canvas                        | warning            |  3.07 | open     |
+| light | page                                                       | UV glow, on-screen peak       | warning            |  2.61 | open     |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | warning            |  2.87 | open     |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | warning            |  3.03 | open     |
+| light | glass Card                                                 | UV glow, on-screen peak       | warning            |  3.03 | open     |
+| light | page                                                       | horizon glow, on-screen peak  | warning            |  2.47 | open     |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | warning            |  2.80 | open     |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | warning            |  3.02 | open     |
+| light | glass Card                                                 | horizon glow, on-screen peak  | warning            |  3.02 | open     |
+| light | page                                                       | low UV glow, on-screen peak   | warning            |  2.62 | open     |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | warning            |  2.89 | open     |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | warning            |  3.03 | open     |
+| light | glass Card                                                 | low UV glow, on-screen peak   | warning            |  3.03 | open     |
+| light | page                                                       | all glows, strongest pixel    | warning            |  2.47 | open     |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | warning            |  2.80 | open     |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | warning            |  3.02 | open     |
+| light | glass Card                                                 | all glows, strongest pixel    | warning            |  3.02 | open     |
+| light | page                                                       | glows at their peaks, stacked | warning            |  2.05 | open     |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | warning            |  2.60 | open     |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | warning            |  2.94 | open     |
+| light | glass Card                                                 | glows at their peaks, stacked | warning            |  2.94 | open     |
+| light | solid surface                                              | opaque                        | warning            |  3.10 | open     |
+| light | solid surface-muted                                        | opaque                        | warning            |  2.60 | open     |
+| light | page                                                       | canvas                        | brand              |  6.03 | open ok  |
+| light | GlassSurface (blurred)                                     | canvas                        | brand              |  6.18 | open ok  |
+| light | GlassSurface (unblurred)                                   | canvas                        | brand              |  6.24 | open ok  |
+| light | glass Card                                                 | canvas                        | brand              |  6.24 | open ok  |
+| light | page                                                       | UV glow, on-screen peak       | brand              |  5.29 | open ok  |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | brand              |  5.82 | open ok  |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | brand              |  6.15 | open ok  |
+| light | glass Card                                                 | UV glow, on-screen peak       | brand              |  6.15 | open ok  |
+| light | page                                                       | horizon glow, on-screen peak  | brand              |  5.01 | open ok  |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | brand              |  5.69 | open ok  |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | brand              |  6.12 | open ok  |
+| light | glass Card                                                 | horizon glow, on-screen peak  | brand              |  6.12 | open ok  |
+| light | page                                                       | low UV glow, on-screen peak   | brand              |  5.32 | open ok  |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | brand              |  5.85 | open ok  |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | brand              |  6.15 | open ok  |
+| light | glass Card                                                 | low UV glow, on-screen peak   | brand              |  6.15 | open ok  |
+| light | page                                                       | all glows, strongest pixel    | brand              |  5.01 | open ok  |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | brand              |  5.69 | open ok  |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | brand              |  6.12 | open ok  |
+| light | glass Card                                                 | all glows, strongest pixel    | brand              |  6.12 | open ok  |
+| light | page                                                       | glows at their peaks, stacked | brand              |  4.16 | open     |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | brand              |  5.28 | open ok  |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | brand              |  5.97 | open ok  |
+| light | glass Card                                                 | glows at their peaks, stacked | brand              |  5.97 | open ok  |
+| light | solid surface                                              | opaque                        | brand              |  6.29 | open ok  |
+| light | solid surface-muted                                        | opaque                        | brand              |  5.28 | open ok  |
+| light | page                                                       | canvas                        | uv                 |  6.01 | open ok  |
+| light | GlassSurface (blurred)                                     | canvas                        | uv                 |  6.16 | open ok  |
+| light | GlassSurface (unblurred)                                   | canvas                        | uv                 |  6.21 | open ok  |
+| light | glass Card                                                 | canvas                        | uv                 |  6.21 | open ok  |
+| light | page                                                       | UV glow, on-screen peak       | uv                 |  5.27 | open ok  |
+| light | GlassSurface (blurred)                                     | UV glow, on-screen peak       | uv                 |  5.79 | open ok  |
+| light | GlassSurface (unblurred)                                   | UV glow, on-screen peak       | uv                 |  6.13 | open ok  |
+| light | glass Card                                                 | UV glow, on-screen peak       | uv                 |  6.13 | open ok  |
+| light | page                                                       | horizon glow, on-screen peak  | uv                 |  4.99 | open ok  |
+| light | GlassSurface (blurred)                                     | horizon glow, on-screen peak  | uv                 |  5.66 | open ok  |
+| light | GlassSurface (unblurred)                                   | horizon glow, on-screen peak  | uv                 |  6.09 | open ok  |
+| light | glass Card                                                 | horizon glow, on-screen peak  | uv                 |  6.09 | open ok  |
+| light | page                                                       | low UV glow, on-screen peak   | uv                 |  5.30 | open ok  |
+| light | GlassSurface (blurred)                                     | low UV glow, on-screen peak   | uv                 |  5.83 | open ok  |
+| light | GlassSurface (unblurred)                                   | low UV glow, on-screen peak   | uv                 |  6.13 | open ok  |
+| light | glass Card                                                 | low UV glow, on-screen peak   | uv                 |  6.13 | open ok  |
+| light | page                                                       | all glows, strongest pixel    | uv                 |  4.99 | open ok  |
+| light | GlassSurface (blurred)                                     | all glows, strongest pixel    | uv                 |  5.66 | open ok  |
+| light | GlassSurface (unblurred)                                   | all glows, strongest pixel    | uv                 |  6.09 | open ok  |
+| light | glass Card                                                 | all glows, strongest pixel    | uv                 |  6.09 | open ok  |
+| light | page                                                       | glows at their peaks, stacked | uv                 |  4.15 | open     |
+| light | GlassSurface (blurred)                                     | glows at their peaks, stacked | uv                 |  5.26 | open ok  |
+| light | GlassSurface (unblurred)                                   | glows at their peaks, stacked | uv                 |  5.94 | open ok  |
+| light | glass Card                                                 | glows at their peaks, stacked | uv                 |  5.94 | open ok  |
+| light | solid surface                                              | opaque                        | uv                 |  6.27 | open ok  |
+| light | solid surface-muted                                        | opaque                        | uv                 |  5.26 | open ok  |
+| light | primary, rest, page                                        | canvas                        | brand-foreground   |  4.84 | pass     |
+| light | primary, rest, in a panel                                  | canvas                        | brand-foreground   |  4.81 | pass     |
+| light | primary, rest, page                                        | UV glow, on-screen peak       | brand-foreground   |  5.00 | pass     |
+| light | primary, rest, in a panel                                  | UV glow, on-screen peak       | brand-foreground   |  4.88 | pass     |
+| light | primary, rest, page                                        | horizon glow, on-screen peak  | brand-foreground   |  4.95 | pass     |
+| light | primary, rest, in a panel                                  | horizon glow, on-screen peak  | brand-foreground   |  4.88 | pass     |
+| light | primary, rest, page                                        | low UV glow, on-screen peak   | brand-foreground   |  5.00 | pass     |
+| light | primary, rest, in a panel                                  | low UV glow, on-screen peak   | brand-foreground   |  4.88 | pass     |
+| light | primary, rest, page                                        | all glows, strongest pixel    | brand-foreground   |  4.95 | pass     |
+| light | primary, rest, in a panel                                  | all glows, strongest pixel    | brand-foreground   |  4.88 | pass     |
+| light | primary, rest, page                                        | glows at their peaks, stacked | brand-foreground   |  5.18 | pass     |
+| light | primary, rest, in a panel                                  | glows at their peaks, stacked | brand-foreground   |  4.97 | pass     |
+| light | primary, pressed, page                                     | canvas                        | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, in a panel                               | canvas                        | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, page                                     | UV glow, on-screen peak       | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, in a panel                               | UV glow, on-screen peak       | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, page                                     | horizon glow, on-screen peak  | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, in a panel                               | horizon glow, on-screen peak  | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, page                                     | low UV glow, on-screen peak   | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, in a panel                               | low UV glow, on-screen peak   | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, page                                     | all glows, strongest pixel    | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, in a panel                               | all glows, strongest pixel    | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, page                                     | glows at their peaks, stacked | brand-foreground   |  6.29 | pass     |
+| light | primary, pressed, in a panel                               | glows at their peaks, stacked | brand-foreground   |  6.29 | pass     |
+| light | uv, rest, page                                             | canvas                        | uv-foreground      |  4.56 | pass     |
+| light | uv, rest, in a panel                                       | canvas                        | uv-foreground      |  4.55 | pass     |
+| light | uv, rest, page                                             | UV glow, on-screen peak       | uv-foreground      |  4.70 | pass     |
+| light | uv, rest, in a panel                                       | UV glow, on-screen peak       | uv-foreground      |  4.60 | pass     |
+| light | uv, rest, page                                             | horizon glow, on-screen peak  | uv-foreground      |  4.77 | pass     |
+| light | uv, rest, in a panel                                       | horizon glow, on-screen peak  | uv-foreground      |  4.66 | pass     |
+| light | uv, rest, page                                             | low UV glow, on-screen peak   | uv-foreground      |  4.70 | pass     |
+| light | uv, rest, in a panel                                       | low UV glow, on-screen peak   | uv-foreground      |  4.60 | pass     |
+| light | uv, rest, page                                             | all glows, strongest pixel    | uv-foreground      |  4.77 | pass     |
+| light | uv, rest, in a panel                                       | all glows, strongest pixel    | uv-foreground      |  4.66 | pass     |
+| light | uv, rest, page                                             | glows at their peaks, stacked | uv-foreground      |  4.94 | pass     |
+| light | uv, rest, in a panel                                       | glows at their peaks, stacked | uv-foreground      |  4.70 | pass     |
+| light | uv, pressed, page                                          | canvas                        | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, in a panel                                    | canvas                        | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, page                                          | UV glow, on-screen peak       | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, in a panel                                    | UV glow, on-screen peak       | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, page                                          | horizon glow, on-screen peak  | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, in a panel                                    | horizon glow, on-screen peak  | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, page                                          | low UV glow, on-screen peak   | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, in a panel                                    | low UV glow, on-screen peak   | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, page                                          | all glows, strongest pixel    | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, in a panel                                    | all glows, strongest pixel    | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, page                                          | glows at their peaks, stacked | uv-foreground      |  6.27 | pass     |
+| light | uv, pressed, in a panel                                    | glows at their peaks, stacked | uv-foreground      |  6.27 | pass     |
+| light | danger, rest, page                                         | canvas                        | danger-foreground  |  5.00 | pass     |
+| light | danger, rest, in a panel                                   | canvas                        | danger-foreground  |  5.00 | pass     |
+| light | danger, rest, page                                         | UV glow, on-screen peak       | danger-foreground  |  5.05 | pass     |
+| light | danger, rest, in a panel                                   | UV glow, on-screen peak       | danger-foreground  |  5.00 | pass     |
+| light | danger, rest, page                                         | horizon glow, on-screen peak  | danger-foreground  |  5.02 | pass     |
+| light | danger, rest, in a panel                                   | horizon glow, on-screen peak  | danger-foreground  |  5.02 | pass     |
+| light | danger, rest, page                                         | low UV glow, on-screen peak   | danger-foreground  |  5.05 | pass     |
+| light | danger, rest, in a panel                                   | low UV glow, on-screen peak   | danger-foreground  |  5.00 | pass     |
+| light | danger, rest, page                                         | all glows, strongest pixel    | danger-foreground  |  5.02 | pass     |
+| light | danger, rest, in a panel                                   | all glows, strongest pixel    | danger-foreground  |  5.02 | pass     |
+| light | danger, rest, page                                         | glows at their peaks, stacked | danger-foreground  |  5.07 | pass     |
+| light | danger, rest, in a panel                                   | glows at their peaks, stacked | danger-foreground  |  5.01 | pass     |
+| light | danger, pressed, page                                      | canvas                        | danger-foreground  |  5.00 | pass     |
+| light | danger, pressed, in a panel                                | canvas                        | danger-foreground  |  5.00 | pass     |
+| light | danger, pressed, page                                      | UV glow, on-screen peak       | danger-foreground  |  5.05 | pass     |
+| light | danger, pressed, in a panel                                | UV glow, on-screen peak       | danger-foreground  |  5.00 | pass     |
+| light | danger, pressed, page                                      | horizon glow, on-screen peak  | danger-foreground  |  5.02 | pass     |
+| light | danger, pressed, in a panel                                | horizon glow, on-screen peak  | danger-foreground  |  5.02 | pass     |
+| light | danger, pressed, page                                      | low UV glow, on-screen peak   | danger-foreground  |  5.05 | pass     |
+| light | danger, pressed, in a panel                                | low UV glow, on-screen peak   | danger-foreground  |  5.00 | pass     |
+| light | danger, pressed, page                                      | all glows, strongest pixel    | danger-foreground  |  5.02 | pass     |
+| light | danger, pressed, in a panel                                | all glows, strongest pixel    | danger-foreground  |  5.02 | pass     |
+| light | danger, pressed, page                                      | glows at their peaks, stacked | danger-foreground  |  5.07 | pass     |
+| light | danger, pressed, in a panel                                | glows at their peaks, stacked | danger-foreground  |  5.01 | pass     |
+| light | neutral (and chip, off), rest, page                        | canvas                        | foreground         | 19.19 | pass     |
+| light | neutral (and chip, off), rest, in a panel                  | canvas                        | foreground         | 19.37 | pass     |
+| light | neutral (and chip, off), rest, page                        | UV glow, on-screen peak       | foreground         | 18.06 | pass     |
+| light | neutral (and chip, off), rest, in a panel                  | UV glow, on-screen peak       | foreground         | 18.90 | pass     |
+| light | neutral (and chip, off), rest, page                        | horizon glow, on-screen peak  | foreground         | 17.65 | pass     |
+| light | neutral (and chip, off), rest, in a panel                  | horizon glow, on-screen peak  | foreground         | 18.72 | pass     |
+| light | neutral (and chip, off), rest, page                        | low UV glow, on-screen peak   | foreground         | 18.17 | pass     |
+| light | neutral (and chip, off), rest, in a panel                  | low UV glow, on-screen peak   | foreground         | 18.90 | pass     |
+| light | neutral (and chip, off), rest, page                        | all glows, strongest pixel    | foreground         | 17.65 | pass     |
+| light | neutral (and chip, off), rest, in a panel                  | all glows, strongest pixel    | foreground         | 18.72 | pass     |
+| light | neutral (and chip, off), rest, page                        | glows at their peaks, stacked | foreground         | 16.38 | pass     |
+| light | neutral (and chip, off), rest, in a panel                  | glows at their peaks, stacked | foreground         | 18.13 | pass     |
+| light | neutral (and chip, off), rest, unblurred, page             | canvas                        | foreground         | 19.37 | pass     |
+| light | neutral (and chip, off), rest, unblurred, in a panel       | canvas                        | foreground         | 19.53 | pass     |
+| light | neutral (and chip, off), rest, unblurred, page             | UV glow, on-screen peak       | foreground         | 19.09 | pass     |
+| light | neutral (and chip, off), rest, unblurred, in a panel       | UV glow, on-screen peak       | foreground         | 19.38 | pass     |
+| light | neutral (and chip, off), rest, unblurred, page             | horizon glow, on-screen peak  | foreground         | 18.99 | pass     |
+| light | neutral (and chip, off), rest, unblurred, in a panel       | horizon glow, on-screen peak  | foreground         | 19.26 | pass     |
+| light | neutral (and chip, off), rest, unblurred, page             | low UV glow, on-screen peak   | foreground         | 19.09 | pass     |
+| light | neutral (and chip, off), rest, unblurred, in a panel       | low UV glow, on-screen peak   | foreground         | 19.38 | pass     |
+| light | neutral (and chip, off), rest, unblurred, page             | all glows, strongest pixel    | foreground         | 18.99 | pass     |
+| light | neutral (and chip, off), rest, unblurred, in a panel       | all glows, strongest pixel    | foreground         | 19.26 | pass     |
+| light | neutral (and chip, off), rest, unblurred, page             | glows at their peaks, stacked | foreground         | 18.52 | pass     |
+| light | neutral (and chip, off), rest, unblurred, in a panel       | glows at their peaks, stacked | foreground         | 19.08 | pass     |
+| light | neutral (and chip, off), pressed, page                     | canvas                        | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, in a panel               | canvas                        | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, page                     | UV glow, on-screen peak       | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, in a panel               | UV glow, on-screen peak       | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, page                     | horizon glow, on-screen peak  | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, in a panel               | horizon glow, on-screen peak  | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, page                     | low UV glow, on-screen peak   | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, in a panel               | low UV glow, on-screen peak   | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, page                     | all glows, strongest pixel    | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, in a panel               | all glows, strongest pixel    | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, page                     | glows at their peaks, stacked | foreground         | 16.39 | pass     |
+| light | neutral (and chip, off), pressed, in a panel               | glows at their peaks, stacked | foreground         | 16.39 | pass     |
+| light | glass Badge, rest, page                                    | canvas                        | foreground         | 19.06 | pass     |
+| light | glass Badge, rest, in a panel                              | canvas                        | foreground         | 19.23 | pass     |
+| light | glass Badge, rest, page                                    | UV glow, on-screen peak       | foreground         | 18.05 | pass     |
+| light | glass Badge, rest, in a panel                              | UV glow, on-screen peak       | foreground         | 18.89 | pass     |
+| light | glass Badge, rest, page                                    | horizon glow, on-screen peak  | foreground         | 17.65 | pass     |
+| light | glass Badge, rest, in a panel                              | horizon glow, on-screen peak  | foreground         | 18.72 | pass     |
+| light | glass Badge, rest, page                                    | low UV glow, on-screen peak   | foreground         | 18.16 | pass     |
+| light | glass Badge, rest, in a panel                              | low UV glow, on-screen peak   | foreground         | 18.89 | pass     |
+| light | glass Badge, rest, page                                    | all glows, strongest pixel    | foreground         | 17.65 | pass     |
+| light | glass Badge, rest, in a panel                              | all glows, strongest pixel    | foreground         | 18.72 | pass     |
+| light | glass Badge, rest, page                                    | glows at their peaks, stacked | foreground         | 16.38 | pass     |
+| light | glass Badge, rest, in a panel                              | glows at their peaks, stacked | foreground         | 18.13 | pass     |
+| light | glass Badge, rest, unblurred, page                         | canvas                        | foreground         | 19.23 | pass     |
+| light | glass Badge, rest, unblurred, in a panel                   | canvas                        | foreground         | 19.40 | pass     |
+| light | glass Badge, rest, unblurred, page                         | UV glow, on-screen peak       | foreground         | 19.08 | pass     |
+| light | glass Badge, rest, unblurred, in a panel                   | UV glow, on-screen peak       | foreground         | 19.25 | pass     |
+| light | glass Badge, rest, unblurred, page                         | horizon glow, on-screen peak  | foreground         | 18.99 | pass     |
+| light | glass Badge, rest, unblurred, in a panel                   | horizon glow, on-screen peak  | foreground         | 19.13 | pass     |
+| light | glass Badge, rest, unblurred, page                         | low UV glow, on-screen peak   | foreground         | 19.08 | pass     |
+| light | glass Badge, rest, unblurred, in a panel                   | low UV glow, on-screen peak   | foreground         | 19.25 | pass     |
+| light | glass Badge, rest, unblurred, page                         | all glows, strongest pixel    | foreground         | 18.99 | pass     |
+| light | glass Badge, rest, unblurred, in a panel                   | all glows, strongest pixel    | foreground         | 19.13 | pass     |
+| light | glass Badge, rest, unblurred, page                         | glows at their peaks, stacked | foreground         | 18.51 | pass     |
+| light | glass Badge, rest, unblurred, in a panel                   | glows at their peaks, stacked | foreground         | 19.07 | pass     |
+| light | chip, on, rest, page                                       | canvas                        | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, in a panel                                 | canvas                        | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, page                                       | UV glow, on-screen peak       | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, in a panel                                 | UV glow, on-screen peak       | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, page                                       | horizon glow, on-screen peak  | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, in a panel                                 | horizon glow, on-screen peak  | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, page                                       | low UV glow, on-screen peak   | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, in a panel                                 | low UV glow, on-screen peak   | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, page                                       | all glows, strongest pixel    | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, in a panel                                 | all glows, strongest pixel    | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, page                                       | glows at their peaks, stacked | foreground-inverse | 19.53 | pass     |
+| light | chip, on, rest, in a panel                                 | glows at their peaks, stacked | foreground-inverse | 19.53 | pass     |
+| light | primary, reduced transparency                              | opaque                        | brand-foreground   |  6.29 | pass     |
+| light | primary, reduced transparency, pressed                     | opaque                        | brand-foreground   |  6.29 | pass     |
+| light | uv, reduced transparency                                   | opaque                        | uv-foreground      |  6.27 | pass     |
+| light | uv, reduced transparency, pressed                          | opaque                        | uv-foreground      |  6.27 | pass     |
+| light | danger, reduced transparency                               | opaque                        | danger             |  5.25 | pass     |
+| light | danger, reduced transparency, pressed                      | opaque                        | danger             |  5.25 | pass     |
+| light | neutral, reduced transparency                              | opaque                        | foreground         | 16.39 | pass     |
+| light | neutral, reduced transparency, pressed                     | opaque                        | foreground         | 12.30 | pass     |
+
+phone, before (450d2f84): 52 gated rows under 4.5:1.
+The Reduce Transparency danger control drew bone (`danger-foreground`) on opaque `danger` then:
+- dark: 3.61
+- light: 5.25
