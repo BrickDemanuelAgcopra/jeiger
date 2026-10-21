@@ -11,14 +11,19 @@
  * results, and a page that then advertised what it guards would undo both.
  */
 
+import { Card } from '@jeiger/ui';
+
 export default function AuthLayout({
   children,
 }: {
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <main id="main" className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-16">
-      {children}
+    <main id="main" className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-16">
+      {/* One floating glass panel over the canvas (ADR-012, TASK-117u); the fields inside stay solid. */}
+      <Card variant="glass" className="p-6 sm:p-8">
+        {children}
+      </Card>
     </main>
   );
 }

@@ -26,7 +26,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { Badge } from '@jeiger/ui';
+import { Badge, chipVariants } from '@jeiger/ui';
 import { FEATURE_AUDIENCES, type FeatureAudience } from '@jeiger/contracts';
 
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -101,11 +101,7 @@ export default async function QuotasPage({
               <Link
                 key={value}
                 href={`/subscriptions/quotas?audience=${value}` as Route}
-                className={`rounded-card border px-3 py-1 text-sm ${
-                  value === audience
-                    ? 'border-border-strong bg-surface-muted font-medium'
-                    : 'border-border'
-                }`}
+                className={chipVariants({ size: 'sm', selected: value === audience })}
                 aria-current={value === audience ? 'page' : undefined}
               >
                 {value}

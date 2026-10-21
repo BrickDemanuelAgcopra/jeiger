@@ -26,6 +26,8 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 import { IdSchema } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
+import { glassNotice } from '@/lib/glass';
 import { BroadcastComposer } from '@/components/broadcasts/broadcast-composer';
 import { CampaignList } from '@/components/broadcasts/campaign-list';
 import {
@@ -91,15 +93,12 @@ export default async function EventBroadcastsPage({
       </header>
 
       {sent === undefined ? null : (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="broadcast-sent"
-        >
+        <output className={glassNotice()} data-testid="broadcast-sent">
           {t('sent')}
         </output>
       )}
 
-      <section className="flex flex-col gap-4" aria-labelledby="compose-heading">
+      <section className={glassPanel({ className: 'gap-4' })} aria-labelledby="compose-heading">
         <h2 id="compose-heading" className="type-h2">
           {t('compose')}
         </h2>
@@ -118,7 +117,7 @@ export default async function EventBroadcastsPage({
         )}
       </section>
 
-      <section className="flex flex-col gap-4" aria-labelledby="history-heading">
+      <section className={glassPanel({ className: 'gap-4' })} aria-labelledby="history-heading">
         <h2 id="history-heading" className="type-h2">
           {t('history')}
         </h2>
@@ -126,7 +125,7 @@ export default async function EventBroadcastsPage({
       </section>
 
       {open ? (
-        <section className="flex flex-col gap-3" aria-labelledby="export-heading">
+        <section className={glassPanel({ className: 'gap-3' })} aria-labelledby="export-heading">
           <h2 id="export-heading" className="type-h2">
             {t('export')}
           </h2>

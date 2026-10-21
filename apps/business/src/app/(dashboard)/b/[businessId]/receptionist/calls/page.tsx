@@ -21,7 +21,7 @@ import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { RECEPTIONIST_OUTCOMES, type ReceptionistCallSummary } from '@jeiger/contracts';
-import { Badge, cn } from '@jeiger/ui';
+import { Badge, chipVariants } from '@jeiger/ui';
 
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { ReceptionistTabs } from '@/components/receptionist/receptionist-tabs';
@@ -102,12 +102,7 @@ export default async function ReceptionistCallsPage({
                 prefetch={false}
                 aria-current={value === query.outcome ? 'page' : undefined}
                 data-testid={`calls-filter-${value ?? 'all'}`}
-                className={cn(
-                  'rounded-full border px-3 py-1',
-                  value === query.outcome
-                    ? 'border-primary text-foreground'
-                    : 'border-border text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ size: 'sm', selected: value === query.outcome })}
               >
                 {value === undefined ? t('calls.all') : t(`outcomes.${value}`)}
               </Link>

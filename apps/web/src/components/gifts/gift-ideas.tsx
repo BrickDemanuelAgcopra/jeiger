@@ -46,6 +46,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import { aiDenialStep, hasGiftIdeas } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { giftSuggestions } from '@/actions/gift.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 
@@ -64,7 +65,10 @@ export function GiftIdeas({
   const denied = result?.ok === false ? aiDenialStep(result.code) : undefined;
 
   return (
-    <section aria-labelledby="gift-ideas-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="gift-ideas-heading"
+      className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+    >
       <h2 id="gift-ideas-heading" className="type-h3">
         {t('heading', { name: recipientName })}
       </h2>

@@ -12,6 +12,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { VERIFICATION_DEEP_LINK } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { VerificationPanel } from '@/components/settings/verification-panel';
 import { csrfToken } from '@/lib/server/csrf';
 import { isRefused, myVerification } from '@/lib/server/dating';
@@ -46,7 +47,10 @@ export default async function VerificationPage(): Promise<React.JSX.Element> {
         <VerificationPanel view={view} userId={me.userId} csrf={csrf} />
       )}
       {/* TASK-094b · `VER-2`: organizer verification is its own page below this one (q436). */}
-      <section aria-labelledby="organizer-heading" className="flex flex-col gap-2">
+      <section
+        aria-labelledby="organizer-heading"
+        className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}
+      >
         <h2 id="organizer-heading" className="type-h3">
           {t('organizer.heading')}
         </h2>

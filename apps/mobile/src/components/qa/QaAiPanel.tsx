@@ -17,7 +17,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import type { QaAiAnswer } from '@jeiger/contracts';
-import { Button, Card, Icon, Input, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, Icon, Input, useTheme } from '@jeiger/ui-native';
 
 import { askAi } from '@/lib/api/qa';
 import { refusalOf } from '@/lib/api/refusal';
@@ -55,7 +55,7 @@ export function QaAiPanel({
   const shown = answer !== null && answer.available && answer.answer !== null ? answer : null;
 
   return (
-    <Card testID="qa-ai">
+    <GlassSurface testID="qa-ai">
       <View style={{ gap: theme.space[3] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           <Icon name="sparkles" size={16} />
@@ -138,6 +138,6 @@ export function QaAiPanel({
           </View>
         )}
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

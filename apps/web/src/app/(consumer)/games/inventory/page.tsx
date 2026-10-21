@@ -30,6 +30,7 @@ import { isRefused } from '@/lib/server/dating';
 import { hasSessionCookie } from '@/lib/server/session';
 import { myVirtualGoods } from '@/lib/server/virtual-goods';
 import { INVENTORY_OUTCOMES, INVENTORY_PATH, outcomeOf, SHOP_PATH } from '@/lib/virtual-goods-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('virtualGoods');
@@ -96,7 +97,7 @@ export default async function InventoryPage({
                 data-testid="inventory-item"
                 data-sku={item.sku}
                 data-equipped={equipped}
-                className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+                className={glassPanel('flex flex-col gap-3 p-4')}
               >
                 <div className="flex items-start justify-between gap-3">
                   <h3 className="type-h3">{item.name}</h3>

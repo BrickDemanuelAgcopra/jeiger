@@ -12,6 +12,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { Icon, cardVariants, cn } from '@jeiger/ui';
 
 import { readDatingMode } from '@/actions/mode.actions';
 import { DateModeToggle } from '@/components/settings/date-mode-toggle';
@@ -74,21 +75,30 @@ export default async function SettingsPage(): Promise<React.JSX.Element> {
             <li key={section.href}>
               <Link
                 href={section.href}
-                className="flex flex-col rounded-lg border border-border bg-surface px-4 py-3 underline-offset-4 hover:underline"
+                className={cn(
+                  cardVariants({ variant: 'glass', interactive: true }),
+                  'flex-row items-center justify-between gap-4 px-5 py-4 underline-offset-4 hover:underline',
+                )}
               >
-                <span className="type-body-sm text-foreground">
-                  {t(`index.${section.key}.title`)}
+                <span className="flex min-w-0 flex-col">
+                  <span className="type-body-sm text-foreground">
+                    {t(`index.${section.key}.title`)}
+                  </span>
+                  <span className="type-caption text-foreground-muted">
+                    {t(`index.${section.key}.detail`)}
+                  </span>
                 </span>
-                <span className="type-caption text-foreground-muted">
-                  {t(`index.${section.key}.detail`)}
-                </span>
+                <Icon name="chevron-right" className="size-4 shrink-0 text-foreground-muted" />
               </Link>
             </li>
           ))}
         </ul>
       </nav>
 
-      <section aria-labelledby="modes-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="modes-heading"
+        className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-4 p-6')}
+      >
         <h2 id="modes-heading" className="sr-only">
           {t('sections.modes')}
         </h2>

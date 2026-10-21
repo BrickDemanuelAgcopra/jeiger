@@ -21,9 +21,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
-import { formatMoney } from '@jeiger/ui';
+import { cardVariants, cn, formatMoney } from '@jeiger/ui';
 import type { PaymentMethod, WalletKindView } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { FormSuccess } from '@/components/forms/form-parts';
 import { PackCheckout } from '@/components/wallet/wallet-checkout';
 import { csrfToken } from '@/lib/server/csrf';
@@ -98,7 +99,7 @@ export default async function WalletPage({
                   key={kind.kind}
                   data-testid="wallet-kind"
                   data-kind={kind.kind}
-                  className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+                  className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-2 p-4')}
                 >
                   <h3 className="type-h3">{t(`kinds.${kind.kind}`)}</h3>
                   <p className="text-2xl font-semibold" data-testid="wallet-available">
@@ -126,7 +127,10 @@ export default async function WalletPage({
             </ul>
           </section>
 
-          <section aria-labelledby="history-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="history-heading"
+            className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+          >
             <h2 id="history-heading" className="type-h2">
               {t('history.heading')}
             </h2>
@@ -195,7 +199,7 @@ export default async function WalletPage({
                       key={sku.code}
                       data-testid="wallet-pack"
                       data-sku={sku.code}
-                      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+                      className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-2 p-4')}
                     >
                       <p className="font-medium">
                         {t('packs.quantity', {

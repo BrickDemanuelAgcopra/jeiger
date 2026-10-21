@@ -28,7 +28,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { EventDraft, EventType } from '@jeiger/contracts';
-import { Badge, Button, Card, Input, Radio, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, GlassSurface, Input, Radio, useTheme } from '@jeiger/ui-native';
 
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { ApiError } from '@/lib/api/client';
@@ -123,7 +123,7 @@ export default function NewEventScreen() {
             testID="new-event-type"
           />
         ) : (
-          <Card testID="draft-summary">
+          <GlassSurface testID="draft-summary">
             <View style={{ gap: theme.space[2] }}>
               <Badge tone="ember" size="sm">
                 {draft.type === 'date' ? 'Date Event' : 'Meetup'}
@@ -134,7 +134,7 @@ export default function NewEventScreen() {
                   : 'The venue and the Theme carried over from the product.'}
               </Text>
             </View>
-          </Card>
+          </GlassSurface>
         )}
 
         <Input

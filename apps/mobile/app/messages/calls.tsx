@@ -13,10 +13,10 @@
  */
 
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { Call } from '@jeiger/contracts';
-import { Button, Icon, useTheme } from '@jeiger/ui-native';
+import { Button, Card, Icon, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { callHistory, callerName } from '@/lib/api/calls';
@@ -165,20 +165,14 @@ export default function CallHistoryScreen() {
         renderItem={({ item }) => {
           const tone = item.missed ? theme.colors.danger : theme.colors.foregroundMuted;
           return (
-            <Pressable
+            <Card
+              variant="glass"
+              padding={theme.space[3]}
               accessibilityRole="link"
               accessibilityLabel={`${item.name}, ${item.summary}. ${CALL_COPY.history.openThread(item.name)}`}
               onPress={() => router.push(`/messages/${item.conversationId}`)}
               testID={`call-row-${item.id}`}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: theme.space[3],
-                padding: theme.space[3],
-                borderRadius: theme.radius.card,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}
             >
               <Icon name={item.media === 'video' ? 'video' : 'phone'} size={20} color={tone} />
               <View style={{ flex: 1, gap: theme.space[1] }}>
@@ -198,7 +192,7 @@ export default function CallHistoryScreen() {
                   }).format(new Date(item.startedAt))}
                 </Text>
               </View>
-            </Pressable>
+            </Card>
           );
         }}
       />

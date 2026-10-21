@@ -12,6 +12,7 @@ import {
   type NotificationPreference,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { saveNotificationPreference } from '@/actions/notification.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 import { TRANSACTIONAL_CATEGORY } from '@/lib/notification-families';
@@ -90,7 +91,7 @@ function FamilyRow({
   return (
     <form
       action={formAction}
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      className={glassPanel('flex flex-col gap-3 p-4')}
       aria-labelledby={`family-${preference.category}`}
     >
       <CsrfField token={csrf} />

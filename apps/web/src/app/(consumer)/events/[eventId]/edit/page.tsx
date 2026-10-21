@@ -33,7 +33,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTimeZone, getTranslations } from 'next-intl/server';
-import { Badge } from '@jeiger/ui';
+import { Badge, Button, Icon } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
   eventTypeTakesRsvps,
@@ -161,9 +161,13 @@ export default async function EditEventPage({
       : Object.fromEntries(costShare.rows.map((row) => [row.party, row.name]));
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Link href={eventHref(event.id)} className="text-sm underline underline-offset-4">
+        <Link
+          href={eventHref(event.id)}
+          className="inline-flex items-center gap-1.5 self-start text-sm underline underline-offset-4"
+        >
+          <Icon name="arrow-left" />
           {t('edit.backToEvent')}
         </Link>
         <h1 className="type-h1">{event.title ?? t('edit.heading')}</h1>
@@ -181,7 +185,8 @@ export default async function EditEventPage({
         ) : null}
       </div>
 
-      <nav aria-label={t('edit.sectionsLabel')} className="flex flex-wrap gap-3 text-sm">
+      {/* The kit's chips (TASK-117s PR-2): in-page jumps, so plain anchors. */}
+      <nav aria-label={t('edit.sectionsLabel')} className="flex flex-wrap gap-2">
         {[
           ...(showPlanner ? ['plan'] : []),
           'details',
@@ -190,9 +195,9 @@ export default async function EditEventPage({
           'participants',
           ...(costShareKind === null ? [] : ['cost-share', 'send']),
         ].map((id) => (
-          <a key={id} href={`#${id}`} className="underline underline-offset-4">
-            {t(`edit.sections.${id}`)}
-          </a>
+          <Button key={id} asChild variant="secondary" size="sm">
+            <a href={`#${id}`}>{t(`edit.sections.${id}`)}</a>
+          </Button>
         ))}
       </nav>
 

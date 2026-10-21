@@ -130,7 +130,7 @@ export default async function RootLayout({
       data-scroll-behavior="smooth"
       data-theme="dark"
     >
-      <body className="min-h-dvh bg-surface text-foreground antialiased">
+      <body className="min-h-dvh bg-canvas bg-[image:var(--gradient-uv-glow),var(--gradient-uv-glow-low),var(--gradient-horizon-glow)] bg-fixed bg-no-repeat text-foreground antialiased">
         <ZodClientConfig />
         <a
           href="#main"

@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { cn } from '@jeiger/ui';
+import { chipVariants } from '@jeiger/ui';
 
 import { RECEPTIONIST_TABS, receptionistPath } from '@/lib/receptionist';
 
@@ -24,7 +24,7 @@ export async function ReceptionistTabs({
 
   return (
     <nav aria-label={t('receptionist.tabs.label')} data-testid="receptionist-tabs">
-      <ul className="flex flex-wrap gap-1 border-b border-border">
+      <ul className="flex flex-wrap gap-2">
         {RECEPTIONIST_TABS.map((tab) => {
           const current = tab.segment === active;
           return (
@@ -34,12 +34,7 @@ export async function ReceptionistTabs({
                 prefetch={false}
                 aria-current={current ? 'page' : undefined}
                 data-testid={`receptionist-tab-${tab.segment === '' ? 'settings' : tab.segment}`}
-                className={cn(
-                  'inline-block border-b-2 px-3 py-2 text-sm',
-                  current
-                    ? 'border-primary font-medium text-foreground'
-                    : 'border-transparent text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ size: 'sm', selected: current })}
               >
                 {t(tab.messageKey)}
               </Link>

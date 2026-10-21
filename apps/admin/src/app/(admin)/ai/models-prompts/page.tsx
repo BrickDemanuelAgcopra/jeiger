@@ -34,7 +34,14 @@ import { AiConsoleRules, CapabilityPanel, money } from '@/components/ai/ai-panel
 import { PromptVersionForm } from '@/components/ai/prompt-forms';
 import { CsrfField } from '@/components/csrf-field';
 import { Key } from '@/components/dating/rule-panels';
-import { EmptyNotice, PageHeader, Panel, ReadNotice, TableScroll } from '@/components/panel';
+import {
+  EmptyNotice,
+  GLASS_NOTICE,
+  PageHeader,
+  Panel,
+  ReadNotice,
+  TableScroll,
+} from '@/components/panel';
 import { DataTable, Dash } from '@/components/table';
 import { PROMPT_OUTCOMES } from '@/lib/ai-consoles';
 import { can } from '@/lib/operator';
@@ -95,7 +102,7 @@ export default async function AiModelsPromptsPage({
       />
 
       {decided === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+        <output className={GLASS_NOTICE}>
           {decided === 'activated'
             ? 'Turned on. Callers of this key reach the model from the next request.'
             : decided === 'deactivated'

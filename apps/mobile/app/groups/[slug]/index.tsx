@@ -42,7 +42,7 @@ import {
   type GroupViewer,
   type JoinState,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, Input, Tabs, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, Card, GlassSurface, Input, Tabs, useTheme } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { DuesCard } from '@/components/giving/DuesCard';
@@ -147,7 +147,7 @@ export default function GroupScreen() {
         />
 
         {tab === 'about' ? (
-          <Card testID="group-about">
+          <GlassSurface testID="group-about">
             <View style={{ gap: theme.space[2] }}>
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
                 {group.description ?? 'This group has not written a description yet.'}
@@ -158,7 +158,7 @@ export default function GroupScreen() {
                 </Text>
               )}
             </View>
-          </Card>
+          </GlassSurface>
         ) : null}
 
         {tab === 'events' ? <EventsTab group={group} /> : null}
@@ -216,23 +216,23 @@ function JoinPanel({
 
   if (state === 'organizer') {
     return (
-      <Card variant="outline" testID="join-panel">
+      <GlassSurface testID="join-panel">
         <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
           You run this group.
         </Text>
-      </Card>
+      </GlassSurface>
     );
   }
 
   if (state === 'banned' || state === 'closed') {
     return (
-      <Card variant="outline" testID="join-panel">
+      <GlassSurface testID="join-panel">
         <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
           {state === 'banned'
             ? 'You cannot join this group.'
             : 'This group is not open to new members.'}
         </Text>
-      </Card>
+      </GlassSurface>
     );
   }
 
@@ -246,7 +246,7 @@ function JoinPanel({
 
   if (state === 'pending') {
     return (
-      <Card variant="outline" testID="join-panel">
+      <GlassSurface testID="join-panel">
         <View style={{ gap: theme.space[2] }}>
           <Badge tone="warning" size="sm">
             Waiting
@@ -265,7 +265,7 @@ function JoinPanel({
             Withdraw
           </Button>
         </View>
-      </Card>
+      </GlassSurface>
     );
   }
 
@@ -285,7 +285,7 @@ function JoinPanel({
   }
 
   return (
-    <Card testID="join-panel">
+    <GlassSurface testID="join-panel">
       <View style={{ gap: theme.space[3] }}>
         {questions.map((question) => (
           <Input
@@ -319,7 +319,7 @@ function JoinPanel({
           {joinLabelKey(group.membershipPolicy) === 'join' ? 'Join' : 'Ask to join'}
         </Button>
       </View>
-    </Card>
+    </GlassSurface>
   );
 }
 
@@ -328,11 +328,11 @@ function JoinPanel({
 function Hidden({ what }: { what: string }) {
   const theme = useTheme();
   return (
-    <Card variant="outline" testID="group-hidden">
+    <GlassSurface testID="group-hidden">
       <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
         {`The organizers keep ${what} to members of this group.`}
       </Text>
-    </Card>
+    </GlassSurface>
   );
 }
 
@@ -372,7 +372,7 @@ function EventsTab({ group }: { group: Group }) {
           onPress={() => router.push(`/events/${encodeURIComponent(event.id)}`)}
           testID={`group-event-${event.id}`}
         >
-          <Card>
+          <Card variant="glass">
             <View style={{ gap: theme.space[1] }}>
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
                 {event.title ?? 'Untitled event'}
@@ -431,7 +431,7 @@ function MembersTab({ group, signedIn }: { group: Group; signedIn: boolean }) {
       {list.items.map((member) => {
         const role = member.roles.map(roleMessageKey).find((key) => key !== null) ?? null;
         return (
-          <Card key={member.id}>
+          <Card variant="glass" key={member.id}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground, flex: 1 }}>
                 {member.displayName ?? 'A member'}
@@ -498,7 +498,7 @@ function DiscussionsTab({ group, state }: { group: Group; state: JoinState }) {
             }
             testID={`discussion-row-${discussion.id}`}
           >
-            <Card>
+            <Card variant="glass">
               <View style={{ gap: theme.space[1] }}>
                 <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
                   {discussion.title}

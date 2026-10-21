@@ -20,6 +20,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 
+import { glass } from '@/components/glass';
 import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, PageHeader, Panel, ReadNotice, TableScroll } from '@/components/panel';
 import { SegmentBuilder } from '@/components/segments/segment-builder';
@@ -63,10 +64,7 @@ export async function SegmentsView({
       <PageHeader title={t('title')} description={t('subtitle', { subject: subject.type })} />
 
       {done === undefined ? null : (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="segment-done"
-        >
+        <output className={glass('block px-3 py-2 text-sm')} data-testid="segment-done">
           {t(`done.${done}`)}
         </output>
       )}

@@ -21,6 +21,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { HiddenSection } from '@/components/groups/group-tabs';
 import { groupTabHref, isHidden, roleMessageKey } from '@/lib/group-view';
 import { GROUP_PAGE_SIZE, groupMembers, loadGroupPage } from '@/lib/server/groups';
@@ -72,7 +73,7 @@ export default async function GroupMembersPage({
       {members.items.length === 0 ? (
         <p className="text-sm text-foreground-muted">{t('members.none')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border">
+        <ul className={glassPanel('flex flex-col divide-y divide-border px-4')}>
           {members.items.map((member) => (
             <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div className="flex min-w-0 flex-col">

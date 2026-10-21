@@ -38,6 +38,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
 import { eventZone, IdSchema, isOrganizerEvent } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import { FundraisingMoney } from '@/components/events/fundraising-money';
 import { TicketMoney } from '@/components/events/ticket-money';
 import { csrfToken } from '@/lib/server/csrf';
@@ -146,7 +147,7 @@ export default async function EventMoneyPage({
             ) : null}
           </dl>
 
-          <section aria-labelledby="money-lines" className="flex flex-col gap-2">
+          <section aria-labelledby="money-lines" className={glassPanel({ className: 'gap-2' })}>
             <h2 id="money-lines" className="type-h3">
               {settlement.viewerIsOrganizer ? t('everyone') : t('yours')}
             </h2>

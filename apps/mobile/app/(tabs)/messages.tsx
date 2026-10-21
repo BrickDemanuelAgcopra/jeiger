@@ -8,10 +8,10 @@
  */
 
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { Conversation } from '@jeiger/contracts';
-import { Avatar, Badge, Button, useTheme } from '@jeiger/ui-native';
+import { Avatar, Badge, Button, Card, useTheme } from '@jeiger/ui-native';
 
 import { useCalls } from '@/components/calls/CallProvider';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -95,21 +95,22 @@ export default function MessagesScreen() {
           />
         ) : (
           threads.map((thread) => (
-            <Pressable
+            // A glass row (TASK-117u4): translucent, no blur per row.
+            <Card
               key={thread.id}
-              accessibilityRole="button"
+              variant="glass"
+              padding={0}
               accessibilityLabel={thread.title ?? 'Conversation'}
               onPress={() => router.push(`/messages/${thread.id}`)}
-              style={({ pressed }) => ({
+              style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: theme.space[3],
+                marginHorizontal: theme.space[3],
+                marginBottom: theme.space[2],
                 paddingHorizontal: theme.space[4],
                 paddingVertical: theme.space[3],
-                borderBottomWidth: 1,
-                borderBottomColor: theme.colors.border,
-                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-              })}
+              }}
               testID={`conversation-${thread.id}`}
             >
               <Avatar name={thread.title ?? 'Conversation'} size="md" />
@@ -135,7 +136,7 @@ export default function MessagesScreen() {
                   {String(thread.unreadCount)}
                 </Badge>
               ) : null}
-            </Pressable>
+            </Card>
           ))
         )}
       </ScrollView>

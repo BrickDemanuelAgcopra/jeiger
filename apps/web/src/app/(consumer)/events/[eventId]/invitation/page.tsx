@@ -21,7 +21,9 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { glassNotice } from '@/lib/glass';
 import { AnswerForm } from '@/components/invitations/answer-form';
+import { glassPanel } from '@/components/events/panels';
 import { InvitationDetails } from '@/components/invitations/invitation-details';
 import { eventHref, isTimeZone } from '@/lib/event-form';
 import { isInvitationAction } from '@/lib/invitation-form';
@@ -53,19 +55,19 @@ export default async function MyInvitationPage({
   const zone = view.timezone !== null && isTimeZone(view.timezone) ? view.timezone : 'UTC';
 
   return (
-    <article className="flex max-w-3xl flex-col gap-8" aria-labelledby="invitation-title">
+    <article
+      className="mx-auto flex w-full max-w-3xl flex-col gap-6"
+      aria-labelledby="invitation-title"
+    >
       {isInvitationAction(answered) ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="invitation-answered"
-        >
+        <output className={glassNotice()} data-testid="invitation-answered">
           {t(`answered.${answered}.heading`)} {t(`answered.${answered}.body`)}
         </output>
       ) : null}
 
       <InvitationDetails view={view} locale={locale} now={new Date().getTime()} />
 
-      <section aria-labelledby="invitation-answer-heading" className="flex flex-col gap-3">
+      <section aria-labelledby="invitation-answer-heading" className={glassPanel()}>
         <h2 id="invitation-answer-heading" className="type-h3">
           {t('answer.heading')}
         </h2>

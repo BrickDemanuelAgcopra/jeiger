@@ -179,10 +179,60 @@
 }
 
 .jg-price {
-  background: var(--color-glass);
+  /* A price over a photograph keeps a fuller plate than Glass v2's panels
+   * (ADR-012 §6): the surface colour at 72%, the light theme's old glass alpha
+   * and above the dark one's, so the figure reads over any image. */
+  background: color-mix(in oklab, var(--color-surface) 72%, transparent);
   border: 1px solid var(--color-border-strong);
   backdrop-filter: blur(var(--blur-overlay));
   -webkit-backdrop-filter: blur(var(--blur-overlay));
+}
+
+/* --- Liquid glass specular rim (ADR-012 §6 "Liquid glass v3") --------------
+ * A 1px ring just inside a glass element's outline, painted with the rim
+ * gradient the element names in `--glass-rim` (the neutral rim by default):
+ * warm light brightest at the top-left, fading along the sides, a glint of the
+ * variant's colour at the bottom-right. The ring is masked to the padding
+ * edge, so it never covers a label, and it is light only — nothing here
+ * filters, refracts or displaces anything, so text stays crisp.
+ *
+ * In `@layer components`, so any position utility a caller names (`sticky`,
+ * `absolute`, `fixed`) wins over the `relative` that anchors the ring, and a
+ * nested panel's `before:hidden` hides it.
+ */
+@layer components {
+  .jg-glass {
+    position: relative;
+  }
+
+  .jg-glass::before {
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background-image: var(--glass-rim, var(--gradient-glass-rim));
+    -webkit-mask:
+      linear-gradient(oklch(0 0 0 / 1) 0 0) content-box,
+      linear-gradient(oklch(0 0 0 / 1) 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(oklch(0 0 0 / 1) 0 0) content-box exclude,
+      linear-gradient(oklch(0 0 0 / 1) 0 0);
+    opacity: 0.85;
+    pointer-events: none;
+    content: '';
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
+  /* A control's rim brightens under the pointer and again when pressed. */
+  .jg-glass-control:hover::before,
+  .jg-glass-control:focus-visible::before {
+    opacity: 0.95;
+  }
+
+  .jg-glass-control:active::before {
+    opacity: 1;
+  }
 }
 
 /* --- Stretched link -------------------------------------------------------

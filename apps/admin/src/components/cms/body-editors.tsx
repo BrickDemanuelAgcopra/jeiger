@@ -29,6 +29,7 @@ import {
   type LegalDocumentBody,
   type MediaView,
 } from '@jeiger/contracts';
+import { Button } from '@jeiger/ui';
 
 import { BlocksEditor } from '@/components/cms/blocks-editor';
 import {
@@ -494,10 +495,11 @@ export function SectionBodyEditor({
           })}
         </ol>
         <div>
-          <button
+          <Button
             type="button"
             disabled={body.items.length >= 24}
-            className="rounded border border-border px-3 py-1.5 text-sm hover:bg-surface-muted disabled:opacity-40"
+            variant="secondary"
+            size="sm"
             onClick={() => {
               setItems([
                 ...body.items,
@@ -506,7 +508,7 @@ export function SectionBodyEditor({
             }}
           >
             Add item
-          </button>
+          </Button>
         </div>
       </section>
     </div>
@@ -676,10 +678,11 @@ export function NavMenuEditor({
         })}
       </ol>
       <div>
-        <button
+        <Button
           type="button"
           disabled={body.items.length >= 100}
-          className="rounded border border-border px-3 py-1.5 text-sm hover:bg-surface-muted disabled:opacity-40"
+          variant="secondary"
+          size="sm"
           onClick={() => {
             setItems([
               ...body.items,
@@ -695,7 +698,7 @@ export function NavMenuEditor({
           }}
         >
           Add menu item
-        </button>
+        </Button>
       </div>
     </section>
   );

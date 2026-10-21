@@ -55,6 +55,7 @@ import { readCsrfCookie } from '@/lib/client/csrf-client';
 import { writeReview } from '@/actions/review.actions';
 import type { ApiReview } from '@/lib/server/content';
 import { FeedStatus } from '@/components/feed/feed-status';
+import { glassPanel } from '@/lib/glass';
 
 export interface ReviewComposerProps {
   readonly csrf: string;
@@ -202,7 +203,7 @@ export function ReviewComposer({
   return (
     <form
       action={submit}
-      className="flex flex-col gap-4 rounded-lg border border-border p-4"
+      className={glassPanel('flex flex-col gap-4 p-4')}
       aria-label={existing === null ? t('writeHeading') : t('editHeading')}
     >
       <h2 className="type-h3">{existing === null ? t('writeHeading') : t('editHeading')}</h2>

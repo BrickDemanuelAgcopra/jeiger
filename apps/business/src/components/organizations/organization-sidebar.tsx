@@ -6,6 +6,7 @@
  */
 
 import Link from 'next/link';
+import { sidebarLinkVariants } from '@jeiger/ui';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -38,12 +39,7 @@ export function OrganizationSidebar({
             href={href as Route}
             prefetch={false}
             aria-current={current ? 'page' : undefined}
-            className={[
-              'rounded-md px-2 py-1.5 text-sm',
-              current
-                ? 'bg-surface-muted font-medium text-foreground'
-                : 'text-foreground-muted hover:bg-surface-muted',
-            ].join(' ')}
+            className={sidebarLinkVariants({ current })}
           >
             {t(node.messageKey)}
           </Link>

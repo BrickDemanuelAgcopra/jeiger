@@ -22,6 +22,7 @@ import { MY_DONATIONS_PATH } from '@/lib/giving-view';
 import { eventView } from '@/lib/server/events';
 import { isRefused, myDonations } from '@/lib/server/giving';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('giving.myDonations');
@@ -60,7 +61,10 @@ export default async function MyDonationsPage(): Promise<React.JSX.Element> {
           {donations.message}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-foreground-muted" data-testid="my-donations-empty">
+        <p
+          className={glassPanel('text-sm text-foreground-muted p-4')}
+          data-testid="my-donations-empty"
+        >
           {t('empty')}
         </p>
       ) : (
@@ -71,7 +75,7 @@ export default async function MyDonationsPage(): Promise<React.JSX.Element> {
             return (
               <li
                 key={row.id}
-                className="flex flex-col gap-1 rounded-lg border border-border p-4"
+                className={glassPanel('flex flex-col gap-1 p-4')}
                 data-testid="my-donation-row"
               >
                 <div className="flex flex-wrap items-center gap-2">

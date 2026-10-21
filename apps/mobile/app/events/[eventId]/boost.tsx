@@ -192,7 +192,7 @@ export default function BoostScreen() {
                 : `${String(running)} running or waiting`}
             </Text>
             {mine.map((boost) => (
-              <Card key={boost.id} testID={`boost-${boost.id}`}>
+              <Card variant="glass" key={boost.id} testID={`boost-${boost.id}`}>
                 <View style={{ gap: theme.space[2] }}>
                   <View
                     style={{
@@ -282,7 +282,7 @@ export default function BoostScreen() {
                */
               const price = item.prices[0];
               return (
-                <Card key={item.id} testID={`boost-package-${item.code}`}>
+                <Card variant="glass" key={item.id} testID={`boost-package-${item.code}`}>
                   <View style={{ gap: theme.space[1] }}>
                     <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
                       {item.name}

@@ -63,7 +63,7 @@ export function ItemCard({
   const preview = previewOf(item);
   const swatch = theme.space[6];
   return (
-    <Card>
+    <Card variant="glass">
       <View style={{ gap: theme.space[2] }} testID={testID}>
         <View
           style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[3] }}

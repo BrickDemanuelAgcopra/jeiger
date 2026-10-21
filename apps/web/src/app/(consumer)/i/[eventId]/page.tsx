@@ -45,6 +45,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
 import { AnswerForm } from '@/components/invitations/answer-form';
+import { glassPanel } from '@/components/events/panels';
 import { InvitationDetails } from '@/components/invitations/invitation-details';
 import { isTimeZone } from '@/lib/event-form';
 import { myInvitationHref } from '@/lib/invitation-form';
@@ -84,7 +85,10 @@ export default async function InvitationLinkPage({
   if (found.kind !== 'ok') {
     const state = found.kind;
     return (
-      <div className="flex max-w-xl flex-col gap-4" data-testid={`invitation-${state}`}>
+      <div
+        className={glassPanel({ hero: true, className: 'mx-auto w-full max-w-xl gap-4' })}
+        data-testid={`invitation-${state}`}
+      >
         <h1 className="type-h1">{t(`states.${state}.heading`)}</h1>
         <p className="text-sm">
           {state === 'expired' && found.expiresAt !== null
@@ -120,9 +124,12 @@ export default async function InvitationLinkPage({
   const zone = view.timezone !== null && isTimeZone(view.timezone) ? view.timezone : 'UTC';
 
   return (
-    <article className="flex max-w-3xl flex-col gap-8" aria-labelledby="invitation-title">
+    <article
+      className="mx-auto flex w-full max-w-3xl flex-col gap-6"
+      aria-labelledby="invitation-title"
+    >
       <InvitationDetails view={view} locale={locale} now={now} />
-      <section aria-labelledby="invitation-answer-heading" className="flex flex-col gap-3">
+      <section aria-labelledby="invitation-answer-heading" className={glassPanel()}>
         <h2 id="invitation-answer-heading" className="type-h3">
           {t('answer.heading')}
         </h2>

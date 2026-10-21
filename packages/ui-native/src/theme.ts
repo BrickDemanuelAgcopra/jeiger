@@ -28,8 +28,8 @@
  * `accent`); `DESIGN.md` carries the mapping table for anyone arriving from it.
  */
 
-import { oklchToCss, oklchToHex, type ColorToken, jeigerTokens } from '@jeiger/config';
-import { Platform } from 'react-native';
+import { oklchToCss, oklchToHex, parseOklch, type ColorToken, jeigerTokens } from '@jeiger/config';
+import { PixelRatio, Platform } from 'react-native';
 
 /* -------------------------------------------------------------------------
  * Units
@@ -110,16 +110,19 @@ function resolveToken(value: string, paletteHex: Readonly<Record<string, string>
  */
 export const PLATFORM_OVERRIDES = {
   /**
-   * The glass surfaces are more opaque than on the web.
+   * `colors.glass` — the glass colour **where nothing blurs behind it** — is
+   * more opaque than on the web.
    *
-   * The web pairs `--color-glass` with `backdrop-filter: blur(18px)`, which is
-   * most of what makes a 0.62-alpha panel readable. React Native has no
-   * backdrop filter; without `expo-blur` there is nothing blurring behind the
-   * panel, so the same alpha leaves body text sitting on raw content. Raising
-   * it is the minimum that keeps the surface legible (WCAG 1.4.3).
+   * The web pairs `--color-glass` with `backdrop-filter: blur(var(--blur-glass))`,
+   * which is most of what makes a translucent panel readable. A plain React
+   * Native fill has no backdrop filter, so the web alpha would leave body text
+   * sitting on raw content (a photo under `ProductCard`'s chips, a list under a
+   * `Toast`, an Android surface outside a `GlassScene`). Raising it is the
+   * minimum that keeps those surfaces legible (WCAG 1.4.3).
    *
-   * An app that wraps these surfaces in `expo-blur`'s `BlurView` can pass the
-   * web alpha back in; the token stays the default, not a constant.
+   * Where `expo-blur` **does** draw (`GlassSurface` and the glass buttons over
+   * a `GlassScene`, every iOS surface) the web's own alpha is used instead —
+   * `theme.glass.fill`, derived from the token unchanged (TASK-117u2).
    */
   glass: { dark: 0.82, light: 0.86 },
 } as const;
@@ -134,10 +137,7 @@ function buildColors(name: ThemeName, paletteHex: Readonly<Record<string, string
     const resolved = resolveToken(value, paletteHex);
     if (token === 'glass') {
       // Re-alpha the resolved colour to the declared platform value.
-      const opaque = resolved.startsWith('rgba')
-        ? resolved.replace(/,\s*[\d.]+\)$/, ')').replace('rgba', 'rgb')
-        : resolved;
-      return [camel(token), withAlpha(opaque, PLATFORM_OVERRIDES.glass[name])];
+      return [camel(token), withAlpha(opaque(resolved), PLATFORM_OVERRIDES.glass[name])];
     }
     return [camel(token), resolved];
   });
@@ -391,6 +391,420 @@ export const blur = Object.freeze({
   overlay: toPx(jeigerTokens.blur.overlay),
 });
 
+/* -------------------------------------------------------------------------
+ * Glass — the blur a `GlassSurface` asks `expo-blur` for (TASK-117u)
+ * ---------------------------------------------------------------------- */
+
+/**
+ * `expo-blur`'s default `blurReductionFactor`: on Android its `BlurView` blurs
+ * by `intensity / blurReductionFactor`, so multiplying the token by it makes
+ * the Android radius **exactly** the web's `backdrop-filter: blur(18px)`. iOS
+ * reads `intensity` as a 1–100 strength of the system material; the same
+ * number is the nearest honest reading there.
+ */
+export const BLUR_REDUCTION_FACTOR = 4;
+
+function blurIntensity(radiusPx: number): number {
+  return Math.min(100, Math.max(1, Math.round(radiusPx * BLUR_REDUCTION_FACTOR)));
+}
+
+/** A gradient as `expo-linear-gradient` takes it (colours and 0…1 locations). */
+export interface Sheen {
+  colors: readonly [string, string, ...string[]];
+  locations: readonly [number, number, ...number[]];
+}
+
+/** The alpha of an `rgba(…)` string (1 for an opaque colour). */
+function alphaOf(color: string): number {
+  const match = /^rgba\([^)]*,\s*([\d.]+)\)$/.exec(color);
+  return match ? Number(match[1]) : 1;
+}
+
+/** An `rgba(…)`/`rgb(…)`/`#hex` colour without its alpha. */
+function opaque(color: string): string {
+  return color.startsWith('rgba')
+    ? color.replace(/,\s*[\d.]+\)$/, ')').replace('rgba', 'rgb')
+    : color;
+}
+
+/**
+ * The tinted glass plates the buttons stand on (TASK-117u2).
+ *
+ * `brand`, `brandBorder` and `danger` are the `glass-brand`,
+ * `glass-brand-border` and `glass-danger` tokens as they are. What has no
+ * token of its own is **the same recipe applied to its own colour**: UV at the
+ * `glass-brand` alpha for the plate, and an accent at the `glass-brand-border`
+ * alpha for its rim. Nothing here is a new number — every alpha is read off a
+ * token.
+ *
+ * **Pressed**, a brand or UV plate fills in to the opaque accent: of the
+ * shades available that is the one whose label contrast is never below the
+ * resting plate's (the darker `brand-press`/`uv-hover` at the plate alpha
+ * drops the dark-theme label to 3.5:1, `docs/evidence/task-117u-glass-v2-mobile`).
+ * `danger` has no pressed shade and its opaque colour reads worse than its
+ * plate in the dark theme, so a pressed danger plate keeps its fill and
+ * answers with the press scale alone.
+ */
+function plates(c: Colors) {
+  const plate = alphaOf(c.glassBrand);
+  const rim = alphaOf(c.glassBrandBorder);
+  const tint = (color: string, alpha: number) => withAlpha(opaque(color), alpha);
+  return Object.freeze({
+    brand: c.glassBrand,
+    brandPressed: c.brand,
+    brandBorder: c.glassBrandBorder,
+    uv: tint(c.uv, plate),
+    uvPressed: c.uv,
+    uvBorder: tint(c.uv, rim),
+    danger: c.glassDanger,
+    dangerPressed: c.glassDanger,
+    dangerBorder: tint(c.danger, rim),
+  });
+}
+
+/** The glass tones: a rim, an inner light and a lift each (TASK-117u3). */
+export type GlassTone = 'neutral' | 'brand' | 'uv' | 'danger';
+
+/**
+ * The rim's stroke: the web's 1px ring, rounded to the device's pixel grid so
+ * it never smears across two rows of pixels (1–1.5pt on every density).
+ */
+const RIM_WIDTH = Math.max(1, PixelRatio.roundToNearestPixel(1.25));
+
+/** `min(100%, 5rem)` — the web's panel lens box, in points. */
+const LENS_PANEL_BOX = 80;
+
+/** One `inset 0 Y B S oklch(…)` layer of an inset box-shadow. */
+export interface InsetLayer {
+  y: number;
+  blur: number;
+  spread: number;
+  /** Opaque `#RRGGBB`; the token's alpha is `opacity`. */
+  color: string;
+  opacity: number;
+}
+
+const INSET =
+  /^inset\s+0(?:px)?\s+(-?[\d.]+)(?:px)?\s+([\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(oklch\([^)]*\))$/;
+
+function insetLayers(css: string): readonly InsetLayer[] {
+  return Object.freeze(
+    css.split(/,(?![^(]*\))/).map((part) => {
+      const match = INSET.exec(part.trim());
+      if (!match) throw new Error(`not an inset shadow this theme can read: ${part}`);
+      const colour = match[4] as string;
+      return Object.freeze({
+        y: Number(match[1]),
+        blur: Number(match[2]),
+        spread: Number(match[3]),
+        color: oklchToHex(colour),
+        opacity: parseOklch(colour).alpha,
+      });
+    }),
+  );
+}
+
+/** The standard normal CDF (Abramowitz–Stegun 7.1.26) — a Gaussian blur's edge. */
+function phi(x: number): number {
+  const z = Math.abs(x) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * z);
+  const erf =
+    1 -
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496735) * t + 0.254829592) *
+      t *
+      Math.exp(-z * z);
+  return 0.5 * (1 + Math.sign(x) * erf);
+}
+
+/** A layer's alpha at `at` along an edge `length` long: what the blurred hole leaves uncovered. */
+function insetAlpha(layer: InsetLayer, at: number, length: number, offset: number): number {
+  const start = layer.spread + offset;
+  const end = length - layer.spread + offset;
+  const sigma = layer.blur / 2;
+  const inside =
+    sigma === 0
+      ? at >= start && at < end
+        ? 1
+        : 0
+      : phi((at - start) / sigma) - phi((at - end) / sigma);
+  return layer.opacity * Math.max(0, 1 - inside);
+}
+
+/** Where along an edge the inner light is sampled: dense at both edges, one stop between. */
+const INSET_SAMPLES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 16] as const;
+
+/**
+ * The inner light along one axis as one `expo-linear-gradient` (TASK-117u3).
+ *
+ * React Native has no inset shadow, so each layer of the token is evaluated the
+ * way a browser paints it — the padding box grown by −spread, moved by the
+ * offset (vertical axis only) and blurred with σ = blur / 2 — sampled near both
+ * edges, and the layers composited bottom up into one stop per sample. The
+ * middle of the box, where a label sits, gets what the layers leave there.
+ */
+export function innerLight(
+  layers: readonly InsetLayer[],
+  length: number,
+  axis: 'vertical' | 'horizontal',
+): Sheen {
+  // Hermes has no ES2023 copy methods (`toReversed`), so the far edge is read back to front.
+  const near = INSET_SAMPLES.filter((at) => at < length / 2);
+  const positions = [
+    ...near,
+    length / 2,
+    ...near.map((_, index) => length - (near[near.length - 1 - index] as number)),
+  ];
+  const colours = positions.map((at) => {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let a = 0;
+    for (const layer of layers) {
+      const alpha = insetAlpha(layer, at, length, axis === 'vertical' ? layer.y : 0);
+      const value = Number.parseInt(layer.color.slice(1), 16);
+      // eslint-disable-next-line no-bitwise -- splitting a packed hex triplet.
+      const [lr, lg, lb] = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+      const out = alpha + a * (1 - alpha);
+      if (out > 0) {
+        r = (lr * alpha + r * a * (1 - alpha)) / out;
+        g = (lg * alpha + g * a * (1 - alpha)) / out;
+        b = (lb * alpha + b * a * (1 - alpha)) / out;
+      }
+      a = out;
+    }
+    return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${Number(a.toFixed(4))})`;
+  });
+  return {
+    colors: colours as unknown as Sheen['colors'],
+    locations: positions.map((at) =>
+      length > 0 ? at / length : 0,
+    ) as unknown as Sheen['locations'],
+  };
+}
+
+/**
+ * A static drop shadow (`--shadow-glass-ember`) as one native shadow: its
+ * first, larger layer — offset, half its blur as the iOS radius (CSS blur is
+ * twice a Gaussian's σ, `shadowRadius` is about one), its colour and alpha —
+ * with an Android `elevation` declared in the `md` step's spirit (the colour
+ * reaches Android 9+ through `shadowColor`).
+ */
+function dropShadow(css: string): Shadow {
+  const match = /^0(?:px)?\s+(-?[\d.]+)px\s+([\d.]+)px\s+(-?[\d.]+)px\s+(oklch\([^)]*\))/.exec(
+    css.trim(),
+  );
+  if (!match) throw new Error(`not a drop shadow this theme can read: ${css}`);
+  const colour = match[4] as string;
+  return shadow(
+    Number(match[1]),
+    Number(match[2]) / 2,
+    parseOklch(colour).alpha,
+    6,
+    oklchToHex(colour),
+  );
+}
+
+function buildGlass(name: ThemeName) {
+  const c = colors[name];
+  const token = {
+    ...jeigerTokens.semantic.dark,
+    ...(name === 'light' ? jeigerTokens.semantic.light : {}),
+  };
+  const gradients = name === 'light' ? jeigerTokens.gradient.light : jeigerTokens.gradient.dark;
+  const inset = jeigerTokens.insetShadow[name];
+  const sh = shadows[name];
+  return Object.freeze({
+    intensity: blurIntensity(blur.glass),
+    overlayIntensity: blurIntensity(blur.overlay),
+    tint: name,
+    /** A panel's fill over a drawn blur: the web's `glass` token at its own alpha. */
+    fill: oklchToCss(token.glass),
+    /** A control's fill over a drawn blur: `glass-control`, a touch lighter than a panel's. */
+    controlFill: oklchToCss(token['glass-control']),
+    /** The fill with nothing blurring behind it: `colors.glass` (`PLATFORM_OVERRIDES`). */
+    unblurredFill: c.glass,
+    /** The base 1pt outline under the rim (`--color-glass-border`). */
+    border: c.glassBorder,
+    /** The specular rim per tone (`--gradient-glass-rim*`), stroked `rimWidth` wide. */
+    rims: Object.freeze({
+      neutral: angledGradient(gradients['glass-rim']),
+      brand: angledGradient(gradients['glass-rim-brand']),
+      uv: angledGradient(gradients['glass-rim-uv']),
+      danger: angledGradient(gradients['glass-rim-danger']),
+    }) satisfies Readonly<Record<GlassTone, AngledGradient>>,
+    rimWidth: RIM_WIDTH,
+    /** The curved highlight across the top, and its dimmer pressed state. */
+    lens: radialGlow(gradients['glass-lens']),
+    lensPress: radialGlow(gradients['glass-lens-press']),
+    /**
+     * The tallest box a panel's lens is drawn in — the web's
+     * `bg-size-[100%_min(100%,5rem)]`; a control draws it in its top half.
+     */
+    lensPanelBox: LENS_PANEL_BOX,
+    /** The inner light per tone (`--inset-shadow-glass*`); danger wears the neutral one. */
+    inner: Object.freeze({
+      neutral: insetLayers(inset.glass),
+      brand: insetLayers(inset['glass-brand']),
+      uv: insetLayers(inset['glass-uv']),
+      danger: insetLayers(inset.glass),
+    }) satisfies Readonly<Record<GlassTone, readonly InsetLayer[]>>,
+    /** The outer shadow a control casts: a warm drop under the accent plates. */
+    lift: Object.freeze({
+      neutral: sh.sm,
+      brand: dropShadow(jeigerTokens.shadow.static['glass-ember']),
+      uv: dropShadow(jeigerTokens.shadow.static['glass-uv']),
+      danger: sh.sm,
+    }) satisfies Readonly<Record<GlassTone, Shadow>>,
+    plates: plates(c),
+  });
+}
+
+/* -------------------------------------------------------------------------
+ * Atmosphere — the canvas glows (`--gradient-horizon-glow`, `--gradient-uv-glow`)
+ * ---------------------------------------------------------------------- */
+
+export interface GlowStop {
+  /** 0…1 along the gradient's radius. */
+  offset: number;
+  /** Opaque `#RRGGBB`; the token's alpha is `opacity`. */
+  color: string;
+  opacity: number;
+}
+
+/** One radial glow, in fractions of the box it paints (SVG `objectBoundingBox`). */
+export interface Glow {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  stops: readonly GlowStop[];
+}
+
+const RADIAL =
+  /^radial-gradient\(\s*([\d.]+)%\s+([\d.]+)%\s+at\s+(-?[\d.]+)%\s+(-?[\d.]+)%\s*,(.*)\)$/;
+const STOP = /^(oklch\([^)]*\)|transparent)(?:\s+([\d.]+)%)?$/;
+
+/**
+ * `radial-gradient(110% 70% at 50% 108%, oklch(…), oklch(…) 40%, transparent 70%)`
+ * → the same ellipse and stops as data `react-native-svg` can draw.
+ *
+ * Parsed from the token rather than restated, for `palette`'s reason: a glow
+ * typed in here would be a second copy of the web's atmosphere. `transparent`
+ * takes the neighbouring stop's colour at zero opacity, which is what CSS's
+ * premultiplied interpolation paints; a shape this does not read throws at
+ * module load rather than drawing something else.
+ */
+function radialGlow(css: string): Glow {
+  const match = RADIAL.exec(css.trim());
+  if (!match) throw new Error(`not a radial-gradient this theme can read: ${css}`);
+  const [, rx, ry, cx, cy, body] = match as unknown as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  return Object.freeze({
+    cx: Number(cx) / 100,
+    cy: Number(cy) / 100,
+    rx: Number(rx) / 100,
+    ry: Number(ry) / 100,
+    stops: gradientStops(body, css),
+  });
+}
+
+/**
+ * A gradient's comma-separated stops → `GlowStop`s, for the radial glows, the
+ * lens and the angled rims alike. `transparent` takes the neighbouring stop's
+ * colour at zero opacity (CSS's premultiplied interpolation); a gradient may
+ * not open on it.
+ */
+function gradientStops(body: string, css: string): readonly GlowStop[] {
+  const raw = body.split(/,(?![^(]*\))/).map((part) => {
+    const stop = STOP.exec(part.trim());
+    if (!stop) throw new Error(`a gradient stop this theme cannot read: ${part}`);
+    return { colour: stop[1] as string, at: stop[2] };
+  });
+
+  let previous = '';
+  const stops = raw.map(({ colour, at }, index) => {
+    const offset =
+      at === undefined
+        ? index === 0
+          ? 0
+          : index === raw.length - 1
+            ? 1
+            : Number.NaN
+        : Number(at) / 100;
+    if (Number.isNaN(offset)) throw new Error(`a middle gradient stop needs a position: ${css}`);
+    if (colour === 'transparent') {
+      if (previous === '') throw new Error(`a gradient cannot open on transparent: ${css}`);
+      return { offset, color: previous, opacity: 0 };
+    }
+    previous = oklchToHex(colour);
+    return { offset, color: previous, opacity: parseOklch(colour).alpha };
+  });
+  return Object.freeze(stops);
+}
+
+/** An angled linear gradient (the glass rims), as `react-native-svg` draws it. */
+export interface AngledGradient {
+  /** CSS degrees: 0 points up, 90 to the right, 180 down. */
+  angle: number;
+  stops: readonly GlowStop[];
+}
+
+const ANGLED = /^linear-gradient\(\s*(-?[\d.]+)deg\s*,(.*)\)$/;
+
+/** `linear-gradient(150deg, oklch(…) 0%, …)` → its angle and stops; another shape throws. */
+function angledGradient(css: string): AngledGradient {
+  const match = ANGLED.exec(css.trim());
+  if (!match) throw new Error(`not an angled linear-gradient this theme can read: ${css}`);
+  return Object.freeze({ angle: Number(match[1]), stops: gradientStops(match[2] as string, css) });
+}
+
+/**
+ * The CSS gradient line for `angle` across a `width` × `height` box, as SVG
+ * `userSpaceOnUse` end points: through the centre, long enough that the
+ * corners sit on the 0 % and 100 % lines (CSS Images 3 §3.1).
+ */
+export function gradientLine(
+  angle: number,
+  width: number,
+  height: number,
+): { x1: number; y1: number; x2: number; y2: number } {
+  const radians = (angle * Math.PI) / 180;
+  const dx = Math.sin(radians);
+  const dy = -Math.cos(radians);
+  const half = (Math.abs(width * dx) + Math.abs(height * dy)) / 2;
+  const cx = width / 2;
+  const cy = height / 2;
+  return { x1: cx - dx * half, y1: cy - dy * half, x2: cx + dx * half, y2: cy + dy * half };
+}
+
+export const glows = {
+  dark: Object.freeze({
+    horizon: radialGlow(jeigerTokens.gradient.dark['horizon-glow']),
+    uv: radialGlow(jeigerTokens.gradient.dark['uv-glow']),
+    uvLow: radialGlow(jeigerTokens.gradient.dark['uv-glow-low']),
+  }),
+  light: Object.freeze({
+    horizon: radialGlow(jeigerTokens.gradient.light['horizon-glow']),
+    uv: radialGlow(jeigerTokens.gradient.light['uv-glow']),
+    uvLow: radialGlow(jeigerTokens.gradient.light['uv-glow-low']),
+  }),
+} as const;
+
+export type Glows = (typeof glows)[ThemeName];
+
+export const glass = {
+  dark: buildGlass('dark'),
+  light: buildGlass('light'),
+} as const;
+
+export type Glass = (typeof glass)[ThemeName];
+
 /**
  * The photo protection ramp.
  *
@@ -453,6 +867,10 @@ export interface Theme {
   motion: typeof motion;
   opacity: typeof opacity;
   blur: typeof blur;
+  /** What a `GlassSurface` asks `expo-blur` for, and its edge light. */
+  glass: Glass;
+  /** The canvas glows `ScreenBackdrop` paints. */
+  glows: Glows;
   masonry: typeof masonry;
   fonts: typeof fonts;
   scrim: typeof scrim;
@@ -472,6 +890,8 @@ const THEMES: Readonly<Record<ThemeName, Theme>> = Object.freeze({
     motion,
     opacity,
     blur,
+    glass: glass.dark,
+    glows: glows.dark,
     masonry,
     fonts,
     scrim,
@@ -489,6 +909,8 @@ const THEMES: Readonly<Record<ThemeName, Theme>> = Object.freeze({
     motion,
     opacity,
     blur,
+    glass: glass.light,
+    glows: glows.light,
     masonry,
     fonts,
     scrim,

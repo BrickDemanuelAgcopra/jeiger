@@ -236,7 +236,7 @@ function FriendRow({ friend, action }: { friend: Friend; action: React.ReactNode
   const theme = useTheme();
 
   return (
-    <Card testID={`friend-${friend.userId}`}>
+    <Card variant="glass" testID={`friend-${friend.userId}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
         <Avatar name={friend.userId} size="sm" />
         <Pressable

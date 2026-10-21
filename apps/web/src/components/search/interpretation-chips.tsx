@@ -37,6 +37,7 @@ import { Icon } from '@jeiger/ui';
 import type { SearchInterpretation } from '@jeiger/contracts';
 
 import { interpretedFields, pinInterpretation } from '@/lib/search-params';
+import { glassPanel } from '@/lib/glass';
 
 export interface InterpretationChipsProps {
   readonly interpreted: SearchInterpretation;
@@ -62,7 +63,7 @@ export function InterpretationChips({
   return (
     <section
       aria-labelledby="nl-interpreted-heading"
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3"
+      className={glassPanel('flex flex-wrap items-center gap-2 p-3')}
       data-testid="nl-interpreted"
     >
       <h2 id="nl-interpreted-heading" className="type-label text-xs">

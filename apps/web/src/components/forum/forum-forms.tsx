@@ -45,6 +45,7 @@ import {
   withdrawForumReply,
   withdrawForumThread,
 } from '@/actions/forum.actions';
+import { glassPanel } from '@/lib/glass';
 import type { ActionResult } from '@/actions/action-result';
 import { useKeptForm } from '@/components/forms/kept-form';
 import { CsrfField, errorFor, FormSuccess } from '@/components/forms/form-parts';
@@ -183,7 +184,11 @@ export function ThreadComposer({
   const bodyMessage = errorFor(result, 'body');
 
   return (
-    <form {...formProps} aria-label={t('form')} className="flex max-w-2xl flex-col gap-3">
+    <form
+      {...formProps}
+      aria-label={t('form')}
+      className={glassPanel('flex max-w-2xl flex-col gap-3 p-5 sm:p-6')}
+    >
       <CsrfField token={csrf} />
       <input type="hidden" name="cityId" value={cityId} />
       {cityMessage === undefined ? null : (

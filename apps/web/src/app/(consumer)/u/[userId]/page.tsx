@@ -16,7 +16,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { Button, CompletionMeter } from '@jeiger/ui';
+import { Badge, Button, CompletionMeter, cardVariants, cn } from '@jeiger/ui';
 
 import { GiftIdeas } from '@/components/gifts/gift-ideas';
 import { RecommendPanel } from '@/components/profile/recommend-panel';
@@ -52,41 +52,41 @@ export default async function PublicProfilePage({
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <h1 className="type-h1">{view.displayName ?? t('noName')}</h1>
+      {/* TASK-117s PR-3: who this is, on the kit's floating glass card. */}
+      <div className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-4 p-6')}>
+        <h1 className="type-h1">{view.displayName ?? t('noName')}</h1>
 
-      {view.bio === null ? null : <p className="type-body-sm text-foreground">{view.bio}</p>}
+        {view.bio === null ? null : <p className="type-body-sm text-foreground">{view.bio}</p>}
 
-      {view.badges.length === 0 ? null : (
-        <ul aria-label={t('badges')} className="flex flex-wrap gap-2">
-          {view.badges.map((badge) => (
-            <li
-              key={badge.badgeKey}
-              className="rounded-full border border-border px-2 py-0.5 type-caption text-foreground-muted"
-            >
-              {/* The server's own label, not a key this app would have to translate. */}
-              {badge.label}
-            </li>
-          ))}
-        </ul>
-      )}
+        {view.badges.length === 0 ? null : (
+          <ul aria-label={t('badges')} className="flex flex-wrap gap-2">
+            {view.badges.map((badge) => (
+              <li key={badge.badgeKey}>
+                {/* The server's own label, not a key this app would have to translate. */}
+                <Badge tone="neutral">{badge.label}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
 
-      {/*
+        {/*
         Stats are `profile.visible_stats` on the server and `hideStats` in the
         person's own privacy block, so an empty list here means "not shown"
         rather than "none" — and the page says nothing either way.
       */}
-      {view.stats.length === 0 ? null : (
-        <dl className="flex flex-wrap gap-x-6 gap-y-1">
-          {view.stats.map((stat) => (
-            <div key={stat.key} className="flex gap-1.5">
-              <dt className="type-caption text-foreground-subtle">{t(`stats.${stat.key}`)}</dt>
-              <dd className="type-caption text-foreground">{stat.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+        {view.stats.length === 0 ? null : (
+          <dl className="flex flex-wrap gap-x-6 gap-y-1">
+            {view.stats.map((stat) => (
+              <div key={stat.key} className="flex gap-1.5">
+                <dt className="type-caption text-foreground-subtle">{t(`stats.${stat.key}`)}</dt>
+                <dd className="type-caption text-foreground">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
-      <CompletionMeter value={view.completionPct} label={t('completion')} size="sm" />
+        <CompletionMeter value={view.completionPct} label={t('completion')} size="sm" />
+      </div>
 
       {/*
         §33's gift suggestions (P84a's route, P84e's surface). Here rather than

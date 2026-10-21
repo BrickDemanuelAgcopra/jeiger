@@ -19,7 +19,7 @@
 import { useState } from 'react';
 import { Share, Text, View } from 'react-native';
 import type { DateShare, DateShareContactWrite } from '@jeiger/contracts';
-import { Button, Card, Icon, Input, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, Icon, Input, useTheme } from '@jeiger/ui-native';
 
 import { refusalOf } from '@/lib/api/dating';
 import { dateShare, revokeDateShare, shareDate } from '@/lib/api/share-date';
@@ -90,7 +90,7 @@ export function ShareDatePanel({
   };
 
   return (
-    <Card testID="share-date-panel">
+    <GlassSurface testID="share-date-panel">
       <View style={{ gap: theme.space[3] }}>
         <Text style={{ ...theme.type.h3, color: theme.colors.foreground }}>Share Date</Text>
         <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
@@ -179,6 +179,6 @@ export function ShareDatePanel({
           {live === null ? 'Create a link and share it' : 'Replace the link and share it'}
         </Button>
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

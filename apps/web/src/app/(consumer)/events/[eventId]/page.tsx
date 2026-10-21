@@ -34,7 +34,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { Badge, Button, CostShareTable, formatMoney } from '@jeiger/ui';
+import { Badge, Button, CostShareTable, formatMoney, Icon } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
   eventMoneyPagePath,
@@ -60,6 +60,7 @@ import {
 import { AdSlot } from '@/components/ads/ad-slot';
 import { FundraisingSection } from '@/components/events/fundraising-section';
 import { OrganizerActions } from '@/components/events/organizer-actions';
+import { glassPanel, panelTile } from '@/components/events/panels';
 import { ShareDatePanel } from '@/components/events/share-date-panel';
 import { WaitlistPanel } from '@/components/events/waitlist-panel';
 import { PhotoGallery } from '@/components/business/photo-gallery';
@@ -283,8 +284,10 @@ export default async function EventPage({
   );
 
   return (
-    <article className="flex max-w-3xl flex-col gap-8" aria-labelledby="event-title">
-      <header className="flex flex-col gap-3">
+    // TASK-117s PR-2: the kit's surfaces. The header is the page's one hero
+    // panel (`shadow-float`); every section below it is a floating glass panel.
+    <article className="mx-auto flex w-full max-w-3xl flex-col gap-6" aria-labelledby="event-title">
+      <header className={glassPanel({ hero: true })}>
         {cover === undefined ? null : (
           <img
             src={cover.url}
@@ -292,7 +295,7 @@ export default async function EventPage({
             alt=""
             width={cover.width}
             height={cover.height}
-            className="max-h-80 w-full rounded-lg object-cover"
+            className="max-h-80 w-full rounded-md object-cover"
           />
         )}
         <div className="flex flex-wrap items-center gap-2">
@@ -326,7 +329,11 @@ export default async function EventPage({
             {t('page.officialHost')}
           </p>
         ) : null}
-        <p className="text-sm" data-testid="event-when">
+        <p
+          className="flex items-center gap-2 text-sm text-foreground-muted"
+          data-testid="event-when"
+        >
+          <Icon name="calendar" className="size-4" />
           {when ?? t('page.noDate')}
         </p>
         {event.status === 'cancelled' ? (
@@ -338,17 +345,26 @@ export default async function EventPage({
         <div className="flex flex-wrap gap-2">
           {organizer ? (
             <Button asChild size="sm">
-              <Link href={eventEditHref(event.id)}>{t('page.edit')}</Link>
+              <Link href={eventEditHref(event.id)}>
+                <Icon name="pencil" />
+                {t('page.edit')}
+              </Link>
             </Button>
           ) : null}
           {organizer && costShareKind && event.state !== 'Draft' ? (
             <Button asChild size="sm" variant="secondary">
-              <Link href={responsesHref(event.id)}>{t('page.responses')}</Link>
+              <Link href={responsesHref(event.id)}>
+                <Icon name="list" />
+                {t('page.responses')}
+              </Link>
             </Button>
           ) : null}
           {!organizer && costShare !== null ? (
             <Button asChild size="sm">
-              <Link href={myInvitationHref(event.id)}>{t('page.myInvitation')}</Link>
+              <Link href={myInvitationHref(event.id)}>
+                <Icon name="send" />
+                {t('page.myInvitation')}
+              </Link>
             </Button>
           ) : null}
           {/*
@@ -390,7 +406,10 @@ export default async function EventPage({
           */}
           {isTheOrganizer && published ? (
             <Button asChild size="sm" variant="secondary">
-              <Link href={boostHref(event.id) as Route}>{t('page.boost')}</Link>
+              <Link href={boostHref(event.id) as Route}>
+                <Icon name="sparkles" />
+                {t('page.boost')}
+              </Link>
             </Button>
           ) : null}
           {/* P77 · CS-8: once confirmed, the event's money — every line for the organizer, your own otherwise. */}
@@ -399,7 +418,10 @@ export default async function EventPage({
             (state === 'Confirmed' || state === 'Cancelled')) ||
           (organizer && (event.isPaid || fundraisingKind)) ? (
             <Button asChild size="sm" variant="secondary">
-              <Link href={eventMoneyPagePath(event.id) as Route}>{t('page.money')}</Link>
+              <Link href={eventMoneyPagePath(event.id) as Route}>
+                <Icon name="hand-coins" />
+                {t('page.money')}
+              </Link>
             </Button>
           ) : null}
           {signedIn && published ? (
@@ -410,12 +432,14 @@ export default async function EventPage({
             <>
               <Button asChild variant="secondary" size="sm">
                 <a href={`/api/events/${event.id}/calendar.ics`} download>
+                  <Icon name="calendar-plus" />
                   {t('page.calendar.ics')}
                 </a>
               </Button>
               {google === undefined ? null : (
                 <Button asChild variant="secondary" size="sm">
                   <a href={google} target="_blank" rel="noopener noreferrer">
+                    <Icon name="external-link" />
                     {t('page.calendar.google')}
                   </a>
                 </Button>
@@ -436,7 +460,7 @@ export default async function EventPage({
       </header>
 
       {organizer ? (
-        <section aria-labelledby="organizer-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="organizer-heading" className={glassPanel()}>
           <h2 id="organizer-heading" className="type-h3">
             {t('page.organizerTools')}
           </h2>
@@ -458,7 +482,7 @@ export default async function EventPage({
       ) : null}
 
       {event.description === null || event.description.trim().length === 0 ? null : (
-        <section aria-labelledby="about-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="about-heading" className={glassPanel()}>
           <h2 id="about-heading" className="type-h3">
             {t('page.about')}
           </h2>
@@ -467,7 +491,7 @@ export default async function EventPage({
       )}
 
       {event.online === null ? null : (
-        <section aria-labelledby="online-heading" className="flex flex-col gap-1 text-sm">
+        <section aria-labelledby="online-heading" className={glassPanel({ className: 'text-sm' })}>
           <h2 id="online-heading" className="type-h3">
             {t('page.online.heading')}
           </h2>
@@ -493,7 +517,7 @@ export default async function EventPage({
       )}
 
       {topicNames.length === 0 && event.hosts.length === 0 ? null : (
-        <section aria-labelledby="people-heading" className="flex flex-col gap-2 text-sm">
+        <section aria-labelledby="people-heading" className={glassPanel({ className: 'text-sm' })}>
           <h2 id="people-heading" className="type-h3">
             {t('page.hostsAndTopics')}
           </h2>
@@ -519,7 +543,7 @@ export default async function EventPage({
       )}
 
       {theme.length === 0 ? null : (
-        <section aria-labelledby="theme-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="theme-heading" className={glassPanel()}>
           <h2 id="theme-heading" className="type-h3">
             {t('page.theme')}
           </h2>
@@ -527,10 +551,7 @@ export default async function EventPage({
             {theme.map((product) => {
               const image = themeImages.get(product.id);
               return (
-                <li
-                  key={product.id}
-                  className="flex items-center gap-3 rounded-md border border-border p-3"
-                >
+                <li key={product.id} className={panelTile('flex-row items-center gap-3')}>
                   {image === undefined ? null : (
                     <img src={image.url} alt="" className="size-14 rounded object-cover" />
                   )}
@@ -550,7 +571,7 @@ export default async function EventPage({
       )}
 
       {venue === null && event.address === null ? null : (
-        <section aria-labelledby="venue-heading" className="flex flex-col gap-1 text-sm">
+        <section aria-labelledby="venue-heading" className={glassPanel({ className: 'text-sm' })}>
           <h2 id="venue-heading" className="type-h3">
             {t('page.venue')}
           </h2>
@@ -578,7 +599,7 @@ export default async function EventPage({
       )}
 
       {costShare === null ? null : (
-        <section aria-labelledby="share-heading" className="flex flex-col gap-3">
+        <section aria-labelledby="share-heading" className={glassPanel()}>
           <h2 id="share-heading" className="type-h3">
             {t('page.participants')}
           </h2>
@@ -606,7 +627,7 @@ export default async function EventPage({
       )}
 
       {organizer && costShare === null && participants.length > 0 ? (
-        <section aria-labelledby="list-heading" className="flex flex-col gap-2 text-sm">
+        <section aria-labelledby="list-heading" className={glassPanel({ className: 'text-sm' })}>
           <h2 id="list-heading" className="type-h3">
             {t('page.participants')}
           </h2>
@@ -626,7 +647,7 @@ export default async function EventPage({
           restrictedQuestionIds={settings.restrictedQuestionIds}
           saved={rsvp?.answers ?? []}
         >
-          <section aria-labelledby="rsvp-heading" className="flex flex-col gap-2">
+          <section aria-labelledby="rsvp-heading" className={glassPanel()}>
             <h2 id="rsvp-heading" className="type-h3">
               {t('page.rsvp.heading')}
             </h2>
@@ -694,7 +715,7 @@ export default async function EventPage({
        * is "nothing on sale yet", is left out entirely.
        */}
       {tiers === null || ticketsRefused(tiers) || tiers.length === 0 ? null : (
-        <section aria-labelledby="tickets-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="tickets-heading" className={glassPanel()}>
           <h2 id="tickets-heading" className="type-h3">
             {t('page.tickets.heading')}
           </h2>
@@ -728,7 +749,7 @@ export default async function EventPage({
       )}
 
       {published ? (
-        <section aria-labelledby="photos-heading" className="flex flex-col gap-3">
+        <section aria-labelledby="photos-heading" className={glassPanel()}>
           <h2 id="photos-heading" className="type-h3">
             {t('page.photos.heading')}
           </h2>
@@ -743,7 +764,7 @@ export default async function EventPage({
       ) : null}
 
       {published ? (
-        <section aria-labelledby="reviews-heading" className="flex flex-col gap-3">
+        <section aria-labelledby="reviews-heading" className={glassPanel()}>
           <h2 id="reviews-heading" className="type-h3">
             {t('page.reviews.heading')}
           </h2>
@@ -787,7 +808,7 @@ export default async function EventPage({
       ) : null}
 
       {published ? (
-        <section aria-labelledby="comments-heading" className="flex flex-col gap-3">
+        <section aria-labelledby="comments-heading" className={glassPanel()}>
           <h2 id="comments-heading" className="type-h3">
             {t('page.comments.heading', { n: comments.total })}
           </h2>
@@ -797,10 +818,7 @@ export default async function EventPage({
           ) : (
             <ul className="flex flex-col gap-4">
               {comments.items.map((comment) => (
-                <li
-                  key={comment.id}
-                  className="flex flex-col gap-2 rounded-md border border-border p-3"
-                >
+                <li key={comment.id} className={panelTile('gap-2')}>
                   <p className="text-xs text-foreground-muted">
                     {comment.author?.displayName ?? t('page.comments.someone')}
                   </p>

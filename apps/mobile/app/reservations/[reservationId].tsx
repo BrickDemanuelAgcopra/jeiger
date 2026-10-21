@@ -25,7 +25,7 @@ import {
   guestReservationActionsFor,
   type Reservation,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, Input, formatMoney, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, formatMoney, GlassSurface, Input, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { PartyStepper } from '@/components/restaurant/parts';
@@ -70,11 +70,11 @@ export default function ReservationScreen() {
         >
           {/* `booked` is a closed value from the Reserve screen, checked against a literal. */}
           {booked === '1' ? (
-            <Card variant="outline" testID="just-booked">
+            <GlassSurface testID="just-booked">
               <Text accessibilityLiveRegion="polite" style={theme.type.bodySm}>
                 Booked. The restaurant has your details and will remind you nearer the time.
               </Text>
-            </Card>
+            </GlassSurface>
           ) : null}
           <Details booking={read.value} />
           <Actions booking={read.value} onChanged={() => void read.reload()} />
@@ -106,7 +106,7 @@ function Details({ booking }: { readonly booking: Reservation }): React.JSX.Elem
   ];
 
   return (
-    <Card>
+    <GlassSurface>
       <View style={{ gap: theme.space[2] }}>
         <Text style={{ ...theme.type.h3, color: theme.colors.foreground }}>
           {booking.businessName ?? 'A restaurant'}
@@ -132,7 +132,7 @@ function Details({ booking }: { readonly booking: Reservation }): React.JSX.Elem
           </Text>
         ) : null}
       </View>
-    </Card>
+    </GlassSurface>
   );
 }
 
@@ -214,7 +214,7 @@ function Actions({
       )}
 
       {!offered.includes('modify') ? null : changing ? (
-        <Card variant="outline" testID="modify-form">
+        <GlassSurface testID="modify-form">
           <View style={{ gap: theme.space[3] }}>
             <PartyStepper
               value={partySize}
@@ -252,7 +252,7 @@ function Actions({
               </Button>
             </View>
           </View>
-        </Card>
+        </GlassSurface>
       ) : (
         <Button variant="secondary" onPress={() => setChanging(true)} testID="modify-open">
           Change this booking
@@ -260,7 +260,7 @@ function Actions({
       )}
 
       {!offered.includes('cancel') ? null : confirmingCancel ? (
-        <Card variant="outline" testID="cancel-confirm">
+        <GlassSurface testID="cancel-confirm">
           <View style={{ gap: theme.space[2] }}>
             <Text style={theme.type.bodySm} testID="cancel-warning">
               {late
@@ -288,7 +288,7 @@ function Actions({
               </Button>
             </View>
           </View>
-        </Card>
+        </GlassSurface>
       ) : (
         <Button variant="secondary" onPress={() => setConfirmingCancel(true)} testID="cancel-open">
           Cancel this booking

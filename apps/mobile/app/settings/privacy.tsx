@@ -37,7 +37,7 @@ import {
   type ProfilePrivacy,
   type ProfileView,
 } from '@jeiger/contracts';
-import { Card, Select, Switch, useTheme } from '@jeiger/ui-native';
+import { GlassSurface, Select, Switch, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -139,7 +139,7 @@ export default function PrivacyScreen() {
           gap: theme.space[4],
         }}
       >
-        <Card>
+        <GlassSurface>
           <View style={{ gap: theme.space[3] }}>
             {/*
               Three of the four `ProfilePrivacy` fields, and each one hides
@@ -173,9 +173,9 @@ export default function PrivacyScreen() {
               testID="privacy-hide-from-leaderboard"
             />
           </View>
-        </Card>
+        </GlassSurface>
 
-        <Card>
+        <GlassSurface>
           <Select
             label="Who can message me"
             options={Object.entries(DM_OPTIONS).map(([value, label]) => ({ value, label }))}
@@ -183,7 +183,7 @@ export default function PrivacyScreen() {
             onChange={(next) => void write({ dmControl: next as ProfilePrivacy['dmControl'] })}
             testID="privacy-dm"
           />
-        </Card>
+        </GlassSurface>
 
         <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
           {/* Points at where `PROF-5`'s per-field controls actually are. */}
@@ -201,7 +201,7 @@ export default function PrivacyScreen() {
           </Text>
         )}
 
-        <Card testID="privacy-data-licensing">
+        <GlassSurface testID="privacy-data-licensing">
           <View style={{ gap: theme.space[3] }}>
             <Text
               accessibilityRole="header"
@@ -249,7 +249,7 @@ export default function PrivacyScreen() {
               {DATA_LICENSING_COPY.afterwards}
             </Text>
           </View>
-        </Card>
+        </GlassSurface>
       </ScrollView>
     </Screen>
   );

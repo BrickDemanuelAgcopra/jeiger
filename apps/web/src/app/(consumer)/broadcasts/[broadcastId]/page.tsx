@@ -23,6 +23,7 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { IdSchema, broadcastSubjectPath } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { receivedBroadcast } from '@/lib/server/broadcasts';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -65,7 +66,10 @@ export default async function ReceivedBroadcastPage({
       <p className="text-sm text-foreground-muted">
         {t('from', { sender: broadcast.senderName, when: sentAt })}
       </p>
-      <div className="whitespace-pre-wrap break-words text-base" data-testid="broadcast-text">
+      <div
+        className={glassPanel('whitespace-pre-wrap break-words p-5 text-base')}
+        data-testid="broadcast-text"
+      >
         {broadcast.body}
       </div>
       {subjectPath === null ? null : (

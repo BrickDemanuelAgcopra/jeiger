@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { cn } from '@jeiger/ui';
+import { chipVariants } from '@jeiger/ui';
 
 import { PageHeader } from '@/components/panel';
 import { adsConsolePath, organizationAds } from '@/lib/ads-owner';
@@ -41,7 +41,7 @@ export async function OrganizationAdsHeader({
         description={t('organizations.ads.subtitle')}
       />
       <nav aria-label={t('organizations.ads.tabs.label')} data-testid="organization-ads-tabs">
-        <ul className="flex flex-wrap gap-1 border-b border-border">
+        <ul className="flex flex-wrap gap-2">
           {visibleOrganizationAdsTabs(permissions).map((tab) => {
             const current = tab.segment === active;
             return (
@@ -50,12 +50,7 @@ export async function OrganizationAdsHeader({
                   href={adsConsolePath(owner, tab.segment) as Route}
                   aria-current={current ? 'page' : undefined}
                   prefetch={false}
-                  className={cn(
-                    'inline-block border-b-2 px-3 py-2 text-sm',
-                    current
-                      ? 'border-primary font-medium text-foreground'
-                      : 'border-transparent text-foreground-muted hover:text-foreground',
-                  )}
+                  className={chipVariants({ size: 'sm', selected: current })}
                 >
                   {t(tab.messageKey)}
                 </Link>

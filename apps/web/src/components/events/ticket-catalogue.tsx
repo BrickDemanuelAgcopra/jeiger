@@ -37,6 +37,7 @@ import { useTranslations } from 'next-intl';
 import { Badge, Button, Input, Select, formatMoney } from '@jeiger/ui';
 import { TICKET_TIER_STATUSES, type TicketPromo, type TicketTier } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import type { ActionResult } from '@/actions/action-result';
 import {
   deleteTicketPromo,
@@ -67,7 +68,7 @@ export function TicketCatalogue({
 
   return (
     <div className="flex flex-col gap-10">
-      <section aria-labelledby="tiers-heading" className="flex flex-col gap-4">
+      <section aria-labelledby="tiers-heading" className={glassPanel({ className: 'gap-4' })}>
         <h2 id="tiers-heading" className="type-h3">
           {t('tiersHeading')}
         </h2>
@@ -85,7 +86,7 @@ export function TicketCatalogue({
         <TierForm csrf={csrf} eventId={eventId} tier={null} />
       </section>
 
-      <section aria-labelledby="promos-heading" className="flex flex-col gap-4">
+      <section aria-labelledby="promos-heading" className={glassPanel({ className: 'gap-4' })}>
         <h2 id="promos-heading" className="type-h3">
           {t('promosHeading')}
         </h2>

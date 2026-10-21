@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
-import type { Theme } from '../theme';
+import { GlassMaterial, frameFill, useGlassLayers, usePressScale } from '../surface/GlassMaterial';
+import { glassFill, glassLift, glassRecipe, type GlassAccent } from './glassRecipe';
 
 export type ButtonVariant =
   'primary' | 'uv' | 'secondary' | 'ghost' | 'outline' | 'danger' | 'glass';
@@ -28,62 +29,24 @@ export interface ButtonProps {
   style?: StyleProp<ViewStyle>;
   /** Required when `children` is not a plain string — an icon-only button has no name otherwise. */
   accessibilityLabel?: string;
+  /**
+   * Forces the opaque fallback. Left out, the device's Reduce Transparency
+   * setting decides; a prop so a test can drive both without a native module.
+   */
+  reducedTransparency?: boolean;
   testID?: string;
 }
 
-interface Palette {
-  background: string;
-  foreground: string;
-  border: string;
-}
-
-function palette(theme: Theme, variant: ButtonVariant, pressed: boolean): Palette {
-  const c = theme.colors;
-  switch (variant) {
-    case 'primary':
-      return {
-        background: pressed ? c.brandPress : c.brand,
-        foreground: c.brandForeground,
-        border: 'transparent',
-      };
-    case 'uv':
-      return {
-        background: pressed ? c.uvHover : c.uv,
-        foreground: c.uvForeground,
-        border: 'transparent',
-      };
-    case 'secondary':
-      return {
-        background: pressed ? c.surfaceSunken : c.surfaceMuted,
-        foreground: c.foreground,
-        border: c.border,
-      };
-    case 'ghost':
-      return {
-        background: pressed ? c.surfaceMuted : 'transparent',
-        foreground: c.foreground,
-        border: 'transparent',
-      };
-    case 'outline':
-      return {
-        background: pressed ? c.surfaceMuted : 'transparent',
-        foreground: c.foreground,
-        border: c.borderStrong,
-      };
-    case 'danger':
-      return {
-        background: c.danger,
-        foreground: c.dangerForeground,
-        border: 'transparent',
-      };
-    case 'glass':
-      return {
-        background: pressed ? c.surfaceMuted : c.glass,
-        foreground: c.foreground,
-        border: c.borderStrong,
-      };
-  }
-}
+/** Which glass plate each variant stands on (`glassRecipe`). */
+const ACCENT: Readonly<Record<ButtonVariant, GlassAccent>> = {
+  primary: 'brand',
+  uv: 'uv',
+  danger: 'danger',
+  secondary: 'neutral',
+  outline: 'neutral',
+  ghost: 'neutral',
+  glass: 'neutral',
+};
 
 /** Horizontal padding grows with the control height, keeping the pill proportionate. */
 const PADDING_STEP: Record<ButtonSize, 4 | 5 | 6 | 8> = { sm: 4, md: 5, lg: 6, xl: 8 };
@@ -92,13 +55,21 @@ const PADDING_STEP: Record<ButtonSize, 4 | 5 | 6 | 8> = { sm: 4, md: 5, lg: 6, x
  * The pill button. One primary per screen; `uv` is reserved for Date Mode and
  * anything the system itself is doing.
  *
+ * **Every variant is glass (TASK-117u2).** The pill is a `GlassMaterial` —
+ * the blur where the platform draws one, a tint, the `glass-sheen` light, the
+ * edge line and a 1pt outline — and the variant picks the plate: `primary`
+ * the `glass-brand` plate with its `glass-brand-border` rim, `uv` and
+ * `danger` the same recipe in their own colour, and `secondary`, `outline`,
+ * `ghost` and `glass` the neutral panel glass. Reduce Transparency draws the
+ * opaque pre-glass colours instead.
+ *
  * Two things the imported kit got wrong and this does not:
  *
  * - It computed the palette twice per render, once for the text colour and
  *   again inside the style callback, so a pressed button drew pressed
- *   background under unpressed text.
- * - It fell through to `undefined` for an unknown variant. The switch here is
- *   exhaustive over the union, so a new variant is a compile error rather than
+ *   background under unpressed text. The fill and the label read one recipe.
+ * - It fell through to `undefined` for an unknown variant. `ACCENT` is a
+ *   record over the union, so a new variant is a compile error rather than
  *   an unstyled button.
  */
 export function Button({
@@ -113,11 +84,17 @@ export function Button({
   onPress,
   style,
   accessibilityLabel,
+  reducedTransparency,
   testID,
 }: ButtonProps) {
   const theme = useTheme();
+  const layers = useGlassLayers(reducedTransparency);
+  const scale = usePressScale();
+  const tone = ACCENT[variant];
+  const recipe = glassRecipe(theme, tone);
   const busy = Boolean(loading);
   const inert = Boolean(disabled) || busy;
+  const border = layers.reduced ? recipe.solid.border : recipe.border;
 
   const horizontal = theme.space[PADDING_STEP[size]];
 
@@ -133,7 +110,7 @@ export function Button({
       // reach 44 (WCAG 2.5.5, Apple HIG).
       hitSlop={Math.max(0, (theme.control.hitTarget - theme.control[size]) / 2)}
       style={({ pressed }) => {
-        const p = palette(theme, variant, pressed && !inert);
+        const fill = glassFill(recipe, layers, pressed && !inert);
         return [
           styles.base,
           {
@@ -141,39 +118,49 @@ export function Button({
             paddingHorizontal: horizontal,
             borderRadius: theme.radius.button,
             gap: theme.space[2],
-            backgroundColor: p.background,
-            borderColor: p.border,
+            backgroundColor: frameFill(layers, fill),
             alignSelf: fullWidth ? 'stretch' : 'flex-start',
             opacity: inert ? theme.opacity.disabled : 1,
-            transform: [{ scale: pressed && !inert ? theme.motion.pressScale : 1 }],
+            transform: [{ scale: scale(pressed && !inert) }],
           },
-          variant === 'ghost' || variant === 'outline' ? null : theme.shadows.sm,
+          variant === 'ghost' ? null : glassLift(theme, tone, layers.reduced),
           style,
         ];
       }}
     >
-      {busy ? (
-        <ActivityIndicator size="small" color={palette(theme, variant, false).foreground} />
-      ) : (
-        iconLeft
+      {({ pressed }) => (
+        <>
+          <GlassMaterial
+            layers={layers}
+            radius={theme.radius.button}
+            fill={glassFill(recipe, layers, pressed && !inert)}
+            border={border}
+            tone={tone}
+            pressed={pressed && !inert}
+            compact
+            intensity={theme.glass.intensity}
+            {...(testID === undefined ? {} : { testID })}
+          />
+          {busy ? <ActivityIndicator size="small" color={recipe.foreground} /> : iconLeft}
+          {typeof children === 'string' ? (
+            <Text
+              style={[
+                theme.type.bodySm,
+                {
+                  fontFamily: theme.fonts.body.semibold,
+                  fontSize: theme.type[size === 'xl' ? 'body' : 'bodySm'].fontSize,
+                  color: recipe.foreground,
+                },
+              ]}
+            >
+              {children}
+            </Text>
+          ) : (
+            children
+          )}
+          {iconRight}
+        </>
       )}
-      {typeof children === 'string' ? (
-        <Text
-          style={[
-            theme.type.bodySm,
-            {
-              fontFamily: theme.fonts.body.semibold,
-              fontSize: theme.type[size === 'xl' ? 'body' : 'bodySm'].fontSize,
-              color: palette(theme, variant, false).foreground,
-            },
-          ]}
-        >
-          {children}
-        </Text>
-      ) : (
-        children
-      )}
-      {iconRight}
     </Pressable>
   );
 }
@@ -183,6 +170,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
 });

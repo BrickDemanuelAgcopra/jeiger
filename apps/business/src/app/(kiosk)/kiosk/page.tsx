@@ -33,6 +33,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 
 import { CsrfField } from '@/components/csrf-field';
+import { glass } from '@/components/glass';
 import {
   KioskScreen,
   KioskSignIn,
@@ -101,7 +102,7 @@ export default async function KioskPage({
     return session.reason === 'signed_out' ? (
       <KioskSignIn csrfField={<CsrfField />} copy={copyOf(requestT)} />
     ) : (
-      <div className="mx-auto max-w-md space-y-2 p-6">
+      <div className={glass('mx-4 my-6 block max-w-md space-y-2 p-6 sm:mx-auto')}>
         <h1 className="type-h2">{requestT('title')}</h1>
         <p className="text-sm" data-testid="kiosk-unavailable">
           {session.message ?? requestT('unavailable')}

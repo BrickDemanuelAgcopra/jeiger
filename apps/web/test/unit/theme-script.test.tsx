@@ -6,11 +6,12 @@
  *   dialog's scroll-lock `<style>` is nonced (TASK-104b found every dialog
  *   reporting a `style-src-elem` violation).
  * - It still applies a stored theme, and a missing nonce changes nothing.
- * - With nothing stored it writes dark, whatever the OS prefers (TASK-117s).
+ * - With nothing stored it writes dark, whatever the OS prefers (TASK-117s),
+ *   and so it does when reading storage throws (TASK-117s PR-2).
  */
 
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ThemeScript } from '@/components/theme-script';
 
@@ -31,6 +32,7 @@ function run(nonce: string | undefined): void {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   delete (window as NonceWindow).__webpack_nonce__;
   localStorage.clear();
@@ -64,6 +66,17 @@ describe('ThemeScript', () => {
     localStorage.setItem('jg-theme', 'light');
     run('abc123');
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('writes dark when reading the stored choice throws (TASK-117s PR-2)', () => {
+    // Blocked site data and some private modes refuse the read itself.
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    run('abc123');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    // The nonce half is its own `try`, so it still ran.
+    expect((window as NonceWindow).__webpack_nonce__).toBe('abc123');
   });
 
   it('reads anything else as dark', () => {

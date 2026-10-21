@@ -82,7 +82,7 @@ export default function MyDonationsScreen() {
                   }}
                   testID="my-donation-row"
                 >
-                  <Card>
+                  <Card variant="glass">
                     <View style={{ gap: theme.space[1] }}>
                       <View
                         style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}

@@ -88,7 +88,8 @@ export function LegalConsent() {
         borderRadius: theme.radius.input,
         borderWidth: 1,
         borderColor: theme.colors.warning,
-        backgroundColor: theme.colors.surface,
+        // Card-glass colour, the warning kept on the rim (TASK-117u4).
+        backgroundColor: theme.colors.glass,
       }}
       testID="legal-consent"
     >

@@ -22,6 +22,7 @@ import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { IdSchema } from '@jeiger/contracts';
 
+import { glass } from '@/components/glass';
 import { CsrfField } from '@/components/csrf-field';
 import { BroadcastCampaigns } from '@/components/groups/broadcast-campaigns';
 import { BroadcastComposer } from '@/components/groups/broadcast-composer';
@@ -86,10 +87,7 @@ export default async function NetworkBroadcastsPage({
       <PageHeader title={t('title')} description={t('subtitle')} />
 
       {sent === undefined ? null : (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="broadcast-sent"
-        >
+        <output className={glass('block px-3 py-2 text-sm')} data-testid="broadcast-sent">
           {t('sent')}
         </output>
       )}

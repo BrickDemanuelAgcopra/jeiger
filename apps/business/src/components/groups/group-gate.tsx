@@ -11,6 +11,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import type { MyGroup, PermissionKey } from '@jeiger/contracts';
 
+import { glass } from '@/components/glass';
 import { canAtGroup, myGroup } from '@/lib/server/groups';
 
 export type GroupGate =
@@ -31,7 +32,7 @@ export async function GroupPermissionRequired({
 }): Promise<React.JSX.Element> {
   const t = await getTranslations('groups');
   return (
-    <section className="flex flex-col items-start gap-3">
+    <section className={glass('items-start gap-3 p-6')}>
       <h1 className="type-h2">{t('permissionRequired', { permission })}</h1>
       <p className="max-w-2xl text-sm text-foreground-muted">{t('askPrimary')}</p>
     </section>

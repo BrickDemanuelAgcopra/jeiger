@@ -51,6 +51,7 @@ import {
 } from '@jeiger/contracts';
 
 import { NewEventForm } from '@/components/events/new-event-form';
+import { glassPanel } from '@/components/events/panels';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
 import { csrfToken } from '@/lib/server/csrf';
@@ -117,16 +118,15 @@ export default async function NewEventPage({
   const bookableVenue = venue !== null && venue.venueBookable ? venue : null;
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="type-h1">{t('heading')}</h1>
-        <p className="text-sm text-foreground-muted">{t('intro')}</p>
+    // TASK-117s PR-2: the kit's hero headline over floating glass panels.
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h1 className="type-h1 text-pretty">{t('heading')}</h1>
+        <p className="text-foreground-muted">{t('intro')}</p>
       </div>
 
       {draftId !== undefined && draft === null ? (
-        <output className="block rounded-md border border-border p-3 text-sm">
-          {t('draftMissing')}
-        </output>
+        <output className={glassPanel({ className: 'block text-sm' })}>{t('draftMissing')}</output>
       ) : null}
 
       {draft?.match == null ? null : (
@@ -138,7 +138,7 @@ export default async function NewEventPage({
       )}
 
       {theme.length === 0 ? null : (
-        <section aria-labelledby="theme-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="theme-heading" className={glassPanel()}>
           <h2 id="theme-heading" className="type-h3">
             {t('themeHeading')}
           </h2>
@@ -168,7 +168,7 @@ export default async function NewEventPage({
       )}
 
       {kinds.length === 0 ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border p-5">
+        <div className={glassPanel()}>
           <p className="text-sm">
             {draft !== null && upgradable.includes(draft.type)
               ? t('upgrade', { kind: t(`type.${draft.type}`) })

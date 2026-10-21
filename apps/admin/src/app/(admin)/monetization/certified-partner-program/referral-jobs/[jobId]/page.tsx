@@ -14,7 +14,7 @@ import { IdSchema, commissionNetOf, type CommissionEntryCause } from '@jeiger/co
 import { CsrfField } from '@/components/csrf-field';
 import { ResolutionForm } from '@/components/certified-partners/controls';
 import { Facts, Key } from '@/components/dating/rule-panels';
-import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import {
   CPP_OUTCOMES,
@@ -90,9 +90,7 @@ export default async function ReferralJobPage({
       />
 
       {outcome === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
-          {CPP_OUTCOMES[outcome]}
-        </output>
+        <output className={GLASS_NOTICE}>{CPP_OUTCOMES[outcome]}</output>
       )}
 
       <Panel title="The job">

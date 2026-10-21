@@ -39,6 +39,7 @@ import type { QaAiAnswer, QaCitation } from '@jeiger/contracts';
 import { askAiQuestion } from '@/actions/qa.actions';
 import type { ActionResult } from '@/actions/action-result';
 import { CsrfField, FormError, SubmitButton } from '@/components/forms/form-parts';
+import { glassPanel } from '@/lib/glass';
 
 export interface QaAiPanelProps {
   readonly csrf: string;
@@ -68,7 +69,7 @@ export function QaAiPanel({
   return (
     <section
       aria-labelledby="qa-ai-heading"
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      className={glassPanel('flex flex-col gap-3 p-4')}
       data-testid="qa-ai"
     >
       <h2 id="qa-ai-heading" className="type-h3 flex items-center gap-2 text-base">

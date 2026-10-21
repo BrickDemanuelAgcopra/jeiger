@@ -38,7 +38,7 @@ export async function OrganizationList({
         <ul className="space-y-3">
           {organizations.map(({ organization, roles }) => (
             <li key={organization.id}>
-              <Card variant="outline">
+              <Card variant="glass">
                 <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
                   <div className="min-w-0 space-y-1">
                     <Link

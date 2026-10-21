@@ -16,6 +16,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { glass } from '@/components/glass';
 import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
@@ -75,9 +76,7 @@ export default async function ProductPage({
       <PageHeader title={row.data.name} description={t('subtitle')} />
 
       {row.data.moderationNote === null ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-4 py-3 text-sm">
-          {row.data.moderationNote}
-        </output>
+        <output className={glass('block px-4 py-3 text-sm')}>{row.data.moderationNote}</output>
       )}
 
       <Panel title={t('status')}>

@@ -17,6 +17,7 @@ import type { LegalDocumentView } from '@jeiger/contracts';
 
 import { CmsBlocks } from '@/components/cms/cms-blocks';
 import { legalPath } from '@/lib/cms-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function LegalDocumentArticle({
   document,
@@ -28,7 +29,7 @@ export async function LegalDocumentArticle({
 
   return (
     <article
-      className="mx-auto flex max-w-3xl flex-col gap-6"
+      className={glassPanel('mx-auto flex max-w-3xl flex-col gap-6 p-6 sm:p-8')}
       data-legal-kind={document.kind}
       data-legal-version={document.version}
     >

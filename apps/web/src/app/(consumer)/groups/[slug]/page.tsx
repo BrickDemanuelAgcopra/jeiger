@@ -12,6 +12,7 @@
 
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { cardVariants, cn } from '@jeiger/ui';
 
 import { AdSlot } from '@/components/ads/ad-slot';
 import { HiddenSection } from '@/components/groups/group-tabs';
@@ -54,7 +55,11 @@ export default async function GroupAboutPage({
 
   return (
     <div className="flex flex-col gap-8">
-      <section aria-labelledby="about-heading" className="flex max-w-3xl flex-col gap-3">
+      {/* TASK-117s PR-3: the About text on the kit's floating glass card. */}
+      <section
+        aria-labelledby="about-heading"
+        className={cn(cardVariants({ variant: 'glass' }), 'flex max-w-3xl flex-col gap-3 p-6')}
+      >
         <h2 id="about-heading" className="type-h3">
           {t('about.heading')}
         </h2>

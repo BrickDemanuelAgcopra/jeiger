@@ -49,6 +49,7 @@ import {
   wallet,
 } from '@/lib/server/dating';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('dating.deck');
@@ -135,9 +136,9 @@ export default async function DatingDeckPage(): Promise<React.JSX.Element> {
       )}
 
       {page.reason === 'no_location' ? (
-        <p className="rounded-md border border-border p-4 text-sm">{t('noLocation')}</p>
+        <p className={glassPanel('p-4 text-sm')}>{t('noLocation')}</p>
       ) : card === undefined ? (
-        <p className="rounded-md border border-border p-4 text-sm" data-testid="deck-empty">
+        <p className={glassPanel('p-4 text-sm')} data-testid="deck-empty">
           {t('empty')}
         </p>
       ) : (

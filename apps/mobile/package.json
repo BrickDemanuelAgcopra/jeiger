@@ -32,6 +32,7 @@
     "expo-asset": "57.0.19",
     "expo-audio": "57.0.5",
     "expo-auth-session": "57.0.14",
+    "expo-blur": "57.0.3",
     "expo-build-properties": "57.0.22",
     "expo-camera": "57.0.6",
     "expo-constants": "57.0.21",

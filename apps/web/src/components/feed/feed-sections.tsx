@@ -36,6 +36,7 @@ import type { Route } from 'next';
 import type { FeedSection, FeedSectionItem } from '@jeiger/contracts';
 
 import { cmsBandLayout, isSafeCmsPath, keyedByContent, type CmsBandLayout } from '@/lib/cms-view';
+import { glassPanel } from '@/lib/glass';
 
 export interface FeedSectionsProps {
   readonly sections: readonly FeedSection[];
@@ -57,12 +58,12 @@ export function FeedSections({ sections, position }: FeedSectionsProps): React.J
 }
 
 const BAND_CLASSES: Readonly<Record<CmsBandLayout, string>> = {
-  hero: 'flex flex-col gap-4 rounded-lg bg-surface-muted p-8',
+  hero: glassPanel('flex flex-col gap-4 p-8'),
   heading: 'flex flex-col gap-1',
-  banner: 'flex flex-col gap-3 overflow-hidden rounded-lg border border-border',
+  banner: glassPanel('flex flex-col gap-3 overflow-hidden'),
   quotes: 'flex flex-col gap-3',
   cards: 'flex flex-col gap-3',
-  section: 'flex flex-col gap-2 rounded-lg border border-border bg-surface-muted p-6',
+  section: glassPanel('flex flex-col gap-2 p-6'),
 };
 
 function FeedBand({ section }: { readonly section: FeedSection }): React.JSX.Element {
@@ -188,7 +189,7 @@ function BandQuotes({
     <ul className="grid gap-4 sm:grid-cols-2">
       {keyedByContent(items, itemText).map(({ key, value: item }) => (
         <li key={key}>
-          <figure className="flex h-full flex-col gap-2 rounded-lg border border-border p-4">
+          <figure className={glassPanel('flex h-full flex-col gap-2 p-4')}>
             <blockquote className="whitespace-pre-line">{item.title}</blockquote>
             {item.subtitle === null ? null : (
               <figcaption className="text-sm text-foreground-muted">{item.subtitle}</figcaption>

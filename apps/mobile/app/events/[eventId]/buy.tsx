@@ -35,7 +35,7 @@
 import { useCallback, useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { Badge, Button, Card, Input, formatMoney, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, Card, formatMoney, GlassSurface, Input, useTheme } from '@jeiger/ui-native';
 import { ticketPriceAt, type TicketQuote, type TicketTier } from '@jeiger/contracts';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -194,7 +194,7 @@ function TierRow({
   );
 
   return (
-    <Card testID="tier-row">
+    <Card variant="glass" testID="tier-row">
       <View style={{ gap: theme.space[2] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>
@@ -243,7 +243,7 @@ function QuoteSummary({ quote }: { readonly quote: TicketQuote }): React.JSX.Ele
   const money = (minor: number): string => formatMoney(minor, quote.currency);
 
   return (
-    <Card testID="ticket-quote-summary">
+    <GlassSurface testID="ticket-quote-summary">
       <View style={{ gap: theme.space[1] }}>
         {quote.lines.map((line) => (
           <Text key={line.tierId} style={caption}>
@@ -270,6 +270,6 @@ function QuoteSummary({ quote }: { readonly quote: TicketQuote }): React.JSX.Ele
           </Text>
         )}
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

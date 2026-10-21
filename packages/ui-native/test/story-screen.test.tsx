@@ -41,6 +41,15 @@ describe('StoryScreen', () => {
     expect(screen.getByRole('button', { name: 'Switch to light theme' })).toBeOnTheScreen();
   });
 
+  it('shows the glass chips as a section switcher (TASK-117u4)', async () => {
+    await renderThemed(<StoryScreen only="Core" />);
+    expect(screen.getByTestId('story-glass-chips').props.accessibilityRole).toBe('tablist');
+    expect(screen.getByRole('tab', { name: 'People' }).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(screen.getByRole('tab', { name: 'Discover' })).toBeOnTheScreen();
+  });
+
   it('renders the RPS 2D fallback pieces', async () => {
     await renderThemed(<StoryScreen only="Game" />);
     expect(screen.getByRole('button', { name: 'Pick rock' })).toBeOnTheScreen();

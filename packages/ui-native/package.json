@@ -28,6 +28,7 @@
     "@jeiger/config": "workspace:*",
     "@jeiger/contracts": "workspace:*",
     "@shopify/flash-list": "2.0.2",
+    "expo-blur": "57.0.3",
     "expo-font": "57.0.4",
     "expo-linear-gradient": "57.0.2",
     "lucide-react-native": "1.53.0",

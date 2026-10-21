@@ -20,7 +20,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { BarChart, BreakdownBars } from '@jeiger/ui';
+import { BarChart, BreakdownBars, chipVariants } from '@jeiger/ui';
 import {
   ANALYTICS_RANGE_PRESETS,
   analyticsCoverageGaps,
@@ -57,7 +57,7 @@ export async function AnalyticsRangeNav({
             <Link
               href={analyticsRangeHref(path, days) as Route}
               aria-current={days === preset ? 'page' : undefined}
-              className="rounded-pill border border-border px-3 py-1 aria-[current=page]:border-brand aria-[current=page]:font-medium"
+              className={chipVariants({ size: 'sm', selected: days === preset })}
             >
               {t('range', { days })}
             </Link>

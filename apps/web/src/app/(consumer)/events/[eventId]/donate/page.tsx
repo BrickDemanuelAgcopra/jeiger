@@ -26,6 +26,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Button, formatMoney } from '@jeiger/ui';
 import { fundraisingDonorActions, giftAmountText, IdSchema } from '@jeiger/contracts';
 
+import { glassNotice } from '@/lib/glass';
 import { DonateCheckout } from '@/components/events/donate-checkout';
 import { eventHref } from '@/lib/event-form';
 import { donateHref } from '@/lib/giving-view';
@@ -73,10 +74,7 @@ export default async function DonatePage({
   let body: React.JSX.Element;
   if (view !== null && isRefused(view)) {
     body = (
-      <p
-        className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-        data-testid="donate-refused"
-      >
+      <p className={glassNotice()} data-testid="donate-refused">
         {view.message}
       </p>
     );

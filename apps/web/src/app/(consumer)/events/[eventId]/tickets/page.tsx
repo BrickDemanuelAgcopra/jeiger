@@ -25,6 +25,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 import { IdSchema } from '@jeiger/contracts';
 
+import { glassNotice } from '@/lib/glass';
 import { TicketCatalogue } from '@/components/events/ticket-catalogue';
 import { eventHref } from '@/lib/event-form';
 import { csrfToken } from '@/lib/server/csrf';
@@ -64,10 +65,7 @@ export default async function ManageTicketsPage({
       </header>
 
       {isRefused(tiers) ? (
-        <p
-          className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="catalogue-refused"
-        >
+        <p className={glassNotice()} data-testid="catalogue-refused">
           {tiers.message}
         </p>
       ) : (

@@ -32,6 +32,7 @@ import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { cardRequiredFor, reservationDates, type SlotPeriod } from '@jeiger/contracts';
+import { Button } from '@jeiger/ui';
 
 import { ConfirmForm } from '@/components/reservations/confirm-form';
 import { SlotPicker, type PickerSlot } from '@/components/reservations/slot-picker';
@@ -273,13 +274,9 @@ export default async function ReservePage({
           <input type="hidden" name="link" value={query.linkCode} />
         )}
 
-        <button
-          type="submit"
-          className="rounded-md border border-border px-4 py-2 text-sm"
-          data-testid="reserve-show-times"
-        >
+        <Button type="submit" variant="secondary" data-testid="reserve-show-times">
           {t('reserve.showTimes')}
-        </button>
+        </Button>
       </form>
 
       {signedIn ? (

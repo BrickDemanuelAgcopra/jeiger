@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
+import { glassSurface } from '../lib/glass.js';
 
 /**
  * The container every JEIGER surface builds on: masonry product cards, event
@@ -12,7 +13,11 @@ import { cn } from '../lib/cn.js';
  * - `default` — a card on the page.
  * - `raised` — a card above other cards: a summary rail, an active panel.
  * - `glass` — a surface over content that must stay partly visible: a sticky
- *   bar, an overlay panel, a toast.
+ *   bar, an overlay panel, a toast, a page's floating panel. The kit's one
+ *   glass recipe (`glassSurface`, ADR-012 §6 Liquid glass v3): a specular rim,
+ *   a curved lens across the top, inner light, a translucent fill and a
+ *   saturating blur, rounder than a card (`rounded-glass`), lifted by
+ *   `shadow-lg`.
  * - `outline` — a boundary with no fill: a grouping that must not read as a
  *   separate plane.
  *
@@ -20,13 +25,13 @@ import { cn } from '../lib/cn.js';
  * screen reader gets a document outline from a grid of cards (WCAG 1.3.1).
  * Supply your own heading where the nesting level differs.
  */
-export const cardVariants = cva('flex flex-col rounded-card text-foreground', {
+export const cardVariants = cva('flex flex-col text-foreground', {
   variants: {
     variant: {
-      default: 'border border-border bg-surface inset-shadow-edge shadow-sm',
-      raised: 'border border-border bg-surface-muted inset-shadow-edge shadow-md',
-      glass: 'border border-border-strong bg-glass backdrop-blur-glass inset-shadow-edge shadow-lg',
-      outline: 'border border-border-strong bg-transparent',
+      default: 'rounded-card border border-border bg-surface inset-shadow-edge shadow-sm',
+      raised: 'rounded-card border border-border bg-surface-muted inset-shadow-edge shadow-md',
+      glass: `rounded-glass ${glassSurface} shadow-lg`,
+      outline: 'rounded-card border border-border-strong bg-transparent',
     },
     interactive: {
       true: 'cursor-pointer transition-shadow duration-(--dur-base) hover:shadow-lg motion-reduce:transition-none',

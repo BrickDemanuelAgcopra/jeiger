@@ -25,6 +25,18 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { AppHeader, type Theme } from '@jeiger/ui';
 
+/**
+ * TASK-117u: the bar floats. The kit's `AppHeader` is a full-width glass strip
+ * with a bottom hairline; on the consumer pages it is inset from the viewport
+ * by a gap, rounded like a card, ringed on all four sides by the glass
+ * outline (Glass v2: the kit's strip draws it along the bottom only), lit
+ * along its top edge and lifted by the `float` shadow, and it sticks that same
+ * gap below the top. Every value is a design token, and `AppHeader` merges this over its
+ * own classes (`cn`), so the kit and the other consoles keep their strip.
+ */
+const FLOATING_CLASS =
+  'top-2 mx-2 mt-2 rounded-glass border border-glass-border shadow-float sm:top-3 sm:mx-4 sm:mt-3 lg:mx-6';
+
 /** The key `ThemeScript` reads before paint. */
 const THEME_KEY = 'jg-theme';
 
@@ -86,6 +98,7 @@ export function HeaderFrame({
       onThemeChange={chooseTheme}
       themeToggleLabel={theme === 'dark' ? t('themeToLight') : t('themeToDark')}
       account={account}
+      className={FLOATING_CLASS}
     />
   );
 }

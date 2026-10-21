@@ -33,7 +33,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { FlagStates } from '@/components/dating/rule-panels';
 import { QaQuestionRow } from '@/components/qa/qa-rows';
 import { SettingsScreen } from '@/components/config/settings-screen';
-import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { pageSummary } from '@/components/table';
 import { can } from '@/lib/operator';
 import { listConfig } from '@/lib/server/config';
@@ -92,7 +92,7 @@ export default async function QaPage({
       />
 
       {decided === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+        <output className={GLASS_NOTICE}>
           {decided === 'removed'
             ? 'Removed. The row and its reason stay, so an appeal has something to point at.'
             : 'Already removed — no second audit row was written.'}

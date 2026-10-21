@@ -31,6 +31,8 @@
  */
 
 export { cn, type ClassValue } from './lib/cn.js';
+export { glassControl, glassSurface } from './lib/glass.js';
+export { chipVariants, sidebarLinkVariants, type ChipVariantProps } from './lib/chip.js';
 export { formatMoney, formatMoneyCompact, shareOf } from './lib/money.js';
 
 export {

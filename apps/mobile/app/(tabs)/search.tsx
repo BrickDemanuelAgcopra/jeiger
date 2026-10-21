@@ -344,6 +344,7 @@ function Results({
 
       {results.map((result) => (
         <Card
+          variant="glass"
           key={result.id}
           onPress={() => {
             // TASK-094h (the web's q840): a sponsored result's press is the

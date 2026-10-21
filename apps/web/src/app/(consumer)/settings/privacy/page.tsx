@@ -22,6 +22,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { DataLicensingConsentSwitch } from '@/components/settings/data-licensing-consent';
 import { ExportRequest } from '@/components/settings/export-request';
 import { activity, dataRequests } from '@/lib/server/account';
@@ -58,7 +59,10 @@ export default async function PrivacySettingsPage(): Promise<React.JSX.Element> 
         </Button>
       </div>
 
-      <section aria-labelledby="export-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="export-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="export-heading" className="type-h3">
           {t('exportHeading')}
         </h2>
@@ -72,7 +76,10 @@ export default async function PrivacySettingsPage(): Promise<React.JSX.Element> 
         export, because it is a choice about the account's own data; never
         gated by a plan or a flag.
       */}
-      <section aria-labelledby="data-licensing-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="data-licensing-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="data-licensing-heading" className="type-h3">
           {tLicensing('title')}
         </h2>
@@ -86,7 +93,10 @@ export default async function PrivacySettingsPage(): Promise<React.JSX.Element> 
         )}
       </section>
 
-      <section aria-labelledby="requests-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="requests-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="requests-heading" className="type-h3">
           {t('requestsHeading')}
         </h2>
@@ -116,7 +126,10 @@ export default async function PrivacySettingsPage(): Promise<React.JSX.Element> 
         )}
       </section>
 
-      <section aria-labelledby="activity-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="activity-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="activity-heading" className="type-h3">
           {t('activityHeading')}
         </h2>

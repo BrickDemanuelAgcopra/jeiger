@@ -73,7 +73,10 @@ function Band({ section }: { readonly section: FeedSection }) {
           ? {
               padding: theme.space[4],
               borderRadius: theme.radius.card,
-              backgroundColor: theme.colors.surfaceMuted,
+              // Card-glass colours (TASK-117u4).
+              borderWidth: 1,
+              borderColor: theme.colors.borderStrong,
+              backgroundColor: theme.colors.glass,
             }
           : {}),
       }}

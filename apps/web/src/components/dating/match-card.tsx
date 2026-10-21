@@ -38,6 +38,7 @@ import {
   timerRunning,
   type PersonCard,
 } from '@/lib/dating-view';
+import { glassPanel } from '@/lib/glass';
 
 export interface MatchCardProps {
   readonly match: DatingMatch;
@@ -76,7 +77,7 @@ export function MatchCard({
 
   return (
     <article
-      className="flex flex-col gap-3 rounded-2xl border border-border p-4"
+      className={glassPanel('flex flex-col gap-3 p-4')}
       aria-label={name}
       data-testid="match-card"
       data-match-id={match.id}

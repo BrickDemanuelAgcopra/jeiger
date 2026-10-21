@@ -10,6 +10,7 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
+import { glassPanel } from '@/lib/glass';
 
 export async function BeeInvite({
   complete,
@@ -21,7 +22,7 @@ export async function BeeInvite({
   return (
     <aside
       aria-labelledby="bee-invite-heading"
-      className="flex flex-col gap-2 rounded-2xl border border-border bg-surface-muted p-4"
+      className={glassPanel('flex flex-col gap-2 p-4')}
       data-testid="bee-invite"
     >
       <h2 id="bee-invite-heading" className="type-h3">

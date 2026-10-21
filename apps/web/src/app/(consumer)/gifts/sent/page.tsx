@@ -17,6 +17,7 @@ import { Badge, formatMoney } from '@jeiger/ui';
 import { CancelGift } from '@/components/gifts/cancel-gift';
 import { csrfToken } from '@/lib/server/csrf';
 import { sentGifts } from '@/lib/server/gifts';
+import { glassNotice, glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('gifts.sent');
@@ -54,17 +55,13 @@ export default async function SentGiftsPage({
           {t('toReceived')}
         </Link>
       </div>
-      {notice === null ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
-          {notice}
-        </output>
-      )}
+      {notice === null ? null : <output className={glassNotice()}>{notice}</output>}
       {gifts.length === 0 ? (
-        <p className="type-body-sm text-foreground-muted">{t('empty')}</p>
+        <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('empty')}</p>
       ) : (
         <ul className="flex flex-col gap-3" data-testid="sent-gifts">
           {gifts.map((gift) => (
-            <li key={gift.id} className="flex flex-col gap-2 rounded-card border border-border p-4">
+            <li key={gift.id} className={glassPanel('flex flex-col gap-2 p-4')}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-semibold">{gift.productName}</p>
                 <Badge>{tStatus(gift.status)}</Badge>

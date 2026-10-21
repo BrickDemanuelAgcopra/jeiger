@@ -531,7 +531,7 @@ function Comparison({
             quoteExpired: entry.expired,
           });
           return (
-            <Card key={entry.lead.id} variant="outline" testID={`quote-${String(entry.rank)}`}>
+            <Card variant="glass" key={entry.lead.id} testID={`quote-${String(entry.rank)}`}>
               <View style={{ gap: theme.space[2] }}>
                 <Text style={{ ...theme.type.label, color: theme.colors.foreground }}>
                   {`#${String(entry.rank)} ${name}`}
@@ -653,20 +653,12 @@ function BroadcastPanel({
     <View style={{ gap: theme.space[2] }} testID="broadcast-panel">
       <Text style={{ ...theme.type.h3, color: theme.colors.foreground }}>Send an update</Text>
       {updates.map((update) => (
-        <View
-          key={update.id}
-          style={{
-            padding: theme.space[2],
-            borderRadius: theme.radius.card,
-            backgroundColor: theme.colors.surfaceMuted,
-          }}
-          testID="project-update"
-        >
+        <Card key={update.id} variant="glass" padding={theme.space[2]} testID="project-update">
           <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>
             {instantDateLabel(update.createdAt)}
           </Text>
           <Text style={theme.type.bodySm}>{update.body}</Text>
-        </View>
+        </Card>
       ))}
       <Input
         label="Update"

@@ -15,7 +15,14 @@ import {
   type RpsHistoryEntry,
   type RpsPlayerStats,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, RpsHistoryRow, RpsStatsGrid, useTheme } from '@jeiger/ui-native';
+import {
+  Badge,
+  Button,
+  GlassSurface,
+  RpsHistoryRow,
+  RpsStatsGrid,
+  useTheme,
+} from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -161,7 +168,7 @@ export default function GamesScreen() {
                 message="Challenges you finish show up here."
               />
             ) : (
-              <Card padding={0}>
+              <GlassSurface padding={0}>
                 {items.map((entry) => (
                   <RpsHistoryRow
                     key={entry.gameId}
@@ -172,7 +179,7 @@ export default function GamesScreen() {
                     testID={`history-row-${entry.gameId}`}
                   />
                 ))}
-              </Card>
+              </GlassSurface>
             )}
             {nextCursor !== null ? (
               <Button

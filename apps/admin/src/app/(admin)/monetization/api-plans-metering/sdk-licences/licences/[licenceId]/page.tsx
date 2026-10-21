@@ -28,7 +28,7 @@ import { IdSchema, SDK_ENGINES } from '@jeiger/contracts';
 import { KeysetPager } from '@/components/certified-partners/keyset-pager';
 import { CsrfField } from '@/components/csrf-field';
 import { Facts, Key } from '@/components/dating/rule-panels';
-import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { RevokeSdkKeyButton, SdkLicenceControls, SdkLicenceForm } from '@/components/sdk/forms';
 import { SdkInvoiceTable } from '@/components/sdk/invoice-table';
 import { DataTable } from '@/components/table';
@@ -134,9 +134,7 @@ export default async function SdkLicencePage({
       <PageHeader title={current.name} description={SDK_LICENCE_STATE_TEXT[current.state]} />
       {back}
       {outcome === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
-          {SDK_OUTCOMES[outcome]}
-        </output>
+        <output className={GLASS_NOTICE}>{SDK_OUTCOMES[outcome]}</output>
       )}
 
       <Panel title="Licence">

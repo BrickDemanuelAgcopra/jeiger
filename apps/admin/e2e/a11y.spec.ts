@@ -14,15 +14,14 @@
  * screen, a skip link that points at something, and a sidebar that is a real
  * landmark with a real current-page marker.
  *
- * ## `color-contrast` is tracked separately, and it is a real defect
+ * ## `color-contrast` is tracked separately
  *
- * P28 measured it: the light theme's `brand` and `link` are both
- * `--color-ember-600`, which comes out at 4.15:1 and 3.98:1 against their
- * backgrounds where AA needs 4.5:1. Fixing it means darkening a brand colour,
- * which is a design decision rather than an engineering one — recorded in PRD
- * §12 and ADR-035. `test.fail()` on its own test means Playwright reports an
- * **unexpected pass** the day somebody fixes the palette, so this clears itself
- * rather than being a permanent exclusion.
+ * P28 measured a real defect: the light theme's `brand` and `link` were both
+ * `--color-ember-600`, 4.15:1 and 3.98:1 where AA needs 4.5:1, and the test
+ * for it was a `test.fail()`. The owner chose the darker orange on 2026-10-21
+ * (ADR-012 §6, PRD §12 q1234): both are `ember-700` now, and the test asserts
+ * no contrast violation, with glass (which axe cannot measure, see the test)
+ * as the only reason a node may be left unmeasured.
  */
 
 import { AxeBuilder } from '@axe-core/playwright';
@@ -382,19 +381,42 @@ test.describe('signed in', () => {
     await expect(nav.getByRole('link', { name: 'Cron' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test.fail('the JEIGER palette does not yet meet AA contrast — PRD §12', async ({ page }) => {
+  test('the light palette meets AA contrast, and glass is the only unmeasured ground', async ({
+    page,
+  }) => {
     test.skip(admin === undefined, STACK_REQUIRED);
     await useSession(page, session);
     await page.goto('/system/feature-flags', { waitUntil: 'networkidle' });
 
-    const { violations } = await new AxeBuilder({ page })
+    const { violations, incomplete } = await new AxeBuilder({ page })
       .withTags(TAGS)
       .withRules(TRACKED_SEPARATELY)
       .analyze();
+    // The owner's darker orange (TASK-117u4, ADR-012 §6) closed P28's light
+    // ember pair, so a contrast violation is a regression. Text on glass sits
+    // under the specular rim (a pseudo-element) and the lens (a background
+    // image), so axe answers "needs review" there instead of a verdict; those
+    // pairs are computed in docs/evidence/task-117u-glass-final/contrast.mjs,
+    // and any other reason to leave a node unmeasured fails here.
+    const unexplained = incomplete.flatMap((entry) => {
+      const nodes = entry.nodes.filter((node) =>
+        [...node.any, ...node.all].some(
+          (check) =>
+            !GLASS_NEEDS_REVIEW.has(
+              (check.data as { messageKey?: string } | null)?.messageKey ?? '',
+            ),
+        ),
+      );
+      return nodes.length > 0 ? [{ id: entry.id, help: entry.help, nodes }] : [];
+    });
 
     expect(violations, describe(violations)).toEqual([]);
+    expect(unexplained, describe(unexplained)).toEqual([]);
   });
 });
+
+/** What axe leaves unmeasured on glass: the rim pseudo-element and the lens gradient. */
+const GLASS_NEEDS_REVIEW = new Set(['bgGradient', 'pseudoContent']);
 
 /** A failure message naming each rule and the nodes it fired on. */
 function describe(violations: readonly { id: string; help: string; nodes: unknown[] }[]): string {

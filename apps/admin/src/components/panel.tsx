@@ -13,9 +13,20 @@
  * rendering an empty table that reads as "there is nothing here".
  */
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@jeiger/ui';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  cardVariants,
+  cn,
+} from '@jeiger/ui';
 
 import { readFailureMessage, type ReadFailure } from '@/lib/read-failure';
+
+const NESTED_PANEL_IS_OUTLINE =
+  'overflow-hidden [.bg-glass_&]:bg-transparent [.bg-glass_&]:bg-none [.bg-glass_&]:shadow-none [.bg-glass_&]:inset-shadow-none [.bg-glass_&]:backdrop-blur-none [.bg-glass_&]:backdrop-saturate-100 [.bg-glass_&]:before:hidden';
 
 export function Panel({
   title,
@@ -30,7 +41,12 @@ export function Panel({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <Card variant="outline" className="overflow-hidden">
+    // Glass (TASK-117u): every panel floats over the canvas and its glow. What
+    // sits inside — tables, fields, nested bordered rows — stays solid or
+    // outlined, never a second glass layer: a panel drawn inside another
+    // (a `SettingsScreen` under a section's panel) drops the fill, blur and
+    // shadow and keeps only the border, which is the `outline` look it had.
+    <Card variant="glass" className={NESTED_PANEL_IS_OUTLINE}>
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="min-w-0">
           <CardTitle>{title}</CardTitle>
@@ -42,6 +58,14 @@ export function Panel({
     </Card>
   );
 }
+
+/**
+ * A page's own outcome sentence ("Saved.", "Turned off.") standing between the
+ * header and the first panel: the kit's glass surface (ADR-012 §6), so it
+ * floats with the panels below it instead of reading as a solid strip. Only
+ * for a notice at the page level; one inside a `Panel` stays solid.
+ */
+export const GLASS_NOTICE = cn(cardVariants({ variant: 'glass' }), 'block px-3 py-2 text-sm');
 
 /** A page's own heading block. One `<h1>` per screen, which is the rule. */
 export function PageHeader({

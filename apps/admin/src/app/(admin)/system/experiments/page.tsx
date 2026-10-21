@@ -21,7 +21,7 @@ import { EXPERIMENT_SURFACES } from '@jeiger/contracts';
 import { CsrfField } from '@/components/csrf-field';
 import { Key } from '@/components/dating/rule-panels';
 import { ExperimentForm } from '@/components/experiments/experiment-form';
-import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import {
   EXPERIMENT_OUTCOME_COPY,
@@ -52,9 +52,7 @@ export default async function ExperimentsPage({
       />
 
       {outcome === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
-          {EXPERIMENT_OUTCOME_COPY[outcome]}
-        </output>
+        <output className={GLASS_NOTICE}>{EXPERIMENT_OUTCOME_COPY[outcome]}</output>
       )}
 
       <Panel

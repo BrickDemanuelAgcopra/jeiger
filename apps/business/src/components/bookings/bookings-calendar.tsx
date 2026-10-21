@@ -24,7 +24,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { Badge } from '@jeiger/ui';
+import { Badge, buttonVariants } from '@jeiger/ui';
 import type { VenueBooking } from '@jeiger/contracts';
 
 import type { BookingWeek } from '@/lib/booking-calendar';
@@ -61,7 +61,7 @@ export async function BookingsCalendar({
       <nav className="flex items-center justify-between gap-3" aria-label={t('calendarNav')}>
         <Link
           href={weekPath(week.previousWeek)}
-          className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-muted"
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
           data-testid="week-previous"
         >
           {t('previousWeek')}
@@ -72,7 +72,7 @@ export async function BookingsCalendar({
         </p>
         <Link
           href={weekPath(week.nextWeek)}
-          className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-muted"
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
           data-testid="week-next"
         >
           {t('nextWeek')}

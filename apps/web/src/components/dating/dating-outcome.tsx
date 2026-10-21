@@ -17,6 +17,7 @@
 import { createContext, useContext, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { glassNotice } from '@/lib/glass';
 
 export type DatingOutcome =
   | { readonly kind: 'match'; readonly name: string }
@@ -54,7 +55,7 @@ function OutcomeLine({ outcome }: { readonly outcome: DatingOutcome | null }): R
   return (
     <output className="block" data-testid="dating-outcome">
       {outcome === null ? null : (
-        <span className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+        <span className={glassNotice()}>
           {outcome.kind === 'match' ? (
             <>
               {t('match', { name: outcome.name })}{' '}

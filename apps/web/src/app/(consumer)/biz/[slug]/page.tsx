@@ -32,6 +32,7 @@ import { loadBusinessPage } from '@/lib/server/business-page';
 import { cachedImages, drawableUnasked, toResolvedImage } from '@/lib/server/media';
 import { absoluteUrl } from '@/lib/server/site';
 import { businessQuotePath } from '@/lib/services-view';
+import { glassPanel } from '@/lib/glass';
 
 /**
  * `generateMetadata` reads the listing again, and that is free.
@@ -169,7 +170,10 @@ export default async function BusinessOverviewPage({
           />
 
           {listing.description === null ? null : (
-            <section aria-labelledby="about-heading" className="flex flex-col gap-2">
+            <section
+              aria-labelledby="about-heading"
+              className={glassPanel('flex flex-col gap-2 p-5')}
+            >
               <h2 id="about-heading" className="type-h3">
                 {t('about')}
               </h2>
@@ -191,7 +195,10 @@ export default async function BusinessOverviewPage({
           )}
 
           {listing.specialties.length === 0 ? null : (
-            <section aria-labelledby="specialties-heading" className="flex flex-col gap-2">
+            <section
+              aria-labelledby="specialties-heading"
+              className={glassPanel('flex flex-col gap-2 p-5')}
+            >
               <h2 id="specialties-heading" className="type-h3">
                 {t('specialties')}
               </h2>
@@ -206,7 +213,10 @@ export default async function BusinessOverviewPage({
           )}
 
           {listing.history === null ? null : (
-            <section aria-labelledby="history-heading" className="flex flex-col gap-2">
+            <section
+              aria-labelledby="history-heading"
+              className={glassPanel('flex flex-col gap-2 p-5')}
+            >
               <h2 id="history-heading" className="type-h3">
                 {t('history')}
               </h2>
@@ -215,7 +225,10 @@ export default async function BusinessOverviewPage({
           )}
 
           {catalogue.items.length === 0 ? null : (
-            <section aria-labelledby="products-preview" className="flex flex-col gap-2">
+            <section
+              aria-labelledby="products-preview"
+              className={glassPanel('flex flex-col gap-2 p-5')}
+            >
               <h2 id="products-preview" className="type-h3">
                 {t('products.heading')}
               </h2>
@@ -239,7 +252,10 @@ export default async function BusinessOverviewPage({
           {data.schedule === null ? null : <HoursTable schedule={data.schedule} />}
 
           {listing.venueCapable ? (
-            <section aria-labelledby="venue-heading" className="flex flex-col gap-1">
+            <section
+              aria-labelledby="venue-heading"
+              className={glassPanel('flex flex-col gap-1 p-5')}
+            >
               <h2 id="venue-heading" className="type-h3">
                 {t('venue.heading')}
               </h2>

@@ -25,7 +25,7 @@ import { Badge, Button, formatMoney } from '@jeiger/ui';
 import { NetworkControls, NetworkForm } from '@/components/ad-inventory/forms';
 import { CsrfField } from '@/components/csrf-field';
 import { FlagStates, Key } from '@/components/dating/rule-panels';
-import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { FilterSelect } from '@/components/partners/filter-select';
 import { DataTable } from '@/components/table';
 import {
@@ -89,9 +89,7 @@ export default async function SyndicationPage({
       </p>
 
       {outcome === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
-          {AD_INVENTORY_OUTCOMES[outcome]}
-        </output>
+        <output className={GLASS_NOTICE}>{AD_INVENTORY_OUTCOMES[outcome]}</output>
       )}
 
       <Panel title="The switch and the share">

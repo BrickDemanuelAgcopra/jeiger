@@ -38,6 +38,7 @@ import {
   type ForumThread,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { EditPost, ReplyComposer, ReportPost, WithdrawPost } from '@/components/forum/forum-forms';
 import { boardHref, offsetOf } from '@/lib/forum-view';
 import { reportReasons, type ApiReportReason } from '@/lib/server/content';
@@ -152,7 +153,10 @@ export default async function ThreadPage({
         hasReplies={replies.total > 0 || thread.replyCount > 0}
       />
 
-      <section aria-labelledby="talk-replies" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="talk-replies"
+        className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+      >
         <h2 id="talk-replies" className="type-h3 text-base">
           {t('replies', { count: thread.replyCount })}
         </h2>

@@ -24,6 +24,7 @@ import type { Metadata } from 'next';
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 import { IdSchema } from '@jeiger/contracts';
+import { Button } from '@jeiger/ui';
 
 import { EditorLink, Key } from '@/components/dating/rule-panels';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -149,9 +150,9 @@ export default async function CallsPage({
               ))}
             </select>
           </div>
-          <button type="submit" className="rounded-md border border-border px-3 py-2 text-sm">
+          <Button type="submit" variant="secondary">
             Show
-          </button>
+          </Button>
         </form>
 
         {stats.ok ? (
@@ -253,9 +254,9 @@ export default async function CallsPage({
                 className="w-96 max-w-full rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm"
               />
             </div>
-            <button type="submit" className="rounded-md border border-border px-3 py-2 text-sm">
+            <Button type="submit" variant="secondary">
               Open
-            </button>
+            </Button>
           </form>
         </Panel>
       ) : null}

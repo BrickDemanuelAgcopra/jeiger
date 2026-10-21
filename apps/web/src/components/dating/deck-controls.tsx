@@ -20,6 +20,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import type { DatingSpotlightStatus } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { backtrack, startSpotlight } from '@/actions/dating.actions';
 import type { ActionResult } from '@/actions/action-result';
 import { CsrfField } from '@/components/forms/form-parts';
@@ -82,7 +83,10 @@ export function SpotlightPanel({
     Date.parse(endsAt) > Date.parse(now);
 
   return (
-    <section aria-labelledby="spotlight-heading" className="flex flex-col gap-2">
+    <section
+      aria-labelledby="spotlight-heading"
+      className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}
+    >
       <h2 id="spotlight-heading" className="type-h3">
         {t('heading')}
       </h2>

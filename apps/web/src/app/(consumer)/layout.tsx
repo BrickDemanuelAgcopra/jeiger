@@ -27,6 +27,12 @@
  * without JavaScript, and every page it holds is one click from any page, as
  * before. `Add a business` stays on `/biz/add`'s own page.
  *
+ * ## The page floats as glass over a fixed glow (TASK-117u)
+ *
+ * The header and every content panel are the kit's glass (ADR-012 "Floating
+ * glass"); glass needs something behind it to blur, so the design's
+ * atmosphere gradients are a fixed layer under the whole tree here.
+ *
  * ## `SessionRefresher` is mounted once
  *
  * A refresh token presented twice revokes the session family (ADR-017), so
@@ -50,6 +56,7 @@ import { CanProvider } from '@/components/can/can-provider';
 import { SiteFooter, SiteNotices } from '@/components/cms/site-chrome';
 import { SessionRefresher } from '@/components/session/session-refresher';
 import { ConsumerHeader } from '@/components/shell/consumer-header';
+import { GlassBackdrop } from '@/components/shell/glass-backdrop';
 import { callAvailability } from '@/lib/server/calls';
 import { reportReasons } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
@@ -72,6 +79,9 @@ export default async function ConsumerLayout({
   return (
     <CanProvider>
       {signedIn ? <SessionRefresher /> : null}
+
+      {/* TASK-117u: the fixed glow the glass floats over (`GlassBackdrop`). */}
+      <GlassBackdrop />
 
       <div className="flex min-h-dvh flex-col">
         <ConsumerHeader signedIn={signedIn} csrf={csrf} />

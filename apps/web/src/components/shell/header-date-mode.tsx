@@ -30,7 +30,7 @@
 import { useActionState, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { Switch } from '@jeiger/ui';
+import { Switch, buttonVariants, cn } from '@jeiger/ui';
 import type { DatingModeResponse } from '@jeiger/contracts';
 
 import { setDatingModeAction } from '@/actions/mode.actions';
@@ -57,7 +57,10 @@ export function HeaderDateMode({ csrf, initial }: HeaderDateModeProps): React.JS
     return (
       <Link
         href="/settings"
-        className="hidden rounded-pill px-3 py-2 type-body-sm font-semibold text-foreground-muted hover:bg-surface-muted hover:text-foreground sm:block"
+        className={cn(
+          buttonVariants({ variant: 'ghost', size: 'sm' }),
+          'hidden text-foreground-muted hover:text-foreground sm:inline-flex',
+        )}
         data-testid="header-date-mode-setup"
       >
         {t('dateModeSetUp')}

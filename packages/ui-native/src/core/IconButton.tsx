@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
+import { GlassMaterial, frameFill, useGlassLayers, usePressScale } from '../surface/GlassMaterial';
 import type { Theme } from '../theme';
+import { glassFill, glassLift, glassRecipe, type GlassAccent } from './glassRecipe';
 
 export type IconButtonVariant = 'secondary' | 'ghost' | 'glass' | 'primary' | 'uv';
 export type IconButtonSize = 'sm' | 'md' | 'lg';
@@ -21,25 +23,20 @@ export interface IconButtonProps {
   active?: boolean;
   disabled?: boolean;
   onPress?: () => void;
+  /** Forces the opaque fallback; left out, the device's Reduce Transparency setting decides. */
+  reducedTransparency?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
-function background(theme: Theme, variant: IconButtonVariant, pressed: boolean): string {
-  const c = theme.colors;
-  switch (variant) {
-    case 'secondary':
-      return pressed ? c.surfaceSunken : c.surfaceMuted;
-    case 'ghost':
-      return pressed ? c.surfaceMuted : 'transparent';
-    case 'glass':
-      return pressed ? c.surfaceMuted : c.glass;
-    case 'primary':
-      return pressed ? c.brandHover : c.brand;
-    case 'uv':
-      return pressed ? c.uvHover : c.uv;
-  }
-}
+/** Which glass plate each variant stands on (`glassRecipe`, TASK-117u2). */
+const ACCENT: Readonly<Record<IconButtonVariant, GlassAccent>> = {
+  secondary: 'neutral',
+  ghost: 'neutral',
+  glass: 'neutral',
+  primary: 'brand',
+  uv: 'uv',
+};
 
 /**
  * The colour an `Icon` inside this button should take.
@@ -64,6 +61,9 @@ export function iconButtonColor(
  * `hitSlop` pads whatever the visible circle is out to a 44pt target, which is
  * the floor on both platforms (WCAG 2.5.5, Apple HIG, Material). A 32pt button
  * therefore still takes a 44pt tap.
+ *
+ * Glass, like `Button` (TASK-117u2): a round `GlassMaterial` on the neutral
+ * plate for `secondary`/`ghost`/`glass`, the brand or UV plate otherwise.
  */
 export function IconButton({
   children,
@@ -73,10 +73,15 @@ export function IconButton({
   active,
   disabled,
   onPress,
+  reducedTransparency,
   style,
   testID,
 }: IconButtonProps) {
   const theme = useTheme();
+  const layers = useGlassLayers(reducedTransparency);
+  const scale = usePressScale();
+  const tone = ACCENT[variant];
+  const recipe = glassRecipe(theme, tone);
   const diameter = theme.control[size];
 
   return (
@@ -95,18 +100,30 @@ export function IconButton({
           borderRadius: diameter / 2,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: background(theme, variant, pressed && !disabled),
-          borderWidth: 1,
-          borderColor:
-            variant === 'glass' || variant === 'secondary' ? theme.colors.border : 'transparent',
+          backgroundColor: frameFill(layers, glassFill(recipe, layers, pressed && !disabled)),
           opacity: disabled ? theme.opacity.disabled : 1,
-          transform: [{ scale: pressed && !disabled ? theme.motion.pressScale : 1 }],
+          transform: [{ scale: scale(pressed && !disabled) }],
         },
-        variant === 'ghost' ? null : theme.shadows.sm,
+        variant === 'ghost' ? null : glassLift(theme, tone, layers.reduced),
         style,
       ]}
     >
-      {children}
+      {({ pressed }) => (
+        <>
+          <GlassMaterial
+            layers={layers}
+            radius={diameter / 2}
+            fill={glassFill(recipe, layers, pressed && !disabled)}
+            border={layers.reduced ? recipe.solid.border : recipe.border}
+            tone={tone}
+            pressed={pressed && !disabled}
+            compact
+            intensity={theme.glass.intensity}
+            {...(testID === undefined ? {} : { testID })}
+          />
+          {children}
+        </>
+      )}
     </Pressable>
   );
 }

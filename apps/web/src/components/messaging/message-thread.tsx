@@ -16,6 +16,7 @@ import { ComposerExtras, type ExtrasEnabled } from '@/components/messaging/compo
 import { ExtraContent } from '@/components/messaging/extra-bubble';
 import { useChatStream } from '@/components/messaging/use-chat-stream';
 import { CSRF_FIELD } from '@/lib/csrf-field';
+import { glassPanel } from '@/lib/glass';
 
 export interface MessageThreadProps {
   readonly conversationId: string;
@@ -192,7 +193,7 @@ export function MessageThread({
   const locked = lock !== undefined;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={glassPanel('flex flex-col gap-4 p-4')}>
       <ol className="flex flex-col gap-3" aria-label={t('listLabel')}>
         {messages.map((message) => {
           const mine = message.senderId === viewerId;

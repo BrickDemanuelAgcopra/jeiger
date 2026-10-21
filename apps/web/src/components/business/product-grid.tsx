@@ -28,6 +28,7 @@ import { STOCK_STATUSES, type StockStatus } from '@jeiger/contracts';
 
 import type { ApiProductSummary } from '@/lib/server/business';
 import type { ResolvedImage } from '@/lib/server/media';
+import { glassPanel } from '@/lib/glass';
 
 export interface ProductGridProps {
   readonly products: readonly ApiProductSummary[];
@@ -64,7 +65,7 @@ export async function ProductGrid({
         <Heading id="products-heading" className="type-h3">
           {t('heading')}
         </Heading>
-        <p className="text-sm text-foreground-muted">{t('none')}</p>
+        <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('none')}</p>
       </section>
     );
   }

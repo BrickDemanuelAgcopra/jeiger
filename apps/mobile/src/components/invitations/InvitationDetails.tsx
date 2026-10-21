@@ -13,7 +13,7 @@
 
 import { Text, View } from 'react-native';
 import { formatEventWhen, type InvitationView } from '@jeiger/contracts';
-import { Badge, Card, CostShareTable, formatMoney, useTheme } from '@jeiger/ui-native';
+import { Badge, CostShareTable, formatMoney, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { Countdown } from './Countdown';
 
@@ -30,7 +30,7 @@ export function InvitationDetails({ view, now, testID }: InvitationDetailsProps)
 
   return (
     <View style={{ gap: theme.space[4] }} testID={testID}>
-      <Card testID="invitation-summary">
+      <GlassSurface testID="invitation-summary">
         <View style={{ gap: theme.space[2] }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
             <Badge state={view.state} size="sm" />
@@ -68,10 +68,10 @@ export function InvitationDetails({ view, now, testID }: InvitationDetailsProps)
 
           {view.expiresAt === null ? null : <Countdown expiresAt={view.expiresAt} now={now} />}
         </View>
-      </Card>
+      </GlassSurface>
 
       {view.products.length === 0 ? null : (
-        <Card variant="outline" testID="invitation-themes">
+        <GlassSurface testID="invitation-themes">
           <View style={{ gap: theme.space[2] }}>
             <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>Themes</Text>
             {view.products.map((product) => (
@@ -94,7 +94,7 @@ export function InvitationDetails({ view, now, testID }: InvitationDetailsProps)
               </View>
             ))}
           </View>
-        </Card>
+        </GlassSurface>
       )}
 
       {view.scheme === null || view.rows.length === 0 ? null : (

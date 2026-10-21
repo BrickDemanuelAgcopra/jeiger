@@ -186,7 +186,7 @@ export function CostShareForm({
         <div className="flex flex-col gap-2" data-testid="cost-estimate">
           <p className="text-sm">
             <span className="text-foreground-muted">{t('estimate')}: </span>
-            <span className="font-semibold">{money(view.estimate.computedMinor)}</span>
+            <span className="type-price">{money(view.estimate.computedMinor)}</span>
           </p>
           {view.estimate.complete ? null : (
             <p className="text-xs text-foreground-muted">{t('estimateIncomplete')}</p>
@@ -215,20 +215,29 @@ export function CostShareForm({
 
       {inputs.table ? (
         <div
-          className="overflow-x-auto rounded-md border border-border"
+          // The kit's apportionment table (`CostShareTable`, TASK-117s PR-2):
+          // the same surface, header row and cell rhythm, with this form's own
+          // inputs and per-row refusals inside it.
+          className="overflow-x-auto rounded-md border border-border bg-surface"
           data-testid="apportionment-table"
         >
           <table className="w-full border-collapse text-left text-sm" id={tableId}>
             <caption className="sr-only">{t('caption')}</caption>
             <thead>
               <tr className="bg-surface-muted">
-                <th scope="col" className="px-3 py-2">
+                <th scope="col" className="type-label px-3.5 py-2.5 text-foreground-muted">
                   {t('party')}
                 </th>
-                <th scope="col" className="px-3 py-2 text-right">
+                <th
+                  scope="col"
+                  className="type-label px-3.5 py-2.5 text-right text-foreground-muted"
+                >
                   {t('share')}
                 </th>
-                <th scope="col" className="px-3 py-2 text-right">
+                <th
+                  scope="col"
+                  className="type-label px-3.5 py-2.5 text-right text-foreground-muted"
+                >
                   {t('owes')}
                 </th>
               </tr>
@@ -245,10 +254,10 @@ export function CostShareForm({
                     className="border-t border-border align-top"
                     data-testid={`share-row-${row.party}`}
                   >
-                    <th scope="row" className="px-3 py-2 font-normal">
-                      <span className="flex flex-col">
-                        <span className="font-semibold">{row.name}</span>
-                        <span className="text-xs text-foreground-muted">
+                    <th scope="row" className="px-3.5 py-3 font-normal">
+                      <span className="grid min-w-0 gap-0.5">
+                        <span className="type-body-sm font-semibold">{row.name}</span>
+                        <span className="type-caption text-foreground-muted">
                           {t(`role.${row.role}`)}
                           {row.status === null ? '' : ` · ${t(`status.${row.status}`)}`}
                         </span>
@@ -259,9 +268,9 @@ export function CostShareForm({
                         </span>
                       )}
                     </th>
-                    <td className="px-3 py-2 text-right">
+                    <td className="type-mono px-3.5 py-3 text-right">
                       {inputs.percentages ? (
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex items-center gap-1.5">
                           {/* `step` 1, not the smallest configured step: the steps are a
                               rule this form explains in the row, and a browser that
                               silently refused to submit 35 would explain nothing. */}
@@ -280,7 +289,7 @@ export function CostShareForm({
                               setPcts({ ...pcts, [row.party]: change.target.value });
                               setTouched(true);
                             }}
-                            className="w-20 rounded-md border border-border bg-surface px-2 py-1 text-right"
+                            className="h-8 w-20 rounded-input border border-border bg-surface-sunken px-2.5 text-right focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-(--opacity-disabled)"
                           />
                           <span aria-hidden="true">%</span>
                         </span>
@@ -290,7 +299,7 @@ export function CostShareForm({
                         '—'
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="type-mono px-3.5 py-3 text-right">
                       {amount === null ? '—' : money(amount)}
                     </td>
                   </tr>
@@ -299,20 +308,22 @@ export function CostShareForm({
             </tbody>
             {inputs.percentages ? (
               <tfoot>
-                <tr className="border-t border-border">
-                  <th scope="row" className="px-3 py-2">
+                <tr className="border-t border-border-strong bg-surface-muted">
+                  <th scope="row" className="type-body-sm px-3.5 py-3 font-semibold">
                     {t('total')}
                   </th>
-                  <td className="px-3 py-2 text-right" data-testid="share-sum">
+                  <td className="type-mono px-3.5 py-3 text-right" data-testid="share-sum">
                     {sum}%
                   </td>
-                  <td className="px-3 py-2 text-right">{money(effective)}</td>
+                  <td className="type-price px-3.5 py-3 text-right">{money(effective)}</td>
                 </tr>
               </tfoot>
             ) : null}
           </table>
           {!inputs.percentages && !saved ? (
-            <p className="px-3 py-2 text-xs text-foreground-muted">{t('saveToSee')}</p>
+            <p className="type-caption border-t border-border px-3.5 py-2 text-foreground-muted">
+              {t('saveToSee')}
+            </p>
           ) : null}
         </div>
       ) : null}

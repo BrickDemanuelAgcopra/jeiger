@@ -31,6 +31,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
+import { cn, sidebarLinkVariants } from '@jeiger/ui';
 
 import { can, type AdminSession } from '@/lib/operator';
 import { DASHBOARD_PATH, NAV_SECTIONS, type NavNode } from '@/lib/nav';
@@ -99,16 +100,13 @@ function NavLink({
       href={node.path as Route}
       aria-current={current ? 'page' : undefined}
       title={title.length === 0 ? undefined : title}
-      className={[
-        'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm',
-        bold ? 'font-medium' : '',
-        current
-          ? 'bg-surface-muted text-foreground'
-          : 'text-foreground-muted hover:bg-surface-muted',
-        readable ? '' : 'opacity-60',
-      ]
-        .filter((part) => part.length > 0)
-        .join(' ')}
+      // The current page is the kit's glass pill (ADR-012 §6); the other rows
+      // stay plain text, so the tree does not paint a blur per row.
+      className={cn(
+        sidebarLinkVariants({ current }),
+        bold && 'font-medium',
+        !readable && 'opacity-60',
+      )}
     >
       <span className="truncate">{node.label}</span>
       {node.built ? null : (

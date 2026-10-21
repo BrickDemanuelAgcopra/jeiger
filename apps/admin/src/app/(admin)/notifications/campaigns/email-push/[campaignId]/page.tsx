@@ -11,7 +11,7 @@ import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 
 import { CampaignStatusBadge } from '@/components/notifications/campaign-table';
-import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { Dash } from '@/components/table';
 import {
   CAMPAIGNS_PATH,
@@ -55,10 +55,7 @@ export default async function EmailPushCampaignPage({
       <PageHeader title={data.title} description={placeLabel(data.place)} />
 
       {outcome === 'sent' ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="campaign-sent"
-        >
+        <output className={GLASS_NOTICE} data-testid="campaign-sent">
           The campaign was accepted for {data.consentingAtSend} consenting account
           {data.consentingAtSend === 1 ? '' : 's'} in {data.place.name}. It is sent a page at a time
           in the background.

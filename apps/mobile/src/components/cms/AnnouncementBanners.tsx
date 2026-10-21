@@ -25,7 +25,7 @@ import {
   type CmsAnnouncementTone,
   type CmsAnnouncementView,
 } from '@jeiger/contracts';
-import { Icon, useTheme, type Theme } from '@jeiger/ui-native';
+import { Icon, IconButton, iconButtonColor, type Theme, useTheme } from '@jeiger/ui-native';
 
 import { announcements as readAnnouncements } from '@/lib/api/cms';
 import { CMS_COPY } from '@/lib/cms-copy';
@@ -94,7 +94,8 @@ function Banner({ item }: { readonly item: CmsAnnouncementView }) {
         borderRadius: theme.radius.input,
         borderWidth: 1,
         borderColor: toneColour(theme, item.tone),
-        backgroundColor: theme.colors.surface,
+        // Card-glass colour, the tone kept on the rim (TASK-117u4).
+        backgroundColor: theme.colors.glass,
       }}
       testID={`announcement-${item.key}`}
     >
@@ -122,15 +123,15 @@ function Banner({ item }: { readonly item: CmsAnnouncementView }) {
         )}
       </View>
       {item.dismissible ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={CMS_COPY.announcementDismiss(item.title)}
+        <IconButton
+          variant="ghost"
+          size="sm"
+          label={CMS_COPY.announcementDismiss(item.title)}
           onPress={() => dismissal.write(true)}
-          hitSlop={8}
           testID={`announcement-dismiss-${item.key}`}
         >
-          <Icon name="x" size={18} color={theme.colors.foregroundMuted} />
-        </Pressable>
+          <Icon name="x" size={18} color={iconButtonColor(theme, 'ghost')} />
+        </IconButton>
       ) : null}
     </View>
   );

@@ -8,6 +8,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { LIKED_YOU_DEEP_LINK } from '@jeiger/contracts';
+import { chipVariants } from '@jeiger/ui';
 
 export const DATING_SECTIONS = [
   { href: '/dating', key: 'people' },
@@ -29,7 +30,7 @@ export function DatingTabs({ current }: { readonly current: string }): React.JSX
             <Link
               href={section.href}
               aria-current={section.href === current ? 'page' : undefined}
-              className="rounded-full border border-border px-3 py-1 text-sm aria-[current=page]:bg-surface-muted aria-[current=page]:font-semibold"
+              className={chipVariants({ size: 'sm', selected: section.href === current })}
             >
               {t(section.key)}
             </Link>

@@ -45,7 +45,7 @@ import {
   type BillingSubscription,
   type PublicPlan,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, Card, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -174,7 +174,7 @@ export default function PlansScreen() {
         )}
 
         {signedIn ? (
-          <Card>
+          <GlassSurface>
             <View style={{ gap: theme.space[2] }} testID="plans-current">
               <Text style={heading} accessibilityRole="header">
                 {PLANS_COPY.currentHeading}
@@ -208,7 +208,7 @@ export default function PlansScreen() {
                 </View>
               )}
             </View>
-          </Card>
+          </GlassSurface>
         ) : null}
 
         {signedIn && reads.subscriptions === null ? null : reads.plans.length === 0 ? (
@@ -234,7 +234,7 @@ export default function PlansScreen() {
               });
               const sentence = planControlSentence(control, live?.store);
               return (
-                <Card key={plan.id}>
+                <Card variant="glass" key={plan.id}>
                   <View
                     style={{ gap: theme.space[2] }}
                     testID={`plan-${plan.id}`}
@@ -327,7 +327,7 @@ export default function PlansScreen() {
         )}
 
         {signedIn ? (
-          <Card>
+          <GlassSurface>
             <View style={{ gap: theme.space[2] }}>
               <Button
                 variant="secondary"
@@ -338,11 +338,11 @@ export default function PlansScreen() {
               </Button>
               <Text style={caption}>{PLANS_COPY.walletHint}</Text>
             </View>
-          </Card>
+          </GlassSurface>
         ) : null}
 
         {session == null ? null : (
-          <Card>
+          <GlassSurface>
             <View style={{ gap: theme.space[2] }}>
               <Button
                 variant="secondary"
@@ -359,7 +359,7 @@ export default function PlansScreen() {
                 </Text>
               )}
             </View>
-          </Card>
+          </GlassSurface>
         )}
       </ScrollView>
     </Screen>

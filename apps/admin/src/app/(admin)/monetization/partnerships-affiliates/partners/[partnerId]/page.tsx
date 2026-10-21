@@ -17,7 +17,7 @@ import { IdSchema } from '@jeiger/contracts';
 import { KeysetPager } from '@/components/certified-partners/keyset-pager';
 import { CsrfField } from '@/components/csrf-field';
 import { Facts, Key } from '@/components/dating/rule-panels';
-import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import {
   ContractControls,
   ContractForm,
@@ -132,9 +132,7 @@ export default async function PartnerPage({
       </p>
 
       {outcome === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
-          {PARTNER_OUTCOMES[outcome]}
-        </output>
+        <output className={GLASS_NOTICE}>{PARTNER_OUTCOMES[outcome]}</output>
       )}
 
       <Panel title="Standing">

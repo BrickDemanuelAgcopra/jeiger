@@ -23,6 +23,7 @@ import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { forumComposerState } from '@jeiger/contracts';
+import { Button } from '@jeiger/ui';
 
 import { ThreadComposer } from '@/components/forum/forum-forms';
 import { boardHref, boardParamsOf, categoryOptions, newThreadHref } from '@/lib/forum-view';
@@ -86,12 +87,9 @@ export default async function NewThreadPage({
                 ))}
               </select>
             </label>
-            <button
-              type="submit"
-              className="rounded-md border border-border px-3 py-2 text-sm font-medium"
-            >
+            <Button type="submit" variant="secondary">
               {t('new.continue')}
-            </button>
+            </Button>
           </form>
         )
       ) : (

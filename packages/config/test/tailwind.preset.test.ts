@@ -56,6 +56,8 @@ beforeAll(() => {
       '.probe-motion { @apply duration-(--dur-base) ease-spring animate-fade-up perspective-scene; }',
       '.probe-layout { @apply max-w-app w-sidebar h-(--control-md); }',
       '.probe-glow { @apply bg-(image:--gradient-uv-glow) opacity-(--opacity-disabled); }',
+      '.probe-glass { @apply border-glass-border bg-glass-brand border-glass-brand-border bg-glass-danger bg-(image:--gradient-glass-sheen) bg-(image:--gradient-uv-glow-low); }',
+      '.probe-liquid { @apply bg-glass-control rounded-glass inset-shadow-glass inset-shadow-glass-brand inset-shadow-glass-uv shadow-glass-ember shadow-glass-uv bg-(image:--gradient-glass-lens); }',
       '',
     ].join('\n'),
   );
@@ -191,6 +193,92 @@ describe('token tree', () => {
     const dark = new Set(Object.keys(jeigerTokens.semantic.dark));
     for (const key of Object.keys(jeigerTokens.semantic.light)) {
       expect(dark, `light theme defines "${key}" with no dark default`).toContain(key);
+    }
+  });
+
+  it('builds the glass from neutrals and the shipped palette only: no new hue, no new chroma', () => {
+    // Owner, 2026-10-21 (ADR-012 §6 "Glass v2", "Liquid glass v3"): the
+    // outline, the sheen, the translucent action plates, the extra glow, the
+    // specular rims, the lens, the inner light and the warm drops are a neutral
+    // (chroma 0) or an existing palette colour's exact L C H at an alpha.
+    // The ramps, plus the opaque colours a theme writes out (light `danger`).
+    const shipped = new Set(
+      [
+        ...Object.values(jeigerTokens.palette),
+        ...Object.values(jeigerTokens.semantic.dark),
+        ...Object.values(jeigerTokens.semantic.light),
+      ]
+        .filter((value) => /^oklch\([\d.]+ [\d.]+ [\d.]+\)$/.test(value))
+        .map((value) => value.replace(/^oklch\(|\)$/g, '')),
+    );
+    const values = [
+      ...(
+        [
+          'glass',
+          'glass-control',
+          'glass-border',
+          'glass-brand',
+          'glass-brand-border',
+          'glass-danger',
+        ] as const
+      ).flatMap((key) => [jeigerTokens.semantic.dark[key], jeigerTokens.semantic.light[key]]),
+      ...(
+        [
+          'glass-sheen',
+          'uv-glow-low',
+          'glass-rim',
+          'glass-rim-brand',
+          'glass-rim-uv',
+          'glass-rim-danger',
+          'glass-lens',
+          'glass-lens-press',
+        ] as const
+      ).flatMap((key) => [jeigerTokens.gradient.dark[key], jeigerTokens.gradient.light[key]]),
+      ...Object.values(jeigerTokens.insetShadow.dark),
+      ...Object.values(jeigerTokens.insetShadow.light),
+      jeigerTokens.shadow.static['glass-ember'],
+      jeigerTokens.shadow.static['glass-uv'],
+    ];
+    let checked = 0;
+    for (const value of values) {
+      for (const [, lch] of value.matchAll(/oklch\(([\d.]+ [\d.]+ [\d.]+) \/ [\d.]+\)/g)) {
+        const [, chroma] = (lch as string).split(' ');
+        expect(
+          Number(chroma) === 0 || shipped.has(lch as string),
+          `${lch} is neither a neutral nor a shipped palette colour`,
+        ).toBe(true);
+        checked += 1;
+      }
+    }
+    // Every token above carries at least one colour, so a reformatted value the
+    // pattern no longer reads cannot pass by matching nothing.
+    expect(checked).toBeGreaterThanOrEqual(values.length);
+    expect(css).toContain('--gradient-glass-sheen');
+    expect(css).toContain('--gradient-glass-lens');
+    expect(css).toContain('--tw-inset-shadow: var(--jg-inset-shadow-glass-brand)');
+    // 25px: the largest radius expo-blur's Android intensity (capped at 100,
+    // divided by 4) matches exactly (packages/ui-native surface test).
+    expect(jeigerTokens.blur.glass).toBe('25px');
+  });
+
+  it('draws the liquid glass rim brightest at the top-left with a coloured glint at the bottom-right', () => {
+    for (const theme of ['dark', 'light'] as const) {
+      for (const key of [
+        'glass-rim',
+        'glass-rim-brand',
+        'glass-rim-uv',
+        'glass-rim-danger',
+      ] as const) {
+        const stops = [...jeigerTokens.gradient[theme][key].matchAll(/\/ ([\d.]+)\) (\d+)%/g)].map(
+          ([, alpha, at]) => ({ alpha: Number(alpha), at: Number(at) }),
+        );
+        expect(jeigerTokens.gradient[theme][key], key).toMatch(/^linear-gradient\(150deg, /);
+        expect(stops.at(0)?.at, key).toBe(0);
+        expect(stops.at(-1)?.at, key).toBe(100);
+        const middle = Math.min(...stops.slice(1, -1).map((stop) => stop.alpha));
+        expect(stops[0]!.alpha, key).toBeGreaterThan(middle);
+        expect(stops.at(-1)!.alpha, key).toBeGreaterThan(middle);
+      }
     }
   });
 

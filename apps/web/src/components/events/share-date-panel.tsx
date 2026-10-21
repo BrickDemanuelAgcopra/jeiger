@@ -22,6 +22,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import type { DateShare } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import { revokeDateShare, shareDate } from '@/actions/dating.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
@@ -52,7 +53,7 @@ export function ShareDatePanel({
   return (
     <section
       aria-labelledby="share-date-heading"
-      className="flex flex-col gap-3"
+      className={glassPanel({ className: 'gap-3' })}
       data-testid="share-date-panel"
     >
       <h2 id="share-date-heading" className="type-h3">

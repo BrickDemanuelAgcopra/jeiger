@@ -21,6 +21,7 @@ import { COLLECTION_VISIBILITIES } from '@jeiger/contracts';
 
 import { createCollection } from '@/actions/collection.actions';
 import { CsrfField, errorFor, FormError } from '@/components/forms/form-parts';
+import { glassPanel } from '@/lib/glass';
 
 export interface CreateCollectionFormProps {
   readonly csrf: string;
@@ -66,10 +67,7 @@ export function CreateCollectionForm({ csrf }: CreateCollectionFormProps): React
   }
 
   return (
-    <form
-      action={formAction}
-      className="flex max-w-md flex-col gap-3 rounded-lg border border-border p-4"
-    >
+    <form action={formAction} className={glassPanel('flex max-w-md flex-col gap-3 p-4')}>
       <CsrfField token={csrf} />
 
       <FormError result={result} />

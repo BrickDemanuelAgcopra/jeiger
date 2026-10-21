@@ -21,7 +21,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { CmsNavNode } from '@jeiger/contracts';
-import { ICON_NAMES, Icon, useTheme, type IconName } from '@jeiger/ui-native';
+import { GlassSurface, Icon, ICON_NAMES, type IconName, useTheme } from '@jeiger/ui-native';
 
 import { navigationMenu } from '@/lib/api/cms';
 import { CMS_COPY } from '@/lib/cms-copy';
@@ -53,7 +53,7 @@ export function CmsMenu() {
 
   if (items.length === 0) return null;
   return (
-    <View style={{ gap: theme.space[1] }} testID="cms-menu">
+    <GlassSurface padding={theme.space[2]} style={{ gap: theme.space[1] }} testID="cms-menu">
       <Text
         accessibilityRole="header"
         style={{
@@ -72,7 +72,7 @@ export function CmsMenu() {
           ))}
         </View>
       ))}
-    </View>
+    </GlassSurface>
   );
 }
 

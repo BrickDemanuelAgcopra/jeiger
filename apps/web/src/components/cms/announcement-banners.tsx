@@ -24,6 +24,7 @@
 
 import { useTranslations } from 'next-intl';
 import type { CmsAnnouncementTone, CmsAnnouncementView } from '@jeiger/contracts';
+import { buttonVariants } from '@jeiger/ui';
 
 import { CmsLink } from '@/components/cms/cms-link';
 import { announcementDismissKey } from '@/lib/cms-view';
@@ -96,7 +97,7 @@ function AnnouncementBanner({
       {announcement.dismissible ? (
         <button
           type="button"
-          className="rounded-md px-2 py-1 underline-offset-4 hover:underline"
+          className={buttonVariants({ variant: 'ghost', size: 'sm' })}
           aria-label={t('announcementDismiss', { title: announcement.title })}
           onClick={() => {
             dismissal.write(true);

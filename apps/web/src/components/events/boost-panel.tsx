@@ -47,6 +47,7 @@ import {
   type AdPromotionPurchaseResult,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { buyBoost, cancelBoost } from '@/actions/boost.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
@@ -149,7 +150,7 @@ export function BoostPanel({
           {t('noPackages')}
         </output>
       ) : clientSecret !== null && publishableKey !== undefined ? (
-        <section className="flex flex-col gap-4" data-testid="boost-pay">
+        <section className={glassPanel({ className: 'gap-4' })} data-testid="boost-pay">
           <h2 className="type-h2">{t('payHeading')}</h2>
           <Elements stripe={stripeFor(publishableKey)} options={{ clientSecret }}>
             <ConfirmPayment
@@ -339,7 +340,7 @@ function BoostList({
   >(cancelBoost, IDLE);
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className={glassPanel({ className: 'gap-3' })}>
       <h2 className="type-h2">{t('yoursHeading')}</h2>
       {/*
         How many of this event's boosts the cap counts — and deliberately not

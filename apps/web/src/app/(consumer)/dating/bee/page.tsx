@@ -36,6 +36,7 @@ import { csrfToken } from '@/lib/server/csrf';
 import { beeHome, beeProposals, isRefused, personCards } from '@/lib/server/dating';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('dating.bee');
@@ -71,7 +72,7 @@ export default async function BeePage(): Promise<React.JSX.Element> {
     return (
       <>
         {header}
-        <p className="rounded-md border border-border p-4 text-sm" data-testid="bee-not-offered">
+        <p className={glassPanel('p-4 text-sm')} data-testid="bee-not-offered">
           {t('notOffered')}{' '}
           <Link href="/dating" className="underline underline-offset-2">
             {t('backToPeople')}
@@ -176,7 +177,7 @@ async function BeeProposalsSection({
       )}
       {page.items.length === 0 ? (
         page.reason === null ? (
-          <p className="rounded-md border border-border p-4 text-sm" data-testid="bee-no-proposals">
+          <p className={glassPanel('p-4 text-sm')} data-testid="bee-no-proposals">
             {t('none')}
           </p>
         ) : null
@@ -236,7 +237,7 @@ function ProposalCard({
     </>
   );
   return person === null ? (
-    <article className="flex flex-col gap-3 rounded-2xl border border-border p-4" aria-label={name}>
+    <article className={glassPanel('flex flex-col gap-3 p-4')} aria-label={name}>
       <h3 className="type-h3">{name}</h3>
       {body}
     </article>

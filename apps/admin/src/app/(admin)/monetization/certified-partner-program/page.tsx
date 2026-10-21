@@ -25,7 +25,7 @@ import { Badge } from '@jeiger/ui';
 import { CsrfField } from '@/components/csrf-field';
 import { Key } from '@/components/dating/rule-panels';
 import { ProgramForm, type CategoryOption } from '@/components/certified-partners/program-form';
-import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import {
   APPLICATIONS_PATH,
@@ -115,9 +115,7 @@ export default async function CertifiedPartnerProgramPage({
       />
 
       {outcome === undefined ? null : (
-        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
-          {CPP_OUTCOMES[outcome]}
-        </output>
+        <output className={GLASS_NOTICE}>{CPP_OUTCOMES[outcome]}</output>
       )}
 
       <Panel

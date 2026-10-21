@@ -12,7 +12,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { formatCounterCode, type AdCounterCode } from '@jeiger/contracts';
-import { Button, Card, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { adHandoffOf } from '@/lib/ad-handoff';
 import { counterCode } from '@/lib/api/ads';
@@ -46,7 +46,7 @@ export function CounterCodeCard({ businessId }: { readonly businessId: string })
   };
 
   return (
-    <Card variant="outline" testID="counter-code">
+    <GlassSurface testID="counter-code">
       <View style={{ gap: theme.space[2] }}>
         <Text
           accessibilityRole="header"
@@ -106,6 +106,6 @@ export function CounterCodeCard({ businessId }: { readonly businessId: string })
           </>
         )}
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

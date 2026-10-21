@@ -9,7 +9,7 @@
 
 import { Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Button, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { BEE_COPY } from '@/lib/bee-copy';
 
@@ -23,17 +23,7 @@ export function BeeInvite({
 }) {
   const theme = useTheme();
   return (
-    <View
-      style={{
-        gap: theme.space[2],
-        padding: theme.space[4],
-        borderRadius: theme.radius.card,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surfaceMuted,
-      }}
-      testID="bee-invite"
-    >
+    <GlassSurface padding={theme.space[4]} style={{ gap: theme.space[2] }} testID="bee-invite">
       <Text accessibilityRole="header" style={{ ...theme.type.h3, color: theme.colors.foreground }}>
         {COPY.heading}
       </Text>
@@ -48,6 +38,6 @@ export function BeeInvite({
           {complete ? COPY.open : COPY.start}
         </Button>
       </View>
-    </View>
+    </GlassSurface>
   );
 }

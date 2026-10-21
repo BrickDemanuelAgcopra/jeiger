@@ -27,6 +27,7 @@ import { FormError } from '@/components/forms/form-parts';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 
 import { readAdHandoff } from './ad-handoff';
+import { glassPanel } from '@/lib/glass';
 
 export function CounterCode({
   businessId,
@@ -53,7 +54,7 @@ export function CounterCode({
   return (
     <section
       aria-labelledby="counter-code-heading"
-      className="flex flex-col gap-2 rounded-card border border-border p-4"
+      className={glassPanel('flex flex-col gap-2 p-4')}
       data-testid="counter-code"
     >
       <h2 id="counter-code-heading" className="text-sm font-semibold">

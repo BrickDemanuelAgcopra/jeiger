@@ -20,7 +20,15 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Link, router, useFocusEffect } from 'expo-router';
 import type { ProfileCompletion, ProfileView } from '@jeiger/contracts';
-import { Avatar, Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
+import {
+  Avatar,
+  Badge,
+  Button,
+  GlassSurface,
+  Icon,
+  type IconName,
+  useTheme,
+} from '@jeiger/ui-native';
 
 import { CmsMenu } from '@/components/cms/CmsMenu';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -138,7 +146,7 @@ export default function ProfileTab() {
           gap: theme.space[4],
         }}
       >
-        <Card>
+        <GlassSurface>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
             <Avatar
               name={profile.displayName ?? user?.email ?? 'You'}
@@ -159,10 +167,10 @@ export default function ProfileTab() {
               )}
             </View>
           </View>
-        </Card>
+        </GlassSurface>
 
         {completion === null ? null : (
-          <Card variant="outline">
+          <GlassSurface>
             <View style={{ gap: theme.space[2] }}>
               <View
                 style={{
@@ -219,10 +227,10 @@ export default function ProfileTab() {
                 </Button>
               </Link>
             </View>
-          </Card>
+          </GlassSurface>
         )}
 
-        <View>
+        <GlassSurface padding={theme.space[2]}>
           {LINKS.map((link) => (
             <Pressable
               key={link.href}
@@ -247,7 +255,7 @@ export default function ProfileTab() {
               <Icon name="chevron-right" size={18} color={theme.colors.foregroundSubtle} />
             </Pressable>
           ))}
-        </View>
+        </GlassSurface>
 
         {/* TASK-094h · `CMS-1`: the `mobile` menu an editor published, if any. */}
         <CmsMenu />

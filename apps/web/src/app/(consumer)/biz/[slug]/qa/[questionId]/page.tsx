@@ -27,6 +27,7 @@ import { csrfToken } from '@/lib/server/csrf';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { reportReasons } from '@/lib/server/content';
 import { qaRules, question } from '@/lib/server/qa';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata({
   params,
@@ -67,7 +68,7 @@ export default async function BusinessQuestionPage({
   ]);
 
   if (rules === null) {
-    return <p className="text-sm text-foreground-muted">{t('noSection')}</p>;
+    return <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('noSection')}</p>;
   }
   // A real id under the wrong listing is as absent as an invented one.
   if (thread === null || thread.businessId !== data.business.id) notFound();

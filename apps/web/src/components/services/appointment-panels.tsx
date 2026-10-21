@@ -25,6 +25,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import type { Appointment, AppointmentSlotDay } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { cancelAppointment, requestAppointment } from '@/actions/services.actions';
 import { CsrfField } from '@/components/forms/form-parts';
@@ -69,7 +70,7 @@ export function AppointmentPicker({
         const data = new FormData(event.currentTarget);
         startTransition(() => dispatch(data));
       }}
-      className="flex flex-col gap-4"
+      className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
       data-testid="appointment-form"
     >
       <CsrfField token={csrf} />

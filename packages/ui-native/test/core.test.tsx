@@ -144,14 +144,17 @@ describe('Button', () => {
     });
   }
 
-  it('takes its background from the theme, not from a literal', async () => {
+  it('takes its plate from the theme, not from a literal', async () => {
     await renderThemed(
       <Button variant="primary" onPress={() => undefined} testID="press">
         Play
       </Button>,
     );
-    const style = flattenStyle(screen.getByTestId('press').props.style);
-    expect(style.backgroundColor).toBe(makeTheme('dark').colors.brand);
+    // iOS (the preset's platform) blurs, so the tint sits above the blur.
+    const fill = screen.getByTestId('press-fill', { includeHiddenElements: true });
+    expect(flattenStyle(fill.props.style).backgroundColor).toBe(
+      makeTheme('dark').glass.plates.brand,
+    );
   });
 
   it('offers both of the imported accents as separate variants', async () => {
@@ -160,8 +163,8 @@ describe('Button', () => {
         Suggest a date
       </Button>,
     );
-    const style = flattenStyle(screen.getByTestId('uv').props.style);
-    expect(style.backgroundColor).toBe(makeTheme('dark').colors.uv);
+    const fill = screen.getByTestId('uv-fill', { includeHiddenElements: true });
+    expect(flattenStyle(fill.props.style).backgroundColor).toBe(makeTheme('dark').glass.plates.uv);
   });
 
   for (const theme of THEMES) {
@@ -172,8 +175,10 @@ describe('Button', () => {
         </Button>,
         { theme },
       );
-      const style = flattenStyle(screen.getByTestId('themed').props.style);
-      expect(style.backgroundColor).toBe(makeTheme(theme).colors.brand);
+      const fill = screen.getByTestId('themed-fill', { includeHiddenElements: true });
+      expect(flattenStyle(fill.props.style).backgroundColor).toBe(
+        makeTheme(theme).glass.plates.brand,
+      );
     });
   }
 });

@@ -14,10 +14,10 @@
  */
 
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { Collection } from '@jeiger/contracts';
-import { Badge, Button, Icon, Input, Sheet, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, Card, Icon, Input, Sheet, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { createCollection, myCollections } from '@/lib/api/content';
@@ -104,21 +104,22 @@ export default function CollectionsScreen() {
           />
         ) : (
           items.map((collection) => (
-            <Pressable
+            // A glass row (TASK-117u4): translucent, no blur per row.
+            <Card
               key={collection.id}
-              accessibilityRole="button"
+              variant="glass"
+              padding={0}
               accessibilityLabel={collection.name}
               onPress={() => router.push(`/collections/${collection.id}`)}
-              style={({ pressed }) => ({
+              style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: theme.space[3],
                 minHeight: theme.control.lg,
+                marginHorizontal: theme.space[3],
+                marginBottom: theme.space[2],
                 paddingHorizontal: theme.space[4],
-                borderBottomWidth: 1,
-                borderBottomColor: theme.colors.border,
-                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-              })}
+              }}
               testID={`collection-${collection.id}`}
             >
               <Icon
@@ -142,7 +143,7 @@ export default function CollectionsScreen() {
                   Public
                 </Badge>
               ) : null}
-            </Pressable>
+            </Card>
           ))
         )}
       </ScrollView>

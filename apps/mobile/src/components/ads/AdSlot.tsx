@@ -136,8 +136,9 @@ function AdUnitCard({ unit }: { readonly unit: AdUnit }) {
         padding: theme.space[3],
         borderRadius: theme.radius.card,
         borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
+        // Card-glass colours, in place for the link this unit is (TASK-117u4).
+        borderColor: theme.colors.borderStrong,
+        backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.glass,
       })}
       testID="ad-unit"
     >

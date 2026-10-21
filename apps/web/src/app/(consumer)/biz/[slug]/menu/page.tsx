@@ -38,6 +38,7 @@ import { loadBusinessPage } from '@/lib/server/business-page';
 import { csrfToken } from '@/lib/server/csrf';
 import { drawableUnasked, toResolvedImage } from '@/lib/server/media';
 import { orderingOptions, publicMenus } from '@/lib/server/restaurant';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata({
   params,
@@ -72,7 +73,11 @@ export default async function BusinessMenuPage({
   return (
     <div className="flex flex-col gap-8">
       {options.length === 0 ? null : (
-        <section id="order" aria-labelledby="order-heading" className="flex flex-col gap-3">
+        <section
+          id="order"
+          aria-labelledby="order-heading"
+          className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+        >
           <h2 id="order-heading" className="text-lg font-semibold">
             {t('orderHeading')}
           </h2>
@@ -81,7 +86,7 @@ export default async function BusinessMenuPage({
       )}
 
       {menus.length === 0 ? (
-        <p className="text-sm text-foreground-muted">{t('none')}</p>
+        <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('none')}</p>
       ) : (
         menus.map((menu) => (
           <MenuSection
@@ -137,7 +142,7 @@ function MenuSection({
         <section
           key={section.id}
           aria-labelledby={`section-${section.id}`}
-          className="flex flex-col gap-2"
+          className={glassPanel('flex flex-col gap-2 p-5')}
         >
           <h3 id={`section-${section.id}`} className="text-base font-semibold">
             {section.name}

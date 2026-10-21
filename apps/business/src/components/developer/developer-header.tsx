@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { cn } from '@jeiger/ui';
+import { chipVariants } from '@jeiger/ui';
 
 import { PageHeader } from '@/components/panel';
 import { developerTabPath, visibleDeveloperTabs, type DeveloperOwner } from '@/lib/developer-nav';
@@ -43,7 +43,7 @@ export async function DeveloperHeader({
         )}
       />
       <nav aria-label={t('developer.tabs.label')} data-testid="developer-tabs">
-        <ul className="flex flex-wrap gap-1 border-b border-border">
+        <ul className="flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const current = tab.segment === active;
             return (
@@ -52,12 +52,7 @@ export async function DeveloperHeader({
                   href={developerTabPath(owner, tab.segment) as Route}
                   aria-current={current ? 'page' : undefined}
                   data-testid={`developer-tab-${tab.segment === '' ? 'applications' : tab.segment}`}
-                  className={cn(
-                    'inline-block border-b-2 px-3 py-2 text-sm',
-                    current
-                      ? 'border-primary font-medium text-foreground'
-                      : 'border-transparent text-foreground-muted hover:text-foreground',
-                  )}
+                  className={chipVariants({ size: 'sm', selected: current })}
                 >
                   {t(tab.messageKey)}
                 </Link>

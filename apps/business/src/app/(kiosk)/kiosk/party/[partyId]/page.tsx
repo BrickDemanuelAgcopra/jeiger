@@ -16,7 +16,9 @@ import type { Metadata } from 'next';
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { buttonVariants } from '@jeiger/ui';
 
+import { glass } from '@/components/glass';
 import { KioskPartyScreen } from '@/components/reservations/kiosk-party-screen';
 import { kioskLanguageFor, kioskLanguages } from '@/lib/kiosk-languages';
 import { KIOSK_PATH, kioskHomePath } from '@/lib/routes';
@@ -57,7 +59,7 @@ export default async function KioskPartyPage({
   const homeHref = kioskHomePath();
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-6" lang={chosen?.tag}>
+    <div className={glass('mx-4 my-6 block max-w-2xl space-y-6 p-6 sm:mx-auto')} lang={chosen?.tag}>
       {session.ok ? (
         <h1 className="type-h2" data-testid="kiosk-business">
           {session.data.businessName}
@@ -85,7 +87,7 @@ export default async function KioskPartyPage({
           </p>
           <a
             href={homeHref}
-            className="inline-block rounded-md border border-border px-6 py-3 text-lg font-medium"
+            className={buttonVariants({ variant: 'secondary', size: 'xl' })}
             data-testid="kiosk-party-done"
           >
             {t('done')}

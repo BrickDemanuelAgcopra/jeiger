@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 import { storeManageUrl, type BillingStore } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { deleteAccount, requestImmediateErasure } from '@/actions/account.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
 
@@ -76,7 +77,7 @@ export function DangerZone({ csrf, hasPassword, stores }: DangerZoneProps): Reac
         {erasure?.ok === true ? (
           <output className="type-body-sm text-foreground-muted">{t('erasureRequested')}</output>
         ) : (
-          <form action={eraseAction} className="flex flex-col gap-2">
+          <form action={eraseAction} className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}>
             <CsrfField token={csrf} />
             <p className="type-body-sm text-foreground-muted">{t('eraseNowHint')}</p>
             <FormError result={erasure} />
@@ -90,7 +91,7 @@ export function DangerZone({ csrf, hasPassword, stores }: DangerZoneProps): Reac
   }
 
   return (
-    <form action={deleteAction} className="flex flex-col gap-4">
+    <form action={deleteAction} className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}>
       <CsrfField token={csrf} />
 
       <p className="type-body-sm text-foreground-muted">{t('explain')}</p>

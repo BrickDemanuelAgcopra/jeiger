@@ -21,6 +21,7 @@ import { myFlagsOf } from '@/lib/server/flags';
 import { gameHistory, myGameStats } from '@/lib/server/games';
 import { myProfile } from '@/lib/server/profile';
 import { COINS_PATH, INVENTORY_PATH, SHOP_PATH } from '@/lib/virtual-goods-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('games');
@@ -108,7 +109,7 @@ export default async function GamesPage({
           {t('badgesHeading')}
         </h2>
         {badges.length === 0 ? (
-          <p className="type-body-sm text-foreground-muted">{t('noBadges')}</p>
+          <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('noBadges')}</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {badges.map((badge) => (
@@ -125,9 +126,9 @@ export default async function GamesPage({
           {t('historyHeading')}
         </h2>
         {history.items.length === 0 ? (
-          <p className="type-body-sm text-foreground-muted">{t('empty')}</p>
+          <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('empty')}</p>
         ) : (
-          <div className="flex flex-col rounded-card border border-border bg-surface">
+          <div className={glassPanel('flex flex-col')}>
             {history.items.map((entry) => (
               <RpsHistoryRow
                 key={entry.gameId}

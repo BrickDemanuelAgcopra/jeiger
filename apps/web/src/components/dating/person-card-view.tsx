@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 
 import { SensitivePhoto, type PhotoSafety } from '@/components/media/sensitive-photo';
 import type { PersonCard } from '@/lib/dating-view';
+import { glassPanel } from '@/lib/glass';
 
 export function PersonCardView({
   person,
@@ -38,7 +39,7 @@ export function PersonCardView({
 
   return (
     <article
-      className="flex flex-col gap-3 rounded-2xl border border-border p-4"
+      className={glassPanel('flex flex-col gap-3 p-4')}
       aria-label={name}
       data-testid="person-card"
       data-user-id={person.userId}

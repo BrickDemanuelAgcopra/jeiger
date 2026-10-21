@@ -9,7 +9,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { ORGANIZATION_IMPORT_COLUMNS } from '@jeiger/contracts';
-import { Badge } from '@jeiger/ui';
+import { Badge, Button } from '@jeiger/ui';
 import { z } from 'zod';
 
 import { SettingsScreen } from '@/components/config/settings-screen';
@@ -60,9 +60,9 @@ function OrganizationPicker({
           ))}
         </select>
       </div>
-      <button type="submit" className="rounded-md border border-border px-3 py-2 text-sm">
+      <Button type="submit" variant="secondary">
         Show
-      </button>
+      </Button>
     </form>
   );
 }

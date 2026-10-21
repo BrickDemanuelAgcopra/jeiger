@@ -21,6 +21,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
 import type { RelatedQuery } from '@jeiger/contracts';
+import { buttonVariants } from '@jeiger/ui';
 
 export async function RelatedQueries({
   related,
@@ -44,7 +45,7 @@ export async function RelatedQueries({
           <li key={entry.text}>
             <Link
               href={`/search?q=${encodeURIComponent(entry.text)}` as Route}
-              className="inline-block rounded-full border border-border px-3 py-1 text-sm hover:bg-surface-muted"
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
             >
               {entry.text}
             </Link>

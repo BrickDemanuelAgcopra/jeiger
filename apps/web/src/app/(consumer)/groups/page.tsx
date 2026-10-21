@@ -13,12 +13,18 @@
  *
  * Each result links to `/groups/:slug`, the same href `resultHref` gives a group
  * in the global search.
+ *
+ * ## The kit's surfaces (TASK-117s PR-3)
+ *
+ * Each result is a floating `glass` card and the search box is the kit's solid
+ * `Input` with its search icon; the visually hidden `<label>` still names it,
+ * so the accessible name and the `group-search` id are unchanged.
  */
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Button } from '@jeiger/ui';
+import { Button, Icon, Input, cardVariants, cn } from '@jeiger/ui';
 import type { SearchQuery } from '@jeiger/contracts';
 
 import { MY_DUES_PATH } from '@/lib/giving-view';
@@ -70,14 +76,15 @@ export default async function GroupsPage({
           <label htmlFor="group-search" className="sr-only">
             {t('browse.searchLabel')}
           </label>
-          <input
+          <Input
             id="group-search"
             name="q"
             type="search"
             defaultValue={text}
             maxLength={200}
             placeholder={t('browse.placeholder')}
-            className="min-w-0 flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            leading={<Icon name="search" className="size-4" />}
+            containerClassName="flex-1"
           />
           <Button type="submit">{t('browse.search')}</Button>
         </form>
@@ -93,7 +100,10 @@ export default async function GroupsPage({
           className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           {results.items.map((result) => (
-            <li key={result.id} className="flex flex-col gap-2 rounded-md border border-border p-4">
+            <li
+              key={result.id}
+              className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-2 p-5')}
+            >
               <Link
                 href={resultHref(result)}
                 className="type-title text-link underline-offset-4 hover:underline"
