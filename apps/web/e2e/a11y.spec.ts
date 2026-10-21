@@ -210,24 +210,41 @@ test.describe('design-system contrast', () => {
       .withTags(TAGS)
       .withRules(TRACKED_SEPARATELY)
       .analyze();
-    const checks = (list: typeof violations) =>
-      list.flatMap((violation) =>
-        violation.nodes.flatMap((node) =>
-          [...node.any, ...node.all].map((check) => ({
-            target: node.target.join(' '),
-            data: check.data as { messageKey?: string } | null,
-          })),
-        ),
-      );
-
-    const describe = (list: ReturnType<typeof checks>) =>
-      list.map((c) => `${c.target}: ${JSON.stringify(c.data)}`).join('\n');
-
     const failed = checks(violations);
-    expect(failed, describe(failed)).toEqual([]);
+    expect(failed, describeChecks(failed)).toEqual([]);
     const unexplained = checks(incomplete).filter(
       (check) => !GLASS_NEEDS_REVIEW.has(check.data?.messageKey ?? ''),
     );
-    expect(unexplained, describe(unexplained)).toEqual([]);
+    expect(unexplained, describeChecks(unexplained)).toEqual([]);
   });
 });
+
+/** One row per check axe ran on a node: where, and the reason it gave. */
+interface AxeCheck {
+  target: string;
+  data: { messageKey?: string } | null;
+}
+
+/** The shape of axe's violation and incomplete lists that `checks` reads. */
+type AxeEntries = readonly {
+  nodes: readonly {
+    target: readonly unknown[];
+    any: readonly { data: unknown }[];
+    all: readonly { data: unknown }[];
+  }[];
+}[];
+
+function checks(list: AxeEntries): AxeCheck[] {
+  return list.flatMap((entry) =>
+    entry.nodes.flatMap((node) =>
+      [...node.any, ...node.all].map((check) => ({
+        target: node.target.join(' '),
+        data: check.data as AxeCheck['data'],
+      })),
+    ),
+  );
+}
+
+function describeChecks(list: readonly AxeCheck[]): string {
+  return list.map((check) => `${check.target}: ${JSON.stringify(check.data)}`).join('\n');
+}
