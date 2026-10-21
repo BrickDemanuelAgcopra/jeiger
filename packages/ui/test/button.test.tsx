@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Button, buttonVariants } from '../src/components/button.js';
 import { cardVariants } from '../src/components/card.js';
-import { glassControl, glassRim, glassSurface } from '../src/lib/glass.js';
+import { glassControl, glassPane, glassRim, glassSurface } from '../src/lib/glass.js';
 
 describe('Button', () => {
   it('renders a button with its label as the accessible name', () => {
@@ -99,6 +99,18 @@ describe('Button', () => {
       expect(glassSurface).toContain('border-glass-border');
       expect(glassSurface).toContain('bg-(image:--gradient-glass-lens)');
       expect(glassSurface).toContain('jg-glass');
+    });
+
+    it('draws an in-flow pane as the glass without its backdrop filter (TASK-117u4)', () => {
+      // A column of blurred panels starved Linux WebKit of animation frames;
+      // the pane keeps every other layer of the recipe.
+      const pane = cardVariants({ variant: 'pane' }).split(/\s+/u);
+      for (const name of glassPane.split(' ')) expect(pane).toContain(name);
+      expect(pane.filter((name) => name.startsWith('backdrop-'))).toStrictEqual([]);
+      expect(glassSurface.split(' ').filter((name) => !name.startsWith('backdrop-'))).toStrictEqual(
+        glassPane.split(' '),
+      );
+      expect(glassSurface).toContain('backdrop-blur-glass');
     });
 
     it('gives each accent its own liquid rim and inner light (Liquid glass v3)', () => {

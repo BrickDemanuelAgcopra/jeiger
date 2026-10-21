@@ -46,7 +46,9 @@ export function Panel({
     // outlined, never a second glass layer: a panel drawn inside another
     // (a `SettingsScreen` under a section's panel) drops the fill, blur and
     // shadow and keeps only the border, which is the `outline` look it had.
-    <Card variant="glass" className={NESTED_PANEL_IS_OUTLINE}>
+    // A `pane` (TASK-117u4): in the page's flow, so without the backdrop blur
+    // a column of panels cannot afford on WebKit.
+    <Card variant="pane" className={NESTED_PANEL_IS_OUTLINE}>
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="min-w-0">
           <CardTitle>{title}</CardTitle>

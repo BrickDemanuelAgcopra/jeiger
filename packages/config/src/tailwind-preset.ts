@@ -591,6 +591,79 @@ const breakpoints = {
 } as const;
 
 /* -------------------------------------------------------------------------
+ * The brand-toned glass (TASK-117u4, TASK-107g)
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The glass painted in the **action colour** — the primary button's plate,
+ * outline, specular rim, inner light and warm drop — on a white-label
+ * storefront. The values above are the core look and are emitted unchanged
+ * (the phone, the contrast evidence and the guard test read them as data);
+ * without this every brand's primary button showed JEIGER ember, because the
+ * plate stopped being `bg-brand` at Glass v2.
+ *
+ * - **The plate and its outline** (`brandPlates`) read the brand's own
+ *   colours before the theme's: `--color-glass-brand:
+ *   var(--jeiger-glass-brand, var(--jeiger-brand, var(--jg-glass-brand)))`.
+ *   A brand's `brand` paints the plate itself, opaque, exactly as it painted
+ *   the solid button before glass; with no override the chain ends at the
+ *   theme's value, so the core is the same declaration it always resolved to.
+ * - **The rim, the inner light and the drop** (`brandToned`) are tones at an
+ *   alpha, so on a storefront (`<html data-brand>`, `apps/web`'s root
+ *   layout) each **ember step** in them is written as that step mixed with
+ *   `transparent` at the token's own alpha, read through the brand first:
+ *   `oklch(0.82 0.13 45 / 0.4)` (ember-300) becomes `color-mix(in oklab,
+ *   var(--jeiger-brand, var(--color-ember-300)) 40%, transparent)`. Mixing
+ *   with `transparent` keeps the colour and scales the alpha (CSS Color 5
+ *   interpolates premultiplied), so a storefront with no colours of its own
+ *   draws the core's tones. The neutral stops (the bone light) stay. Outside
+ *   a storefront none of this is emitted.
+ *
+ * `packages/ui-native`'s `brandTheme` applies the same two rules.
+ */
+const brandPlates = {
+  'glass-brand': ['brand'],
+  'glass-brand-border': ['brand-hover', 'brand'],
+} as const satisfies Partial<Record<keyof typeof semanticDark, readonly string[]>>;
+
+const brandToned = {
+  insetShadow: ['glass-brand'],
+  gradient: ['glass-rim-brand'],
+  shadowStatic: ['glass-ember'],
+} as const;
+
+const emberStepByLch: ReadonlyMap<string, PaletteToken> = new Map(
+  (Object.entries(palette) as [PaletteToken, string][])
+    .filter(([name]) => name.startsWith('ember-'))
+    .map(([name, value]) => [value.replace(/^oklch\(|\)$/g, ''), name]),
+);
+
+/** The ember step a token colour is (its exact L C H, at any alpha), or `undefined`. */
+export function brandToneStep(oklch: string): PaletteToken | undefined {
+  const match = /^oklch\(([\d.]+ [\d.]+ [\d.]+)(?: \/ [\d.]+)?\)$/.exec(oklch.trim());
+  return match ? emberStepByLch.get(match[1] as string) : undefined;
+}
+
+/** A brand-toned token value as the stylesheet writes it (see `brandToned`). */
+export function brandToneCss(value: string): string {
+  return value.replace(/oklch\([\d.]+ [\d.]+ [\d.]+ \/ ([\d.]+)\)/g, (colour, alpha: string) => {
+    const step = brandToneStep(colour);
+    if (step === undefined) return colour;
+    const percent = Number((Number(alpha) * 100).toFixed(4));
+    return `color-mix(in oklab, var(--jeiger-brand, var(--color-${step})) ${percent}%, transparent)`;
+  });
+}
+
+/** The brand-toned values of one token family, as a storefront's block writes them. */
+function toned(
+  values: Readonly<Record<string, string>>,
+  keys: readonly string[],
+  prefix: string,
+): string[] {
+  return keys.map((name) => `--${prefix}${name}: ${brandToneCss(values[name] as string)};`);
+}
+
+/* -------------------------------------------------------------------------
  * The exported token tree
  * ---------------------------------------------------------------------- */
 
@@ -618,6 +691,8 @@ export const jeigerTokens = {
   keyframes,
   animation,
   gradient: { dark: gradientDark, light: gradientLight },
+  brandPlates,
+  brandToned,
   grain,
   masonry,
   breakpoints,
@@ -706,9 +781,14 @@ export function buildPresetCss(): string {
     ([name, value]) => `--color-${name}: var(--jeiger-${name}, ${value});`,
   );
 
-  const semanticDecls = Object.keys(semanticDark).map(
-    (name) => `--color-${name}: var(--jeiger-${name}, var(--jg-${name}));`,
-  );
+  const semanticDecls = Object.keys(semanticDark).map((name) => {
+    // A brand plate reads the brand's own colours before the theme's (`brandPlates`).
+    const chain = (brandPlates[name as keyof typeof brandPlates] ?? []).reduceRight(
+      (fallback: string, token: string) => `var(--jeiger-${token}, ${fallback})`,
+      `var(--jg-${name})`,
+    );
+    return `--color-${name}: var(--jeiger-${name}, ${chain});`;
+  });
 
   const fontDecls = Object.entries(font).map(
     ([name, value]) => `--font-${name}: var(--jeiger-font-${name}, ${value});`,
@@ -741,7 +821,13 @@ export function buildPresetCss(): string {
     ...Object.keys(insetShadowDark).map(
       (name) => `--inset-shadow-${name}: var(--jg-inset-shadow-${name});`,
     ),
-    ...Object.entries(shadowStatic).map(([name, value]) => `--shadow-${name}: ${value};`),
+    /* A drop a storefront re-tones (`brandToned`) goes through `--jg-shadow-*`,
+     * which the storefront block can reassign; the rest are written in place. */
+    ...Object.entries(shadowStatic).map(([name, value]) =>
+      (brandToned.shadowStatic as readonly string[]).includes(name)
+        ? `--shadow-${name}: var(--jg-shadow-${name});`
+        : `--shadow-${name}: ${value};`,
+    ),
   ];
 
   const sections: string[] = [];
@@ -891,10 +977,10 @@ export function buildPresetCss(): string {
   sections.push(
     [
       '/* --- Theme: dark is the default ------------------------------------------- */',
-      block(
-        ':root',
-        emitThemeVars(semanticDark, shadowDark, insetShadowDark, gradientDark, 'dark'),
-      ),
+      block(':root', [
+        ...emitThemeVars(semanticDark, shadowDark, insetShadowDark, gradientDark, 'dark'),
+        ...brandToned.shadowStatic.map((name) => `--jg-shadow-${name}: ${shadowStatic[name]};`),
+      ]),
     ].join('\n'),
   );
 
@@ -920,6 +1006,34 @@ export function buildPresetCss(): string {
       '}',
       '',
       block(":root[data-theme='light']", lightVars),
+    ].join('\n'),
+  );
+
+  const storefront = (theme: 'dark' | 'light') => [
+    ...toned(
+      theme === 'dark' ? insetShadowDark : insetShadowLight,
+      brandToned.insetShadow,
+      'jg-inset-shadow-',
+    ),
+    ...toned(theme === 'dark' ? gradientDark : gradientLight, brandToned.gradient, 'jg-gradient-'),
+    ...(theme === 'dark' ? toned(shadowStatic, brandToned.shadowStatic, 'jg-shadow-') : []),
+  ];
+  sections.push(
+    [
+      '/* --- A white-label storefront (TASK-117u4, TASK-107g) ---------------------',
+      " * `apps/web` marks a brand's domain `<html data-brand>` and writes its",
+      ' * `site.brand_colors` as `--jeiger-*` beside it. The brand plates read',
+      ' * those in the `@theme` bridge above; these are the tones drawn at an',
+      ' * alpha — the rim, the inner light, the drop — with each ember step read',
+      ' * through `--jeiger-brand` first (`brandToned`). Nowhere else matches.',
+      ' */',
+      block(':root[data-brand]', storefront('dark')),
+      '',
+      '@media (prefers-color-scheme: light) {',
+      block(":root[data-brand]:not([data-theme='dark'])", storefront('light'), INDENT),
+      '}',
+      '',
+      block(":root[data-brand][data-theme='light']", storefront('light')),
     ].join('\n'),
   );
 

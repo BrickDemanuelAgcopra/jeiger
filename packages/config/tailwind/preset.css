@@ -78,8 +78,8 @@
   --color-glass: var(--jeiger-glass, var(--jg-glass));
   --color-glass-control: var(--jeiger-glass-control, var(--jg-glass-control));
   --color-glass-border: var(--jeiger-glass-border, var(--jg-glass-border));
-  --color-glass-brand: var(--jeiger-glass-brand, var(--jg-glass-brand));
-  --color-glass-brand-border: var(--jeiger-glass-brand-border, var(--jg-glass-brand-border));
+  --color-glass-brand: var(--jeiger-glass-brand, var(--jeiger-brand, var(--jg-glass-brand)));
+  --color-glass-brand-border: var(--jeiger-glass-brand-border, var(--jeiger-brand-hover, var(--jeiger-brand, var(--jg-glass-brand-border))));
   --color-glass-danger: var(--jeiger-glass-danger, var(--jg-glass-danger));
   --color-foreground: var(--jeiger-foreground, var(--jg-foreground));
   --color-foreground-muted: var(--jeiger-foreground-muted, var(--jg-foreground-muted));
@@ -203,7 +203,7 @@
   --shadow-glow-ember: 0 0 0 1px oklch(0.70 0.19 42 / 0.5), 0 0 32px -4px oklch(0.70 0.19 42 / 0.55);
   --shadow-glow-uv: 0 0 0 1px oklch(0.70 0.19 290 / 0.5), 0 0 32px -4px oklch(0.70 0.19 290 / 0.55);
   --shadow-ring-focus: 0 0 0 2px var(--color-canvas), 0 0 0 4px var(--color-ring);
-  --shadow-glass-ember: 0 10px 28px -12px oklch(0.70 0.19 42 / 0.5), 0 2px 6px -2px oklch(0.60 0.19 40 / 0.3);
+  --shadow-glass-ember: var(--jg-shadow-glass-ember);
   --shadow-glass-uv: 0 10px 28px -12px oklch(0.70 0.19 290 / 0.5), 0 2px 6px -2px oklch(0.60 0.19 289 / 0.3);
   --blur-glass: 25px;
   --blur-overlay: 8px;
@@ -427,6 +427,7 @@
   --jg-gradient-glass-lens: radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.24), oklch(0.99 0.004 70 / 0.06) 15%, transparent 50%);
   --jg-gradient-glass-lens-press: radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.12), oklch(0.99 0.004 70 / 0.03) 15%, transparent 50%);
   color-scheme: dark;
+  --jg-shadow-glass-ember: 0 10px 28px -12px oklch(0.70 0.19 42 / 0.5), 0 2px 6px -2px oklch(0.60 0.19 40 / 0.3);
 }
 
 /* --- Theme: light ---------------------------------------------------------
@@ -573,6 +574,31 @@
   --jg-gradient-glass-lens: radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.9), oklch(0.99 0.004 70 / 0.35) 15%, transparent 50%);
   --jg-gradient-glass-lens-press: radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.45), oklch(0.99 0.004 70 / 0.18) 15%, transparent 50%);
   color-scheme: light;
+}
+
+/* --- A white-label storefront (TASK-117u4, TASK-107g) ---------------------
+ * `apps/web` marks a brand's domain `<html data-brand>` and writes its
+ * `site.brand_colors` as `--jeiger-*` beside it. The brand plates read
+ * those in the `@theme` bridge above; these are the tones drawn at an
+ * alpha — the rim, the inner light, the drop — with each ember step read
+ * through `--jeiger-brand` first (`brandToned`). Nowhere else matches.
+ */
+:root[data-brand] {
+  --jg-inset-shadow-glass-brand: inset 0 3px 1px -1px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 55%, transparent), inset 0 -5px 4px -5px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-600)) 50%, transparent), inset 0 0 10px -6px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 35%, transparent);
+  --jg-gradient-glass-rim-brand: linear-gradient(150deg, oklch(0.99 0.004 70 / 0.62) 0%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 40%, transparent) 30%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 22%, transparent) 60%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 75%, transparent) 100%);
+  --jg-shadow-glass-ember: 0 10px 28px -12px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-500)) 50%, transparent), 0 2px 6px -2px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-600)) 30%, transparent);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-brand]:not([data-theme='dark']) {
+    --jg-inset-shadow-glass-brand: inset 0 3px 1px -1px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 60%, transparent), inset 0 -5px 4px -5px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-700)) 45%, transparent), inset 0 0 10px -6px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 30%, transparent);
+    --jg-gradient-glass-rim-brand: linear-gradient(150deg, oklch(0.99 0.004 70 / 0.72) 0%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 45%, transparent) 30%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 25%, transparent) 60%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-400)) 85%, transparent) 100%);
+  }
+}
+
+:root[data-brand][data-theme='light'] {
+  --jg-inset-shadow-glass-brand: inset 0 3px 1px -1px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 60%, transparent), inset 0 -5px 4px -5px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-700)) 45%, transparent), inset 0 0 10px -6px color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 30%, transparent);
+  --jg-gradient-glass-rim-brand: linear-gradient(150deg, oklch(0.99 0.004 70 / 0.72) 0%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 45%, transparent) 30%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-300)) 25%, transparent) 60%, color-mix(in oklab, var(--jeiger-brand, var(--color-ember-400)) 85%, transparent) 100%);
 }
 
 /* --- Keyframes ------------------------------------------------------------ */

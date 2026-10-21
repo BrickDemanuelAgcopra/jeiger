@@ -41,7 +41,27 @@
 const BLUR = 'backdrop-blur-glass backdrop-saturate-160';
 const LENS = 'bg-(image:--gradient-glass-lens) bg-no-repeat';
 
-export const glassSurface = `jg-glass border border-glass-border bg-glass ${LENS} bg-size-[100%_min(100%,--spacing(20))] ${BLUR} inset-shadow-glass`;
+const PANEL = `jg-glass border border-glass-border bg-glass ${LENS} bg-size-[100%_min(100%,--spacing(20))]`;
+
+export const glassSurface = `${PANEL} ${BLUR} inset-shadow-glass`;
+
+/**
+ * A panel **in the page's flow** — a dashboard's titled panel, one of a
+ * column of them — is `glassSurface` without the backdrop filter (TASK-117u4).
+ *
+ * Nothing ever passes behind an in-flow panel but the canvas and its glows,
+ * and those are wide radial gradients a 25px blur leaves as they are, so the
+ * filter drew nothing a reader could see; what it cost was real. Every
+ * `backdrop-filter` is a backdrop layer the engine composites on each frame,
+ * off-screen ones included, and on a long dashboard (fourteen panels on a
+ * business's analytics page) Linux WebKit stopped producing animation frames
+ * at all: no frame in 20 seconds measured on Playwright's WebKit 1.64 in its
+ * Linux image, frames every ~16 ms with the panels' filter off and the bars'
+ * and buttons' kept (TASK-117u4). The fill, lens, rim, inner light
+ * and outline are the same; a surface content scrolls under — a sticky bar,
+ * a sidebar, a toast, a menu — keeps `glassSurface` and its blur.
+ */
+export const glassPane = `${PANEL} inset-shadow-glass`;
 
 export const glassControl = `jg-glass jg-glass-control border ${LENS} bg-size-[100%_56%] ${BLUR} active:bg-(image:--gradient-glass-lens-press)`;
 

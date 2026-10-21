@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
-import { glassSurface } from '../lib/glass.js';
+import { glassPane, glassSurface } from '../lib/glass.js';
 
 /**
  * The container every JEIGER surface builds on: masonry product cards, event
@@ -18,6 +18,10 @@ import { glassSurface } from '../lib/glass.js';
  *   a curved lens across the top, inner light, a translucent fill and a
  *   saturating blur, rounder than a card (`rounded-glass`), lifted by
  *   `shadow-lg`.
+ * - `pane` — a glass panel in the page's flow, one of a column of them over
+ *   the canvas: `glass` without the backdrop blur (`glassPane`), because
+ *   nothing passes behind it but the canvas, and a page of blurred panels
+ *   starved Linux WebKit of animation frames (TASK-117u4).
  * - `outline` — a boundary with no fill: a grouping that must not read as a
  *   separate plane.
  *
@@ -31,6 +35,7 @@ export const cardVariants = cva('flex flex-col text-foreground', {
       default: 'rounded-card border border-border bg-surface inset-shadow-edge shadow-sm',
       raised: 'rounded-card border border-border bg-surface-muted inset-shadow-edge shadow-md',
       glass: `rounded-glass ${glassSurface} shadow-lg`,
+      pane: `rounded-glass ${glassPane} shadow-lg`,
       outline: 'rounded-card border border-border-strong bg-transparent',
     },
     interactive: {

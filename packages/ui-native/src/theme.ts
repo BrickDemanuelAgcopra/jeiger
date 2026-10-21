@@ -28,7 +28,14 @@
  * `accent`); `DESIGN.md` carries the mapping table for anyone arriving from it.
  */
 
-import { oklchToCss, oklchToHex, parseOklch, type ColorToken, jeigerTokens } from '@jeiger/config';
+import {
+  brandToneStep,
+  oklchToCss,
+  oklchToHex,
+  parseOklch,
+  type ColorToken,
+  jeigerTokens,
+} from '@jeiger/config';
 import { PixelRatio, Platform } from 'react-native';
 
 /* -------------------------------------------------------------------------
@@ -126,6 +133,22 @@ export const PLATFORM_OVERRIDES = {
    */
   glass: { dark: 0.82, light: 0.86 },
 } as const;
+
+/**
+ * What a brand paints over an ember step inside a brand-toned glass tone
+ * (`jeigerTokens.brandToned`: the rim, the inner light, the drop), as
+ * `#RRGGBB` — or `undefined` to keep the step. The web storefront's
+ * `var(--jeiger-brand, var(--color-<step>))`: the brand's `brand` first, then
+ * its override of that ramp step.
+ */
+type Follow = (step: PaletteKey) => string | undefined;
+
+/** A token `oklch()` as an opaque hex and its alpha, an ember step following the brand. */
+function tokenColour(value: string, follow?: Follow): { hex: string; alpha: number } {
+  const step = follow === undefined ? undefined : brandToneStep(value);
+  const painted = step === undefined || follow === undefined ? undefined : follow(step);
+  return { hex: painted ?? oklchToHex(value), alpha: parseOklch(value).alpha };
+}
 
 function buildColors(name: ThemeName, paletteHex: Readonly<Record<string, string>> = {}): Colors {
   const merged = {
@@ -414,12 +437,6 @@ export interface Sheen {
   locations: readonly [number, number, ...number[]];
 }
 
-/** The alpha of an `rgba(…)` string (1 for an opaque colour). */
-function alphaOf(color: string): number {
-  const match = /^rgba\([^)]*,\s*([\d.]+)\)$/.exec(color);
-  return match ? Number(match[1]) : 1;
-}
-
 /** An `rgba(…)`/`rgb(…)`/`#hex` colour without its alpha. */
 function opaque(color: string): string {
   return color.startsWith('rgba')
@@ -445,9 +462,15 @@ function opaque(color: string): string {
  * plate in the dark theme, so a pressed danger plate keeps its fill and
  * answers with the press scale alone.
  */
-function plates(c: Colors) {
-  const plate = alphaOf(c.glassBrand);
-  const rim = alphaOf(c.glassBrandBorder);
+function plates(c: Colors, name: ThemeName) {
+  // The alphas are the tokens', not the colours': a brand's plate is its own
+  // colour, opaque, and UV must not follow it (`brandTheme`).
+  const token = {
+    ...jeigerTokens.semantic.dark,
+    ...(name === 'light' ? jeigerTokens.semantic.light : {}),
+  };
+  const plate = parseOklch(token['glass-brand']).alpha;
+  const rim = parseOklch(token['glass-brand-border']).alpha;
   const tint = (color: string, alpha: number) => withAlpha(opaque(color), alpha);
   return Object.freeze({
     brand: c.glassBrand,
@@ -487,18 +510,18 @@ export interface InsetLayer {
 const INSET =
   /^inset\s+0(?:px)?\s+(-?[\d.]+)(?:px)?\s+([\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(oklch\([^)]*\))$/;
 
-function insetLayers(css: string): readonly InsetLayer[] {
+function insetLayers(css: string, follow?: Follow): readonly InsetLayer[] {
   return Object.freeze(
     css.split(/,(?![^(]*\))/).map((part) => {
       const match = INSET.exec(part.trim());
       if (!match) throw new Error(`not an inset shadow this theme can read: ${part}`);
-      const colour = match[4] as string;
+      const { hex, alpha } = tokenColour(match[4] as string, follow);
       return Object.freeze({
         y: Number(match[1]),
         blur: Number(match[2]),
         spread: Number(match[3]),
-        color: oklchToHex(colour),
-        opacity: parseOklch(colour).alpha,
+        color: hex,
+        opacity: alpha,
       });
     }),
   );
@@ -589,23 +612,24 @@ export function innerLight(
  * with an Android `elevation` declared in the `md` step's spirit (the colour
  * reaches Android 9+ through `shadowColor`).
  */
-function dropShadow(css: string): Shadow {
+function dropShadow(css: string, follow?: Follow): Shadow {
   const match = /^0(?:px)?\s+(-?[\d.]+)px\s+([\d.]+)px\s+(-?[\d.]+)px\s+(oklch\([^)]*\))/.exec(
     css.trim(),
   );
   if (!match) throw new Error(`not a drop shadow this theme can read: ${css}`);
-  const colour = match[4] as string;
-  return shadow(
-    Number(match[1]),
-    Number(match[2]) / 2,
-    parseOklch(colour).alpha,
-    6,
-    oklchToHex(colour),
-  );
+  const { hex, alpha } = tokenColour(match[4] as string, follow);
+  return shadow(Number(match[1]), Number(match[2]) / 2, alpha, 6, hex);
 }
 
-function buildGlass(name: ThemeName) {
-  const c = colors[name];
+/**
+ * The glass for one theme. A brand (`brandTheme`) passes its painted colours
+ * and its `follow`, which reaches exactly the tokens the web's stylesheet
+ * writes through `--jeiger-brand` (`jeigerTokens.brandToned`): the brand
+ * plate and outline (through `c`), its rim, its inner light and its drop.
+ */
+function buildGlass(name: ThemeName, c: Colors = colors[name], follow?: Follow) {
+  const toned = jeigerTokens.brandToned;
+  const tone = (list: readonly string[], key: string) => (list.includes(key) ? follow : undefined);
   const token = {
     ...jeigerTokens.semantic.dark,
     ...(name === 'light' ? jeigerTokens.semantic.light : {}),
@@ -628,7 +652,7 @@ function buildGlass(name: ThemeName) {
     /** The specular rim per tone (`--gradient-glass-rim*`), stroked `rimWidth` wide. */
     rims: Object.freeze({
       neutral: angledGradient(gradients['glass-rim']),
-      brand: angledGradient(gradients['glass-rim-brand']),
+      brand: angledGradient(gradients['glass-rim-brand'], tone(toned.gradient, 'glass-rim-brand')),
       uv: angledGradient(gradients['glass-rim-uv']),
       danger: angledGradient(gradients['glass-rim-danger']),
     }) satisfies Readonly<Record<GlassTone, AngledGradient>>,
@@ -644,18 +668,21 @@ function buildGlass(name: ThemeName) {
     /** The inner light per tone (`--inset-shadow-glass*`); danger wears the neutral one. */
     inner: Object.freeze({
       neutral: insetLayers(inset.glass),
-      brand: insetLayers(inset['glass-brand']),
+      brand: insetLayers(inset['glass-brand'], tone(toned.insetShadow, 'glass-brand')),
       uv: insetLayers(inset['glass-uv']),
       danger: insetLayers(inset.glass),
     }) satisfies Readonly<Record<GlassTone, readonly InsetLayer[]>>,
     /** The outer shadow a control casts: a warm drop under the accent plates. */
     lift: Object.freeze({
       neutral: sh.sm,
-      brand: dropShadow(jeigerTokens.shadow.static['glass-ember']),
+      brand: dropShadow(
+        jeigerTokens.shadow.static['glass-ember'],
+        tone(toned.shadowStatic, 'glass-ember'),
+      ),
       uv: dropShadow(jeigerTokens.shadow.static['glass-uv']),
       danger: sh.sm,
     }) satisfies Readonly<Record<GlassTone, Shadow>>,
-    plates: plates(c),
+    plates: plates(c, name),
   });
 }
 
@@ -720,7 +747,7 @@ function radialGlow(css: string): Glow {
  * colour at zero opacity (CSS's premultiplied interpolation); a gradient may
  * not open on it.
  */
-function gradientStops(body: string, css: string): readonly GlowStop[] {
+function gradientStops(body: string, css: string, follow?: Follow): readonly GlowStop[] {
   const raw = body.split(/,(?![^(]*\))/).map((part) => {
     const stop = STOP.exec(part.trim());
     if (!stop) throw new Error(`a gradient stop this theme cannot read: ${part}`);
@@ -742,8 +769,9 @@ function gradientStops(body: string, css: string): readonly GlowStop[] {
       if (previous === '') throw new Error(`a gradient cannot open on transparent: ${css}`);
       return { offset, color: previous, opacity: 0 };
     }
-    previous = oklchToHex(colour);
-    return { offset, color: previous, opacity: parseOklch(colour).alpha };
+    const { hex, alpha } = tokenColour(colour, follow);
+    previous = hex;
+    return { offset, color: previous, opacity: alpha };
   });
   return Object.freeze(stops);
 }
@@ -758,10 +786,13 @@ export interface AngledGradient {
 const ANGLED = /^linear-gradient\(\s*(-?[\d.]+)deg\s*,(.*)\)$/;
 
 /** `linear-gradient(150deg, oklch(…) 0%, …)` → its angle and stops; another shape throws. */
-function angledGradient(css: string): AngledGradient {
+function angledGradient(css: string, follow?: Follow): AngledGradient {
   const match = ANGLED.exec(css.trim());
   if (!match) throw new Error(`not an angled linear-gradient this theme can read: ${css}`);
-  return Object.freeze({ angle: Number(match[1]), stops: gradientStops(match[2] as string, css) });
+  return Object.freeze({
+    angle: Number(match[1]),
+    stops: gradientStops(match[2] as string, css, follow),
+  });
 }
 
 /**
@@ -942,8 +973,12 @@ const BRAND_HEX = /^#[0-9a-f]{6}$/iu;
  *
  * A name that is neither, or a value that is not `#rrggbb`, is ignored — the
  * caller has already judged the pairs (`brandColorsDrawn`), and this package
- * judges them again rather than trusting a style it is handed. The shadows
- * and the type are the core's: no brand setting names them.
+ * judges them again rather than trusting a style it is handed. The glass
+ * follows the web storefront (TASK-117u4): the brand plate and its outline are
+ * the brand's own colours, opaque (`jeigerTokens.brandPlates`: `glass-brand`
+ * ← `brand`, `glass-brand-border` ← `brand-hover` ← `brand`), and the rim,
+ * inner light and drop take the brand at the core's alphas (`Follow`). The
+ * shadows and the type are the core's: no brand setting names them.
  */
 export function brandTheme(theme: Theme, brandColors: Readonly<Record<string, string>>): Theme {
   const paletteHex: Record<string, string> = {};
@@ -956,10 +991,25 @@ export function brandTheme(theme: Theme, brandColors: Readonly<Record<string, st
   }
   if (Object.keys(paletteHex).length === 0 && Object.keys(semanticHex).length === 0) return theme;
 
-  const painted = { ...buildColors(theme.name, paletteHex), ...semanticHex } as Colors;
+  // The brand plates read the brand's colours before the theme's, as the web's
+  // `--color-glass-brand` does; a plate the brand names itself wins.
+  const plateHex = Object.fromEntries(
+    Object.entries(jeigerTokens.brandPlates).flatMap(([token, chain]) => {
+      const hex = [token, ...chain].map((name) => semanticHex[camel(name)]).find(Boolean);
+      return hex === undefined ? [] : [[camel(token), hex]];
+    }),
+  );
+  // The tones follow `brand` first, then the ramp step they are drawn in.
+  const follow: Follow = (step) => semanticHex.brand ?? paletteHex[step];
+  const painted = Object.freeze({
+    ...buildColors(theme.name, paletteHex),
+    ...plateHex,
+    ...semanticHex,
+  }) as Colors;
   return Object.freeze({
     ...theme,
-    colors: Object.freeze(painted),
+    colors: painted,
+    glass: buildGlass(theme.name, painted, follow),
     palette: Object.freeze({
       ...theme.palette,
       ...Object.fromEntries(Object.entries(paletteHex).map(([key, hex]) => [camel(key), hex])),

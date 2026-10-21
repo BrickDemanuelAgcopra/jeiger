@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { buildPresetCss, jeigerTokens, remFromPx } from '../src/tailwind-preset.js';
+import { brandToneStep, buildPresetCss, jeigerTokens, remFromPx } from '../src/tailwind-preset.js';
 
 /**
  * `tailwind/preset.css` is generated, so it needs two guarantees a type checker
@@ -259,6 +259,94 @@ describe('token tree', () => {
     // 25px: the largest radius expo-blur's Android intensity (capped at 100,
     // divided by 4) matches exactly (packages/ui-native surface test).
     expect(jeigerTokens.blur.glass).toBe('25px');
+  });
+
+  it("paints a storefront's glass in its brand, and leaves the core's exactly as it was", () => {
+    // TASK-117u4 (TASK-107g): a white-label brand's `--jeiger-brand` must
+    // reach the primary button's glass, and the core must not move.
+    const preset = buildPresetCss();
+    const emitted = (property: string) =>
+      [...preset.matchAll(new RegExp(`^\\s*${property}: (.*);$`, 'gm'))].map(
+        ([, value]) => value as string,
+      );
+    const { brandPlates, brandToned } = jeigerTokens;
+
+    // The plate and its outline: the brand's own colours, then the theme's.
+    expect(emitted('--color-glass-brand')).toStrictEqual([
+      'var(--jeiger-glass-brand, var(--jeiger-brand, var(--jg-glass-brand)))',
+    ]);
+    expect(emitted('--color-glass-brand-border')).toStrictEqual([
+      'var(--jeiger-glass-brand-border, var(--jeiger-brand-hover, var(--jeiger-brand, var(--jg-glass-brand-border))))',
+    ]);
+    for (const key of Object.keys(brandPlates) as (keyof typeof brandPlates)[]) {
+      // The theme values themselves are the literals, as before.
+      expect(emitted(`--jg-${key}`), key).toStrictEqual([
+        jeigerTokens.semantic.dark[key],
+        jeigerTokens.semantic.light[key],
+        jeigerTokens.semantic.light[key],
+      ]);
+    }
+
+    // The tones: the core's literal in the theme blocks, and on a storefront
+    // each ember step through the brand. Mixed with `transparent`, a colour
+    // keeps its L C H and takes N% as its alpha (premultiplied interpolation),
+    // so replacing each mix by its step at N/100 gives the literal back.
+    const MIX =
+      /color-mix\(in oklab, var\(--jeiger-brand, var\(--color-([a-z0-9-]+)\)\) ([\d.]+)%, transparent\)/g;
+    const core = (value: string) =>
+      value.replace(MIX, (_, step: string, percent: string) => {
+        const literal = jeigerTokens.palette[step as keyof typeof jeigerTokens.palette];
+        expect(literal, `${step} is not a palette step`).toBeDefined();
+        return literal.replace(/\)$/, ` / ${Number(percent) / 100})`);
+      });
+    const cases = [
+      ...brandToned.insetShadow.map((key) => ({
+        property: `--jg-inset-shadow-${key}`,
+        dark: jeigerTokens.insetShadow.dark[key],
+        light: jeigerTokens.insetShadow.light[key],
+      })),
+      ...brandToned.gradient.map((key) => ({
+        property: `--jg-gradient-${key}`,
+        dark: jeigerTokens.gradient.dark[key],
+        light: jeigerTokens.gradient.light[key],
+      })),
+    ];
+    let mixes = 0;
+    const untoned = (property: string, value: string) => {
+      mixes += [...value.matchAll(MIX)].length;
+      for (const [literal] of value.replace(MIX, '').matchAll(/oklch\([^)]*\)/g)) {
+        expect(brandToneStep(literal), `${property}: ${literal} is an untoned ember`).toBe(
+          undefined,
+        );
+      }
+    };
+    for (const { property, dark, light } of cases) {
+      // Dark, light under each switch; then the storefront's three.
+      const values = emitted(property);
+      expect(values.slice(0, 3), property).toStrictEqual([dark, light, light]);
+      expect(values.slice(3).map(core), property).toStrictEqual([dark, light, light]);
+      for (const value of values.slice(3)) untoned(property, value);
+    }
+    for (const key of brandToned.shadowStatic) {
+      const literal = jeigerTokens.shadow.static[key];
+      expect(emitted(`--shadow-${key}`)).toStrictEqual([`var(--jg-shadow-${key})`]);
+      const values = emitted(`--jg-shadow-${key}`);
+      expect(values, key).toHaveLength(2);
+      expect(values[0], key).toBe(literal);
+      expect(core(values[1]!), key).toBe(literal);
+      untoned(key, values[1]!);
+    }
+    expect(mixes).toBeGreaterThanOrEqual(cases.length * 3 + brandToned.shadowStatic.length);
+    expect(preset).toContain(':root[data-brand] {');
+    expect(preset).toContain(":root[data-brand][data-theme='light'] {");
+    expect(preset).toContain(":root[data-brand]:not([data-theme='dark']) {");
+
+    // And Tailwind keeps both ends: the ramp steps the mixes fall back to, and
+    // the drop through its theme variable.
+    for (const step of ['ember-300', 'ember-400', 'ember-500', 'ember-600', 'ember-700']) {
+      expect(css).toContain(`--color-${step}: var(--jeiger-${step}, oklch`);
+    }
+    expect(css).toContain('--tw-shadow: var(--jg-shadow-glass-ember)');
   });
 
   it('draws the liquid glass rim brightest at the top-left with a coloured glint at the bottom-right', () => {
