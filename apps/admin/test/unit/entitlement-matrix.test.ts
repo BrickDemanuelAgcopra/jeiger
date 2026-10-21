@@ -50,6 +50,14 @@ describe('keysForAudience', () => {
     }
   });
 
+  it('offers groups.max on a consumer plan, as a limit (q1233)', () => {
+    // The owner's Free save writes {"limit":1} here (docs/launch-meetup/RUNBOOK.md);
+    // with the key on organizers alone the row was not on the screen at all.
+    expect(keysForAudience('consumer').find((entry) => entry.key === 'groups.max')).toMatchObject({
+      kind: 'limit',
+    });
+  });
+
   it('carries each key’s kind, which is what decides the value’s shape', () => {
     for (const entry of keysForAudience('consumer')) {
       expect(entry.kind).toBe(FEATURE_KEY_META[entry.key].kind);

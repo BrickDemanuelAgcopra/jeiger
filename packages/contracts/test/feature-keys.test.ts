@@ -114,4 +114,11 @@ describe('featureKeysFor', () => {
     expect(business).toContain('menu_vision');
     expect(organizer).toContain('groups.max');
   });
+
+  it('sells groups.max to consumers as well as organizers (q1233)', () => {
+    // Every account registers as a consumer; without this the Free plan's
+    // matrix has no column for it and nobody on prod can create a group.
+    expect(featureKeysFor('consumer')).toContain('groups.max');
+    expect(featureKeysFor('organizer')).toContain('groups.max');
+  });
 });
