@@ -19,7 +19,7 @@
  * came back with its title blank, and once the title was held in state, with
  * its **category** back on "Choose a category" — a reset `<select>` is not
  * restored from React state. So every form here is dispatched from `onSubmit`
- * ({@link useForumForm}), which calls the action in a transition without the
+ * ({@link useKeptForm}), which calls the action in a transition without the
  * reset, and keeps `action` for a browser with no JavaScript. Fields are still
  * held in state ({@link useDraft}); a success navigates or re-renders the page
  * from the server, so nothing needs clearing.
@@ -31,7 +31,7 @@
  * there is no forum-side queue, and the report form says so.
  */
 
-import { startTransition, useActionState, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { broadcastWait, broadcastWaitUnits, forumReportNoteRequired } from '@jeiger/contracts';
 import { Button, Input } from '@jeiger/ui';
@@ -46,6 +46,7 @@ import {
   withdrawForumThread,
 } from '@/actions/forum.actions';
 import type { ActionResult } from '@/actions/action-result';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { CsrfField, errorFor, FormSuccess } from '@/components/forms/form-parts';
 import { categoryOptionLabel, type CategoryOption } from '@/lib/forum-view';
 import type { ApiReportReason } from '@/lib/server/content';
@@ -115,38 +116,6 @@ function useDraft(initial: string): {
   return { value, onChange: (event) => setValue(event.target.value) };
 }
 
-type ForumAction<T> = (
-  previous: ActionResult<T> | undefined,
-  form: FormData,
-) => Promise<ActionResult<T>>;
-
-/**
- * A form over one forum action, dispatched without React's post-action reset
- * (see the header). `pending` replaces `useFormStatus`, which only sees a
- * submission React itself dispatched.
- */
-function useForumForm<T>(serverAction: ForumAction<T>): {
-  readonly result: ActionResult<T> | undefined;
-  readonly pending: boolean;
-  readonly formProps: {
-    readonly action: (form: FormData) => void;
-    readonly onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
-  };
-} {
-  const [result, dispatch, pending] = useActionState<ActionResult<T> | undefined, FormData>(
-    serverAction,
-    undefined,
-  );
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    startTransition(() => {
-      dispatch(data);
-    });
-  };
-  return { result, pending, formProps: { action: dispatch, onSubmit } };
-}
-
 function Submit({
   pending,
   pendingLabel,
@@ -205,7 +174,7 @@ export function ThreadComposer({
   const category = useDraft(categoryId ?? '');
   const title = useDraft('');
   const body = useDraft('');
-  const { result, pending, formProps } = useForumForm<never>(startForumThread);
+  const { result, pending, formProps } = useKeptForm<never>(startForumThread);
 
   const categoryMessage = errorFor(result, 'categoryId');
   // The city was chosen on the page before this form and has no control here,
@@ -305,7 +274,7 @@ export function ReplyComposer({
   const field = useId();
   const fieldError = useId();
   const draft = useDraft('');
-  const { result, pending, formProps } = useForumForm<never>(replyToForumThread);
+  const { result, pending, formProps } = useKeptForm<never>(replyToForumThread);
   const message = errorFor(result, 'body');
 
   return (
@@ -366,7 +335,7 @@ export function EditPost({
   const fieldError = useId();
   const title = useDraft(post.kind === 'thread' ? post.title : '');
   const text = useDraft(body);
-  const { result, pending, formProps } = useForumForm<null>(
+  const { result, pending, formProps } = useKeptForm<null>(
     post.kind === 'thread' ? editForumThread : editForumReply,
   );
   const message = errorFor(result, 'body');
@@ -437,7 +406,7 @@ export function WithdrawPost({
   readonly hasReplies: boolean;
 }): React.JSX.Element {
   const t = useTranslations('talk.withdraw');
-  const { result, pending, formProps } = useForumForm<null>(
+  const { result, pending, formProps } = useKeptForm<null>(
     post.kind === 'thread' ? withdrawForumThread : withdrawForumReply,
   );
 
@@ -497,7 +466,7 @@ export function ReportPost({
   const noteId = useId();
   const [chosen, setChosen] = useState(reasons[0]?.key ?? '');
   const note = useDraft('');
-  const { result, pending, formProps } = useForumForm<{ caseId: string }>(reportForumPost);
+  const { result, pending, formProps } = useKeptForm<{ caseId: string }>(reportForumPost);
   const requiresNote = forumReportNoteRequired(reasons, chosen);
 
   return (
