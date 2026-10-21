@@ -12,6 +12,12 @@
  *
  * So it runs synchronously in `<body>`, before anything below it renders.
  *
+ * ## Dark unless somebody chose light (TASK-117s, ADR-012)
+ *
+ * The design system is dark-first. With no stored choice the script writes
+ * `data-theme="dark"` itself, so an OS light preference no longer turns a
+ * first visit light; a stored `light` and the header's toggle still win.
+ *
  * ## It is the only inline script in the app, and it carries the nonce
  *
  * Next stamps its own scripts automatically from the CSP header, but this one
@@ -38,7 +44,7 @@
  */
 
 /** No template literal, no concatenation, nothing from a request. */
-const THEME_SCRIPT = `(function(){try{var s=document.currentScript;if(s&&s.nonce){window.__webpack_nonce__=s.nonce}}catch(e){}try{var t=localStorage.getItem('jg-theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t)}}catch(e){}})();`;
+const THEME_SCRIPT = `(function(){try{var s=document.currentScript;if(s&&s.nonce){window.__webpack_nonce__=s.nonce}}catch(e){}try{var t=localStorage.getItem('jg-theme');document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark')}catch(e){}})();`;
 
 export function ThemeScript({ nonce }: { readonly nonce?: string | undefined }): React.JSX.Element {
   return (

@@ -211,6 +211,9 @@ test.describe('known design-system defects', () => {
   test.fail();
 
   test('the brand and link colours do not yet meet WCAG AA contrast', async ({ page }) => {
+    // The defect is the light theme's ember pair; since TASK-117s a first visit
+    // is dark, so the light theme is chosen the way a visitor chooses it.
+    await page.addInitScript(() => localStorage.setItem('jg-theme', 'light'));
     await page.goto('/login', { waitUntil: 'networkidle' });
 
     const { violations } = await new AxeBuilder({ page })

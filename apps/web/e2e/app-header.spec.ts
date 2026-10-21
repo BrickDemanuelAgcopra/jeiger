@@ -16,9 +16,9 @@ import { DATABASE_REQUIRED, cleanUpAccounts, databaseIsLocal } from './support/f
  * pair, PRD §12). Each state is screenshotted into the test's output folder —
  * the proof the task's acceptance asks for.
  *
- * The theme is set the two ways a visitor sets it: the OS preference
- * (`emulateMedia`), and the header's toggle, whose choice must survive a reload
- * because `ThemeScript` reads it back before first paint.
+ * The theme is set the way a visitor sets it — a stored choice, which is what
+ * the header's toggle writes and `ThemeScript` reads back before first paint.
+ * The OS preference decides nothing since TASK-117s: a first visit is dark.
  */
 
 const PREFIX = 'p117c';
@@ -44,13 +44,19 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
   ).toEqual([]);
 }
 
-/** What the stylesheet resolved: dark-first, light on the OS preference or a stored choice. */
-async function resolvedTheme(page: Page): Promise<'dark' | 'light'> {
+/** What `ThemeScript` resolved: the stored choice, else dark (TASK-117s). */
+async function resolvedTheme(page: Page): Promise<'dark' | 'light' | null> {
   return page.evaluate(() => {
     const chosen = document.documentElement.getAttribute('data-theme');
-    if (chosen === 'dark' || chosen === 'light') return chosen;
-    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    return chosen === 'dark' || chosen === 'light' ? chosen : null;
   });
+}
+
+/** Store a theme the way the toggle does, then load `/` with it. */
+async function openHomeIn(page: Page, scheme: 'dark' | 'light'): Promise<void> {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.evaluate((value) => localStorage.setItem('jg-theme', value), scheme);
+  await page.goto('/', { waitUntil: 'networkidle' });
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -60,8 +66,7 @@ async function shoot(page: Page, name: string): Promise<void> {
 test.describe('the consumer header, signed out', () => {
   for (const scheme of ['dark', 'light'] as const) {
     test(`on / in the ${scheme} theme: the AppHeader with no axe violations`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.goto('/', { waitUntil: 'networkidle' });
+      await openHomeIn(page, scheme);
 
       const header = page.locator('header[data-slot="app-header"]');
       await expect(header).toBeVisible();
@@ -78,6 +83,13 @@ test.describe('the consumer header, signed out', () => {
       await shoot(page, `signed-out-${scheme}`);
     });
   }
+
+  test('a first visit is dark, whatever the OS prefers (TASK-117s)', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    expect(await resolvedTheme(page)).toBe('dark');
+    await expect(page.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
+  });
 
   test('the theme toggle flips the page and the choice survives a reload', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -140,8 +152,7 @@ test.describe('the consumer header, signed in', () => {
     await registerThroughForm(page, account);
 
     for (const scheme of ['dark', 'light'] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.goto('/', { waitUntil: 'networkidle' });
+      await openHomeIn(page, scheme);
       const header = page.locator('header[data-slot="app-header"]');
 
       await expect(header.getByRole('link', { name: 'Events' })).toBeVisible();

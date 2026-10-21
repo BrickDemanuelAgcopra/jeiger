@@ -284,8 +284,16 @@ describe('the theme toggle', () => {
     ).toBeInTheDocument();
   });
 
-  it('follows an OS light preference when nothing was chosen', async () => {
+  it('stays dark under an OS light preference when nothing was chosen (TASK-117s)', async () => {
     stubMatchMedia(true);
+    const header = await draw(false);
+    expect(
+      within(header).getByRole('button', { name: 'Switch to light theme' }),
+    ).toBeInTheDocument();
+  });
+
+  it('reads a chosen light theme', async () => {
+    document.documentElement.setAttribute('data-theme', 'light');
     const header = await draw(false);
     expect(
       within(header).getByRole('button', { name: 'Switch to dark theme' }),
