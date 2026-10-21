@@ -219,7 +219,10 @@ for (const theme of ['dark', 'light']) {
             for (const [height, font] of SIZES[kind]) {
               const top = (height - font) / 2;
               for (const y of [top, height / 2, top + font]) {
-                const bg = over(lensAt(l, y, height / 2), paint(plate, insetAt(p.inner, y, height)));
+                const bg = over(
+                  lensAt(l, y, height / 2),
+                  paint(plate, insetAt(p.inner, y, height)),
+                );
                 const r = ratio(fg, bg);
                 worst[state] ??= {};
                 const cell = (worst[state][placement] ??= { r: Infinity, where: '' });
@@ -232,8 +235,14 @@ for (const theme of ['dark', 'light']) {
           }
         }
       }
-      const label = kind === 'Badge' ? 'glass Badge' : name === 'neutral' ? 'neutral (and chip, off)' : name;
-      rows.push({ theme, plate: label, worst, v3: V3[theme][kind === 'Badge' ? 'glass Badge' : name] ?? null });
+      const label =
+        kind === 'Badge' ? 'glass Badge' : name === 'neutral' ? 'neutral (and chip, off)' : name;
+      rows.push({
+        theme,
+        plate: label,
+        worst,
+        v3: V3[theme][kind === 'Badge' ? 'glass Badge' : name] ?? null,
+      });
     }
   }
 }
@@ -244,7 +253,12 @@ console.log(
 );
 console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
 for (const r of rows) {
-  const cells = [r.worst.rest?.page, r.worst.rest?.panel, r.worst.pressed?.page, r.worst.pressed?.panel];
+  const cells = [
+    r.worst.rest?.page,
+    r.worst.rest?.panel,
+    r.worst.pressed?.page,
+    r.worst.pressed?.panel,
+  ];
   const present = cells.filter((c) => c !== undefined);
   const min = present.reduce((a, c) => (c.r < a.r ? c : a));
   console.log(
