@@ -31,7 +31,8 @@
     "themeToLight": "Switch to light theme"
   },
   "home": {
-    "title": "Discover what's around you",
+    "title": "Find the thing. Make it an event.",
+    "createEvent": "Create event",
     "subtitle": "Local businesses, group events and the people going to them.",
     "signedOutCta": "Create an account to save products and join events.",
     "feedComingSoon": "The product feed arrives with the next release.",

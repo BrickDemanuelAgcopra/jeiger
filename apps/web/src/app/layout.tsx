@@ -164,7 +164,7 @@ export default async function RootLayout({
       style={brandThemeStyle(shop.colors)}
       data-brand={shop.brand?.slug}
     >
-      <body className="min-h-dvh bg-surface text-foreground antialiased">
+      <body className="min-h-dvh bg-canvas bg-(image:--gradient-uv-glow) bg-no-repeat text-foreground antialiased">
         <ThemeScript nonce={nonce} />
         <NextIntlClientProvider>
           <SkipLink />

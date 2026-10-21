@@ -78,7 +78,10 @@ export default async function ConsumerLayout({
 
         <SiteNotices signedIn={signedIn} csrf={csrf} />
 
-        <main id={MAIN_CONTENT_ID} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+        <main
+          id={MAIN_CONTENT_ID}
+          className="mx-auto w-full max-w-app flex-1 px-4 pt-7 pb-20 sm:px-8"
+        >
           {callReasons === null ? (
             children
           ) : (

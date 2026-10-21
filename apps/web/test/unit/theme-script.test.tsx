@@ -6,6 +6,7 @@
  *   dialog's scroll-lock `<style>` is nonced (TASK-104b found every dialog
  *   reporting a `style-src-elem` violation).
  * - It still applies a stored theme, and a missing nonce changes nothing.
+ * - With nothing stored it writes dark, whatever the OS prefers (TASK-117s).
  */
 
 import { cleanup, render } from '@testing-library/react';
@@ -51,6 +52,23 @@ describe('ThemeScript', () => {
     localStorage.setItem('jg-theme', 'dark');
     run(undefined);
     expect((window as NonceWindow).__webpack_nonce__).toBeUndefined();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('writes dark when nothing is stored', () => {
+    run('abc123');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('keeps a stored light choice', () => {
+    localStorage.setItem('jg-theme', 'light');
+    run('abc123');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('reads anything else as dark', () => {
+    localStorage.setItem('jg-theme', 'sepia');
+    run('abc123');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 });

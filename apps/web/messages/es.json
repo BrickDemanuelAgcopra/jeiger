@@ -31,7 +31,8 @@
     "themeToLight": "Cambiar al tema claro"
   },
   "home": {
-    "title": "Descubre lo que hay cerca",
+    "title": "Encuentra el plan. Conviértelo en un evento.",
+    "createEvent": "Crear evento",
     "subtitle": "Negocios locales, eventos de grupo y la gente que va a ellos.",
     "signedOutCta": "Crea una cuenta para guardar productos y unirte a eventos.",
     "feedComingSoon": "El muro de productos llega en la próxima versión.",

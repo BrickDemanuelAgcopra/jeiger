@@ -10,9 +10,9 @@
  *
  * ## The theme is read from the document, not held in React
  *
- * `ThemeScript` writes `data-theme` before first paint from `localStorage`, and
- * with no stored choice the stylesheet follows `prefers-color-scheme`. Both are
- * outside React, so the toggle subscribes to them with `useSyncExternalStore`
+ * `ThemeScript` writes `data-theme` before first paint — the stored choice, or
+ * `dark` when there is none (TASK-117s: the design is dark-first, whatever the
+ * OS prefers). It is outside React, so the toggle subscribes to it with `useSyncExternalStore`
  * rather than copying them into state in an effect. The server snapshot is
  * `undefined` — the server cannot know — so the first client render matches
  * the server's markup and the real theme lands in the render after hydration.
@@ -28,24 +28,18 @@ import { AppHeader, type Theme } from '@jeiger/ui';
 /** The key `ThemeScript` reads before paint. */
 const THEME_KEY = 'jg-theme';
 
-const LIGHT_QUERY = '(prefers-color-scheme: light)';
-
 function subscribe(onChange: () => void): () => void {
-  const media = window.matchMedia(LIGHT_QUERY);
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  media.addEventListener('change', onChange);
   return () => {
     observer.disconnect();
-    media.removeEventListener('change', onChange);
   };
 }
 
 function documentTheme(): Theme {
   const chosen = document.documentElement.getAttribute('data-theme');
-  if (chosen === 'dark' || chosen === 'light') return chosen;
-  // The design system is dark-first: only an OS light preference turns it light.
-  return window.matchMedia(LIGHT_QUERY).matches ? 'light' : 'dark';
+  // The design system is dark-first: only a chosen `light` is light.
+  return chosen === 'light' ? 'light' : 'dark';
 }
 
 function serverTheme(): Theme | undefined {
@@ -58,7 +52,7 @@ function chooseTheme(theme: Theme): void {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
     // Storage refused (private mode, blocked site data): the choice still
-    // holds for this page, and the next one falls back to the OS preference.
+    // holds for this page, and the next one falls back to dark.
   }
 }
 

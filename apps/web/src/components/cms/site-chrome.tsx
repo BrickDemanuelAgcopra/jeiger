@@ -56,7 +56,7 @@ export async function SiteFooter({
     <footer className="border-t border-border">
       <nav
         aria-label={t('footerLabel')}
-        className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 text-sm"
+        className="mx-auto flex w-full max-w-app flex-col gap-6 px-4 py-8 text-sm sm:px-8"
       >
         {menu === null ? null : <CmsFooterNav items={menu.items} />}
         <p className="text-foreground-muted">
@@ -82,7 +82,7 @@ export async function SiteNotices({
   if (announcements.length === 0 && consent.length === 0) return null;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 pt-4">
+    <div className="mx-auto flex w-full max-w-app flex-col gap-2 px-4 pt-4 sm:px-8">
       <LegalConsent items={consent} csrf={csrf} />
       <AnnouncementBanners announcements={announcements} />
     </div>
