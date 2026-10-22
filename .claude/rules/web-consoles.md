@@ -1243,3 +1243,16 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   event form whose action sits behind `@Requires`. The card's Upgrade press does the same from
   `cardQuotaResets(page.actions)`: `gateOutcome` folds `quota` into `upgrade`, so a component that must
   tell the two apart needs the decision's reason passed beside the outcome, never re-derived.
+- **Every typed event form is a kept form; success still resets (`apps/web`, TASK-130a).** The last fifteen
+  `<form action>`s in `components/events/` with a typed box moved to
+  `useKeptForm(action, { resetOnSuccess: true })`: the hook remembers the form it submitted and calls
+  `form.reset()` on `result.ok`, which is what React's own reset did, so **only a refusal behaves
+  differently**. Pass the option on any form that relied on emptying after success (a composer, a new row);
+  leave it off where the box should show the saved value. The hook builds `new FormData(form, submitter)`:
+  without the submitter the RSVP form's Going / Maybe / Not going (three submit buttons carrying
+  `response`) sent no answer at all. A zod refusal behind a box goes through **`fromZodWorded(error,
+message, sentences)`** with a map in `lib/event-form-sentences.ts` keyed by the `errorFor` path; a
+  refinement's own sentence is kept. The test that every map key is a path its schema reports is what
+  catches a renamed field. A table-driven component test (`event-forms-kept.test.tsx`) finds each form by a
+  box's `name`; mock `useRouter` with **one** object for the file — a fresh router per render made the
+  door console's `onScanned` effect loop until the worker aborted (exit 134).

@@ -45,6 +45,7 @@ import type { ActionResult } from '@/actions/action-result';
 import { buyTickets, quoteTickets } from '@/actions/ticket.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { isKnownRefusal } from '@/lib/refusal-copy';
 import {
   TICKETS_BOUGHT_PATH,
@@ -82,7 +83,11 @@ export function TicketCheckout({
   /** One key per decision: kept across a retry, replaced when the basket changes. */
   const key = useRef<string | null>(null);
 
-  const [quote, quoteAction, quoting] = useActionState(quoteTickets, undefined);
+  const {
+    result: quote,
+    pending: quoting,
+    formProps: quoteActionForm,
+  } = useKeptForm(quoteTickets, { resetOnSuccess: true });
   const [order, orderAction, ordering] = useActionState<
     ActionResult<TicketCheckoutResult> | undefined,
     FormData
@@ -119,7 +124,7 @@ export function TicketCheckout({
        * is caught under the lock, where a code that ran out *is* a refusal
        * because nobody may be charged more than the page showed them.
        */}
-      <form action={quoteAction} className="flex flex-col gap-4">
+      <form {...quoteActionForm} className="flex flex-col gap-4">
         <EventFields csrf={csrf} eventId={eventId} />
         <ul className="flex flex-col gap-3">
           {tiers.map((tier) => (

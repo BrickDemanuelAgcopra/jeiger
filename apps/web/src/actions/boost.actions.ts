@@ -35,9 +35,10 @@ import {
   type AdPromotionPurchaseResult,
 } from '@jeiger/contracts';
 
+import { BOOST_SENTENCES } from '@/lib/event-form-sentences';
 import {
   failure,
-  fromZod,
+  fromZodWorded,
   success,
   type ActionFailure,
   type ActionResult,
@@ -129,7 +130,8 @@ export async function buyBoost(
     },
     ...(Object.keys(targeting).length === 0 ? {} : { targeting }),
   });
-  if (!parsed.success) return fromZod(parsed.error, 'Check the boost’s details.');
+  if (!parsed.success)
+    return fromZodWorded(parsed.error, 'Check the boost’s details.', BOOST_SENTENCES);
 
   try {
     return success(

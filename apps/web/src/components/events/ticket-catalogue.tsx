@@ -46,6 +46,7 @@ import {
 } from '@/actions/ticket.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { isKnownRefusal } from '@/lib/refusal-copy';
 import { TICKET_REFUSALS } from '@/lib/ticket-view';
 
@@ -177,7 +178,11 @@ function TierForm({
 }): React.JSX.Element {
   const t = useTranslations('events.tickets');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(saveTicketTier, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(saveTicketTier, { resetOnSuccess: true });
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
@@ -185,7 +190,7 @@ function TierForm({
 
   return (
     <form
-      action={formAction}
+      {...formActionForm}
       className="flex flex-col gap-3 rounded-lg border border-border-muted p-4"
       aria-label={tier === null ? t('addTier') : t('editTier', { name: tier.name })}
       data-testid={tier === null ? 'tier-new-form' : 'tier-edit-form'}
@@ -351,7 +356,11 @@ function PromoForm({
 }): React.JSX.Element {
   const t = useTranslations('events.tickets');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(saveTicketPromo, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(saveTicketPromo, { resetOnSuccess: true });
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
@@ -359,7 +368,7 @@ function PromoForm({
 
   return (
     <form
-      action={formAction}
+      {...formActionForm}
       className="flex flex-col gap-3 rounded-lg border border-border-muted p-4"
       aria-label={t('addPromo')}
       data-testid="promo-new-form"
