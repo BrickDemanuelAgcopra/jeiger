@@ -70,7 +70,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 
 | Module | Responsibilities | PRD areas |
 |---|---|---|
-| **identity** | Registration, OAuth, OTP, sessions, 2FA, passkeys, deletion/recovery, GDPR export, impersonation | AUTH-* |
+| **identity** | Registration, OAuth, OTP, sessions, 2FA, passkeys, deletion/recovery, GDPR export, impersonation — TASK-133: `GET /me/country-hints` (the account's `country` and the country of its own phone, two alpha-2 codes and never the number; the web phone box's default, PRD §12 q1236) | AUTH-* |
 | **profile** | Unified profile, dating extension, field catalog, media library, privacy, completion %, badges; `SENSITIVE_FIELD_REGIONS` (P100d: where the four sensitive fields may be collected) | PROF-* |
 | **taxonomy** | Categories, topics, attributes, eligibility rules, catalogs (prompts, interests, Opening Moves) | TAX-* |
 | **geo** | Geo hierarchy, PostGIS polygons, geocoding proxy, radius, timezone/currency, Travel Mode | GEO-* |

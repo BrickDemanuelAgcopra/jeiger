@@ -28,6 +28,15 @@ import type { z } from 'zod';
 
 const PHONE_PUNCTUATION = /[\s().-]/gu;
 
+/** Which step of the phone box's default answered (`lib/server/phone-countries.ts`). */
+export type PhoneCountryStep = 'remembered' | 'edge' | 'account' | 'phone' | 'language';
+
+/** Where the phone box's country picker starts, and why. */
+export interface PhoneCountryDefault {
+  readonly country: string;
+  readonly step: PhoneCountryStep;
+}
+
 export const PARTICIPANT_FIELD_MESSAGES = {
   name: "Enter the person's name.",
   email: 'Enter an email address, for example name@example.com.',

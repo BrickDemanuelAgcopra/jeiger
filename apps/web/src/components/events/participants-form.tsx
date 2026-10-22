@@ -17,7 +17,8 @@
  * box it is about (TASK-130). Only a successful add empties the row.
  *
  * The phone box has a country picker beside it (TASK-133, PRD §12 q1236),
- * starting on the viewer's region and always shown, so `0917 123 4567` with
+ * starting on the default `lib/server/phone-countries.ts` chooses (the host's
+ * last pick first) and always shown, so `0917 123 4567` with
  * the Philippines is sent as `+639171234567`. The list is built on the server;
  * the number is parsed by the action, never in the browser.
  */
@@ -32,6 +33,7 @@ import { addParticipant, removeParticipant } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
+import type { PhoneCountryDefault } from '@/lib/participant-form';
 
 export interface ParticipantsFormProps {
   readonly csrf: string;
@@ -42,8 +44,8 @@ export interface ParticipantsFormProps {
   readonly locked: boolean;
   /** TASK-133. Every country the phone box can read, named for the viewer. */
   readonly phoneCountries: readonly { readonly value: string; readonly label: string }[];
-  /** The viewer's region, when the phone library knows it. */
-  readonly defaultPhoneCountry: string | undefined;
+  /** Where the picker starts, and which step of the default chose it (`lib/server/phone-countries.ts`). */
+  readonly phoneDefault: PhoneCountryDefault | undefined;
 }
 
 export function ParticipantsForm({
@@ -54,7 +56,7 @@ export function ParticipantsForm({
   isDate,
   locked,
   phoneCountries,
-  defaultPhoneCountry,
+  phoneDefault,
 }: ParticipantsFormProps): React.JSX.Element {
   const t = useTranslations('events.participants');
   const router = useRouter();
@@ -143,9 +145,10 @@ export function ParticipantsForm({
           <Select
             label={t('phoneCountryLabel')}
             name="phoneCountry"
-            defaultValue={defaultPhoneCountry ?? ''}
+            defaultValue={phoneDefault?.country ?? ''}
             options={[{ value: '', label: t('phoneCountryNone') }, ...phoneCountries]}
             data-testid="phone-country"
+            data-default-step={phoneDefault?.step ?? 'none'}
           />
           <Input
             label={t('phoneLabel')}

@@ -316,46 +316,65 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await expect(phone).toHaveValue('');
   });
 
-  test('a number dialled at home is stored in international form for the country chosen (TASK-133)', async ({
-    page,
-  }) => {
-    test.setTimeout(180_000);
-    await signUp(page, false);
+  test.describe('a browser in the Philippines with no country header (TASK-133)', () => {
+    // Accept-Language `en-PH`. Nothing sends a country header, as on prod: the
+    // default must come from step 4 of the chain (the account has no country
+    // and no phone), and the picker is never touched.
+    test.use({ locale: 'en-PH' });
 
-    await createFromCard(page, 'Meetup Event');
-    await continueToForm(page, `${PREFIX} phone country`);
+    test('defaults the phone country to PH, stores a number dialled at home in international form, and remembers the pick', async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await signUp(page, false);
 
-    const add = page.getByRole('form', { name: 'Add a participant' });
-    const name = add.getByLabel('Name', { exact: true });
-    const phone = add.getByLabel('Phone', { exact: true });
-    const country = add.getByLabel('Phone country');
-    await country.selectOption('PH');
+      await createFromCard(page, 'Meetup Event');
+      await continueToForm(page, `${PREFIX} phone country`);
 
-    /* Not a Philippine number: refused beside the box, every box kept. */
-    await expect(async () => {
-      await name.fill('Ana');
-      await phone.fill('0917 12');
+      const add = page.getByRole('form', { name: 'Add a participant' });
+      const name = add.getByLabel('Name', { exact: true });
+      const phone = add.getByLabel('Phone', { exact: true });
+      const country = add.getByLabel('Phone country');
+      await expect(country).toHaveValue('PH');
+      await expect(add.getByTestId('phone-country')).toHaveAttribute(
+        'data-default-step',
+        'language',
+      );
+
+      /* Not a Philippine number: refused beside the box, every box kept. */
+      await expect(async () => {
+        await name.fill('Ana');
+        await phone.fill('0917 12');
+        await expect(name).toHaveValue('Ana');
+        await expect(phone).toHaveValue('0917 12');
+      }).toPass();
+      await add.getByRole('button', { name: 'Add participant' }).click();
+      await expect(phone).toHaveAccessibleDescription(
+        'Check the number for the country chosen, or start it with + and the country code.',
+      );
       await expect(name).toHaveValue('Ana');
       await expect(phone).toHaveValue('0917 12');
-    }).toPass();
-    await add.getByRole('button', { name: 'Add participant' }).click();
-    await expect(phone).toHaveAccessibleDescription(
-      'Check the number for the country chosen, or start it with + and the country code.',
-    );
-    await expect(name).toHaveValue('Ana');
-    await expect(phone).toHaveValue('0917 12');
-    await expect(country).toHaveValue('PH');
+      await expect(country).toHaveValue('PH');
 
-    /* The whole number, as it is dialled in the Philippines. */
-    await expect(async () => {
-      await phone.fill('0917 123 4567');
-      await expect(phone).toHaveValue('0917 123 4567');
-    }).toPass();
-    await add.getByRole('button', { name: 'Add participant' }).click();
-    const list = page.getByRole('list', { name: 'Participants' });
-    await expect(list.getByText('Ana', { exact: true })).toBeVisible();
-    await expect(list.getByText('+639171234567')).toBeVisible();
-    await expect(phone).toHaveValue('');
+      /* The whole number, as it is dialled in the Philippines. */
+      await expect(async () => {
+        await phone.fill('0917 123 4567');
+        await expect(phone).toHaveValue('0917 123 4567');
+      }).toPass();
+      await add.getByRole('button', { name: 'Add participant' }).click();
+      const list = page.getByRole('list', { name: 'Participants' });
+      await expect(list.getByText('Ana', { exact: true })).toBeVisible();
+      await expect(list.getByText('+639171234567')).toBeVisible();
+      await expect(phone).toHaveValue('');
+
+      /* The host's pick is kept: the next visit starts on it, from the cookie. */
+      await page.reload();
+      await expect(add.getByTestId('phone-country')).toHaveAttribute(
+        'data-default-step',
+        'remembered',
+      );
+      await expect(country).toHaveValue('PH');
+    });
   });
 
   test('a new event keeps the time zone its organizer chose across two saves (TASK-124)', async ({

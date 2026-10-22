@@ -23,6 +23,11 @@ const redirect = vi.fn((to: string) => {
 });
 vi.mock('next/navigation', () => ({ redirect: (to: string) => redirect(to) }));
 vi.mock('@/lib/server/session', () => ({ accessToken: async () => 'token' }));
+// TASK-133: the host's pick is kept for the next row (`phone-countries.test.ts`).
+const rememberPhoneCountry = vi.fn(async (_picked: string | undefined) => undefined);
+vi.mock('@/lib/server/phone-countries', () => ({
+  rememberPhoneCountry: (picked: string | undefined) => rememberPhoneCountry(picked),
+}));
 // P75: every action forwards the edge headers (`edge-forwarding.test.ts`).
 vi.mock('@/lib/server/bff', () => ({
   forwardedFromHeaders: async () => ({ geo: { 'cf-ipcountry': 'CA', 'cf-ipcity': 'Toronto' } }),
@@ -331,6 +336,7 @@ describe('addParticipant (TASK-130)', () => {
     expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({
       body: { name: 'Ana', phone: '+639171234567' },
     });
+    expect(rememberPhoneCountry).toHaveBeenLastCalledWith('PH');
   });
 
   it('refuses a number that is not valid for the country chosen, sending nothing (TASK-133)', async () => {
@@ -340,6 +346,8 @@ describe('addParticipant (TASK-130)', () => {
     );
     expect(result).toMatchObject({ ok: false, fieldErrors: [{ path: 'phone' }] });
     expect(apiFetch).not.toHaveBeenCalled();
+    // A refused row still keeps the host's pick: they chose it either way.
+    expect(rememberPhoneCountry).toHaveBeenLastCalledWith('PH');
   });
 
   it('reads a number typed with + as written, whatever country is chosen (TASK-133)', async () => {

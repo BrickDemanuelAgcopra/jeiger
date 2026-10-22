@@ -29,7 +29,6 @@ import { getRequestConfig } from 'next-intl/server';
 
 import { LOCALE_COOKIE } from '@/lib/cookies';
 import {
-  COUNTRY_HEADER,
   DEFAULT_FORMATTING,
   DEFAULT_LOCALE,
   formattingFor,
@@ -37,6 +36,9 @@ import {
   localeFromAcceptLanguage,
   type Locale,
 } from '@/i18n/locales';
+
+/** The country header the API's geo step sets, mirrored by the ingress. */
+const COUNTRY_HEADER = 'x-jeiger-country';
 
 export default getRequestConfig(async () => {
   const [cookieStore, headerList] = await Promise.all([cookies(), headers()]);
