@@ -553,6 +553,23 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'product_comments',
+    description:
+      'Comments under a product on its page (TASK-132): anybody signed in may add one, reply, ' +
+      'like and report; the author withdraws their own and the business removes one from its ' +
+      'own product. Off: no comment is accepted and the section is not drawn. Comments already ' +
+      'written are kept and come back when it is turned on again.',
+    source:
+      'PRD HOME-9; feature map §6 ("Product page: comments"); ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    /*
+     * No gated keys, the `guest_survey` posture: §29 sells no tier of
+     * commenting, so naming a feature key would refuse every account at
+     * `can()`'s `plan` step. The service asks the flag.
+     */
+    gates: [],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +
