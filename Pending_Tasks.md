@@ -4,7 +4,7 @@ Seeded by **P01 · TASK-001** from `docs/IMPLEMENTATION_PLAN.md`. One line per p
 
 Format: `- [ ] TASK-### · PRD IDs · scope · acceptance`. PRD IDs come from the plan's Appendix A coverage map. Where a task carries no PRD requirement of its own (repo, infra, CI, release gates), the doc references from its `Refs:` line stand in their place; `—` means the plan cites neither — the case for the four UI-parity and quality-gate prompts whose requirements are covered by the task they mirror.
 
-Rules (§0.4): one prompt per session, `/clear` between them; do not start a task until the previous one is recorded in `Completed_Tasks.md` with evidence; if a task overflows a context window, split it here into `TASK-###a/b/c` and finish them in order — never skip a bullet.
+Rules (§0.4): one prompt per session, `/clear` between them; do not start a task until the previous one is recorded in `docs/tasks/completed/TASK-###.md` with evidence; if a task overflows a context window, split it here into `TASK-###a/b/c` and finish them in order — never skip a bullet.
 
 ## ★ FIRST PRIORITY — consumer UI matches the Claude Design (owner, 2026-10-17)
 

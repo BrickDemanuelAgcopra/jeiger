@@ -57,7 +57,7 @@ Check, in this order:
    makes rollback possible"). A dropped or renamed column the running release still reads is a blocker.
 5. **Every import, decorator, config key and flag exists** — read `node_modules` or the docs, as CLAUDE.md
    requires of the author.
-6. `Pending_Tasks.md` / `Completed_Tasks.md` were updated with evidence.
+6. `Pending_Tasks.md` and the task's `docs/tasks/completed/TASK-###.md` were updated with evidence.
 
 Post the verdict as one comment. The first line is machine-readable; the local Claude merges only on
 `approve`:

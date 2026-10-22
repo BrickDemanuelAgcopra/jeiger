@@ -1,0 +1,58 @@
+- [x] TASK-045 · 2026-09-13 · PRD CS-1, CS-2, CS-3, CS-7, EVT-7 · Feature map §12 · PDD §4, §5.2 (`events`, `event_participants`, `cost_share_schemes`), §6, §8.1, §8.2, §8.3, §18, §21 (`costshare.pct_steps`, `event.invite_expiry_hours`, `event.counter_proposal_max_rounds`) · ADR-053 · ADR-009 q4 · PRD §12 q234–240 (new) · **`modules/costshare` opens: schemes, the apportionment engine, the estimated cost and both negotiation state machines.**
+
+  **Prompt:** P45 · **Commits:** `ee13679` deps, `7c6aa0c` + `4b65381` contracts, `828b07c` event port, `8229102` venue pricing, `1bdcd98` costshare module, `e9a202c` tests, `8942003` docs.
+
+  **What was built**
+  - **Contracts** (`src/cost-share.ts`): `COST_SHARE_SCHEME_DEFAULTS` (Meetup ORGANIZER_ALL/EQUAL/CUSTOM; Date RPS_CHALLENGE/ORGANIZER_ALL/FIFTY_FIFTY/CUSTOM, RPS behind `rps.challenge`); both machines as data — `EVENT_STATE_TRIGGER_RULES`, `PARTICIPANT_TRIGGER_RULES`, derived `*_TRANSITIONS`; `CostShareWrite`/`Send`/`View`/`FieldError`/`Estimate`/`SchemeAdminPatch` schemas.
+  - **Migration** `1789002700000-CreateCostShareTables`: `cost_share_schemes` (enabled, `enabled_regions text[]`, `feature_key`; two-person schemes only on `date`; country-code CHECK; seeded `DO NOTHING`), `event_cost_shares` (computed and override cost side by side; RPS ⇔ null organizer share; no override under RPS; CUSTOM ⇔ inputs), `event_state_transitions` (catalogued states/triggers per subject, `from <> to`, `actor_kind` only, **append-only by trigger on UPDATE/DELETE/TRUNCATE**).
+  - **Event module** exports **`EVENT_NEGOTIATION`** (locked snapshot + patch inside the caller's transaction); `EventStore.findForUpdate/findParticipant/updateParticipant`; participant add/remove refused once `state ≠ Draft`, re-read under the lock.
+  - **Engine** (pure): `apportion` (ORGANIZER_ALL; EQUAL largest-remainder whole percentages; CUSTOM ∈ steps, one per row, sum 100; FIFTY_FIFTY; RPS null; Date = 2 persons; percentages outside CUSTOM and overrides under RPS **refused** as `{field, code, message, party}`), `allocateMinor` (exact integer split), `nextEventState`, `triggerForAnswers`, `nextParticipantState` (round bound).
+  - **Estimate**: `max(flat + perPerson × party, minimumSpend)` via new `VenueService.pricingOf` + Σ theme product price × 1 via `ProductService.getPublic`; unpriced / unavailable / other-currency lines shown and excluded (`complete: false` ⇒ send needs an override, except RPS); override stored beside computed; live in Draft, frozen at send.
+  - **`NegotiationService`**: `setTerms`, `send` (published only; `invite_expires_at` from config; `max_rounds` snapshot; delayed `invite-expiry` job on the new **`costshare`** queue, idempotency key event+expiry), `respond` (P46 will call it), `onEventCancelled` (via `CostShareCancelListener` on `event.cancelled`), `expire` (`InviteExpiryProcessor`, re-checks state and exact expiry); every move one transaction under the event row lock with log rows; publishes `event.sent`, `event.participant.responded`, `event.confirmed` after commit.
+  - **Routes**: `GET/PUT /events/:eventId/cost-share`, `GET …/cost-share/schemes`, `POST /events/:eventId/send`; `PUT` is `@Requires({anyOf, select})` → `rps.challenge` for RPS else `event.create.<eventType>`, `send` → `event.create.<eventType>` (body kind checked against the event); `GET/PATCH /admin/cost-share/schemes` with `@AdminOnly` + `permission.config.read/edit`, audited.
+  - **Wiring**: `CostShareModule.forRoot({processors})` in `app.module.ts` (false) and `api-worker.module.ts` (true); entity registry; `db:seed` seeder; Helm `api-worker.queues += costshare`; `costshare` leaves the coverage exclude list.
+
+  **Acceptance, and where each criterion is proven**
+  - **Property tests pass** — `test/modules/costshare/apportion.property.test.ts` (13, fast-check 4.10.0, 500 runs each): shares sum to 100 for every accepted non-deferred apportionment and for CUSTOM under any step list; CUSTOM accepted ⇔ all shares in the steps ∧ one per row ∧ total 100 (random vectors **and** generated compositions of 100 with step lists holding some/all/none of them), wrong rows marked exactly; EQUAL within one point, leftover to first rows; `allocateMinor` hands out exactly the total, each part within one minor unit; **rounds ≤ max** over arbitrary trigger sequences, and rejection in the last round ends in Rejected after exactly `maxRounds` rejections. **Mutation checks:** EQUAL via `Math.round` → 2 failures; step-membership check disabled → 3 failures; both restored → 13 passed.
+  - **Every state transition tested (allowed and forbidden)** — `state-machines.test.ts` (80): all 42 event (state × trigger) pairs against a hand-written PDD §8.1 table (11 allowed, 31 forbidden), all 20 participant (status × trigger) pairs against PDD §8.2, the last-round landing, round-range guards, and 13 `triggerForAnswers` cases; contracts `cost-share.test.ts` (13) walks both derived from→to tables over every pair. `negotiation.service.test.ts` (42) drives them through the service: Draft→Sent, Sent→PartiallyAccepted→Confirmed, Sent→Confirmed, Sent→Cancelled (all reject), mixed stays PartiallyAccepted, RPS accept stops at PartiallyAccepted, organizer cancel from Sent/PartiallyAccepted/Confirmed and not from Draft/Cancelled/Expired, expiry from Sent/PartiallyAccepted and not before time/stale/settled; forbidden answers (Draft, terminal, twice, unknown).
+  - **Estimated-cost test with override** — `estimate.test.ts` (8): venue + products total; override stored beside computed and applied (incl. override 0); minimum spend; excluded lines; party excludes rejecters; unexpected product failure propagates. Service tests: override survives scheme changes, is cleared by switching to RPS, is required to send an incomplete estimate, and the frozen estimate ignores later price changes.
+  - **RPS hides other cost inputs / 2 persons** — service + controller tests: percentages → 400 `shares:unexpected_input`; override → 400 `estimatedCostOverrideMinor:unexpected_input`; 3 people → `participants:party_count`; `rps.challenge` denied → 403 in the pipeline's shape, also re-asked at send.
+  - **Row lock (database)** — `test/integration/cost-share.integration.test.ts` (7, PostGIS 16-3.5 pinned digest): terms + send write both modules' rows and the log; two simultaneous approvals with the first transaction paused after its locked read end `Confirmed` with log Sent→PartiallyAccepted→Confirmed. **Mutation check:** `findForUpdate` without `pessimistic_write` → `expected 'PartiallyAccepted' to be 'Confirmed'`; restored → pass. Plus seeded catalogue, two-person/duplicate/region CHECKs (`23514`/`23505`), RPS/CUSTOM CHECKs, append-only log (`0A000` on UPDATE, DELETE, TRUNCATE), down/up.
+
+  **Verification (executed)**
+
+  ```
+  $ pnpm -r outdated                  zod 4.6.4 → 4.6.5 (applied); otherwise only the React Native / Expo group
+  $ pnpm lint                         Tasks: 10 successful, 10 total
+  $ pnpm typecheck                    Tasks: 13 successful, 13 total
+  $ pnpm test                         Tasks: 13 successful, 13 total
+      contracts 49 files / 1112 passed · api 287 files / 5603 passed, 1 skipped
+      config 67 · ui 278 · web 204 · admin 210 · business 148
+  $ vitest run --project unit test/modules/costshare …
+      apportion.property 13 · state-machines 80 · negotiation.service 42 · cost-share.seams 15 · estimate 8
+      event-participants 20 (+6: frozen list ×5, lock re-read) · venue.service 30 (+2: pricingOf)
+  $ vitest (temporary PostGIS-only config) test/integration/{cost-share,event,migrations}.integration.test.ts
+      Test Files 3 passed · Tests 32 passed (cost-share 7)
+  $ UPDATE_OPENAPI_SNAPSHOT=1 vitest run test/contract   16 passed (+ cost-share and admin scheme routes)
+  $ prettier --check <changed files>  All matched files use Prettier code style!
+  $ pnpm audit --audit-level high     4 moderate, no high/critical
+  ```
+
+  The sweeps pass with the new routes: `requires-sweep.e2e.test.ts` (PUT/send carry `@Requires`, admin PATCH names a permission), `admin-routes.e2e.test.ts` (`AdminCostShareSchemesController` added), `composition-roots.test.ts`, `helm-chart.test.ts` (queue claimed by `api-worker`), `coverage-exclusions.test.ts`.
+
+  **Integration caveat.** As in TASK-043/044, the shared harness's OpenSearch Testcontainer never became healthy while `jeiger-k3s` runs ("URL / not accessible after 120000ms", reproduced this session), so the PostgreSQL files ran through a temporary Vitest config starting only the pinned PostGIS image; that config and its global setup were deleted. The full `test:integration` project and `test:cov` were **not** run locally.
+
+  **Files touched**
+  - **New — contracts:** `src/cost-share.ts`, `test/cost-share.test.ts`. **Amended:** `src/index.ts`.
+  - **New — api:** migration `1789002700000-CreateCostShareTables.ts`; `modules/costshare/{costshare.module,cost-share.controller,admin-cost-share-schemes.controller,cost-share.events,cost-share.store,costshare-errors}.ts`, `engine/{apportion,event-state-machine,participant-state-machine}.ts`, `schemes/{scheme-catalog.service,scheme-defaults}.ts`, `estimate/estimate.service.ts`, `negotiation/{negotiation.service,invite-expiry.processor,cost-share-cancel.listener}.ts`, `entities/cost-share.entity.ts`, `dto/cost-share.dto.ts`, `README.md`; `modules/event/negotiation/event-negotiation.{port,provider}.ts`.
+  - **Amended — api:** `app.module.ts`, `api-worker.module.ts`, `infra/database/{entity-registry.ts,scripts/seed.ts}`, `infra/queue/queue.constants.ts`, `modules/event/{event.module,event.store,participants/event-participant.service}.ts`, `modules/event/README.md`, `modules/business/venue/venue.service.ts`, `vitest.config.ts`.
+  - **Tests — api:** new `test/modules/costshare/{apportion.property,state-machines,estimate,negotiation.service,cost-share.seams}.test.ts`, `support/costshare-fakes.ts`, `test/integration/cost-share.integration.test.ts`; amended `test/modules/event/{event-participants.test.ts,support/event-fakes.ts}`, `test/modules/business/venue.service.test.ts`, `test/{admin-routes.e2e,coverage-exclusions}.test.ts`, `test/contract/openapi-surface.json`.
+  - **Infra:** `infra/helm/jeiger/values.yaml` (`api-worker` queues).
+  - **Docs:** `docs/adr/ADR-053-cost-share-core.md`, `docs/adr/README.md`, `docs/JEIGER_PRD.md` §12 q234–240, `CLAUDE.md` (negotiation / write-port pattern), `Pending_Tasks.md`.
+  - **Dependencies:** `fast-check` 4.10.0 (api, dev, exact); `zod` 4.6.4 → 4.6.5 across eight workspaces.
+
+  **Known and accepted**
+  - No route answers an invitation until P46 (`NegotiationService.respond` is ready); `proposal_rounds` and counter-proposals are P47 (round 1 is passed until then); `rps_resolved` has no caller until P58.
+  - EQUAL rounding and organizer-as-a-row (q234); expiry from PartiallyAccepted (q235); RPS acceptance waits for the game (q236); mixed answers stay PartiallyAccepted, and all-rejected/expired publish no domain event, so a venue booking requested at send is not withdrawn by them (q237); venue formula, qty 1, no currency conversion (q238); send needs publication and the list is fixed after send (q239); scheme regions use the requester's country, no scheme create/delete, a deleted draft leaves its terms row (q240).
+  - `GET /events/:eventId/cost-share` re-validates Draft custom shares against the global `costshare.pct_steps` (the view has no request region); `setTerms`/`send` use the request's region.
+  - `settlement` stays in `helm-chart.test.ts`'s unclaimed list (its label says P45, but settlement is CS-8 / P77 and was not built here).

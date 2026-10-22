@@ -47,7 +47,7 @@
  * **Executed:** 1/1 on Android at the Phase 3 gate (P75); the text below is the record of why it had not run.
  *
  * Runs only where Detox can build and boot the app. See the suite record in
- * `Completed_Tasks.md` and the note in `.detoxrc.cjs` for what that needs.
+ * `docs/tasks/completed/` and the note in `.detoxrc.cjs` for what that needs.
  */
 
 import { by, device, element, expect as detoxExpect, waitFor } from 'detox';

@@ -48,7 +48,7 @@ Deployment is **interleaved**, not left to the end: Dockerfiles + CI land in Pha
 ### 0.4 How to use this series
 
 1. Each prompt = **one Claude Code session** (`/clear` between prompts). Paste the **Session Header** (§0.5) first, then the prompt.
-2. Do not start a prompt until the previous one is in `Completed_Tasks.md` with evidence.
+2. Do not start a prompt until the previous one has its `docs/tasks/completed/TASK-###.md` with evidence.
 3. Prompt numbers map 1:1 to `TASK-###`. Prompt 01 seeds `Pending_Tasks.md` with all of them.
 4. When a prompt is too large for one context window, Claude must split it into sub-tasks `TASK-###a/b/c` in `Pending_Tasks.md` and finish them in order — never skip a bullet.
 5. Prerequisites you must provide before the marked prompts: Stripe test keys (P26), Twilio + SendGrid/Brevo test creds (P09), Google/Apple/Facebook OAuth apps (P11), FCM/APNs (P34), Contabo VPS SSH + domain DNS (P36), GHCR/GitHub environment secrets (P39), Zoom OAuth (P49), Veriff sandbox (P70), Apple Developer + Google Play accounts (P78, P110).
@@ -57,12 +57,12 @@ Deployment is **interleaved**, not left to the end: Dockerfiles + CI land in Pha
 
 ```
 You are the sole senior full-stack engineer, DevOps architect and AI-systems integrator for JEIGER.
-Read CLAUDE.md, Pending_Tasks.md, Completed_Tasks.md, then the PRD/PDD/feature-map sections cited below.
+Read CLAUDE.md, Pending_Tasks.md, the latest records in docs/tasks/completed/, then the PRD/PDD/feature-map sections cited below.
 Rules for this session:
 - Work ONLY the task(s) named below. Enter plan mode first: list files you will create/modify, cite the PRD IDs, then implement.
 - Install only latest stable (`pnpm add pkg@latest`, exact pins). Run `pnpm outdated` first. Verify every API against node_modules/README or official docs — never guess.
 - Every mutating endpoint gets `@Requires('<feature.key>')`; no plan/region conditionals in code; config values only via ConfigService/config table.
-- Finish with self-review: re-read the diff, run `pnpm lint typecheck test` (and integration tests where relevant), paste the output, and update Pending_Tasks.md / Completed_Tasks.md with date, PRD IDs, files touched, verification evidence.
+- Finish with self-review: re-read the diff, run `pnpm lint typecheck test` (and integration tests where relevant), paste the output, and update Pending_Tasks.md and write docs/tasks/completed/TASK-###.md with date, PRD IDs, files touched, verification evidence.
 - If a behaviour is not in the docs, do not invent it: record it under PRD §12 Open Questions and choose the PDD §21 default.
 - Conventional Commits with PRD ID, small commits.
 ```

@@ -1,0 +1,86 @@
+- [x] TASK-106d · 2026-10-04 · PRD MON-3 (data licensing) · feature map §39 row "Data licensing", §40 Monetization ▸ Data Licensing · PDD §4 (`monetization`), §5.2 (five tables), §13 (data licensing) · ADR-165 (new) · PRD §12 q1116–q1123 (new). **TASK-106d was split before any code (the overflow rule, the 106a/106b and 106c/106i precedent): licence invoicing is TASK-106j, recorded in Pending_Tasks.md.**
+  - **What shipped:**
+    - **Contracts** `data-licensing.ts`:
+      - source columns (dimension / measure), `isIdentifierColumnName` over `IDENTIFIER_NAME_PARTS`, `DatasetSourceSchema` refusing identifiers, duplicates, the reserved `subjects` and a source with no dimension;
+      - **the anonymisation**: `DatasetAccumulator` (distinct people per cell, a cell below `k` withheld whole, the withheld-cell count but never a people count) and `anonymiseFacts`; `effectiveK`; `DATA_LICENSING_K_FLOOR`;
+      - consent: `DATA_LICENSING_CONSENT_BASES`, `dataLicensingIncludes`;
+      - the dataset machine, the licence machine and its actors, request/offer/decision schemas, `dataLicenceInForce`;
+      - delivery: `dataReleasePeriodOf` (export, ISO week, UTC month), `isoWeekOf`, `dataReleaseCanonical`, `dataReleaseCsv` (formula-inert);
+      - read schemas (business and admin views of datasets and licences, releases, release content, downloads).
+      - Also: flag `data_licensing` (`gates: []`), config keys `data_licensing.k_min` (**no default**) and `data_licensing.consent_basis` (`opt_in`).
+    - **Migration `1789011000000-DataLicensing`:**
+      - tables `datasets`, `data_licensing_consents`, `data_licences`, `data_releases`, `data_release_downloads`;
+      - `datasets_no_identifier_check` (no `id` part in any selected column); one open licence per business and dataset; `data_licences_terms_guard` (agreed terms frozen);
+      - `UNIQUE (licence_id, period)` and append-only releases; downloads append-only except erasure nulling `user_id`;
+      - every catalogue CHECK in the watched form; lists indexed by their own instant.
+    - **`monetization/data-licensing/`:**
+      - `DatasetSourceRegistry` (`@Global()` via `DataLicensingSourcesModule`; refuses an identifier source, logged);
+      - `DatasetsService` (catalogue, draft → published → retired, preview of counts only, audited);
+      - `DataLicencesService` (request, offer, decline, accept, withdraw, terminate, expiry settled on read; staff acts audited);
+      - `DataReleasesService` (make: consent then k-anonymous cells, `not_configured` without `k_min`, `too_large` past 50 000 rows; deliver once per period; JSON/CSV reads logged);
+      - `DataConsentService`, `DataLicensingDataRightsContributor`, `DataLicensingStore`, README.
+      - Routes:
+        - `/admin/dataset-sources`, `/admin/datasets[/:id]`, `…/transition`, `GET …/preview`, `/admin/data-licences[/:id]`, `…/offer|decline|terminate`, `…/releases`, `…/downloads` (read `permission.plan.read`, write `permission.finance.manage`);
+        - `/businesses/:id/datasets[/:datasetId]`, `…/data-licences[/:id]`, `…/releases[/:releaseId][/csv]` (`permission.business.analytics`); request, accept, withdraw and `POST …/releases` (`permission.billing.manage`);
+        - `GET|PUT /me/data-licensing/consent` (waived `self-service`).
+    - **Content** `reviews/review-dataset.source.ts`: `content.reviews` (published reviews by kind reviewed, UTC month, rating; keyset pages), registered `@Optional()`.
+    - Wired: `app.module.ts` (`DataLicensingModule`), `api-worker.module.ts` (`DataLicensingDataRightsModule`), `content.module.ts`; `phase4-flags.sh` lists `data_licensing` in `EARLIER`.
+  - **Verification:**
+    - **Start of session:** `turbo run lint typecheck` 23/23, `format:check` clean.
+    - **Contracts** `data-licensing.test.ts` (new) **19/19**, property tests:
+      - a cell is released exactly when it holds ≥ k distinct people, and `suppressedCells` counts the rest (1 000 runs);
+      - measures sum every fact and a person counts once per cell (500);
+      - no released column is an identifier and no value is a subject id (500);
+      - **consent-withheld people absent**: the release equals the one made without them (1 000);
+      - order-independent (300); `effectiveK` never below the floor; periods well-formed and monotone (2 000); ISO week edges.
+      - `flag-keys.test.ts` and `config-keys.test.ts` (no-default list) updated. Contracts **163 files / 3 466**.
+    - **Integration** `data-licensing.integration.test.ts` (new) **21/21**: real PostgreSQL with every migration, the real review source over `reviews`, the real `admin_audit`.
+      - migration down/up; the identifier CHECK on a hand-written row;
+      - the registry refusing an identifier source; keyset paging over published reviews only;
+      - catalogue (audit, `duplicate_key`, `source_unavailable`, `invalid`, draft-only edits, publish/retire);
+      - **the acceptance:**
+        - **k-anonymity suppression**: three cells (4, 2 and 3 people; one person with three reviews counted once), k = 3 → two rows, one withheld; `k_min` raised to 4 → one row; `k_min` unset → `not_configured`;
+        - **no identifier column**: stored columns are exactly the five declared, no uuid anywhere in the stored rows or the CSV;
+        - **consent-withheld people absent**: nobody counted under `opt_in` before anyone answers; a "no" removes a person's reviews and drops a cell below k; under `opt_out` silence counts and a no still does not;
+        - 1 001 facts across two pages counted whole;
+      - licences: request → offer (re-offer) → accept, frozen terms (trigger), audit; another business's licence is 404 everywhere; flag off refuses request/accept and not withdraw; decline, terminate, `not_published`; lazy expiry with `ended_at` = term end; a lapsed offer cannot be accepted;
+      - delivery: five concurrent asks → one export; feed one release per month, refused outside its dates; every read logged newest first with keyset pages; releases and downloads append-only, erasure may null the reader; switched off still downloads;
+      - consent reads; erasure and export.
+    - **Mutations** — each file copied aside and restored byte for byte (checksums compared); **all 11 red**:
+      - contracts: suppression at 1 instead of k; facts counted instead of people (2 red); consent predicate ignored;
+      - API: A consent ignored; C k floor ignored; D identifier source registered; E no unique release key; F no lazy expiry; G no ownership check; H no download audit (2 red); I source pages ignored (2 red).
+    - **Found by the suite and fixed:** lists ordered by random uuid while documented "newest first" — now `(instant, id)` keysets.
+    - **Sweeps:**
+      - OpenAPI digest regenerated (503 insertions, 0 deletions; tier files unchanged).
+      - `check-catalogues` snapshot edited textually (six new catalogues).
+      - `admin-routes` gained `AdminDataLicensingController`; `requires-sweep` gained `MeDataLicensingController.set` (`self-service`).
+      - The admin-routes sweep caught two gates: the preview became a `GET`, and asking for a release moved to `permission.billing.manage` (it writes; the auditor holds `business.analytics`). ADR-165 §6 and q1121 record it.
+      - Sweep run 12 files / 389: contract, admin-routes, requires-sweep, route-shadowing, public-routes, composition-roots, phase4-flags, quality.
+    - **Totals:**
+      - Unit (`VITEST_MAX_WORKERS=6 turbo run test --concurrency=1 --continue --force`), 13/13 tasks: config 68; contracts 3 466; **api 670 files / 11 918 passed, 1 skipped**; ui 316; ui-native 340; game 50; web 1 056; business 711; admin 810; mobile 648.
+      - **Full `test:integration`: 99 files, 1 575 passed, 6 skipped** (~25 min). The data licensing suite was re-run 21/21 after the final lint refactor of the accumulator.
+    - **End of session:** `turbo run lint typecheck` 23/23, `format:check` clean (three oxlint findings in the new contracts file fixed first).
+    - **Not run / incomplete:**
+      - No Playwright or Detox: there is no screen yet (106f, 106g, 106h).
+      - No live `api-core` walk.
+      - `infra/helm/jeiger/verify.sh` still inherited red (`CALLS_JITSI_ORIGIN`, TASK-104); this task adds no queue or deployable.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{data-licensing.ts (new), config-keys.ts, flag-keys.ts, index.ts}`, `test/{data-licensing.test.ts (new), flag-keys.test.ts, config-keys.test.ts}`.
+    - API:
+      - `src/migrations/1789011000000-DataLicensing.ts` (new);
+      - `src/modules/monetization/data-licensing/*` (new), `monetization/README.md`;
+      - `src/modules/content/reviews/review-dataset.source.ts` (new), `content.module.ts`;
+      - `app.module.ts`, `api-worker.module.ts`.
+    - Tests: `test/integration/data-licensing.integration.test.ts` (new), `test/{admin-routes.e2e.test.ts, requires-sweep.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`.
+    - Infra: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-165 (new), adr/README.md}`, `.claude/rules/api-commerce-ads.md`, both task files.
+  - _P106d left:_ PRD §12 q1116–q1123:
+    - the `k` floor itself;
+    - whether aggregates need consent per region, and minors and accounts in the deletion window;
+    - differencing, dominance and noise;
+    - push delivery;
+    - releases past 50 000 rows;
+    - non-business licensees and a privacy role;
+    - more sources (a location port on `business`);
+    - how the price resolves (106j).
+    - Invoicing is 106j; the console 106f; the dashboard and consent screens 106g; the phone 106h.
