@@ -1239,7 +1239,7 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   rendering `result.message` told an organizer with a spent `events.per_month` nothing. `event.actions`'
   `fromApi` returns `denied:<reason>` and carries `resetsAt` in `details`; **`EventFormError`**
   (`components/events/event-form-error.tsx`) draws `events.denied.<reason>` — `quotaUntil` with the date
-  in the viewer's zone — and falls back to `FormError` for anything else. Use it, not `FormError`, on any
+  in the region's zone (next-intl's `timeZone`, `i18n/locales.ts`) — and falls back to `FormError` for anything else. Use it, not `FormError`, on any
   event form whose action sits behind `@Requires`. The card's Upgrade press does the same from
   `cardQuotaResets(page.actions)`: `gateOutcome` folds `quota` into `upgrade`, so a component that must
   tell the two apart needs the decision's reason passed beside the outcome, never re-derived.

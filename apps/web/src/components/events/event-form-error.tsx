@@ -7,8 +7,9 @@
  * organizer whose `events.per_month` is spent pressed *Send invitations* and
  * read that — nothing about the allowance, nor when it comes back (TASK-130b).
  * A `denied:<reason>` failure from `event.actions` is a sentence per `can()`
- * step here instead, and a quota's `resetsAt` is drawn in the viewer's own
- * locale and time zone. Every other failure is `FormError`'s as before.
+ * step here instead, and a quota's `resetsAt` is drawn in the region's zone
+ * (next-intl's configured `timeZone`, `i18n/locales.ts`). Every other failure
+ * is `FormError`'s as before.
  */
 
 import { useTranslations } from 'next-intl';
