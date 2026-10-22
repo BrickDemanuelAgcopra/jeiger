@@ -24,8 +24,9 @@ export const iconButtonVariants = cva(
     variants: {
       variant: {
         /* Liquid glass, like `Button` (ADR-012 §6): the kit's `glassControl`
-         * plate with each variant's fill, outline, rim and inner light. A
-         * circle, so the rim's top-left light runs round it. */
+         * plate with each variant's fill, outline, rim and inner light, and no
+         * backdrop filter (TASK-117u4). A circle, so the rim's top-left light
+         * runs round it. */
         secondary: `${GLASS_NEUTRAL} bg-glass-control shadow-sm`,
         ghost: `${GLASS_NEUTRAL} bg-glass-control/50`,
         glass: `${GLASS_NEUTRAL} bg-glass-control shadow-sm`,

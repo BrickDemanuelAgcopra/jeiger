@@ -20,12 +20,13 @@ describe('glassPanel', () => {
       'border-glass-border',
       'jg-glass',
       'bg-(image:--gradient-glass-lens)',
-      'backdrop-blur-glass',
       'inset-shadow-glass',
       'rounded-glass',
     ]) {
       expect(surface).toContain(name);
     }
+    // In the page's flow, so no backdrop filter (TASK-117u4).
+    expect(surface.filter((name) => name.includes('backdrop-'))).toEqual([]);
   });
 
   it('keeps the panel’s own classes after the surface, and the panel wins a conflict', () => {
@@ -45,7 +46,7 @@ describe('glassPanel', () => {
   it('drops back to an outline inside another glass panel (no glass in glass)', () => {
     const classes = glassPanel('p-4').split(' ');
     for (const name of NESTED_GLASS_IS_OUTLINE.split(' ')) expect(classes).toContain(name);
-    expect(classes).toContain('[.bg-glass_&]:backdrop-blur-none');
+    expect(classes).toContain('[.bg-glass_&]:bg-transparent');
     expect(classes).toContain('[.bg-glass_&]:before:hidden');
   });
 });

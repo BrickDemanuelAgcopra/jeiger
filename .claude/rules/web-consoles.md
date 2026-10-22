@@ -1293,3 +1293,8 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   (its × shares the border run). Both helpers live in a module without `'use client'`, so a page can call them.
   Underline text-link filters stay links. A new plate's label is added to
   `docs/evidence/task-117u-glass-final/contrast.mjs` before it ships.
+- **Backdrop blur is chrome only (TASK-117u4, ADR-012 §6).** An in-flow glass surface or control takes
+  `glassSurface`/`glassControl`/`Card variant="glass"`, none of which has a `backdrop-filter`; only a surface
+  content scrolls under (sticky/fixed bar, sticky sidebar, toast) takes `glassChrome`/`Card variant="chrome"`
+  (business `glassChrome()`). A page of in-flow backdrop layers made CI's Linux WebKit stop producing frames,
+  so its clicks never saw an element "stable". Never hand-roll `backdrop-blur-*` on an in-flow element.

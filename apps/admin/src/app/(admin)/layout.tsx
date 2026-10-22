@@ -65,11 +65,13 @@ export default async function AdminLayout({
      * from the page edge with a gap (ADR-012, TASK-117u), over the canvas and
      * its glow. The sidebar is sticky at the viewport's height so its
      * navigation scrolls inside itself rather than stretching to the page's.
+     * The sticky sidebar is chrome (the blurred recipe); the bar and the
+     * panels are in the flow and carry no backdrop filter (TASK-117u4).
      */
     <div className="flex min-h-dvh gap-3 p-2 md:p-3">
       <aside
         className={cn(
-          cardVariants({ variant: 'glass' }),
+          cardVariants({ variant: 'chrome' }),
           'sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-64 shrink-0 overflow-hidden md:flex',
         )}
       >

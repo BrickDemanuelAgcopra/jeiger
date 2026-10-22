@@ -31,17 +31,16 @@ export function Panel({
 }): React.JSX.Element {
   return (
     /*
-     * Glass over the canvas (TASK-117u), as a `pane`: in the page's flow, so
-     * without the backdrop blur a column of panels cannot afford on WebKit
-     * (TASK-117u4). A panel drawn inside another panel
+     * Glass over the canvas (TASK-117u), in the page's flow, so the kit's
+     * glass carries no backdrop blur (TASK-117u4). A panel drawn inside another panel
      * drops back to the outline depth — glass inside glass blurs what is
      * already blurred and stacks two tints — which is what the `in-data-glass`
      * classes do, keyed on the outer panel's `data-glass`.
      */
     <Card
-      variant="pane"
+      variant="glass"
       data-glass=""
-      className="overflow-hidden in-data-glass:bg-transparent in-data-glass:bg-none in-data-glass:shadow-none in-data-glass:inset-shadow-none in-data-glass:backdrop-blur-none in-data-glass:backdrop-saturate-100 in-data-glass:before:hidden"
+      className="overflow-hidden in-data-glass:bg-transparent in-data-glass:bg-none in-data-glass:shadow-none in-data-glass:inset-shadow-none in-data-glass:before:hidden"
     >
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="min-w-0">

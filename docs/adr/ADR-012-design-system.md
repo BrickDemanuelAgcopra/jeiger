@@ -392,6 +392,24 @@ calendar cells, dialogs, and anything inside a glass panel. Labels on the new pl
 the segmented switcher's muted trigger, the current sidebar row) are in `contrast.mjs` and pass in both
 themes (dark ≥ 5.23, light ≥ 8.13).
 
+#### The blur is chrome's alone (TASK-117u4)
+
+On Playwright's WebKit 1.64 in its Linux image (CI's WebKit shards), a page of in-flow `backdrop-filter`
+elements starved the engine of animation frames: a console page changing one label every 50 ms drew 35–55
+frames in 3 s with the in-flow filters and 127–138 without them, and clicks — which wait for two stable
+frames — timed out on admin, business and web. Nothing passes behind an in-flow surface but the fixed canvas,
+whose wide gradients a 25px blur leaves as they are, so the filter drew nothing a reader could see. So the
+recipe is split structurally, not conditionally:
+
+- **`glassSurface`** (`Card variant="glass"`, the consumer `glassPanel()`, business `glass()`, admin `Panel`)
+  and **`glassControl`** (every `Button`/`IconButton` variant, chips, glass badges, the segmented `TabsList`,
+  the current sidebar row) carry **no** `backdrop-filter`. Fill, lens, rim, inner light, outline and shadow
+  are unchanged.
+- **`glassChrome`** (`Card variant="chrome"`) is `glassSurface` plus the saturating 25px blur, applied by
+  name only where content passes under: the kit's sticky `AppHeader`, toasts, the dashboard's sticky top bar
+  and sticky section sidebars (business `glassChrome()`), and the admin's sticky sidebar. Dialog and sheet
+  overlays keep `backdrop-blur-overlay`; mobile (`expo-blur`) is unchanged.
+
 ## Consequences
 
 - **`apps/web`, `apps/business` and `apps/admin` add no design layer of their own.** Each imports

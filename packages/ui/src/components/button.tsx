@@ -16,9 +16,10 @@ import { glassControl, glassRim } from '../lib/glass.js';
  * a Super Admin radius override reaches every button at once.
  *
  * **Every variant but `link` is liquid glass** (ADR-012 §6 Glass v2 and
- * Liquid glass v3, owner 2026-10-21): the kit's `glassControl` plate — blur,
- * lens, specular rim — with the variant's own fill, outline, rim and inner
- * light. Nothing on the plate filters or displaces the label, and no state
+ * Liquid glass v3, owner 2026-10-21): the kit's `glassControl` plate — lens,
+ * specular rim — with the variant's own fill, outline, rim and inner light.
+ * No variant carries a backdrop filter (TASK-117u4): a control sits in the
+ * page's flow, and a backdrop layer per button starved Linux WebKit of frames. Nothing on the plate filters or displaces the label, and no state
  * scales it beyond the press (`--press-scale`, 1 under reduced motion). The
  * primary is the ember action colour as a translucent plate (`glass-brand`)
  * with the ember rim and inner light and a warm drop (`shadow-glass-ember`);

@@ -1,27 +1,25 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
-import { glassPane, glassSurface } from '../lib/glass.js';
+import { glassChrome, glassSurface } from '../lib/glass.js';
 
 /**
  * The container every JEIGER surface builds on: masonry product cards, event
  * summaries, business results, admin console panels.
  *
- * Four depths, from the imported design. They are not decoration — each one
+ * Five depths, from the imported design. They are not decoration — each one
  * says where the surface sits relative to the page:
  *
  * - `default` — a card on the page.
  * - `raised` — a card above other cards: a summary rail, an active panel.
- * - `glass` — a surface over content that must stay partly visible: a sticky
- *   bar, an overlay panel, a toast, a page's floating panel. The kit's one
+ * - `glass` — a glass panel in the page's flow, over the canvas: the kit's
  *   glass recipe (`glassSurface`, ADR-012 §6 Liquid glass v3): a specular rim,
- *   a curved lens across the top, inner light, a translucent fill and a
- *   saturating blur, rounder than a card (`rounded-glass`), lifted by
- *   `shadow-lg`.
- * - `pane` — a glass panel in the page's flow, one of a column of them over
- *   the canvas: `glass` without the backdrop blur (`glassPane`), because
- *   nothing passes behind it but the canvas, and a page of blurred panels
- *   starved Linux WebKit of animation frames (TASK-117u4).
+ *   a curved lens across the top, inner light and a translucent fill, rounder
+ *   than a card (`rounded-glass`), lifted by `shadow-lg`. No backdrop filter:
+ *   nothing passes behind it but the fixed canvas, and a page of blurred
+ *   panels starved Linux WebKit of animation frames (TASK-117u4).
+ * - `chrome` — the same glass over content that scrolls under it (a sticky
+ *   bar, a sticky sidebar): `glassChrome`, which adds the saturating blur.
  * - `outline` — a boundary with no fill: a grouping that must not read as a
  *   separate plane.
  *
@@ -35,7 +33,7 @@ export const cardVariants = cva('flex flex-col text-foreground', {
       default: 'rounded-card border border-border bg-surface inset-shadow-edge shadow-sm',
       raised: 'rounded-card border border-border bg-surface-muted inset-shadow-edge shadow-md',
       glass: `rounded-glass ${glassSurface} shadow-lg`,
-      pane: `rounded-glass ${glassPane} shadow-lg`,
+      chrome: `rounded-glass ${glassChrome} shadow-lg`,
       outline: 'rounded-card border border-border-strong bg-transparent',
     },
     interactive: {

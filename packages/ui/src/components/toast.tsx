@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import type { ReactNode } from 'react';
 import { Toaster as SonnerToaster, toast, type ToasterProps } from 'sonner';
 import { cn } from '../lib/cn.js';
-import { glassSurface } from '../lib/glass.js';
+import { glassChrome } from '../lib/glass.js';
 import { buttonVariants } from './button.js';
 import { Icon } from './icon.js';
 
@@ -28,7 +28,7 @@ export function Toaster({ className, toastOptions, ...props }: ToasterProps) {
       toastOptions={{
         ...toastOptions,
         classNames: {
-          toast: `group flex items-center gap-3 rounded-lg ${glassSurface} p-3.5 text-foreground shadow-lg`,
+          toast: `group flex items-center gap-3 rounded-lg ${glassChrome} p-3.5 text-foreground shadow-lg`,
           description: 'type-caption text-foreground-muted',
           // Liquid glass buttons, like every other button (ADR-012 §6).
           actionButton: buttonVariants({ variant: 'primary', size: 'sm' }),
@@ -96,7 +96,7 @@ export function NotificationToast({
       data-slot="notification-toast"
       className={cn(
         'flex w-90 max-w-full items-start gap-3 rounded-lg p-3.5 text-foreground',
-        glassSurface,
+        glassChrome,
         'shadow-lg animate-fade-up motion-reduce:animate-none',
         className,
       )}

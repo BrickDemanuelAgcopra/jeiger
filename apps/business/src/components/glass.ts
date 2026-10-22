@@ -11,6 +11,16 @@
 
 import { cardVariants, cn, type ClassValue } from '@jeiger/ui';
 
+/** The glass in the page's flow (no backdrop blur, TASK-117u4). */
 export function glass(...extra: readonly ClassValue[]): string {
   return cn(cardVariants({ variant: 'glass' }), ...extra);
+}
+
+/**
+ * The glass content scrolls under — the dashboard's sticky top bar and a
+ * section's sticky sidebar — with the backdrop blur (`Card variant="chrome"`,
+ * TASK-117u4).
+ */
+export function glassChrome(...extra: readonly ClassValue[]): string {
+  return cn(cardVariants({ variant: 'chrome' }), ...extra);
 }

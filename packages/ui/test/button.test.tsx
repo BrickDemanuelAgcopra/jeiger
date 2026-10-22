@@ -2,7 +2,12 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Button, buttonVariants } from '../src/components/button.js';
 import { cardVariants } from '../src/components/card.js';
-import { glassControl, glassPane, glassRim, glassSurface } from '../src/lib/glass.js';
+import { glassChrome, glassControl, glassRim, glassSurface } from '../src/lib/glass.js';
+
+/** The backdrop-filter utilities in a class list. */
+function backdrop(classes: string): string[] {
+  return classes.split(/\s+/u).filter((name) => name.startsWith('backdrop-'));
+}
 
 describe('Button', () => {
   it('renders a button with its label as the accessible name', () => {
@@ -13,12 +18,10 @@ describe('Button', () => {
   it('applies the default variant and size', () => {
     render(<Button>Play</Button>);
     const button = screen.getByRole('button', { name: 'Play' });
-    // Glass v2 (ADR-012 §6): the primary is the ember action colour as a glass plate.
-    expect(button).toHaveClass(
-      'bg-glass-brand',
-      'border-glass-brand-border',
-      'backdrop-blur-glass',
-    );
+    // Glass v2 (ADR-012 §6): the primary is the ember action colour as a glass
+    // plate, with no backdrop filter in the flow (TASK-117u4).
+    expect(button).toHaveClass('bg-glass-brand', 'border-glass-brand-border', 'jg-glass');
+    expect(button).not.toHaveClass('backdrop-blur-glass');
     expect(button).toHaveClass('h-10');
   });
 
@@ -101,16 +104,29 @@ describe('Button', () => {
       expect(glassSurface).toContain('jg-glass');
     });
 
-    it('draws an in-flow pane as the glass without its backdrop filter (TASK-117u4)', () => {
-      // A column of blurred panels starved Linux WebKit of animation frames;
-      // the pane keeps every other layer of the recipe.
-      const pane = cardVariants({ variant: 'pane' }).split(/\s+/u);
-      for (const name of glassPane.split(' ')) expect(pane).toContain(name);
-      expect(pane.filter((name) => name.startsWith('backdrop-'))).toStrictEqual([]);
-      expect(glassSurface.split(' ').filter((name) => !name.startsWith('backdrop-'))).toStrictEqual(
-        glassPane.split(' '),
+    it('keeps the backdrop filter out of every in-flow recipe and in glassChrome alone (TASK-117u4)', () => {
+      // A backdrop layer per in-flow panel and control starved Linux WebKit
+      // of animation frames; only chrome content scrolls under is blurred.
+      expect(backdrop(glassSurface)).toStrictEqual([]);
+      expect(backdrop(glassControl)).toStrictEqual([]);
+      expect(backdrop(glassChrome)).toStrictEqual(['backdrop-blur-glass', 'backdrop-saturate-160']);
+      expect(glassChrome.split(' ').filter((name) => !name.startsWith('backdrop-'))).toStrictEqual(
+        glassSurface.split(' '),
       );
-      expect(glassSurface).toContain('backdrop-blur-glass');
+      for (const variant of [
+        'primary',
+        'uv',
+        'secondary',
+        'outline',
+        'ghost',
+        'danger',
+        'glass',
+      ] as const) {
+        expect(backdrop(buttonVariants({ variant })), variant).toStrictEqual([]);
+      }
+      expect(backdrop(cardVariants({ variant: 'glass' }))).toStrictEqual([]);
+      const chrome = cardVariants({ variant: 'chrome' }).split(/\s+/u);
+      for (const name of glassChrome.split(' ')) expect(chrome).toContain(name);
     });
 
     it('gives each accent its own liquid rim and inner light (Liquid glass v3)', () => {

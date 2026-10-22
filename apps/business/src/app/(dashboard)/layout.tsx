@@ -19,7 +19,7 @@
 import { getTranslations } from 'next-intl/server';
 import { Wordmark } from '@jeiger/ui';
 
-import { glass } from '@/components/glass';
+import { glassChrome } from '@/components/glass';
 import { SignOutButton } from '@/components/shell/sign-out-button';
 import { membershipsReachable } from '@/lib/server/memberships';
 
@@ -37,7 +37,7 @@ export default async function DashboardLayout({
        * and its glow read through it while the page scrolls (TASK-117u).
        */}
       <header
-        className={glass(
+        className={glassChrome(
           'sticky top-3 z-30 mx-3 mt-3 h-14 shrink-0 flex-row items-center justify-between gap-4 px-4',
         )}
       >

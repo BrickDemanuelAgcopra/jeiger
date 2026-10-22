@@ -10,8 +10,11 @@
  * on an element that holds text), so a label stays as crisp as on a solid
  * plate. The layers, bottom up:
  *
- * - **Fill** — the translucent regolith (dark) / bone (light) tint over a
- *   25px saturating backdrop blur.
+ * - **Fill** — the translucent regolith (dark) / bone (light) tint. Over a
+ *   25px saturating backdrop blur only on chrome content passes under
+ *   (`glassChrome`: a sticky bar, a sticky sidebar, a toast); in the page's
+ *   flow there is no backdrop filter (`glassSurface`, `glassControl`,
+ *   TASK-117u4).
  * - **Lens** — `--gradient-glass-lens`, a curved warm highlight across the top,
  *   drawn in a box that ends above any text: a panel's top `min(100%, 5rem)`,
  *   a control's top 56%, so it is gone by 28% of the height — where a label's
@@ -28,8 +31,9 @@
  * - **Outline** — the `glass-border` hairline under the ring, so a nested
  *   panel that drops the glass (and hides the ring) keeps its outline.
  *
- * `glassSurface` is a panel, a bar, a sidebar, a toast; `Card variant="glass"`
- * adds its radius and shadow. `glassControl` is the plate a button, icon
+ * `glassSurface` is a panel, a card, a notice in the flow; `glassChrome` a
+ * sticky bar, a sticky sidebar, a toast. `Card variant="glass"` and
+ * `variant="chrome"` add their radius and shadow. `glassControl` is the plate a button, icon
  * button or glass badge sits on, with the border **width** only: each variant
  * names its own fill, outline colour, rim and inner light.
  *
@@ -43,27 +47,36 @@ const LENS = 'bg-(image:--gradient-glass-lens) bg-no-repeat';
 
 const PANEL = `jg-glass border border-glass-border bg-glass ${LENS} bg-size-[100%_min(100%,--spacing(20))]`;
 
-export const glassSurface = `${PANEL} ${BLUR} inset-shadow-glass`;
+/**
+ * The glass surface **in the page's flow** — a panel, a card, a notice, a
+ * form's plate — with **no backdrop filter** (TASK-117u4).
+ *
+ * Nothing passes behind an in-flow surface but the fixed canvas and its glows,
+ * wide radial gradients a 25px blur leaves as they are, so the filter drew
+ * nothing a reader could see; what it cost was a backdrop layer the engine
+ * re-renders under every repaint. On Playwright's WebKit 1.64 in its Linux
+ * image a console page changing one label every 50 ms drew 35–55 frames in
+ * 3 s with the in-flow filters and 127–138 without them, and CI's clicks,
+ * which wait for two stable frames, timed out. The fill, lens, rim, inner
+ * light and outline are the glass; the blur is {@link glassChrome}'s alone.
+ */
+export const glassSurface = `${PANEL} inset-shadow-glass`;
 
 /**
- * A panel **in the page's flow** — a dashboard's titled panel, one of a
- * column of them — is `glassSurface` without the backdrop filter (TASK-117u4).
- *
- * Nothing ever passes behind an in-flow panel but the canvas and its glows,
- * and those are wide radial gradients a 25px blur leaves as they are, so the
- * filter drew nothing a reader could see; what it cost was real. Every
- * `backdrop-filter` is a backdrop layer the engine composites on each frame,
- * off-screen ones included, and on a long dashboard (fourteen panels on a
- * business's analytics page) Linux WebKit stopped producing animation frames
- * at all: no frame in 20 seconds measured on Playwright's WebKit 1.64 in its
- * Linux image, frames every ~16 ms with the panels' filter off and the bars'
- * and buttons' kept (TASK-117u4). The fill, lens, rim, inner light
- * and outline are the same; a surface content scrolls under — a sticky bar,
- * a sidebar, a toast, a menu — keeps `glassSurface` and its blur.
+ * The glass surface content passes **under** — a sticky or fixed top bar, a
+ * sticky sidebar, a toast, a popover: `glassSurface` plus the saturating 25px
+ * backdrop blur. Applied by name on those components only; nothing in the
+ * page's flow takes it (TASK-117u4).
  */
-export const glassPane = `${PANEL} inset-shadow-glass`;
+export const glassChrome = `${glassSurface} ${BLUR}`;
 
-export const glassControl = `jg-glass jg-glass-control border ${LENS} bg-size-[100%_56%] ${BLUR} active:bg-(image:--gradient-glass-lens-press)`;
+/**
+ * The plate a control stands on — a button, an icon button, a chip, a badge,
+ * a segmented switcher, a console's current sidebar row. In the flow, so,
+ * like `glassSurface`, without a backdrop filter (TASK-117u4); a control on a
+ * blurred bar sits inside the bar's own backdrop root anyway.
+ */
+export const glassControl = `jg-glass jg-glass-control border ${LENS} bg-size-[100%_56%] active:bg-(image:--gradient-glass-lens-press)`;
 
 /** The rims a variant can pick, as the class that sets `--glass-rim`. */
 export const glassRim = {

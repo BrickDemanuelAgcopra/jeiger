@@ -16,7 +16,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 
-import { glass } from '@/components/glass';
+import { glass, glassChrome } from '@/components/glass';
 import { GroupSidebar } from '@/components/groups/group-sidebar';
 import { myGroup } from '@/lib/server/groups';
 
@@ -39,7 +39,7 @@ export default async function GroupConsoleLayout({
        * (TASK-117u); the sidebar stays in view under the sticky header.
        */}
       <aside className="hidden w-56 shrink-0 md:block">
-        <div className={glass('sticky top-20 max-h-[calc(100dvh-5.75rem)] overflow-y-auto')}>
+        <div className={glassChrome('sticky top-20 max-h-[calc(100dvh-5.75rem)] overflow-y-auto')}>
           <GroupSidebar groupId={groupId} permissions={current.permissions} />
         </div>
       </aside>

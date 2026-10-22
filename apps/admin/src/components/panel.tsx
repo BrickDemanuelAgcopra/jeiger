@@ -26,7 +26,7 @@ import {
 import { readFailureMessage, type ReadFailure } from '@/lib/read-failure';
 
 const NESTED_PANEL_IS_OUTLINE =
-  'overflow-hidden [.bg-glass_&]:bg-transparent [.bg-glass_&]:bg-none [.bg-glass_&]:shadow-none [.bg-glass_&]:inset-shadow-none [.bg-glass_&]:backdrop-blur-none [.bg-glass_&]:backdrop-saturate-100 [.bg-glass_&]:before:hidden';
+  'overflow-hidden [.bg-glass_&]:bg-transparent [.bg-glass_&]:bg-none [.bg-glass_&]:shadow-none [.bg-glass_&]:inset-shadow-none [.bg-glass_&]:before:hidden';
 
 export function Panel({
   title,
@@ -44,11 +44,11 @@ export function Panel({
     // Glass (TASK-117u): every panel floats over the canvas and its glow. What
     // sits inside — tables, fields, nested bordered rows — stays solid or
     // outlined, never a second glass layer: a panel drawn inside another
-    // (a `SettingsScreen` under a section's panel) drops the fill, blur and
+    // (a `SettingsScreen` under a section's panel) drops the fill and
     // shadow and keeps only the border, which is the `outline` look it had.
-    // A `pane` (TASK-117u4): in the page's flow, so without the backdrop blur
-    // a column of panels cannot afford on WebKit.
-    <Card variant="pane" className={NESTED_PANEL_IS_OUTLINE}>
+    // In the page's flow, so the kit's glass carries no backdrop blur
+    // (TASK-117u4).
+    <Card variant="glass" className={NESTED_PANEL_IS_OUTLINE}>
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="min-w-0">
           <CardTitle>{title}</CardTitle>

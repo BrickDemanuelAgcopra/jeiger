@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
-import { glassSurface } from '../lib/glass.js';
+import { glassChrome } from '../lib/glass.js';
 import type { Theme } from '../tokens.js';
 import { APP_HEADER_NAV_LIST_CLASS, appHeaderLinkClass } from './app-header-link.js';
 import { Icon } from './icon.js';
@@ -97,7 +97,9 @@ export function AppHeader({
         'md:h-17 md:flex-nowrap md:gap-5 md:px-8 md:py-0',
         // The kit's glass recipe as a full-width strip: the outline along the
         // bottom edge only. A floating caller (`className`) restores all four.
-        glassSurface,
+        // Sticky, so content scrolls under it: the chrome recipe, with the
+        // backdrop blur (TASK-117u4).
+        glassChrome,
         'border-0 border-b',
         className,
       )}
