@@ -17,7 +17,7 @@
  * ```tsx
  * import { ThemeProvider, REQUIRED_FONTS } from '@jeiger/ui-native';
  * // load REQUIRED_FONTS with expo-font's useFonts, then:
- * <ThemeProvider>{/* system-matched; initial="dark" pins it *\/}<App /></ThemeProvider>
+ * <ThemeProvider>{/* dark; initial="system" follows the OS *\/}<App /></ThemeProvider>
  * ```
  */
 

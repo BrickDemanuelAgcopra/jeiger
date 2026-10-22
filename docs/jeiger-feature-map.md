@@ -21,6 +21,8 @@
 `feature flag → geo eligibility → category/mode eligibility → subscription entitlement → role permission → quota`
 and the client asks `can(user, "event.create.date")` rather than `if (plan === "premium")`.
 
+**Look (ADR-012):** one design system on every surface, the Claude Design palette as it ships (Ember action, UV signal, warm "regolith" neutrals), **dark by default** on the consumer web and phone apps, the Business Dashboard and the Super Admin, whatever the operating system prefers; the consumer web keeps a light toggle (owner, 2026-10-21, TASK-117t; AA gap PRD §12 q1234).
+
 **Unified primary entities:** User · Profile (with Dating extension) · Business · Product · Group · Network · Event (types: Community / Meetup / Date / Online / Hybrid / Network) · RSVP/Invitation · Match · Conversation · Review · Collection/Wishlist · Gift · CostShareProposal · RPSGame · Transaction · Plan/Entitlement · Content · Report/Case.
 
 ---

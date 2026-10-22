@@ -83,7 +83,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'jeiger',
   version: '0.1.0',
   orientation: 'portrait',
-  userInterfaceStyle: 'automatic',
+  // Dark, like every screen (`ThemeProvider` defaults to dark, TASK-117t), so
+  // native pickers, alerts and the keyboard match the app rather than the OS.
+  userInterfaceStyle: 'dark',
   // The design system is dark-first (`packages/ui-native/src/theme.ts`), so the
   // native window behind a screen has to be too — otherwise a white flash
   // shows through during navigation.

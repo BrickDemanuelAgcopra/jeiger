@@ -55,7 +55,7 @@ export function StorefrontProvider({
 
   return (
     <StorefrontContext.Provider value={view}>
-      {/* `system` is what an app should ship — see `ThemeProvider`. */}
+      {/* Dark, `ThemeProvider`'s default: the first screen is dark whatever the OS prefers. */}
       <ThemeProvider brandColors={view.colors}>{children}</ThemeProvider>
     </StorefrontContext.Provider>
   );

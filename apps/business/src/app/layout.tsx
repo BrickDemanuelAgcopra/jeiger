@@ -16,6 +16,13 @@
  * the featured-product control resolves `masonry.featured.buy` through the BFF,
  * and the provider holds the memo so six gated controls make one request.
  *
+ * ## Dark, written by the server
+ *
+ * `data-theme="dark"` on `<html>` pins the design system's dark palette, so
+ * the operating system's light preference no longer decides the first screen —
+ * the owner's call for every surface (TASK-117t, ADR-012). There is no theme
+ * toggle here, so no script and nothing stored.
+ *
  * ## `await headers()` is load-bearing
  *
  * It opts the whole tree out of static prerendering under `cacheComponents`.
@@ -90,7 +97,8 @@ export const instant = false;
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  colorScheme: 'light dark',
+  // Dark only, matching `data-theme` below (TASK-117t).
+  colorScheme: 'dark',
 };
 
 export default async function RootLayout({
@@ -105,6 +113,7 @@ export default async function RootLayout({
       dir="ltr"
       className={`${sora.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
       data-scroll-behavior="smooth"
+      data-theme="dark"
     >
       <body className="min-h-dvh bg-surface text-foreground antialiased">
         <ZodClientConfig />

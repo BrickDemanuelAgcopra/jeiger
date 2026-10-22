@@ -17,9 +17,11 @@
  *
  * The consumer app has both. This surface is internal staff tooling: its copy is
  * English because an audit screenshot has to mean one thing (see
- * `next.config.ts`), and it follows the operating system's colour scheme through
- * `colorScheme: 'light dark'` rather than carrying a toggle whose stored value
- * is one more piece of per-operator state to explain.
+ * `next.config.ts`), and it is dark, written as `data-theme="dark"` on `<html>`
+ * by the server, rather than carrying a toggle whose stored value is one more
+ * piece of per-operator state to explain. Dark is the owner's call for every
+ * surface (TASK-117t, ADR-012): the operating system's preference no longer
+ * decides the first screen anywhere.
  */
 
 import type { Metadata, Viewport } from 'next';
@@ -110,7 +112,8 @@ export const viewport: Viewport = {
   // mobile accessibility failure.
   width: 'device-width',
   initialScale: 1,
-  colorScheme: 'light dark',
+  // Dark only, matching `data-theme` below (TASK-117t).
+  colorScheme: 'dark',
 };
 
 export default async function RootLayout({
@@ -125,6 +128,7 @@ export default async function RootLayout({
       dir="ltr"
       className={`${sora.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
       data-scroll-behavior="smooth"
+      data-theme="dark"
     >
       <body className="min-h-dvh bg-surface text-foreground antialiased">
         <ZodClientConfig />
