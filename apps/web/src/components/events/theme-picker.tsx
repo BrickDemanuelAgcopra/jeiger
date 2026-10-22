@@ -8,9 +8,15 @@
  * order is the organizer's and a removed product is really gone. "+" stops at
  * `event.max_theme_products` with a note saying why; the API applies the same
  * row on the write.
+ *
+ * The box searches as it is typed (TASK-135): the owner typed into it on prod
+ * and nothing came back, because only the Search button or Enter asked. From
+ * {@link MIN_QUERY_LENGTH} characters a search runs {@link TYPING_PAUSE_MS}
+ * after the last keystroke; an answer to an older query is dropped, so a slow
+ * response never overwrites the one for what is in the box now.
  */
 
-import { useActionState, useEffect, useId, useState } from 'react';
+import { useActionState, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input, formatMoney } from '@jeiger/ui';
@@ -19,6 +25,11 @@ import type { ProductSummary } from '@jeiger/contracts';
 import { setEventThemes } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
+
+/** Characters before typing searches on its own; Search and Enter take any. */
+const MIN_QUERY_LENGTH = 2;
+/** How long typing pauses before it searches. */
+const TYPING_PAUSE_MS = 300;
 
 export interface ThemeItem {
   readonly id: string;
@@ -60,19 +71,34 @@ export function ThemePicker({
   const ids = theme.map((item) => item.id);
   const full = ids.length >= max;
 
-  const search = async (): Promise<void> => {
-    if (query.trim().length === 0) return;
+  /** The query the newest search was for: an older answer is dropped. */
+  const latest = useRef('');
+
+  // Stable, so the typing effect below re-runs on the query alone.
+  const search = useCallback(async (text: string): Promise<void> => {
+    const q = text.trim();
+    if (q.length === 0) return;
+    latest.current = q;
     setSearching(true);
     try {
-      const params = new URLSearchParams({ q: query.trim(), limit: '10' });
+      const params = new URLSearchParams({ q, limit: '10' });
       const response = await fetch(`/api/products/search?${params.toString()}`);
-      setResults(response.ok ? ((await response.json()) as { items: ProductSummary[] }).items : []);
+      const items = response.ok
+        ? ((await response.json()) as { items: ProductSummary[] }).items
+        : [];
+      if (latest.current === q) setResults(items);
     } catch {
-      setResults([]);
+      if (latest.current === q) setResults([]);
     } finally {
-      setSearching(false);
+      if (latest.current === q) setSearching(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (query.trim().length < MIN_QUERY_LENGTH) return;
+    const pause = setTimeout(() => void search(query), TYPING_PAUSE_MS);
+    return () => clearTimeout(pause);
+  }, [query, search]);
 
   const price = (minor: number | null, currency: string): string =>
     minor === null ? t('noPrice') : formatMoney(minor, currency, locale);
@@ -138,7 +164,7 @@ export function ThemePicker({
               onKeyDown={(key) => {
                 if (key.key === 'Enter') {
                   key.preventDefault();
-                  void search();
+                  void search(query);
                 }
               }}
               containerClassName="flex-1"
@@ -148,7 +174,7 @@ export function ThemePicker({
               type="button"
               variant="secondary"
               loading={searching}
-              onClick={() => void search()}
+              onClick={() => void search(query)}
             >
               {t('search')}
             </Button>
