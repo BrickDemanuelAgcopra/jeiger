@@ -76,7 +76,7 @@ export function AccountMenu({
       >
         <Icon name="circle-user" />
       </summary>
-      <div className="absolute right-0 z-30 mt-2 flex min-w-48 flex-col gap-1 rounded-md border border-border bg-surface p-2 shadow-md">
+      <div className="absolute right-0 z-30 mt-2 flex min-w-48 flex-col gap-1 rounded-card border border-border-strong bg-surface p-2 inset-shadow-edge shadow-float">
         {children}
       </div>
     </details>

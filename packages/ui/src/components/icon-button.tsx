@@ -2,11 +2,14 @@ import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
+import { glassControl, glassRim } from '../lib/glass.js';
+
+const GLASS_NEUTRAL = `${glassControl} border-glass-border text-foreground inset-shadow-glass hover:border-foreground/30 hover:bg-surface-muted/60`;
 
 export const iconButtonVariants = cva(
   [
     'relative inline-grid place-items-center rounded-full',
-    'transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out',
+    'transition-[transform,background-color,border-color,box-shadow] duration-(--dur-fast) ease-out',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
     'disabled:pointer-events-none disabled:opacity-(--opacity-disabled)',
     // WCAG 2.1 AA 2.5.5: the visual circle may be 32px, but the *target* must
@@ -20,14 +23,15 @@ export const iconButtonVariants = cva(
   {
     variants: {
       variant: {
-        secondary:
-          'border border-border bg-surface-muted text-foreground hover:bg-surface-sunken inset-shadow-edge shadow-sm',
-        ghost: 'border border-transparent text-foreground hover:bg-surface-muted',
-        glass:
-          'border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted inset-shadow-edge shadow-sm',
-        primary:
-          'border border-transparent bg-brand text-brand-foreground hover:bg-brand-hover inset-shadow-edge shadow-sm',
-        uv: 'border border-transparent bg-uv text-uv-foreground hover:bg-uv-hover inset-shadow-edge shadow-sm',
+        /* Liquid glass, like `Button` (ADR-012 §6): the kit's `glassControl`
+         * plate with each variant's fill, outline, rim and inner light, and no
+         * backdrop filter (TASK-117u4). A circle, so the rim's top-left light
+         * runs round it. */
+        secondary: `${GLASS_NEUTRAL} bg-glass-control shadow-sm`,
+        ghost: `${GLASS_NEUTRAL} bg-glass-control/50`,
+        glass: `${GLASS_NEUTRAL} bg-glass-control shadow-sm`,
+        primary: `${glassControl} ${glassRim.brand} border-glass-brand-border bg-glass-brand text-brand-foreground inset-shadow-glass-brand shadow-glass-ember hover:bg-brand/90 hover:border-brand-hover`,
+        uv: `${glassControl} ${glassRim.uv} border-uv-hover/60 bg-uv/85 text-uv-foreground inset-shadow-glass-uv shadow-glass-uv hover:bg-uv/95 hover:border-uv-hover`,
       },
       size: {
         sm: 'size-8 [&_svg]:size-4',

@@ -20,6 +20,7 @@ import {
   projectStatusParam,
   serviceProjectPath,
 } from '@/lib/services-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('services.projects');
@@ -65,11 +66,11 @@ export default async function MyProjectsPage({
           {projects.message}
         </p>
       ) : projects.items.length === 0 ? (
-        <p className="text-sm" data-testid="no-projects">
+        <p className={glassPanel('text-sm p-4')} data-testid="no-projects">
           {t('empty')}
         </p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className={glassPanel('divide-y divide-border px-4')}>
           {projects.items.map((project) => (
             <li key={project.id} className="py-3">
               <Link

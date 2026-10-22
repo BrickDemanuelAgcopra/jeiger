@@ -26,6 +26,7 @@ import { callAvailability } from '@/lib/server/calls';
 import { csrfToken } from '@/lib/server/csrf';
 import { conversations, participantProfiles } from '@/lib/server/messaging';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('messages');
@@ -67,9 +68,9 @@ export default async function MessagesPage({
       )}
 
       {threads.length === 0 ? (
-        <p className="type-body-sm text-foreground-muted">{t('none')}</p>
+        <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('none')}</p>
       ) : (
-        <ul aria-label={t('listLabel')} className="flex flex-col gap-2">
+        <ul aria-label={t('listLabel')} className={glassPanel('flex flex-col gap-2 p-2')}>
           {threads.map((thread) => (
             <ConversationRow
               key={thread.id}

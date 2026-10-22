@@ -24,6 +24,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import { VERIFICATION_REJECTION_MESSAGES, type MyVerification } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { startIdVerification, startPhotoVerification } from '@/actions/verification.actions';
 import type { ActionResult } from '@/actions/action-result';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
@@ -74,7 +75,10 @@ export function VerificationPanel({
 
   return (
     <div className="flex flex-col gap-8">
-      <section aria-labelledby="photo-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="photo-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="photo-heading" className="type-h3">
           {t('photo.heading')}
         </h2>
@@ -106,7 +110,10 @@ export function VerificationPanel({
         ) : null}
       </section>
 
-      <section aria-labelledby="id-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="id-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="id-heading" className="type-h3">
           {t('id.heading')}
         </h2>

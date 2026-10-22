@@ -25,7 +25,7 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { giftCheckoutPath, wishlistRowGiftable } from '@jeiger/contracts';
-import { formatMoney } from '@jeiger/ui';
+import { buttonVariants, cn, formatMoney } from '@jeiger/ui';
 
 import { RemoveEntryButton } from '@/components/collections/remove-entry-button';
 import { apiFetch } from '@/lib/server/api-client';
@@ -38,6 +38,7 @@ import {
   type ResolvedImage,
 } from '@/lib/server/media';
 import type { ApiCollection, ApiCollectionItem } from '@/lib/server/content';
+import { glassPanel } from '@/lib/glass';
 
 export interface CollectionEntriesProps {
   readonly csrf: string;
@@ -75,7 +76,7 @@ export async function CollectionEntries({
   const t = await getTranslations('collections');
 
   if (items.length === 0) {
-    return <p className="text-sm text-foreground-muted">{t('empty')}</p>;
+    return <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('empty')}</p>;
   }
 
   const entries = await Promise.all(
@@ -85,10 +86,7 @@ export async function CollectionEntries({
   return (
     <ul className="flex flex-col gap-3">
       {entries.map((entry) => (
-        <li
-          key={entry.item.id}
-          className="flex items-center gap-3 rounded-lg border border-border p-3"
-        >
+        <li key={entry.item.id} className={glassPanel('flex items-center gap-3 p-3')}>
           {entry.image === undefined ? (
             <span aria-hidden="true" className="jg-placeholder size-14 shrink-0 rounded-md" />
           ) : (
@@ -128,7 +126,7 @@ export async function CollectionEntries({
           entry.href !== undefined ? (
             <Link
               href={giftCheckoutPath(entry.item.entityId, { collectionId, itemId: entry.item.id })}
-              className="shrink-0 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-muted"
+              className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'shrink-0')}
               aria-label={t('giftThis', { name: entry.title })}
               data-testid="wishlist-gift"
             >

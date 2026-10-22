@@ -36,7 +36,7 @@
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { lazy, Suspense, useActionState, useRef } from 'react';
-import { Badge, Button, formatMoney } from '@jeiger/ui';
+import { Badge, Button, cardVariants, cn, formatMoney } from '@jeiger/ui';
 import {
   memberDuesActions,
   type DuesPaymentResult,
@@ -91,7 +91,7 @@ export function DuesPanel(props: DuesPanelProps): React.JSX.Element | null {
   return (
     <section
       aria-labelledby="dues-heading"
-      className="flex max-w-3xl flex-col gap-3 rounded-lg border border-border p-4"
+      className={cn(cardVariants({ variant: 'glass' }), 'flex max-w-3xl flex-col gap-3 p-6')}
       data-testid="dues-panel"
     >
       <div className="flex flex-wrap items-center gap-2">

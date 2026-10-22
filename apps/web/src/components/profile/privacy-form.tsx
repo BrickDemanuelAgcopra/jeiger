@@ -13,6 +13,7 @@ import {
   type ProfileView,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { setFieldVisibility, updatePrivacy } from '@/actions/profile.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 
@@ -48,7 +49,7 @@ export function PrivacyForm({ privacy, fields, csrf }: PrivacyFormProps): React.
 
   return (
     <div className="flex flex-col gap-8">
-      <form action={formAction} className="flex flex-col gap-4">
+      <form action={formAction} className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}>
         <CsrfField token={csrf} />
 
         <fieldset className="flex flex-col gap-2">
@@ -102,7 +103,10 @@ export function PrivacyForm({ privacy, fields, csrf }: PrivacyFormProps): React.
         </div>
       </form>
 
-      <section aria-labelledby="field-privacy-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="field-privacy-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="field-privacy-heading" className="type-h3">
           {t('fieldHeading')}
         </h2>

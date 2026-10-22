@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
+import { glassChipRecipe, glassFill } from '../core/glassRecipe';
+import { GlassMaterial, InsideGlass, frameFill, useGlassLayers } from '../surface/GlassMaterial';
 
 export interface TabItem<TId extends string = string> {
   id: TId;
@@ -22,6 +24,8 @@ export interface TabsProps<TId extends string = string> {
   size?: 'sm' | 'md';
   /** Names the set, e.g. "Event type". A tab list with no name is an anonymous group. */
   label?: string;
+  /** Forces the opaque fallback; left out, the device's Reduce Transparency setting decides. */
+  reducedTransparency?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -30,7 +34,10 @@ export interface TabsProps<TId extends string = string> {
  * Tabs.
  *
  * Segmented tabs invert when selected — the same decision `Tag` makes, for the
- * same reason: at this size a tint does not read as "on".
+ * same reason: at this size a tint does not read as "on". **The segmented
+ * track is glass (TASK-117u4)**: one `GlassMaterial` pill on the neutral
+ * control glass, the segments drawn inside it with no blur of their own
+ * (`glassChipRecipe`); reduced transparency draws the pre-glass track.
  *
  * Every tab is at least 44pt tall, and the underline variant scrolls
  * horizontally rather than squeezing labels, so a long section list stays
@@ -44,10 +51,12 @@ export function Tabs<TId extends string = string>({
   variant = 'underline',
   size = 'md',
   label,
+  reducedTransparency,
   style,
   testID,
 }: TabsProps<TId>) {
   const theme = useTheme();
+  const layers = useGlassLayers(reducedTransparency);
   const [uncontrolled, setUncontrolled] = useState<TId | undefined>(defaultValue ?? items[0]?.id);
   const current = value ?? uncontrolled;
 
@@ -57,6 +66,9 @@ export function Tabs<TId extends string = string>({
   };
 
   if (variant === 'segmented') {
+    const track = glassChipRecipe(theme, false);
+    const on = glassChipRecipe(theme, true);
+    const trackFill = glassFill(track, layers, false);
     return (
       <View
         testID={testID}
@@ -67,50 +79,59 @@ export function Tabs<TId extends string = string>({
             flexDirection: 'row',
             padding: theme.space[1],
             gap: theme.space[1] / 2,
-            backgroundColor: theme.colors.surfaceMuted,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
+            backgroundColor: frameFill(layers, trackFill),
             borderRadius: theme.radius.pill,
             alignSelf: 'flex-start',
           },
           style,
         ]}
       >
-        {items.map((item) => {
-          const selected = item.id === current;
-          return (
-            <Pressable
-              key={item.id}
-              accessibilityRole="tab"
-              accessibilityLabel={item.label}
-              accessibilityState={{ selected }}
-              hitSlop={theme.space[2]}
-              onPress={() => pick(item.id)}
-              style={{
-                height:
-                  size === 'sm'
-                    ? theme.space[6] + theme.space[1]
-                    : theme.space[8] + theme.space[1] / 2,
-                paddingHorizontal: theme.space[4],
-                borderRadius: theme.radius.pill,
-                backgroundColor: selected ? theme.colors.foreground : 'transparent',
-                justifyContent: 'center',
-              }}
-            >
-              <Text
+        <GlassMaterial
+          layers={layers}
+          radius={theme.radius.pill}
+          fill={trackFill}
+          border={layers.reduced ? track.solid.border : track.border}
+          compact
+          intensity={theme.glass.overlayIntensity}
+          {...(testID === undefined ? {} : { testID })}
+        />
+        <InsideGlass.Provider value>
+          {items.map((item) => {
+            const selected = item.id === current;
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="tab"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected }}
+                hitSlop={theme.space[2]}
+                onPress={() => pick(item.id)}
                 style={{
-                  ...theme.type.bodySm,
-                  fontFamily: theme.fonts.body.semibold,
-                  fontSize:
-                    size === 'sm' ? theme.type.caption.fontSize : theme.type.bodySm.fontSize,
-                  color: selected ? theme.colors.foregroundInverse : theme.colors.foregroundMuted,
+                  height:
+                    size === 'sm'
+                      ? theme.space[6] + theme.space[1]
+                      : theme.space[8] + theme.space[1] / 2,
+                  paddingHorizontal: theme.space[4],
+                  borderRadius: theme.radius.pill,
+                  backgroundColor: selected ? on.fill : 'transparent',
+                  justifyContent: 'center',
                 }}
               >
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+                <Text
+                  style={{
+                    ...theme.type.bodySm,
+                    fontFamily: theme.fonts.body.semibold,
+                    fontSize:
+                      size === 'sm' ? theme.type.caption.fontSize : theme.type.bodySm.fontSize,
+                    color: selected ? on.foreground : theme.colors.foregroundMuted,
+                  }}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </InsideGlass.Provider>
       </View>
     );
   }

@@ -1,0 +1,14 @@
+| Theme | Plate | rest, page | rest, in a panel | pressed, page | pressed, in a panel | worst at | v3 page worst | AA |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dark | primary | 5.00 | 5.06 | 7.13 | 7.13 | rest/canvas, 32pt | 5.00 | pass |
+| dark | uv | 4.97 | 5.05 | 7.07 | 7.07 | rest/canvas, 32pt | 4.97 | pass |
+| dark | danger | 4.59 | 5.26 | 4.59 | 5.26 | rest/horizon-glow, 32pt | 4.59 | pass |
+| dark | neutral (and chip, off) | 11.75 | 15.03 | 16.21 | 16.21 | rest/horizon-glow, 32pt | 11.75 | pass |
+| dark | glass Badge | 11.18 | 14.40 | — | — | rest/horizon-glow, 20pt | 11.18 | pass |
+| dark | chip, on | 19.13 | 19.13 | 19.13 | 19.13 | rest/canvas, 32pt | — | pass |
+| light | primary | 4.84 | 4.81 | 6.29 | 6.29 | rest/canvas, 32pt | 3.44 | pass |
+| light | uv | 4.56 | 4.55 | 6.27 | 6.27 | rest/canvas, 32pt | 3.26 | pass |
+| light | danger | 5.00 | 5.00 | 5.00 | 5.00 | rest/canvas, 32pt | 5.00 | pass |
+| light | neutral (and chip, off) | 17.27 | 18.47 | 16.39 | 16.39 | pressed/canvas, 32pt | 16.39 | pass |
+| light | glass Badge | 17.27 | 18.47 | — | — | rest/horizon-glow, 20pt | 17.27 | pass |
+| light | chip, on | 19.53 | 19.53 | 19.53 | 19.53 | rest/canvas, 32pt | — | pass |

@@ -31,11 +31,12 @@
 
 import { useActionState, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Badge, Button, Input, InvitationDecisionBar, Select } from '@jeiger/ui';
+import { Badge, Button, Icon, Input, InvitationDecisionBar, Select } from '@jeiger/ui';
 import type { InvitationForm, VenueResult } from '@jeiger/contracts';
 
 import { answerInvitationByLink, answerMyInvitation } from '@/actions/invitation.actions';
 import { CsrfField, errorFor, FormError } from '@/components/forms/form-parts';
+import { panelTile } from '@/components/events/panels';
 import { availabilityTone } from '@/components/events/venue-picker';
 
 interface Common {
@@ -84,7 +85,7 @@ export function AnswerForm(props: AnswerFormProps): React.JSX.Element {
 
   if (form.actions.length === 0) {
     return (
-      <p className="rounded-md border border-border p-3 text-sm" data-testid="invitation-closed">
+      <p className={panelTile('block text-sm')} data-testid="invitation-closed">
         {t('noActions')}
       </p>
     );
@@ -128,7 +129,11 @@ export function AnswerForm(props: AnswerFormProps): React.JSX.Element {
       {canCounter && open ? (
         <fieldset
           id={panelId}
-          className="flex flex-col gap-4 rounded-lg border border-border p-4"
+          // The kit's counter-proposal panel (`CounterProposalPanel`): a solid
+          // card with the UV edge, inside the glass answer panel. The kit's
+          // component is not used because it takes one kind per round, and
+          // this form sends a share, a time and a venue in one proposal.
+          className={panelTile('rounded-card gap-4 border-uv p-4 sm:p-5')}
           aria-describedby={`${panelId}-hint`}
         >
           <legend className="type-h3 px-1">{t('counterHeading')}</legend>
@@ -201,7 +206,14 @@ export function AnswerForm(props: AnswerFormProps): React.JSX.Element {
           <input type="hidden" name="venueId" value={venue?.id ?? ''} />
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" name="action" value="counter" variant="uv" loading={pending}>
+            <Button
+              type="submit"
+              name="action"
+              value="counter"
+              variant="uv"
+              loading={pending}
+              iconRight={<Icon name="send" />}
+            >
               {t('counterSend')}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setOpened(false)}>
@@ -303,7 +315,7 @@ function VenueSearch(props: VenueSearchProps): React.JSX.Element {
           {results.map((result) => (
             <li
               key={result.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2"
+              className={panelTile('flex-row flex-wrap items-center justify-between gap-2 p-2')}
             >
               <span className="flex flex-col text-sm">
                 <span className="font-semibold">{result.name}</span>

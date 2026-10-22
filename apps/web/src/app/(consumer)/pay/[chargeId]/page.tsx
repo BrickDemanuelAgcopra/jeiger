@@ -20,6 +20,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { formatMoney } from '@jeiger/ui';
 import { IdSchema } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { PayShare } from '@/components/settlements/pay-share';
 import { csrfToken } from '@/lib/server/csrf';
 import { stripePublishableKey } from '@/lib/server/env';
@@ -81,7 +82,10 @@ export default async function PayLinkPage({
   return (
     <div className="flex max-w-xl flex-col gap-6">
       <h1 className="type-h1">{t('title')}</h1>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm" data-testid="pay-summary">
+      <dl
+        className={glassPanel('grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 p-5 text-sm')}
+        data-testid="pay-summary"
+      >
         <dt>{t('event')}</dt>
         <dd>{view.eventTitle ?? t('untitled')}</dd>
         {view.venueName === null ? null : (

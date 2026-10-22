@@ -160,7 +160,7 @@ export default function NotificationSettingsScreen() {
           const offered = notificationFamilyChannels(category);
 
           return (
-            <Card key={category} testID={`preferences-${category}`}>
+            <Card variant="glass" key={category} testID={`preferences-${category}`}>
               <View style={{ gap: theme.space[3] }}>
                 <Text
                   accessibilityRole="header"

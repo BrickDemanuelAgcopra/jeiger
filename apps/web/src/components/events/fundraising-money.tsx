@@ -41,6 +41,7 @@ import {
   type FundraisingSummary,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import type { ActionResult } from '@/actions/action-result';
 import {
   closeCampaign,
@@ -83,7 +84,7 @@ export function FundraisingMoney({
 
   if (summary === null) {
     return (
-      <section aria-labelledby="donation-money" className="flex flex-col gap-3">
+      <section aria-labelledby="donation-money" className={glassPanel({ className: 'gap-3' })}>
         <h2 id="donation-money" className="type-h3">
           {t('heading')}
         </h2>
@@ -116,7 +117,7 @@ export function FundraisingMoney({
     anonymous ? tf('anonymous') : (name ?? tf('supporter'));
 
   return (
-    <section aria-labelledby="donation-money" className="flex flex-col gap-4">
+    <section aria-labelledby="donation-money" className={glassPanel({ className: 'gap-4' })}>
       <h2 id="donation-money" className="type-h3">
         {t('heading')}
       </h2>

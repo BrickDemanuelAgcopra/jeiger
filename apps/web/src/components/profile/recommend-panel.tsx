@@ -32,6 +32,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import type { ProfileRecommendationCreated } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { recommendProfile } from '@/actions/recommendation.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
@@ -69,7 +70,7 @@ export function RecommendPanel({
   const link = created?.ok === true ? created.data.url : null;
 
   return (
-    <section className="flex flex-col gap-3" data-testid="recommend-panel">
+    <section className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')} data-testid="recommend-panel">
       {link === null ? (
         <form action={action} className="flex flex-col gap-2">
           <CsrfField token={csrf} />

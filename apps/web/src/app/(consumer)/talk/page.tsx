@@ -47,6 +47,7 @@ import {
   forumCities,
   forumRules,
 } from '@/lib/server/forum';
+import { glassNotice, glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('talk');
@@ -90,10 +91,7 @@ export default async function TalkBoardPage({
       </header>
 
       {outcome === 'withdrawn' ? (
-        <output
-          data-testid="talk-withdrawn"
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-        >
+        <output data-testid="talk-withdrawn" className={glassNotice()}>
           {t('outcome.withdrawn')}
         </output>
       ) : null}
@@ -140,12 +138,9 @@ export default async function TalkBoardPage({
             ))}
           </select>
         </label>
-        <button
-          type="submit"
-          className="rounded-md border border-border px-3 py-2 text-sm font-medium"
-        >
+        <Button type="submit" variant="secondary">
           {t('filters.apply')}
-        </button>
+        </Button>
       </form>
       {cityTotal > cities.length ? (
         <p className="text-xs text-foreground-subtle">
@@ -189,11 +184,14 @@ export default async function TalkBoardPage({
         </h2>
 
         {page.items.length === 0 ? (
-          <p className="text-sm text-foreground-muted" data-testid="talk-empty">
+          <p className={glassPanel('text-sm text-foreground-muted p-4')} data-testid="talk-empty">
             {t('empty')}
           </p>
         ) : (
-          <ol className="flex flex-col divide-y divide-border" data-testid="talk-threads">
+          <ol
+            className={glassPanel('flex flex-col divide-y divide-border px-4')}
+            data-testid="talk-threads"
+          >
             {page.items.map((thread) => (
               <li key={thread.id} className="py-3">
                 <ThreadRow thread={thread} dates={dates} />

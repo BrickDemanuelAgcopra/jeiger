@@ -18,6 +18,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button, CompletionMeter } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { ProfileAiInsights, type InsightPhoto } from '@/components/profile/ai-insights';
 import { csrfToken } from '@/lib/server/csrf';
 import { toResolvedImage } from '@/lib/server/media';
@@ -93,14 +94,14 @@ export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
         </Button>
       </div>
 
-      <p
-        role="note"
-        className="rounded-lg border border-border bg-surface-muted p-3 type-body-sm text-foreground-muted"
-      >
+      <p role="note" className={glassPanel('p-3 type-body-sm text-foreground-muted')}>
         {t('explain', { relation: t(`relations.${view.viewerRelation}`) })}
       </p>
 
-      <section aria-labelledby="preview-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="preview-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="preview-heading" className="type-h3">
           {view.displayName ?? t('noName')}
         </h2>

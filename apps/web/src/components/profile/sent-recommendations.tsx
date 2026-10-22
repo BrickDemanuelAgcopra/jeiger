@@ -21,6 +21,7 @@ import { useTranslations } from 'next-intl';
 import { Badge, Button } from '@jeiger/ui';
 import type { ProfileRecommendation } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { revokeRecommendation } from '@/actions/recommendation.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
@@ -56,7 +57,7 @@ export function SentRecommendations({
   }
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}>
       <ul className="flex flex-col gap-2" aria-label={t('title')}>
         {links.map((link) => {
           const state = recommendationStateOf(link, at);

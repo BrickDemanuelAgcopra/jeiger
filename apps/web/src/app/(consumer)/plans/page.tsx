@@ -27,7 +27,7 @@
 
 import type { Metadata } from 'next';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
-import { Badge, cn, formatMoney } from '@jeiger/ui';
+import { Badge, formatMoney } from '@jeiger/ui';
 import { plansPath, type PublicPlan } from '@jeiger/contracts';
 
 import { FormSuccess } from '@/components/forms/form-parts';
@@ -42,6 +42,7 @@ import {
 import { csrfToken } from '@/lib/server/csrf';
 import { stripePublishableKey } from '@/lib/server/env';
 import { planScreen } from '@/lib/server/plans';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('plans');
@@ -94,7 +95,10 @@ export default async function PlansPage({
       )}
 
       {live === undefined ? null : (
-        <section aria-labelledby="current-heading" className="flex flex-col gap-2">
+        <section
+          aria-labelledby="current-heading"
+          className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}
+        >
           <h2 id="current-heading" className="type-h3">
             {t('current.heading')}
           </h2>
@@ -127,7 +131,7 @@ export default async function PlansPage({
           {t('loadFailed')}
         </p>
       ) : data.plans.length === 0 ? (
-        <p className="text-sm text-foreground-muted">{t('empty')}</p>
+        <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('empty')}</p>
       ) : (
         <section aria-labelledby="plans-heading" className="flex flex-col gap-3">
           <h2 id="plans-heading" className="sr-only">
@@ -142,8 +146,8 @@ export default async function PlansPage({
                   id={`plan-${plan.id}`}
                   data-testid="plan-card"
                   data-plan-id={plan.id}
-                  className={cn(
-                    'flex flex-col gap-3 rounded-lg border border-border bg-surface p-4',
+                  className={glassPanel(
+                    'flex flex-col gap-3 p-4',
                     highlighted === plan.id && 'ring-2 ring-ring',
                   )}
                 >
@@ -193,7 +197,10 @@ export default async function PlansPage({
       )}
 
       {live === undefined || !cancellable ? null : (
-        <section aria-labelledby="cancel-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="cancel-heading"
+          className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+        >
           <h2 id="cancel-heading" className="type-h3">
             {t('cancel.heading')}
           </h2>

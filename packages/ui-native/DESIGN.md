@@ -61,7 +61,11 @@ arriving from the kit.
 | `--color-surface-muted`      | `bg3`, `surfaceRaised` | `colors.surfaceMuted`                                                      |
 | `--color-surface-sunken`     | `bg4`                  | `colors.surfaceSunken`                                                     |
 | `--color-overlay`            | `surfaceOverlay`       | `colors.overlay`                                                           |
-| `--color-glass`              | `surfaceGlass`         | `colors.glass`                                                             |
+| `--color-glass`              | `surfaceGlass`         | `colors.glass` (unblurred), `glass.fill` (over a blur)                     |
+| `--color-glass-border`       | —                      | `colors.glassBorder`, `glass.border`                                       |
+| `--color-glass-brand`*       | —                      | `colors.glassBrand`, `glassBrandBorder`, `glass.plates.*`                  |
+| `--color-glass-danger`       | —                      | `colors.glassDanger`, `glass.plates.danger`                                |
+| `--gradient-glass-sheen`     | —                      | `glass.sheen` (`expo-linear-gradient` colours + locations)                 |
 | `--color-foreground`         | `text1`                | `colors.foreground`                                                        |
 | `--color-foreground-muted`   | `text2`                | `colors.foregroundMuted`                                                   |
 | `--color-foreground-subtle`  | `text3`                | `colors.foregroundSubtle`                                                  |
@@ -85,7 +89,7 @@ And the structural mappings, which are unchanged from the kit's own README:
 | hover reveal on a product card        | long-press, or `revealed`               | touch has no hover                              |
 | `MasonryGrid` (CSS columns)           | `MasonryFeed`                           | FlashList `masonry` + `optimizeItemArrangement` |
 | meatball dropdown                     | `onMore` → open a `Sheet`               | see `StoryScreen`                               |
-| `backdrop-filter` glass               | `colors.glass` (or wrap in `expo-blur`) | see `PLATFORM_OVERRIDES`                        |
+| `backdrop-filter` glass               | `GlassSurface` (`expo-blur`), §8        | see `PLATFORM_OVERRIDES`                        |
 | 3D tilt on hover                      | press scale + shadow                    | no pointer to track                             |
 | focus ring                            | UV border on focus, `selectionColor` UV |                                                 |
 
@@ -95,10 +99,12 @@ And the structural mappings, which are unchanged from the kit's own README:
 
 Two, both forced by the platform. Anything else that differs is a bug, and the sync test says so.
 
-**`glass` opacity** — 0.62/0.72 on the web, **0.82/0.86** here. The web pairs the token with
-`backdrop-filter: blur(18px)`, which is most of what makes a 0.62-alpha panel readable. React Native
-has no backdrop filter, so the same alpha leaves body text on raw content (WCAG 1.4.3). An app that
-wraps these surfaces in `expo-blur` can pass the web alpha back in.
+**`glass` opacity where nothing blurs** — `colors.glass` is **0.82/0.86** here against the web's
+0.42/0.55. The web pairs the token with `backdrop-filter: blur(24px)`, which is most of what makes a
+translucent panel readable; a plain React Native fill has none, so the web alpha would leave body text
+on raw content (WCAG 1.4.3) — a photo under `ProductCard`'s chips, a list under a `Toast`, an Android
+surface outside a `GlassScene`. Where `expo-blur` **does** draw, `GlassSurface` and the glass buttons
+use the web's alpha unchanged (`theme.glass.fill`, TASK-117u2).
 
 **Shadows** — a CSS `box-shadow` string cannot be translated: the web ladder composes several shadows
 per step plus an inset edge light, and React Native supports one shadow with no inset. The ladder here
@@ -116,6 +122,7 @@ something** — that is the `can()` Decision from `@jeiger/contracts`, resolved 
 | Core     | `Icon` `Wordmark` `Button` `IconButton` `Badge` `Tag` `Avatar`                                                                                                       |
 | Forms    | `Input` `Select` `Checkbox` `Radio` `Switch` `Tabs`                                                                                                                  |
 | Overlay  | `Sheet` `Toast`                                                                                                                                                      |
+| Surface  | `GlassSurface` `GlassScene` `ScreenBackdrop` — §8                                                                                                                    |
 | Commerce | `Card` `ProductCard` `MasonryFeed` `CostShareTable`                                                                                                                  |
 | Game     | `CountdownRing` `RpsHand` `MechGlyph` `ArenaFloor` `RpsHud` `RpsPickPanel` `RpsArena2D` `RpsChallengeCard` `RpsResultSheet` `RpsFallbackNotice` `RpsHistoryRow` — §7 |
 | Theme    | `ThemeProvider` `useTheme` `useThemeScheme`                                                                                                                          |
@@ -331,3 +338,127 @@ Recorded as PRD §12 questions 27–29, answered with the PDD §21 default rathe
 frame from the design's `ios-frame.jsx`, cut down to what a native story needs. **Neither is exported
 from the package barrel** — `test/rps-story-screen.test.tsx` asserts it. Shipping a fake iPhone inside
 a React Native design system would invite somebody to render a real screen in one.
+
+---
+
+## 8. Floating glass (TASK-117u, v2 TASK-117u2, liquid glass v3 TASK-117u3, everywhere TASK-117u4)
+
+`GlassSurface` is the native half of the web's glass panels: a real blur, not only a translucent
+fill. `Card variant="glass"` stays what it was — the `glass` colour with no native view — for list
+rows, where a blur per recycled cell would cost more than it shows.
+
+**v2 (owner, 2026-10-21):** _"I hardly see any difference between the before and after the floating
+glass. I want to see the floating glass outline and also in all the buttons of all pages."_ So the
+glass now has a luminous outline and a top sheen, and **every `Button`, `IconButton` and glass
+`Badge` is glass**.
+
+**v3, liquid glass (owner, 2026-10-21, TASK-117u3):** _"Can you do liquid glass without distorting
+the text and make them jibe with the overall theme?"_ The glass now has a **specular rim**, a
+**lens** highlight and **inner light**, all from the `glass-rim*`, `glass-lens*` and
+`inset-shadow-glass*` tokens the web draws too. **Nothing refracts**: there is no displacement,
+shader or transform on what lies behind or on the text — every layer is a flat paint under the
+content, and a label is drawn untouched (no blur, no opacity, no transform beyond the 0.97 press
+scale, which reduced motion removes).
+
+From the bottom up every piece of glass draws one `GlassMaterial` (`src/surface/GlassMaterial.tsx`):
+
+| Layer        | Source                                                                                                                                                                                                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Blur         | `expo-blur` `BlurView`; `intensity` = `theme.glass.intensity` (`blur.glass` 25px × 4 = 100), `tint` = the theme's name                                                                                                                                                                         |
+| Tint         | panels: `glass.fill` (`--color-glass`); controls: `glass.controlFill` (`--color-glass-control`); where nothing blurs, `glass.unblurredFill` (`PLATFORM_OVERRIDES`)                                                                                                                             |
+| Inner light  | `glass.inner[tone]` — `--inset-shadow-glass`, `-brand`, `-uv` parsed into layers and **evaluated as a browser paints an inset shadow** (hole grown by −spread, moved by the offset, blurred with σ = blur/2), sampled near each edge into one `expo-linear-gradient` per axis (`innerLight()`) |
+| Lens         | `glass.lens` (`--gradient-glass-lens`) as an SVG radial gradient, in a control's **top half** or a panel's top `min(height, 80pt)` (the web's `bg-size`), so it is gone before a label's first glyph; pressed, it crossfades to `glass.lensPress`                                              |
+| Outline      | 1pt `glass.border` (`--color-glass-border`, warm bone in dark) or the plate's rim colour                                                                                                                                                                                                       |
+| Specular rim | `glass.rims[tone]` — `--gradient-glass-rim`, `-brand`, `-uv`, `-danger` (150deg) stroked as an SVG rounded rect over the outline, `glass.rimWidth` = 1.25pt rounded to the pixel grid; pressed, a second rim fades in (the rim brightens)                                                      |
+| Depth        | `shadows.lg` (panels), `shadows.float` (bars); controls `glass.lift[tone]` — `--shadow-glass-ember` / `-uv` (first layer) under primary and UV, `shadows.sm` otherwise, none on `ghost`                                                                                                        |
+
+v2's `glass-sheen` and the `shadow-edge` line are no longer drawn on the phone: the lens and the
+inner light's top highlight replace them, as on the web. The rim, lens and inner light are sized
+from the material's own `onLayout`, so they appear from the second frame; Jest lays the material
+out by hand (`layOut()` in the tests). The press animation runs on the native driver
+(`Animated.timing`, `motion.fast`) and jumps under reduced motion (`useReducedMotion`), as does the
+press scale (`usePressScale`). Panels (and the header and tab bar) are `radius.glass` (xl, 24pt);
+controls stay pills and circles.
+
+**The buttons' plates** (`src/core/glassRecipe.ts`, `theme.glass.plates`):
+
+| Variant                                  | Plate                                           | Rim / inner light                              | Label              |
+| ---------------------------------------- | ----------------------------------------------- | ---------------------------------------------- | ------------------ |
+| `primary`                                | `glass-brand`                                   | `glass-rim-brand` / `inset-shadow-glass-brand` | `brandForeground`  |
+| `uv`                                     | `uv` at the `glass-brand` alpha                 | `glass-rim-uv` / `inset-shadow-glass-uv`       | `uvForeground`     |
+| `danger`                                 | `glass-danger`                                  | `glass-rim-danger` / `inset-shadow-glass`      | `dangerForeground` |
+| `secondary`, `outline`, `ghost`, `glass` | `glass-control` (`unblurredFill` where no blur) | `glass-rim` / `inset-shadow-glass`             | `foreground`       |
+
+Pressed, a brand or UV plate fills in to the opaque accent (the darker press shades at the plate
+alpha drop the dark label to 3.5:1); a danger plate keeps its fill and answers with the press scale.
+Disabled is `opacity.disabled`; every control keeps its 44pt target, role, name, state and testID.
+
+**Label contrast** on the composited plate — ground, plate, inner light and lens at the top, middle
+and bottom of the label's font box, resting and pressed, on the page and inside a glass panel —
+from `docs/evidence/task-117u-glass-final-mobile/contrast.mjs`, on the owner's **darker light
+orange** (2026-10-21, TASK-117u4: light `brand`/`glass-brand` on ember-700, `uv` on uv-700 —
+ADR-012 §6). `theme.ts` derives the new values; nothing here is typed in. The floor is held by
+`test/glass-controls.test.tsx`, whose known-gap list is now **empty**:
+
+| Plate                 | Dark rest / pressed (worst) | Light rest / pressed (worst) | v3 light |
+| --------------------- | --------------------------- | ---------------------------- | -------- |
+| neutral (chip, off)   | 11.75 / 16.21               | 17.27 / 16.39                | 16.39    |
+| glass Badge           | 11.18 / —                   | 17.27 / —                    | 17.27    |
+| primary               | 5.00 / 7.13                 | **4.81** / 6.29              | 3.44     |
+| uv                    | 4.97 / 7.07                 | **4.55** / 6.27              | 3.26     |
+| danger                | 4.59 / 4.59                 | 5.00 / 5.00                  | 5.00     |
+| chip, on (`Tag`, tab) | 19.13 / 19.13               | 19.53 / 19.53                | —        |
+
+Every pair is 4.5:1 or more at rest and pressed, on the page and inside a glass panel; the light
+primary and UV were the shipped palette's gap (PRD §12 q1234) until the owner chose the darker
+orange.
+
+**Glass on every screen (owner, 2026-10-21, TASK-117u4):** _"Roll this out and implement in all
+the pages of web and mobile versions."_ In `apps/mobile` a single panel is a `GlassSurface` inside
+the screen's `GlassScene`, a per-item card a `Card variant="glass"` (no blur per row), a link group
+a `GlassSurface` holding transparent rows, and a hand-rolled button the design system's `Button` or
+`IconButton`. Two controls became glass in this package for it:
+
+- **`Tag`** — off, the neutral control glass (`GlassMaterial`, `blur.overlay`); on, it inverts
+  (`glassChipRecipe`: `foreground` under `foreground-inverse`, opaque, so its contrast is the pair's
+  whatever is behind). A removable chip is one glass pill holding its two sibling controls.
+  `accessibilityRole` (`button` | `tab`) and `accessibilityLabel` let it be a section switcher (the
+  dating sections) or a named choice (the restaurant chips).
+- **`Tabs variant="segmented"`** — the track is one glass pill; the segments are drawn inside it
+  (`InsideGlass`, no second blur) and the selected one inverts. The underline variant stays
+  transparent text tabs.
+
+`Card` gains `accessibilityRole` (`button` | `link`) so a glass row that navigates keeps its link
+role. What stays solid, each for its reason (`apps/mobile/test/p117u4-glass-everywhere.test.tsx`
+holds the list and fails on any other solid fill or non-glass `Card`): inputs and pickers, photo and
+media frames (the person card, the video call, photo placeholders), the RPS arena's HUD, insets
+inside a glass panel or row, and a progress track.
+
+**The intensity is derived.** `expo-blur` blurs Android by `intensity / blurReductionFactor`
+(default 4), so `blur.glass × 4 = 100` makes the Android radius exactly the web's 25px;
+`blur.overlay` gives the lighter `blur="overlay"`. iOS reads the same number as the strength of the
+system material.
+
+**Where it blurs, and where it does not** (`useGlassLayers`, one function for surfaces and buttons):
+
+- **iOS** always blurs — `UIVisualEffectView` samples whatever is behind it.
+- **Android** blurs only inside a `GlassScene`. Its blur (the Dimezis method) samples one named
+  `BlurTargetView` that must not contain the blur, so `GlassScene` puts the backdrop in one and hands
+  its ref down through context. Outside a scene `expo-blur` would paint a grey of its own, which is
+  not a colour of this system, so the surface draws the denser token tint alone.
+- **Reduce Transparency** (iOS; `useReducedTransparency`, subscribed) → the opaque fallback: `surface`
+  for a panel, the pre-glass solid colours for a button; no blur, no rim, no lens, no inner light. The
+  `reducedTransparency` prop overrides the device, for tests.
+- **Glass inside glass** (a button in the floating header) draws its tint, light and outline and no
+  second blur.
+
+`ScreenBackdrop` paints `canvas` plus the web's three atmosphere glows — `--gradient-horizon-glow`
+(ember, rising from below), `--gradient-uv-glow` (top corner) and `--gradient-uv-glow-low` (left,
+half-way down) — as SVG radial gradients. The ellipses and stops are **parsed from the token
+strings** (`theme.glows`), so no glow is restated here; a gradient shape the parser does not know
+throws at module load. It is hidden from assistive technology and from touches.
+
+In `apps/mobile`, `Screen` is a `GlassScene`, `ScreenHeader` is a floating `GlassSurface`
+(`testID="screen-header"`), and the tab bar is an inset, absolutely positioned glass bar whose
+footprint `src/lib/chrome.ts` computes for both the bar and the screens that clear it. Inputs stay
+solid; product photo cards keep their own design; list rows stay rows.

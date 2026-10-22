@@ -23,6 +23,7 @@ import { groupHref, MY_DUES_PATH } from '@/lib/giving-view';
 import { isRefused, myDues } from '@/lib/server/giving';
 import { groupBySlug } from '@/lib/server/groups';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('giving.myDues');
@@ -55,7 +56,7 @@ export default async function MyDuesPage(): Promise<React.JSX.Element> {
           {dues.message}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-foreground-muted" data-testid="my-dues-empty">
+        <p className={glassPanel('text-sm text-foreground-muted p-4')} data-testid="my-dues-empty">
           {t('empty')}
         </p>
       ) : (
@@ -77,7 +78,7 @@ export default async function MyDuesPage(): Promise<React.JSX.Element> {
             return (
               <li
                 key={row.id}
-                className="flex flex-col gap-2 rounded-lg border border-border p-4"
+                className={glassPanel('flex flex-col gap-2 p-4')}
                 data-testid="my-dues-row"
               >
                 <div className="flex flex-wrap items-center gap-2">

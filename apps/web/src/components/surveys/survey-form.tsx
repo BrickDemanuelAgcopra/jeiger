@@ -50,6 +50,7 @@ import {
   type SurveyQuestion,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { answerSurvey } from '@/actions/survey.actions';
 import type { ActionResult } from '@/actions/action-result';
 import { aspectField, questionField, COMMENT_FIELD, NPS_FIELD } from '@/lib/survey-form';
@@ -82,7 +83,11 @@ export function SurveyForm({
   );
 
   return (
-    <form action={formAction} className="flex flex-col gap-6" data-testid="survey-form">
+    <form
+      action={formAction}
+      className={glassPanel('flex flex-col gap-6 p-5 sm:p-6')}
+      data-testid="survey-form"
+    >
       <CsrfField token={csrf} />
       <input type="hidden" name="t" value={token} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />

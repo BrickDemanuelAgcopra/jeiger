@@ -33,6 +33,7 @@ import { Badge } from '@jeiger/ui';
 import { WEEKDAYS, type Weekday } from '@jeiger/contracts';
 
 import type { ApiSchedule } from '@/lib/server/business';
+import { glassPanel } from '@/lib/glass';
 
 export interface HoursTableProps {
   readonly schedule: ApiSchedule;
@@ -58,7 +59,7 @@ export async function HoursTable({ schedule }: HoursTableProps): Promise<React.J
 
   if (permanent !== undefined) {
     return (
-      <section aria-labelledby="hours-heading" className="flex flex-col gap-2">
+      <section aria-labelledby="hours-heading" className={glassPanel('flex flex-col gap-2 p-5')}>
         <h2 id="hours-heading" className="type-h3">
           {t('heading')}
         </h2>
@@ -80,7 +81,7 @@ export async function HoursTable({ schedule }: HoursTableProps): Promise<React.J
   );
 
   return (
-    <section aria-labelledby="hours-heading" className="flex flex-col gap-3">
+    <section aria-labelledby="hours-heading" className={glassPanel('flex flex-col gap-3 p-5')}>
       <h2 id="hours-heading" className="type-h3">
         {t('heading')}
       </h2>

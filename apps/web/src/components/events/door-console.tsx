@@ -47,6 +47,7 @@ import { useTranslations } from 'next-intl';
 import { Badge, Button, Input } from '@jeiger/ui';
 import type { AttendanceList, AttendanceRow, AttendanceStatus } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import type { ActionResult } from '@/actions/action-result';
 import { markAttendance, scanAttendeeCode } from '@/actions/attendance.actions';
 import { EventFields } from '@/components/events/event-fields';
@@ -79,7 +80,7 @@ export function DoorConsole({
     <div className="flex flex-col gap-8">
       <ScanPanel csrf={csrf} eventId={eventId} open={list.scannerOpen} onScanned={refresh} />
 
-      <section aria-labelledby="door-list-heading" className="flex flex-col gap-3">
+      <section aria-labelledby="door-list-heading" className={glassPanel({ className: 'gap-3' })}>
         <h2 id="door-list-heading" className="type-h3">
           {t('listHeading')}
         </h2>
@@ -167,7 +168,7 @@ function ScanPanel({
   }, []);
 
   return (
-    <section aria-labelledby="scan-heading" className="flex flex-col gap-3">
+    <section aria-labelledby="scan-heading" className={glassPanel({ className: 'gap-3' })}>
       <h2 id="scan-heading" className="type-h3">
         {t('scanHeading')}
       </h2>

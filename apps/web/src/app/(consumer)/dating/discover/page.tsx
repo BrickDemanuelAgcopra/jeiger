@@ -20,6 +20,7 @@ import { csrfToken } from '@/lib/server/csrf';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { discover, isRefused, personCards, wallet } from '@/lib/server/dating';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('dating.discover');
@@ -76,9 +77,9 @@ export default async function DiscoverPage(): Promise<React.JSX.Element> {
         {t('refreshes', { at: new Date(set.refreshesAt) })}
       </p>
       {set.reason === 'no_location' ? (
-        <p className="rounded-md border border-border p-4 text-sm">{t('noLocation')}</p>
+        <p className={glassPanel('p-4 text-sm')}>{t('noLocation')}</p>
       ) : cards.length === 0 ? (
-        <p className="rounded-md border border-border p-4 text-sm">{t('empty')}</p>
+        <p className={glassPanel('p-4 text-sm')}>{t('empty')}</p>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2" aria-label={t('listLabel')}>
           {cards.map((card) => (

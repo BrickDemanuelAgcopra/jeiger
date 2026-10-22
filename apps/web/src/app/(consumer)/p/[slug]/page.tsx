@@ -22,6 +22,7 @@ import { getFormatter } from 'next-intl/server';
 import { CmsBlocks } from '@/components/cms/cms-blocks';
 import { cmsMetadata } from '@/lib/server/cms-metadata';
 import { cmsLocale, cmsPage } from '@/lib/server/cms';
+import { glassPanel } from '@/lib/glass';
 
 interface PageProps {
   readonly params: Promise<{ slug: string }>;
@@ -46,7 +47,10 @@ export default async function CmsPage({ params }: PageProps): Promise<React.JSX.
   if (page === null) notFound();
 
   return (
-    <article className="mx-auto flex max-w-3xl flex-col gap-6" data-cms-page={page.slug}>
+    <article
+      className={glassPanel('mx-auto flex max-w-3xl flex-col gap-6 p-6 sm:p-8')}
+      data-cms-page={page.slug}
+    >
       <header className="flex flex-col gap-2">
         <h1 className="type-h1">{page.title}</h1>
         {page.summary === null ? null : (

@@ -12,6 +12,7 @@ import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Wordmark } from '@jeiger/ui';
 
+import { glass } from '@/components/glass';
 import { SignOutButton } from '@/components/shell/sign-out-button';
 
 export default async function OnboardingLayout({
@@ -23,7 +24,11 @@ export default async function OnboardingLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
+      <header
+        className={glass(
+          'sticky top-3 z-30 mx-3 mt-3 h-14 shrink-0 flex-row items-center justify-between gap-4 px-4',
+        )}
+      >
         <Link href={'/' as Route}>
           <Wordmark size="sm" />
         </Link>

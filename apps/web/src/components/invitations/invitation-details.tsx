@@ -25,6 +25,7 @@ import {
 } from '@jeiger/ui';
 import { EVENT_STATE_LABELS, schemeHidesCostInputs, type InvitationView } from '@jeiger/contracts';
 
+import { glassPanel, panelTile } from '@/components/events/panels';
 import { RichText } from '@/components/rich-text';
 import { Countdown } from '@/components/invitations/countdown';
 import { formatEventWhen } from '@/lib/event-form';
@@ -72,8 +73,9 @@ export async function InvitationDetails({
   }
 
   return (
+    // TASK-117s PR-2: the header is the page's hero panel, the rest glass.
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
+      <header className={glassPanel({ hero: true, className: 'gap-2' })}>
         <div className="flex flex-wrap items-center gap-2">
           <Badge size="sm">{tEvents(`new.type.${view.eventType}`)}</Badge>
           <Badge state={view.state} data-testid="invitation-state">
@@ -96,7 +98,7 @@ export async function InvitationDetails({
         )}
       </header>
 
-      <section aria-labelledby="invitation-summary-heading" className="flex flex-col gap-2">
+      <section aria-labelledby="invitation-summary-heading" className={glassPanel()}>
         <h2 id="invitation-summary-heading" className="type-h3">
           {t('summary.heading')}
         </h2>
@@ -104,7 +106,7 @@ export async function InvitationDetails({
       </section>
 
       {view.description === null || view.description.trim().length === 0 ? null : (
-        <section aria-labelledby="invitation-about-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="invitation-about-heading" className={glassPanel()}>
           <h2 id="invitation-about-heading" className="type-h3">
             {tEvents('page.about')}
           </h2>
@@ -113,16 +115,13 @@ export async function InvitationDetails({
       )}
 
       {showProducts ? (
-        <section aria-labelledby="invitation-theme-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="invitation-theme-heading" className={glassPanel()}>
           <h2 id="invitation-theme-heading" className="type-h3">
             {tEvents('page.theme')}
           </h2>
           <ul className="grid gap-3 sm:grid-cols-2" data-testid="invitation-products">
             {view.products.map((product) => (
-              <li
-                key={product.id}
-                className="flex items-center gap-3 rounded-md border border-border p-3"
-              >
+              <li key={product.id} className={panelTile('flex-row items-center gap-3')}>
                 {product.imageUrl === null ? null : (
                   <img
                     src={product.imageUrl}
@@ -146,7 +145,7 @@ export async function InvitationDetails({
       ) : null}
 
       {view.scheme === null ? null : (
-        <section aria-labelledby="invitation-share-heading" className="flex flex-col gap-2">
+        <section aria-labelledby="invitation-share-heading" className={glassPanel()}>
           <h2 id="invitation-share-heading" className="type-h3">
             {t('table')}
           </h2>

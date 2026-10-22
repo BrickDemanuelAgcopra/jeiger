@@ -12,10 +12,18 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { Badge, Button } from '@jeiger/ui';
-import { EVENT_STATE_LABELS } from '@jeiger/contracts';
+import { Badge, Button, cn, Icon, type IconName } from '@jeiger/ui';
+import { EVENT_STATE_LABELS, type InvitationAction } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import { isEventState, isInvitationAction } from '@/lib/invitation-form';
+
+/** The kit's outcome icons and tints (`InvitationOutcome`'s table). */
+const OUTCOME: Record<InvitationAction, { icon: IconName; wrapper: string }> = {
+  approve: { icon: 'check', wrapper: 'bg-success-soft text-success' },
+  counter: { icon: 'repeat', wrapper: 'bg-uv-soft text-uv' },
+  reject: { icon: 'x', wrapper: 'bg-danger-soft text-danger' },
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('invitations');
@@ -32,11 +40,29 @@ export default async function InvitationAnsweredPage({
   const state = query['state'];
   if (!isInvitationAction(answer) || !isEventState(state)) notFound();
 
+  const outcome = OUTCOME[answer];
+
+  // TASK-117s PR-2: the kit's `InvitationOutcome` look — a centred hero panel
+  // with the answer's icon — drawn here because the kit's component carries
+  // fixed English headings and its own state mapping, and this page has both
+  // in the visitor's language from the answer.
   return (
-    <div className="flex max-w-xl flex-col gap-4" data-testid="invitation-answered">
+    <div
+      className={glassPanel({
+        hero: true,
+        className: 'mx-auto w-full max-w-xl items-center gap-4 p-7 text-center sm:p-7',
+      })}
+      data-testid="invitation-answered"
+    >
+      <span
+        aria-hidden="true"
+        className={cn('grid size-16 place-items-center rounded-full', outcome.wrapper)}
+      >
+        <Icon name={outcome.icon} className="size-7" />
+      </span>
       <output className="contents">
         <h1 className="type-h1">{t(`${answer}.heading`)}</h1>
-        <p className="text-sm">{t(`${answer}.body`)}</p>
+        <p className="text-sm text-pretty">{t(`${answer}.body`)}</p>
       </output>
       <p className="flex items-center gap-2 text-sm">
         {t('state')}
@@ -44,7 +70,7 @@ export default async function InvitationAnsweredPage({
           {EVENT_STATE_LABELS[state]}
         </Badge>
       </p>
-      <Button asChild variant="secondary" className="self-start">
+      <Button asChild variant="secondary">
         <Link href="/">{t('backToFeed')}</Link>
       </Button>
     </div>

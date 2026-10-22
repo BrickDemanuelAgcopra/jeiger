@@ -273,7 +273,7 @@ function ThreadRow({ thread }: { thread: ForumThread }) {
       onPress={() => router.push(forumThreadPath(thread.id) as never)}
       testID={`talk-thread-${thread.id}`}
     >
-      <Card>
+      <Card variant="glass">
         <View style={{ gap: theme.space[1] }}>
           <View style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'center' }}>
             <Text

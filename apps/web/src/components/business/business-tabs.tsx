@@ -12,7 +12,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { cn } from '@jeiger/ui';
+import { chipVariants } from '@jeiger/ui';
 
 export interface BusinessTabsProps {
   /** `/biz/:slug`. The overview; the rest are suffixes of it. */
@@ -80,8 +80,9 @@ export function BusinessTabs({
   ];
 
   return (
-    <nav aria-label={navLabel} className="border-b border-border">
-      <ul className="flex gap-1 overflow-x-auto">
+    <nav aria-label={navLabel}>
+      {/* The kit's glass chips (TASK-117u4); `p-1` keeps the focus ring inside the scroller. */}
+      <ul className="flex gap-2 overflow-x-auto p-1">
         {tabs.map((tab) => {
           /*
            * Exact match, not `startsWith`. The overview is a prefix of all
@@ -96,13 +97,7 @@ export function BusinessTabs({
               <Link
                 href={tab.href}
                 aria-current={current ? 'page' : undefined}
-                className={cn(
-                  'block border-b-2 px-4 py-2 text-sm whitespace-nowrap',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  current
-                    ? 'border-brand text-foreground'
-                    : 'border-transparent text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ selected: current })}
               >
                 {tab.label}
               </Link>

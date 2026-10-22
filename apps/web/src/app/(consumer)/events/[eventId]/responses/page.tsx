@@ -41,6 +41,8 @@ import {
   type ProposalRoundView,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
+import { glassNotice } from '@/lib/glass';
 import { Countdown } from '@/components/invitations/countdown';
 import { DecisionForm, ResendForm } from '@/components/invitations/console-forms';
 import { eventHref, formatEventWhen, isTimeZone } from '@/lib/event-form';
@@ -119,15 +121,12 @@ export default async function ResponsesPage({
       </header>
 
       {isDecided(decided) ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="decision-outcome"
-        >
+        <output className={glassNotice()} data-testid="decision-outcome">
           {t(`decided.${decided}`)}
         </output>
       ) : null}
 
-      <section aria-labelledby="counts-heading" className="flex flex-col gap-2">
+      <section aria-labelledby="counts-heading" className={glassPanel({ className: 'gap-2' })}>
         <h2 id="counts-heading" className="type-h3">
           {t('countsHeading')}
         </h2>
@@ -143,7 +142,10 @@ export default async function ResponsesPage({
         </dl>
       </section>
 
-      <section aria-labelledby="participants-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="participants-heading"
+        className={glassPanel({ className: 'gap-3' })}
+      >
         <h2 id="participants-heading" className="type-h3">
           {tEvents('page.participants')}
         </h2>

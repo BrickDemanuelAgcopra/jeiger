@@ -24,7 +24,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { ProfilePreview } from '@jeiger/contracts';
-import { Avatar, Badge, Card, useTheme } from '@jeiger/ui-native';
+import { Avatar, Badge, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { GiftIdeas } from '@/components/gifts/GiftIdeas';
 import { RecommendPanel } from '@/components/profile/RecommendPanel';
@@ -94,7 +94,7 @@ export default function PublicProfileScreen() {
           gap: theme.space[4],
         }}
       >
-        <Card>
+        <GlassSurface>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
             <Avatar
               name={name}
@@ -116,7 +116,7 @@ export default function PublicProfileScreen() {
               )}
             </View>
           </View>
-        </Card>
+        </GlassSurface>
 
         {profile.badges.length === 0 ? null : (
           <View

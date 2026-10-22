@@ -18,6 +18,7 @@ import { BusinessPostCard } from '@/components/business/business-posts';
 import { publishedPosts } from '@/lib/server/business-page-content';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { cachedImages, drawableUnaskedAll } from '@/lib/server/media';
+import { glassPanel } from '@/lib/glass';
 
 /** One screenful. `business.posts_max_live` defaults to 50. */
 const PAGE_SIZE = 20;
@@ -60,7 +61,7 @@ export default async function BusinessPostsPage({
   return (
     <section className="flex flex-col gap-4" aria-label={t('title')}>
       {posts.length === 0 ? (
-        <p className="text-sm text-foreground-muted">{t('empty')}</p>
+        <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('empty')}</p>
       ) : (
         posts.map((post) => (
           <BusinessPostCard

@@ -33,6 +33,7 @@ import { useCallback, useId, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { CSRF_FIELD, CSRF_HEADER } from '@/lib/csrf-field';
 import { readCsrfCookie } from '@/lib/client/csrf-client';
 import { claimBusiness } from '@/actions/business.actions';
@@ -130,7 +131,7 @@ export function ClaimBusinessForm({
   if (done) return <FormSuccess>{t('submitted')}</FormSuccess>;
 
   return (
-    <form action={submit} className="flex max-w-xl flex-col gap-5">
+    <form action={submit} className={glassPanel('flex max-w-xl flex-col gap-5 p-5 sm:p-6')}>
       <CsrfField token={csrf} />
 
       {failure === undefined ? null : (

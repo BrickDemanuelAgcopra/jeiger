@@ -1256,3 +1256,53 @@ message, sentences)`** with a map in `lib/event-form-sentences.ts` keyed by the 
   catches a renamed field. A table-driven component test (`event-forms-kept.test.tsx`) finds each form by a
   box's `name`; mock `useRouter` with **one** object for the file — a fresh router per render made the
   door console's `onScanned` effect loop until the worker aborted (exit 134).
+- **Floating glass over existing markup (`apps/web` `glassPanel`, TASK-117u, ADR-012 §6).** A page's own panel
+  becomes glass through `glassPanel(...)` (`lib/glass.ts`): the kit's `cardVariants({ variant: 'glass' })` with the
+  Card's `flex flex-col` dropped, because the panels are existing `<section>`/`<li>`/`<p>` elements and a flex column
+  stretches their buttons and splits a sentence around its link. Inputs stay solid, a panel inside glass stays solid
+  or outline, and a menu that opens **inside** a `backdrop-filter` element (the header) keeps a solid fill — the
+  parent is its backdrop root, so its blur sees nothing. `cn` is plain `twMerge`: it does **not** know the preset's
+  custom scale values, so `shadow-float` does not replace `shadow-lg` — pass a class it can resolve, or none. Glass
+  needs a backdrop: the `(consumer)` layout's fixed `data-slot="glass-backdrop"` layer.
+- **One glass recipe, and every button on it (`packages/ui` `glassSurface`/`glassControl`, TASK-117u2, ADR-012 §6
+  Glass v2).** A glass surface is `glassSurface` (or `cardVariants({ variant: 'glass' })`, which is it plus
+  `shadow-lg`); a control is `glassControl` with the variant's own fill and outline colour. Never restate the
+  classes: an app's button is `Button`/`buttonVariants`/`iconButtonVariants` (on the existing element, `cn` for
+  layout, the toggled state's classes after it), so a look change is one edit in the kit. A control's sheen is
+  `bg-size-[100%_50%]` so it ends above the label; a contrast claim about a translucent plate is computed over
+  the **on-screen** glow peak (`docs/evidence/task-117u-glass-v2/contrast.mjs`), not the gradient's first stop.
+  A nested panel that drops glass also drops the sheen (`bg-none`). For a capture through
+  `context.route(...).continue({ headers })`, spread `await request.allHeaders()` — `headers()` leaves out the
+  cookie and every form post is refused; and a standalone server needs `NEXT_PUBLIC_SITE_URL` at run time
+  too, since its copied `.env` otherwise answers same-origin checks with the build machine's `:3000`.
+- **Liquid glass is light, never lensing (`packages/ui` `jg-glass`, TASK-117u3, ADR-012 §6 Liquid glass v3).**
+  The rim is the kit stylesheet's `.jg-glass::before` (a masked 1px ring in `@layer components`, so a caller's
+  `sticky`/`fixed` beats its `relative`); a variant picks a rim with `glassRim.*` (`--glass-rim`), never a new
+  gradient in an app. Never put a `filter`, an SVG `url(...)` filter or a hover scale on anything holding text
+  (tests in `button.test.tsx`/`tokens.test.ts`). A lens or inner light must end above the label: size its box
+  (`bg-size-*`) so it is gone where the glyphs start, and recompute with
+  `docs/evidence/task-117u-glass-v3/contrast.mjs`, which evaluates every layer at the text's position. A nested
+  panel that drops glass also hides the rim (`before:hidden`). A glass card is `rounded-glass`; `cn` does not
+  know custom radius names, so the radius lives in each `cardVariants` variant, not the base.
+- **A pill a reader picks from is the kit's glass chip (`packages/ui` `chipVariants`/`sidebarLinkVariants`,
+  TASK-117u4, ADR-012 §6).** A list switcher, a sort row or a page's section tabs is `chipVariants({ size,
+selected })` on the existing `Link` (resting: the neutral glass plate; selected: the inverted solid pill),
+  keeping `aria-current` as it was; an underline tab strip becomes a `flex flex-wrap gap-2` chip row. A console
+  sidebar row is `sidebarLinkVariants({ current })`: only the current row is a glass pill, so a long tree paints
+  one blur. `Tag` and the segmented `TabsList` use the same plate; a removable `Tag` keeps the solid material
+  (its × shares the border run). Both helpers live in a module without `'use client'`, so a page can call them.
+  Underline text-link filters stay links. A new plate's label is added to
+  `docs/evidence/task-117u-glass-final/contrast.mjs` before it ships.
+- **Backdrop blur is chrome only (TASK-117u4, ADR-012 §6).** An in-flow glass surface or control takes
+  `glassSurface`/`glassControl`/`Card variant="glass"`, none of which has a `backdrop-filter`; only a surface
+  content scrolls under (sticky/fixed bar, toast) takes `glassChrome`/`Card variant="chrome"`
+  (business `glassChrome()`). A page of in-flow backdrop layers made CI's Linux WebKit stop producing frames,
+  so its clicks never saw an element "stable". Never hand-roll `backdrop-blur-*` on an in-flow element.
+- **Glass panels draw a baked frame (TASK-117u4).** `Card variant="glass"` paints its inner light, drop and
+  rim from `jg-glass-frame` (a 9-slice `border-image`, hairline as an outline), never a runtime `box-shadow`
+  or masked rim. A box of another proportion adds its own frame from `glassFrames` (`tall` sidebar, `bar`
+  sticky bar, `strip` tab bar or notice, `float` lifted panel; business `glassAs()`, web `glassNotice`); a
+  panel nested in glass turns the frame off with `[border-image-source:none] outline-none` — never
+  `[border-image:none]`, which the CSS minifier empties to `border-image:` and drops. The frames and the
+  `jg-glow` canvas raster are re-rendered in Linux WebKit from the tokens whenever a shadow, rim or glow
+  token changes.

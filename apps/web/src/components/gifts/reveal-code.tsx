@@ -18,6 +18,7 @@ import type { GiftCodeReveal } from '@jeiger/contracts';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { revealGiftCode } from '@/actions/gift.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
+import { glassPanel } from '@/lib/glass';
 
 export function RevealCode({
   csrf,
@@ -35,7 +36,7 @@ export function RevealCode({
   return (
     <div className="flex flex-col gap-3">
       {state?.ok === true ? (
-        <div className="rounded-card border border-border bg-surface-muted p-4 text-center">
+        <div className={glassPanel('p-4 text-center')}>
           <p className="type-label">{t('codeLabel')}</p>
           <p className="font-mono text-2xl tracking-widest" data-testid="gift-code">
             {state.data.code}

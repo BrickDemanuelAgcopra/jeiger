@@ -18,7 +18,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { memberDuesActions, type GroupDuesView, type MemberDues } from '@jeiger/contracts';
-import { Badge, Button, Card, formatMoney, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, formatMoney, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { describeError } from '@/lib/api/describe';
 import { cancelDues, groupDues, resumeDues } from '@/lib/api/giving';
@@ -78,7 +78,7 @@ export function DuesCard({
   };
 
   return (
-    <Card testID="dues-card">
+    <GlassSurface testID="dues-card">
       <View style={{ gap: theme.space[2] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           <Text style={{ ...theme.type.title, color: theme.colors.foreground, flex: 1 }}>
@@ -209,7 +209,7 @@ export function DuesCard({
           </Text>
         )}
       </View>
-    </Card>
+    </GlassSurface>
   );
 }
 

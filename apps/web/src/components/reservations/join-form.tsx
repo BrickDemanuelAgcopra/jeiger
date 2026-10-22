@@ -21,6 +21,7 @@ import { useActionState, useState } from 'react';
 import { waitlistPartyPath, type WaitlistJoinResult } from '@jeiger/contracts';
 import { Input } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { joinWaitlist } from '@/actions/waitlist.actions';
 import { CsrfField, FormError, SubmitButton, errorFor } from '@/components/forms/form-parts';
@@ -107,7 +108,7 @@ export function JoinForm({
   }
 
   return (
-    <form action={action} className="space-y-4" data-testid="join-form">
+    <form action={action} className={glassPanel('space-y-4 p-5 sm:p-6')} data-testid="join-form">
       <CsrfField token={csrf} />
       <input type="hidden" name="businessId" value={businessId} />
 

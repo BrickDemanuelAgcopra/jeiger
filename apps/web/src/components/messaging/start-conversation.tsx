@@ -7,6 +7,7 @@ import { Button, Input } from '@jeiger/ui';
 
 import { startConversation } from '@/actions/messaging.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
+import { glassPanel } from '@/lib/glass';
 
 export interface StartConversationProps {
   readonly userId: string;
@@ -47,7 +48,7 @@ export function StartConversation({
   return (
     <form
       action={formAction}
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      className={glassPanel('flex flex-col gap-3 p-4')}
       aria-labelledby="start-conversation-heading"
     >
       <CsrfField token={csrf} />

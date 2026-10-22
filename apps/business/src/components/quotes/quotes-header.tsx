@@ -10,7 +10,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { cn } from '@jeiger/ui';
+import { chipVariants } from '@jeiger/ui';
 
 import { PageHeader } from '@/components/panel';
 import { quotesTabPath, visibleQuotesTabs } from '@/lib/quotes-nav';
@@ -37,7 +37,7 @@ export async function QuotesHeader({
     <div className="flex flex-col gap-4">
       <PageHeader title={t('quotes.title')} description={t('quotes.subtitle')} />
       <nav aria-label={t('quotes.tabs.label')} data-testid="quotes-tabs">
-        <ul className="flex flex-wrap gap-1 border-b border-border">
+        <ul className="flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const current = tab.segment === active;
             return (
@@ -46,12 +46,7 @@ export async function QuotesHeader({
                   href={quotesTabPath(businessId, tab.segment) as Route}
                   aria-current={current ? 'page' : undefined}
                   data-testid={`quotes-tab-${tab.segment === '' ? 'leads' : tab.segment}`}
-                  className={cn(
-                    'inline-block border-b-2 px-3 py-2 text-sm',
-                    current
-                      ? 'border-primary font-medium text-foreground'
-                      : 'border-transparent text-foreground-muted hover:text-foreground',
-                  )}
+                  className={chipVariants({ size: 'sm', selected: current })}
                 >
                   {t(tab.messageKey)}
                 </Link>

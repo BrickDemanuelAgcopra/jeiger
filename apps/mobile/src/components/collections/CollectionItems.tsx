@@ -77,8 +77,14 @@ export function CollectionItems({ list, items, gift, onRemove }: CollectionItems
               alignItems: 'center',
               gap: theme.space[3],
               paddingRight: theme.space[4],
-              borderBottomWidth: 1,
-              borderBottomColor: theme.colors.border,
+              // A glass row: the Card-glass colours, no blur per row (TASK-117u4).
+              marginHorizontal: theme.space[3],
+              marginBottom: theme.space[2],
+              borderRadius: theme.radius.card,
+              borderWidth: 1,
+              borderColor: theme.colors.borderStrong,
+              backgroundColor: theme.colors.glass,
+              overflow: 'hidden',
             }}
             testID={`collection-item-${item.id}`}
           >

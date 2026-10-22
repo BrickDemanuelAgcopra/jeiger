@@ -14,7 +14,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { cn } from '@jeiger/ui';
+import { chipVariants } from '@jeiger/ui';
 
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { ReceptionistTabs } from '@/components/receptionist/receptionist-tabs';
@@ -73,12 +73,7 @@ export default async function ReceptionistAnalyticsPage({
                 prefetch={false}
                 aria-current={range === days ? 'page' : undefined}
                 data-testid={`analytics-range-${String(range)}`}
-                className={cn(
-                  'rounded-full border px-3 py-1',
-                  range === days
-                    ? 'border-primary text-foreground'
-                    : 'border-border text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ size: 'sm', selected: range === days })}
               >
                 {t('analytics.range', { days: range })}
               </Link>

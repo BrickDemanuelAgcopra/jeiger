@@ -8,6 +8,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import type { MyOrganization, PermissionKey } from '@jeiger/contracts';
 
+import { glass } from '@/components/glass';
 import { canAtOrganization, myOrganization } from '@/lib/server/organizations';
 
 export type OrganizationGate =
@@ -29,7 +30,7 @@ export async function gateOrganization(
   return {
     ok: false,
     page: (
-      <section className="flex flex-col items-start gap-3">
+      <section className={glass('items-start gap-3 p-6')}>
         <h1 className="type-h2">{t('permissionRequired', { permission })}</h1>
         <p className="max-w-2xl text-sm text-foreground-muted">{t('askAdmin')}</p>
       </section>

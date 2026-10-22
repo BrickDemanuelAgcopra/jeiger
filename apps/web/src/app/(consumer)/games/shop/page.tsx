@@ -42,6 +42,7 @@ import {
   SHOP_OUTCOMES,
   SHOP_PATH,
 } from '@/lib/virtual-goods-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('virtualGoods');
@@ -120,7 +121,7 @@ export default async function ShopPage({
                 key={entry.item.id}
                 data-testid="shop-item"
                 data-sku={entry.item.sku}
-                className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+                className={glassPanel('flex flex-col gap-3 p-4')}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-col gap-1">

@@ -51,6 +51,7 @@ import {
   type ServiceQuestion,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { saveProject } from '@/actions/services.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
@@ -125,7 +126,7 @@ export function ProjectForm({
         const data = new FormData(event.currentTarget);
         startTransition(() => dispatch(data));
       }}
-      className="flex flex-col gap-5"
+      className={glassPanel('flex flex-col gap-5 p-5 sm:p-6')}
       data-testid="project-form"
       noValidate
     >

@@ -34,12 +34,15 @@ export {
 export {
   PLATFORM_OVERRIDES,
   REQUIRED_FONTS,
+  BLUR_REDUCTION_FACTOR,
   blur,
   brandTheme,
   colors,
   control,
   fontSize,
   fonts,
+  glass,
+  glows,
   isIOS,
   makeTheme,
   masonry,
@@ -57,6 +60,10 @@ export {
   type Colors,
   type FontFamilyGroup,
   type FontWeightName,
+  type Glass,
+  type Glow,
+  type GlowStop,
+  type Glows,
   type Shadow,
   type ShadowName,
   type Shadows,
@@ -95,6 +102,22 @@ export { Tabs, type TabItem, type TabsProps } from './forms/Tabs';
 
 export { Sheet, type SheetProps } from './overlay/Sheet';
 export { Toast, type ToastProps, type ToastTone } from './overlay/Toast';
+
+/* --- Surface — floating glass and the page behind it (TASK-117u) -------- */
+
+export {
+  GlassSurface,
+  type GlassBlur,
+  type GlassDepth,
+  type GlassSurfaceProps,
+} from './surface/GlassSurface';
+export {
+  GlassScene,
+  ScreenBackdrop,
+  useGlassTarget,
+  type GlassSceneProps,
+  type ScreenBackdropProps,
+} from './surface/ScreenBackdrop';
 
 /* --- Commerce (feature map §6, §9, §12) ---------------------------------- */
 
@@ -146,6 +169,7 @@ export {
 /* --- Accessibility ------------------------------------------------------- */
 
 export { useReducedMotion } from './lib/useReducedMotion';
+export { useReducedTransparency } from './lib/useReducedTransparency';
 
 /* --- Money --------------------------------------------------------------- */
 

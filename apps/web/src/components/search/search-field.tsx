@@ -59,7 +59,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Icon, cn } from '@jeiger/ui';
+import { Icon, buttonVariants, cn } from '@jeiger/ui';
 import { SearchSuggestionsSchema } from '@jeiger/contracts';
 
 import { VoiceSearch } from '@/components/search/voice-search';
@@ -356,10 +356,7 @@ export function SearchField({
           {signedIn ? <VoiceSearch /> : null}
           <button
             type="submit"
-            className={cn(
-              'rounded-full bg-brand px-4 text-sm text-brand-foreground',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            )}
+            className={cn(buttonVariants({ variant: 'primary', size: 'md' }), 'px-4')}
           >
             {t('submit')}
           </button>
@@ -397,7 +394,7 @@ export function SearchField({
         role="listbox"
         aria-label={t('suggestions')}
         hidden={!open || suggestions.length === 0}
-        className="absolute z-30 mt-1 w-full rounded-lg border border-border bg-surface p-1 shadow-float"
+        className="absolute z-30 mt-1 w-full rounded-card border border-border-strong bg-surface p-1 inset-shadow-edge shadow-float"
       >
         {suggestions.map((suggestion, index) => (
           <li

@@ -29,7 +29,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { DataRequest } from '@jeiger/contracts';
-import { Badge, Button, Card, Input, Sheet, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, GlassSurface, Input, Sheet, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -150,7 +150,7 @@ export default function DangerScreen() {
           gap: theme.space[4],
         }}
       >
-        <Card>
+        <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
             <Text style={{ ...theme.type.title, color: theme.colors.foreground }}>
               Download your data
@@ -168,10 +168,10 @@ export default function DangerScreen() {
               Request an export
             </Button>
           </View>
-        </Card>
+        </GlassSurface>
 
         {requests.length === 0 ? null : (
-          <Card variant="outline">
+          <GlassSurface>
             <View style={{ gap: theme.space[2] }}>
               <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
                 Your requests
@@ -196,10 +196,10 @@ export default function DangerScreen() {
                 </View>
               ))}
             </View>
-          </Card>
+          </GlassSurface>
         )}
 
-        <Card>
+        <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
             <Text style={{ ...theme.type.title, color: theme.colors.foreground }}>
               Close your account
@@ -212,9 +212,9 @@ export default function DangerScreen() {
               Close my account
             </Button>
           </View>
-        </Card>
+        </GlassSurface>
 
-        <Card variant="outline">
+        <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
             <Text style={{ ...theme.type.title, color: theme.colors.foreground }}>
               Erase everything now
@@ -227,7 +227,7 @@ export default function DangerScreen() {
               Request immediate erasure
             </Button>
           </View>
-        </Card>
+        </GlassSurface>
 
         {notice === null ? null : (
           <Text

@@ -1,37 +1,22 @@
 'use client';
 
-import { cva, type VariantProps } from 'class-variance-authority';
+import type { VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
+import { chipVariants } from '../lib/chip.js';
 import { cn } from '../lib/cn.js';
 import { Icon } from './icon.js';
 
-const tagVariants = cva(
-  [
-    'inline-flex items-center gap-1.5 rounded-pill border whitespace-nowrap',
-    'font-body font-medium transition-colors duration-(--dur-fast)',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-    'motion-reduce:transition-none',
-  ],
-  {
-    variants: {
-      size: {
-        sm: 'h-7 px-2.5 text-xs [&_svg]:size-3.5',
-        md: 'h-8.5 px-3.5 text-sm [&_svg]:size-4',
-      },
-      selected: {
-        // Selected chips invert rather than tint: at chip size a tint is too
-        // weak to read as "on" at a glance, and inversion holds up in both
-        // themes without a second colour.
-        true: 'border-foreground bg-foreground text-foreground-inverse',
-        false: 'border-border bg-surface-muted text-foreground hover:bg-surface-sunken',
-      },
-    },
-    defaultVariants: { size: 'md', selected: false },
-  },
-);
+/**
+ * The chip's look is the kit's `chipVariants` (`lib/chip.ts`): a glass plate at
+ * rest, an inverted solid pill when selected. A removable chip keeps the solid
+ * material, because its × shares the pill's border run and stays solid.
+ */
+const tagVariants = chipVariants;
 
 export interface TagProps
-  extends Omit<React.ComponentProps<'button'>, 'onToggle'>, VariantProps<typeof tagVariants> {
+  extends
+    Omit<React.ComponentProps<'button'>, 'onToggle'>,
+    Omit<VariantProps<typeof tagVariants>, 'material'> {
   /** Controlled selection. Omit for an uncontrolled chip. */
   selected?: boolean;
   onToggle?: (selected: boolean) => void;
@@ -73,7 +58,11 @@ export function Tag({
       data-slot="tag"
       aria-pressed={selected}
       className={cn(
-        tagVariants({ size, selected: selected ?? false }),
+        tagVariants({
+          size,
+          selected: selected ?? false,
+          material: removable === true ? 'solid' : 'glass',
+        }),
         // The two controls read as one pill: the chip keeps the left cap, the
         // remove button the right, and they share a single border run.
         removable && 'rounded-r-none border-r-0 pr-2',
@@ -101,7 +90,7 @@ export function Tag({
         aria-label={removeLabel ?? `Remove ${typeof children === 'string' ? children : 'item'}`}
         onClick={onRemove}
         className={cn(
-          tagVariants({ size, selected: selected ?? false }),
+          tagVariants({ size, selected: selected ?? false, material: 'solid' }),
           'rounded-l-none border-l-0 px-2 opacity-(--opacity-muted) hover:opacity-100',
         )}
       >

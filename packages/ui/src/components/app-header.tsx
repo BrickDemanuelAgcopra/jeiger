@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
+import { glassChrome } from '../lib/glass.js';
 import type { Theme } from '../tokens.js';
 import { APP_HEADER_NAV_LIST_CLASS, appHeaderLinkClass } from './app-header-link.js';
 import { Icon } from './icon.js';
@@ -92,9 +93,14 @@ export function AppHeader({
       data-slot="app-header"
       className={cn(
         // Tighter below `sm`, so the brand, the icons and Sign in share one row at 320 px.
-        'sticky top-0 z-20 flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b border-border px-3 py-3 sm:gap-x-3 sm:px-4',
+        'sticky top-0 z-20 flex flex-wrap items-center gap-x-1.5 gap-y-2 px-3 py-3 sm:gap-x-3 sm:px-4',
         'md:h-17 md:flex-nowrap md:gap-5 md:px-8 md:py-0',
-        'bg-glass backdrop-blur-glass',
+        // The kit's glass recipe as a full-width strip: the outline along the
+        // bottom edge only. A floating caller (`className`) restores all four.
+        // Sticky, so content scrolls under it: the chrome recipe, with the
+        // backdrop blur (TASK-117u4).
+        glassChrome,
+        'border-0 border-b',
         className,
       )}
     >

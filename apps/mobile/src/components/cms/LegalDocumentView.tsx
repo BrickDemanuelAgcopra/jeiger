@@ -13,7 +13,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { legalPath, type LegalDocumentView } from '@jeiger/contracts';
-import { useTheme } from '@jeiger/ui-native';
+import { GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { CmsBlocks } from '@/components/cms/CmsBlocks';
 import { CMS_COPY } from '@/lib/cms-copy';
@@ -73,13 +73,10 @@ export function LegalDocumentBody({ document }: { readonly document: LegalDocume
       ) : null}
 
       {document.changeSummary === null ? null : (
-        <View
-          style={{
-            gap: theme.space[1],
-            padding: theme.space[3],
-            borderRadius: theme.radius.input,
-            backgroundColor: theme.colors.surfaceMuted,
-          }}
+        <GlassSurface
+          padding={theme.space[3]}
+          radius={theme.radius.input}
+          style={{ gap: theme.space[1] }}
         >
           <Text
             accessibilityRole="header"
@@ -90,7 +87,7 @@ export function LegalDocumentBody({ document }: { readonly document: LegalDocume
           <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
             {document.changeSummary}
           </Text>
-        </View>
+        </GlassSurface>
       )}
 
       <CmsBlocks blocks={document.blocks} testID="legal-blocks" />

@@ -25,6 +25,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import type { GroupMembershipPolicy, GroupMembershipQuestion } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { joinGroup, leaveGroup } from '@/actions/group.actions';
 import { CsrfField, errorFor, FormError, FormSuccess } from '@/components/forms/form-parts';
 import { ANSWER_FIELD_PREFIX, joinLabelKey, type JoinState } from '@/lib/group-view';
@@ -47,7 +48,10 @@ export function JoinPanel(props: JoinPanelProps): React.JSX.Element | null {
   switch (props.state) {
     case 'sign_in':
       return (
-        <section aria-labelledby="join-heading" className="flex flex-col items-start gap-2">
+        <section
+          aria-labelledby="join-heading"
+          className={glassPanel('flex flex-col items-start gap-2 p-5 sm:p-6')}
+        >
           <h2 id="join-heading" className="type-title">
             {t('heading')}
           </h2>
@@ -90,7 +94,10 @@ function JoinForm({
   }
 
   return (
-    <section aria-labelledby="join-heading" className="flex max-w-xl flex-col gap-4">
+    <section
+      aria-labelledby="join-heading"
+      className={glassPanel('flex max-w-xl flex-col gap-4 p-5 sm:p-6')}
+    >
       <h2 id="join-heading" className="type-title">
         {t('heading')}
       </h2>

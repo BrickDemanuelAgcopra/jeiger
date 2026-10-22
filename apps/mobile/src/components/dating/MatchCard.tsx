@@ -130,8 +130,9 @@ export function MatchCard({
         padding: theme.space[4],
         borderRadius: theme.radius.card,
         borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface,
+        // Card-glass colours, in place for the label this row carries (TASK-117u4).
+        borderColor: theme.colors.borderStrong,
+        backgroundColor: theme.colors.glass,
       }}
       accessibilityLabel={person?.name ?? 'Someone'}
       testID={`match-card-${match.id}`}

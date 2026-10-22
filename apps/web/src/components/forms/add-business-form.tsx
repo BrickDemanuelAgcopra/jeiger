@@ -37,6 +37,7 @@ import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 import type { Category } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { addBusiness } from '@/actions/business.actions';
 import { CsrfField, errorFor, FormError, FormSuccess } from '@/components/forms/form-parts';
 import { PinPicker } from '@/components/forms/pin-picker';
@@ -56,7 +57,7 @@ export function AddBusinessForm({ csrf, categories }: AddBusinessFormProps): Rea
   }
 
   return (
-    <form action={formAction} className="flex max-w-xl flex-col gap-5">
+    <form action={formAction} className={glassPanel('flex max-w-xl flex-col gap-5 p-5 sm:p-6')}>
       <CsrfField token={csrf} />
 
       <FormError result={result} />

@@ -33,6 +33,7 @@ import { useTranslations } from 'next-intl';
 import { Badge, Button, formatMoney } from '@jeiger/ui';
 import type { TicketSalesSummary } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import type { ActionResult } from '@/actions/action-result';
 import { refundTicketOrder } from '@/actions/ticket.actions';
 import { EventFields } from '@/components/events/event-fields';
@@ -55,7 +56,7 @@ export function TicketMoney({
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
 
   return (
-    <section aria-labelledby="ticket-money" className="flex flex-col gap-4">
+    <section aria-labelledby="ticket-money" className={glassPanel({ className: 'gap-4' })}>
       <h2 id="ticket-money" className="type-h3">
         {t('ticketsHeading')}
       </h2>

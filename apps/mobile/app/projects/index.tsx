@@ -60,6 +60,7 @@ export default function MyProjectsScreen() {
                   : `${String(project.leadCount)} ${project.leadCount === 1 ? 'business' : 'businesses'}`;
               return (
                 <Card
+                  variant="glass"
                   key={project.id}
                   onPress={() => router.push(serviceProjectPath(project.id) as Href)}
                   accessibilityLabel={`${project.title}, ${PROJECT_STATUS_LABEL[project.status]}, ${reached}`}

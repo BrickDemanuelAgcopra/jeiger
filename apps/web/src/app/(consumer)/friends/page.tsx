@@ -14,6 +14,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { PeopleList, type PersonEntry } from '@/components/social/people-list';
 import { csrfToken } from '@/lib/server/csrf';
 import { friendRequests, friends, peopleIn } from '@/lib/server/social';
@@ -81,7 +82,10 @@ export default async function FriendsPage(): Promise<React.JSX.Element> {
         </nav>
       </div>
 
-      <section aria-labelledby="requests-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="requests-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="requests-heading" className="type-h3">
           {t('requestsHeading')}
         </h2>
@@ -94,7 +98,10 @@ export default async function FriendsPage(): Promise<React.JSX.Element> {
         />
       </section>
 
-      <section aria-labelledby="friends-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="friends-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="friends-heading" className="type-h3">
           {t('friendsHeading')}
         </h2>

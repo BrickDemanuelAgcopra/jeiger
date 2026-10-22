@@ -26,11 +26,11 @@ import {
 } from '@jeiger/contracts';
 import {
   Button,
-  Card,
   Checkbox,
-  FundraisingProgress,
-  Input,
   formatMoney,
+  FundraisingProgress,
+  GlassSurface,
+  Input,
   useTheme,
 } from '@jeiger/ui-native';
 
@@ -112,7 +112,7 @@ export function FundraisingCard({
   ];
 
   return (
-    <Card testID="fundraising-card">
+    <GlassSurface testID="fundraising-card">
       <View style={{ gap: theme.space[3] }}>
         <Text style={{ ...theme.type.title, color: theme.colors.foreground }}>Fundraising</Text>
 
@@ -273,6 +273,6 @@ export function FundraisingCard({
           )}
         </View>
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

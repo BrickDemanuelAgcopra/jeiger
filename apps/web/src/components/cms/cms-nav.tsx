@@ -46,7 +46,7 @@ export function CmsHeaderNav({
               <summary className={`cursor-pointer ${appHeaderLinkClass(false)}`}>
                 {item.label}
               </summary>
-              <ul className="absolute z-20 mt-2 flex min-w-40 flex-col gap-2 rounded-md border border-border bg-surface p-3 shadow-md">
+              <ul className="absolute z-20 mt-2 flex min-w-40 flex-col gap-2 rounded-card border border-border-strong bg-surface p-3 inset-shadow-edge shadow-float">
                 <li>
                   <CmsLink href={item.href} className={LINK}>
                     {item.label}

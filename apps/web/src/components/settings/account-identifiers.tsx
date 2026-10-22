@@ -4,6 +4,7 @@ import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { requestEmailChange, sendPasswordReset } from '@/actions/account.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
 
@@ -64,7 +65,10 @@ export function AccountIdentifiers({
 
   return (
     <div className="flex flex-col gap-8">
-      <section aria-labelledby="email-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="email-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="email-heading" className="type-h3">
           {t('emailHeading')}
         </h2>
@@ -113,7 +117,10 @@ export function AccountIdentifiers({
         )}
       </section>
 
-      <section aria-labelledby="phone-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="phone-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="phone-heading" className="type-h3">
           {t('phoneHeading')}
         </h2>
@@ -131,7 +138,10 @@ export function AccountIdentifiers({
         </Button>
       </section>
 
-      <section aria-labelledby="password-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="password-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="password-heading" className="type-h3">
           {t('passwordHeading')}
         </h2>

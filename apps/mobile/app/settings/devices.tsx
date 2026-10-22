@@ -135,7 +135,7 @@ export default function DevicesScreen() {
           />
         ) : (
           devices.map((device) => (
-            <Card key={device.id} testID={`device-${device.id}`}>
+            <Card variant="glass" key={device.id} testID={`device-${device.id}`}>
               <View style={{ gap: theme.space[2] }}>
                 <View
                   style={{
@@ -201,7 +201,7 @@ export default function DevicesScreen() {
         </Text>
 
         {signedIn.map((session) => (
-          <Card key={session.id} testID={`session-${session.id}`}>
+          <Card variant="glass" key={session.id} testID={`session-${session.id}`}>
             <View style={{ gap: theme.space[2] }}>
               <View
                 style={{

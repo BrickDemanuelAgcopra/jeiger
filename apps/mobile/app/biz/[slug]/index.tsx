@@ -27,7 +27,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   AD_UNIT_PARAM,
@@ -36,7 +36,15 @@ import {
   type FairPriceEstimates,
   type VisibleAggregate,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, Icon, useTheme, type IconName } from '@jeiger/ui-native';
+import {
+  Badge,
+  Button,
+  Card,
+  GlassSurface,
+  Icon,
+  type IconName,
+  useTheme,
+} from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { CounterCodeCard } from '@/components/ads/CounterCodeCard';
@@ -259,7 +267,7 @@ export default function BusinessScreen() {
         )}
 
         {summary === null || !summary.displayed ? null : (
-          <Card variant="outline">
+          <GlassSurface>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
               <Icon name="star" size={18} color={theme.colors.brand} />
               <Text style={{ ...theme.type.price, color: theme.colors.foreground }}>
@@ -269,7 +277,7 @@ export default function BusinessScreen() {
                 {`${String(summary.reviewCount)} review${summary.reviewCount === 1 ? '' : 's'}`}
               </Text>
             </View>
-          </Card>
+          </GlassSurface>
         )}
 
         {/*
@@ -421,6 +429,7 @@ export default function BusinessScreen() {
             </Text>
             {products.map((product) => (
               <Card
+                variant="glass"
                 key={product.id}
                 onPress={() => router.push(`/products/${product.id}`)}
                 accessibilityLabel={product.name}
@@ -471,7 +480,12 @@ export default function BusinessScreen() {
   );
 }
 
-/** One action button. Icon plus a visible label — never icon-only. */
+/**
+ * One action button. Icon plus a visible label — never icon-only.
+ *
+ * The design system's glass `Button` (TASK-117u2) rather than a hand-rolled
+ * solid pill, so it floats like every other button; the name is the label.
+ */
 function Action({
   icon,
   label,
@@ -486,25 +500,14 @@ function Action({
   const theme = useTheme();
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      variant="secondary"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.space[2],
-        minHeight: theme.control.md,
-        paddingHorizontal: theme.space[3],
-        borderRadius: theme.radius.button,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: pressed ? theme.colors.surfaceMuted : theme.colors.surface,
-      })}
+      iconLeft={<Icon name={icon} size={16} color={theme.colors.foregroundMuted} />}
       testID={testID}
     >
-      <Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
-      <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>{label}</Text>
-    </Pressable>
+      {label}
+    </Button>
   );
 }

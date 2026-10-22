@@ -24,6 +24,8 @@ import { Tabs } from '../forms/Tabs';
 import { CountdownRing } from '../game/CountdownRing';
 import { RpsHand, type Hand } from '../game/RpsHand';
 import { Sheet } from '../overlay/Sheet';
+import { GlassSurface } from '../surface/GlassSurface';
+import { GlassScene } from '../surface/ScreenBackdrop';
 import { Toast } from '../overlay/Toast';
 import { eventTotalMinor, filters, products, shareRows, viewer } from './fixtures';
 
@@ -104,10 +106,8 @@ export function StoryScreen({ only, testID }: StoryScreenProps) {
   const show = (section: SectionName) => only === undefined || only === section;
 
   return (
-    <View
-      testID={testID ?? 'story-screen'}
-      style={{ flex: 1, backgroundColor: theme.colors.canvas }}
-    >
+    // The glass scene, so the gallery sits on the same backdrop every app screen does.
+    <GlassScene testID={testID ?? 'story-screen'}>
       <ScrollView
         contentContainerStyle={{
           padding: theme.space[4],
@@ -228,6 +228,24 @@ export function StoryScreen({ only, testID }: StoryScreenProps) {
                 Tonkotsu ramen
               </Tag>
             </Row>
+            {/* Glass chips as a section switcher — the dating sections' pattern (TASK-117u4). */}
+            <View
+              accessibilityRole="tablist"
+              accessibilityLabel="Glass chips"
+              testID="story-glass-chips"
+              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}
+            >
+              {(['People', 'Discover', 'Matches'] as const).map((section) => (
+                <Tag
+                  key={section}
+                  accessibilityRole="tab"
+                  size="sm"
+                  selected={section === 'People'}
+                >
+                  {section}
+                </Tag>
+              ))}
+            </View>
             <Row>
               {(['xs', 'sm', 'md', 'lg'] as const).map((size) => (
                 <Avatar key={size} name="Ava Reyes" size={size} verified={size === 'lg'} />
@@ -333,6 +351,14 @@ export function StoryScreen({ only, testID }: StoryScreenProps) {
                 Fri 20 Sep 2026 · 20:00 PT · Kōya Izakaya
               </Text>
             </Card>
+            <GlassSurface testID="story-glass">
+              <Text style={{ ...theme.type.title, color: theme.colors.foreground }}>
+                Floating glass
+              </Text>
+              <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>
+                expo-blur under the glass token, over the canvas glows
+              </Text>
+            </GlassSurface>
             <CostShareTable
               rows={rows}
               onChange={setRows}
@@ -437,7 +463,7 @@ export function StoryScreen({ only, testID }: StoryScreenProps) {
           </Button>
         </Row>
       </Sheet>
-    </View>
+    </GlassScene>
   );
 }
 

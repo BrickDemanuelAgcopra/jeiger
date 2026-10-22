@@ -37,6 +37,7 @@ import {
   type SearchQuery,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { reportAdClick } from '@/lib/client/ad-click';
 import { queryToSearchParams } from '@/lib/search-params';
 import { mappable, resultHref, toBusinessSummary, type SearchResultView } from '@/lib/search-view';
@@ -224,7 +225,7 @@ export function SearchResults({
         </p>
 
         {items.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-foreground-muted">
+          <p className={glassPanel('p-8 text-center text-sm text-foreground-muted')}>
             {t('noResults')}
           </p>
         ) : (

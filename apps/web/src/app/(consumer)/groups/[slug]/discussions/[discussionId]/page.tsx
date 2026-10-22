@@ -22,6 +22,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 import { IdSchema, type DiscussionReply } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { PostActions, ReplyForm } from '@/components/groups/discussion-forms';
 import { HiddenSection } from '@/components/groups/group-tabs';
 import { groupTabHref, isHidden } from '@/lib/group-view';
@@ -113,7 +114,10 @@ export default async function DiscussionPage({
         />
       ) : null}
 
-      <section aria-labelledby="replies-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="replies-heading"
+        className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+      >
         <h3 id="replies-heading" className="type-title">
           {t('discussions.replies', { count: post.replyCount })}
         </h3>

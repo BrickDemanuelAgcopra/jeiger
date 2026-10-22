@@ -25,10 +25,10 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import type { InboxItem } from '@jeiger/contracts';
-import { Badge, Button, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -194,19 +194,20 @@ export default function NotificationsScreen() {
           />
         ) : (
           items.map((item) => (
-            <Pressable
+            // A glass row (TASK-117u4): translucent, no blur per row.
+            <Card
               key={item.id}
-              accessibilityRole="button"
+              variant="glass"
+              padding={0}
               accessibilityLabel={`${item.title}. ${item.body}`}
               onPress={() => void open(item)}
-              style={({ pressed }) => ({
+              style={{
+                gap: theme.space[1],
+                marginHorizontal: theme.space[3],
+                marginBottom: theme.space[2],
                 paddingHorizontal: theme.space[4],
                 paddingVertical: theme.space[3],
-                gap: theme.space[1],
-                borderBottomWidth: 1,
-                borderBottomColor: theme.colors.border,
-                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
-              })}
+              }}
               testID={`inbox-item-${item.id}`}
             >
               <View
@@ -235,7 +236,7 @@ export default function NotificationsScreen() {
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
                 {item.body}
               </Text>
-            </Pressable>
+            </Card>
           ))
         )}
       </ScrollView>

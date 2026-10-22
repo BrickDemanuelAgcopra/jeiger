@@ -18,6 +18,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 import { DISCUSSION_SORTS, DiscussionSortSchema } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { DiscussionComposer } from '@/components/groups/discussion-forms';
 import { HiddenSection } from '@/components/groups/group-tabs';
 import { groupTabHref, isHidden, joinStateOf, mayTakePart } from '@/lib/group-view';
@@ -88,7 +89,7 @@ export default async function GroupDiscussionsPage({
       {board.items.length === 0 ? (
         <p className="text-sm text-foreground-muted">{t('discussions.none')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border">
+        <ul className={glassPanel('flex flex-col divide-y divide-border px-4')}>
           {board.items.map((item) => (
             <li key={item.id} className="flex flex-col gap-1 py-3">
               <div className="flex flex-wrap items-center gap-2">

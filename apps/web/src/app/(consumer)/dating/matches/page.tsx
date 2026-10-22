@@ -28,6 +28,7 @@ import { isRefused, matches, personCards, snoozeStatusLabels } from '@/lib/serve
 import { myArmOf } from '@/lib/server/experiments';
 import { myFlagsOf } from '@/lib/server/flags';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('dating.matches');
@@ -75,7 +76,7 @@ export default async function MatchesPage(): Promise<React.JSX.Element> {
       {header}
       {armShown ? <ExposureBeacon surface="suggest_a_date" /> : null}
       {page.items.length === 0 ? (
-        <p className="rounded-md border border-border p-4 text-sm" data-testid="no-matches">
+        <p className={glassPanel('p-4 text-sm')} data-testid="no-matches">
           {t('none')}
         </p>
       ) : (

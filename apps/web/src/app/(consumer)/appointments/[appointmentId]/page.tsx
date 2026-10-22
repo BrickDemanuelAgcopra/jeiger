@@ -15,6 +15,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { canCancelAppointment } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { CancelAppointment } from '@/components/services/appointment-panels';
 import { business as listing } from '@/lib/server/business';
 import { csrfToken } from '@/lib/server/csrf';
@@ -93,7 +94,7 @@ export default async function AppointmentPage({
           </output>
         )}
       </header>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+      <dl className={glassPanel('grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 p-5 text-sm')}>
         <dt className="text-foreground-muted">{t('when')}</dt>
         <dd data-testid="appointment-when">{when(appointment.startsAt)}</dd>
         <dt className="text-foreground-muted">{t('status')}</dt>

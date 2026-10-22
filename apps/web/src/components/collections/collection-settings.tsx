@@ -42,6 +42,7 @@ import {
   updateCollection,
 } from '@/actions/collection.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
+import { glassPanel } from '@/lib/glass';
 
 export interface CollectionSettingsProps {
   readonly csrf: string;
@@ -115,7 +116,7 @@ export function CollectionSettings({
       <FormError result={followResult} />
 
       {isOwner && open ? (
-        <div className="flex flex-col gap-4 rounded-lg border border-border p-4">
+        <div className={glassPanel('flex flex-col gap-4 p-4')}>
           <form action={saveAction} className="flex flex-col gap-3">
             <CsrfField token={csrf} />
             <input type="hidden" name="collectionId" value={collection.id} />

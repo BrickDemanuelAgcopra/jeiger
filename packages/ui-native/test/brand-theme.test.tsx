@@ -27,8 +27,10 @@ describe('brandTheme', () => {
       const painted = brandTheme(base, { brand: '#0b6e4f', 'brand-foreground': '#FFFFFF' });
       expect(painted.colors.brand).toBe('#0B6E4F');
       expect(painted.colors.brandForeground).toBe('#FFFFFF');
+      // The brand-toned glass plate and outline follow `brand` (TASK-117u4).
+      const followers = new Set(['brand', 'brandForeground', 'glassBrand', 'glassBrandBorder']);
       for (const [key, value] of Object.entries(base.colors)) {
-        if (key === 'brand' || key === 'brandForeground') continue;
+        if (followers.has(key)) continue;
         expect([key, painted.colors[key as keyof typeof painted.colors]]).toEqual([key, value]);
       }
       expect(painted.name).toBe(name);
@@ -36,6 +38,82 @@ describe('brandTheme', () => {
       expect(painted.shadows).toBe(base.shadows);
     });
   }
+
+  for (const name of THEMES) {
+    it(`the glass brand plate, outline, rim, inner light and drop follow \`brand\` (${name})`, () => {
+      // TASK-117u4, the web storefront's rule: the plate and its outline are
+      // the brand's own colour (`jeigerTokens.brandPlates`), and the rim,
+      // inner light and drop take it at the core's alphas
+      // (`jeigerTokens.brandToned`) — or a brand's primary button shows ember.
+      const base = makeTheme(name);
+      const painted = brandTheme(base, { brand: '#0b6e4f' });
+      expect(painted.colors.glassBrand).toBe('#0B6E4F');
+      expect(painted.colors.glassBrandBorder).toBe('#0B6E4F');
+      expect(painted.glass.plates.brand).toBe('#0B6E4F');
+      expect(painted.glass.plates.brandBorder).toBe('#0B6E4F');
+      expect(painted.glass.plates.brandPressed).toBe('#0B6E4F');
+
+      const ember = new Set(
+        Object.entries(jeigerTokens.palette)
+          .filter(([step]) => step.startsWith('ember-'))
+          .map(([, value]) => oklchToHex(value)),
+      );
+      // Every ember stop becomes the brand at the same opacity; the bone light stays.
+      const rim = painted.glass.rims.brand.stops;
+      base.glass.rims.brand.stops.forEach((stop, index) => {
+        expect(rim[index]).toEqual({
+          ...stop,
+          color: ember.has(stop.color) ? '#0B6E4F' : stop.color,
+        });
+      });
+      expect(rim.some((stop) => stop.color === '#0B6E4F')).toBe(true);
+      expect(rim.some((stop) => stop.color !== '#0B6E4F')).toBe(true);
+      base.glass.inner.brand.forEach((layer, index) => {
+        expect(painted.glass.inner.brand[index]).toEqual({ ...layer, color: '#0B6E4F' });
+      });
+      expect(painted.glass.lift.brand).toEqual({
+        ...base.glass.lift.brand,
+        shadowColor: '#0B6E4F',
+      });
+
+      // The other tones are not the brand's.
+      for (const tone of ['neutral', 'uv', 'danger'] as const) {
+        expect(painted.glass.rims[tone]).toEqual(base.glass.rims[tone]);
+        expect(painted.glass.inner[tone]).toEqual(base.glass.inner[tone]);
+        expect(painted.glass.lift[tone]).toEqual(base.glass.lift[tone]);
+      }
+      // UV keeps the core's plate alpha, not the brand plate's.
+      expect(painted.glass.plates.uv).toBe(base.glass.plates.uv);
+      expect(painted.glass.plates.uvBorder).toBe(base.glass.plates.uvBorder);
+      expect(painted.glass.plates.danger).toBe(base.glass.plates.danger);
+    });
+  }
+
+  it("the outline takes the brand's hover colour first, and a named plate wins", () => {
+    const base = makeTheme('dark');
+    const hovered = brandTheme(base, { brand: '#0b6e4f', 'brand-hover': '#123456' });
+    expect(hovered.glass.plates.brand).toBe('#0B6E4F');
+    expect(hovered.glass.plates.brandBorder).toBe('#123456');
+    const named = brandTheme(base, { brand: '#0b6e4f', 'glass-brand': '#abcdef' });
+    expect(named.glass.plates.brand).toBe('#ABCDEF');
+  });
+
+  it('a brand that sets neither `brand` nor an ember step keeps the core glass exactly', () => {
+    for (const name of THEMES) {
+      const base = makeTheme(name);
+      expect(brandTheme(base, { 'brand-foreground': '#FFFFFF' }).glass).toEqual(base.glass);
+    }
+  });
+
+  it('an ember step moves the tones drawn in that step; the plates are the brand colour only', () => {
+    // Dark: the rim's glint is ember-300; the plate and outline are literal
+    // theme values, as `--jg-glass-brand*` are on the web.
+    const base = makeTheme('dark');
+    const painted = brandTheme(base, { 'ember-300': '#123456' });
+    expect(painted.glass.plates.brand).toBe(base.glass.plates.brand);
+    expect(painted.glass.plates.brandBorder).toBe(base.glass.plates.brandBorder);
+    expect(painted.glass.rims.brand.stops.at(-1)?.color).toBe('#123456');
+  });
 
   it('a palette step moves the ramp entry and every colour that references it', () => {
     const base = makeTheme('dark');

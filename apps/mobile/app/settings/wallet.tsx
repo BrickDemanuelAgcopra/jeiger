@@ -88,7 +88,7 @@ export default function WalletScreen() {
               {WALLET_COPY.balancesHeading}
             </Text>
             {view.kinds.map((kind) => (
-              <Card key={kind.kind}>
+              <Card variant="glass" key={kind.kind}>
                 <View style={{ gap: theme.space[1] }} testID={`wallet-kind-${kind.kind}`}>
                   <Text style={heading}>{KIND_WORDS[kind.kind]}</Text>
                   <Text

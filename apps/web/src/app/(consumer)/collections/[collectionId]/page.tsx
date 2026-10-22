@@ -20,6 +20,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 
+import { glassPanel } from '@/lib/glass';
 import { CollectionEntries } from '@/components/collections/collection-entries';
 import { CollectionSettings } from '@/components/collections/collection-settings';
 import { collaborators, collection, collectionItems } from '@/lib/server/content';
@@ -99,7 +100,10 @@ export default async function CollectionPage({
       />
 
       {people.length === 0 ? null : (
-        <section aria-labelledby="collaborators-heading" className="flex flex-col gap-2">
+        <section
+          aria-labelledby="collaborators-heading"
+          className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}
+        >
           <h2 id="collaborators-heading" className="type-h3">
             {t('collaborators')}
           </h2>

@@ -62,6 +62,7 @@ export default function MyAppointmentsScreen() {
               const status = APPOINTMENT_STATUS_LABEL[appointment.status];
               return (
                 <Card
+                  variant="glass"
                   key={appointment.id}
                   onPress={() => router.push(appointmentPath(appointment.id) as Href)}
                   accessibilityLabel={`${name}, ${when}, ${status}`}

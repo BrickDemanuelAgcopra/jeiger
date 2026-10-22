@@ -227,7 +227,7 @@ function ParticipantCard({
   const showResend = canResend(participant.status, view.state, view.inviteExpiresAt, now);
 
   return (
-    <Card testID={`participant-${participant.participantId}`}>
+    <Card variant="glass" testID={`participant-${participant.participantId}`}>
       <View style={{ gap: theme.space[3] }}>
         <View
           style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[2] }}

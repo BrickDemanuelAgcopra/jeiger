@@ -27,8 +27,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { Badge, Button } from '@jeiger/ui';
+import { Badge, Button, cardVariants, cn } from '@jeiger/ui';
 
+import { glassNotice, glassPanel } from '@/lib/glass';
 import { SupportRequestForm } from '@/components/settings/support-request-form';
 import { csrfToken } from '@/lib/server/csrf';
 import { myFlagsOf } from '@/lib/server/flags';
@@ -69,15 +70,15 @@ export default async function SupportPage({
       </div>
 
       {query['filed'] === '1' ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="support-filed"
-        >
+        <output className={glassNotice()} data-testid="support-filed">
           {t('filed')}
         </output>
       ) : null}
 
-      <section aria-labelledby="support-new-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="support-new-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="support-new-heading" className="type-h3">
           {t('newHeading')}
         </h2>
@@ -104,7 +105,7 @@ export default async function SupportPage({
             {requests.map((request) => (
               <li
                 key={request.id}
-                className="flex flex-col gap-1 rounded-lg border border-border bg-surface px-4 py-3"
+                className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-1 px-4 py-3')}
                 data-testid="support-request"
               >
                 <div className="flex flex-wrap items-center gap-2">

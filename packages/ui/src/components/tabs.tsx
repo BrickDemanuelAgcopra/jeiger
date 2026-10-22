@@ -4,6 +4,7 @@ import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
+import { glassControl } from '../lib/glass.js';
 
 /**
  * Tabs, on Radix — which implements the WAI-ARIA tabs pattern: roving
@@ -26,7 +27,9 @@ export const Tabs = TabsPrimitive.Root;
 const tabsListVariants = cva('inline-flex items-center', {
   variants: {
     variant: {
-      segmented: 'gap-0.5 rounded-pill border border-border bg-surface-muted p-1',
+      /* Liquid glass (ADR-012 §6): the switcher is the neutral glass plate, its
+       * lens in the top half (gone by 25% of the height, above the labels). */
+      segmented: `${glassControl} bg-size-[100%_50%] gap-0.5 rounded-pill border-glass-border bg-glass-control p-1 inset-shadow-glass`,
       underline: 'w-full justify-start gap-6 border-b border-border',
     },
     size: { sm: '', md: '' },

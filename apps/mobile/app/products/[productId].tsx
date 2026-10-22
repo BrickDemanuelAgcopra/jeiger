@@ -26,7 +26,7 @@ import {
   type GateOutcome,
   type Product,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, formatMoney, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, formatMoney, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { Gate } from '@/components/Gate';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -129,7 +129,7 @@ export default function ProductScreen() {
       <ScreenHeader title={item.name} />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-        <Card>
+        <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
             <Text style={{ ...theme.type.price, color: theme.colors.foreground }}>
               {/* Integer minor units, formatted through `Intl` — CLAUDE.md
@@ -154,7 +154,7 @@ export default function ProductScreen() {
               ) : null}
             </View>
           </View>
-        </Card>
+        </GlassSurface>
 
         <View style={{ gap: theme.space[2] }}>
           <Button

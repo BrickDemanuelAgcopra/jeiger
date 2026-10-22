@@ -44,7 +44,7 @@
 
 import { useActionState } from 'react';
 import type { KioskSession, KioskWaitlistResult } from '@jeiger/contracts';
-import { Button, Checkbox, Input } from '@jeiger/ui';
+import { Button, Checkbox, Input, buttonVariants, cn } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import {
@@ -54,6 +54,7 @@ import {
   signOutKiosk,
 } from '@/actions/kiosk-device.actions';
 import { FormMessage } from '@/components/form-message';
+import { glass } from '@/components/glass';
 import { Submit } from '@/components/action-form';
 
 export interface KioskScreenCopy {
@@ -114,7 +115,11 @@ export function KioskSignIn({
   >(signInKiosk, IDLE);
 
   return (
-    <form action={action} className="mx-auto max-w-md space-y-4 p-6" aria-label={copy.signIn}>
+    <form
+      action={action}
+      className={glass('mx-4 my-6 block max-w-md space-y-4 p-6 sm:mx-auto')}
+      aria-label={copy.signIn}
+    >
       <h1 className="type-h2">{copy.signInTitle}</h1>
       <p className="text-sm text-foreground-muted">{copy.signInBody}</p>
       {csrfField}
@@ -189,7 +194,10 @@ export function KioskScreen({
     );
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8 p-6" lang={locale ?? undefined}>
+    <div
+      className={glass('mx-4 my-6 block max-w-2xl space-y-8 p-6 sm:mx-auto')}
+      lang={locale ?? undefined}
+    >
       <header className="space-y-3">
         {languages.length > 1 ? (
           <nav
@@ -204,11 +212,10 @@ export function KioskScreen({
                 hrefLang={language.tag}
                 lang={language.tag}
                 aria-current={language.current ? 'true' : undefined}
-                className={
-                  language.current
-                    ? 'rounded-md border border-brand bg-brand-soft px-4 py-2 font-medium'
-                    : 'rounded-md border border-border px-4 py-2'
-                }
+                className={cn(
+                  buttonVariants({ variant: 'secondary', size: 'lg' }),
+                  language.current && 'border-brand bg-brand-soft',
+                )}
                 data-testid={`kiosk-language-${language.tag}`}
               >
                 {language.name}

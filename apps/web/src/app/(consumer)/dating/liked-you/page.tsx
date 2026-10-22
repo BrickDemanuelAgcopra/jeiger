@@ -38,6 +38,7 @@ import { photoSafetyByKey } from '@/lib/server/photo-safety';
 import { isRefused, likedYou, personCards } from '@/lib/server/dating';
 import { myArmOf } from '@/lib/server/experiments';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('dating.likedYou');
@@ -194,7 +195,7 @@ export default async function LikedYouPage({
       <p className="type-body-sm">{t('count', { count: page.total })}</p>
 
       {cards.length === 0 ? (
-        <p className="rounded-md border border-border p-4 text-sm">{t('empty')}</p>
+        <p className={glassPanel('p-4 text-sm')}>{t('empty')}</p>
       ) : (
         <ul
           className={layout === 'list' ? 'flex flex-col gap-4' : 'grid gap-4 sm:grid-cols-2'}

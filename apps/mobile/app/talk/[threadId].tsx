@@ -30,7 +30,7 @@ import {
   type ForumRules,
   type ForumThread,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, Input, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, Card, GlassSurface, Input, useTheme } from '@jeiger/ui-native';
 
 import { PostActions } from '@/components/forum/PostActions';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -199,7 +199,7 @@ export default function TalkThreadScreen() {
       />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-        <Card testID="talk-thread-body">
+        <GlassSurface testID="talk-thread-body">
           <View style={{ gap: theme.space[2] }}>
             <Byline author={thread.author} at={thread.createdAt} edited={thread.editedAt} />
             <Text
@@ -230,7 +230,7 @@ export default function TalkThreadScreen() {
               />
             </View>
           </View>
-        </Card>
+        </GlassSurface>
 
         {notice === null ? null : (
           <Text
@@ -350,7 +350,7 @@ function ReplyCard({
   const theme = useTheme();
   const published = reply.status === 'published';
   return (
-    <Card testID={`talk-reply-${reply.id}`}>
+    <Card variant="glass" testID={`talk-reply-${reply.id}`}>
       <View style={{ gap: theme.space[1] }}>
         <Byline author={reply.author} at={reply.createdAt} edited={reply.editedAt} />
         <Text

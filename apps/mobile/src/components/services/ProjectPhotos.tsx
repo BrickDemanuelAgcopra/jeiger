@@ -27,7 +27,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { serviceProjectRewriteOf, type ServiceProject } from '@jeiger/contracts';
 import { Button, useTheme } from '@jeiger/ui-native';
@@ -159,16 +159,15 @@ export function ProjectPhotos({
                   />
                 )}
                 {editable ? (
-                  <Pressable
-                    accessibilityRole="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     accessibilityLabel="Remove this photo"
                     onPress={() => void remove(mediaId)}
                     testID="project-photo-remove"
                   >
-                    <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>
-                      Remove
-                    </Text>
-                  </Pressable>
+                    Remove
+                  </Button>
                 ) : null}
               </View>
             );

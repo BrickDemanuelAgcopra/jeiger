@@ -28,6 +28,7 @@ import { formatMoney } from '@jeiger/ui';
 
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { cachedImages, drawableUnaskedAll } from '@/lib/server/media';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata({
   params,
@@ -66,13 +67,10 @@ export default async function BusinessPortfolioPage({
   return (
     <section className="flex flex-col gap-6" aria-label={t('title')}>
       {albums.length === 0 ? (
-        <p className="text-sm text-foreground-muted">{t('empty')}</p>
+        <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('empty')}</p>
       ) : (
         albums.map((album) => (
-          <article
-            key={album.id}
-            className="flex flex-col gap-3 rounded-lg border border-border p-4"
-          >
+          <article key={album.id} className={glassPanel('flex flex-col gap-3 p-4')}>
             <h2 className="type-h3">{album.title}</h2>
 
             {album.description === null ? null : (

@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { isActiveWaitlistStatus, type WaitlistParty } from '@jeiger/contracts';
-import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { WAITLIST_GONE, WAITLIST_STATUS_LABEL } from '@/lib/reservation-copy';
 
@@ -55,12 +55,12 @@ export function LiveStatus({
 
   if (!isActiveWaitlistStatus(party.status)) {
     return (
-      <Card testID="waitlist-gone">
+      <GlassSurface testID="waitlist-gone">
         <View style={{ gap: theme.space[2] }}>
           {status}
           <Text style={theme.type.body}>{WAITLIST_GONE[party.status]}</Text>
         </View>
-      </Card>
+      </GlassSurface>
     );
   }
 
@@ -74,7 +74,7 @@ export function LiveStatus({
   ].filter((fact): fact is string => fact !== null);
 
   return (
-    <Card testID="waitlist-status">
+    <GlassSurface testID="waitlist-status">
       <View style={{ gap: theme.space[3] }}>
         {status}
         {notified ? (
@@ -137,6 +137,6 @@ export function LiveStatus({
           </Button>
         )}
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

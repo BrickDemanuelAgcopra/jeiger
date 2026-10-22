@@ -25,6 +25,7 @@ import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { cancellationCharge } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { MyReservationActions } from '@/components/reservations/my-reservation';
 import { csrfToken } from '@/lib/server/csrf';
 import { isRefused, myReservation } from '@/lib/server/restaurant';
@@ -101,7 +102,7 @@ export default async function ReservationPage({
         </p>
       </header>
 
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
+      <dl className={glassPanel('grid gap-2 p-5 text-sm sm:grid-cols-2')}>
         <Row label={t('one.party')} value={t('mine.people', { count: booking.partySize })} />
         <Row label={t('one.status')} value={t(`statuses.${booking.status}`)} />
         <Row label={t('one.code')} value={booking.code} testId="reservation-code" />

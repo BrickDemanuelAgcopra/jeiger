@@ -94,6 +94,23 @@ describe('design values live in exactly one place', () => {
       true,
     );
   });
+
+  it('draws the liquid glass rim with light only: no filter, no url(), nothing over a label', () => {
+    // Owner, 2026-10-21: "liquid glass without distorting the text". The rim
+    // (ADR-012 §6 Liquid glass v3) is a masked gradient ring; a `filter`, a
+    // `backdrop-filter: url(...)` or an SVG displacement here would refract
+    // whatever the glass holds.
+    const css = readFileSync(componentStyles, 'utf8');
+    const start = css.indexOf('.jg-glass {');
+    const end = css.indexOf('/* --- Stretched link');
+    expect(start).toBeGreaterThan(-1);
+    const rim = css.slice(start, end);
+    expect(rim).toContain('pointer-events: none');
+    expect(rim).toContain('var(--glass-rim, var(--gradient-glass-rim))');
+    expect(rim).not.toMatch(/(?:^|[\s;{])(?:-webkit-)?(?:backdrop-)?filter\s*:/u);
+    expect(rim).not.toContain('url(');
+    expect(css).not.toContain('feDisplacementMap');
+  });
 });
 
 describe('every utility the source names resolves', () => {
@@ -125,6 +142,14 @@ describe('every utility the source names resolves', () => {
       'jg-stepper',
       'jg-spinner',
       'jg-skip-link',
+      'jg-glass',
+      'jg-glass-control',
+      'jg-glass-frame',
+      'jg-glass-frame-float',
+      'jg-glass-frame-tall',
+      'jg-glass-frame-bar',
+      'jg-glass-frame-bar-float',
+      'jg-glass-frame-strip',
     ]);
 
     /** Single-word utilities, which are otherwise indistinguishable from prose. */

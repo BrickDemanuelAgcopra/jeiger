@@ -21,6 +21,7 @@ import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { isTimeZone } from '@/lib/event-form';
 import { formatZonedMoment } from '@/lib/share-date-view';
 import { sharedDateByLink } from '@/lib/server/share-date';
@@ -84,7 +85,7 @@ export default async function SharedDatePage({
         ) : null}
       </header>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 text-sm">
+      <dl className={glassPanel('grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 p-5 text-sm')}>
         <dt className="font-semibold">{t('with')}</dt>
         <dd>{match}</dd>
 

@@ -1,0 +1,231 @@
+On-screen glow peaks (alpha of the brightest sampled pixel)
+- dark horizon-glow: 0.425
+- dark uv-glow-low: 0.239
+- dark uv-glow: 0.304
+- light horizon-glow: 0.233
+- light uv-glow-low: 0.179
+- light uv-glow: 0.186
+
+Panel text (glass panel; min of no lens, and the lens + inner light 12px from the top and the bottom edge)
+
+| Theme | Ground under the panel        | Text token        | Ratio | AA (4.5) | Under lens peak |
+| ----- | ----------------------------- | ----------------- | ----- | -------- | --------------- |
+| dark  | canvas                        | foreground        | 16.41 | pass     | 9.08            |
+| dark  | canvas                        | foreground-muted  |  6.56 | pass     | 3.63            |
+| dark  | canvas                        | foreground-subtle |  3.61 | **fail** | 2.00            |
+| dark  | canvas                        | link              |  9.35 | pass     | 5.18            |
+| dark  | UV glow, on-screen peak       | foreground        | 12.93 | pass     | 7.00            |
+| dark  | UV glow, on-screen peak       | foreground-muted  |  5.16 | pass     | 2.80            |
+| dark  | UV glow, on-screen peak       | foreground-subtle |  2.84 | **fail** | 1.54            |
+| dark  | UV glow, on-screen peak       | link              |  7.37 | pass     | 3.99            |
+| dark  | horizon glow, on-screen peak  | foreground        | 11.70 | pass     | 6.54            |
+| dark  | horizon glow, on-screen peak  | foreground-muted  |  4.68 | pass     | 2.61            |
+| dark  | horizon glow, on-screen peak  | foreground-subtle |  2.57 | **fail** | 1.44            |
+| dark  | horizon glow, on-screen peak  | link              |  6.67 | pass     | 3.73            |
+| dark  | low UV glow, on-screen peak   | foreground        | 13.64 | pass     | 7.48            |
+| dark  | low UV glow, on-screen peak   | foreground-muted  |  5.45 | pass     | 2.99            |
+| dark  | low UV glow, on-screen peak   | foreground-subtle |  3.00 | **fail** | 1.64            |
+| dark  | low UV glow, on-screen peak   | link              |  7.77 | pass     | 4.26            |
+| dark  | all glows, strongest pixel    | foreground        | 11.70 | pass     | 6.54            |
+| dark  | all glows, strongest pixel    | foreground-muted  |  4.68 | pass     | 2.61            |
+| dark  | all glows, strongest pixel    | foreground-subtle |  2.57 | **fail** | 1.44            |
+| dark  | all glows, strongest pixel    | link              |  6.67 | pass     | 3.73            |
+| dark  | glows at their peaks, stacked | foreground        |  8.71 | pass     | 5.13            |
+| dark  | glows at their peaks, stacked | foreground-muted  |  3.48 | **fail** | 2.05            |
+| dark  | glows at their peaks, stacked | foreground-subtle |  1.92 | **fail** | 1.13            |
+| dark  | glows at their peaks, stacked | link              |  4.96 | pass     | 2.93            |
+| light | canvas                        | foreground        | 19.19 | pass     | 19.53           |
+| light | canvas                        | foreground-muted  |  8.83 | pass     | 8.99            |
+| light | canvas                        | foreground-subtle |  4.66 | pass     | 4.74            |
+| light | canvas                        | link              |  6.18 | pass     | 6.29            |
+| light | UV glow, on-screen peak       | foreground        | 18.06 | pass     | 19.38           |
+| light | UV glow, on-screen peak       | foreground-muted  |  8.31 | pass     | 8.92            |
+| light | UV glow, on-screen peak       | foreground-subtle |  4.38 | **fail** | 4.70            |
+| light | UV glow, on-screen peak       | link              |  5.82 | pass     | 6.24            |
+| light | horizon glow, on-screen peak  | foreground        | 17.65 | pass     | 19.39           |
+| light | horizon glow, on-screen peak  | foreground-muted  |  8.13 | pass     | 8.93            |
+| light | horizon glow, on-screen peak  | foreground-subtle |  4.29 | **fail** | 4.71            |
+| light | horizon glow, on-screen peak  | link              |  5.69 | pass     | 6.25            |
+| light | low UV glow, on-screen peak   | foreground        | 18.17 | pass     | 19.38           |
+| light | low UV glow, on-screen peak   | foreground-muted  |  8.37 | pass     | 8.92            |
+| light | low UV glow, on-screen peak   | foreground-subtle |  4.41 | **fail** | 4.70            |
+| light | low UV glow, on-screen peak   | link              |  5.85 | pass     | 6.24            |
+| light | all glows, strongest pixel    | foreground        | 17.65 | pass     | 19.39           |
+| light | all glows, strongest pixel    | foreground-muted  |  8.13 | pass     | 8.93            |
+| light | all glows, strongest pixel    | foreground-subtle |  4.29 | **fail** | 4.71            |
+| light | all glows, strongest pixel    | link              |  5.69 | pass     | 6.25            |
+| light | glows at their peaks, stacked | foreground        | 16.38 | pass     | 19.25           |
+| light | glows at their peaks, stacked | foreground-muted  |  7.54 | pass     | 8.86            |
+| light | glows at their peaks, stacked | foreground-subtle |  3.98 | **fail** | 4.67            |
+| light | glows at their peaks, stacked | link              |  5.28 | pass     | 6.20            |
+
+Text straight on the page (no panel)
+
+| Theme | Ground                        | Text token        | Ratio | AA (4.5) |
+| ----- | ----------------------------- | ----------------- | ----- | -------- |
+| dark  | canvas                        | foreground        | 19.13 | pass     |
+| dark  | canvas                        | foreground-muted  |  7.64 | pass     |
+| dark  | canvas                        | foreground-subtle |  4.21 | **fail** |
+| dark  | canvas                        | link              | 10.90 | pass     |
+| dark  | UV glow, on-screen peak       | foreground        | 12.25 | pass     |
+| dark  | UV glow, on-screen peak       | foreground-muted  |  4.89 | pass     |
+| dark  | UV glow, on-screen peak       | foreground-subtle |  2.69 | **fail** |
+| dark  | UV glow, on-screen peak       | link              |  6.98 | pass     |
+| dark  | horizon glow, on-screen peak  | foreground        |  9.60 | pass     |
+| dark  | horizon glow, on-screen peak  | foreground-muted  |  3.83 | **fail** |
+| dark  | horizon glow, on-screen peak  | foreground-subtle |  2.11 | **fail** |
+| dark  | horizon glow, on-screen peak  | link              |  5.47 | pass     |
+| dark  | low UV glow, on-screen peak   | foreground        | 13.95 | pass     |
+| dark  | low UV glow, on-screen peak   | foreground-muted  |  5.57 | pass     |
+| dark  | low UV glow, on-screen peak   | foreground-subtle |  3.07 | **fail** |
+| dark  | low UV glow, on-screen peak   | link              |  7.95 | pass     |
+| dark  | all glows, strongest pixel    | foreground        |  9.60 | pass     |
+| dark  | all glows, strongest pixel    | foreground-muted  |  3.83 | **fail** |
+| dark  | all glows, strongest pixel    | foreground-subtle |  2.11 | **fail** |
+| dark  | all glows, strongest pixel    | link              |  5.47 | pass     |
+| dark  | glows at their peaks, stacked | foreground        |  5.34 | pass     |
+| dark  | glows at their peaks, stacked | foreground-muted  |  2.13 | **fail** |
+| dark  | glows at their peaks, stacked | foreground-subtle |  1.17 | **fail** |
+| dark  | glows at their peaks, stacked | link              |  3.04 | **fail** |
+| light | canvas                        | foreground        | 18.73 | pass     |
+| light | canvas                        | foreground-muted  |  8.62 | pass     |
+| light | canvas                        | foreground-subtle |  4.55 | pass     |
+| light | canvas                        | link              |  6.03 | pass     |
+| light | UV glow, on-screen peak       | foreground        | 16.41 | pass     |
+| light | UV glow, on-screen peak       | foreground-muted  |  7.56 | pass     |
+| light | UV glow, on-screen peak       | foreground-subtle |  3.98 | **fail** |
+| light | UV glow, on-screen peak       | link              |  5.29 | pass     |
+| light | horizon glow, on-screen peak  | foreground        | 15.55 | pass     |
+| light | horizon glow, on-screen peak  | foreground-muted  |  7.16 | pass     |
+| light | horizon glow, on-screen peak  | foreground-subtle |  3.77 | **fail** |
+| light | horizon glow, on-screen peak  | link              |  5.01 | pass     |
+| light | low UV glow, on-screen peak   | foreground        | 16.52 | pass     |
+| light | low UV glow, on-screen peak   | foreground-muted  |  7.61 | pass     |
+| light | low UV glow, on-screen peak   | foreground-subtle |  4.01 | **fail** |
+| light | low UV glow, on-screen peak   | link              |  5.32 | pass     |
+| light | all glows, strongest pixel    | foreground        | 15.55 | pass     |
+| light | all glows, strongest pixel    | foreground-muted  |  7.16 | pass     |
+| light | all glows, strongest pixel    | foreground-subtle |  3.77 | **fail** |
+| light | all glows, strongest pixel    | link              |  5.01 | pass     |
+| light | glows at their peaks, stacked | foreground        | 12.93 | pass     |
+| light | glows at their peaks, stacked | foreground-muted  |  5.95 | pass     |
+| light | glows at their peaks, stacked | foreground-subtle |  3.14 | **fail** |
+| light | glows at their peaks, stacked | link              |  4.16 | **fail** |
+
+Button and badge labels (worst on-screen ground x placement x size x glyph row)
+
+| Theme | Plate                      | Label token       | Ratio | Worst at                                        | AA (4.5) | Under lens peak | Stacked-peak bound |
+| ----- | -------------------------- | ----------------- | ----- | ----------------------------------------------- | -------- | --------------- | ------------------ |
+| dark  | Button primary             | brand-foreground  |  5.00 | canvas, page                                    | pass     | 7.05            | 5.71               |
+| dark  | Button primary :hover      | brand-foreground  |  5.91 | canvas, page                                    | pass     | 7.90            | 6.30               |
+| dark  | Button primary :active     | brand-foreground  |  7.13 | canvas, page                                    | pass     | 7.95            | 7.13               |
+| dark  | Button uv                  | uv-foreground     |  5.30 | canvas, page                                    | pass     | 7.61            | 5.91               |
+| dark  | Button uv :hover           | uv-foreground     |  6.44 | canvas, page                                    | pass     | 8.72            | 6.67               |
+| dark  | Button uv :active          | uv-foreground     |  7.07 | canvas, page                                    | pass     | 8.08            | 7.07               |
+| dark  | Button secondary / outline | foreground        | 13.10 | horizon glow, on-screen peak, page              | pass     | 6.27            | 9.46               |
+| dark  | Button secondary :hover    | foreground        | 13.59 | horizon glow, on-screen peak, page              | pass     | 6.41            | 10.88              |
+| dark  | Button secondary :active   | foreground        | 13.59 | horizon glow, on-screen peak, page              | pass     | 9.48            | 10.88              |
+| dark  | Button ghost               | foreground        | 11.28 | horizon glow, on-screen peak, page              | pass     | 5.60            | 7.04               |
+| dark  | Button ghost :hover        | foreground        | 13.59 | horizon glow, on-screen peak, page              | pass     | 6.41            | 10.88              |
+| dark  | Button danger              | danger-foreground |  4.85 | horizon glow, on-screen peak, page              | pass     | 3.32            | 4.25               |
+| dark  | Button danger :active      | danger-foreground |  4.85 | horizon glow, on-screen peak, page              | pass     | 4.05            | 4.25               |
+| dark  | Badge glass                | foreground        | 13.10 | horizon glow, on-screen peak, page              | pass     | 6.27            | 9.46               |
+| dark  | Chip glass                 | foreground        | 13.10 | horizon glow, on-screen peak, page              | pass     | 6.27            | 9.46               |
+| dark  | Chip glass :hover          | foreground        | 13.59 | horizon glow, on-screen peak, page              | pass     | 6.41            | 10.88              |
+| dark  | Segmented muted trigger    | foreground-muted  |  5.23 | horizon glow, on-screen peak, page              | pass     | 2.51            | 3.78               |
+| dark  | Sidebar current row        | foreground        | 13.10 | horizon glow, on-screen peak, page              | pass     | 6.27            | 9.46               |
+| light | Button primary             | brand-foreground  |  4.81 | canvas, in a glass panel                        | pass     | 1.14            | 4.97               |
+| light | Button primary :hover      | brand-foreground  |  5.29 | canvas, in a glass panel                        | pass     | 1.15            | 5.39               |
+| light | Button primary :active     | brand-foreground  |  6.29 | canvas, page                                    | pass     | 2.64            | 6.29               |
+| light | Button uv                  | uv-foreground     |  4.55 | canvas, in a glass panel                        | pass     | 1.13            | 4.70               |
+| light | Button uv :hover           | uv-foreground     |  5.61 | canvas, page                                    | pass     | 1.15            | 5.69               |
+| light | Button uv :active          | uv-foreground     |  6.27 | canvas, page                                    | pass     | 2.46            | 6.27               |
+| light | Button secondary / outline | foreground        | 17.65 | horizon glow, on-screen peak, page              | pass     | 19.38           | 16.38              |
+| light | Button secondary :hover    | foreground        | 16.08 | horizon glow, on-screen peak, page              | pass     | 19.21           | 14.90              |
+| light | Button secondary :active   | foreground        | 16.08 | horizon glow, on-screen peak, page              | pass     | 17.59           | 14.90              |
+| light | Button ghost               | foreground        | 16.63 | horizon glow, on-screen peak, page              | pass     | 19.26           | 14.52              |
+| light | Button ghost :hover        | foreground        | 16.08 | horizon glow, on-screen peak, page              | pass     | 19.21           | 14.90              |
+| light | Button danger              | danger-foreground |  5.00 | canvas, page                                    | pass     | 1.16            | 5.01               |
+| light | Button danger :active      | danger-foreground |  5.00 | canvas, page                                    | pass     | 2.50            | 5.01               |
+| light | Badge glass                | foreground        | 17.65 | horizon glow, on-screen peak, page              | pass     | 19.38           | 16.38              |
+| light | Chip glass                 | foreground        | 17.65 | horizon glow, on-screen peak, page              | pass     | 19.38           | 16.38              |
+| light | Chip glass :hover          | foreground        | 16.08 | horizon glow, on-screen peak, page              | pass     | 19.21           | 14.90              |
+| light | Segmented muted trigger    | foreground-muted  |  8.13 | horizon glow, on-screen peak, page              | pass     | 8.92            | 7.54               |
+| light | Sidebar current row        | foreground        | 17.65 | horizon glow, on-screen peak, page              | pass     | 19.38           | 16.38              |
+
+Light primary and uv labels per ground and placement (worst size x glyph row)
+
+| Plate                      | Ground                        | Placement        | Ratio | AA (4.5) |
+| -------------------------- | ----------------------------- | ---------------- | ----- | -------- |
+| Button primary             | canvas                        | page             |  4.84 | pass     |
+| Button primary             | canvas                        | in a glass panel |  4.81 | pass     |
+| Button primary             | UV glow, on-screen peak       | page             |  5.00 | pass     |
+| Button primary             | UV glow, on-screen peak       | in a glass panel |  4.88 | pass     |
+| Button primary             | horizon glow, on-screen peak  | page             |  4.95 | pass     |
+| Button primary             | horizon glow, on-screen peak  | in a glass panel |  4.88 | pass     |
+| Button primary             | low UV glow, on-screen peak   | page             |  5.00 | pass     |
+| Button primary             | low UV glow, on-screen peak   | in a glass panel |  4.88 | pass     |
+| Button primary             | all glows, strongest pixel    | page             |  4.95 | pass     |
+| Button primary             | all glows, strongest pixel    | in a glass panel |  4.88 | pass     |
+| Button primary             | glows at their peaks, stacked | page             |  5.18 | bound    |
+| Button primary             | glows at their peaks, stacked | in a glass panel |  4.97 | bound    |
+| Button primary :hover      | canvas                        | page             |  5.29 | pass     |
+| Button primary :hover      | canvas                        | in a glass panel |  5.29 | pass     |
+| Button primary :hover      | UV glow, on-screen peak       | page             |  5.43 | pass     |
+| Button primary :hover      | UV glow, on-screen peak       | in a glass panel |  5.36 | pass     |
+| Button primary :hover      | horizon glow, on-screen peak  | page             |  5.39 | pass     |
+| Button primary :hover      | horizon glow, on-screen peak  | in a glass panel |  5.32 | pass     |
+| Button primary :hover      | low UV glow, on-screen peak   | page             |  5.43 | pass     |
+| Button primary :hover      | low UV glow, on-screen peak   | in a glass panel |  5.36 | pass     |
+| Button primary :hover      | all glows, strongest pixel    | page             |  5.39 | pass     |
+| Button primary :hover      | all glows, strongest pixel    | in a glass panel |  5.32 | pass     |
+| Button primary :hover      | glows at their peaks, stacked | page             |  5.57 | bound    |
+| Button primary :hover      | glows at their peaks, stacked | in a glass panel |  5.39 | bound    |
+| Button primary :active     | canvas                        | page             |  6.29 | pass     |
+| Button primary :active     | canvas                        | in a glass panel |  6.29 | pass     |
+| Button primary :active     | UV glow, on-screen peak       | page             |  6.29 | pass     |
+| Button primary :active     | UV glow, on-screen peak       | in a glass panel |  6.29 | pass     |
+| Button primary :active     | horizon glow, on-screen peak  | page             |  6.29 | pass     |
+| Button primary :active     | horizon glow, on-screen peak  | in a glass panel |  6.29 | pass     |
+| Button primary :active     | low UV glow, on-screen peak   | page             |  6.29 | pass     |
+| Button primary :active     | low UV glow, on-screen peak   | in a glass panel |  6.29 | pass     |
+| Button primary :active     | all glows, strongest pixel    | page             |  6.29 | pass     |
+| Button primary :active     | all glows, strongest pixel    | in a glass panel |  6.29 | pass     |
+| Button primary :active     | glows at their peaks, stacked | page             |  6.29 | bound    |
+| Button primary :active     | glows at their peaks, stacked | in a glass panel |  6.29 | bound    |
+| Button uv                  | canvas                        | page             |  4.56 | pass     |
+| Button uv                  | canvas                        | in a glass panel |  4.55 | pass     |
+| Button uv                  | UV glow, on-screen peak       | page             |  4.70 | pass     |
+| Button uv                  | UV glow, on-screen peak       | in a glass panel |  4.60 | pass     |
+| Button uv                  | horizon glow, on-screen peak  | page             |  4.77 | pass     |
+| Button uv                  | horizon glow, on-screen peak  | in a glass panel |  4.66 | pass     |
+| Button uv                  | low UV glow, on-screen peak   | page             |  4.70 | pass     |
+| Button uv                  | low UV glow, on-screen peak   | in a glass panel |  4.60 | pass     |
+| Button uv                  | all glows, strongest pixel    | page             |  4.77 | pass     |
+| Button uv                  | all glows, strongest pixel    | in a glass panel |  4.66 | pass     |
+| Button uv                  | glows at their peaks, stacked | page             |  4.94 | bound    |
+| Button uv                  | glows at their peaks, stacked | in a glass panel |  4.70 | bound    |
+| Button uv :hover           | canvas                        | page             |  5.61 | pass     |
+| Button uv :hover           | canvas                        | in a glass panel |  5.61 | pass     |
+| Button uv :hover           | UV glow, on-screen peak       | page             |  5.68 | pass     |
+| Button uv :hover           | UV glow, on-screen peak       | in a glass panel |  5.68 | pass     |
+| Button uv :hover           | horizon glow, on-screen peak  | page             |  5.73 | pass     |
+| Button uv :hover           | horizon glow, on-screen peak  | in a glass panel |  5.67 | pass     |
+| Button uv :hover           | low UV glow, on-screen peak   | page             |  5.68 | pass     |
+| Button uv :hover           | low UV glow, on-screen peak   | in a glass panel |  5.68 | pass     |
+| Button uv :hover           | all glows, strongest pixel    | page             |  5.73 | pass     |
+| Button uv :hover           | all glows, strongest pixel    | in a glass panel |  5.67 | pass     |
+| Button uv :hover           | glows at their peaks, stacked | page             |  5.81 | bound    |
+| Button uv :hover           | glows at their peaks, stacked | in a glass panel |  5.69 | bound    |
+| Button uv :active          | canvas                        | page             |  6.27 | pass     |
+| Button uv :active          | canvas                        | in a glass panel |  6.27 | pass     |
+| Button uv :active          | UV glow, on-screen peak       | page             |  6.27 | pass     |
+| Button uv :active          | UV glow, on-screen peak       | in a glass panel |  6.27 | pass     |
+| Button uv :active          | horizon glow, on-screen peak  | page             |  6.27 | pass     |
+| Button uv :active          | horizon glow, on-screen peak  | in a glass panel |  6.27 | pass     |
+| Button uv :active          | low UV glow, on-screen peak   | page             |  6.27 | pass     |
+| Button uv :active          | low UV glow, on-screen peak   | in a glass panel |  6.27 | pass     |
+| Button uv :active          | all glows, strongest pixel    | page             |  6.27 | pass     |
+| Button uv :active          | all glows, strongest pixel    | in a glass panel |  6.27 | pass     |
+| Button uv :active          | glows at their peaks, stacked | page             |  6.27 | bound    |
+| Button uv :active          | glows at their peaks, stacked | in a glass panel |  6.27 | bound    |

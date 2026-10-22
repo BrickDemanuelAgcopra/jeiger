@@ -18,6 +18,7 @@ import { VERIFICATION_DEEP_LINK } from '@jeiger/contracts';
 import { DatingHeader } from '@/components/dating/dating-header';
 import { isRefused, myVerification } from '@/lib/server/dating';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('dating.safety');
@@ -49,10 +50,7 @@ export default async function SafetyPage(): Promise<React.JSX.Element> {
     <>
       <DatingHeader title={t('title')} intro={t('intro')} current="/dating/safety" />
 
-      <section
-        aria-labelledby="verify-heading"
-        className="flex flex-col gap-2 rounded-2xl border border-border p-4"
-      >
+      <section aria-labelledby="verify-heading" className={glassPanel('flex flex-col gap-2 p-4')}>
         <h2 id="verify-heading" className="type-h3">
           {t('verify.heading')}
         </h2>
@@ -66,7 +64,7 @@ export default async function SafetyPage(): Promise<React.JSX.Element> {
 
       <ul className="grid gap-4 sm:grid-cols-2">
         {TOOLS.map((tool) => (
-          <li key={tool.key} className="flex flex-col gap-2 rounded-2xl border border-border p-4">
+          <li key={tool.key} className={glassPanel('flex flex-col gap-2 p-4')}>
             <h2 className="type-h3">{t(`${tool.key}.heading`)}</h2>
             <p className="type-body-sm text-foreground-muted">{t(`${tool.key}.explain`)}</p>
             <Link href={tool.href} className="text-sm underline underline-offset-2">

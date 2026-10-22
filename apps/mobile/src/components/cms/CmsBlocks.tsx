@@ -173,7 +173,9 @@ function Faq({ question, answer }: { readonly question: string; readonly answer:
     <View
       style={{
         borderWidth: 1,
-        borderColor: theme.colors.border,
+        // Card-glass colours (TASK-117u4).
+        borderColor: theme.colors.borderStrong,
+        backgroundColor: theme.colors.glass,
         borderRadius: theme.radius.input,
         padding: theme.space[3],
         gap: theme.space[2],

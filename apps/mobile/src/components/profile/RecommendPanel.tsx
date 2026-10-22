@@ -43,7 +43,7 @@ import { useCallback, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { RECOMMENDATION_MINT_MESSAGES, type RecommendationMintRefusal } from '@jeiger/contracts';
-import { Button, Card, Icon, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
 
 import { recommendProfile } from '@/lib/api/recommendations';
 import { refusalOf } from '@/lib/api/refusal';
@@ -99,7 +99,7 @@ export function RecommendPanel({
   }, [userId]);
 
   return (
-    <Card testID="recommend-panel">
+    <GlassSurface testID="recommend-panel">
       <View style={{ gap: theme.space[3] }}>
         <Text style={{ ...theme.type.h3, color: theme.colors.foreground }}>
           {mine ? 'Share your profile' : 'Recommend to a friend'}
@@ -134,6 +134,6 @@ export function RecommendPanel({
           Links you have sent
         </Button>
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

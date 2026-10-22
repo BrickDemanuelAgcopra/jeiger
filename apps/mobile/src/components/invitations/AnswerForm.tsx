@@ -40,7 +40,7 @@ import {
   type InvitationAnswerResult,
   type InvitationView,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, Select, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, GlassSurface, Select, useTheme } from '@jeiger/ui-native';
 
 import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
 import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
@@ -145,7 +145,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
 
   if (view.form.actions.length === 0) {
     return (
-      <Card variant="outline" testID={testID}>
+      <GlassSurface testID={testID}>
         <View style={{ gap: theme.space[2] }}>
           <Badge tone="neutral" size="sm">
             Closed
@@ -155,7 +155,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
             event stands.
           </Text>
         </View>
-      </Card>
+      </GlassSurface>
     );
   }
 
@@ -178,7 +178,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
       )}
 
       {action === 'counter' ? (
-        <Card>
+        <GlassSurface>
           <View style={{ gap: theme.space[4] }}>
             <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
               Propose a change
@@ -262,7 +262,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
               </Button>
             </View>
           </View>
-        </Card>
+        </GlassSurface>
       ) : (
         <View style={{ gap: theme.space[2] }}>
           {view.form.actions.includes('approve') ? (

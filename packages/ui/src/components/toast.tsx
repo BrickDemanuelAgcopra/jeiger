@@ -4,6 +4,8 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import type { ReactNode } from 'react';
 import { Toaster as SonnerToaster, toast, type ToasterProps } from 'sonner';
 import { cn } from '../lib/cn.js';
+import { glassChrome } from '../lib/glass.js';
+import { buttonVariants } from './button.js';
 import { Icon } from './icon.js';
 
 /**
@@ -26,13 +28,11 @@ export function Toaster({ className, toastOptions, ...props }: ToasterProps) {
       toastOptions={{
         ...toastOptions,
         classNames: {
-          toast:
-            'group flex items-center gap-3 rounded-lg border border-border-strong bg-glass backdrop-blur-glass p-3.5 text-foreground inset-shadow-edge shadow-lg',
+          toast: `group flex items-center gap-3 rounded-lg ${glassChrome} p-3.5 text-foreground shadow-lg`,
           description: 'type-caption text-foreground-muted',
-          actionButton:
-            'rounded-button bg-brand px-3 py-1.5 text-sm font-semibold text-brand-foreground',
-          cancelButton:
-            'rounded-button bg-surface-muted px-3 py-1.5 text-sm font-semibold text-foreground-muted',
+          // Liquid glass buttons, like every other button (ADR-012 §6).
+          actionButton: buttonVariants({ variant: 'primary', size: 'sm' }),
+          cancelButton: buttonVariants({ variant: 'secondary', size: 'sm' }),
           error: 'border-danger/40',
           success: 'border-success/40',
           warning: 'border-warning/40',
@@ -95,9 +95,9 @@ export function NotificationToast({
     <output
       data-slot="notification-toast"
       className={cn(
-        'flex w-90 max-w-full items-start gap-3 rounded-lg border border-border-strong',
-        'bg-glass p-3.5 text-foreground backdrop-blur-glass',
-        'inset-shadow-edge shadow-lg animate-fade-up motion-reduce:animate-none',
+        'flex w-90 max-w-full items-start gap-3 rounded-lg p-3.5 text-foreground',
+        glassChrome,
+        'shadow-lg animate-fade-up motion-reduce:animate-none',
         className,
       )}
     >

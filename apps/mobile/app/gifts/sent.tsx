@@ -103,7 +103,7 @@ function SentRow({
   };
 
   return (
-    <Card testID={`sent-gift-${gift.id}`}>
+    <Card variant="glass" testID={`sent-gift-${gift.id}`}>
       <View style={{ gap: theme.space[2] }}>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
           {gift.productName}

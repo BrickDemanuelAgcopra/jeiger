@@ -37,7 +37,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { InvitationAnswerResult } from '@jeiger/contracts';
-import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { AnswerForm } from '@/components/invitations/AnswerForm';
 import { InvitationDetails } from '@/components/invitations/InvitationDetails';
@@ -132,7 +132,7 @@ export default function InvitationLinkScreen() {
       <Screen scroll insetBottom testID="invitation-screen">
         <ScreenHeader title="This invitation" />
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-          <Card variant="outline" testID={`invitation-${state.kind}`}>
+          <GlassSurface testID={`invitation-${state.kind}`}>
             <View style={{ gap: theme.space[2] }}>
               <Badge tone={state.kind === 'used' ? 'neutral' : 'warning'} size="sm">
                 {state.kind === 'used' ? 'Already answered' : 'No longer open'}
@@ -141,7 +141,7 @@ export default function InvitationLinkScreen() {
                 {refusalText(state)}
               </Text>
             </View>
-          </Card>
+          </GlassSurface>
           <Button variant="secondary" fullWidth onPress={() => router.replace('/(tabs)')}>
             Go to JEIGER
           </Button>
@@ -155,7 +155,7 @@ export default function InvitationLinkScreen() {
       <Screen scroll insetBottom testID="invitation-screen">
         <ScreenHeader title="Thank you" subtitle="Your answer has been recorded" />
         <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-          <Card testID="invitation-answered">
+          <GlassSurface testID="invitation-answered">
             <View style={{ gap: theme.space[2] }}>
               <Badge state={answered.state} size="sm" />
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
@@ -164,7 +164,7 @@ export default function InvitationLinkScreen() {
                   : 'Your counter-proposal is with the organizer. They will approve it or reply with another round.'}
               </Text>
             </View>
-          </Card>
+          </GlassSurface>
           <Button variant="secondary" fullWidth onPress={() => router.replace('/(tabs)')}>
             Go to JEIGER
           </Button>

@@ -39,6 +39,7 @@ import {
   type FundraisingView,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import { PledgeForm, WithdrawPledgeForm } from '@/components/events/fundraising-forms';
 import { donateHref, keepPledgeHref, MY_DONATIONS_PATH } from '@/lib/giving-view';
 
@@ -86,7 +87,7 @@ export async function FundraisingSection({
   return (
     <section
       aria-labelledby="fundraising-heading"
-      className="flex flex-col gap-4"
+      className={glassPanel({ className: 'gap-4' })}
       data-testid="fundraising-section"
     >
       <h2 id="fundraising-heading" className="type-h3">

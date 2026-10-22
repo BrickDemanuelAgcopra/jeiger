@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Button, Input, Select } from '@jeiger/ui';
 import type { ProfileFieldValueView } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { saveProfileField } from '@/actions/profile.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 import type { FormField, FormSection } from '@/lib/profile-form';
@@ -49,7 +50,11 @@ export function DatingForm({ sections, values, csrf }: DatingFormProps): React.J
   return (
     <div className="flex flex-col gap-8">
       {sections.map((section) => (
-        <section key={section.section} aria-labelledby={`section-${section.section}`}>
+        <section
+          key={section.section}
+          aria-labelledby={`section-${section.section}`}
+          className={glassPanel('p-5 sm:p-6')}
+        >
           <h3 id={`section-${section.section}`} className="type-h3 mb-3">
             {t.has(`sections.${section.section}`)
               ? t(`sections.${section.section}`)

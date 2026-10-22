@@ -15,6 +15,8 @@ export interface CardProps {
   onPress?: () => void;
   /** Required when the card is pressable — a card with no name is an unlabelled button. */
   accessibilityLabel?: string;
+  /** A pressable card is a `button` unless it navigates somewhere, where it is a `link`. */
+  accessibilityRole?: 'button' | 'link';
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -42,7 +44,8 @@ function surface(theme: Theme, variant: CardVariant): ViewStyle {
  * plane.
  *
  * `glass` here is a translucent fill, not a blur. React Native has no backdrop
- * filter; wrap it in `expo-blur`'s `BlurView` where a real blur matters.
+ * filter; `GlassSurface` is the real blur (`expo-blur`), for the single
+ * panels and bars where one matters (TASK-117u).
  */
 export function Card({
   children,
@@ -51,6 +54,7 @@ export function Card({
   radius,
   onPress,
   accessibilityLabel,
+  accessibilityRole = 'button',
   style,
   testID,
 }: CardProps) {
@@ -78,7 +82,7 @@ export function Card({
     <Pressable
       testID={testID}
       onPress={onPress}
-      accessibilityRole="button"
+      accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [base, { transform: [{ scale: pressed ? 0.985 : 1 }] }]}
     >

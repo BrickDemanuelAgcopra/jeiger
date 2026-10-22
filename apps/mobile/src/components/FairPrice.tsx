@@ -13,7 +13,7 @@
 
 import { Text, View } from 'react-native';
 import type { FairPriceEstimates } from '@jeiger/contracts';
-import { Button, Card, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { FAIR_PRICE_COPY, fairPriceRangeText } from '@/lib/certified-copy';
 
@@ -30,7 +30,7 @@ export function FairPrice({
   if (programs.length === 0) return null;
 
   return (
-    <Card variant="outline" testID="biz-fair-price">
+    <GlassSurface testID="biz-fair-price">
       <View style={{ gap: theme.space[3] }}>
         <Text
           accessibilityRole="header"
@@ -83,6 +83,6 @@ export function FairPrice({
           </Button>
         )}
       </View>
-    </Card>
+    </GlassSurface>
   );
 }

@@ -57,7 +57,7 @@ function ReceivedRow({ gift }: { readonly gift: ReceivedGift }): React.JSX.Eleme
   const caption = { ...theme.type.caption, color: theme.colors.foregroundMuted };
 
   return (
-    <Card testID={`received-gift-${gift.id}`}>
+    <Card variant="glass" testID={`received-gift-${gift.id}`}>
       <View style={{ gap: theme.space[2] }}>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
           {gift.productName}

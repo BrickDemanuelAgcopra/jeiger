@@ -18,12 +18,26 @@
  *   navigation.
  * - **`testID` on the root.** Detox finds a screen by it, and a journey spec
  *   that has to reach for a text label instead breaks when the copy changes.
+ *
+ * ## Floating glass (TASK-117u)
+ *
+ * The root is a `GlassScene`: the canvas with the web's two atmosphere glows,
+ * which every `GlassSurface` on the screen blurs (on Android it is the view the
+ * blur samples). `ScreenHeader` is one of those surfaces, inset from the edges
+ * so it floats. Inside the tabs the bar floats too — absolutely positioned — so
+ * a tab screen leaves `floatingTabBar().clearance` at its bottom: as the
+ * scrolling content's own padding when `scroll` is on, so the list passes
+ * under the glass, and as the frame's padding otherwise, so a virtualised list
+ * ends above it.
  */
 
-import type { ReactNode } from 'react';
+import { use, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Icon, useTheme, type IconName } from '@jeiger/ui-native';
+import { Button, GlassScene, GlassSurface, Icon, useTheme, type IconName } from '@jeiger/ui-native';
+
+import { floatingTabBar } from '@/lib/chrome';
 
 export interface ScreenProps {
   children?: ReactNode;
@@ -44,31 +58,39 @@ export interface ScreenProps {
 export function Screen({ children, scroll = false, insetBottom = false, testID }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  // Defined only inside a tab scene, where the floating bar covers the bottom.
+  const inTabs = use(BottomTabBarHeightContext) !== undefined;
 
   const padding = {
     paddingTop: insets.top,
-    paddingBottom: insetBottom ? insets.bottom : 0,
+    paddingBottom: inTabs
+      ? floatingTabBar(theme, insets.bottom).clearance
+      : insetBottom
+        ? insets.bottom
+        : 0,
     paddingLeft: insets.left,
     paddingRight: insets.right,
   };
 
   if (scroll) {
     return (
-      <ScrollView
-        testID={testID}
-        style={{ flex: 1, backgroundColor: theme.colors.canvas }}
-        contentContainerStyle={padding}
-        keyboardShouldPersistTaps="handled"
-      >
-        {children}
-      </ScrollView>
+      <GlassScene>
+        <ScrollView
+          testID={testID}
+          style={{ flex: 1 }}
+          contentContainerStyle={padding}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      </GlassScene>
     );
   }
 
   return (
-    <View testID={testID} style={{ flex: 1, backgroundColor: theme.colors.canvas, ...padding }}>
+    <GlassScene testID={testID} style={padding}>
       {children}
-    </View>
+    </GlassScene>
   );
 }
 
@@ -78,18 +100,29 @@ export function ScreenHeader({
   subtitle,
   right,
   leading,
+  testID = 'screen-header',
 }: {
   title: string;
   subtitle?: string;
   right?: ReactNode;
   /** Drawn before the title — the storefront's mark on the home and sign-in screens. */
   leading?: ReactNode;
+  testID?: string;
 }) {
   const theme = useTheme();
 
   return (
-    <View
+    // Floating glass, inset from the edges (TASK-117u); the outline, specular
+    // rim, lens and inner light are `GlassSurface`'s own (TASK-117u2, -117u3).
+    <GlassSurface
+      testID={testID}
+      depth="float"
+      padding={0}
+      radius={theme.radius.glass}
       style={{
+        marginHorizontal: theme.space[3],
+        marginTop: theme.space[2],
+        marginBottom: theme.space[3],
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -114,7 +147,7 @@ export function ScreenHeader({
         )}
       </View>
       {right}
-    </View>
+    </GlassSurface>
   );
 }
 
