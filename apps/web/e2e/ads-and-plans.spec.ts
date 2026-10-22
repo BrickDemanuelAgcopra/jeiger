@@ -7,8 +7,8 @@
  *
  * 1. A visitor on a listing's products tab (`product_feed`) is served another
  *    listing's promoted product, drawn with the **Sponsored** label leading the
- *    link's name; following it lands on the promoted listing's products tab
- *    (through `/products/:id`, the path `adDestinationOf` names), and the API
+ *    link's name; following it lands on the promoted product's page
+ *    (`/products/:id`, the path `adDestinationOf` names; TASK-132), and the API
  *    recorded the click (`ads:ic:<impressionId>` — `ClickService`'s first-click
  *    marker).
  * 2. A signed-in viewer is also offered **Remove ads**; the link carries the
@@ -165,8 +165,8 @@ test.describe('ADS-1 / PLAN-1 — a sponsored slot and the plan screen (P94a)', 
     expect(impressionId).toMatch(/^[A-Za-z0-9_-]{22}$/u);
 
     await link.click();
-    // `/products/:id` → the promoted listing's products tab, anchored at the product.
-    await page.waitForURL(new RegExp(`/biz/${advertiser.businessId}/products`, 'u'));
+    // `/products/:id` is the product page since TASK-132 (`HOME-8`; q839 decided).
+    await page.waitForURL(new RegExp(`/products/${advertiser.productId}`, 'u'));
     await expect.poll(() => adClickRecorded(impressionId), { timeout: 10_000 }).toBe(true);
   });
 
