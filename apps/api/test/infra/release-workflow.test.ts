@@ -33,6 +33,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (relative: string): string => readFileSync(resolve(repoRoot, relative), 'utf8');
@@ -161,6 +162,23 @@ describe('deploy.yml', () => {
     expect(withoutComments(deploy)).not.toMatch(/helm (upgrade|install|rollback)/u);
   });
 
+  it('releases a tag only on a green full CI run of its exact commit (TASK-148)', () => {
+    const release = jobBlock(deploy, 'release');
+    const permissions = (parse(deploy) as { jobs: Record<string, { permissions?: unknown }> }).jobs[
+      'release'
+    ]?.permissions;
+    expect(permissions).toEqual({ contents: 'read', actions: 'read' });
+    const gate = release.indexOf('- name: A green full CI run on this commit');
+    expect(gate, 'the gate step').toBeGreaterThan(-1);
+    // First after the checkout: a tag without one fails in seconds, before
+    // anything is built.
+    expect(gate).toBeLessThan(release.indexOf('- name: Set up Helm'));
+    const step = release.slice(gate, release.indexOf('- name: Set up Helm'));
+    // A push only: a dispatch is a redeploy or a rollback of a tag that passed.
+    expect(step).toContain("if: github.event_name == 'push'");
+    expect(step).toContain('infra/release/full-run.sh --sha "$(git rev-parse HEAD)"');
+  });
+
   it('tells somebody what happened, whatever happened', () => {
     const notify = jobBlock(deploy, 'notify');
     expect(notify).toContain('if: always()');
@@ -192,6 +210,9 @@ describe('infra/release', () => {
       // reason the others are commands: a rollout is driven by a person, at
       // three in the morning as often as not.
       'flag-rollout.sh',
+      // TASK-148. A tag needs a green nightly or dispatched ci.yml run on its
+      // commit — the only runs that schedule every suite on both engines.
+      'full-run.sh',
       'image-refs.sh',
       'kubeconfig.sh',
       'lib.sh',
@@ -232,6 +253,71 @@ describe('infra/release', () => {
         (name === 'oidc-credential.sh' && source.includes('set -euo pipefail'));
       expect(guarded, `${name} does not source lib.sh`).toBe(true);
     }
+  });
+
+  const hasJq = ['bash', 'jq'].every(
+    (tool) => spawnSync(tool, ['--version'], { encoding: 'utf8' }).status === 0,
+  );
+  describe.skipIf(!hasJq)('full-run.sh (TASK-148)', () => {
+    const SHA = 'a'.repeat(40);
+    /** Runs the script with `gh api … --jq F` answered by `runs` through the real jq. */
+    const check = (runs: { event: string; status?: string; conclusion: string | null }[]) => {
+      const body = JSON.stringify({
+        workflow_runs: runs.map((r, id) => ({
+          id,
+          html_url: `https://x/${String(id)}`,
+          status: 'completed',
+          ...r,
+        })),
+      });
+      const script = resolve(repoRoot, 'infra/release/full-run.sh').replaceAll('\\', '/');
+      const result = spawnSync('bash', [], {
+        input: [
+          `gh() { [[ $1 == api && $2 == 'repos/o/r/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=100' ]] || return 1; jq -r "$4" <<< "$GH_BODY"; }`,
+          'export -f gh',
+          `bash '${script}' --sha ${SHA} --repo o/r`,
+        ].join('\n'),
+        encoding: 'utf8',
+        env: { ...process.env, GH_BODY: body },
+      });
+      return { status: result.status, log: `${result.stdout}${result.stderr}` };
+    };
+
+    it.each(['schedule', 'workflow_dispatch'])(
+      'a green %s run on the commit: released',
+      (event) => {
+        const r = check([
+          { event: 'pull_request', conclusion: 'success' },
+          { event, conclusion: 'success' },
+        ]);
+        expect(r.status, r.log).toBe(0);
+        expect(r.log).toContain('a green full CI run on aaaaaaaa');
+      },
+    );
+
+    it('only pull request and push runs, however green: refused, with the command to run', () => {
+      const r = check([
+        { event: 'pull_request', conclusion: 'success' },
+        { event: 'push', conclusion: 'success' },
+        { event: 'schedule', conclusion: 'failure' },
+        { event: 'workflow_dispatch', status: 'in_progress', conclusion: null },
+      ]);
+      expect(r.status).toBe(1);
+      expect(r.log).toContain('no green full CI run (schedule or workflow_dispatch) on aaaaaaaa');
+      expect(r.log).toContain('gh workflow run ci.yml --ref');
+    });
+
+    it('a short or missing SHA: refused before asking anything', () => {
+      const result = spawnSync(
+        'bash',
+        [resolve(repoRoot, 'infra/release/full-run.sh'), '--sha', 'abc1234', '--repo', 'o/r'],
+        {
+          encoding: 'utf8',
+        },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('full 40-character commit SHA');
+    });
   });
 
   it('gives kubectl and Helm a credential plugin, never one token', () => {

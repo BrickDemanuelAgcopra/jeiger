@@ -24,13 +24,30 @@ already on fire, [`docs/ops/RUNBOOK-incident.md`](ops/RUNBOOK-incident.md).
 
 `.github/workflows/deploy.yml`, on any `v*` tag:
 
-| Job              | What it does                                                                           | Gate                                                           |
-| ---------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `release`        | Validates the tag, decides whether it is a prerelease, and computes the image matrix   | A tag that is not `vMAJOR.MINOR.PATCH[-prerelease]` fails here |
-| `images`         | Builds and pushes every image to GHCR with an SBOM and a signed provenance attestation | —                                                              |
-| `deploy-staging` | `infra/release/deploy.sh --environment staging`                                        | Automatic                                                      |
-| `deploy-prod`    | The same script against `prod`                                                         | **Required reviewer**, and only for a full release             |
-| `notify`         | One message per release, whatever happened                                             | —                                                              |
+| Job              | What it does                                                                                                                           | Gate                                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release`        | Requires a green full CI run on the tag's commit, validates the tag, decides whether it is a prerelease, and computes the image matrix | No green `schedule`/`workflow_dispatch` run of `ci.yml` on the commit (TASK-148), or a tag that is not `vMAJOR.MINOR.PATCH[-prerelease]`, fails here |
+| `images`         | Builds and pushes every image to GHCR with an SBOM and a signed provenance attestation                                                 | —                                                                                                                                                    |
+| `deploy-staging` | `infra/release/deploy.sh --environment staging`                                                                                        | Automatic                                                                                                                                            |
+| `deploy-prod`    | The same script against `prod`                                                                                                         | **Required reviewer**, and only for a full release                                                                                                   |
+| `notify`         | One message per release, whatever happened                                                                                             | —                                                                                                                                                    |
+
+### Before you tag: a full CI run on that commit
+
+Since TASK-148 (ADR-046 §6) a pull request runs Playwright on Chromium only and a
+push to `main` skips the integration suite, so the only run that proves a
+commit whole is the nightly one (01:30 UTC) or one you dispatch:
+
+```sh
+infra/release/full-run.sh --sha "$(git rev-parse HEAD)" --repo BrickDemanuelAgcopra/jeiger
+# none yet? dispatch one on a ref whose head IS that commit, then wait for it:
+gh workflow run ci.yml --ref main
+```
+
+`workflow_dispatch` runs the ref's head, so if `main` has moved past the commit
+you mean to tag, push a branch at it and dispatch on that branch. A tag push
+without a green full run on its exact commit fails in `release` before anything
+is built; a redeploy or rollback by hand (`deploy.yml`'s dispatch) does not ask.
 
 ### Prereleases are staging-only
 
