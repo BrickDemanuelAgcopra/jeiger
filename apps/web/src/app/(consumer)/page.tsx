@@ -52,6 +52,7 @@ import { reviewOfTheDay } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 import {
   cardAvailability,
+  cardQuotaResets,
   FEED_DISABLED,
   masonryPage,
   SIGNED_OUT_AVAILABILITY,
@@ -139,6 +140,7 @@ export default async function HomePage(): Promise<React.JSX.Element> {
          * absence of a cookie already says.
          */
         availability={signedIn ? cardAvailability(page.actions) : SIGNED_OUT_AVAILABILITY}
+        quotaResets={signedIn ? cardQuotaResets(page.actions) : {}}
       />
     </div>
   );

@@ -13,9 +13,16 @@
  * through `RichText` (DOMPurify with the app's allow-list), which is the single
  * place user HTML reaches the DOM. So a `<script>` typed here previews as
  * nothing, exactly as it will publish.
+ *
+ * ## A refusal keeps what was typed
+ *
+ * The details, AI and repeating forms dispatch from `onSubmit`
+ * ({@link useKeptForm}), so a refused save keeps every box as typed (TASK-130b)
+ * instead of React 19's post-action reset putting back the stored values. The
+ * AI prompt and the repeating rule empty on success, as they did before.
  */
 
-import { useActionState, useEffect, useId, useState } from 'react';
+import { useActionState, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input, Select } from '@jeiger/ui';
@@ -28,7 +35,9 @@ import {
   setRecurrence,
 } from '@/actions/event.actions';
 import { EventFields, TEXTAREA_CLASS } from '@/components/events/event-fields';
+import { EventFormError } from '@/components/events/event-form-error';
 import { CsrfField, errorFor, FormError, FormSuccess } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { RichText } from '@/components/rich-text';
 import { readCsrfCookie } from '@/lib/client/csrf-client';
 import { CSRF_HEADER } from '@/lib/csrf-field';
@@ -59,7 +68,7 @@ export interface DetailsFormProps {
 export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
   const { csrf, event, rules, topics, people, timeZones, defaultTimeZone } = props;
   const t = useTranslations('events.details');
-  const [result, formAction, pending] = useActionState(saveEventDetails, undefined);
+  const { result, pending, formProps } = useKeptForm(saveEventDetails);
   const descriptionId = useId();
 
   const zone = event.timezone ?? defaultTimeZone;
@@ -96,9 +105,9 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
     <div className="flex flex-col gap-6">
       <CoverUpload csrf={csrf} event={event} />
 
-      <form action={formAction} aria-label={t('formLabel')} className="flex flex-col gap-4">
+      <form {...formProps} aria-label={t('formLabel')} className="flex flex-col gap-4">
         <EventFields csrf={csrf} eventId={event.id} />
-        <FormError result={result} />
+        <EventFormError result={result} />
 
         <Input
           label={t('titleLabel')}
@@ -154,12 +163,13 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
             error={errorFor(result, 'durationMin')}
           />
           {/*
-            Keyed on the stored zone (TASK-124). React resets a form once its
-            action settles, and a mounted <select> does not take a new
+            Keyed on the stored zone (TASK-124). React used to reset this form
+            once its action settled, and a mounted <select> does not take a new
             `defaultValue`: on a new event the reset fell back to the zone the
             select was first drawn with (the list's first entry), so the next
-            save stored that zone and moved the start. A new key after each
-            save draws the select with the zone the server now holds.
+            save stored that zone and moved the start. The form no longer
+            resets (TASK-130b); the key stays so a refresh that changes the
+            stored zone still draws it.
           */}
           <Select
             key={zone}
@@ -420,17 +430,24 @@ function AiDescription({
   readonly onDraft: (description: string) => void;
 }): React.JSX.Element {
   const t = useTranslations('events.details.ai');
-  const [result, formAction, pending] = useActionState(generateDescription, undefined);
+  const form = useRef<HTMLFormElement>(null);
+  const { result, pending, formProps } = useKeptForm(generateDescription);
 
   useEffect(() => {
-    if (result?.ok === true) onDraft(result.data.description);
+    if (result?.ok !== true) return;
+    onDraft(result.data.description);
+    form.current?.reset();
   }, [result, onDraft]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-2 rounded-md border border-border p-3">
+    <form
+      ref={form}
+      {...formProps}
+      className="flex flex-col gap-2 rounded-md border border-border p-3"
+    >
       <CsrfField token={csrf} />
       <Input label={t('prompt')} name="prompt" maxLength={2_000} required />
-      <FormError result={result} />
+      <EventFormError result={result} />
       <Button type="submit" variant="secondary" loading={pending} className="self-start">
         {t('button')}
       </Button>
@@ -447,11 +464,17 @@ function RecurrenceForm({
   readonly eventId: string;
 }): React.JSX.Element {
   const t = useTranslations('events.details.recurrence');
-  const [result, formAction, pending] = useActionState(setRecurrence, undefined);
+  const form = useRef<HTMLFormElement>(null);
+  const { result, pending, formProps } = useKeptForm(setRecurrence);
+
+  useEffect(() => {
+    if (result?.ok === true) form.current?.reset();
+  }, [result]);
 
   return (
     <form
-      action={formAction}
+      ref={form}
+      {...formProps}
       aria-label={t('heading')}
       className="flex flex-col gap-3 rounded-md border border-border p-3"
     >
@@ -479,7 +502,7 @@ function RecurrenceForm({
         />
         <Input label={t('count')} name="count" type="number" min={1} />
       </div>
-      <FormError result={result} />
+      <EventFormError result={result} />
       {result?.ok === true ? <FormSuccess>{t('saved')}</FormSuccess> : null}
       <Button type="submit" variant="secondary" loading={pending} className="self-start">
         {t('save')}

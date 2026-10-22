@@ -15,7 +15,11 @@
  *   all** until this task, which made RSVPs, the queue, the door and tickets
  *   unreachable from any browser.
  * - **Delete draft** — a draft only; a published event is cancelled instead,
- *   with the reason the people coming will read.
+ *   with the reason the people coming will read. A refused cancel keeps the
+ *   reason as typed ({@link useKeptForm}, TASK-130b).
+ *
+ * A `can()` refusal — the month's `events.per_month` spent at *Send* or
+ * *Publish* — is worded by {@link EventFormError}, with when it comes back.
  */
 
 import { useActionState, useEffect, useState } from 'react';
@@ -37,7 +41,9 @@ import {
   sendInvitations,
 } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
+import { EventFormError } from '@/components/events/event-form-error';
 import { errorFor, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import type { ReadinessItem } from '@/lib/event-form';
 
 export function SendPanel({
@@ -74,7 +80,7 @@ export function SendPanel({
           </ul>
         </div>
       )}
-      <FormError result={result} />
+      <EventFormError result={result} />
       {result !== undefined && !result.ok && result.fieldErrors.length > 0 ? (
         <ul role="alert" className="flex flex-col gap-1 text-sm text-danger">
           {result.fieldErrors.map((error) => (
@@ -104,7 +110,11 @@ export function OrganizerActions({
   const router = useRouter();
   const [copied, copyAction, copying] = useActionState(copyEvent, undefined);
   const [deleted, deleteAction, deleting] = useActionState(deleteDraft, undefined);
-  const [cancelled, cancelAction, cancelling] = useActionState(cancelEvent, undefined);
+  const {
+    result: cancelled,
+    pending: cancelling,
+    formProps: cancelForm,
+  } = useKeptForm(cancelEvent);
   const [published, publishAction, publishing] = useActionState(publishEvent, undefined);
   const official = isOfficialEventType(type);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -193,10 +203,10 @@ export function OrganizerActions({
         ) : null}
       </div>
 
-      <FormError result={published} />
+      <EventFormError result={published} />
 
       {cancelOpen ? (
-        <form action={cancelAction} className="flex max-w-md flex-col gap-2">
+        <form {...cancelForm} className="flex max-w-md flex-col gap-2">
           <EventFields csrf={csrf} eventId={eventId} />
           <Input
             label={t('cancelReason')}
@@ -216,7 +226,7 @@ export function OrganizerActions({
         </form>
       ) : null}
 
-      <FormError result={copied} />
+      <EventFormError result={copied} />
       <FormError result={deleted} />
       <FormError result={cancelled} />
     </div>

@@ -11,13 +11,15 @@
  * into is shown as a note rather than as a choice that would be refused.
  */
 
-import { useActionState, useId } from 'react';
+import { useId } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 import type { EventType } from '@jeiger/contracts';
 
 import { createEvent } from '@/actions/event.actions';
-import { CsrfField, errorFor, FormError } from '@/components/forms/form-parts';
+import { EventFormError } from '@/components/events/event-form-error';
+import { CsrfField, errorFor } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 
 export interface NewEventFormProps {
   readonly csrf: string;
@@ -37,18 +39,19 @@ export function NewEventForm({
   venueBusinessId,
 }: NewEventFormProps): React.JSX.Element {
   const t = useTranslations('events.new');
-  // Success is a redirect to the full form, made by the action itself.
-  const [result, formAction, pending] = useActionState(createEvent, undefined);
+  // Success is a redirect to the full form, made by the action itself. A
+  // refusal — the kind not on the plan — keeps the title as typed (TASK-130b).
+  const { result, pending, formProps } = useKeptForm(createEvent);
   const idBase = useId();
 
   return (
-    <form action={formAction} aria-label={t('formLabel')} className="flex max-w-xl flex-col gap-4">
+    <form {...formProps} aria-label={t('formLabel')} className="flex max-w-xl flex-col gap-4">
       <CsrfField token={csrf} />
       {draftId === undefined ? null : <input type="hidden" name="draftId" value={draftId} />}
       {venueBusinessId === undefined ? null : (
         <input type="hidden" name="venueBusinessId" value={venueBusinessId} />
       )}
-      <FormError result={result} />
+      <EventFormError result={result} />
 
       {draftId === undefined && kinds.length > 1 ? (
         <fieldset className="flex flex-col gap-2">

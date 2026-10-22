@@ -214,6 +214,28 @@ describe('setCostShare', () => {
 });
 
 describe('sendInvitations', () => {
+  it('carries a spent quota’s resetsAt when publishing is refused (TASK-130b)', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockRejectedValueOnce(
+      new ApiError(403, {
+        code: 'forbidden',
+        message: 'You do not have access to this capability.',
+        fieldErrors: [],
+        details: { reason: 'quota', resetsAt: '2026-11-01T00:00:00.000Z' },
+      }),
+    );
+    const result = await sendInvitations(
+      undefined,
+      form({ eventType: 'meetup', idempotencyKey: `event-send:${EVENT}:abc12345` }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'denied:quota',
+      details: { resetsAt: '2026-11-01T00:00:00.000Z' },
+    });
+    // Nothing is sent once publishing is refused.
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+  });
+
   it('publishes a draft, then sends with the form’s Idempotency-Key', async () => {
     apiFetch
       .mockResolvedValueOnce(organizerEvent('draft'))

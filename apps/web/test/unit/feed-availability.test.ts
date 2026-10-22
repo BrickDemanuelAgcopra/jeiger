@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRODUCT_CARD_ACTIONS, allow, deny } from '@jeiger/contracts';
 
-import { cardAvailability, SIGNED_OUT_AVAILABILITY } from '@/lib/server/feed';
+import { cardAvailability, cardQuotaResets, SIGNED_OUT_AVAILABILITY } from '@/lib/server/feed';
 
 describe('cardAvailability', () => {
   it('maps an allow to allow', () => {
@@ -48,6 +48,20 @@ describe('cardAvailability', () => {
     const decisions = Object.fromEntries(PRODUCT_CARD_ACTIONS.map((action) => [action, allow()]));
 
     expect(Object.keys(cardAvailability(decisions))).toHaveLength(PRODUCT_CARD_ACTIONS.length);
+  });
+});
+
+describe('cardQuotaResets (TASK-130b)', () => {
+  it('names the actions refused only for a spent allowance, with when it comes back', () => {
+    const resetsAt = '2026-11-01T00:00:00.000Z';
+    expect(
+      cardQuotaResets({
+        'create-meetup-event': deny('quota', { resetsAt }),
+        gift: deny('quota'),
+        'create-date-event': deny('plan'),
+        like: allow(),
+      }),
+    ).toEqual({ 'create-meetup-event': resetsAt, gift: null });
   });
 });
 

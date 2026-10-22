@@ -112,6 +112,29 @@ export function cardAvailability(
 }
 
 /**
+ * The actions refused only because an allowance is spent, with when it comes
+ * back (`null` when the API did not say).
+ *
+ * `cardAvailability` reduces `quota` to `upgrade`, like `plan`, because the
+ * card draws both the same way (`HOME-3`, TASK-127). Pressing one is where they
+ * differ: a person whose month of Meetup Events is used up is told that and
+ * when it ends, not that their plan lacks Meetup (TASK-130b).
+ */
+export function cardQuotaResets(
+  actions: Partial<Record<ProductCardAction, Decision>>,
+): Partial<Record<ProductCardAction, string | null>> {
+  const resets: Partial<Record<ProductCardAction, string | null>> = {};
+
+  for (const [action, decision] of Object.entries(actions) as [ProductCardAction, Decision][]) {
+    if (!decision.allowed && decision.reason === 'quota') {
+      resets[action] = decision.resetsAt ?? null;
+    }
+  }
+
+  return resets;
+}
+
+/**
  * The availability a signed-out visitor gets.
  *
  * `open`, `share` and `visit` render as they are. Like, Wishlist and Rate are
