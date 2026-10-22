@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# ACTIONS_RUNNER_HOOK_JOB_STARTED (TASK-148): every job starts against an empty
+# Docker daemon. The previous job's containers, volumes and networks are
+# removed. Images and build cache are kept — they are the cache that makes this
+# box faster than a hosted runner — until they pass a size cap, and then all of
+# them go. A size cap, not an age filter: `docker image prune --filter until=`
+# goes by when an image was created, so it would remove postgres or cassandra
+# on every job and pull them again.
+#
+# _work is not touched here: by the time this hook runs, the runner has already
+# downloaded this job's actions into _work/_actions. It is empty anyway — the
+# container is new for every job and entrypoint.sh removes it before the
+# listener starts.
+set -euo pipefail
+
+readonly IMAGE_CAP_BYTES=$((50 * 1024 ** 3))
+readonly BUILD_CACHE_CAP_BYTES=$((20 * 1024 ** 3))
+
+echo "jeiger-ci: cleaning this instance's docker daemon"
+ids="$(docker ps -aq)"
+[[ -z $ids ]] || docker rm -f $ids >/dev/null
+docker volume prune -af >/dev/null
+docker network prune -f >/dev/null
+
+df_json="$(curl -fsS --unix-socket "${DOCKER_HOST#unix://}" http://docker/system/df)"
+layers="$(jq -r '.LayersSize // 0' <<<"$df_json")"
+build_cache="$(jq -r '.BuilderSize // ([.BuildCache[]?.Size] | add) // 0' <<<"$df_json")"
+if ((layers > IMAGE_CAP_BYTES)); then
+  echo "jeiger-ci: images at ${layers} bytes, over the cap: removing all"
+  docker image prune -af >/dev/null
+fi
+if ((build_cache > BUILD_CACHE_CAP_BYTES)); then
+  echo "jeiger-ci: build cache at ${build_cache} bytes, over the cap: removing all"
+  docker builder prune -af >/dev/null
+fi
+docker system df
