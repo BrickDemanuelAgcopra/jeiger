@@ -17,9 +17,8 @@ export function GlassBackdrop(): React.JSX.Element {
       data-slot="glass-backdrop"
       className="pointer-events-none fixed inset-0 -z-10 bg-canvas"
     >
-      <div className="absolute inset-0 bg-(image:--gradient-uv-glow) bg-no-repeat" />
-      <div className="absolute inset-0 bg-(image:--gradient-uv-glow-low) bg-no-repeat" />
-      <div className="absolute inset-0 bg-(image:--gradient-horizon-glow) bg-no-repeat" />
+      {/* The three glows, pre-rendered and stretched (`jg-glow`, TASK-117u4). */}
+      <div className="absolute inset-0 jg-glow" />
     </div>
   );
 }

@@ -144,6 +144,12 @@ describe('every utility the source names resolves', () => {
       'jg-skip-link',
       'jg-glass',
       'jg-glass-control',
+      'jg-glass-frame',
+      'jg-glass-frame-float',
+      'jg-glass-frame-tall',
+      'jg-glass-frame-bar',
+      'jg-glass-frame-bar-float',
+      'jg-glass-frame-strip',
     ]);
 
     /** Single-word utilities, which are otherwise indistinguishable from prose. */

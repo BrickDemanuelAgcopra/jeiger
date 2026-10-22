@@ -1295,6 +1295,14 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   `docs/evidence/task-117u-glass-final/contrast.mjs` before it ships.
 - **Backdrop blur is chrome only (TASK-117u4, ADR-012 §6).** An in-flow glass surface or control takes
   `glassSurface`/`glassControl`/`Card variant="glass"`, none of which has a `backdrop-filter`; only a surface
-  content scrolls under (sticky/fixed bar, sticky sidebar, toast) takes `glassChrome`/`Card variant="chrome"`
+  content scrolls under (sticky/fixed bar, toast) takes `glassChrome`/`Card variant="chrome"`
   (business `glassChrome()`). A page of in-flow backdrop layers made CI's Linux WebKit stop producing frames,
   so its clicks never saw an element "stable". Never hand-roll `backdrop-blur-*` on an in-flow element.
+- **Glass panels draw a baked frame (TASK-117u4).** `Card variant="glass"` paints its inner light, drop and
+  rim from `jg-glass-frame` (a 9-slice `border-image`, hairline as an outline), never a runtime `box-shadow`
+  or masked rim. A box of another proportion adds its own frame from `glassFrames` (`tall` sidebar, `bar`
+  sticky bar, `strip` tab bar or notice, `float` lifted panel; business `glassAs()`, web `glassNotice`); a
+  panel nested in glass turns the frame off with `[border-image-source:none] outline-none` — never
+  `[border-image:none]`, which the CSS minifier empties to `border-image:` and drops. The frames and the
+  `jg-glow` canvas raster are re-rendered in Linux WebKit from the tokens whenever a shadow, rim or glow
+  token changes.

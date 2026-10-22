@@ -76,6 +76,52 @@ export const glassChrome = `${glassSurface} ${BLUR}`;
  * like `glassSurface`, without a backdrop filter (TASK-117u4); a control on a
  * blurred bar sits inside the bar's own backdrop root anyway.
  */
+/**
+ * A glass **panel** in the page's flow — `Card variant="glass"`, so the
+ * consumer `glassPanel()`, business `glass()` and `Panel` — is `glassSurface`
+ * with its inner light, drop shadow and specular rim pre-rendered:
+ * `jg-glass-frame` (the kit stylesheet) draws `inset-shadow-glass`, `shadow-lg`
+ * and the rim ring, baked once into a 9-slice image, as a `border-image`, with
+ * the hairline as an outline.
+ * Linux WebKit re-blurred every runtime box-shadow on each repaint of what is
+ * under it, and a page of panels drew no frames at all (TASK-117u4); the
+ * frame is a cached bitmap. The look is the same; `glassFrameOff` restores
+ * the runtime stack for a box far from a panel's proportions.
+ */
+export const glassPanel = `${PANEL} jg-glass-frame`;
+
+/**
+ * The baked frame at the floating depth (`shadow-float` with the inner light),
+ * for the page's one lifted panel — the event hero, the auth card
+ * (TASK-117u4). Added beside `glassPanel`'s frame,
+ * it wins (the kit stylesheet declares it second).
+ */
+export const glassFloat = 'jg-glass-frame-float';
+
+/**
+ * The baked frame for each proportion the frame images were rendered at
+ * (TASK-117u4), so a box far from a panel's shape still draws its own glass
+ * exactly: a section's tall sidebar, a sticky bar (56px, or 68px at the
+ * floating depth), a one-line strip (a tab bar, a notice). Each replaces the
+ * panel frame when added beside it.
+ */
+export const glassFrames = {
+  panel: 'jg-glass-frame',
+  float: 'jg-glass-frame-float',
+  tall: 'jg-glass-frame-tall',
+  bar: 'jg-glass-frame-bar',
+  barFloat: 'jg-glass-frame-bar-float',
+  strip: 'jg-glass-frame-strip',
+} as const;
+
+/**
+ * Turns the baked frame off: the painted border, the runtime inner light and
+ * the masked rim come back, for a box far from a panel's proportions (a
+ * one-line strip, a tall sidebar) or one drawn inside another glass panel.
+ */
+export const glassFrameOff =
+  '[border-image-source:none] outline-none inset-shadow-glass before:block';
+
 export const glassControl = `jg-glass jg-glass-control border ${LENS} bg-size-[100%_56%] active:bg-(image:--gradient-glass-lens-press)`;
 
 /** The rims a variant can pick, as the class that sets `--glass-rim`. */

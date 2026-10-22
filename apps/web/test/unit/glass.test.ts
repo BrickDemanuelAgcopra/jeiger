@@ -20,7 +20,8 @@ describe('glassPanel', () => {
       'border-glass-border',
       'jg-glass',
       'bg-(image:--gradient-glass-lens)',
-      'inset-shadow-glass',
+      // The inner light and drop, baked into the frame (TASK-117u4).
+      'jg-glass-frame',
       'rounded-glass',
     ]) {
       expect(surface).toContain(name);

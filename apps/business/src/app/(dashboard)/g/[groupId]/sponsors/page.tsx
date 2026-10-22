@@ -26,7 +26,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
-import { glass } from '@/components/glass';
+import { glassFrames } from '@jeiger/ui';
+
+import { glassAs } from '@/components/glass';
 import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import {
@@ -77,7 +79,7 @@ export default async function GroupSponsorsPage({
       <PageHeader title={t('title')} description={t('subtitle')} />
 
       {detail.ok && !detail.data.upgrades.sponsors ? (
-        <p className={glass('block px-3 py-2 text-sm text-foreground-muted')}>
+        <p className={glassAs(glassFrames.strip, 'block px-3 py-2 text-sm text-foreground-muted')}>
           {/* The same shape of sentence Branding uses, and for the same reason:
               the rows are kept and simply not rendered, so nothing is lost. */}
           {t('notIncluded')}

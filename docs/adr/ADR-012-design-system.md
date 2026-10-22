@@ -406,9 +406,26 @@ recipe is split structurally, not conditionally:
   the current sidebar row) carry **no** `backdrop-filter`. Fill, lens, rim, inner light, outline and shadow
   are unchanged.
 - **`glassChrome`** (`Card variant="chrome"`) is `glassSurface` plus the saturating 25px blur, applied by
-  name only where content passes under: the kit's sticky `AppHeader`, toasts, the dashboard's sticky top bar
-  and sticky section sidebars (business `glassChrome()`), and the admin's sticky sidebar. Dialog and sheet
+  name only where content passes under: the kit's sticky `AppHeader`, toasts and the dashboard's sticky top
+  bar (business `glassChrome()`). A section's sticky sidebar keeps its own column, so it has none. Dialog and sheet
   overlays keep `backdrop-blur-overlay`; mobile (`expo-blur`) is unchanged.
+- **A panel's inner light, drop and rim are baked, not drawn at run time.** Removing the in-flow blur was
+  not enough: Linux WebKit also re-blurred every panel's `shadow-lg` and `inset-shadow-glass` and
+  composited every masked rim on each repaint. `Card variant="glass"` (`glassPanel`) draws that same stack
+  from a 9-slice image Linux WebKit rendered once from the panel's own box-shadows and masked rim on a
+  `rounded-glass` box (`jg-glass-frame`: `border-image`, the `glass-border` hairline as an outline, one
+  lossless WebP per theme in `packages/ui/src/styles/frames/`). Boxes far from a panel's proportions take a
+  frame rendered at theirs (`glassFrames`: `float` for the lifted hero and auth card, `tall` for a sticky
+  section sidebar, `bar`/`barFloat` for the sticky bars, `strip` for a one-line tab bar or notice). The
+  canvas glows are one stretched raster (`jg-glow`, `jg-glow-fixed`): every stop is a percentage of the box,
+  so the stretched image is the same ellipse at any size. The sticky bars keep their live backdrop blur.
+- **Measured** (Linux WebKit 1.64, 1280×720 at 2x, 2 CPUs): repaint while one label changes every 50 ms,
+  business analytics 4–29 → 168–180 frames in 3 s, the web event page ~30 → 180. Against e945236d at
+  1440×1000, 1x, pixels changed by more than 2/255: business 0.35–1.3% (max 14–55, on 1px rim lines), web
+  home 0.2–0.6% (max 20–41), the web event page 1.2% dark and 6.1% light (max 19 outside the event's time,
+  which differs between the two runs: a soft drop under the hero).
+- **The Super Admin is solid** (owner, 2026-10-21: "just remove the liquid glass UI from the admin pages"):
+  `apps/admin` is back to its pre-glass surfaces; user-facing pages keep the glass.
 
 ## Consequences
 

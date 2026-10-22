@@ -21,7 +21,9 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
-import { glass } from '@/components/glass';
+import { glassFrames } from '@jeiger/ui';
+
+import { glassAs } from '@/components/glass';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { can } from '@/lib/membership';
 import { businessDetail } from '@/lib/server/business';
@@ -60,7 +62,9 @@ export default async function OverviewPage({
       <PageHeader title={mine.name} description={t('overview.title')} />
 
       {mine.status === 'published' ? null : (
-        <output className={glass('block px-4 py-3 text-sm text-foreground-muted')}>
+        <output
+          className={glassAs(glassFrames.strip, 'block px-4 py-3 text-sm text-foreground-muted')}
+        >
           {t('overview.notLive')}
         </output>
       )}

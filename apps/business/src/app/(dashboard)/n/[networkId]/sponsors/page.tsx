@@ -26,7 +26,9 @@ import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { gateOutcome } from '@jeiger/contracts';
 
-import { glass } from '@/components/glass';
+import { glassFrames } from '@jeiger/ui';
+
+import { glassAs } from '@/components/glass';
 import { CsrfField } from '@/components/csrf-field';
 import {
   SponsorEditor,
@@ -87,7 +89,7 @@ export default async function NetworkSponsorsPage({
 
       {hiddenByPlan ? (
         <p
-          className={glass('block px-3 py-2 text-sm text-foreground-muted')}
+          className={glassAs(glassFrames.strip, 'block px-3 py-2 text-sm text-foreground-muted')}
           data-testid="network-sponsors-hidden"
         >
           {t('notShown')}

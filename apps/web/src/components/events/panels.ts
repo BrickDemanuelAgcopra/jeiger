@@ -16,7 +16,7 @@
  * No `'use client'`: a Server Component calls these.
  */
 
-import { cardVariants, cn } from '@jeiger/ui';
+import { cardVariants, cn, glassFloat } from '@jeiger/ui';
 
 import { NESTED_GLASS_IS_OUTLINE } from '@/lib/glass';
 
@@ -25,7 +25,8 @@ export function glassPanel(options: { hero?: boolean; className?: string } = {})
     cardVariants({ variant: 'glass' }),
     NESTED_GLASS_IS_OUTLINE,
     'gap-3 p-5 sm:p-6',
-    options.hero === true && 'gap-4 shadow-float',
+    // The hero's lift, `shadow-float`, baked like every panel's (TASK-117u4).
+    options.hero === true && `gap-4 ${glassFloat}`,
     options.className,
   );
 }

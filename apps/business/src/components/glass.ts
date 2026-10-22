@@ -9,7 +9,7 @@
  * `flex-col` with the row a bar needs.
  */
 
-import { cardVariants, cn, type ClassValue } from '@jeiger/ui';
+import { cardVariants, cn, glassFrames, type ClassValue } from '@jeiger/ui';
 
 /** The glass in the page's flow (no backdrop blur, TASK-117u4). */
 export function glass(...extra: readonly ClassValue[]): string {
@@ -17,10 +17,29 @@ export function glass(...extra: readonly ClassValue[]): string {
 }
 
 /**
- * The glass content scrolls under — the dashboard's sticky top bar and a
- * section's sticky sidebar — with the backdrop blur (`Card variant="chrome"`,
- * TASK-117u4).
+ * Glass in the flow drawn with the baked frame of another proportion
+ * (TASK-117u4): `glassFrames.tall` for a section's sticky sidebar,
+ * `glassFrames.strip` for a one-line tab bar or notice.
+ */
+export function glassAs(
+  frame: (typeof glassFrames)[keyof typeof glassFrames],
+  ...extra: readonly ClassValue[]
+): string {
+  return cn(cardVariants({ variant: 'glass' }), frame, ...extra);
+}
+
+/**
+ * The glass content scrolls under — the dashboard's sticky top bar — with the
+ * backdrop blur (`Card variant="chrome"`, TASK-117u4). A section's sticky
+ * sidebar keeps its own column, so nothing passes under it: it is `glass()`.
  */
 export function glassChrome(...extra: readonly ClassValue[]): string {
-  return cn(cardVariants({ variant: 'chrome' }), ...extra);
+  // Its inner light, drop and rim baked at the bar's own proportion; the
+  // backdrop blur stays live (TASK-117u4).
+  return cn(
+    cardVariants({ variant: 'chrome' }),
+    glassFrames.bar,
+    'shadow-none inset-shadow-none',
+    ...extra,
+  );
 }

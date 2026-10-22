@@ -21,7 +21,7 @@
  *   or an outline, or the two tints stack into a smear.
  */
 
-import { cardVariants, cn } from '@jeiger/ui';
+import { cardVariants, cn, glassFrames } from '@jeiger/ui';
 
 /** The Card's layout classes, which a panel keeps from its own markup instead. */
 const CARD_LAYOUT = new Set(['flex', 'flex-col']);
@@ -40,7 +40,7 @@ export const GLASS_SURFACE = cardVariants({ variant: 'glass' })
  * light, shadow and rim and keeps the outline — the admin `Panel`'s rule.
  */
 export const NESTED_GLASS_IS_OUTLINE =
-  '[.bg-glass_&]:bg-transparent [.bg-glass_&]:bg-none [.bg-glass_&]:shadow-none [.bg-glass_&]:inset-shadow-none [.bg-glass_&]:before:hidden';
+  '[.bg-glass_&]:bg-transparent [.bg-glass_&]:bg-none [.bg-glass_&]:shadow-none [.bg-glass_&]:inset-shadow-none [.bg-glass_&]:[border-image-source:none] [.bg-glass_&]:outline-none [.bg-glass_&]:before:hidden';
 
 /** A floating glass panel: the kit's glass surface, then the panel's own classes. */
 export function glassPanel(...classes: readonly (string | false | null | undefined)[]): string {
@@ -53,5 +53,7 @@ export function glassPanel(...classes: readonly (string | false | null | undefin
  * tall. Inside a panel a notice stays the solid muted box instead.
  */
 export function glassNotice(...classes: readonly (string | false | null | undefined)[]): string {
-  return glassPanel('block px-3 py-2 text-sm', ...classes);
+  // One line tall, so it takes the frame baked at a strip's proportion
+  // (TASK-117u4): a panel's frame casts a heavier drop than so short a box.
+  return glassPanel('block px-3 py-2 text-sm', glassFrames.strip, ...classes);
 }

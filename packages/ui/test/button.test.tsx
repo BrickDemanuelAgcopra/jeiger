@@ -2,7 +2,14 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Button, buttonVariants } from '../src/components/button.js';
 import { cardVariants } from '../src/components/card.js';
-import { glassChrome, glassControl, glassRim, glassSurface } from '../src/lib/glass.js';
+import {
+  glassChrome,
+  glassControl,
+  glassFrameOff,
+  glassPanel,
+  glassRim,
+  glassSurface,
+} from '../src/lib/glass.js';
 
 /** The backdrop-filter utilities in a class list. */
 function backdrop(classes: string): string[] {
@@ -98,7 +105,7 @@ describe('Button', () => {
         for (const name of glassControl.split(' ')) expect(classes, variant).toContain(name);
       }
       expect(buttonVariants({ variant: 'link' })).not.toContain('backdrop-blur-glass');
-      expect(cardVariants({ variant: 'glass' })).toContain(glassSurface);
+      expect(cardVariants({ variant: 'glass' })).toContain(glassPanel);
       expect(glassSurface).toContain('border-glass-border');
       expect(glassSurface).toContain('bg-(image:--gradient-glass-lens)');
       expect(glassSurface).toContain('jg-glass');
@@ -125,8 +132,24 @@ describe('Button', () => {
         expect(backdrop(buttonVariants({ variant })), variant).toStrictEqual([]);
       }
       expect(backdrop(cardVariants({ variant: 'glass' }))).toStrictEqual([]);
+      expect(backdrop(glassPanel)).toStrictEqual([]);
       const chrome = cardVariants({ variant: 'chrome' }).split(/\s+/u);
       for (const name of glassChrome.split(' ')) expect(chrome).toContain(name);
+    });
+
+    it('bakes a panel’s inner light and drop into the frame, with no runtime box-shadow (TASK-117u4)', () => {
+      // Linux WebKit re-blurred every box-shadow on each repaint; the frame is
+      // a cached border-image of the same stack (`jg-glass-frame`).
+      const panel = cardVariants({ variant: 'glass' }).split(/\s+/u);
+      expect(panel).toContain('jg-glass-frame');
+      expect(panel.filter((name) => /^(?:inset-)?shadow-/u.test(name))).toStrictEqual([]);
+      // Same glass as the surface otherwise: everything but its runtime inner light.
+      expect(glassPanel.split(' ').filter((name) => name !== 'jg-glass-frame')).toStrictEqual(
+        glassSurface.split(' ').filter((name) => name !== 'inset-shadow-glass'),
+      );
+      // Off again, the painted border and the runtime inner light are back.
+      expect(glassFrameOff).toContain('[border-image-source:none]');
+      expect(glassFrameOff).toContain('inset-shadow-glass');
     });
 
     it('gives each accent its own liquid rim and inner light (Liquid glass v3)', () => {

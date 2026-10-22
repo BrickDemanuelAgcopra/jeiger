@@ -30,12 +30,14 @@ import { AppHeader, type Theme } from '@jeiger/ui';
  * with a bottom hairline; on the consumer pages it is inset from the viewport
  * by a gap, rounded like a card, ringed on all four sides by the glass
  * outline (Glass v2: the kit's strip draws it along the bottom only), lit
- * along its top edge and lifted by the `float` shadow, and it sticks that same
+ * along its top edge and lifted by the `float` shadow — inner light, drop and
+ * rim baked at the bar's proportion (`jg-glass-frame-bar-float`, TASK-117u4),
+ * the backdrop blur live — and it sticks that same
  * gap below the top. Every value is a design token, and `AppHeader` merges this over its
  * own classes (`cn`), so the kit and the other consoles keep their strip.
  */
 const FLOATING_CLASS =
-  'top-2 mx-2 mt-2 rounded-glass border border-glass-border shadow-float sm:top-3 sm:mx-4 sm:mt-3 lg:mx-6';
+  'top-2 mx-2 mt-2 rounded-glass border border-glass-border jg-glass-frame-bar-float inset-shadow-none sm:top-3 sm:mx-4 sm:mt-3 lg:mx-6';
 
 /** The key `ThemeScript` reads before paint. */
 const THEME_KEY = 'jg-theme';

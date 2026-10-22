@@ -19,9 +19,9 @@
 
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { Badge } from '@jeiger/ui';
+import { Badge, glassFrames } from '@jeiger/ui';
 
-import { glass, glassChrome } from '@/components/glass';
+import { glassAs } from '@/components/glass';
 import { LocationSwitcher } from '@/components/shell/location-switcher';
 import { Sidebar } from '@/components/shell/sidebar';
 import { badgeKeysOf } from '@/lib/membership';
@@ -46,13 +46,23 @@ export default async function BusinessLayout({
        * (TASK-117u); the sidebar stays in view under the sticky header.
        */}
       <aside className="hidden w-56 shrink-0 md:block">
-        <div className={glassChrome('sticky top-20 max-h-[calc(100dvh-5.75rem)] overflow-y-auto')}>
+        <div
+          className={glassAs(
+            glassFrames.tall,
+            'sticky top-20 max-h-[calc(100dvh-5.75rem)] overflow-y-auto',
+          )}
+        >
           <Sidebar businessId={businessId} permissions={current.permissions} />
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className={glass('flex-row flex-wrap items-center justify-between gap-3 px-4 py-2')}>
+        <div
+          className={glassAs(
+            glassFrames.strip,
+            'flex-row flex-wrap items-center justify-between gap-3 px-4 py-2',
+          )}
+        >
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate type-label">{current.name}</span>
             <Badge size="sm">{t(`status.${current.status}`)}</Badge>

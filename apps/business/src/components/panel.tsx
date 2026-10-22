@@ -40,7 +40,7 @@ export function Panel({
     <Card
       variant="glass"
       data-glass=""
-      className="overflow-hidden in-data-glass:bg-transparent in-data-glass:bg-none in-data-glass:shadow-none in-data-glass:inset-shadow-none in-data-glass:before:hidden"
+      className="overflow-hidden in-data-glass:bg-transparent in-data-glass:bg-none in-data-glass:shadow-none in-data-glass:inset-shadow-none in-data-glass:[border-image-source:none] in-data-glass:outline-none in-data-glass:before:hidden"
     >
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="min-w-0">

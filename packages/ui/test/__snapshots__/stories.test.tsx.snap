@@ -5861,7 +5861,7 @@ exports[`Core/Primitives > Surfaces > renders the markup it is committed to 1`] 
     </div>
   </div>
   <div
-    class="gap-4 flex flex-col text-foreground rounded-glass jg-glass border border-glass-border bg-glass bg-(image:--gradient-glass-lens) bg-no-repeat bg-size-[100%_min(100%,--spacing(20))] inset-shadow-glass shadow-lg"
+    class="gap-4 flex flex-col text-foreground rounded-glass jg-glass border border-glass-border bg-glass bg-(image:--gradient-glass-lens) bg-no-repeat bg-size-[100%_min(100%,--spacing(20))] jg-glass-frame"
     data-slot="card"
   >
     <div

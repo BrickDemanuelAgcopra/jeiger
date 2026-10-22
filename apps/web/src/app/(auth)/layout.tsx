@@ -22,13 +22,14 @@
  *
  * ## A floating glass card (TASK-117s PR-3)
  *
- * The form sits on the kit's `glass` card, lifted with `shadow-float` — the
+ * The form sits on the kit's `glass` card, lifted with `shadow-float` (baked,
+ * `glassFloat`, TASK-117u4) — the
  * kit's floating-panel depth — over the fixed `GlassBackdrop` glow.
  * The inputs inside stay the kit's solid `Input` fields, so what is typed
  * reads on an opaque surface. The content keeps the `max-w-sm` measure it had.
  */
 
-import { cardVariants, cn } from '@jeiger/ui';
+import { cardVariants, cn, glassFloat } from '@jeiger/ui';
 
 import { MAIN_CONTENT_ID } from '@/components/a11y/skip-link';
 import { BrandHomeLink } from '@/components/brand/brand-home-link';
@@ -47,7 +48,9 @@ export default function AuthLayout({
         id={MAIN_CONTENT_ID}
         className={cn(
           cardVariants({ variant: 'glass' }),
-          'w-full max-w-md p-6 shadow-float sm:p-8',
+          'w-full max-w-md p-6 sm:p-8',
+          // `shadow-float`, baked like every panel's lift (TASK-117u4).
+          glassFloat,
         )}
       >
         {children}
