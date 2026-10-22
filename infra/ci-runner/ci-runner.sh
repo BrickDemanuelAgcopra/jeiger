@@ -23,7 +23,7 @@
 #       read-only: instances, memory, firewall, fail2ban
 #
 # Environment: ADMIN_USER (brick), CI_HOSTNAME (jeiger-ci), RUNNERS (computed from RAM), INSTANCE_MEMORY_GIB
-# (7), HOST_RESERVE_GIB (5), REPO_URL (this repository).
+# (10), HOST_RESERVE_GIB (6), REPO_URL (this repository).
 #
 # What this box must never hold: production secrets, a kubeconfig, an OIDC
 # trust, or a route to jeiger-1 or the cluster. Nothing here creates one, and
@@ -38,8 +38,8 @@ source "$HERE/versions.env"
 readonly ADMIN_USER="${ADMIN_USER:-brick}"
 readonly CI_HOSTNAME="${CI_HOSTNAME:-jeiger-ci}"
 readonly REPO_URL="${REPO_URL:-https://github.com/BrickDemanuelAgcopra/jeiger}"
-readonly INSTANCE_MEMORY_GIB="${INSTANCE_MEMORY_GIB:-7}"
-readonly HOST_RESERVE_GIB="${HOST_RESERVE_GIB:-5}"
+readonly INSTANCE_MEMORY_GIB="${INSTANCE_MEMORY_GIB:-10}"
+readonly HOST_RESERVE_GIB="${HOST_RESERVE_GIB:-6}"
 readonly RUNNER_UID=2000
 readonly RUNNER_IMAGE="jeiger-ci-runner:${RUNNER_VERSION}"
 readonly CONF_DIR=/etc/ci-runner
@@ -303,6 +303,9 @@ runner_image() {
     --build-arg RUNNER_VERSION="$RUNNER_VERSION" \
     --build-arg RUNNER_SHA256="$RUNNER_SHA256" \
     --build-arg DOCKER_APT_FINGERPRINT="$DOCKER_APT_FINGERPRINT" \
+    --build-arg GH_KEYRING_SHA256="$GH_KEYRING_SHA256" \
+    --build-arg KUBECTL_VERSION="$KUBECTL_VERSION" \
+    --build-arg KUBECTL_SHA256="$KUBECTL_SHA256" \
     --label ci.jeiger.context="$(context_hash)" \
     -t "$RUNNER_IMAGE" "$HERE" >/dev/null
   log 'built'
@@ -341,6 +344,7 @@ User=runner
 Group=docker
 ExecStartPre=${LIBEXEC}/instance.sh prepare %i
 ExecStart=${LIBEXEC}/instance.sh run %i
+ExecStop=${LIBEXEC}/instance.sh stop %i
 ExecStopPost=${LIBEXEC}/instance.sh stop %i
 # One job per container: the runner exits after it, and this starts a new one.
 Restart=always
@@ -353,16 +357,23 @@ EOF
   for ((i = 1; i <= n; i++)); do
     write_if_changed "/etc/systemd/system/ci-runner-${i}.slice" 0644 <<EOF && changed=1
 # Managed by infra/ci-runner/ci-runner.sh. Instance ${i}'s runner, its dockerd
-# and every container a job starts there share this cap.
+# and every container a job starts there share this cap. MemoryMax only, no
+# MemoryHigh: above MemoryHigh the kernel throttles the whole instance to
+# reclaim, and the first run on this box (6 x 7 GiB, MemoryHigh 6G) sat at
+# 90-98% memory stall with Cassandra's health check timing out, rather than
+# failing. A job that truly needs more than the cap is OOM-killed, which says so.
 [Unit]
 Description=jeiger-ci instance ${i}
 
 [Slice]
-MemoryHigh=$((INSTANCE_MEMORY_GIB - 1))G
 MemoryMax=${INSTANCE_MEMORY_GIB}G
 MemorySwapMax=0
 EOF
     install -d -m 0700 -o runner -g runner "$STATE/$i"
+    # The job's checkout and /tmp, mounted at the same paths in the runner and
+    # its daemon (instance.sh). /tmp is sticky and world-writable, as /tmp is.
+    install -d -m 0755 -o runner -g runner "/srv/ci-work/$i" "/srv/ci-work/$i/work"
+    install -d -m 1777 -o root -g root "/srv/ci-work/$i/tmp"
   done
   # An instance beyond the count (RUNNERS lowered) is stopped and disabled, and
   # keeps its registration so raising the count again needs no token.

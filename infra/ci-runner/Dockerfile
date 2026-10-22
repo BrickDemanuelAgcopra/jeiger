@@ -10,15 +10,21 @@ FROM ${UBUNTU_IMAGE}
 ARG RUNNER_VERSION
 ARG RUNNER_SHA256
 ARG DOCKER_APT_FINGERPRINT
+ARG GH_KEYRING_SHA256
+ARG KUBECTL_VERSION
+ARG KUBECTL_SHA256
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# What the workflows' run steps call that a GitHub-hosted image carries
-# (git, jq, openssl, curl, zstd for actions/cache, unzip, python3) plus the
-# Docker CLI and its buildx/compose plugins from Docker's own repository.
+# What the workflows' run steps and the tests they run call that a GitHub-hosted
+# image carries (git, jq, openssl, curl, zstd for actions/cache, unzip, python3;
+# ffmpeg/ffprobe, whose real-binary tests in transcode.test.ts skip without them;
+# gh, which ci.yml's `changes` job calls; kubectl for `kubectl kustomize`;
+# libatomic1, which pnpm/action-setup's standalone @pnpm/exe binary links), plus
+# the Docker CLI and its buildx/compose plugins from Docker's own repository.
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
-      ca-certificates curl git gnupg jq openssl python3 sudo tar unzip xz-utils zip zstd \
+      ca-certificates curl ffmpeg git gnupg jq libatomic1 openssl python3 sudo tar unzip xz-utils zip zstd \
  && install -d -m 0755 /etc/apt/keyrings \
  && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /tmp/docker.asc \
  && gpg --show-keys --with-colons /tmp/docker.asc | awk -F: '$1=="fpr"{print $10}' | grep -qx "${DOCKER_APT_FINGERPRINT}" \
@@ -26,7 +32,16 @@ RUN apt-get update -qq \
  && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
       >/etc/apt/sources.list.d/docker.list \
  && apt-get update -qq \
- && apt-get install -y -qq --no-install-recommends docker-ce-cli docker-buildx-plugin docker-compose-plugin \
+ && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /tmp/gh.gpg \
+ && echo "${GH_KEYRING_SHA256}  /tmp/gh.gpg" | sha256sum -c - \
+ && mv /tmp/gh.gpg /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+ && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      >/etc/apt/sources.list.d/github-cli.list \
+ && apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends docker-ce-cli docker-buildx-plugin docker-compose-plugin gh \
+ && curl -fsSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" \
+ && echo "${KUBECTL_SHA256}  /usr/local/bin/kubectl" | sha256sum -c - \
+ && chmod 0755 /usr/local/bin/kubectl \
  && rm -rf /var/lib/apt/lists/*
 
 # gid 2375 is the group the instance's dockerd gives its socket (--group 2375);

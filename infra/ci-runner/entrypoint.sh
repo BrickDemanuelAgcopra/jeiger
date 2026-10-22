@@ -49,10 +49,12 @@ for f in "${CREDENTIAL_FILES[@]}"; do
   install -m 0600 "/config/$f" "$RUNNER_DIR/$f"
 done
 
-# A fresh container has no _work; this makes it true even if the image ever
-# ships one. The job-started hook cleans the other half of the state, the
-# instance's Docker daemon.
-rm -rf "$RUNNER_DIR/_work"
+# _work and /tmp are host directories shared with the instance's daemon at the
+# same paths (instance.sh), so they outlive the container: empty them before the
+# listener can take a job. sudo, because containers the previous job started in
+# that daemon wrote root-owned files there. The job-started hook cleans the
+# other half of the state, the daemon itself.
+sudo find "$RUNNER_DIR/_work" /tmp -mindepth 1 -delete
 wait_for_docker
 
 exec ./run.sh --once

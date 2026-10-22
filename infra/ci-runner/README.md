@@ -8,8 +8,8 @@ this box must never hold either.
 |              |                                                                                                |
 | ------------ | ---------------------------------------------------------------------------------------------- |
 | Host         | `jeiger-ci`, 109.199.124.54 (Contabo, Germany), Ubuntu 24.04, 12 vCPU, 48 GB, 387 GB           |
-| Runners      | `jeiger-ci-1` … `jeiger-ci-6`, label `jeiger-ci` (plus GitHub's `self-hosted`, `Linux`, `X64`) |
-| Per instance | 7 GiB memory cap (`ci-runner-<n>.slice`), its own Docker daemon                                |
+| Runners      | `jeiger-ci-1` … `jeiger-ci-4`, label `jeiger-ci` (plus GitHub's `self-hosted`, `Linux`, `X64`) |
+| Per instance | 10 GiB memory cap (`ci-runner-<n>.slice`, MemoryMax only), its own Docker daemon, ~3 vCPU      |
 | Admin        | `brick` (sudo, keys only); root and password login are off                                     |
 | Fallback     | repo variable `CI_RUNNER=hosted` sends every `ci.yml` job back to `ubuntu-24.04`               |
 
@@ -21,7 +21,7 @@ ci-runner@<n>.service  (User=runner, docker group)
   │                  listening ONLY on a unix socket in volume ci-dind-<n>-sock
   └─ ci-runner-<n>   jeiger-ci-runner image, --network container:ci-dind-<n>,
                      DOCKER_HOST=unix:///var/run/dind/docker.sock, run.sh --once
-both in ci-runner-<n>.slice (MemoryMax 7G), so a job's containers count against it
+both in ci-runner-<n>.slice (MemoryMax 10G), so a job's containers count against it
 ```
 
 - **One daemon per instance.** `infra/local/docker-compose.yml` uses fixed container
