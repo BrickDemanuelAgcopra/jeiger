@@ -146,6 +146,23 @@ describe('sendGift', () => {
     expect(result).toMatchObject({ ok: false, code: 'business_not_payable' });
   });
 
+  it('words the API’s deliberate 503 as payments_unavailable, not an unexpected error (TASK-146)', async () => {
+    // What `AllExceptionsFilter` sends for a 5xx: no reason, an opaque message (q680).
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(503, {
+        code: 'service_unavailable',
+        message: 'An unexpected error occurred.',
+        fieldErrors: [],
+      }),
+    );
+    const result = await sendGift(
+      undefined,
+      form({ productId: PRODUCT, recipientKind: 'email', email: 'a@b.test', idempotencyKey: KEY }),
+    );
+    expect(result).toMatchObject({ ok: false, code: 'payments_unavailable' });
+    expect(result.ok ? '' : result.message).not.toMatch(/unexpected/u);
+  });
+
   it('refuses a bad recipient or a missing key before calling the API', async () => {
     const badEmail = await sendGift(
       undefined,

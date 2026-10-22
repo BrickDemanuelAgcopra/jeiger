@@ -33,6 +33,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { Stripe } from 'stripe';
 import { DataSource } from 'typeorm';
+import type { HttpException } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DomainEventEnvelope } from '@jeiger/contracts';
 
@@ -49,6 +50,12 @@ import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/17890088
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
 import { CreateGifts1789005700000 } from '../../src/migrations/1789005700000-CreateGifts.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
+import { BillingService } from '../../src/modules/commerce/billing/billing.service.js';
+import { BillingStore } from '../../src/modules/commerce/billing/billing.store.js';
+import {
+  BillingProfileRow,
+  PaymentMethodRow,
+} from '../../src/modules/commerce/entities/billing.entity.js';
 import {
   DisputeRow,
   WebhookEventRow,
@@ -60,9 +67,11 @@ import { GiftDataRightsContributor } from '../../src/modules/commerce/gifts/gift
 import { GiftRejectedError, GiftService } from '../../src/modules/commerce/gifts/gift.service.js';
 import { GiftStore } from '../../src/modules/commerce/gifts/gift.store.js';
 import { GiftViewsService } from '../../src/modules/commerce/gifts/gift-views.service.js';
+import { mapGiftSendError } from '../../src/modules/commerce/gifts/gifts.controller.js';
 import { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
 import { LedgerStore } from '../../src/modules/commerce/ledger/ledger.store.js';
 import { RefundService } from '../../src/modules/commerce/refunds/refund.service.js';
+import { StripeClient } from '../../src/modules/commerce/stripe/stripe.client.js';
 import { DisputeWebhookHandler } from '../../src/modules/commerce/webhooks/handlers/dispute.handler.js';
 import { PaymentIntentWebhookHandler } from '../../src/modules/commerce/webhooks/handlers/payment-intent.handler.js';
 import { WebhookDispatcherService } from '../../src/modules/commerce/webhooks/webhook-dispatcher.service.js';
@@ -132,6 +141,8 @@ let stripe: FakeStripeGateway;
 let config: FakeConfigStore;
 let gifts: GiftService;
 let checkout: GiftCheckoutService;
+/** TASK-146: the real billing and Stripe client over a key that is not one. */
+let unconfigured: GiftCheckoutService;
 let views: GiftViewsService;
 let dispatcher: WebhookDispatcherService;
 let triggers: NotificationTrigger[];
@@ -339,6 +350,35 @@ beforeEach(async () => {
     gifts,
     fees,
     stripe,
+    vault,
+    wishlists as never,
+    graph as never,
+    names,
+  );
+  // TASK-146 · the real `BillingService` over a real `StripeClient` given a value that is
+  // not a Stripe key — the shape prod's stand-in has. It is refused at construction, so
+  // nothing here can reach api.stripe.com.
+  const bogusStripe = new StripeClient({ get: () => 'sk_test_not-a-real-key' } as never);
+  unconfigured = new GiftCheckoutService(
+    products as never,
+    businesses as never,
+    new BillingService(
+      new BillingStore(
+        dataSource.getRepository(BillingProfileRow),
+        dataSource.getRepository(PaymentMethodRow),
+        dataSource,
+      ),
+      config as never,
+      bogusStripe,
+      { isRestricted: async () => false } as never,
+    ),
+    ledger,
+    connect as never,
+    config as never,
+    store,
+    gifts,
+    fees,
+    bogusStripe,
     vault,
     wishlists as never,
     graph as never,
@@ -842,6 +882,27 @@ describe('recipients and limits', () => {
     const row = await ledger.findById(paid.transactionId);
     await deliver('payment_intent.succeeded', { id: row?.providerRef, metadata: {} });
     await expect(send()).rejects.toMatchObject({ reason: 'limit_reached' });
+  });
+
+  it('answers a bogus Stripe key with a 503 payments_unavailable and writes nothing (TASK-146)', async () => {
+    const refusal = await unconfigured
+      .purchase({
+        principal: principal(SENDER),
+        request: { productId: CAKE, recipient: { kind: 'user', userId: FRIEND } },
+        region: 'GB',
+        now: NOW,
+      })
+      .then(
+        () => null,
+        (error: unknown) => mapGiftSendError(error) as HttpException,
+      );
+    expect(refusal?.getStatus()).toBe(503);
+    expect(refusal?.getResponse()).toMatchObject({ reason: 'payments_unavailable' });
+    expect(
+      await dataSource.query(
+        `SELECT (SELECT count(*)::int FROM transactions) AS charges, (SELECT count(*)::int FROM gifts) AS gifts`,
+      ),
+    ).toEqual([{ charges: 0, gifts: 0 }]);
   });
 
   it('refuses a business that cannot be paid out', async () => {

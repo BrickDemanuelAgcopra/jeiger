@@ -3141,6 +3141,7 @@
         "recipient_not_found": "That person can't be sent a gift.",
         "self_gift": "You can't send a gift to yourself.",
         "card_declined": "Your card was declined.",
+        "payments_unavailable": "Gifting isn’t available yet. Try again later — nothing was charged.",
         "plan": "Sending gifts isn't included in your plan.",
         "flag": "Gifting isn't available yet.",
         "geo": "Gifting isn't available where you are.",
