@@ -139,14 +139,25 @@ async function signUp(browser: Browser, first: string): Promise<Person> {
   };
 }
 
+/**
+ * Open the deck until `other` is the card on top, passing on anybody else —
+ * the deck shows one person at a time, and the second journey's daters meet
+ * the first's (or a dater another run left) before each other (TASK-153; the
+ * same loop as `bee.spec.ts`).
+ */
 async function findInDeck(page: Page, other: Person): Promise<void> {
   const deadline = Date.now() + 60_000;
   for (;;) {
     await page.goto('/dating');
-    const card = shown(page, 'person-card').filter({ has: page.getByText(other.displayName) });
-    if ((await card.count()) > 0) return;
+    const top = shown(page, 'person-card');
+    if ((await top.filter({ has: page.getByText(other.displayName) }).count()) > 0) return;
     if (Date.now() > deadline) throw new Error(`${other.displayName} never reached the deck.`);
-    await page.waitForTimeout(2_000);
+    if ((await top.count()) > 0) {
+      await top.getByRole('button', { name: /^Pass / }).click();
+      await expect(shown(page, 'dating-outcome')).toContainText('You passed on');
+    } else {
+      await page.waitForTimeout(2_000);
+    }
   }
 }
 
@@ -438,6 +449,163 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
     } finally {
       await alice.context.close();
       await ben.context.close();
+    }
+  });
+
+  /*
+   * TASK-153 (PRD §12 q1250, q450): the same journey **from the product card**,
+   * which until now no spec walked — the one above starts from the match
+   * because, before P94j, the card's draft could not name one.
+   *
+   * It also pins the `can()` decisions that hide the entry: in the pilot, with
+   * Date Mode on but no verified photo, *Set Up a Date* is refused at the mode
+   * step and is absent while *Create Meetup* is offered (q1239's gating, kept).
+   */
+  test('card → Set Up a Date → who is the date with → RPS → Confirmed → settlement', async ({
+    browser,
+  }) => {
+    test.setTimeout(600_000);
+    const title = `${PREFIX} card dinner`;
+    const cara = await signUp(browser, 'Cara');
+    const dev = await signUp(browser, 'Dev');
+
+    /** The seeded product's card menu, opened. */
+    async function openCardMenu(page: Page): Promise<void> {
+      await page.goto('/');
+      const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
+      await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
+    }
+
+    try {
+      await seedDaters(DATER_PREFIX, [
+        { userId: cara.userId, gender: 'woman' },
+        { userId: dev.userId, gender: 'man' },
+      ]);
+      for (const person of [cara, dev]) {
+        await allowEventCreation(person.userId, { dateMode: true });
+      }
+      await enableDateEventPilot();
+      await restoreDateEventMatchRule();
+
+      /* --- HOME-3 gating: unverified, Set Up a Date is refused for `mode` --- */
+      await openCardMenu(cara.page);
+      await expect(cara.page.getByRole('menuitem', { name: /^Create Meetup/u })).toBeVisible();
+      await expect(cara.page.getByRole('menuitem', { name: /^Set Up a Date/u })).toHaveCount(0);
+      await cara.page.keyboard.press('Escape');
+
+      await grantPhotoVerified([cara.userId, dev.userId]);
+
+      /* --- A match, so the card can offer Dev (date_event.require_match) ---- */
+      await findInDeck(cara.page, dev);
+      await cara.page.getByRole('button', { name: `Like ${dev.displayName}` }).click();
+      await expect(shown(cara.page, 'dating-outcome')).toContainText(
+        `You liked ${dev.displayName}.`,
+      );
+      await findInDeck(dev.page, cara);
+      await dev.page.getByRole('button', { name: `Like ${cara.displayName}` }).click();
+      await expect(shown(dev.page, 'dating-outcome')).toContainText(
+        `It's a match with ${cara.displayName}!`,
+      );
+      await matchCard(cara.page, dev);
+
+      /* --- §7.1 step 1: card → Set Up a Date → who is the date with? -------- */
+      await openCardMenu(cara.page);
+      await cara.page.getByRole('menuitem', { name: /^Set Up a Date/u }).click();
+      const picker = cara.page.getByRole('dialog', {
+        name: `A date around ${listing.productName}`,
+      });
+      await picker
+        .getByRole('list', { name: 'Your matches' })
+        .getByRole('button', { name: `With ${dev.displayName}` })
+        .click();
+      await cara.page.waitForURL(/\/events\/new\?draft=[0-9a-f-]{36}$/u);
+      await expect(shown(cara.page, 'draft-match')).toHaveText(`A date with ${dev.displayName}`);
+      await cara.page.getByLabel('Title').fill(title);
+      await cara.page.getByRole('button', { name: 'Continue' }).click();
+      await cara.page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
+      const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(cara.page.url())?.[1] ?? '';
+
+      /* --- HOME-4: the product is already the Theme; the match the invitee -- */
+      await expect(shown(cara.page, 'event-theme')).toContainText(listing.productName);
+      await expect(
+        cara.page.getByRole('list', { name: 'Participants' }).getByText(dev.displayName),
+      ).toBeVisible();
+
+      const details = cara.page.getByRole('form', { name: 'Event details' });
+      await details.getByLabel('Date').fill(daysAhead(8));
+      await details.getByLabel('Start time').fill('19:00');
+      await details.getByLabel('Duration (minutes)').fill('120');
+      await details.getByLabel('Time zone').selectOption('America/Toronto');
+      await details.getByRole('button', { name: 'Save details' }).click();
+      await expect(details.getByText('Details saved.')).toBeVisible();
+
+      await cara.page.getByLabel('Search venues').fill(listing.name);
+      await cara.page.getByRole('button', { name: 'Search', exact: true }).first().click();
+      await cara.page
+        .getByRole('list', { name: 'Venues' })
+        .getByRole('button', { name: `Choose ${listing.name} as the venue` })
+        .click();
+      await expect(shown(cara.page, 'event-venue')).toHaveText(listing.name);
+
+      /* --- CS-2: the RPS Challenge decides who pays -------------------------- */
+      const costShare = cara.page.getByRole('form', { name: 'Cost sharing' });
+      await costShare
+        .getByLabel('How is the cost shared?')
+        .selectOption({ label: 'Rock-Paper-Scissors Challenge' });
+      await expect(costShare.getByTestId('rps-notice')).toBeVisible();
+      await costShare.getByRole('button', { name: 'Save cost sharing' }).click();
+      await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();
+
+      await cara.page
+        .getByRole('form', { name: 'Send invitations' })
+        .getByRole('button', { name: 'Send invitations' })
+        .click();
+      await cara.page.waitForURL(new RegExp(`/events/${eventId}$`, 'u'));
+      await expect(shown(cara.page, 'event-state')).toHaveText('Sent');
+      await inboxShows(dev.page, `challenged you for ${title}`);
+
+      /* --- RPS-1..RPS-6: Dev accepts; two browsers play best-of-three ------- */
+      await dev.page.goto(`/events/${eventId}/invitation`);
+      await dev.page.getByRole('button', { name: 'Approve' }).click();
+      await dev.page.waitForURL(new RegExp(`/events/${eventId}/invitation\\?answered=`, 'u'));
+      const gameId = await gameIdByEvent(eventId);
+
+      await openArena(cara.page, gameId);
+      await openArena(dev.page, gameId);
+      await commit(cara.page, 'paper');
+      await commit(dev.page, 'rock');
+      for (const page of [cara.page, dev.page]) {
+        await expect(page.getByRole('dialog')).toContainText('Paper covers rock.', {
+          timeout: 20_000,
+        });
+        await page.getByTestId('rps-next-cycle').click();
+      }
+      await commit(dev.page, 'paper');
+      await commit(cara.page, 'scissors');
+      await expect(dev.page.getByRole('dialog')).toContainText("The bill's on you.", {
+        timeout: 20_000,
+      });
+
+      /* --- RPS-5, CS-7: the loser pays 100%; Confirmed; settlement (CS-8) --- */
+      const settled = await confirmedState(eventId);
+      expect(settled.organizerPct).toBe(0);
+      expect(settled.shares.find((share) => share.userId === dev.userId)?.pct).toBe(100);
+      await cara.page.goto(`/events/${eventId}`);
+      await expect(shown(cara.page, 'event-state')).toHaveText('Confirmed');
+      await expect
+        .poll(async () => settlementOf(eventId), { timeout: 30_000 })
+        .toMatchObject({ status: 'scheduled', decidedByRps: true });
+      // A card's draft is priced from its product (GBP 12.50, `seedListing`'s
+      // first), so the USD venue is the line a currency mismatch drops (q490) —
+      // the reverse of the Suggest-a-Date journey above, which totals the venue.
+      const settlement = await settlementOf(eventId);
+      expect(settlement?.totalAmount).toBe(1_250);
+      expect(settlement?.charges).toEqual([
+        { payerUserId: dev.userId, pct: 100, amount: 1_250, status: 'scheduled' },
+      ]);
+    } finally {
+      await cara.context.close();
+      await dev.context.close();
     }
   });
 });
