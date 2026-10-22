@@ -40,7 +40,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Button, Icon } from '@jeiger/ui';
-import type { ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
+import {
+  productCardModePrompts,
+  type ReviewOfTheDay as ReviewOfTheDayPick,
+} from '@jeiger/contracts';
 
 import { glassPanel } from '@/lib/glass';
 import { Gate } from '@/components/can/gate';
@@ -142,6 +145,8 @@ export default async function HomePage(): Promise<React.JSX.Element> {
          */
         availability={signedIn ? cardAvailability(page.actions) : SIGNED_OUT_AVAILABILITY}
         quotaResets={signedIn ? cardQuotaResets(page.actions) : {}}
+        // TASK-145 (q1238): Date Event beside Meetup Event without Date Mode too.
+        modePrompts={signedIn ? productCardModePrompts(page.actions) : []}
       />
     </div>
   );

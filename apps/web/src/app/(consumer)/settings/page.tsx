@@ -95,7 +95,9 @@ export default async function SettingsPage(): Promise<React.JSX.Element> {
         </ul>
       </nav>
 
+      {/* `#date-mode`: where a card's Date Event lands without Date Mode (TASK-145). */}
       <section
+        id="date-mode"
         aria-labelledby="modes-heading"
         className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-4 p-6')}
       >

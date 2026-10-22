@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-145 · HOME-3, HOME-5, FLAG-1 · PRD §12 q1238. Owner, 2026-10-22: "turn both on now".
+# Gift this and Create Event ▸ Date Event are hidden on jeiger.com for everybody:
+#   - GET https://api.jeiger.com/api/v1/flags/evaluate (2026-10-22 ~12:30Z, anonymous):
+#       "date_events":false, "gift_this":false
+#   - the card hides a `flag` refusal (gateOutcome), and a `mode` refusal too (Date Mode off) —
+#     the second is the code half of this PR (PRODUCT_CARD_MODE_PROMPT_ACTIONS), live after the
+#     release that carries it; the flags below do not wait for it.
+#   - the Free plan's gift.send / event.create.date cells are UNREAD: the local Claude's psql read
+#     was refused by its permission classifier. V2 reads them. Absent cells show both entries
+#     marked "Upgrade" rather than usable.
+#
+# Accepted by the owner (q1238), not blockers:
+#   - gift_this overrides q1204: Stripe is placeholders on prod, so a gift can be started and not
+#     paid until live keys exist.
+#   - Date Mode needs a verified phone and SMS is unavailable on prod until TASK-111, so Date
+#     Event shows but its press leads to a switch nobody on prod can turn on yet.
+#   - rps_challenge stays off: RPS is not offered as a Date Event scheme.
+#
+# ---- F1 · the flags (owner, admin console, signed in with TOTP) ------------------------------
+#   https://admin.jeiger.com → System ▸ Feature flags, for EACH of `gift_this` and `date_events`:
+#     State      = enabled       (not `rollout`: it buckets by user id)
+#     Rollout %  = leave as is
+#     Targeting  = {}            (empty = everyone; clears any pilot country list)
+#   Save. The API answers at once; jeiger.com's anonymous flag read follows within ~1–2 min.
+#
+# ---- F2 · the Free plan cells (owner, same console) ------------------------------------------
+#   Subscriptions ▸ Entitlements → Free → in the matrix ADD:
+#     gift.send            true
+#     event.create.date    true
+#   and KEEP every cell already there (Save matrix replaces the whole matrix) — at least
+#     event.create.meetup  true
+#     events.per_month     {"limit":3,"period":"monthly"}
+#   plus any other row the matrix shows (e.g. groups.max). → Save matrix. ≤ 60 s to apply.
+#
+# ---- V1–V2 · the verify (read-only; this script) ---------------------------------------------
+#   bash card-menu-flags-prod.sh verify       after F1 + F2
+#   bash card-menu-flags-prod.sh rolledback   after R1 + R2
+#   Then the owner, signed in as a consumer on jeiger.com: a card's ⋯ shows Gift this, and
+#   Create Event ▸ Meetup Event (and Date Event once Date Mode is on, or for everybody after the
+#   release carrying TASK-145's code).
+#
+# ---- R1–R2 · the rollback ---------------------------------------------------------------------
+#   R1 (owner): both flags State = disabled, Save.
+#   R2 (owner): Free matrix without gift.send and event.create.date (keep the rest), Save matrix.
+#   Nothing else moves; no data is written by either flag being on until somebody presses.
+set -euo pipefail
+API=https://api.jeiger.com/api/v1
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+mode="${1:?usage: bash card-menu-flags-prod.sh verify|rolledback}"
+stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+case "$mode" in verify) want=True ;; rolledback) want=False ;; *) stop "unknown mode: $mode" ;; esac
+echo "== card menu flags $mode, $(date -u +%FT%TZ)"
+
+# V1 · the API's anonymous flag answer (polled: Targeting {} makes it the same for everybody).
+for i in $(seq 1 8); do
+  got=$(curl -s -m 20 "$API/flags/evaluate" | python -I -c '
+import json, sys
+flags = json.load(sys.stdin)["flags"]
+print(flags.get("gift_this"), flags.get("date_events"))' | tr -d '\015')
+  echo "   V1 attempt $i: gift_this date_events = $got"
+  [ "$got" = "$want $want" ] && break
+  [ "$i" = 8 ] && stop "V1: /flags/evaluate still answers '$got', expected '$want $want'"
+  sleep 15
+done
+
+# V2 · the Free plan's cells (read-only transaction).
+out="$("$SSH" -o BatchMode=yes -o ConnectTimeout=15 brick@84.247.158.100 \
+  'sudo -n k3s kubectl -n prod-data exec -i pg-jeiger-2 -c postgres -- psql -X -q -d jeiger -At -F "|"' <<'SQL'
+BEGIN READ ONLY;
+SELECT 'cell', e.feature_key, e.value_json::text
+  FROM plans p JOIN entitlements e ON e.plan_id = p.id
+ WHERE p.slug = 'free' AND p.audience = 'consumer'
+ ORDER BY e.feature_key;
+SELECT 'flag', key, state, targeting_json::text FROM feature_flags
+ WHERE key IN ('gift_this', 'date_events') ORDER BY key;
+ROLLBACK;
+SQL
+)"
+printf '%s\n' "$out"
+if [ "$mode" = verify ]; then
+  for key in gift.send event.create.date event.create.meetup; do
+    grep -q "^cell|$key|true$" <<<"$out" || stop "V2: Free has no $key = true"
+  done
+  grep -q '^cell|events.per_month|{"limit": 3, "period": "monthly"}$' <<<"$out" ||
+    stop 'V2: events.per_month on Free is not {"limit": 3, "period": "monthly"} (F2 dropped it?)'
+  echo '== VERIFY PASSED (now the owner checks the menu, signed in as a consumer)'
+else
+  for key in gift.send event.create.date; do
+    grep -q "^cell|$key|" <<<"$out" && stop "R2: Free still has $key"
+  done
+  grep -q '^cell|event.create.meetup|true$' <<<"$out" || stop 'R2: the rollback dropped event.create.meetup'
+  echo '== ROLLBACK VERIFIED'
+fi

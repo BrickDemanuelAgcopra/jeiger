@@ -243,6 +243,30 @@ export function productCardActionDecision(own: Decision, quota: Decision | undef
   return quota;
 }
 
+/**
+ * The card actions drawn even when `can()` refuses them for `mode` (owner,
+ * 2026-10-22, TASK-145, PRD §12 q1238).
+ *
+ * `gateOutcome` hides a `mode` refusal, and for a Date Event that hid the entry
+ * from everybody without Date Mode, so Create Event showed Meetup Event alone.
+ * `HOME-3` lists the two side by side: a listed action refused for `mode` is
+ * drawn, and its press leads to the switch that turns the mode on. Every other
+ * action, and every other refusal, keeps the hide rule.
+ */
+export const PRODUCT_CARD_MODE_PROMPT_ACTIONS = [
+  'create-date-event',
+] as const satisfies readonly ProductCardAction[];
+
+/** The listed actions this caller is refused for `mode` — see above. */
+export function productCardModePrompts(
+  actions: Partial<Record<ProductCardAction, Decision>>,
+): ProductCardAction[] {
+  return PRODUCT_CARD_MODE_PROMPT_ACTIONS.filter((action) => {
+    const decision = actions[action];
+    return decision !== undefined && !decision.allowed && decision.reason === 'mode';
+  });
+}
+
 /*
  * ---------------------------------------------------------------------------
  * PDD §7 step 5 — the pre-filled draft a card's Create Event opens (`HOME-4`)
