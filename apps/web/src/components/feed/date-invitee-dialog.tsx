@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * "Who is the date with?" — the product card's *Create Event ▸ Date Event*
+ * "Who is the date with?" — the product card's *Set Up a Date*
  * (PRD §7.1 steps 1–2, PRD §12 q450, TASK-094j).
  *
  * §7.1 starts on the card and adds the invitee, and with

@@ -95,7 +95,7 @@ describe('the meatball menu', () => {
     for (const name of [/^Like$/u, /^Wishlist$/u]) {
       expect(screen.getByRole('menuitemcheckbox', { name })).toBeInTheDocument();
     }
-    for (const name of [/^Rate$/u, /^Gift this$/u, /^Create Event$/u]) {
+    for (const name of [/^Rate$/u, /^Gift this$/u, /^Create Meetup$/u, /^Set Up a Date$/u]) {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
     }
   });
@@ -122,12 +122,15 @@ describe('the meatball menu', () => {
     expect(onAction).toHaveBeenCalledWith('gift', product);
   });
 
-  it('drops the Create Event submenu when neither kind is available', async () => {
+  it('drops both event entries when neither kind is available', async () => {
     renderCard({
       available: { 'create-meetup-event': 'hide', 'create-date-event': 'hide' },
     });
     await openMenu();
 
+    expect(screen.queryByRole('menuitem', { name: /create meetup/iu })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /set up a date/iu })).not.toBeInTheDocument();
+    // q1250: there is no submenu left to open onto nothing.
     expect(screen.queryByRole('menuitem', { name: /create event/iu })).not.toBeInTheDocument();
   });
 
@@ -163,14 +166,25 @@ describe('the meatball menu', () => {
     expect(await screen.findByRole('menuitem', { name: /^rate/iu })).toBeInTheDocument();
   });
 
-  it('keeps the submenu when only one kind is available', async () => {
+  it('gates each event entry on its own decision (q1250)', async () => {
     renderCard({ available: { 'create-date-event': 'hide' } });
     await openMenu();
 
-    await userEvent.setup().click(screen.getByRole('menuitem', { name: /create event/iu }));
+    expect(screen.getByRole('menuitem', { name: /^create meetup$/iu })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /set up a date/iu })).not.toBeInTheDocument();
+  });
 
-    expect(await screen.findByRole('menuitem', { name: /meetup event/iu })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /date event/iu })).not.toBeInTheDocument();
+  it('fires each event entry with its own action, one press from the menu', async () => {
+    const onAction = vi.fn();
+    renderCard({ onAction });
+    await openMenu();
+
+    await userEvent.setup().click(screen.getByRole('menuitem', { name: /^set up a date$/iu }));
+    expect(onAction).toHaveBeenCalledWith('create-date-event', product);
+
+    await openMenu();
+    await userEvent.setup().click(screen.getByRole('menuitem', { name: /^create meetup$/iu }));
+    expect(onAction).toHaveBeenCalledWith('create-meetup-event', product);
   });
 });
 

@@ -161,8 +161,7 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     await organizer.goto('/');
     const card = organizer.getByRole('article').filter({ hasText: listing.productName }).first();
     await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-    await organizer.getByRole('menuitem', { name: /^Create Event/u }).click();
-    await organizer.getByRole('menuitem', { name: /^Meetup Event/u }).click();
+    await organizer.getByRole('menuitem', { name: /^Create Meetup/u }).click();
     await organizer.waitForURL(/\/events\/new\?draft=/u);
 
     await organizer.getByLabel('Title').fill(`${PREFIX} supper club`);
