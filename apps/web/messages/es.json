@@ -1202,6 +1202,8 @@
       "addLabel": "Añadir participante",
       "nameLabel": "Nombre",
       "emailLabel": "Correo electrónico",
+      "phoneCountryLabel": "País del teléfono",
+      "phoneCountryNone": "Ninguno: el número empieza por +",
       "phoneLabel": "Teléfono",
       "add": "Añadir participante"
     },

@@ -82,6 +82,13 @@ const BY_COUNTRY: Readonly<Record<string, RegionFormatting>> = {
  * UTC rather than a guess: an event shown in the wrong zone is worse than one
  * shown in an obviously neutral zone, because the first looks correct.
  */
+/**
+ * The country header the API's geo step sets, mirrored by the ingress. Shared
+ * by `i18n/request.ts` (formatting) and the phone box's default country
+ * (TASK-133).
+ */
+export const COUNTRY_HEADER = 'x-jeiger-country';
+
 export const DEFAULT_FORMATTING: RegionFormatting = {
   locale: DEFAULT_LOCALE,
   currency: 'USD',

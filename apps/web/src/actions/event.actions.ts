@@ -569,7 +569,8 @@ export async function addParticipant(
   const parsed = EventParticipantWriteSchema.safeParse({
     name: field(form, 'name') ?? '',
     email: field(form, 'email'),
-    phone: participantPhoneOf(field(form, 'phone')),
+    // TASK-133: read for the country picked beside the box.
+    phone: participantPhoneOf(field(form, 'phone'), field(form, 'phoneCountry')),
   });
   if (!parsed.success) {
     return failure('That person could not be added. Check the highlighted boxes.', {

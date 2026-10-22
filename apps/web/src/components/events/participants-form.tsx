@@ -15,12 +15,17 @@
  * — a phone number not in international format, an address already on the
  * list — keeps the name, email and phone as typed, with the reason beside the
  * box it is about (TASK-130). Only a successful add empties the row.
+ *
+ * The phone box has a country picker beside it (TASK-133, PRD §12 q1236),
+ * starting on the viewer's region and always shown, so `0917 123 4567` with
+ * the Philippines is sent as `+639171234567`. The list is built on the server;
+ * the number is parsed by the action, never in the browser.
  */
 
 import { useActionState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Badge, Button, Input } from '@jeiger/ui';
+import { Badge, Button, Input, Select } from '@jeiger/ui';
 import type { EventParticipant } from '@jeiger/contracts';
 
 import { addParticipant, removeParticipant } from '@/actions/event.actions';
@@ -35,6 +40,10 @@ export interface ParticipantsFormProps {
   readonly cap: number;
   readonly isDate: boolean;
   readonly locked: boolean;
+  /** TASK-133. Every country the phone box can read, named for the viewer. */
+  readonly phoneCountries: readonly { readonly value: string; readonly label: string }[];
+  /** The viewer's region, when the phone library knows it. */
+  readonly defaultPhoneCountry: string | undefined;
 }
 
 export function ParticipantsForm({
@@ -44,6 +53,8 @@ export function ParticipantsForm({
   cap,
   isDate,
   locked,
+  phoneCountries,
+  defaultPhoneCountry,
 }: ParticipantsFormProps): React.JSX.Element {
   const t = useTranslations('events.participants');
   const router = useRouter();
@@ -112,7 +123,7 @@ export function ParticipantsForm({
           ref={form}
           {...addForm}
           aria-label={t('addLabel')}
-          className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-3"
+          className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2"
         >
           <EventFields csrf={csrf} eventId={eventId} />
           <Input
@@ -129,15 +140,21 @@ export function ParticipantsForm({
             maxLength={254}
             error={errorFor(added, 'email')}
           />
+          <Select
+            label={t('phoneCountryLabel')}
+            name="phoneCountry"
+            defaultValue={defaultPhoneCountry ?? ''}
+            options={[{ value: '', label: t('phoneCountryNone') }, ...phoneCountries]}
+            data-testid="phone-country"
+          />
           <Input
             label={t('phoneLabel')}
             name="phone"
             type="tel"
-            placeholder="+447700900123"
             maxLength={32}
             error={errorFor(added, 'phone')}
           />
-          <div className="flex flex-col gap-2 sm:col-span-3">
+          <div className="flex flex-col gap-2 sm:col-span-2">
             <FormError result={added} />
             <Button type="submit" loading={adding} className="self-start">
               {t('add')}

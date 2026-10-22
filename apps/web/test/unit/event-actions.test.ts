@@ -311,9 +311,54 @@ describe('addParticipant (TASK-130)', () => {
       ok: false,
       code: 'validation_failed',
       fieldErrors: [
-        { path: 'phone', message: 'Use international format, for example +14155550123.' },
+        {
+          path: 'phone',
+          message:
+            'Check the number for the country chosen, or start it with + and the country code.',
+        },
       ],
     });
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('reads a number dialled at home for the country chosen beside it (TASK-133)', async () => {
+    apiFetch.mockResolvedValue({});
+    const result = await addParticipant(
+      undefined,
+      form({ name: 'Ana', phone: '0917 123 4567', phoneCountry: 'PH' }),
+    );
+    expect(result.ok).toBe(true);
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({
+      body: { name: 'Ana', phone: '+639171234567' },
+    });
+  });
+
+  it('refuses a number that is not valid for the country chosen, sending nothing (TASK-133)', async () => {
+    const result = await addParticipant(
+      undefined,
+      form({ name: 'Ana', phone: '0917 12', phoneCountry: 'PH' }),
+    );
+    expect(result).toMatchObject({ ok: false, fieldErrors: [{ path: 'phone' }] });
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('reads a number typed with + as written, whatever country is chosen (TASK-133)', async () => {
+    apiFetch.mockResolvedValue({});
+    await addParticipant(
+      undefined,
+      form({ name: 'Jo', phone: '+44 7700 900123', phoneCountry: 'PH' }),
+    );
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({ body: { phone: '+447700900123' } });
+  });
+
+  it('never guesses a country that was not chosen, nor one the library does not know (TASK-133)', async () => {
+    for (const phoneCountry of ['', 'ZZ']) {
+      const result = await addParticipant(
+        undefined,
+        form({ name: 'Ana', phone: '0917 123 4567', phoneCountry }),
+      );
+      expect(result).toMatchObject({ ok: false, fieldErrors: [{ path: 'phone' }] });
+    }
     expect(apiFetch).not.toHaveBeenCalled();
   });
 

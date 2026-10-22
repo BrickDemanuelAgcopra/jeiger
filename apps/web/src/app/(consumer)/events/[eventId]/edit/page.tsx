@@ -68,6 +68,7 @@ import {
   themeProducts,
 } from '@/lib/server/events';
 import { cardImages } from '@/lib/server/media';
+import { phoneCountryOptions, viewerPhoneCountry } from '@/lib/server/phone-countries';
 import { hasSessionCookie } from '@/lib/server/session';
 import { friends, peopleIn } from '@/lib/server/social';
 import { topics } from '@/lib/server/taxonomy';
@@ -337,6 +338,8 @@ export default async function EditEventPage({
           cap={participantCapFor(event.type, rules.maxParticipants)}
           isDate={event.type === 'date'}
           locked={negotiating || !editable}
+          phoneCountries={phoneCountryOptions(locale)}
+          defaultPhoneCountry={await viewerPhoneCountry()}
         />
       </Section>
 
