@@ -13,7 +13,9 @@
  * and nothing came back, because only the Search button or Enter asked. From
  * {@link MIN_QUERY_LENGTH} characters a search runs {@link TYPING_PAUSE_MS}
  * after the last keystroke; an answer to an older query is dropped, so a slow
- * response never overwrites the one for what is in the box now.
+ * response never overwrites the one for what is in the box now. Typing back
+ * below {@link MIN_QUERY_LENGTH} clears the results and drops any answer
+ * still on its way.
  */
 
 import { useActionState, useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -94,6 +96,14 @@ export function ThemePicker({
     }
   }, []);
 
+  const type = (text: string): void => {
+    setQuery(text);
+    if (text.trim().length >= MIN_QUERY_LENGTH) return;
+    latest.current = '';
+    setResults(undefined);
+    setSearching(false);
+  };
+
   useEffect(() => {
     if (query.trim().length < MIN_QUERY_LENGTH) return;
     const pause = setTimeout(() => void search(query), TYPING_PAUSE_MS);
@@ -160,7 +170,7 @@ export function ThemePicker({
             <Input
               label={t('searchLabel')}
               value={query}
-              onChange={(change) => setQuery(change.target.value)}
+              onChange={(change) => type(change.target.value)}
               onKeyDown={(key) => {
                 if (key.key === 'Enter') {
                   key.preventDefault();

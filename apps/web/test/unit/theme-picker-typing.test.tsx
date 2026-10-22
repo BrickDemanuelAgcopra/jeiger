@@ -56,7 +56,7 @@ afterEach(() => {
 
 describe('the Theme box (TASK-135)', () => {
   it('searches once typing pauses, from two characters, without pressing Search', async () => {
-    const fetch = vi.fn(async () => ok([product('a', 'Coffee beans')]));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => ok([product('a', 'Coffee beans')]));
     vi.stubGlobal('fetch', fetch);
     const box = draw();
 
@@ -78,7 +78,7 @@ describe('the Theme box (TASK-135)', () => {
   it('drops an older answer that arrives after a newer one', async () => {
     let releaseOld: (response: Response) => void = () => undefined;
     const fetch = vi
-      .fn()
+      .fn<typeof globalThis.fetch>()
       .mockImplementationOnce(() => new Promise<Response>((resolve) => (releaseOld = resolve)))
       .mockImplementationOnce(async () => ok([product('b', 'Croissant')]));
     vi.stubGlobal('fetch', fetch);
@@ -95,8 +95,31 @@ describe('the Theme box (TASK-135)', () => {
     expect(screen.getByText('Croissant')).toBeTruthy();
   });
 
+  it('clears the results, and drops a late answer, once the box drops below two characters', async () => {
+    let releaseLate: (response: Response) => void = () => undefined;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementationOnce(async () => ok([product('a', 'Coffee beans')]))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (releaseLate = resolve)));
+    vi.stubGlobal('fetch', fetch);
+    const box = draw();
+
+    fireEvent.change(box, { target: { value: 'co' } });
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(screen.getByText('Coffee beans')).toBeTruthy();
+
+    fireEvent.change(box, { target: { value: 'cro' } });
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    fireEvent.change(box, { target: { value: 'c' } });
+    expect(screen.queryByText('Coffee beans')).toBeNull();
+
+    await act(async () => releaseLate(ok([product('b', 'Croissant')])));
+    expect(screen.queryByText('Croissant')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('still searches on Enter for a single character', async () => {
-    const fetch = vi.fn(async () => ok([]));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => ok([]));
     vi.stubGlobal('fetch', fetch);
     const box = draw();
     fireEvent.change(box, { target: { value: 'x' } });
