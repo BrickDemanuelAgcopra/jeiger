@@ -276,8 +276,8 @@ test.afterAll(async () => {
 });
 
 /*
- * Both sweeps below walk {@link PAGES}, so their budget is **derived from its
- * length** rather than written as a number.
+ * The `h1` sweep walks {@link PAGES} in one test, so its budget is **derived
+ * from the list's length** rather than written as a number.
  *
  * P85e added five screens and both tests began timing out in `page.goto` — at
  * ninety-five pages the `h1` sweep fitted inside Playwright's thirty-second
@@ -289,13 +289,19 @@ test.afterAll(async () => {
  * standalone build talking to a live API, and a slow answer should fail the
  * assertion it is about rather than the sweep it is inside.
  */
-const AXE_MS_PER_PAGE = 4_000;
 const NAVIGATION_MS_PER_PAGE = 1_500;
 
-/** A navigation plus a full axe analysis, per page. */
-function axeBudget(): number {
-  return Math.max(180_000, PAGES.length * AXE_MS_PER_PAGE);
-}
+/**
+ * One screen's navigation plus a full axe analysis (TASK-147).
+ *
+ * The axe sweep used to be one test over every screen under one budget
+ * (`PAGES.length × 4 s`). On a slow WebKit runner the sum ran past it — 576 s,
+ * three times, on #126, where #123's green run took 6.6 min — and the whole
+ * sweep failed without naming a screen. One test per screen gives each its own
+ * budget and puts each screen's duration in the log, so a slow runner fails
+ * nothing and a slow screen is named.
+ */
+const AXE_MS_PER_SCREEN = 60_000;
 
 /** A navigation and one assertion, per page. */
 function navigationBudget(): number {
@@ -320,19 +326,20 @@ test.describe('signed in', () => {
     test.skip(admin === undefined, STACK_REQUIRED);
   });
 
-  test('every console screen has no axe violations', async ({ page }) => {
-    test.setTimeout(axeBudget());
-    await useSession(page, session);
-
+  test.describe('every console screen has no axe violations', () => {
     for (const [route, name] of PAGES) {
-      await page.goto(route, { waitUntil: 'networkidle' });
+      test(`${name} (${route})`, async ({ page }) => {
+        test.setTimeout(AXE_MS_PER_SCREEN);
+        await useSession(page, session);
+        await page.goto(route, { waitUntil: 'networkidle' });
 
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(TAGS)
-        .disableRules(TRACKED_SEPARATELY)
-        .analyze();
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(TAGS)
+          .disableRules(TRACKED_SEPARATELY)
+          .analyze();
 
-      expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+        expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+      });
     }
   });
 
