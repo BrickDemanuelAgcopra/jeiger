@@ -1234,3 +1234,12 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   phone) is read as they write it — strip spaces, dashes, dots and brackets — but never guessed into a
   country. The e2e types all three boxes, asserts the reason on the phone by accessible description and
   **every** box's value after the refusal, then adds the corrected row; mutation: main's form, red.
+- **A `can()` refusal on an event form is worded by the form, with the quota's reset (`apps/web`, TASK-130b).**
+  The API's 403 body is "You do not have access to this capability." whatever the step, so `FormError`
+  rendering `result.message` told an organizer with a spent `events.per_month` nothing. `event.actions`'
+  `fromApi` returns `denied:<reason>` and carries `resetsAt` in `details`; **`EventFormError`**
+  (`components/events/event-form-error.tsx`) draws `events.denied.<reason>` — `quotaUntil` with the date
+  in the viewer's zone — and falls back to `FormError` for anything else. Use it, not `FormError`, on any
+  event form whose action sits behind `@Requires`. The card's Upgrade press does the same from
+  `cardQuotaResets(page.actions)`: `gateOutcome` folds `quota` into `upgrade`, so a component that must
+  tell the two apart needs the decision's reason passed beside the outcome, never re-derived.

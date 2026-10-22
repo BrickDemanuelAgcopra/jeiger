@@ -506,6 +506,8 @@
     "rated": "Thanks — your rating was saved.",
     "likeLimitReached": "You've reached today's like limit.",
     "upgradeToCreate": "Your plan doesn't include this yet.",
+    "quotaUsed": "You've used what your plan allows for this, for now.",
+    "quotaUsedUntil": "You've used what your plan allows for this. More from {at, date, medium} {at, time, short}.",
     "upgradeLabel": "Upgrade",
     "signInLabel": "Sign in",
     "dateInvitee": {
@@ -1009,6 +1011,15 @@
     "giftThis": "Gift {name}"
   },
   "events": {
+    "denied": {
+      "plan": "Your plan doesn't include this yet.",
+      "quota": "You've used all the events your plan allows for now.",
+      "quotaUntil": "You've used all the events your plan allows for now. More from {at, date, medium} {at, time, short}.",
+      "flag": "This isn't available yet.",
+      "geo": "This isn't available where you are.",
+      "mode": "This needs Date Mode on.",
+      "role": "This isn't available to this account."
+    },
     "new": {
       "heading": "New event",
       "intro": "Start with the kind of event and a title. The rest of the form opens next and saves as you go.",

@@ -53,6 +53,7 @@ import {
   RsvpResponseSchema,
   answerRefusalOf,
   costShareSchemeSchema,
+  resetsAtOf,
   type RsvpAnswer,
   type EventPlanSuggestion,
   type FieldError,
@@ -110,13 +111,19 @@ function fields(form: FormData, name: string): string[] {
 
 /**
  * An API refusal as a form failure. A `can()` denial is named, so the form can
- * say "your plan does not include this" rather than a bare 403.
+ * say "your plan does not include this" rather than a bare 403; a spent quota's
+ * `resetsAt` rides along, so `EventFormError` can say when the allowance comes
+ * back (publishing spends `events.per_month`, PRD §12 q224).
  */
 function fromApi(error: unknown, fallback: string): ActionFailure {
   if (error instanceof ApiError) {
     const reason = error.denyReason;
     if (error.status === 403 && reason !== undefined) {
-      return failure(error.envelope.message || fallback, { code: `denied:${reason}` });
+      const resetsAt = resetsAtOf(error.envelope.details);
+      return failure(error.envelope.message || fallback, {
+        code: `denied:${reason}`,
+        ...(resetsAt === undefined ? {} : { details: { resetsAt } }),
+      });
     }
     return failure(error.envelope.message || fallback, {
       fieldErrors: error.fieldErrors,

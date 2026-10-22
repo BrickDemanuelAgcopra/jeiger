@@ -84,9 +84,18 @@ export interface MasonryFeedProps {
   readonly initialHasMore: boolean;
   readonly columns: MasonryColumnLadder;
   readonly availability: ProductCardAvailability;
+  /**
+   * The `upgrade` actions refused only because an allowance is spent, with when
+   * it comes back (`cardQuotaResets`). Pressing one says so instead of
+   * `upgradeToCreate`'s "your plan doesn't include this" (TASK-130b).
+   */
+  readonly quotaResets?: Partial<Record<ProductCardAction, string | null>>;
   /** Narrows the feed, from a category chip. Echoed on every page request. */
   readonly categoryId?: string | undefined;
 }
+
+/** No action refused for a spent allowance: one object, so the default is stable. */
+const NO_QUOTA_RESETS: Partial<Record<ProductCardAction, string | null>> = {};
 
 /** How many skeleton tiles stand in for a page being fetched. */
 const SKELETON_COUNT = 8;
@@ -107,6 +116,7 @@ export function MasonryFeed({
   initialHasMore,
   columns,
   availability,
+  quotaResets = NO_QUOTA_RESETS,
   categoryId,
 }: MasonryFeedProps): React.JSX.Element {
   const t = useTranslations('feed');
@@ -346,7 +356,16 @@ export function MasonryFeed({
           router.push(`/login?next=${encodeURIComponent(here)}`);
           return;
         }
-        setStatus({ text: t('upgradeToCreate'), tone: 'error' });
+        const resetsAt = quotaResets[action];
+        setStatus({
+          text:
+            resetsAt === undefined
+              ? t('upgradeToCreate')
+              : resetsAt === null
+                ? t('quotaUsed')
+                : t('quotaUsedUntil', { at: new Date(resetsAt) }),
+          tone: 'error',
+        });
         return;
       }
 
@@ -414,7 +433,19 @@ export function MasonryFeed({
           break;
       }
     },
-    [availability, cards, items, record, router, signedIn, startDate, startEvent, t, toggle],
+    [
+      availability,
+      cards,
+      items,
+      quotaResets,
+      record,
+      router,
+      signedIn,
+      startDate,
+      startEvent,
+      t,
+      toggle,
+    ],
   );
 
   return (

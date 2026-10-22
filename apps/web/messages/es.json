@@ -506,6 +506,8 @@
     "rated": "Gracias: tu valoración se ha guardado.",
     "likeLimitReached": "Has alcanzado el límite de «me gusta» de hoy.",
     "upgradeToCreate": "Tu plan todavía no incluye esto.",
+    "quotaUsed": "Ya has usado lo que tu plan permite para esto, por ahora.",
+    "quotaUsedUntil": "Ya has usado lo que tu plan permite para esto. Podrás volver a usarlo a partir del {at, date, medium} a las {at, time, short}.",
     "upgradeLabel": "Mejorar",
     "signInLabel": "Iniciar sesión",
     "dateInvitee": {
@@ -1009,6 +1011,15 @@
     "giftThis": "Regalar {name}"
   },
   "events": {
+    "denied": {
+      "plan": "Tu plan todavía no incluye esto.",
+      "quota": "Ya has usado todos los eventos que permite tu plan por ahora.",
+      "quotaUntil": "Ya has usado todos los eventos que permite tu plan por ahora. Podrás crear más a partir del {at, date, medium} a las {at, time, short}.",
+      "flag": "Esto todavía no está disponible.",
+      "geo": "Esto no está disponible donde estás.",
+      "mode": "Esto necesita el Modo Cita activado.",
+      "role": "Esto no está disponible para esta cuenta."
+    },
     "new": {
       "heading": "Nuevo evento",
       "intro": "Empieza con el tipo de evento y un título. El resto del formulario se abre después y se guarda sobre la marcha.",
