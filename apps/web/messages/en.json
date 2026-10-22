@@ -1154,7 +1154,8 @@
       "searchLabel": "Search venues",
       "search": "Search",
       "searchFailed": "Venues could not be searched just now.",
-      "noResults": "No venues match.",
+      "noResults": "No venues found.",
+      "useAddress": "Enter an address instead",
       "results": "Venues",
       "capacity": "Seats {n}",
       "availability": {

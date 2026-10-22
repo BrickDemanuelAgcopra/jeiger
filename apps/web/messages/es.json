@@ -1154,7 +1154,8 @@
       "searchLabel": "Buscar espacios",
       "search": "Buscar",
       "searchFailed": "No se pudieron buscar espacios ahora.",
-      "noResults": "Ningún espacio coincide.",
+      "noResults": "No se ha encontrado ningún lugar.",
+      "useAddress": "Escribe una dirección",
       "results": "Espacios",
       "capacity": "Aforo {n}",
       "availability": {

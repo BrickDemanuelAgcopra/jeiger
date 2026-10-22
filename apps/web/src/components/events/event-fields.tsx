@@ -56,5 +56,11 @@ export function Section({
 }
 
 /** The textarea look the rest of the app uses (`discussion-forms.tsx`). */
+/**
+ * The id of the details form's address box (TASK-134): the venue picker's
+ * empty search links to it, so finding no venue never dead-ends the form.
+ */
+export const EVENT_ADDRESS_ID = 'event-address';
+
 export const TEXTAREA_CLASS =
   'rounded-md border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
