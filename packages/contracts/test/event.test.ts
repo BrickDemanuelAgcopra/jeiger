@@ -16,14 +16,11 @@ import {
   feedProductSchema,
   isTerminalEventState,
   PRODUCT_CARD_ACTION_QUOTA_KEYS,
-  PRODUCT_CARD_MODE_PROMPT_ACTIONS,
   productCardActionDecision,
   productCardActionSchema,
-  productCardModePrompts,
   schemeDefersApportionment,
 } from '../src/event.js';
 import { COST_SHARE_ERROR_CODES } from '../src/cost-share.js';
-import { DENY_REASONS } from '../src/entitlement.js';
 import { FEATURE_KEYS } from '../src/feature-keys.js';
 
 describe('event state (PDD §8.1)', () => {
@@ -221,27 +218,5 @@ describe('productCardActionDecision (TASK-127, HOME-3)', () => {
   it('keeps the action\'s own refusal: not allowed at all is not "used up"', () => {
     const own = { allowed: false, reason: 'geo' } as const;
     expect(productCardActionDecision(own, { allowed: false, reason: 'quota' })).toEqual(own);
-  });
-});
-
-describe('productCardModePrompts (TASK-145, HOME-3, q1238)', () => {
-  it('lists Date Event alone', () => {
-    expect(PRODUCT_CARD_MODE_PROMPT_ACTIONS).toStrictEqual(['create-date-event']);
-  });
-
-  it('prompts a Date Event refused for mode, and nothing refused for any other step', () => {
-    for (const reason of DENY_REASONS) {
-      const prompts = productCardModePrompts({
-        'create-date-event': { allowed: false, reason },
-        'create-meetup-event': { allowed: false, reason },
-        gift: { allowed: false, reason },
-      });
-      expect(prompts).toStrictEqual(reason === 'mode' ? ['create-date-event'] : []);
-    }
-  });
-
-  it('prompts nothing that is allowed or absent', () => {
-    expect(productCardModePrompts({ 'create-date-event': { allowed: true } })).toStrictEqual([]);
-    expect(productCardModePrompts({})).toStrictEqual([]);
   });
 });

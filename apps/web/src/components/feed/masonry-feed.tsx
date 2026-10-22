@@ -90,24 +90,12 @@ export interface MasonryFeedProps {
    * `upgradeToCreate`'s "your plan doesn't include this" (TASK-130b).
    */
   readonly quotaResets?: Partial<Record<ProductCardAction, string | null>>;
-  /**
-   * The actions `can()` refused only for `mode` that the card draws anyway
-   * (`productCardModePrompts`: Date Event without Date Mode, TASK-145). Each is
-   * drawn unmarked and its press opens the Date Mode switch in Settings.
-   */
-  readonly modePrompts?: readonly ProductCardAction[];
   /** Narrows the feed, from a category chip. Echoed on every page request. */
   readonly categoryId?: string | undefined;
 }
 
 /** No action refused for a spent allowance: one object, so the default is stable. */
 const NO_QUOTA_RESETS: Partial<Record<ProductCardAction, string | null>> = {};
-
-/** No action drawn past a `mode` refusal: one array, so the default is stable. */
-const NO_MODE_PROMPTS: readonly ProductCardAction[] = [];
-
-/** Where a `mode` prompt's press lands: the Settings section holding the Date Mode switch. */
-const DATE_MODE_SETTINGS = '/settings#date-mode';
 
 /** How many skeleton tiles stand in for a page being fetched. */
 const SKELETON_COUNT = 8;
@@ -129,7 +117,6 @@ export function MasonryFeed({
   columns,
   availability,
   quotaResets = NO_QUOTA_RESETS,
-  modePrompts = NO_MODE_PROMPTS,
   categoryId,
 }: MasonryFeedProps): React.JSX.Element {
   const t = useTranslations('feed');
@@ -344,14 +331,6 @@ export function MasonryFeed({
     [items, tAds],
   );
 
-  /** `availability` with each `mode` prompt drawn as a plain entry (TASK-145). */
-  const drawn = useMemo<ProductCardAvailability>(() => {
-    if (modePrompts.length === 0) return availability;
-    const next: ProductCardAvailability = { ...availability };
-    for (const action of modePrompts) next[action] = 'allow';
-    return next;
-  }, [availability, modePrompts]);
-
   const onAction = useCallback(
     (action: ProductCardAction, product: FeedProduct): void => {
       /*
@@ -365,13 +344,6 @@ export function MasonryFeed({
         cards.find((entry) => entry.product === product)?.card ??
         items.find((item) => item.productId === product.id);
       if (card === undefined) return;
-
-      // TASK-145 · drawn although `can()` refused it for `mode`: performing it
-      // would be refused, so the press opens the switch that changes the answer.
-      if (modePrompts.includes(action)) {
-        router.push(DATE_MODE_SETTINGS);
-        return;
-      }
 
       // An action the caller marked `upgrade` is rendered but must not be
       // *performed*: the API would refuse it, and a 403 rendered as a generic
@@ -465,7 +437,6 @@ export function MasonryFeed({
       availability,
       cards,
       items,
-      modePrompts,
       quotaResets,
       record,
       router,
@@ -502,7 +473,7 @@ export function MasonryFeed({
               handoffUnitOf(card.ad),
             )}
             linkComponent={Link}
-            available={drawn}
+            available={availability}
             // Signed out, an `upgrade` entry goes to sign-in when pressed, so it
             // carries no mark (owner, TASK-144).
             upgradeLabel={signedIn ? t('upgradeLabel') : null}
