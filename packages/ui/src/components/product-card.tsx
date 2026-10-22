@@ -203,8 +203,16 @@ export function ProductCard({
           shown && 'shadow-lg',
         )}
       >
+        {/*
+          TASK-132 · a flex column, so the text band below is an ordinary flex
+          item at the bottom rather than `absolute`. The title's stretched
+          link measures its `::after` against the nearest *positioned*
+          ancestor: while the band was `absolute`, that was the band itself,
+          and only its bottom strip was clickable — the photo, most of the
+          card, opened nothing. Now it is this frame, the whole card.
+        */}
         <div
-          className="jg-aspect relative w-full bg-surface-muted bg-cover bg-center"
+          className="jg-aspect relative flex w-full flex-col justify-end bg-surface-muted bg-cover bg-center"
           style={
             {
               '--jg-aspect': String(product.aspect ?? 1.25),
@@ -392,13 +400,18 @@ export function ProductCard({
           {/* `flex-wrap` and a 5rem basis: on a narrow card (two columns at
               320 px) the price drops under the title instead of squeezing it
               to a letter per line (TASK-117n). */}
-          <div className="jg-card-text-scrim absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3">
+          {/* `z-1` without a position: a flex item honours `z-index`, which
+              lifts the band over the scrim while leaving the frame as its link's
+              containing block. The action buttons stay above it at `z-20`. */}
+          <div className="jg-card-text-scrim z-1 flex flex-wrap items-end justify-between gap-2.5 px-3.5 pt-10 pb-3">
             <div className="min-w-0 flex-1 basis-20">
               <Heading className="type-body-sm font-display font-semibold tracking-tight">
                 {/*
                   The overlay makes the whole card clickable while keeping a
-                  single, well-named entry in the tab order. `z-10` puts it
-                  under the action buttons at `z-20`, which must stay clickable.
+                  single, well-named entry in the tab order. It covers the
+                  frame (the band is not positioned), and the band's `z-1`
+                  keeps it under the action buttons at `z-20`, which must stay
+                  clickable.
 
                   An anchor when the caller gave an `href`, so the feed is a
                   page of real links; a button otherwise, so a card in a picker

@@ -90,7 +90,8 @@
       "failed": "Ese enlace ya no es válido. Solicita uno nuevo.",
       "failedTitle": "Este enlace caducó",
       "requestNew": "Obtener un enlace nuevo",
-      "continue": "Continuar"
+      "continue": "Continuar",
+      "continueToNext": "Continuar donde lo dejaste"
     },
     "password": {
       "forgotTitle": "Restablece tu contraseña",

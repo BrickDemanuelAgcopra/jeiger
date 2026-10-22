@@ -90,7 +90,8 @@
       "failed": "That link is no longer valid. Request a new one.",
       "failedTitle": "This link has expired",
       "requestNew": "Get a new link",
-      "continue": "Continue"
+      "continue": "Continue",
+      "continueToNext": "Continue where you left off"
     },
     "password": {
       "forgotTitle": "Reset your password",
