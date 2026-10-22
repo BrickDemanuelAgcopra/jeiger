@@ -25,7 +25,10 @@
  *
  * axe cannot finish the job on glass: the specular rim is a pseudo-element and
  * the lens a background image, so text on a glass panel or plate comes back as
- * "needs review" (`pseudoContent`, `bgGradient`), never as a verdict. Those
+ * "needs review" (`pseudoContent`, `bgGradient`), never as a verdict. The
+ * canvas glow under the glass is a baked raster since TASK-117u4 (`.jg-glow`,
+ * `packages/ui/src/styles/tokens.css`), which axe names `bgImage` where the
+ * gradient it replaced was `bgGradient`: the same glow, the same reason. Those
  * pairs are computed from the tokens in
  * `docs/evidence/task-117u-glass-final/contrast.mjs` instead; the test holds
  * that glass is the **only** reason axe leaves a node unmeasured.
@@ -197,7 +200,7 @@ test.describe('accessibility', () => {
  * orange, TASK-117u4). No contrast violation on `/login` in the light theme,
  * and every node axe could not measure is unmeasured because of the glass.
  */
-const GLASS_NEEDS_REVIEW = new Set(['bgGradient', 'pseudoContent']);
+const GLASS_NEEDS_REVIEW = new Set(['bgGradient', 'bgImage', 'pseudoContent']);
 
 test.describe('design-system contrast', () => {
   test('the light brand and link colours meet WCAG AA contrast', async ({ page }) => {
