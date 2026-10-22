@@ -3355,6 +3355,71 @@ export async function cleanUpCalls(callIds: readonly string[]): Promise<void> {
   }
 }
 
+/* --------------------------------------- product comment cases (TASK-132c) */
+
+export interface PlantedCommentCases {
+  readonly commentId: string;
+  readonly productId: string;
+  /** A `comment` case naming the product comment. */
+  readonly caseId: string;
+  /** A `comment` case naming an id no product comment has (an event comment's, say). */
+  readonly strangerCaseId: string;
+  readonly strangerId: string;
+}
+
+/**
+ * A published product comment and two `comment` cases, as a report through
+ * `POST /product-comments/:id/report` leaves them (the report's own route is the
+ * web spec's). The product id is made up: `product_comments` has no foreign key
+ * into `modules/business`, and the admin read never looks the product up.
+ */
+export async function plantProductCommentCases(
+  authorId: string,
+  reporterId: string,
+  body: string,
+): Promise<PlantedCommentCases> {
+  const client = await connect();
+  try {
+    const productId = randomUUID();
+    const strangerId = randomUUID();
+    const comment = await client.query<{ id: string }>(
+      `INSERT INTO product_comments (product_id, author_id, body, status)
+       VALUES ($1, $2, $3, 'published') RETURNING id`,
+      [productId, authorId, body],
+    );
+    const commentId = comment.rows[0]!.id;
+    const cases = await client.query<{ id: string; entity_id: string }>(
+      `INSERT INTO cases (entity_type, entity_id, reporter_id, reason_id, queue, report_count)
+       VALUES ('comment', $1, $3, 'other', 'trust_safety', 1),
+              ('comment', $2, $3, 'other', 'trust_safety', 1)
+       RETURNING id, entity_id`,
+      [commentId, strangerId, reporterId],
+    );
+    const caseOf = (id: string): string => cases.rows.find((row) => row.entity_id === id)!.id;
+    return {
+      commentId,
+      productId,
+      caseId: caseOf(commentId),
+      strangerCaseId: caseOf(strangerId),
+      strangerId,
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpProductCommentCases(planted: PlantedCommentCases): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM cases WHERE entity_type = 'comment' AND entity_id = ANY($1)`, [
+      [planted.commentId, planted.strangerId],
+    ]);
+    await client.query(`DELETE FROM product_comments WHERE id = $1`, [planted.commentId]);
+  } finally {
+    await client.end();
+  }
+}
+
 /* ------------------------------------- experiments and the Bee pilot (P105d) */
 
 /** A flag's state and targeting, so a spec that rewrites both puts back exactly what it found. */
