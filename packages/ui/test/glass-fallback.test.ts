@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { buttonVariants } from '../src/components/button.js';
 import { iconButtonVariants } from '../src/components/icon-button.js';
-import { glassControl, glassRim, glassSurface } from '../src/lib/glass.js';
+import { glassControl, glassFrames, glassRim, glassSurface } from '../src/lib/glass.js';
 
 /**
  * TASK-117v (ADR-012 §6, "When the reader asks for less glass"): under
@@ -73,6 +73,25 @@ function rule(block: string, selector: string): string {
   return match![1]!;
 }
 
+/**
+ * TASK-117u4's baked rasters: a panel's frame (its inner light, drop and rim as
+ * a `border-image`) and the canvas glows (`jg-glow`, the dashboard's fixed
+ * `jg-glow-fixed::before`) are glass too, so each fallback turns them off.
+ */
+function expectBakedLayersOff(block: string, outline: string): void {
+  expect(rule(block, '.jg-glow')).toMatch(/background-image:\s*none/);
+  expect(rule(block, '.jg-glow-fixed::before')).toMatch(/display:\s*none/);
+  const frames = /((?:\.jg-glass-frame[\w-]*\s*,\s*)*\.jg-glass-frame[\w-]*)\s*\{([^}]*)\}/.exec(
+    block,
+  );
+  expect(frames, 'no frame rule').not.toBeNull();
+  expect(frames![1]!.split(',').map((s) => s.trim())).toEqual(
+    Object.values(glassFrames).map((frame) => `.${frame}`),
+  );
+  expect(frames![2]).toMatch(/border-image-source:\s*none/);
+  expect(frames![2]!.replace(/\s+/g, '')).toContain(`outline-color:${outline}`);
+}
+
 describe('the glass fallbacks (reduced transparency, more contrast, forced colours)', () => {
   for (const query of ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)']) {
     it(`gives every glass surface and control an opaque surface under ${query}`, () => {
@@ -93,6 +112,7 @@ describe('the glass fallbacks (reduced transparency, more contrast, forced colou
       // The canvas glows: the business/admin `<body>` and the web's backdrop layer.
       expect(rule(block, 'body')).toMatch(/background-image:\s*none/);
       expect(rule(block, "[data-slot='glass-backdrop']")).toMatch(/display:\s*none/);
+      expectBakedLayersOff(block, 'var(--color-border-strong)');
     });
   }
 
@@ -110,6 +130,7 @@ describe('the glass fallbacks (reduced transparency, more contrast, forced colou
     expect(control).toMatch(/background-color:\s*ButtonFace/);
     expect(control).toMatch(/(?:^|[\s;])color:\s*ButtonText/);
     expect(rule(block, 'body')).toMatch(/background-image:\s*none/);
+    expectBakedLayersOff(block, 'CanvasText');
   });
 
   it('is unlayered, so it wins over the glass utilities and their hover/active variants', () => {

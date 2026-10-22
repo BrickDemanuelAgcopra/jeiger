@@ -3,10 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * TASK-117v (ADR-012 §6, "When the reader asks for less glass"): with
  * `forced-colors: active`, `prefers-contrast: more` or
- * `prefers-reduced-transparency: reduce`, the sign-in card and the header —
+ * `prefers-reduced-transparency: reduce`, the sign-in card and its controls —
  * glass everywhere else — have no backdrop filter and an opaque background,
- * the specular rim is gone, and (outside forced colours, where the UA owns the
- * colours) the canvas glows are gone too.
+ * the specular rim and the baked frame are gone, and the canvas glows are
+ * gone too.
  *
  * Playwright's `emulateMedia` takes `forcedColors` and `contrast`; it has no
  * `reducedTransparency` (1.64.0's types), so that one is emulated through the
@@ -21,13 +21,22 @@ interface Glass {
   background: string;
   image: string;
   rim: string;
+  /** The baked frame (`jg-glass-frame*`, TASK-117u4): its inner light, drop and rim. */
+  frame: string;
 }
 
-/** The computed glass of the sign-in card and the header. */
+/**
+ * The computed glass of the sign-in card (`<main>` itself), a glass control in
+ * it, and the header's glass if the page has one — card first.
+ */
 async function glassOf(page: Page): Promise<Glass[]> {
-  await expect(page.locator('main .jg-glass').first()).toBeVisible();
+  await expect(page.locator('main.jg-glass')).toBeVisible();
   return page.evaluate(() =>
-    [document.querySelector('main .jg-glass'), document.querySelector('header.jg-glass, header .jg-glass')]
+    [
+      document.querySelector('main.jg-glass'),
+      document.querySelector('main .jg-glass-control'),
+      document.querySelector('header.jg-glass, header .jg-glass'),
+    ]
       .filter((element): element is Element => element !== null)
       .map((element) => {
         const style = getComputedStyle(element);
@@ -36,6 +45,7 @@ async function glassOf(page: Page): Promise<Glass[]> {
           background: style.backgroundColor,
           image: style.backgroundImage,
           rim: getComputedStyle(element, '::before').display,
+          frame: style.borderImageSource,
         };
       }),
   );
@@ -64,11 +74,13 @@ async function backdropHidden(page: Page): Promise<{ body: string; layer: string
 test('the glass is glass by default, so the checks below can fail', async ({ page }) => {
   await page.goto('/login');
   const glass = await glassOf(page);
-  expect(glass.length).toBeGreaterThanOrEqual(1);
+  expect(glass.length).toBeGreaterThanOrEqual(2);
   for (const panel of glass) {
-    expect(panel.backdrop).not.toBe('none');
-    expect(isOpaque(panel.background)).toBe(false);
+    expect(isOpaque(panel.background), panel.background).toBe(false);
   }
+  // The sign-in card is in the flow: no blur since TASK-117u4, its inner
+  // light, drop and rim the baked frame at the floating depth.
+  expect(glass[0]!.frame).toContain('glass-frame-float');
   expect((await backdropHidden(page)).layer).toBe('block');
 });
 
@@ -91,11 +103,12 @@ for (const [name, emulate] of [
     const query = `(${name})`;
     expect(await page.evaluate((q) => matchMedia(q).matches, query)).toBe(true);
     const glass = await glassOf(page);
-    expect(glass.length).toBeGreaterThanOrEqual(1);
+    expect(glass.length).toBeGreaterThanOrEqual(2);
     for (const panel of glass) {
       expect(panel.backdrop).toBe('none');
       expect(panel.image).toBe('none');
       expect(panel.rim).toBe('none');
+      expect(panel.frame).toBe('none');
       expect(isOpaque(panel.background), panel.background).toBe(true);
     }
     const backdrop = await backdropHidden(page);

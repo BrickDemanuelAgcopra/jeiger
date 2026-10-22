@@ -455,7 +455,10 @@ step or a shipped colour at an alpha):
 | `horizon-glow` (light)            | ember-400 0.3                | 0.21                               |
 | `uv-glow` / `uv-glow-low` (light) | uv-400 0.24 / 0.18           | 0.17 / 0.13                        |
 
-The glows are capped at 60% (dark) and 70% (light) of their alphas, same hues and ellipses. The panel fill
+The glows are capped at 60% (dark) and 70% (light) of their alphas, same hues and ellipses; since
+TASK-117u4 draws them from baked rasters, those were re-baked from the capped tokens in Linux WebKit
+(`docs/evidence/task-117v/bake-glow.mjs`, which reproduces the earlier rasters exactly from the earlier
+alphas; peak alpha 108 → 65 dark, 59 → 42 light). The panel fill
 (`glass`, `glass-control`) is unchanged — the denser-panel lever was not needed. Why these: dark
 regolith-500 is 4.21:1 on the bare canvas, so `subtle` had to move whatever the glass did, and over the
 stacked glows only regolith-700 and lighter pass on the page at any glow strength that still reads as
@@ -480,7 +483,9 @@ The web follows the phone's Reduce Transparency rule. In `packages/ui/src/styles
   hidden). The accent controls carry tone markers from `glassRim` (`jg-glass-brand`, `jg-glass-uv`,
   `jg-glass-danger`): primary is solid `brand`, UV solid `uv`, and danger the outlined control — `danger`
   text and border on `surface` — because bone on opaque `danger` is 3.6:1 in the dark theme. The canvas glows
-  go (the `<body>` gradient and the web's `glass-backdrop` layer): the page is the bare canvas.
+  go (the `<body>` gradient, the web's `glass-backdrop` layer and the baked `jg-glow` / `jg-glow-fixed`
+  rasters): the page is the bare canvas. A panel's baked frame (`jg-glass-frame*`, TASK-117u4) is its inner
+  light, drop and rim, so it goes too (`border-image-source: none`, the outline in the hairline's colour).
 - `forced-colors: active` — the same removals, in system colours (`Canvas`/`CanvasText` for surfaces,
   `ButtonFace`/`ButtonText` for controls), `forced-color-adjust` left at `auto`. Chromium's UA drops the
   gradients itself but **keeps `backdrop-filter` and a translucent background** (probed 2026-10-21), so the

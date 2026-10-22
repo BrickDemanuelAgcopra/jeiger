@@ -241,13 +241,15 @@
  * strong hairline — no backdrop blur, no lens, no inner light, no specular
  * rim — and an accent control is its solid colour (`jg-glass-brand`, `-uv`;
  * the danger control is the outlined one, `danger` on `surface`, because bone
- * on opaque `danger` is 3.6:1 in the dark theme). The canvas glows go too:
- * the page is the bare canvas. The phone does the same under iOS/Android
- * Reduce Transparency (`useGlassLayers`).
+ * on opaque `danger` is 3.6:1 in the dark theme). A panel's baked frame
+ * (`jg-glass-frame*`, TASK-117u4) is its inner light, drop and rim, so it goes
+ * too. The canvas glows go (the `<body>` gradient, the web's backdrop layer,
+ * the baked `jg-glow` rasters): the page is the bare canvas. The phone does
+ * the same under iOS/Android Reduce Transparency (`useGlassLayers`).
  *
  * `forced-colors: active`: the UA already replaces the colours; these rules
- * remove what it does not (the blur, the gradients, the rim, the inner light)
- * and name the system colours, with `forced-color-adjust` left at `auto`.
+ * remove what it does not (the blur, the gradients, the rim, the inner light,
+ * the baked frames and glows) and name the system colours, with `forced-color-adjust` left at `auto`.
  *
  * Unlayered on purpose: unlayered CSS beats every cascade layer, so these win
  * over the glass utilities and their `hover:`/`active:` variants with no
@@ -262,6 +264,14 @@
     display: none;
   }
 
+  .jg-glow {
+    background-image: none;
+  }
+
+  .jg-glow-fixed::before {
+    display: none;
+  }
+
   .jg-glass {
     --tw-inset-shadow: 0 0 transparent;
     border-color: var(--color-border-strong);
@@ -273,6 +283,18 @@
 
   .jg-glass::before {
     display: none;
+  }
+
+  /* The baked frame (TASK-117u4) is the inner light, drop and rim as a
+   * border image: off, so the painted border shows, the outline matching it. */
+  .jg-glass-frame,
+  .jg-glass-frame-float,
+  .jg-glass-frame-tall,
+  .jg-glass-frame-bar,
+  .jg-glass-frame-bar-float,
+  .jg-glass-frame-strip {
+    border-image-source: none;
+    outline-color: var(--color-border-strong);
   }
 
   .jg-glass-brand {
@@ -301,6 +323,14 @@
     display: none;
   }
 
+  .jg-glow {
+    background-image: none;
+  }
+
+  .jg-glow-fixed::before {
+    display: none;
+  }
+
   .jg-glass {
     --tw-inset-shadow: 0 0 transparent;
     border-color: CanvasText;
@@ -313,6 +343,18 @@
 
   .jg-glass::before {
     display: none;
+  }
+
+  /* The baked frame (TASK-117u4) is the inner light, drop and rim as a
+   * border image: off, so the painted border shows, the outline matching it. */
+  .jg-glass-frame,
+  .jg-glass-frame-float,
+  .jg-glass-frame-tall,
+  .jg-glass-frame-bar,
+  .jg-glass-frame-bar-float,
+  .jg-glass-frame-strip {
+    border-image-source: none;
+    outline-color: CanvasText;
   }
 
   .jg-glass-control {

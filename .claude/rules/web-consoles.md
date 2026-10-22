@@ -1305,7 +1305,7 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   panel nested in glass turns the frame off with `[border-image-source:none] outline-none` — never
   `[border-image:none]`, which the CSS minifier empties to `border-image:` and drops. The frames and the
   `jg-glow` canvas raster are re-rendered in Linux WebKit from the tokens whenever a shadow, rim or glow
-  token changes.
+  token changes (the glows: `docs/evidence/task-117v/bake-glow.mjs`, which reads the preset).
 - **AA on glass is a gated computation, and less glass is one stylesheet block (`@jeiger/config`
   `glass-contrast.ts`, `packages/ui` `tokens.css`, TASK-117v, ADR-012 §6).** Every neutral text token and
   every glass label must pass 4.5:1 over every glow **and the three glows' peaks stacked**, page, panel,
@@ -1313,7 +1313,8 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   otherwise, so a new plate, label or text token is added to `WEB_PLATES`/`nativeContrastRows` first. The
   status colours are computed and reported, not gated (q1234). `foreground-subtle` shares `muted`'s step —
   no darker neutral passes. The reduced-transparency / more-contrast / forced-colours fallback is the
-  unlayered block in `tokens.css` keyed on `.jg-glass` and the `glassRim` tone markers (`jg-glass-brand`…);
-  a new glass accent needs a marker there. Chromium's UA keeps `backdrop-filter` under forced colours, and
+  unlayered block in `tokens.css` keyed on `.jg-glass`, the `glassRim` tone markers (`jg-glass-brand`…),
+  the baked frames (`jg-glass-frame*`, `border-image-source: none`) and glows (`jg-glow`, `jg-glow-fixed`);
+  a new glass accent, frame kind or glow class needs a line there. Chromium's UA keeps `backdrop-filter` under forced colours, and
   Playwright's `emulateMedia` has no `reducedTransparency` — emulate it through CDP
   `Emulation.setEmulatedMedia` and assert `matchMedia` first (`apps/web/e2e/glass-fallback.spec.ts`).
