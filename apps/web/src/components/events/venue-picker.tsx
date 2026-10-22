@@ -19,7 +19,7 @@ import { Badge, Button, Input } from '@jeiger/ui';
 import type { VenueAvailabilityStatus, VenueResult } from '@jeiger/contracts';
 
 import { setEventVenue } from '@/actions/event.actions';
-import { EventFields } from '@/components/events/event-fields';
+import { EVENT_ADDRESS_ID, EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
 import { SearchMap } from '@/components/search/search-map';
 
@@ -171,7 +171,24 @@ export function VenuePicker(props: VenuePickerProps): React.JSX.Element {
           ) : null}
           <div id={resultsId} aria-live="polite">
             {results === undefined ? null : results.length === 0 ? (
-              <p className="text-sm text-foreground-muted">{t('noResults')}</p>
+              // TASK-134: an empty search offers the address box, so the form
+              // never dead-ends on a city with no registered venue yet.
+              <p className="text-sm text-foreground-muted" data-testid="venue-none">
+                {t('noResults')}{' '}
+                <a
+                  href={`#${EVENT_ADDRESS_ID}`}
+                  className="font-medium text-foreground underline"
+                  onClick={(click) => {
+                    const box = document.getElementById(EVENT_ADDRESS_ID);
+                    if (box === null) return;
+                    click.preventDefault();
+                    box.scrollIntoView({ block: 'center' });
+                    box.focus();
+                  }}
+                >
+                  {t('useAddress')}
+                </a>
+              </p>
             ) : (
               <ul className="flex flex-col gap-2" aria-label={t('results')}>
                 {results.map((venue) => (

@@ -167,7 +167,7 @@ Requirements are grouped by domain. IDs use the prefix of the domain. Priority: 
 | EVT-1 | Event types: in-person, online, hybrid, repeating, network, paid, free, fundraising, template, community, Elite-only, **Meetup Event**, **Date Event**; each type individually flaggable and entitlement-gated | P0 |
 | EVT-2 | Events may belong to a group or be standalone (required for Date Events and product-card events) | P0 |
 | EVT-3 | Create/edit: title, rich description, photo, date/time, duration, timezone, topics (≤5), hosts, venue, address, map, "how to find us", draft, copy, AI generation | P0 |
-| EVT-4 | **Venue = registered business** via search over venue-capable profiles; business receives booking request and confirms availability | P0 |
+| EVT-4 | **Venue = registered business** via search over venue-capable profiles; business receives booking request and confirms availability. When the search finds no venue, the form offers the event's address instead, so an event never needs a registered venue to go ahead (TASK-134) | P0 |
 | EVT-5 | **Theme = registered products** via search box with "+" to add more (admin max) | P0 |
 | EVT-6 | Participant list with names, emails, phone numbers; non-members invitable; admin max participants and anti-spam | P0 |
 | EVT-7 | Cost-sharing scheme selector (see 6.9) | P0 |
