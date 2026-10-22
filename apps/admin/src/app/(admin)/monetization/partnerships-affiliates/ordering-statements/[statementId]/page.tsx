@@ -13,7 +13,7 @@ import { Badge, formatMoney } from '@jeiger/ui';
 import { IdSchema, ORDERING_STATEMENT_OUTCOMES } from '@jeiger/contracts';
 
 import { Facts } from '@/components/dating/rule-panels';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import { instantText } from '@/lib/certified-partner-consoles';
 import {
@@ -80,7 +80,9 @@ export default async function OrderingStatementPage({
       />
       {back}
       {outcome === undefined ? null : (
-        <output className={GLASS_NOTICE}>{PARTNER_OUTCOMES[outcome]}</output>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {PARTNER_OUTCOMES[outcome]}
+        </output>
       )}
 
       <Panel title="Statement">

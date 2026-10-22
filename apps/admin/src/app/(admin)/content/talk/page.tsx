@@ -35,7 +35,7 @@ import { Button, Select } from '@jeiger/ui';
 import { CsrfField } from '@/components/csrf-field';
 import { FlagStates } from '@/components/dating/rule-panels';
 import { SettingsScreen } from '@/components/config/settings-screen';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { pageSummary } from '@/components/table';
 import { TalkThreadRow } from '@/components/talk/talk-rows';
 import { can } from '@/lib/operator';
@@ -106,7 +106,10 @@ export default async function TalkPage({
       />
 
       {done === undefined ? null : (
-        <output className={GLASS_NOTICE} data-testid="talk-done">
+        <output
+          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
+          data-testid="talk-done"
+        >
           {TALK_OUTCOME_COPY[done]}
         </output>
       )}

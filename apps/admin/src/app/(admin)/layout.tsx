@@ -33,7 +33,7 @@
  * kind of inconsistency nobody can debug from a screenshot.
  */
 
-import { Badge, Button, cardVariants, cn } from '@jeiger/ui';
+import { Badge, Button } from '@jeiger/ui';
 
 import { ImpersonationBanner } from '@/components/shell/impersonation-banner';
 import { Sidebar } from '@/components/shell/sidebar';
@@ -60,36 +60,16 @@ export default async function AdminLayout({
   if (gate.kind !== 'satisfied') return <EnrolmentRequired unknown={gate.kind === 'unknown'} />;
 
   return (
-    /*
-     * The shell floats: the sidebar and the top bar are glass panels inset
-     * from the page edge with a gap (ADR-012, TASK-117u), over the canvas and
-     * its glow. The sidebar is sticky at the viewport's height so its
-     * navigation scrolls inside itself rather than stretching to the page's.
-     * The sticky sidebar is chrome (the blurred recipe); the bar and the
-     * panels are in the flow and carry no backdrop filter (TASK-117u4).
-     */
-    <div className="flex min-h-dvh gap-3 p-2 md:p-3">
-      <aside
-        className={cn(
-          cardVariants({ variant: 'chrome' }),
-          'sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-64 shrink-0 overflow-hidden md:flex',
-        )}
-      >
-        <div className="flex h-14 shrink-0 items-center border-b border-border px-4">
+    <div className="flex min-h-dvh">
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-surface-muted md:block">
+        <div className="flex h-14 items-center border-b border-border px-4">
           <span className="type-label">JEIGER Admin</span>
         </div>
-        <div className="min-h-0 flex-1">
-          <Sidebar session={session} />
-        </div>
+        <Sidebar session={session} />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <header
-          className={cn(
-            cardVariants({ variant: 'glass' }),
-            'h-14 shrink-0 flex-row items-center justify-between gap-4 px-4',
-          )}
-        >
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
           {/*
            * The role keys, not a friendly title. An operator working a ticket
            * needs to know which of the sixteen they are holding right now —
@@ -114,19 +94,13 @@ export default async function AdminLayout({
           </div>
         </header>
 
-        <main id="main" className="min-w-0 flex-1 space-y-6 px-2 pt-3 pb-4 md:px-3 md:pb-6">
+        <main id="main" className="min-w-0 flex-1 space-y-6 p-4 md:p-6">
           {children}
         </main>
       </div>
     </div>
   );
 }
-
-/** The three gate screens below: one floating glass panel each, on the canvas. */
-const GATE_CLASS = cn(
-  cardVariants({ variant: 'glass' }),
-  'mx-4 my-16 max-w-xl items-start gap-4 p-6 sm:mx-auto sm:p-8',
-);
 
 /**
  * A cookie the API does not recognise.
@@ -147,7 +121,7 @@ const GATE_CLASS = cn(
  */
 function SessionUnverified(): React.JSX.Element {
   return (
-    <main id="main" className={GATE_CLASS}>
+    <main id="main" className="mx-auto flex max-w-xl flex-col items-start gap-4 px-6 py-16">
       <h1 className="type-h2">Your session could not be verified</h1>
       <p className="text-foreground-muted">
         The browser holds a session cookie and the API did not recognise it. That is an expired
@@ -165,7 +139,7 @@ function SessionUnverified(): React.JSX.Element {
 /** Signed in, and not staff. The commonest way anybody reaches this console. */
 function NotStaff(): React.JSX.Element {
   return (
-    <main id="main" className={GATE_CLASS}>
+    <main id="main" className="mx-auto flex max-w-xl flex-col items-start gap-4 px-6 py-16">
       <h1 className="type-h2">This console is for internal roles</h1>
       <p className="text-foreground-muted">
         Your account is signed in but holds none of the sixteen internal roles, so there is nothing
@@ -187,7 +161,7 @@ function NotStaff(): React.JSX.Element {
  */
 function EnrolmentRequired({ unknown }: { readonly unknown: boolean }): React.JSX.Element {
   return (
-    <main id="main" className={GATE_CLASS}>
+    <main id="main" className="mx-auto flex max-w-xl flex-col items-start gap-4 px-6 py-16">
       <h1 className="type-h2">Set up a second factor first</h1>
       <p className="text-foreground-muted">
         {unknown

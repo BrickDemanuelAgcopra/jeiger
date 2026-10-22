@@ -15,7 +15,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { ProgramControls } from '@/components/certified-partners/controls';
 import { ProgramForm } from '@/components/certified-partners/program-form';
 import { Facts, Key } from '@/components/dating/rule-panels';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import {
   APPLICATIONS_PATH,
@@ -98,7 +98,9 @@ export default async function ProgramPage({
       />
 
       {outcome === undefined ? null : (
-        <output className={GLASS_NOTICE}>{CPP_OUTCOMES[outcome]}</output>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {CPP_OUTCOMES[outcome]}
+        </output>
       )}
 
       <Panel title="Definition">

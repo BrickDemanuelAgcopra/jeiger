@@ -163,13 +163,11 @@ export function CmsDocumentEditor({
           <fieldset className="flex flex-wrap items-center gap-2">
             <legend className="type-caption float-left mr-2 text-foreground-muted">Language</legend>
             {tabs.map((tab) => (
-              <Button
+              <button
                 key={tab}
                 type="button"
                 aria-pressed={tab === locale}
-                variant="secondary"
-                size="sm"
-                className="aria-pressed:border-brand aria-pressed:bg-surface-muted"
+                className={`rounded border px-2 py-0.5 text-sm ${tab === locale ? 'border-brand bg-surface-muted font-medium' : 'border-border'}`}
                 onClick={() => {
                   setLocale(tab);
                 }}
@@ -177,7 +175,7 @@ export function CmsDocumentEditor({
                 {tab}
                 {tab === defaultLocale ? ' (default)' : ''}
                 {present.includes(tab) ? '' : ' — not written'}
-              </Button>
+              </button>
             ))}
             {canManage ? (
               <>
@@ -191,10 +189,9 @@ export function CmsDocumentEditor({
                     setNewLocale(event.target.value.trim());
                   }}
                 />
-                <Button
+                <button
                   type="button"
-                  variant="secondary"
-                  size="sm"
+                  className="rounded border border-border px-2 py-0.5 text-sm disabled:opacity-40"
                   disabled={!CatalogLocaleSchema.safeParse(newLocale).success}
                   onClick={() => {
                     change(withLocaleAdded(detail.type, body, newLocale));
@@ -203,19 +200,18 @@ export function CmsDocumentEditor({
                   }}
                 >
                   Add language
-                </Button>
+                </button>
                 {locale !== defaultLocale && present.includes(locale) ? (
-                  <Button
+                  <button
                     type="button"
-                    variant="danger"
-                    size="sm"
+                    className="rounded border border-border px-2 py-0.5 text-sm text-danger"
                     onClick={() => {
                       change(withLocaleRemoved(detail.type, body, locale));
                       setLocale(initialLocale);
                     }}
                   >
                     Remove {locale}
-                  </Button>
+                  </button>
                 ) : null}
               </>
             ) : null}

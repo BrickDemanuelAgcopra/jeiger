@@ -11,7 +11,7 @@ import { BeeQuestionControls } from '@/components/bee/question-controls';
 import { BeeQuestionForm } from '@/components/bee/question-form';
 import { CsrfField } from '@/components/csrf-field';
 import { EditorLink, Facts, Key } from '@/components/dating/rule-panels';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import {
   BEE_KIND_LABELS,
@@ -73,7 +73,9 @@ export default async function BeeQuestionPage({
       {back}
 
       {outcome === undefined ? null : (
-        <output className={GLASS_NOTICE}>{BEE_OUTCOME_COPY[outcome]}</output>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {BEE_OUTCOME_COPY[outcome]}
+        </output>
       )}
 
       <Panel title="Question">

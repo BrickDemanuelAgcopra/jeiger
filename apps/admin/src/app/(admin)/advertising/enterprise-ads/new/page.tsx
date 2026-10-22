@@ -13,7 +13,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { z } from 'zod';
-import { Button } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
 import { ContractForm } from '@/components/enterprise-ads/contract-form';
@@ -94,9 +93,9 @@ export default async function NewContractPage({
                   ))}
                 </select>
               </div>
-              <Button type="submit" variant="secondary">
+              <button type="submit" className="rounded-md border border-border px-3 py-2 text-sm">
                 Choose
-              </Button>
+              </button>
             </form>
           </Panel>
           {organizationId === undefined || chosenOrganization === undefined ? null : (

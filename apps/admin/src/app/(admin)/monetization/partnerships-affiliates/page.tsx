@@ -24,7 +24,7 @@ import { PARTNER_KINDS, PARTNER_STATES } from '@jeiger/contracts';
 import { KeysetPager } from '@/components/certified-partners/keyset-pager';
 import { CsrfField } from '@/components/csrf-field';
 import { Key } from '@/components/dating/rule-panels';
-import { GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { FilterSelect } from '@/components/partners/filter-select';
 import { PartnerForm } from '@/components/partners/forms';
 import { DataTable } from '@/components/table';
@@ -68,7 +68,9 @@ export default async function PartnershipsAffiliatesPage({
       />
 
       {outcome === undefined ? null : (
-        <output className={GLASS_NOTICE}>{PARTNER_OUTCOMES[outcome]}</output>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {PARTNER_OUTCOMES[outcome]}
+        </output>
       )}
 
       <Panel

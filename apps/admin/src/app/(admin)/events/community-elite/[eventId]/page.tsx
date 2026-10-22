@@ -40,7 +40,7 @@ import {
   OfficialEventForm,
   OfficialEventTransitionForm,
 } from '@/components/community/official-events';
-import { GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { can } from '@/lib/operator';
 import {
   OFFICIAL_EVENTS_MANAGE,
@@ -131,7 +131,10 @@ export default async function OfficialEventPage({
       {back}
 
       {done === undefined ? null : (
-        <output className={GLASS_NOTICE} data-testid="official-event-done">
+        <output
+          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
+          data-testid="official-event-done"
+        >
           {OUTCOME_COPY[done]}
         </output>
       )}

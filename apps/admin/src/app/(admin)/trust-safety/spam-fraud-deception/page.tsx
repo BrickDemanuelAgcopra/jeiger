@@ -49,7 +49,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { chipVariants } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -454,7 +453,9 @@ function FilterLink({
     <Link
       href={href as Route}
       aria-current={active ? 'page' : undefined}
-      className={chipVariants({ size: 'sm', selected: active })}
+      className={`rounded-card border px-3 py-1 ${
+        active ? 'border-link text-link' : 'border-border text-foreground-muted'
+      }`}
     >
       {label}
     </Link>

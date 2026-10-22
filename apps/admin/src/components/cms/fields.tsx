@@ -10,7 +10,6 @@
 
 import { useId } from 'react';
 import type { FieldError } from '@jeiger/contracts';
-import { Button } from '@jeiger/ui';
 
 import { cmsErrorAt } from '@/lib/cms-consoles';
 import { isoToUtcInput, nullIfBlank, utcInputToIso } from '@/lib/cms-editing';
@@ -359,12 +358,13 @@ export function RowTools({
   readonly onMove: (to: number) => void;
   readonly onRemove: () => void;
 }): React.JSX.Element {
+  const button =
+    'rounded border border-border px-2 py-0.5 text-xs text-foreground hover:bg-surface-muted disabled:opacity-40';
   return (
     <div className="flex gap-1">
-      <Button
+      <button
         type="button"
-        variant="secondary"
-        size="sm"
+        className={button}
         disabled={index === 0}
         aria-label={`Move ${label} up`}
         onClick={() => {
@@ -372,11 +372,10 @@ export function RowTools({
         }}
       >
         Up
-      </Button>
-      <Button
+      </button>
+      <button
         type="button"
-        variant="secondary"
-        size="sm"
+        className={button}
         disabled={index === count - 1}
         aria-label={`Move ${label} down`}
         onClick={() => {
@@ -384,16 +383,15 @@ export function RowTools({
         }}
       >
         Down
-      </Button>
-      <Button
+      </button>
+      <button
         type="button"
-        variant="danger"
-        size="sm"
+        className={`${button} text-danger`}
         aria-label={`Remove ${label}`}
         onClick={onRemove}
       >
         Remove
-      </Button>
+      </button>
     </div>
   );
 }

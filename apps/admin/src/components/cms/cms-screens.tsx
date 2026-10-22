@@ -13,13 +13,13 @@
 import type { Route } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { Badge, buttonVariants } from '@jeiger/ui';
+import { Badge } from '@jeiger/ui';
 import type { CmsDocumentDetail, CmsDocumentSummary, CmsDocumentStatus } from '@jeiger/contracts';
 import { CMS_DOCUMENT_STATUSES, LegalDocumentKindSchema } from '@jeiger/contracts';
 
 import { CmsCreateForm, CmsRestoreForm } from '@/components/cms/create-form';
 import { CmsDocumentEditor } from '@/components/cms/document-editor';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable, Dash, pageSummary } from '@/components/table';
 import { can } from '@/lib/operator';
 import {
@@ -73,7 +73,10 @@ function Outcome({ params }: { readonly params: SearchParams }): React.JSX.Eleme
   const done = toCmsOutcome(one(params, 'done'));
   if (done === undefined) return null;
   return (
-    <output className={GLASS_NOTICE} data-testid="cms-outcome">
+    <output
+      className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
+      data-testid="cms-outcome"
+    >
       {CMS_OUTCOME_COPY[done]}
     </output>
   );
@@ -134,7 +137,7 @@ export async function CmsListScreen({
           canManage ? (
             <Link
               href={cmsNewPath(entry) as Route}
-              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-muted"
             >
               New {entry.noun}
             </Link>

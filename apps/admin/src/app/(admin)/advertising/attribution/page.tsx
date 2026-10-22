@@ -15,7 +15,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { z } from 'zod';
-import { Button } from '@jeiger/ui';
 
 import { SettingsScreen } from '@/components/config/settings-screen';
 import { AdsSwitches } from '@/components/enterprise-ads/ads-switches';
@@ -110,9 +109,9 @@ export default async function AttributionPage({
               ))}
             </select>
           </div>
-          <Button type="submit" variant="secondary">
+          <button type="submit" className="rounded-md border border-border px-3 py-2 text-sm">
             Show
-          </Button>
+          </button>
         </form>
       </Panel>
 

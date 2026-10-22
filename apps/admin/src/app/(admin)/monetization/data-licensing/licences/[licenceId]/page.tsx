@@ -24,7 +24,7 @@ import { KeysetPager } from '@/components/certified-partners/keyset-pager';
 import { CsrfField } from '@/components/csrf-field';
 import { EndLicenceForm, OfferForm } from '@/components/data-licensing/forms';
 import { Facts, Key } from '@/components/dating/rule-panels';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { InvoiceTable } from '@/components/data-licensing/invoice-table';
 import { DataTable } from '@/components/table';
 import { businessPath, instantText } from '@/lib/certified-partner-consoles';
@@ -142,7 +142,9 @@ export default async function LicencePage({
       </p>
 
       {outcome === undefined ? null : (
-        <output className={GLASS_NOTICE}>{DATA_LICENSING_OUTCOMES[outcome]}</output>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {DATA_LICENSING_OUTCOMES[outcome]}
+        </output>
       )}
 
       <Panel title="Request">

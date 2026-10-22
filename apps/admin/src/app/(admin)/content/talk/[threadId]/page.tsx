@@ -14,7 +14,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 
 import { CsrfField } from '@/components/csrf-field';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { pageSummary } from '@/components/table';
 import { TalkReplyRow, TalkThreadRow } from '@/components/talk/talk-rows';
 import { can } from '@/lib/operator';
@@ -82,7 +82,10 @@ export default async function TalkThreadPage({
       {back}
 
       {done === undefined ? null : (
-        <output className={GLASS_NOTICE} data-testid="talk-done">
+        <output
+          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
+          data-testid="talk-done"
+        >
           {TALK_OUTCOME_COPY[done]}
         </output>
       )}

@@ -12,7 +12,6 @@
 
 import { useState } from 'react';
 import { CMS_BLOCK_TYPES, type CmsBlock, type FieldError, type MediaView } from '@jeiger/contracts';
-import { Button } from '@jeiger/ui';
 
 import { RowErrors, RowTools, SelectField, TextField } from '@/components/cms/fields';
 import { MediaPicker } from '@/components/cms/media-picker';
@@ -135,16 +134,15 @@ export function BlocksEditor({
           options={CMS_BLOCK_TYPES.map((value) => ({ value, label: BLOCK_LABELS[value] }))}
           onChange={setAdding}
         />
-        <Button
+        <button
           type="button"
-          variant="secondary"
-          size="sm"
+          className="rounded border border-border px-3 py-1.5 text-sm hover:bg-surface-muted"
           onClick={() => {
             onChange([...blocks, emptyBlock(adding)]);
           }}
         >
           Add block
-        </Button>
+        </button>
       </div>
       <RowErrors errors={errors.filter((error) => error.path === path)} shown={[]} />
     </section>

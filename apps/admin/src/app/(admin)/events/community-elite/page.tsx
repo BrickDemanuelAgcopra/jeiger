@@ -29,7 +29,7 @@ import type { Metadata } from 'next';
 import { CsrfField } from '@/components/csrf-field';
 import { EventScreen } from '@/components/community/event-screen';
 import { OfficialEventForm } from '@/components/community/official-events';
-import { GLASS_NOTICE, Panel, ReadNotice } from '@/components/panel';
+import { Panel, ReadNotice } from '@/components/panel';
 import { can } from '@/lib/operator';
 import {
   OFFICIAL_EVENTS_MANAGE,
@@ -72,7 +72,11 @@ export default async function CommunityEliteEventsPage({
         isOfficialEventType(event.type) ? officialEventPath(event.id) : undefined
       }
     >
-      {done === 'deleted' ? <output className={GLASS_NOTICE}>The draft was deleted.</output> : null}
+      {done === 'deleted' ? (
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          The draft was deleted.
+        </output>
+      ) : null}
 
       <Panel
         title="Official events"

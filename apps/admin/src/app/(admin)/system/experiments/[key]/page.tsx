@@ -19,7 +19,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { Facts, Key, json } from '@/components/dating/rule-panels';
 import { ExperimentControls } from '@/components/experiments/experiment-controls';
 import { ExperimentForm } from '@/components/experiments/experiment-form';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import {
   EXCLUSION_LABELS,
@@ -96,7 +96,9 @@ export default async function ExperimentPage({
       />
 
       {outcome === undefined ? null : (
-        <output className={GLASS_NOTICE}>{EXPERIMENT_OUTCOME_COPY[outcome]}</output>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {EXPERIMENT_OUTCOME_COPY[outcome]}
+        </output>
       )}
 
       <Panel title="Definition">

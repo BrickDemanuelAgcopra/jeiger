@@ -28,7 +28,7 @@ import { BrandForm } from '@/components/brands/forms';
 import { KeysetPager } from '@/components/certified-partners/keyset-pager';
 import { CsrfField } from '@/components/csrf-field';
 import { FlagStates, Key } from '@/components/dating/rule-panels';
-import { GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { one } from '@/components/pager';
 import { FilterSelect } from '@/components/partners/filter-select';
 import { DataTable } from '@/components/table';
@@ -88,7 +88,9 @@ export default async function WhiteLabelBrandsPage({
       />
 
       {outcome === undefined ? null : (
-        <output className={GLASS_NOTICE}>{BRAND_OUTCOMES[outcome]}</output>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {BRAND_OUTCOMES[outcome]}
+        </output>
       )}
 
       <Panel title="How it works" description="ADR-011 (tenant isolation), ADR-170, ADR-171.">

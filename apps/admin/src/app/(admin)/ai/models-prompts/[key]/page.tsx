@@ -28,7 +28,7 @@ import {
 } from '@/components/ai/prompt-forms';
 import { CsrfField } from '@/components/csrf-field';
 import { Facts, Key, json } from '@/components/dating/rule-panels';
-import { EmptyNotice, GLASS_NOTICE, PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PROMPT_OUTCOMES } from '@/lib/ai-consoles';
 import { can } from '@/lib/operator';
 import { promptHistory } from '@/lib/server/ai';
@@ -66,7 +66,7 @@ export default async function PromptKeyPage({
       />
 
       {decided === undefined ? null : (
-        <output className={GLASS_NOTICE}>
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
           {decided === 'activated'
             ? 'Turned on. Callers of this key reach the model from the next request.'
             : decided === 'deactivated'

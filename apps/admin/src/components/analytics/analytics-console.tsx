@@ -21,7 +21,7 @@
 
 import Link from 'next/link';
 import type { Route } from 'next';
-import { BarChart, BreakdownBars, Button, chipVariants, Input } from '@jeiger/ui';
+import { BarChart, Button, BreakdownBars, Input } from '@jeiger/ui';
 import {
   ANALYTICS_RANGE_PRESETS,
   analyticsCoverageGaps,
@@ -94,7 +94,7 @@ export function AnalyticsRangeLinks({
             <Link
               href={rangeHref(path, days, subjectId) as Route}
               aria-current={days === preset ? 'page' : undefined}
-              className={chipVariants({ size: 'sm', selected: days === preset })}
+              className="rounded-pill border border-border px-3 py-1 aria-[current=page]:border-brand aria-[current=page]:font-medium"
             >
               Last {days} days
             </Link>

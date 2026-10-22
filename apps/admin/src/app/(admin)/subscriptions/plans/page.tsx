@@ -14,7 +14,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { Badge, chipVariants } from '@jeiger/ui';
+import { Badge } from '@jeiger/ui';
 import { formatMoney } from '@jeiger/ui';
 import { FEATURE_AUDIENCES, type FeatureAudience } from '@jeiger/contracts';
 
@@ -54,7 +54,11 @@ export default async function PlansPage({
               <Link
                 key={value}
                 href={`/subscriptions/plans?audience=${value}` as Route}
-                className={chipVariants({ size: 'sm', selected: value === audience })}
+                className={`rounded-card border px-3 py-1 text-sm ${
+                  value === audience
+                    ? 'border-border-strong bg-surface-muted font-medium'
+                    : 'border-border'
+                }`}
                 aria-current={value === audience ? 'page' : undefined}
               >
                 {value}
