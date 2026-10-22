@@ -10,11 +10,10 @@ import { expect, test, type Page } from '@playwright/test';
  *
  * Playwright's `emulateMedia` takes `forcedColors` and `contrast`; it has no
  * `reducedTransparency` (1.64.0's types), so that one is emulated through the
- * Chrome DevTools Protocol, Chromium only, and the spec first proves the query
- * matches. No API or database is needed: `/login` renders signed out.
+ * Chrome DevTools Protocol, Chromium only — the WebKit project leaves this file
+ * out (`testIgnore` in `playwright.config.ts`) — and the spec first proves the
+ * query matches. No API or database is needed: `/login` renders signed out.
  */
-
-test.skip(({ browserName }) => browserName !== 'chromium', 'CDP media emulation is Chromium-only');
 
 interface Glass {
   backdrop: string;
