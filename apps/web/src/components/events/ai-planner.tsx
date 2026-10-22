@@ -28,13 +28,13 @@
  * a plan, or there is one 503 with one sentence.
  */
 
-import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 import type { EventPlanSuggestion } from '@jeiger/contracts';
 
 import { suggestEventPlan } from '@/actions/event.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 
 export function AiPlanner({
   csrf,
@@ -52,12 +52,16 @@ export function AiPlanner({
   readonly partyNames: Readonly<Record<string, string>> | null;
 }): React.JSX.Element {
   const t = useTranslations('events.plan');
-  const [result, formAction, pending] = useActionState(suggestEventPlan, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(suggestEventPlan, { resetOnSuccess: true });
   const plan: EventPlanSuggestion | undefined = result?.ok === true ? result.data : undefined;
 
   return (
     <div className="flex flex-col gap-4">
-      <form action={formAction} className="flex flex-col gap-2">
+      <form {...formActionForm} className="flex flex-col gap-2">
         <CsrfField token={csrf} />
         <input type="hidden" name="eventId" value={eventId} />
         {/*

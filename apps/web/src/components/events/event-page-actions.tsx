@@ -29,6 +29,7 @@ import {
   useAnswerRefusal,
 } from '@/components/events/registration-questions';
 import { FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { readCsrfCookie } from '@/lib/client/csrf-client';
 import { CSRF_HEADER } from '@/lib/csrf-field';
 
@@ -49,7 +50,11 @@ export function RsvpPanel({
 }): React.JSX.Element {
   const t = useTranslations('events.page.rsvp');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(respondToEvent, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(respondToEvent, { resetOnSuccess: true });
   useAnswerRefusal(result);
 
   useEffect(() => {
@@ -57,7 +62,7 @@ export function RsvpPanel({
   }, [result, router]);
 
   return (
-    <form action={formAction} aria-label={t('heading')} className="flex flex-col gap-3">
+    <form {...formActionForm} aria-label={t('heading')} className="flex flex-col gap-3">
       <EventFields csrf={csrf} eventId={eventId} />
       {/* P100j: the registration answers, drawn above both this and the waitlist's claim. */}
       <AnswersField />
@@ -156,15 +161,19 @@ export function CommentForm({
   const t = useTranslations('events.page.comments');
   const router = useRouter();
   const bodyId = useId();
-  const [result, formAction, pending] = useActionState(postEventComment, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(postEventComment, { resetOnSuccess: true });
 
-  // The textarea is uncontrolled, so React empties it when the action settles.
+  // The textarea is uncontrolled: a refusal keeps it, a success empties it (TASK-130a).
   useEffect(() => {
     if (result?.ok === true) router.refresh();
   }, [result, router]);
 
   return (
-    <form action={formAction} className="flex max-w-2xl flex-col gap-2">
+    <form {...formActionForm} className="flex max-w-2xl flex-col gap-2">
       <EventFields csrf={csrf} eventId={eventId} />
       {parentId === undefined ? null : <input type="hidden" name="parentId" value={parentId} />}
       <label htmlFor={bodyId} className="text-sm font-medium">

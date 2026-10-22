@@ -43,6 +43,7 @@ import {
 } from '@/actions/attendance.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { WAITLIST_REFUSALS } from '@/lib/attendance-view';
 import { isKnownRefusal } from '@/lib/refusal-copy';
 
@@ -269,14 +270,18 @@ function MoveForm({
 }): React.JSX.Element {
   const t = useTranslations('events.queue');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(moveWaitlistEntry, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(moveWaitlistEntry, { resetOnSuccess: true });
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
   }, [result, router]);
 
   return (
-    <form action={formAction} className="flex items-end gap-2">
+    <form {...formActionForm} className="flex items-end gap-2">
       <EventFields csrf={csrf} eventId={eventId} />
       <input type="hidden" name="entryId" value={entryId} />
       <Input

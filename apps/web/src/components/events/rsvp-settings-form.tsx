@@ -46,7 +46,7 @@
  * silently delete an organizer's questions. They are sent back untouched.
  */
 
-import { useActionState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
@@ -56,6 +56,7 @@ import type { ActionResult } from '@/actions/action-result';
 import { saveRsvpSettings } from '@/actions/attendance.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 
 /** `datetime-local` wants `YYYY-MM-DDTHH:mm`; an absent window is an empty box. */
 function localValue(iso: string | undefined): string {
@@ -74,14 +75,18 @@ export function RsvpSettingsForm({
 }): React.JSX.Element {
   const t = useTranslations('events.rsvpSettings');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(saveRsvpSettings, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(saveRsvpSettings, { resetOnSuccess: true });
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
   }, [result, router]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-3" data-testid="rsvp-settings-form">
+    <form {...formActionForm} className="flex flex-col gap-3" data-testid="rsvp-settings-form">
       <EventFields csrf={csrf} eventId={eventId} />
       {/*
        * The questions, untouched. `RsvpSettingsWriteSchema` takes the whole

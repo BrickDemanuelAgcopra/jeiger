@@ -77,5 +77,29 @@ export function fromZod(error: z.ZodError, message: string): ActionFailure {
   return failure(message, { fieldErrors: fieldErrorsFromZod(error), code: 'validation_failed' });
 }
 
+/**
+ * A zod rejection as a failure, with zod's own messages replaced by one
+ * sentence per box (TASK-130a).
+ *
+ * zod words a built-in check for a developer ("Too small: expected number to be
+ * >=1"); `sentences` says it to the person, keyed by the path the form binds
+ * with `errorFor`. A refinement (`custom`) already speaks a sentence the schema
+ * wrote for people — "Sales must open before they close." — and keeps it, as
+ * does an issue on a path the map does not name.
+ */
+export function fromZodWorded(
+  error: z.ZodError,
+  message: string,
+  sentences: Readonly<Record<string, string>>,
+): ActionFailure {
+  const fieldErrors = fieldErrorsFromZod(error).map((fieldError) => {
+    const sentence = sentences[fieldError.path];
+    return fieldError.code === 'custom' || sentence === undefined
+      ? fieldError
+      : { path: fieldError.path, code: fieldError.code, message: sentence };
+  });
+  return failure(message, { fieldErrors, code: 'validation_failed' });
+}
+
 /** The initial state a `useActionState` form starts in. */
 export const IDLE: ActionResult<never> | undefined = undefined;

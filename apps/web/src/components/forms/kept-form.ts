@@ -10,14 +10,20 @@
  * number in the wrong format took the name and the email with it). Dispatching
  * from `onSubmit` in a transition skips that reset, so uncontrolled inputs keep
  * their text; `action` stays for a browser with no JavaScript. A form that
- * should empty on success does so itself, on `result.ok`.
+ * should empty on success passes `resetOnSuccess` (TASK-130a): the form that
+ * was submitted is reset on `result.ok`, which is exactly what React did before,
+ * so only a refusal behaves differently.
+ *
+ * The pressed button travels with the data (`new FormData(form, submitter)`),
+ * as it does in a native submit: the RSVP form's Going / Maybe / Not going are
+ * three submit buttons carrying `response`.
  *
  * `pending` replaces `useFormStatus`, which only sees a submission React itself
  * dispatched. Lived in `components/forum/forum-forms.tsx` as `useForumForm`
  * until TASK-130 wanted it for an event form.
  */
 
-import { startTransition, useActionState } from 'react';
+import { startTransition, useActionState, useEffect, useRef } from 'react';
 
 import type { ActionResult } from '@/actions/action-result';
 
@@ -26,7 +32,15 @@ export type KeptFormAction<T> = (
   form: FormData,
 ) => Promise<ActionResult<T>>;
 
-export function useKeptForm<T>(serverAction: KeptFormAction<T>): {
+export interface KeptFormOptions {
+  /** Empty the form once the action succeeds, as React's own reset did. */
+  readonly resetOnSuccess?: boolean;
+}
+
+export function useKeptForm<T>(
+  serverAction: KeptFormAction<T>,
+  options: KeptFormOptions = {},
+): {
   readonly result: ActionResult<T> | undefined;
   readonly pending: boolean;
   readonly formProps: {
@@ -38,9 +52,18 @@ export function useKeptForm<T>(serverAction: KeptFormAction<T>): {
     serverAction,
     undefined,
   );
+  const submitted = useRef<HTMLFormElement | null>(null);
+  const resetOnSuccess = options.resetOnSuccess === true;
+
+  useEffect(() => {
+    if (resetOnSuccess && result?.ok === true) submitted.current?.reset();
+  }, [result, resetOnSuccess]);
+
   const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    submitted.current = event.currentTarget;
+    const { submitter } = event.nativeEvent as SubmitEvent;
+    const data = new FormData(event.currentTarget, submitter);
     startTransition(() => {
       dispatch(data);
     });

@@ -24,6 +24,7 @@ import type { DateShare } from '@jeiger/contracts';
 
 import { revokeDateShare, shareDate } from '@/actions/dating.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 
 const INPUT = 'rounded-input border border-border bg-surface-sunken px-2 py-1 text-sm';
 
@@ -39,7 +40,11 @@ export function ShareDatePanel({
 }): React.JSX.Element {
   const t = useTranslations('events.shareDate');
   const [rows, setRows] = useState(1);
-  const [created, createAction, creating] = useActionState(shareDate, undefined);
+  const {
+    result: created,
+    pending: creating,
+    formProps: createActionForm,
+  } = useKeptForm(shareDate, { resetOnSuccess: true });
   const [revoked, revokeAction, revoking] = useActionState(revokeDateShare, undefined);
 
   const live = revoked?.ok === true ? null : created?.ok === true ? created.data.share : share;
@@ -93,7 +98,7 @@ export function ShareDatePanel({
       )}
       {revoked?.ok === true ? <output className="text-sm">{t('revoked')}</output> : null}
 
-      <form action={createAction} className="flex flex-col gap-2">
+      <form {...createActionForm} className="flex flex-col gap-2">
         <CsrfField token={csrf} />
         <input type="hidden" name="eventId" value={eventId} />
         <fieldset className="flex flex-col gap-2">
