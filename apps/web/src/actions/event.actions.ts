@@ -48,6 +48,7 @@ import {
   EventTypeSchema,
   IdSchema,
   OrganizerEventSchema,
+  PLANNED_HEADCOUNT_MIN,
   RecurrenceRuleWriteSchema,
   RsvpAnswerSchema,
   RsvpResponseSchema,
@@ -696,6 +697,28 @@ export async function setCostShare(
     }
   }
 
+  // TASK-132: the planned headcount, from the box the form draws for the
+  // schemes that save before anybody is invited. An empty box clears it.
+  let plannedHeadcount: number | null | undefined;
+  if (form.has('plannedHeadcount')) {
+    const raw = field(form, 'plannedHeadcount');
+    plannedHeadcount = raw === undefined ? null : Number(raw);
+    if (
+      plannedHeadcount !== null &&
+      (!Number.isInteger(plannedHeadcount) || plannedHeadcount < PLANNED_HEADCOUNT_MIN)
+    ) {
+      return failure('The number of people could not be read.', {
+        fieldErrors: [
+          {
+            path: 'plannedHeadcount',
+            code: 'invalid',
+            message: 'Enter how many people you expect, 2 or more, counting yourself.',
+          },
+        ],
+      });
+    }
+  }
+
   try {
     await apiFetch<unknown>({
       forward: await forwardedFromHeaders(),
@@ -706,6 +729,7 @@ export async function setCostShare(
         scheme: scheme.data,
         ...(scheme.data === 'CUSTOM' ? { shares } : {}),
         ...(override === undefined ? {} : { estimatedCostOverrideMinor: override }),
+        ...(plannedHeadcount === undefined ? {} : { plannedHeadcount }),
       },
       accessToken: guarded.token,
     });

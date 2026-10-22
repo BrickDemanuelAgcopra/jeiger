@@ -357,6 +357,88 @@ describe('setTerms — choosing the scheme (EVT-7, CS-1, CS-2)', () => {
  * -------------------------------------------------------------------- send
  */
 
+describe('a Meetup’s cost share before anybody is invited (TASK-132, PRD §12 q1235)', () => {
+  beforeEach(() => {
+    h.port.seed(snapshot({ participants: [] }));
+  });
+
+  it.each(['EQUAL', 'ORGANIZER_ALL'] as const)(
+    'saves %s with nobody invited, the organizer holding all of it',
+    async (scheme) => {
+      const view = await h.service.setTerms(ACTOR, EVENT, { eventType: 'meetup', scheme });
+      expect(view.rows.map((row) => [row.role, row.pct])).toEqual([['organizer', 100]]);
+      // A table that was just saved carries no error: the Send checklist says who is missing.
+      expect(view.errors).toEqual([]);
+      expect(h.store.terms.get(EVENT)).toMatchObject({ schemeCode: scheme });
+    },
+  );
+
+  it('still needs the people for Custom', async () => {
+    const error = await refusal(() =>
+      h.service.setTerms(ACTOR, EVENT, {
+        eventType: 'meetup',
+        scheme: 'CUSTOM',
+        shares: [{ party: 'organizer', pct: 100 }],
+      }),
+    );
+    expect(codes(error)).toContain('participants:party_count');
+  });
+
+  it('keeps the planned headcount, keeps it when absent, clears it on null', async () => {
+    const saved = await h.service.setTerms(ACTOR, EVENT, {
+      eventType: 'meetup',
+      scheme: 'EQUAL',
+      plannedHeadcount: 6,
+    });
+    expect(saved.plannedHeadcount).toBe(6);
+    expect(h.store.terms.get(EVENT)?.plannedHeadcount).toBe(6);
+
+    const kept = await h.service.setTerms(ACTOR, EVENT, { eventType: 'meetup', scheme: 'EQUAL' });
+    expect(kept.plannedHeadcount).toBe(6);
+
+    const cleared = await h.service.setTerms(ACTOR, EVENT, {
+      eventType: 'meetup',
+      scheme: 'EQUAL',
+      plannedHeadcount: null,
+    });
+    expect(cleared.plannedHeadcount).toBeNull();
+  });
+
+  it('holds the headcount to event.max_participants, and saves nothing over it', async () => {
+    h.config['event.max_participants'] = 8;
+    const error = await refusal(() =>
+      h.service.setTerms(ACTOR, EVENT, {
+        eventType: 'meetup',
+        scheme: 'EQUAL',
+        plannedHeadcount: 9,
+      }),
+    );
+    expect(codes(error)).toEqual(['plannedHeadcount:headcount_too_large']);
+    expect(h.store.terms.has(EVENT)).toBe(false);
+  });
+
+  it('refuses to send to nobody, and sends once somebody is added, split over the invited list', async () => {
+    await h.service.setTerms(ACTOR, EVENT, {
+      eventType: 'meetup',
+      scheme: 'EQUAL',
+      plannedHeadcount: 6,
+    });
+
+    const error = await refusal(() => h.service.send(ACTOR, EVENT, { eventType: 'meetup' }));
+    expect(codes(error)).toContain('participants:party_count');
+    expect(h.port.get().state).toBe('Draft');
+
+    h.port.seed(
+      snapshot({ participants: [participant(PARTICIPANT_A), participant(PARTICIPANT_B)] }),
+    );
+    const view = await h.service.send(ACTOR, EVENT, { eventType: 'meetup' });
+    expect(view.state).toBe('Sent');
+    // Three people invited and organizing, not the six planned: the headcount is never billed.
+    expect(view.rows.map((row) => row.pct)).toEqual([34, 33, 33]);
+    expect(view.plannedHeadcount).toBe(6);
+  });
+});
+
 describe('send — Draft → Sent (CS-7)', () => {
   beforeEach(() => {
     h.port.seed(snapshot());

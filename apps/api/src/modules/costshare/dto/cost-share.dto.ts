@@ -36,6 +36,7 @@ import {
   EVENT_STATES,
   FEATURE_KEYS,
   ORGANIZER_PARTY,
+  PLANNED_HEADCOUNT_MIN,
   type CostShareEventType,
   type CostShareScheme,
   type EventParticipantStatus,
@@ -113,6 +114,21 @@ export class CostShareWriteDto {
   @Min(0)
   @Max(Number.MAX_SAFE_INTEGER / 100)
   estimatedCostOverrideMinor?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: PLANNED_HEADCOUNT_MIN,
+    description:
+      'TASK-132. People expected, the organizer included, for the per-person estimate ' +
+      'before anybody is invited; at most `event.max_participants`. Never billed. ' +
+      '`null` clears it; absent keeps what was saved.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(PLANNED_HEADCOUNT_MIN)
+  @Max(10_000)
+  plannedHeadcount?: number | null;
 }
 
 export class CostShareSendDto {
@@ -217,6 +233,13 @@ export class CostShareViewResponse {
     description: 'P52. `costshare.pct_steps`: the percentages a CUSTOM share may take.',
   })
   pctSteps!: number[];
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'TASK-132. The planned headcount, organizer included, when one was saved.',
+  })
+  plannedHeadcount!: number | null;
 }
 
 export class CostShareSchemeOptionResponse {

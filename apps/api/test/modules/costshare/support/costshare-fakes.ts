@@ -472,6 +472,8 @@ export function harness(): Harness {
     'event.invite_expiry_hours': 72,
     'event.counter_proposal_max_rounds': 3,
     'event.counter.auto_reverify_venue': false,
+    // TASK-132: the ceiling of a planned headcount.
+    'event.max_participants': 50,
     // P61: the rule has its own tests; these ones are about the negotiation.
     'date_event.require_match': false,
   };

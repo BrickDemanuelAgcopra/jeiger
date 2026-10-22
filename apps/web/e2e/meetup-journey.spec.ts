@@ -341,4 +341,76 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     await sam.context().close();
     await alex.context().close();
   });
+
+  /*
+   * TASK-132 (PRD §12 q1235, owner D2). On prod the owner chose the cost share
+   * before inviting anybody and was refused (`party_count`, event 41b0fa11).
+   * Equal now saves with nobody on the list, a planned headcount says what it
+   * comes to per person, the Send checklist asks for somebody to invite, and
+   * once two people are added the event sends — split over them, not the plan.
+   */
+  test('cost share saved before anybody is invited → add two → send (TASK-132)', async ({
+    page: organizer,
+  }) => {
+    test.setTimeout(240_000);
+    await signUp(organizer, { organizer: true });
+
+    await organizer.goto('/');
+    const card = organizer.getByRole('article').filter({ hasText: listing.productName }).first();
+    await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
+    await organizer.getByRole('menuitem', { name: /^Create Event/u }).click();
+    await organizer.getByRole('menuitem', { name: /^Meetup Event/u }).click();
+    await organizer.waitForURL(/\/events\/new\?draft=/u);
+    await organizer.getByLabel('Title').fill(`${PREFIX} plan first`);
+    await organizer.getByRole('button', { name: 'Continue' }).click();
+    await organizer.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
+    const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(organizer.url())?.[1] ?? '';
+
+    const details = organizer.getByRole('form', { name: 'Event details' });
+    await details.getByLabel('Date').fill(daysAhead(12));
+    await details.getByLabel('Start time').fill('19:00');
+    await details.getByLabel('Duration (minutes)').fill('120');
+    await details.getByLabel('Time zone').selectOption('Europe/London');
+    await details.getByRole('button', { name: 'Save details' }).click();
+    await expect(details.getByText('Details saved.')).toBeVisible();
+
+    /* Nobody invited yet: Equal, a stated cost and a planned headcount save. */
+    const costShare = organizer.getByRole('form', { name: 'Cost sharing' });
+    await costShare.getByLabel('How is the cost shared?').selectOption({ label: 'Equal split' });
+    await costShare.getByLabel(/^Your estimate/u).fill('90');
+    await costShare.getByTestId('planned-headcount').fill('3');
+    // 90.00 over three, 34% / 33% / 33%: what Send would bill. The currency is
+    // the region's, so only the amounts are pinned.
+    await expect(costShare.getByTestId('per-person-estimate')).toHaveText(
+      /^About \D*29\.70 each for 3 people; your share is \D*30\.60\.$/u,
+    );
+    await costShare.getByRole('button', { name: 'Save cost sharing' }).click();
+    await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();
+    await expect(costShare.getByTestId('share-errors')).toHaveCount(0);
+    await expect(costShare.getByTestId('planned-headcount')).toHaveValue('3');
+
+    /* The Send checklist, not an error, says who is missing. */
+    await expect(shown(organizer, 'send-missing')).toContainText('Add someone to invite.');
+
+    const stamp = Date.now();
+    for (const [name, local] of [
+      [SAM, 'sam'],
+      [ALEX, 'alex'],
+    ] as const) {
+      const add = organizer.getByRole('form', { name: 'Add a participant' });
+      await add.getByLabel('Name').fill(name);
+      await add.getByLabel('Email').fill(`p132-${local}-${stamp}@example.test`);
+      await add.getByRole('button', { name: 'Add participant' }).click();
+      await expect(
+        organizer.getByRole('list', { name: 'Participants' }).getByText(name, { exact: true }),
+      ).toBeVisible();
+    }
+
+    await expect(costShare.getByRole('row', { name: /^Organizer/u })).toContainText('34');
+    await expect(shown(organizer, 'send-missing')).toHaveCount(0);
+    const send = organizer.getByRole('form', { name: 'Send invitations' });
+    await send.getByRole('button', { name: 'Send invitations' }).click();
+    await organizer.waitForURL(new RegExp(`/events/${eventId}$`, 'u'));
+    await expect(shown(organizer, 'event-state')).toHaveText('Sent');
+  });
 });

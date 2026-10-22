@@ -29,6 +29,14 @@
  * `previewCustomShareErrors` marks a row the way the engine will, using the
  * steps the view carries (`costshare.pct_steps`) — the server's answer still
  * decides.
+ *
+ * ## Before anybody is invited (TASK-132, PRD §12 q1235)
+ *
+ * A Meetup's Organizer covers all and Equal save with nobody on the list, so
+ * the form offers a **planned headcount** (the organizer included) beside
+ * them, and under Equal says what that comes to per person as it is typed —
+ * `perPersonEstimate`, the same whole-percentage and cent rounding Send bills
+ * by. The headcount is a plan: Send splits over whoever was invited.
  */
 
 import { useActionState, useEffect, useId, useState } from 'react';
@@ -37,6 +45,8 @@ import { useTranslations } from 'next-intl';
 import { Button, Input, Select, formatMoney } from '@jeiger/ui';
 import {
   allocateMinor,
+  perPersonEstimate,
+  PLANNED_HEADCOUNT_MIN,
   previewCustomShareErrors,
   type CostShareScheme,
   type CostShareSchemeOption,
@@ -97,11 +107,17 @@ export function CostShareForm({
       : minorToMajorString(view.estimate.overrideMinor, digits),
   );
 
+  const [headcount, setHeadcount] = useState(
+    view.plannedHeadcount === null ? '' : String(view.plannedHeadcount),
+  );
+
   useEffect(() => {
     if (result?.ok === true) router.refresh();
   }, [result, router]);
 
   const inputs = schemeInputs(scheme);
+  /** TASK-132: the schemes a Meetup may save before anybody is invited. */
+  const plans = eventType === 'meetup' && (scheme === 'EQUAL' || scheme === 'ORGANIZER_ALL');
   const saved = scheme !== null && scheme === view.scheme;
 
   const shares = view.rows.map((row) => ({
@@ -127,7 +143,9 @@ export function CostShareForm({
       ? result.fieldErrors
           .filter(
             (error) =>
-              !error.path.startsWith('shares.') && error.path !== 'estimatedCostOverrideMinor',
+              !error.path.startsWith('shares.') &&
+              error.path !== 'estimatedCostOverrideMinor' &&
+              error.path !== 'plannedHeadcount',
           )
           .map((error) => error.message)
       : []),
@@ -148,6 +166,11 @@ export function CostShareForm({
       : null;
 
   const money = (minor: number): string => formatMoney(minor, view.estimate.currency, locale);
+  const planned = Number(headcount);
+  const perPerson =
+    plans && scheme === 'EQUAL' && headcount.trim() !== ''
+      ? perPersonEstimate(effective, planned)
+      : null;
 
   return (
     <form action={formAction} aria-label={t('formLabel')} className="flex flex-col gap-4">
@@ -211,6 +234,38 @@ export function CostShareForm({
           }
           data-testid="cost-override"
         />
+      ) : null}
+
+      {plans ? (
+        <div className="flex flex-col gap-2">
+          <Input
+            label={t('headcountLabel')}
+            hint={t('headcountHint')}
+            name="plannedHeadcount"
+            type="number"
+            inputMode="numeric"
+            min={PLANNED_HEADCOUNT_MIN}
+            step={1}
+            value={headcount}
+            disabled={locked}
+            onChange={(change) => setHeadcount(change.target.value)}
+            error={
+              result !== undefined && !result.ok
+                ? result.fieldErrors.find((error) => error.path === 'plannedHeadcount')?.message
+                : undefined
+            }
+            data-testid="planned-headcount"
+          />
+          {perPerson === null ? null : (
+            <output className="text-sm" data-testid="per-person-estimate">
+              {t('perPerson', {
+                each: money(perPerson.perPersonMinor),
+                count: planned,
+                organizer: money(perPerson.organizerMinor),
+              })}
+            </output>
+          )}
+        </div>
       ) : null}
 
       {inputs.table ? (

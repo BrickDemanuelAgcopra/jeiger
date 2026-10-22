@@ -59,6 +59,7 @@ import { CreateEventTables1789002500000 } from '../../src/migrations/17890025000
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
+import { CostSharePlannedHeadcount1789012200000 } from '../../src/migrations/1789012200000-CostSharePlannedHeadcount.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
@@ -380,6 +381,8 @@ describe('the RPS challenge lifecycle (PRD §7.1, RPS-1)', () => {
         NetworkEvents1789009500000,
         SuggestADate1789004600000,
         CreateCostShareTables1789002700000,
+        // TASK-132's `planned_headcount`, which the entity now maps.
+        CostSharePlannedHeadcount1789012200000,
         CreateInvitationsAndProposalRounds1789002800000,
         ProposalRoundDecisions1789002900000,
         EventRecurrenceOnlineCalendar1789003100000,

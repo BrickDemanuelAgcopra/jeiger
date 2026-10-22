@@ -27,6 +27,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DateEventMatchRegistry } from '../../src/modules/event/participants/date-event-match.registry.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
+import { CostSharePlannedHeadcount1789012200000 } from '../../src/migrations/1789012200000-CostSharePlannedHeadcount.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
@@ -121,6 +122,8 @@ describe('cost share', () => {
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new CreateCostShareTables1789002700000().up(runner);
+      // TASK-132's `planned_headcount`, which the entity now maps.
+      await new CostSharePlannedHeadcount1789012200000().up(runner);
       // P46's columns are on `event_participants`, which the entity now maps;
       // its template fill needs `notification_templates` to exist.
       await new CreateNotificationTables1789000200000().up(runner);
@@ -286,6 +289,42 @@ describe('cost share', () => {
       expect(log).toEqual([{ from_state: 'Draft', to_state: 'Sent', trigger: 'send' }]);
     });
 
+    it('saves before anybody is invited, refuses to send to nobody, and sends once two are added (TASK-132)', async () => {
+      const { service } = build();
+      const { eventId } = await seedEvent('meetup', 0);
+
+      const saved = await service.setTerms(ACTOR, eventId, {
+        eventType: 'meetup',
+        scheme: 'EQUAL',
+        plannedHeadcount: 5,
+      });
+      expect(saved.rows.map((row) => [row.role, row.pct])).toEqual([['organizer', 100]]);
+      const [terms] = await dataSource.query<{ scheme_code: string; planned_headcount: number }[]>(
+        `SELECT scheme_code, planned_headcount FROM event_cost_shares WHERE event_id = $1`,
+        [eventId],
+      );
+      expect(terms).toEqual({ scheme_code: 'EQUAL', planned_headcount: 5 });
+
+      await expect(service.send(ACTOR, eventId, { eventType: 'meetup' })).rejects.toMatchObject({
+        details: { errors: [expect.objectContaining({ code: 'party_count' })] },
+      });
+      expect(await stateOf(eventId)).toBe('Draft');
+
+      for (const name of ['Ada', 'Grace']) {
+        // oxlint-disable-next-line no-await-in-loop -- insertion order is the table's row order
+        await dataSource.query(
+          `INSERT INTO event_participants (event_id, user_id, name, created_at)
+           VALUES ($1, gen_random_uuid(), $2, now())`,
+          [eventId, name],
+        );
+      }
+      const sent = await service.send(ACTOR, eventId, { eventType: 'meetup' });
+      // Split over the three people on the event, never the five planned.
+      expect(sent.rows.map((row) => row.pct)).toEqual([34, 33, 33]);
+      expect(sent.plannedHeadcount).toBe(5);
+      expect(await stateOf(eventId)).toBe('Sent');
+    });
+
     it('confirms when two participants approve at the same moment', async () => {
       const pausing = new PausingEventStore(dataSource);
       const { service } = build(pausing);
@@ -433,6 +472,36 @@ describe('cost share', () => {
       expect(await sqlState(() => dataSource.query(`TRUNCATE event_state_transitions`))).toBe(
         '0A000',
       );
+    });
+
+    it('holds a planned headcount to two or more, and TASK-132’s migration goes down and up', async () => {
+      const { eventId } = await seedEvent('meetup', 1);
+      await build().service.setTerms(ACTOR, eventId, { eventType: 'meetup', scheme: 'EQUAL' });
+      expect(
+        await sqlState(() =>
+          dataSource.query(
+            `UPDATE event_cost_shares SET planned_headcount = 1 WHERE event_id = $1`,
+            [eventId],
+          ),
+        ),
+      ).toBe('23514');
+
+      const runner = dataSource.createQueryRunner();
+      try {
+        await new CostSharePlannedHeadcount1789012200000().down(runner);
+        const columns = async (): Promise<number> => {
+          const [row] = await dataSource.query<{ count: number }[]>(
+            `SELECT count(*)::int AS count FROM information_schema.columns
+              WHERE table_name = 'event_cost_shares' AND column_name = 'planned_headcount'`,
+          );
+          return row!.count;
+        };
+        expect(await columns()).toBe(0);
+        await new CostSharePlannedHeadcount1789012200000().up(runner);
+        expect(await columns()).toBe(1);
+      } finally {
+        await runner.release();
+      }
     });
 
     it('goes down and up again', async () => {
