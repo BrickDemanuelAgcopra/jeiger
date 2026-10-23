@@ -120,7 +120,7 @@ export class CostShareWriteDto {
     nullable: true,
     minimum: PLANNED_HEADCOUNT_MIN,
     description:
-      'TASK-132. People expected, the organizer included, for the per-person estimate ' +
+      'TASK-143. People expected, the organizer included, for the per-person estimate ' +
       'before anybody is invited; at most `event.max_participants`. Never billed. ' +
       '`null` clears it; absent keeps what was saved.',
   })
@@ -237,7 +237,7 @@ export class CostShareViewResponse {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'TASK-132. The planned headcount, organizer included, when one was saved.',
+    description: 'TASK-143. The planned headcount, organizer included, when one was saved.',
   })
   plannedHeadcount!: number | null;
 }

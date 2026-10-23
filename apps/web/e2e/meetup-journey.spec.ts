@@ -343,13 +343,13 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
   });
 
   /*
-   * TASK-132 (PRD §12 q1235, owner D2). On prod the owner chose the cost share
+   * TASK-143 (PRD §12 q1237, owner D2). On prod the owner chose the cost share
    * before inviting anybody and was refused (`party_count`, event 41b0fa11).
    * Equal now saves with nobody on the list, a planned headcount says what it
    * comes to per person, the Send checklist asks for somebody to invite, and
    * once two people are added the event sends — split over them, not the plan.
    */
-  test('cost share saved before anybody is invited → add two → send (TASK-132)', async ({
+  test('cost share saved before anybody is invited → add two → send (TASK-143)', async ({
     page: organizer,
   }) => {
     test.setTimeout(240_000);

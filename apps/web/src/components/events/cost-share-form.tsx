@@ -30,7 +30,7 @@
  * steps the view carries (`costshare.pct_steps`) — the server's answer still
  * decides.
  *
- * ## Before anybody is invited (TASK-132, PRD §12 q1235)
+ * ## Before anybody is invited (TASK-143, PRD §12 q1237)
  *
  * A Meetup's Organizer covers all and Equal save with nobody on the list, so
  * the form offers a **planned headcount** (the organizer included) beside
@@ -116,7 +116,7 @@ export function CostShareForm({
   }, [result, router]);
 
   const inputs = schemeInputs(scheme);
-  /** TASK-132: the schemes a Meetup may save before anybody is invited. */
+  /** TASK-143: the schemes a Meetup may save before anybody is invited. */
   const plans = eventType === 'meetup' && (scheme === 'EQUAL' || scheme === 'ORGANIZER_ALL');
   const saved = scheme !== null && scheme === view.scheme;
 

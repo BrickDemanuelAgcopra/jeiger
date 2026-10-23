@@ -227,7 +227,7 @@ describe('<CostShareForm>', () => {
   });
 });
 
-describe('<CostShareForm> before anybody is invited (TASK-132, PRD §12 q1235)', () => {
+describe('<CostShareForm> before anybody is invited (TASK-143, PRD §12 q1237)', () => {
   const equal = [scheme('EQUAL', 'Equal split'), scheme('ORGANIZER_ALL', 'Organizer covers all')];
 
   it('offers a planned headcount under Equal and says what it comes to per person as it is typed', () => {

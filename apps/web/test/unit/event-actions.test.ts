@@ -103,7 +103,7 @@ beforeEach(() => {
 });
 
 describe('setCostShare', () => {
-  it('sends the planned headcount, and null for an emptied box (TASK-132)', async () => {
+  it('sends the planned headcount, and null for an emptied box (TASK-143)', async () => {
     apiFetch.mockResolvedValue({});
     await setCostShare(
       undefined,
@@ -126,7 +126,7 @@ describe('setCostShare', () => {
     expect(apiFetch.mock.calls[0]?.[0]).not.toHaveProperty('body.plannedHeadcount');
   });
 
-  it('refuses a headcount below two beside the box, sending nothing (TASK-132)', async () => {
+  it('refuses a headcount below two beside the box, sending nothing (TASK-143)', async () => {
     const result = await setCostShare(
       undefined,
       form({ eventType: 'meetup', scheme: 'EQUAL', plannedHeadcount: '1' }),

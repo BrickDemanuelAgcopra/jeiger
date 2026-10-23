@@ -231,7 +231,7 @@ export class NegotiationService {
     const steps = await this.config.get('costshare.pct_steps', context);
 
     const previous = await this.store.termsFor(eventId);
-    // TASK-132: absent keeps what was saved; `null` clears it.
+    // TASK-143: absent keeps what was saved; `null` clears it.
     const plannedHeadcount =
       input.plannedHeadcount === undefined
         ? (previous?.plannedHeadcount ?? null)
@@ -265,7 +265,7 @@ export class NegotiationService {
         shares: input.shares,
         overrideProvided: input.estimatedCostOverrideMinor != null,
         steps,
-        // TASK-132: Organizer covers all and Equal save before anybody is
+        // TASK-143: Organizer covers all and Equal save before anybody is
         // invited; Send still requires two people.
         requireParties: false,
       });
@@ -884,7 +884,7 @@ export class NegotiationService {
           shares: terms.customShares ?? undefined,
           overrideProvided: false,
           steps,
-          // TASK-132: the count is the Send checklist's to say, not an error
+          // TASK-143: the count is the Send checklist's to say, not an error
           // on a table that was just saved.
           requireParties: false,
         });

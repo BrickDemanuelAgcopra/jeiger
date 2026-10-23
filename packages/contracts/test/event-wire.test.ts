@@ -161,7 +161,7 @@ describe('cost-share view carries the configured steps', () => {
     expect(CostShareViewSchema.parse({ ...view, pctSteps: [10, 20] }).pctSteps).toEqual([10, 20]);
   });
 
-  it('carries the planned headcount, two or more, or null (TASK-132)', () => {
+  it('carries the planned headcount, two or more, or null (TASK-143)', () => {
     const view = {
       eventId: ID,
       eventType: 'meetup',
@@ -196,7 +196,7 @@ describe('cost-share view carries the configured steps', () => {
 });
 
 describe('form helpers', () => {
-  it('perPersonEstimate quotes the bill’s own rounding, the remainder on the organizer (TASK-132)', () => {
+  it('perPersonEstimate quotes the bill’s own rounding, the remainder on the organizer (TASK-143)', () => {
     // 90.00 over three: 34% / 33% / 33%.
     expect(perPersonEstimate(9_000, 3)).toEqual({ perPersonMinor: 2_970, organizerMinor: 3_060 });
     expect(perPersonEstimate(12_000, 4)).toEqual({ perPersonMinor: 3_000, organizerMinor: 3_000 });

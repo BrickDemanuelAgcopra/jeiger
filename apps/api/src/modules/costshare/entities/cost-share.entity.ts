@@ -97,7 +97,7 @@ export class EventCostShareRow {
   computedAt!: Date;
 
   /**
-   * TASK-132 (PRD §12 q1235). The organizer's planned headcount, themself
+   * TASK-143 (PRD §12 q1237). The organizer's planned headcount, themself
    * included, for the per-person estimate before anybody is invited. Never
    * billed: Send splits over the invited list.
    */

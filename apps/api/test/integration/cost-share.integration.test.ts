@@ -27,7 +27,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DateEventMatchRegistry } from '../../src/modules/event/participants/date-event-match.registry.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
-import { CostSharePlannedHeadcount1789012200000 } from '../../src/migrations/1789012200000-CostSharePlannedHeadcount.js';
+import { CostSharePlannedHeadcount1789012300000 } from '../../src/migrations/1789012300000-CostSharePlannedHeadcount.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
@@ -122,8 +122,8 @@ describe('cost share', () => {
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new CreateCostShareTables1789002700000().up(runner);
-      // TASK-132's `planned_headcount`, which the entity now maps.
-      await new CostSharePlannedHeadcount1789012200000().up(runner);
+      // TASK-143's `planned_headcount`, which the entity now maps.
+      await new CostSharePlannedHeadcount1789012300000().up(runner);
       // P46's columns are on `event_participants`, which the entity now maps;
       // its template fill needs `notification_templates` to exist.
       await new CreateNotificationTables1789000200000().up(runner);
@@ -289,7 +289,7 @@ describe('cost share', () => {
       expect(log).toEqual([{ from_state: 'Draft', to_state: 'Sent', trigger: 'send' }]);
     });
 
-    it('saves before anybody is invited, refuses to send to nobody, and sends once two are added (TASK-132)', async () => {
+    it('saves before anybody is invited, refuses to send to nobody, and sends once two are added (TASK-143)', async () => {
       const { service } = build();
       const { eventId } = await seedEvent('meetup', 0);
 
@@ -474,7 +474,7 @@ describe('cost share', () => {
       );
     });
 
-    it('holds a planned headcount to two or more, and TASK-132’s migration goes down and up', async () => {
+    it('holds a planned headcount to two or more, and TASK-143’s migration goes down and up', async () => {
       const { eventId } = await seedEvent('meetup', 1);
       await build().service.setTerms(ACTOR, eventId, { eventType: 'meetup', scheme: 'EQUAL' });
       expect(
@@ -488,7 +488,7 @@ describe('cost share', () => {
 
       const runner = dataSource.createQueryRunner();
       try {
-        await new CostSharePlannedHeadcount1789012200000().down(runner);
+        await new CostSharePlannedHeadcount1789012300000().down(runner);
         const columns = async (): Promise<number> => {
           const [row] = await dataSource.query<{ count: number }[]>(
             `SELECT count(*)::int AS count FROM information_schema.columns
@@ -497,7 +497,7 @@ describe('cost share', () => {
           return row!.count;
         };
         expect(await columns()).toBe(0);
-        await new CostSharePlannedHeadcount1789012200000().up(runner);
+        await new CostSharePlannedHeadcount1789012300000().up(runner);
         expect(await columns()).toBe(1);
       } finally {
         await runner.release();

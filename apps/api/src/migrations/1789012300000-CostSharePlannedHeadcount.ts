@@ -1,5 +1,5 @@
 /**
- * TASK-132 · `CS-1`, `CS-3`, `EVT-7` · PRD §12 q1235.
+ * TASK-143 · `CS-1`, `CS-3`, `EVT-7` · PRD §12 q1237.
  *
  * `event_cost_shares.planned_headcount` — how many people the organizer
  * expects, themself included, so a Meetup's cost share can show the estimated
@@ -17,8 +17,8 @@
 
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class CostSharePlannedHeadcount1789012200000 implements MigrationInterface {
-  name = 'CostSharePlannedHeadcount1789012200000';
+export class CostSharePlannedHeadcount1789012300000 implements MigrationInterface {
+  name = 'CostSharePlannedHeadcount1789012300000';
 
   async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

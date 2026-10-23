@@ -30,7 +30,7 @@
  * Every refusal is a structured field error, all of them at once, so the form
  * can mark every wrong row in one round trip.
  *
- * ## Saving is not sending (TASK-132, PRD §12 q1235)
+ * ## Saving is not sending (TASK-143, PRD §12 q1237)
  *
  * `requireParties: false` — saving the terms and drawing the Draft table — lets
  * `ORGANIZER_ALL` and `EQUAL` through with the organizer alone, who then holds
@@ -72,7 +72,7 @@ export interface ApportionInput {
   readonly requireParties?: boolean;
 }
 
-/** The schemes whose terms may be saved before anybody is invited (TASK-132). */
+/** The schemes whose terms may be saved before anybody is invited (TASK-143). */
 const SAVABLE_ALONE: ReadonlySet<CostShareScheme> = new Set(['ORGANIZER_ALL', 'EQUAL']);
 
 export interface ApportionedShare {
@@ -214,5 +214,5 @@ function custom(input: ApportionInput, errors: CostShareFieldError[]): Apportion
  */
 export { allocateMinor } from '@jeiger/contracts';
 
-/** `EQUAL`'s whole percentages; in `@jeiger/contracts` since TASK-132 for the per-person estimate. */
+/** `EQUAL`'s whole percentages; in `@jeiger/contracts` since TASK-143 for the per-person estimate. */
 export { equalSplit } from '@jeiger/contracts';

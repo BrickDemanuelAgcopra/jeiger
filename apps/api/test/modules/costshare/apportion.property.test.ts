@@ -401,7 +401,7 @@ describe('property 5 — rounds ≤ max (event.counter_proposal_max_rounds)', ()
   });
 });
 
-describe('property 6 — saving is not sending (TASK-132, PRD §12 q1235)', () => {
+describe('property 6 — saving is not sending (TASK-143, PRD §12 q1237)', () => {
   const alone = (
     eventType: CostShareEventType,
     scheme: CostShareScheme,
@@ -457,7 +457,7 @@ describe('property 6 — saving is not sending (TASK-132, PRD §12 q1235)', () =
   });
 });
 
-describe('property 7 — the per-person estimate is the bill’s rounding (TASK-132)', () => {
+describe('property 7 — the per-person estimate is the bill’s rounding (TASK-143)', () => {
   it('per-person × (N − 1) + the organizer’s row is the total, and matches what Send bills', () => {
     fc.assert(
       fc.property(

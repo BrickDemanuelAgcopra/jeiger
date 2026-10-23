@@ -357,7 +357,7 @@ describe('setTerms — choosing the scheme (EVT-7, CS-1, CS-2)', () => {
  * -------------------------------------------------------------------- send
  */
 
-describe('a Meetup’s cost share before anybody is invited (TASK-132, PRD §12 q1235)', () => {
+describe('a Meetup’s cost share before anybody is invited (TASK-143, PRD §12 q1237)', () => {
   beforeEach(() => {
     h.port.seed(snapshot({ participants: [] }));
   });
