@@ -7,25 +7,37 @@
 # goes by when an image was created, so it would remove postgres or cassandra
 # on every job and pull them again.
 #
-# The runner's own cache (ci-cache: Node, the pnpm store, Playwright's
-# browsers) is kept too, under its own cap: every lockfile change adds to the
-# store and every Playwright bump adds a browser, and nothing else removes
-# either.
+# The runner's own cache (ci-cache: Node, Playwright's browsers) and pnpm's
+# store (_work/.pnpm-store, on _work's filesystem so installs hard-link) are
+# kept too, each under its own cap: every lockfile change adds to the store and
+# every Playwright bump adds a browser, and nothing else removes either.
 #
-# _work is not touched here: by the time this hook runs, the runner has already
-# downloaded this job's actions into _work/_actions. It is empty anyway — the
-# container is new for every job and entrypoint.sh removes it before the
-# listener starts.
+# The rest of _work is not touched here: by the time this hook runs, the runner
+# has already downloaded this job's actions into _work/_actions. It is empty
+# anyway — the container is new for every job and entrypoint.sh removes all but
+# the store before the listener starts.
 set -euo pipefail
 
 readonly IMAGE_CAP_BYTES=$((50 * 1024 ** 3))
 readonly BUILD_CACHE_CAP_BYTES=$((20 * 1024 ** 3))
 readonly RUNNER_CACHE=/home/runner/ci-cache RUNNER_CACHE_CAP_KIB=$((15 * 1024 ** 2))
+# npm_config_store_dir is set in the image (Dockerfile).
+readonly PNPM_STORE="${npm_config_store_dir:?}" PNPM_STORE_CAP_KIB=$((15 * 1024 ** 2))
+
+# Where the store lived before it moved to _work: nothing reads it any more.
+rm -rf "$RUNNER_CACHE/pnpm-store"
 
 cache_kib="$(du -sk "$RUNNER_CACHE" | cut -f1)"
 if ((cache_kib > RUNNER_CACHE_CAP_KIB)); then
   echo "jeiger-ci: runner cache at ${cache_kib} KiB, over the cap: emptying it"
   find "$RUNNER_CACHE" -mindepth 1 -delete
+fi
+
+# Absent until the first install after a wipe; du fails, the cap check sees 0.
+store_kib="$( (du -sk "$PNPM_STORE" 2>/dev/null || true) | cut -f1)"
+if ((${store_kib:-0} > PNPM_STORE_CAP_KIB)); then
+  echo "jeiger-ci: pnpm store at ${store_kib} KiB, over the cap: emptying it"
+  rm -rf "$PNPM_STORE"
 fi
 
 echo "jeiger-ci: cleaning this instance's docker daemon"

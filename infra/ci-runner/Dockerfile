@@ -69,14 +69,18 @@ RUN curl -fsSL -o /tmp/runner.tar.gz \
 COPY --chmod=0755 entrypoint.sh job-started.sh /opt/ci/
 
 # What a job downloads and a hosted runner would fetch again every time: Node
-# from setup-node, pnpm's package store, Playwright's browsers. One volume per
-# instance at ci-cache (instance.sh), so they outlive the container that is
-# thrown away after every job; job-started.sh caps its size.
+# from setup-node, Playwright's browsers. One volume per instance at ci-cache
+# (instance.sh), so they outlive the container that is thrown away after every
+# job; job-started.sh caps its size. pnpm's package store is not on it: pnpm
+# hard-links from the store into node_modules only within one filesystem, and a
+# volume is another mount than _work, so every install copied every file. It is
+# _work/.pnpm-store instead — the same host directory as the checkout, kept by
+# entrypoint.sh's wipe and capped by job-started.sh.
 ENV DOCKER_HOST=unix:///var/run/dind/docker.sock \
     ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/ci/job-started.sh \
     RUNNER_TOOL_CACHE=/home/runner/ci-cache/toolcache \
     AGENT_TOOLSDIRECTORY=/home/runner/ci-cache/toolcache \
-    npm_config_store_dir=/home/runner/ci-cache/pnpm-store \
+    npm_config_store_dir=/home/runner/actions-runner/_work/.pnpm-store \
     PLAYWRIGHT_BROWSERS_PATH=/home/runner/ci-cache/ms-playwright
 
 USER runner

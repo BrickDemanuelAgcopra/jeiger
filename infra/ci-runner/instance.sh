@@ -9,9 +9,11 @@
 #   instance.sh stop <n>      remove the runner container (dind stays: its
 #                             image cache is the point of a persistent box)
 #
-# The runner's own cache — Node, the pnpm store, Playwright's browsers — is the
-# volume ci-cache-<n>, mounted in the runner container only: it is what a job
+# The runner's own cache — Node, Playwright's browsers — is the volume
+# ci-cache-<n>, mounted in the runner container only: it is what a job
 # downloads, never what it builds, and no container the job starts sees it.
+# pnpm's store is _work/.pnpm-store instead, on the same host directory as the
+# checkout, because pnpm hard-links only within one filesystem (Dockerfile).
 #
 # Both containers sit in ci-runner-<n>.slice, so the instance's memory cap
 # covers the runner, its daemon and every container a job starts in it. The

@@ -53,8 +53,10 @@ done
 # same paths (instance.sh), so they outlive the container: empty them before the
 # listener can take a job. sudo, because containers the previous job started in
 # that daemon wrote root-owned files there. The job-started hook cleans the
-# other half of the state, the daemon itself.
-sudo find "$RUNNER_DIR/_work" /tmp -mindepth 1 -delete
+# other half of the state, the daemon itself. _work/.pnpm-store stays: it is
+# pnpm's store, kept on _work's filesystem so installs hard-link (Dockerfile).
+sudo find "$RUNNER_DIR/_work" -mindepth 1 -maxdepth 1 ! -name .pnpm-store -exec rm -rf {} +
+sudo find /tmp -mindepth 1 -delete
 wait_for_docker
 
 exec ./run.sh --once

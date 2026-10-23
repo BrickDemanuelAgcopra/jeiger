@@ -43,9 +43,12 @@ both in ci-runner-<n>.slice (MemoryMax 10G), so a job's containers count against
   kept as the cache, until they pass 50 GiB / 20 GiB, and then all of them go. A size
   cap, not an age filter: `--filter until=` goes by an image's creation date.
 - **A download cache that outlives the container.** Volume `ci-cache-<n>`, mounted in
-  the runner container only, holds setup-node's toolcache (`RUNNER_TOOL_CACHE`), pnpm's
-  store (`npm_config_store_dir`) and Playwright's browsers (`PLAYWRIGHT_BROWSERS_PATH`),
-  all set in the image. Without it every job downloaded Node, restored a whole pnpm
+  the runner container only, holds setup-node's toolcache (`RUNNER_TOOL_CACHE`) and
+  Playwright's browsers (`PLAYWRIGHT_BROWSERS_PATH`), both set in the image. pnpm's store
+  (`npm_config_store_dir`) is `_work/.pnpm-store`, on the checkout's own host directory:
+  pnpm hard-links from the store only within one filesystem, and on the volume (another
+  mount) every install copied every file. `entrypoint.sh`'s wipe keeps it and the hook
+  caps it at 15 GiB. Without it every job downloaded Node, restored a whole pnpm
   store from the Actions cache (setup-node: 186 s of a Playwright job on run 39897235154) and fetched its browser again. ci.yml turns setup-node's `cache: pnpm`
   off on jeiger-ci for that reason. Only what a job downloads, never what it builds:
   `_work` and the daemon are still emptied every job. The hook empties the volume
