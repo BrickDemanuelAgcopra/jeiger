@@ -608,4 +608,25 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       await dev.context.close();
     }
   });
+
+  test('the product page offers Create Meetup and Set Up a Date (q1250)', async ({ browser }) => {
+    const ana = await signUp(browser, 'Ana');
+    try {
+      await seedDaters(DATER_PREFIX, [{ userId: ana.userId, gender: 'woman' }]);
+      await allowEventCreation(ana.userId, { dateMode: true });
+      await enableDateEventPilot();
+      await grantPhotoVerified([ana.userId]);
+
+      await ana.page.goto(`/products/${listing.productId}`);
+      await expect(ana.page.getByRole('button', { name: /^Create Meetup/u })).toBeVisible();
+      await expect(ana.page.getByRole('button', { name: /^Set Up a Date/u })).toBeVisible();
+      await expect(ana.page.getByRole('button', { name: /Meetup Event|Date Event/u })).toHaveCount(
+        0,
+      );
+      // Kept with the run's output: the action bar as the owner sees it.
+      await ana.page.screenshot({ path: test.info().outputPath('product-page.png') });
+    } finally {
+      await ana.context.close();
+    }
+  });
 });
