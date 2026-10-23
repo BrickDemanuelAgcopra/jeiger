@@ -37,6 +37,8 @@ const PREFIX = 'p31cfg';
 const KEY = 'rps.best_of';
 
 let admin: StaffAccount | undefined;
+/** A second operator, whose page this file's saves do not touch (TASK-161). */
+let otherSession: readonly import('@playwright/test').Cookie[] = [];
 /** One sign-in per file — see `support/console.ts`. */
 let session: readonly import('@playwright/test').Cookie[] = [];
 
@@ -55,6 +57,10 @@ test.beforeAll(async ({ browser }) => {
   await relaxInternalMfa();
   admin = await seedStaff({ prefix: PREFIX, role: 'super_admin' });
   session = await sessionCookies(browser, admin);
+  otherSession = await sessionCookies(
+    browser,
+    await seedStaff({ prefix: PREFIX, role: 'super_admin' }),
+  );
 });
 
 test.afterAll(async () => {
@@ -79,6 +85,32 @@ test.beforeEach(() => {
  */
 const SAVED = { timeout: 30_000 };
 
+/**
+ * The row's stored `global` entry holding `value`, as the save's answer listed
+ * it. The editor no longer refreshes its page (TASK-161), so this is the only
+ * thing on screen that says what the API stored.
+ */
+function storedAt(row: import('@playwright/test').Locator, value: string) {
+  return row
+    .getByRole('listitem')
+    .filter({ has: row.page().getByText('global', { exact: true }) })
+    .filter({ has: row.page().getByText(value, { exact: true }) });
+}
+
+/**
+ * Open the key's editor: its forms are drawn only on request (TASK-161), and
+ * "Edit" is a disclosure that says so.
+ */
+async function openEditor(row: import('@playwright/test').Locator): Promise<void> {
+  const toggle = row.getByRole('button', { name: `Edit ${KEY}`, exact: true });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(row.getByRole('button', { name: `Close ${KEY}`, exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+}
+
 /** The panel for one key, found by its heading. */
 function settingRow(page: import('@playwright/test').Page) {
   return page.locator('article').filter({ has: page.getByRole('heading', { name: KEY }) });
@@ -92,16 +124,21 @@ test('editing a value writes an audit entry the viewer shows with its diff', asy
 
   const row = settingRow(page);
   await expect(row).toBeVisible();
+  await openEditor(row);
 
   await row.getByLabel('Scope').fill('global');
   await row.getByLabel('Value', { exact: true }).fill('5');
   await row.getByRole('button', { name: 'Save' }).click();
   await expect(row.getByText(/recorded in the audit log/u)).toBeVisible(SAVED);
+  await expect(storedAt(row, '5')).toBeVisible();
 
-  // A second edit, so the entry has a real `before` rather than null.
+  // A second edit, so the entry has a real `before` rather than null. "Saved"
+  // is already on screen from the first, so the stored row is what proves it.
   await row.getByLabel('Value', { exact: true }).fill('7');
   await row.getByRole('button', { name: 'Save' }).click();
-  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible(SAVED);
+  await expect(storedAt(row, '7')).toBeVisible(SAVED);
+  await expect(storedAt(row, '5')).toHaveCount(0);
+  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible();
 
   // The criterion: the audit viewer, filtered to this exact row.
   await page.goto(
@@ -123,6 +160,7 @@ test('an invalid value is refused with the catalogue’s own reason', async ({ p
   await page.goto('/system/global-settings');
 
   const row = settingRow(page);
+  await openEditor(row);
   await row.getByLabel('Scope').fill('global');
   // Even, which the key's schema refuses so a match cannot draw.
   await row.getByLabel('Value', { exact: true }).fill('4');
@@ -144,6 +182,7 @@ test('the history link from a row lands on that row’s entries', async ({ page 
   await page.goto('/system/global-settings');
 
   const row = settingRow(page);
+  await openEditor(row);
   await row.getByLabel('Scope').fill('global');
   await row.getByLabel('Value', { exact: true }).fill('3');
   await row.getByRole('button', { name: 'Save' }).click();
@@ -159,4 +198,33 @@ test('the history link from a row lands on that row’s entries', async ({ page 
       .filter({ hasText: `${KEY}@global` })
       .first(),
   ).toBeVisible();
+});
+
+test('another operator’s reload shows the value one operator saved', async ({ page, browser }) => {
+  /*
+   * The save no longer revalidates the page (TASK-161): the saving operator's
+   * row shows its own answer. Nobody else's page is pushed anything, so what
+   * has to hold is that their next read is the API's — not a cached render.
+   */
+  const other = await browser.newContext();
+  try {
+    const theirs = await other.newPage();
+    await useSession(theirs, otherSession);
+    await theirs.goto('/system/global-settings');
+    await expect(storedAt(settingRow(theirs), '9')).toHaveCount(0);
+
+    await useSession(page, session);
+    await page.goto('/system/global-settings');
+    const row = settingRow(page);
+    await openEditor(row);
+    await row.getByLabel('Scope').fill('global');
+    await row.getByLabel('Value', { exact: true }).fill('9');
+    await row.getByRole('button', { name: 'Save' }).click();
+    await expect(storedAt(row, '9')).toBeVisible(SAVED);
+
+    await theirs.reload();
+    await expect(storedAt(settingRow(theirs), '9')).toBeVisible();
+  } finally {
+    await other.close();
+  }
 });

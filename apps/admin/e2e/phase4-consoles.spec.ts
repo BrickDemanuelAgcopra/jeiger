@@ -225,6 +225,8 @@ test.describe('the Phase 4 consoles', () => {
       .locator('article')
       .filter({ has: page.getByRole('heading', { name: 'ordering.providers', exact: true }) });
     const save = async (value: string): Promise<void> => {
+      // The editor is drawn on request (TASK-161), and a reload closes it.
+      await editor.getByRole('button', { name: 'Edit ordering.providers', exact: true }).click();
       await editor.getByLabel('Scope', { exact: true }).fill('global');
       await editor.getByLabel('Value', { exact: true }).fill(value);
       await editor.getByRole('button', { name: 'Save' }).click();

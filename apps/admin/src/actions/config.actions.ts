@@ -26,25 +26,28 @@
  * complete instruction. The form always carries a scope and this action never
  * defaults it silently — an operator who meant `region:GB` and wrote `global`
  * should see which one they wrote in the audit row, and they do.
+ *
+ * ## Neither action revalidates Global Settings
+ *
+ * A Server Action that calls `revalidatePath` answers with the whole current
+ * page re-rendered, and Global Settings is ~600 rows: one save cost 16 s on a
+ * hosted CI runner (TASK-161). Each action answers with what it changed instead
+ * ({@link ConfigWriteResult}) and the row applies it; the audit viewer and the
+ * "history" link are dynamic reads made fresh on their own visit. A smaller
+ * screen that shows what the value decides asks for a `refresh()`.
  */
 
-import { revalidatePath } from 'next/cache';
-import {
-  ConfigScopeTokenSchema,
-  configKey,
-  parseConfigValue,
-  type ConfigScopeToken,
-} from '@jeiger/contracts';
+import { refresh } from 'next/cache';
+import { ConfigScopeTokenSchema, configKey, parseConfigValue } from '@jeiger/contracts';
 
 import { failure, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
+import type { ConfigWriteResult } from '@/lib/config-rows';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
+import type { ConfigSetting } from '@/lib/server/config';
 
-export interface ConfigWriteResult {
-  readonly key: string;
-  readonly scope: ConfigScopeToken;
-}
+export type { ConfigWriteResult };
 
 /** Write one value at one scope. */
 export async function setConfigAction(
@@ -100,7 +103,8 @@ export async function setConfigAction(
   }
 
   try {
-    await apiFetch({
+    // The `PUT` answers with the key's setting, every scope's row included.
+    const answer = await apiFetch<ConfigSetting>({
       method: 'PUT',
       path: `/admin/config/${encodeURIComponent(key)}`,
       body: { scope: scope.data, value: validated.data },
@@ -108,9 +112,8 @@ export async function setConfigAction(
       forward: await forwardedFromHeaders(),
     });
 
-    revalidatePath('/system/global-settings');
-    revalidatePath('/system/audit-logs');
-    return success({ key, scope: scope.data });
+    refreshIfAsked(form);
+    return success({ kind: 'set', key, scope: scope.data, rows: answer.rows });
   } catch (error) {
     return apiFailure(error, 'That setting could not be saved.');
   }
@@ -145,12 +148,23 @@ export async function clearConfigAction(
       forward: await forwardedFromHeaders(),
     });
 
-    revalidatePath('/system/global-settings');
-    revalidatePath('/system/audit-logs');
-    return success({ key, scope: scope.data });
+    refreshIfAsked(form);
+    return success({ kind: 'cleared', key, scope: scope.data });
   } catch (error) {
     return apiFailure(error, 'That override could not be removed.');
   }
+}
+
+/**
+ * Re-render the page the row is on, when its screen asked (`refresh=1`).
+ *
+ * A screen showing a slice of the catalogue beside what the slice decides —
+ * Dating's explained view, Ordering's provider list — must show the new value
+ * there too. Global Settings, which is only rows, never asks: that re-render
+ * is the 600-row one this file avoids.
+ */
+function refreshIfAsked(form: FormData): void {
+  if (form.get('refresh') === '1') refresh();
 }
 
 /**
