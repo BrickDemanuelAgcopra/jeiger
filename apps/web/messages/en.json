@@ -4759,8 +4759,8 @@
       "wishlisted": "Wishlisted",
       "rate": "Rate",
       "gift": "Gift this",
-      "meetup": "Create a Meetup Event",
-      "date": "Create a Date Event"
+      "meetup": "Create Meetup",
+      "date": "Set Up a Date"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comments} one {# comment} other {# comments}}",
