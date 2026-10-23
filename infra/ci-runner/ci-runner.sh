@@ -317,8 +317,10 @@ context_hash() {
 }
 
 units() {
-  local n="$1" i changed=0
-  log "systemd: ${n} instance(s), ${INSTANCE_MEMORY_GIB} GiB each"
+  local n="$1" i changed=0 cpus
+  cpus=$(($(nproc) / n))
+  ((cpus >= 1)) || die "fewer cores ($(nproc)) than instances (${n})"
+  log "systemd: ${n} instance(s), ${INSTANCE_MEMORY_GIB} GiB and ${cpus} cores each"
   install -d -m 0755 "$CONF_DIR" "$LIBEXEC"
   write_if_changed "$CONF_DIR/ci-runner.env" 0644 <<EOF && changed=1
 # Managed by infra/ci-runner/ci-runner.sh.
@@ -362,12 +364,18 @@ EOF
 # reclaim, and the first run on this box (6 x 7 GiB, MemoryHigh 6G) sat at
 # 90-98% memory stall with Cassandra's health check timing out, rather than
 # failing. A job that truly needs more than the cap is OOM-killed, which says so.
+# AllowedCPUs: cores of its own. Node and Vitest size their pools from the
+# process's affinity, and while every instance saw all the box's cores each
+# job's Vitest started a worker per core: a property test that takes 0.8 s on
+# a hosted runner timed out at 9.5 s here (5 s limit), beside four shards
+# booting their stores.
 [Unit]
 Description=jeiger-ci instance ${i}
 
 [Slice]
 MemoryMax=${INSTANCE_MEMORY_GIB}G
 MemorySwapMax=0
+AllowedCPUs=$(((i - 1) * cpus))-$((i * cpus - 1))
 EOF
     install -d -m 0700 -o runner -g runner "$STATE/$i"
     # The job's checkout and /tmp, mounted at the same paths in the runner and

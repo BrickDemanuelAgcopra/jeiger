@@ -137,9 +137,24 @@ export async function startStores(): Promise<StartedStores> {
     // `cassandra-env.sh` sizes the heap from the memory it can see, which is the
     // whole machine — 8 GB on the 48 GB CI box (TASK-148), where the JVM reached
     // ~9.6 GB resident and the instance's 10 GiB cap OOM-killed it.
+    // The module's own health check is this cqlsh query every 250 ms with a
+    // 1 s timeout. cqlsh is a Python start-up: 1.0-1.7 s on the CI box even
+    // idle (TASK-148), so every probe timed out and Cassandra, up and serving,
+    // was never "healthy" — all four shards failed at the 300 s ceiling. Same
+    // query, a timeout it can meet; `cassandra`/`cassandra` are the module's
+    // default credentials, which this harness keeps.
     new CassandraContainer(CONTAINER_IMAGES.cassandra)
       .withDatacenter('dc1')
       .withEnvironment({ MAX_HEAP_SIZE: '1G', HEAP_NEWSIZE: '256M' })
+      .withHealthCheck({
+        test: [
+          'CMD-SHELL',
+          'cqlsh -u cassandra -p cassandra -e "SELECT release_version FROM system.local;"',
+        ],
+        interval: 2_000,
+        timeout: 10_000,
+        retries: 150,
+      })
       .withStartupTimeout(STORE_STARTUP_TIMEOUT_MS)
       .start(),
     // Security off: the plugin's demo certificates and its zxcvbn password rule
