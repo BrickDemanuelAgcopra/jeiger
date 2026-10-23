@@ -122,6 +122,20 @@ describe('the meatball menu', () => {
     expect(onAction).toHaveBeenCalledWith('gift', product);
   });
 
+  it('draws no mark when the caller passes a null label, and still fires (TASK-144)', async () => {
+    // Signed out, the feed's `upgrade` entries go to sign-in when pressed, so
+    // a "Sign in" suffix on each only cluttered the menu (owner, 2026-10-22).
+    const onAction = vi.fn();
+    renderCard({ available: { like: 'upgrade' }, upgradeLabel: null, onAction });
+    await openMenu();
+
+    const entry = screen.getByRole('menuitemcheckbox', { name: 'Like' });
+    expect(entry).toHaveTextContent(/^Like$/u);
+
+    await userEvent.setup().click(entry);
+    expect(onAction).toHaveBeenCalledWith('like', product);
+  });
+
   it('drops the Create Event submenu when neither kind is available', async () => {
     renderCard({
       available: { 'create-meetup-event': 'hide', 'create-date-event': 'hide' },
