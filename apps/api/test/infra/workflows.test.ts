@@ -142,10 +142,12 @@ describe('the workflows', () => {
       // one merge that applies the thresholds to the whole. A part alone runs
       // with the floor at 0 by design, so the merge step is the gate. The
       // advisory gate is a job of its own so an overnight advisory reads as one.
+      // Since TASK-148 the parts are listed in `changes`, which picks them per
+      // event.
       'run: pnpm --filter @jeiger/api test:cov:blob ${{ matrix.args }}',
-      "{ part: unit 2/2, args: --project unit --shard=2/2, skip_boots: '1' }",
-      '{ part: unit app boots, args: --project unit e2e.test.ts, stack: true }',
-      '{ part: integration 4/4, args: --project integration --shard=4/4 }',
+      '{"part":"unit 2/2","args":"--project unit --shard=2/2","skip_boots":"1"}',
+      '{"part":"unit app boots","args":"--project unit e2e.test.ts","stack":true}',
+      '{"part":"integration 4/4","args":"--project integration --shard=4/4"}',
       'run: pnpm --filter @jeiger/api test:cov:merge',
       'run: pnpm audit --audit-level=high',
       // TASK-109a: every image is scanned, and fails on a fixable HIGH or
@@ -175,11 +177,13 @@ describe('the workflows', () => {
     );
   });
 
-  it('lets `changes` skip exactly what TASK-108h and TASK-115 name, and nothing else', () => {
-    // TASK-108h: Playwright, by suite. TASK-115 (owner, 2026-10-17): B, the API
-    // matrix and its coverage on a docs-only change; A, everything but
-    // `changes` and `CI` on a `main` push whose tree a pull request run proved.
-    // A job gated by anything else, or on another output, fails here.
+  it('lets `changes` skip exactly what TASK-108h, TASK-115 and TASK-148 name, and nothing else', () => {
+    // TASK-108h: Playwright, by suite. TASK-115 (owner, 2026-10-17): A, a
+    // tested merge, and B, the API matrix and its coverage on a docs-only
+    // change. TASK-148 (owner, 2026-10-22): the coverage floor and the images
+    // not on a push to `main`, and a tested merge keeps only WebKit, so
+    // Playwright runs there with `quality` skipped. A job gated by anything
+    // else, or on another output, fails here.
     const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
       jobs: Record<string, { if?: string; steps?: { name?: string; if?: string; run?: string }[] }>;
     };
@@ -188,15 +192,23 @@ describe('the workflows', () => {
         .filter(([, job]) => (job.if ?? '').includes('needs.changes'))
         .map(([name, job]) => [name, job.if]),
     );
-    const tested = "needs.changes.outputs.tested != 'true'";
     expect(gates).toEqual({
-      quality: tested,
       integration: "needs.changes.outputs.api == 'true'",
-      coverage: "always() && needs.changes.outputs.api == 'true'",
-      e2e: "needs.changes.outputs.e2e == 'true'",
-      audit: tested,
-      helm: tested,
-      'image-matrix': tested,
+      coverage: "always() && needs.changes.outputs.coverage == 'true'",
+      // TASK-148: the apps Playwright serves, built once per run.
+      'e2e-build':
+        "!cancelled() && needs.changes.outputs.e2e == 'true' && " +
+        "(needs.quality.result == 'success' || " +
+        "(needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))",
+      e2e:
+        "!cancelled() && needs.changes.outputs.e2e == 'true' && " +
+        "needs.e2e-build.result == 'success' && " +
+        "(needs.quality.result == 'success' || " +
+        "(needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))",
+      'image-matrix': "needs.changes.outputs.images == 'true'",
+      quality: "needs.changes.outputs.tested != 'true'",
+      audit: "needs.changes.outputs.tested != 'true'",
+      helm: "needs.changes.outputs.tested != 'true'",
     });
 
     // B never drops the tests that read the documents: when the API matrix
@@ -217,23 +229,33 @@ describe('the workflows', () => {
       jobs: Record<string, { steps?: { run?: string }[]; strategy?: { matrix?: unknown } }>;
     };
     const script = jobs['changes']?.steps?.[0]?.run ?? '';
-    const listed = /all='(\[[\s\S]*?\])'/u.exec(script)?.[1];
-    expect(listed, 'the `all` suite list in `changes`').toBeDefined();
-    const suites = JSON.parse(listed ?? '[]') as { app: string; shard: number; of: number }[];
+    // TASK-148: one count per suite for hosted runners and one for jeiger-ci;
+    // the shards themselves are generated from the counts, each 1..of
+    // (ci-classify.test.ts runs that and holds the result).
+    const counts = [...script.matchAll(/shards='(\{[^']*\})'/gu)].map(
+      (match) => JSON.parse(match[1] ?? '{}') as Record<string, number>,
+    );
+    expect(counts, 'the hosted and the jeiger-ci shard counts in `changes`').toHaveLength(2);
 
     const apps = readdirSync(join(repoRoot, 'apps')).filter((app) =>
       existsSync(join(repoRoot, 'apps', app, 'playwright.config.ts')),
     );
-    expect([...new Set(suites.map((suite) => suite.app))].toSorted()).toEqual(apps.toSorted());
-    for (const app of apps) {
-      const mine = suites.filter((suite) => suite.app === app);
-      const of = mine[0]?.of ?? 0;
-      expect(mine.every((suite) => suite.of === of)).toBe(true);
-      expect(mine.map((suite) => suite.shard)).toEqual(Array.from({ length: of }, (_, i) => i + 1));
+    for (const count of counts) {
+      expect(Object.keys(count).toSorted()).toEqual(apps.toSorted());
+      for (const of of Object.values(count)) expect(Number.isInteger(of) && of >= 1).toBe(true);
     }
     expect(jobs['e2e']?.strategy?.matrix).toMatchObject({
       suite: '${{ fromJSON(needs.changes.outputs.suites) }}',
+      // TASK-148: the engine is the event's, so WebKit is not a leg of a pull
+      // request at all (ci-classify.test.ts holds which event gets which).
+      project: '${{ fromJSON(needs.changes.outputs.projects) }}',
     });
+    expect(jobs['e2e-build']?.strategy?.matrix).toMatchObject({
+      app: '${{ fromJSON(needs.changes.outputs.builds) }}',
+    });
+    expect(jobs['integration']?.strategy?.matrix).toBe(
+      '${{ fromJSON(needs.changes.outputs.api_matrix) }}',
+    );
   });
 
   it('fails a Playwright job that skipped a test', () => {
@@ -253,6 +275,40 @@ describe('the workflows', () => {
     expect(steps[journeys]?.env?.['PLAYWRIGHT_JSON_OUTPUT_FILE']).toBeDefined();
     expect(check).toBe(journeys + 1);
     expect(steps[check]?.run).toMatch(/titles skipped[\s\S]*exit 1/u);
+  });
+
+  it('runs ci.yml on the jeiger-ci pool, with a variable back to hosted (TASK-148)', () => {
+    // The release workflows hold a registry write token and the cluster's OIDC
+    // trust; the CI box must never be where they run (ADR-046 §6).
+    const runsOn = (name: string) =>
+      Object.entries(
+        (parse(workflows.get(name) ?? '') as { jobs: Record<string, { 'runs-on'?: unknown }> })
+          .jobs,
+      ).map(([job, body]) => [job, body['runs-on']] as const);
+    for (const [job, value] of runsOn('ci.yml')) {
+      expect(value, `ci.yml/${job}`).toBe(
+        "${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}",
+      );
+    }
+    for (const name of ['deploy.yml', 'operand-images.yml']) {
+      for (const [job, value] of runsOn(name)) {
+        expect(value, `${name}/${job}`).toBe('ubuntu-24.04');
+      }
+      expect(workflows.get(name)).not.toMatch(/jeiger-ci|self-hosted/u);
+    }
+  });
+
+  it('runs the full set nightly and on demand, and never lets the nightly and a push cancel one another', () => {
+    const { on, concurrency } = parse(workflows.get('ci.yml') ?? '') as {
+      on: Record<string, unknown>;
+      concurrency: { group: string };
+    };
+    expect(Object.keys(on).toSorted()).toEqual(
+      ['pull_request', 'push', 'schedule', 'workflow_dispatch'].toSorted(),
+    );
+    // 01:30 UTC: clear of the CI box's 06:00 security reboot.
+    expect(on['schedule']).toEqual([{ cron: '30 1 * * *' }]);
+    expect(concurrency.group).toContain('github.event_name');
   });
 
   it('never weakens the audit gate below high', () => {

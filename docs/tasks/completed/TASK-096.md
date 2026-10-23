@@ -1,0 +1,53 @@
+- [x] TASK-096 · 2026-09-27 · PDD §18, §19 step 4 · PRD MON-1 (fee streams without deploys), FLAG-1 (progressive rollout), PLAN-2 (gates), and Phase 4 under the gate: HOME-5, CS-8, PAY-1..PAY-3, RSVP-2..RSVP-4, ADS-1, ADS-2, SVC-1, RST-1, QA-1, SOC-2, SOC-4 · **PRD §12 q864, q865 (new)** · **Gate and staging only. `v0.4.0` is released to staging** (revision 13, smoke 25/25 on the first attempt). The Phase-4 flags went on in two waves, 10% → 100% → enabled, with smoke 25/25 after every step. PDD §19 step 4 is proved with no deploy. Coverage is back above the floor at **93.01 / 87.32 / 92.38 / 94.12**. The **production release is TASK-096b**: there is no remote, no VPS and no second reviewer (q865). Nothing was pushed or published.
+  - **What the gate found, in order:**
+    - **Coverage was below the floor, and nobody had measured it since P75.** It stood at 82.59 / 73.84 / 79.30 / 84.53, about 1,800 branches short, almost all in Phase-4 modules. 155 unit-test files were added through each service's public methods over small fakes, plus a recording `EntityManager` for the SQL stores. No source file changed. The full `vitest run --coverage` (unit and integration) covered 695 files, 12,255 passed and 7 skipped. The only failures were in the user's untracked `test/quality/claude-md.test.ts`. `pnpm test:cov -- --flag` had never applied its flags: a literal `--` makes them file filters. That is recorded in memory.
+    - **No api image could be built.** `@nestjs/swagger` 12.0.2 (a21e0de0, after v0.3.0) declares an optional peer `typescript@^5.5 || ^6`, and `pnpm deploy --prod` refused 7.0.2 under strict peers. Only the fleet build found it, because nothing had built an image since P75. Fixed with a `peerDependencyRules` entry, because the peer serves only the compile-time plugin, which nothing loads (c92f17c4). The local tag was moved once to include the fix.
+    - **The SLO answered "no series" when nothing had failed.** Availability, the error budget and all seven `jeiger:api_error_ratio:*` rules divide an errors sum that is an empty vector in a window with no 5xx. So staging showed 0.129 over 30 days (P75's stale-slice outage, more than 7 days old) and nothing at all over 1h, 1d and 7d. The rules now fall back to `total * 0` and the panels to `or vector(0)`, and live Prometheus answers 0. `observability.test.ts` is mutation-checked on both halves (70a0e16b).
+    - **Release scripts, fixed:**
+      - `read -r T _ <<<"$(login …)"` hides a subshell's `die` from `set -e`, so `flag-rollout.sh` printed "PASS signed in" after a 429 and carried on with an empty token. The same shape was at seven sites in three scripts.
+      - A whole flag wave hit `THROTTLE_BUCKETS.auth`, which allows 20 logins a minute. The waves are now paced seven seconds apart.
+      - A `--to` step would have taken an already-enabled flag back down to a percentage (0dad2ef9).
+    - **Test fixes (none of them a product defect):**
+      - Both Reserve journeys booked "today" in Europe/London, where no slot is left after about 23:00. They now pin tomorrow (8102bb0f).
+      - WebKit dropped `fill()` on the door scanner and the promotion editor, so those fields are now read back. One WebKit door step needed more than 30 s, so that journey gets 90 s (38e139a2, 6a5a510e).
+      - The web "Send anyway" test clicked a button still disabled by a pending transition. That is the intermittent failure noted since P83a (ca01fdec).
+      - Ten API tests froze `Date.now` around a provider timeout computed off the clock: 19,999 for 20,000 under load (266a80b2).
+  - **Scripts added:**
+    - `infra/release/phase4-flags.sh` moves each wave through `flag-rollout.sh`, runs smoke between steps, refuses a run that finds `virtual_goods` on, and never lowers an enabled flag. `test/infra/phase4-flags.test.ts` holds its four lists to the flag catalogue: every flag is in exactly one list (mutation-checked).
+    - `infra/release/fee-stream.sh` is PDD §19 step 4 as evidence: the resolver before and after, a control region, and the Helm revision and restarts unchanged (6f0a68c9).
+  - **Verification:**
+    - `turbo run lint typecheck`: 23/23. `format:check`: clean.
+    - API coverage run as above. `turbo run test` for the other packages: green at `--concurrency=2`. With all 12 suites at once, the contracts property tests time out, and they pass alone (132 files, 2,767 tests).
+    - `pnpm audit --audit-level=high`: exit 0, with 3 moderate advisories. `shellcheck`: clean on every release script. `verify.sh`: 3,714 lines, matching.
+    - The 60 migrations since v0.3.0 are all additive. `events_type_check` narrows away `template`, which v0.3.0 could only write behind a flag that was off.
+    - Drift audit of the catalogue-built CHECKs: 211 checked, 0 drifted.
+    - **Playwright (local stack):**
+      - web: Chromium 50/50, WebKit all passing.
+      - business: Chromium and WebKit all passing, apart from `venue-bookings` ×2, recorded as failing on `main` since P75.
+      - admin: Chromium 25/25, WebKit all passing after the advertising fix.
+    - **Staging:**
+      - `deploy.sh`: revision 13, 25/25; all ten pods on v0.4.0 with 0 restarts.
+      - `pilot-date-events.sh`: 22/22.
+      - `phase4-flags.sh`: waves a and b through all three steps, smoke 25/25 after each.
+      - `fee-stream.sh`: 7/7. CA went 150 → 500 → 150, US stayed at 0, and revision 13's single pod never restarted.
+      - Dashboards were evaluated against live Prometheus. Commerce shows no PaymentIntent series because the rehearsal has no Stripe key, so no money moved.
+    - Evidence: `infra/release/evidence/p96-staging-release.txt`.
+  - **Not done:**
+    - The production release and the 24-hour production watch (TASK-096b, which carries this line's P77/P94j/P95 notes).
+    - No GitHub Actions run.
+    - The Detox journeys were not re-run, because no mobile source changed since TASK-094j.
+    - `query-embedding.service.ts` builds its debug log with `String(error)`, which would throw on a prototype-less rejection. The idiom is repo-wide and the AI port rejects with `Error`s, so it is not changed here.
+  - **Files:**
+    - `infra/release/{phase4-flags.sh (new), fee-stream.sh (new), flag-rollout.sh, pilot-date-events.sh, pilot-region.sh, evidence/p96-staging-release.txt (new)}`
+    - `infra/observability/{alerts/api-slo.rules.yaml, dashboards/jeiger-api.json}`
+    - `apps/api/test/{infra/{phase4-flags.test.ts (new), release-workflow.test.ts, observability.test.ts}, modules/** (155 files)}`
+    - `apps/{web,business,admin}/e2e/…`, `apps/web/test/unit/message-extras.test.tsx`
+    - `package.json`, `apps/api/package.json`, `pnpm-lock.yaml`
+    - `docs/{JEIGER_PRD.md, JEIGER_PDD.md, ops/CHECKLIST-release.md, ops/GO-LIVE.md (new)}`
+    - `Pending_Tasks.md`
+  - **No CLAUDE.md or `.claude/rules/` edit**: the working tree holds the user's own restructuring of both. Patterns for `quality-release.md`:
+    - **Measure coverage at every task that adds a module, and call vitest directly.** `pnpm <script> -- --flag` passes nothing.
+    - **Build every image at a phase gate even when no Dockerfile changed.** A patch bump in a dependency can add a peer that only `pnpm deploy --prod` checks.
+    - **An SLO ratio's error numerator falls back to zero** (`or total * 0` with a `by`, `or vector(0)` without one). Otherwise a perfect window is "No data", and a watch that expects series reads health as absence.
+    - **In bash, a failing `$(…)` inside a here-string is invisible to `set -e`.** Assign first (`X="$(…)" || exit 1`), then `read`.
+    - **A script that signs in per item is paced under `THROTTLE_BUCKETS.auth`.**

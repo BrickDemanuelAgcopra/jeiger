@@ -17,6 +17,34 @@
 #   · **No secret reaches a fork.** `secrets.TURBO_TOKEN` is empty on a
 #     pull_request from a fork, and every step that uses it degrades to the
 #     local cache rather than failing.
+#
+# **Where it runs (TASK-148, ADR-046 §6).** Every job runs on the self-hosted
+# `jeiger-ci` pool (infra/ci-runner/: one VPS, one fresh container and one
+# private Docker daemon per job). Setting the repository variable
+# `CI_RUNNER=hosted` sends every job back to GitHub's `ubuntu-24.04`, for when
+# the box is down. `deploy.yml` and `operand-images.yml` never run there: they
+# hold a registry write token and the cluster's OIDC trust, and the CI box
+# holds neither.
+#
+# **What runs when (TASK-148, owner 2026-10-22 after a ~$300 Actions charge).**
+# The `changes` job decides, per event, and the `CI` gate reads its answer:
+#
+#                         pull_request     push to main    nightly / dispatch
+#   quality, audit, helm  yes              yes             yes
+#   API unit + app boots  yes (not docs)   yes             yes
+#   API integration +     yes (not docs)   no              yes
+#     coverage floor
+#   Playwright Chromium   the PR's suites  no              every suite
+#   Playwright WebKit     no               every suite     every suite
+#   images (build + scan) yes              no              yes
+#
+# A push to `main` that is a tested merge (option A, TASK-115: its parents are
+# exactly the `main` its pull request was green on and that pull request's
+# head) runs Playwright WebKit only: the tree is the one the pull request run
+# proved, on every row but the engine it did not run.
+#
+# So only a nightly or dispatched run proves a commit whole, and a `v*` tag
+# needs one, green, on exactly its commit (`deploy.yml`, full-run.sh).
 # ---------------------------------------------------------------------------
 
 name: CI
@@ -29,6 +57,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The full run (TASK-148): every suite on both engines and the integration
+  # shards. 01:30 UTC so that it ends before the CI box's 06:00 security
+  # reboot (infra/ci-runner/ci-runner.sh); by hand before a tag.
+  schedule:
+    - cron: '30 1 * * *'
+  workflow_dispatch:
 
 # Deny by default; each job opens the one door it needs.
 permissions: {}
@@ -36,8 +70,9 @@ permissions: {}
 concurrency:
   # A new push to the same ref makes the run in progress irrelevant. `github.ref`
   # rather than the SHA, so superseded commits on a branch are cancelled but two
-  # different branches never cancel one another.
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # different branches never cancel one another. The event too: the nightly
+  # run and a push to `main` share a ref, and neither may cancel the other.
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -55,8 +90,8 @@ env:
 
 jobs:
   # -------------------------------------------------------------------------
-  # changes — whether a pull request touches anything Playwright exercises
-  # (TASK-108h). Only `e2e` reads the answer.
+  # changes — what this run schedules: by event (TASK-148, the table in the
+  # header) and, on a pull request, by what it touches (TASK-108h, TASK-115).
   #
   # Docs-only means every path the pull request touches — a rename's old path
   # too, so moving code into docs/ is not "docs" — is under docs/ or ends in
@@ -68,20 +103,30 @@ jobs:
   # -------------------------------------------------------------------------
   changes:
     name: What changed
-    runs-on: ubuntu-24.04
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 5
     permissions:
       pull-requests: read
       checks: read
-      # A: reading the PR a `main` commit came from and the base its run was
-      # tested on (the `ci/tested-base` status the `ci` job writes).
+      # Rule 2's compare of the pushed range, and rule 1a's read of the PR a
+      # `main` commit came from and the base its run was tested on (the
+      # `ci/tested-base` status the `ci` job writes).
       contents: read
       statuses: read
     outputs:
       e2e: ${{ steps.classify.outputs.e2e }}
       suites: ${{ steps.classify.outputs.suites }}
-      # B: whether the API matrix (unit, app boots, integration, coverage) runs.
+      # TASK-148: the Next.js apps `e2e-build` builds once for those suites.
+      builds: ${{ steps.classify.outputs.builds }}
+      # TASK-148: the Playwright engines this event runs.
+      projects: ${{ steps.classify.outputs.projects }}
+      # B: whether the API matrix runs at all, and (TASK-148) which parts of it.
       api: ${{ steps.classify.outputs.api }}
+      api_matrix: ${{ steps.classify.outputs.api_matrix }}
+      # TASK-148: the merged coverage floor (only beside every integration
+      # shard) and the image builds.
+      coverage: ${{ steps.classify.outputs.coverage }}
+      images: ${{ steps.classify.outputs.images }}
       # A: a push to `main` whose exact tree a pull request run already proved.
       tested: ${{ steps.classify.outputs.tested }}
       # A: whether this pull request run may vouch for its base. Not under rule
@@ -91,19 +136,27 @@ jobs:
     steps:
       - name: Classify the change set
         id: classify
-        # Which Playwright suites this run needs (owner, 2026-10-12: CI time
-        # and Actions minutes). Every rule fails towards running more:
+        # What this run needs (owner, 2026-10-12 and 2026-10-22: CI time and
+        # Actions minutes). Every rule fails towards running more:
         #
-        # 0. A push to `main` that is a merge commit whose parents are exactly
-        #    [the `main` its pull request was green on, that pull request's head]
-        #    (the PR is the one whose `merge_commit_sha` is this commit; the base
-        #    is its head's `ci/tested-base` status): nothing runs again — the
-        #    merge tree IS the tree that run tested (owner, 2026-10-17: Actions
-        #    minutes, option A). A squash or rebase merge has other parents and
-        #    runs everything. `pnpm audit` is skipped with the rest: a new
-        #    advisory is caught by the next pull request run, by Dependabot, and
-        #    by the audit step of docs/ops/CHECKLIST-release.md before any tag.
-        # 1. Not a pull request (any other push to `main`): every suite.
+        # 0. `schedule` or `workflow_dispatch`: the full run — every suite on
+        #    Chromium and WebKit, every API part with the coverage floor, the
+        #    images (TASK-148). The one run a release may cite (full-run.sh).
+        # 1a. A push to `main` that is a merge commit whose parents are exactly
+        #    [the `main` its pull request was green on, that pull request's
+        #    head] (the PR is the one whose `merge_commit_sha` is this commit;
+        #    the base is its head's `ci/tested-base` status): Playwright WebKit
+        #    only. The merge tree IS the tree that run tested (owner,
+        #    2026-10-17, option A), on Chromium, so WebKit is the one thing it
+        #    has not proved. A squash or rebase merge has other parents and
+        #    takes rule 1b. `pnpm audit` is skipped with the rest: a new
+        #    advisory is caught by the next pull request run, by Dependabot,
+        #    the nightly run, and the audit step of
+        #    docs/ops/CHECKLIST-release.md before any tag.
+        # 1b. Any other push (`main`): quality, audit and helm, the API unit
+        #    parts and app boots, and WebKit on every suite — the engine no pull
+        #    request ran. No integration, coverage or images: the pull request
+        #    ran those, and the nightly run proves the merge (TASK-148).
         # 2. A push whose only new files are docs or task files, on top of a
         #    commit whose `CI` check passed: none — that commit's Playwright
         #    result stands. Its diff must be a fast-forward of fewer than 300
@@ -120,6 +173,9 @@ jobs:
         #    the API's own tests and .claude/ are NOT shared code for Playwright —
         #    it builds and serves the apps from source against infra/local alone.
         #    They still run every API suite.
+        #
+        # A pull request's Playwright is Chromium only (TASK-148, amending
+        # TASK-108h); WebKit runs on `main` and nightly.
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
@@ -129,49 +185,86 @@ jobs:
           BEFORE: ${{ github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           SHA: ${{ github.sha }}
+          RUNNER: ${{ vars.CI_RUNNER }}
         run: |
-          all='[
-            {"app":"web","filter":"@jeiger/web","shard":1,"of":2},
-            {"app":"web","filter":"@jeiger/web","shard":2,"of":2},
-            {"app":"business","filter":"@jeiger/business","shard":1,"of":3},
-            {"app":"business","filter":"@jeiger/business","shard":2,"of":3},
-            {"app":"business","filter":"@jeiger/business","shard":3,"of":3},
-            {"app":"admin","filter":"@jeiger/admin","shard":1,"of":4},
-            {"app":"admin","filter":"@jeiger/admin","shard":2,"of":4},
-            {"app":"admin","filter":"@jeiger/admin","shard":3,"of":4},
-            {"app":"admin","filter":"@jeiger/admin","shard":4,"of":4}
+          # Playwright shards per suite (see `e2e` below). On jeiger-ci, fewer
+          # and longer (TASK-148): every shard pays the stack's start again, and
+          # there four runners take every job of the run.
+          if [[ $RUNNER == hosted ]]; then
+            shards='{"web":2,"business":3,"admin":4}'
+          else
+            shards='{"web":2,"business":2,"admin":2}'
+          fi
+          all="$(jq -c '[to_entries[] | .key as $app | .value as $of | range(1; $of + 1)
+            | {app: $app, filter: "@jeiger/\($app)", shard: ., of: $of}]' <<< "$shards")"
+          # The API matrix's parts: the unit project's two store-less shards, its
+          # twelve app-boot files on the local stack, and the integration
+          # project's four Testcontainers shards (see `integration` below).
+          unit_parts='[
+            {"part":"unit 1/2","args":"--project unit --shard=1/2","skip_boots":"1"},
+            {"part":"unit 2/2","args":"--project unit --shard=2/2","skip_boots":"1"},
+            {"part":"unit app boots","args":"--project unit e2e.test.ts","stack":true}
           ]'
-          # `api` defaults to true: every rule below that does not say otherwise
-          # runs the API matrix.
+          integration_parts='[
+            {"part":"integration 1/4","args":"--project integration --shard=1/4"},
+            {"part":"integration 2/4","args":"--project integration --shard=2/4"},
+            {"part":"integration 3/4","args":"--project integration --shard=3/4"},
+            {"part":"integration 4/4","args":"--project integration --shard=4/4"}
+          ]'
+          # A pull request's defaults; rules 0 and 1 replace them. `api` is true
+          # unless a rule says otherwise.
           api=true
+          projects='["chromium"]'
+          parts="$(jq -c --argjson more "$integration_parts" '. + $more' <<< "$unit_parts")"
+          coverage=true
+          images=true
+          tested=false
+          emit() {
+            [[ $api == true ]] || coverage=false
+            echo "API matrix: ${api} ($(jq -r 'map(.part) | join(", ")' <<< "$parts")); coverage floor: ${coverage}; images: ${images}; tested merge: ${tested}"
+            {
+              echo "api=${api}"
+              echo "api_matrix={\"include\":${parts}}"
+              echo "coverage=${coverage}"
+              echo "images=${images}"
+              echo "projects=${projects}"
+              echo "tested=${tested}"
+            } >> "$GITHUB_OUTPUT"
+          }
           run_suites() {
             local suites
             suites="$(jq -c --argjson apps "$1" '[.[] | select(.app as $a | $apps | index($a))]' <<< "$all")"
-            echo "Playwright suites: $(jq -r 'map(.app) | unique | join(", ")' <<< "$suites")"
-            echo "API matrix: ${api}"
+            echo "Playwright suites: $(jq -r 'map(.app) | unique | join(", ")' <<< "$suites") on $(jq -r 'join(", ")' <<< "$projects")"
+            emit
             {
               echo "e2e=true"
               echo "suites=${suites}"
-              echo "api=${api}"
-              echo "tested=false"
+              # Business's shards serve apps/web too, for the cross-app specs.
+              echo "builds=$(jq -c 'map(.app) | if index("business") then . + ["web"] else . end | unique' <<< "$suites")"
             } >> "$GITHUB_OUTPUT"
             exit 0
           }
           skip_all() {
             echo "::notice::$1"
-            echo "API matrix: ${api}"
+            emit
             {
               echo "e2e=false"
               echo "suites=[]"
-              echo "api=${api}"
-              echo "tested=false"
+              echo "builds=[]"
             } >> "$GITHUB_OUTPUT"
             exit 0
           }
           docs_only() { [[ -z "$(grep -vE '^docs/|\.md$' <<< "$1" || true)" ]]; }
 
+          if [[ $EVENT == schedule || $EVENT == workflow_dispatch ]]; then
+            # Rule 0: the full run.
+            echo "The full run (${EVENT})."
+            projects='["chromium","webkit"]'
+            run_suites '["web","business","admin"]'
+          fi
           if [[ $EVENT != pull_request ]]; then
-            # Rule 0. Any failure to read the PR or the status runs everything.
+            projects='["webkit"]'
+            # Rule 1a. Any failure to read the PR or the status takes rule 1b.
             pulls="$(gh api "repos/${REPO}/commits/${SHA}/pulls" || echo '[]')"
             pr_head="$(jq -r --arg sha "$SHA" 'map(select(.merge_commit_sha == $sha))[0].head.sha // ""' <<< "$pulls" || true)"
             parents="$(gh api "repos/${REPO}/commits/${SHA}" --jq '[.parents[].sha]' || echo '[]')"
@@ -185,16 +278,17 @@ jobs:
             echo "pull request head: ${pr_head:-none}; parents: $(jq -c . <<< "$parents"); tested on: ${tested_base:-none}"
             if [[ -n $tested_base && -n $pr_head ]] &&
               jq -e --arg base "$tested_base" --arg head "$pr_head" '. == [$base, $head]' <<< "$parents" >/dev/null; then
-              echo "::notice::${pr_head:0:8} was green on exactly ${tested_base:0:8}, and this merge is [${tested_base:0:8}, ${pr_head:0:8}]: its tree is the one that run tested. Nothing runs again."
-              {
-                echo "e2e=false"
-                echo "suites=[]"
-                echo "api=false"
-                echo "tested=true"
-              } >> "$GITHUB_OUTPUT"
-              exit 0
+              echo "::notice::${pr_head:0:8} was green on exactly ${tested_base:0:8}, and this merge is [${tested_base:0:8}, ${pr_head:0:8}]: its tree is the one that run tested. Only WebKit, which it did not run, runs now."
+              tested=true
+              api=false
+              images=false
+              run_suites '["web","business","admin"]'
             fi
-            echo "Not a pull request."
+            # Rule 1b: any other push to `main`.
+            echo "A push: quality, the API unit parts, and WebKit on every suite."
+            parts="$(jq -c . <<< "$unit_parts")"
+            coverage=false
+            images=false
             run_suites '["web","business","admin"]'
           fi
 
@@ -251,10 +345,12 @@ jobs:
     name: Lint, typecheck, unit tests, build
     needs: [changes]
     if: needs.changes.outputs.tested != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # 45, not 30: unit tests now run one package at a time (below), and the
-    # three Next.js builds follow them (TASK-108f).
-    timeout-minutes: 45
+    # three Next.js builds follow them (TASK-108f). 60 on jeiger-ci (TASK-148):
+    # with its three cores and a cold turbo cache (6 of 44 tasks cached) the
+    # job reached the Next.js builds' end at 44 min and was cancelled at 45.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -272,7 +368,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Restore turbo cache
         # Belt and braces for the remote cache: this is what a fork PR, which
@@ -333,8 +432,12 @@ jobs:
       # are real, and the pedantic tier would flag several hundred deliberate
       # choices in scripts that predate this step.
       #
-      # `shellcheck` is preinstalled on ubuntu-24.04 runners, so this needs no
-      # setup step and adds a couple of seconds.
+      # `shellcheck` is preinstalled on ubuntu-24.04 runners; the `jeiger-ci`
+      # image has none, and installs Ubuntu's — the same 24.04 package the
+      # hosted image carries (TASK-148).
+      - name: Install shellcheck
+        run: command -v shellcheck > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck; }
+
       - name: Shell scripts
         run: |
           set -euo pipefail
@@ -408,7 +511,7 @@ jobs:
     name: API tests ${{ matrix.part }}
     needs: [changes]
     if: needs.changes.outputs.api == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # Four containers, of which Cassandra alone takes ~90s to reach UN.
     timeout-minutes: 45
     permissions:
@@ -416,21 +519,15 @@ jobs:
     strategy:
       # Every part reports, so one red part does not hide another's failures.
       fail-fast: false
-      matrix:
-        include:
-          # The twelve `*.e2e.test.ts` files of the unit project boot the whole
-          # application against the stores a developer runs (`pnpm infra:up`),
-          # as they do locally; with none running they hang in `beforeAll` (the
-          # first GitHub runs: SIGABRT, then 120 s and 300 s hook timeouts). So
-          # they are a part of their own, on the local stack, and the other
-          # unit files need nothing.
-          - { part: unit 1/2, args: --project unit --shard=1/2, skip_boots: '1' }
-          - { part: unit 2/2, args: --project unit --shard=2/2, skip_boots: '1' }
-          - { part: unit app boots, args: --project unit e2e.test.ts, stack: true }
-          - { part: integration 1/4, args: --project integration --shard=1/4 }
-          - { part: integration 2/4, args: --project integration --shard=2/4 }
-          - { part: integration 3/4, args: --project integration --shard=3/4 }
-          - { part: integration 4/4, args: --project integration --shard=4/4 }
+      # The twelve `*.e2e.test.ts` files of the unit project boot the whole
+      # application against the stores a developer runs (`pnpm infra:up`), as
+      # they do locally; with none running they hang in `beforeAll` (the first
+      # GitHub runs: SIGABRT, then 120 s and 300 s hook timeouts). So they are a
+      # part of their own, on the local stack, and the other unit files need
+      # nothing. The parts are listed in `changes` (`unit_parts`,
+      # `integration_parts`), which drops the integration shards on a push to
+      # `main` (TASK-148).
+      matrix: ${{ fromJSON(needs.changes.outputs.api_matrix) }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -444,7 +541,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -520,9 +620,11 @@ jobs:
     needs: [changes, integration]
     # On a red shard too: the merged report still says which tests failed and
     # what the coverage was, and this job fails as well, which is correct. Not
-    # when the matrix was never meant to run (option B, and A's tested merge).
-    if: always() && needs.changes.outputs.api == 'true'
-    runs-on: ubuntu-24.04
+    # when the matrix was never meant to run (option B), nor beside the unit
+    # parts alone (a push to `main`, TASK-148): one part's coverage is under the
+    # floor by construction.
+    if: always() && needs.changes.outputs.coverage == 'true'
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -539,7 +641,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -601,14 +706,116 @@ jobs:
   # Admin's `a11y.spec.ts` is ~9 min of one file and sets that floor. Each
   # shard repeats ~8 min of stack start, which is the price of the wall clock.
   #
+  # **On jeiger-ci, web 2, business 2, admin 2** (TASK-148). A job there runs
+  # ~2x as long as on a hosted runner (per file, business 1.92x and admin 2.5x
+  # on run 39897235154), and its four runners take every job of the run, so
+  # each shard's setup comes out of the same four. Split by test count as
+  # Playwright does, run 39875685359's per-file times x those ratios give web
+  # 15.9/22.6, business 19.8/17.9 and admin 20.8/26.4 test minutes per shard:
+  # no longer than an integration shard there (24-31 min), with three setups
+  # fewer than 2/3/4.
+  #
+  # **The apps are built once, by `e2e-build`** (TASK-148), and a shard only
+  # serves its download: the webServer's own `next build` was nine builds a
+  # run, and on jeiger-ci one alone outlasted its 180 s.
+  #
   # **Skipped when a pull request changes only docs and task files** (the
   # `changes` job below, TASK-108h): nothing Playwright exercises reads them.
   # `main` always runs it, and the `ci` job accepts the skip only then.
+  #
+  # **One engine per event (TASK-148, amending TASK-108h):** a pull request runs
+  # Chromium, a push to `main` runs WebKit, the nightly and dispatched runs both.
+  # A leg the event does not run is not in the matrix at all, so it can neither
+  # pass nor fail — the `CI` gate never sees it.
+  e2e-build:
+    name: Build ${{ matrix.app }} for Playwright
+    needs: [quality, changes]
+    # As `e2e` below.
+    if: >-
+      !cancelled() && needs.changes.outputs.e2e == 'true' &&
+      (needs.quality.result == 'success' ||
+      (needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.builds) }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # As in `quality`.
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
+
+      - name: Restore turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        # The app with its .env.example as `.env` and its suite's origin, as
+        # the webServer's own build had them: `next build` inlines both
+        # (NEXT_PUBLIC_*). The app itself outside turbo, whose cache key does
+        # not carry those values; its packages through turbo. The `.env` the
+        # build copies into the standalone output is not uploaded: each shard
+        # writes its own, with keys made up for that run.
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          case "$APP" in
+            web) port=3000 ;;
+            business) port=3002 ;;
+            admin) port=3003 ;;
+            *) echo "::error::no Playwright origin for ${APP}"; exit 1 ;;
+          esac
+          cp "apps/${APP}/.env.example" "apps/${APP}/.env"
+          pnpm turbo run build --filter="@jeiger/${APP}^..."
+          NEXT_PUBLIC_SITE_URL="http://localhost:${port}" pnpm --filter "@jeiger/${APP}" build
+          rm -f "apps/${APP}/.next/standalone/apps/${APP}/.env"
+          # tar, not the artifact's own zip: the standalone node_modules is
+          # pnpm's symlinks, which a zip would not keep. The server carries the
+          # checkout's absolute path (outputFileTracingRoot); a shard runs on
+          # the same pool as this job (`CI_RUNNER`), so it is the same path.
+          tar --zstd -cf "e2e-${APP}.tar.zst" -C "apps/${APP}" .next/standalone .next/static
+
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-build-${{ matrix.app }}
+          path: e2e-${{ matrix.app }}.tar.zst
+          retention-days: 1
+          if-no-files-found: error
+
   e2e:
     name: Playwright (${{ matrix.suite.app }} ${{ matrix.suite.shard }}/${{ matrix.suite.of }}, ${{ matrix.project }})
-    needs: [quality, changes]
-    if: needs.changes.outputs.e2e == 'true'
-    runs-on: ubuntu-24.04
+    needs: [quality, changes, e2e-build]
+    # After `quality`, except on a tested merge (rule 1a), where `quality` is
+    # skipped because the pull request run already passed it on this tree.
+    # After `e2e-build`, whose apps it serves.
+    if: >-
+      !cancelled() && needs.changes.outputs.e2e == 'true' &&
+      needs.e2e-build.result == 'success' &&
+      (needs.quality.result == 'success' ||
+      (needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # The consumer suite alone ran 52 minutes on WebKit with the stack's own
     # start on top; at 60 its Chromium twin was cancelled mid-run (TASK-108g).
     timeout-minutes: 90
@@ -619,7 +826,7 @@ jobs:
       matrix:
         # Chosen by `changes`: the suites this change set needs (owner, 2026-10-12).
         suite: ${{ fromJSON(needs.changes.outputs.suites) }}
-        project: [chromium, webkit]
+        project: ${{ fromJSON(needs.changes.outputs.projects) }}
     steps:
       - name: Make room
         # The consumer suite filled the runner's disk near its end ("No space
@@ -642,7 +849,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -668,25 +878,34 @@ jobs:
         # builds with none running.
         #
         # Only what the stack runs, plus what this job's app is built from
-        # (`^...`: its dependencies, not the app). Playwright's webServer runs the
-        # app's own `next build`, so `pnpm build` built all three Next.js apps for
+        # (`^...`: its dependencies, not the app), which the specs import. The
+        # app is `e2e-build`'s; `pnpm build` built all three Next.js apps for
         # nothing — and still took the web job's runner down once (TASK-108g).
         env:
           FILTER: ${{ matrix.suite.filter }}
         run: pnpm turbo run build --filter='@jeiger/api...' --filter='@jeiger/game...' --filter="${FILTER}^..."
 
-      - name: Build apps/web for the business suite's cross-app specs
+      - name: Download this suite's app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-build-${{ matrix.suite.app }}
+
+      - name: Download apps/web for the business suite's cross-app specs
         # business-page, group-branding, groups-flow and reservations finish in
-        # the consumer app and skip without one at :3000 (TASK-108h). Built here,
-        # before the stack, for the memory reason above; with its own .env, which
-        # `next build` copies into the standalone output, and its origin inlined.
+        # the consumer app and skip without one at :3000 (TASK-108h).
         if: matrix.suite.app == 'business'
-        env:
-          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-build-web
+
+      - name: Unpack the builds
         run: |
-          cp apps/web/.env.example apps/web/.env
-          sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" apps/web/.env
-          pnpm --filter @jeiger/web build
+          for archive in e2e-*.tar.zst; do
+            app="${archive#e2e-}"
+            app="${app%.tar.zst}"
+            tar --zstd -xf "$archive" -C "apps/${app}"
+            rm "$archive"
+          done
 
       - name: Bring up the local stack
         # Creates infra/local/.env from the example, starts the containers, and
@@ -836,10 +1055,15 @@ jobs:
           if [[ $APP == web ]]; then
             echo "CMS_REVALIDATE_SECRET=${E2E_CMS_SECRET}" >> "apps/${APP}/.env"
           fi
+          # Where the prebuilt server reads it (`e2e-build` uploads none).
+          cp "apps/${APP}/.env" "apps/${APP}/.next/standalone/apps/${APP}/.env"
 
       - name: Serve apps/web for the business suite
         if: matrix.suite.app == 'business'
         run: |
+          env=apps/web/.next/standalone/apps/web/.env
+          cp apps/web/.env.example "$env"
+          sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" "$env"
           (cd apps/web && node scripts/serve-standalone.mjs 3000 > ../../web.log 2>&1 &)
           for _ in $(seq 1 30); do
             if curl -fsS http://localhost:3000/api/health > /dev/null; then
@@ -855,7 +1079,9 @@ jobs:
       - name: Install the browser
         # WebKit covers the one class of failure Chromium cannot, which is
         # Safari's cookie handling — and this app's whole session model is
-        # cookies. Each job installs only its own engine.
+        # cookies. Each job installs only its own engine. `--with-deps` runs
+        # apt as root: hosted runners and the jeiger-ci container both have
+        # passwordless sudo.
         env:
           FILTER: ${{ matrix.suite.filter }}
           PROJECT: ${{ matrix.project }}
@@ -868,6 +1094,8 @@ jobs:
           SHARD: ${{ matrix.suite.shard }}/${{ matrix.suite.of }}
           # Read by the step below; the config's own reporters are kept.
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/playwright-results.json
+          # Serve `e2e-build`'s app instead of building one (playwright.config.ts).
+          E2E_PREBUILT: '1'
         run: |
           pnpm --filter "$FILTER" exec playwright test --project="$PROJECT" --shard="$SHARD"             --reporter=github,list,json
 
@@ -925,7 +1153,7 @@ jobs:
     name: Dependency audit
     needs: [changes]
     if: needs.changes.outputs.tested != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -942,7 +1170,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -985,7 +1216,7 @@ jobs:
     name: Helm chart (lint, render, snapshot)
     needs: [changes]
     if: needs.changes.outputs.tested != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1021,8 +1252,10 @@ jobs:
   image-matrix:
     name: Resolve image matrix
     needs: [changes]
-    if: needs.changes.outputs.tested != 'true'
-    runs-on: ubuntu-24.04
+    # Not on a push to `main` (TASK-148): the pull request built and scanned
+    # them, and the nightly run does again.
+    if: needs.changes.outputs.images == 'true'
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1052,7 +1285,7 @@ jobs:
   images:
     name: Build ${{ matrix.image.name }}
     needs: [image-matrix, quality]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -1143,8 +1376,9 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, quality, integration, coverage, e2e, helm, audit, image-matrix, images]
-    runs-on: ubuntu-24.04
+    needs:
+      [changes, quality, integration, coverage, e2e-build, e2e, helm, audit, image-matrix, images]
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 5
     permissions:
       # Option A: the `ci/tested-base` status on a green pull request's head,
@@ -1159,11 +1393,21 @@ jobs:
         # `needs.<job>.result` is 'success', 'failure', 'cancelled' or 'skipped'.
         # Skipped counts as failure here: a job that did not run has not proved
         # anything, and `if: always()` means this step is reached even then.
-        # The exceptions are skips `changes` decided, never a skip because an
+        # The exceptions are skips `changes` scheduled, never a skip because an
         # upstream job failed (that job's own result reports it):
-        #   · `e2e` when `changes` said no suite (TASK-108h);
-        #   · `integration` and `coverage` when it said no API matrix (option B);
-        #   · every job when it said this `main` push was already tested (A).
+        #   · `e2e` and `e2e-build` when `changes` said no suite (TASK-108h);
+        #   · `integration` when it said no API matrix (option B);
+        #   · `coverage` when it said no coverage floor (option B, a push);
+        #   · `image-matrix` and `images` when it said no images (a push);
+        #   · every job but `e2e` and its `e2e-build` when it said this push is
+        #     a tested merge (A).
+        #
+        # A matrix leg the event does not run (WebKit on a pull request, an
+        # integration shard on a push) is not skipped: `changes` never put it in
+        # the matrix, so there is no leg to report. A test that skips INSIDE a
+        # leg that ran is a failure of that leg (`No test skipped`), and the
+        # leg's failure is the job's — so this gate tells the two apart by
+        # construction: policy shapes the matrix, a skip fails the job.
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
@@ -1171,13 +1415,17 @@ jobs:
           failed="$(jq -r '
             (.changes.outputs.e2e // "") as $e2e
             | (.changes.outputs.api // "") as $api
+            | (.changes.outputs.coverage // "") as $coverage
+            | (.changes.outputs.images // "") as $images
             | (.changes.outputs.tested // "") as $tested
             | to_entries[]
             | select(.value.result != "success")
             | select((.value.result == "skipped" and (
-                (.key == "e2e" and $e2e == "false")
-                or ((.key == "integration" or .key == "coverage") and $api == "false")
-                or (.key != "changes" and $tested == "true")
+                ((.key == "e2e" or .key == "e2e-build") and $e2e == "false")
+                or (.key == "integration" and $api == "false")
+                or (.key == "coverage" and $coverage == "false")
+                or ((.key == "image-matrix" or .key == "images") and $images == "false")
+                or (.key != "changes" and .key != "e2e" and .key != "e2e-build" and $tested == "true")
               )) | not)
             | .key' <<< "$NEEDS")"
           if [[ -n $failed ]]; then
@@ -1189,9 +1437,10 @@ jobs:
       # `main` it was tested on: the first parent of the merge commit GitHub
       # built for it (`github.sha`), read rather than taken from the event, so
       # it is the base the suites actually saw. `changes` reads it back on the
-      # push to `main` and runs nothing again when the merge sits on that same
-      # commit. Only after the step above passed, never under rule 2, and never
-      # failing the check: a missing status only means the merge runs it all.
+      # push to `main` (rule 1a) and runs only WebKit when the merge sits on
+      # that same commit. Only after the step above passed, never under rule 2,
+      # and never failing the check: a missing status only means the merge
+      # takes rule 1b.
       - name: Record the base this pull request was tested on
         if: github.event_name == 'pull_request' && needs.changes.outputs.proof != 'false'
         continue-on-error: true

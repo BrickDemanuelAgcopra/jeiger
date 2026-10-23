@@ -428,7 +428,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await expect(shown(page, 'month-grid')).toContainText(`${PREFIX} calendar check`);
 
     // A page of its own for the sweep, so the collector hears only the event
-    // routes — not the home feed the card menu was opened on (see Completed_Tasks).
+    // routes — not the home feed the card menu was opened on (see docs/tasks/completed/).
     const sweep = await context.newPage();
     const violations = await collectCspViolations(sweep);
     for (const route of [

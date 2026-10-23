@@ -69,3 +69,45 @@ describe('CLAUDE.md stays small enough to load every session', () => {
     for (const name of listed) expect(ruleFiles).toContain(name);
   });
 });
+
+/**
+ * One file per completed task (prod operator, 2026-10-22; TASK-148). A single
+ * append-only `Completed_Tasks.md` conflicted between every pair of open PRs,
+ * and each conflict cost a rebase, a cmp and a fresh verdict. These hold the
+ * layout CLAUDE.md's "Task files" section describes, so a session working from
+ * memory of the old file is told rather than silently recreating it.
+ */
+const COMPLETED_DIR = join(REPO_ROOT, 'docs', 'tasks', 'completed');
+const ENTRY = /^- \[[x ]\] (TASK-[0-9]+[a-z0-9]*)(?=[ ·]|$)/;
+const taskFiles = existsSync(COMPLETED_DIR)
+  ? readdirSync(COMPLETED_DIR).filter((name) => name !== 'README.md')
+  : [];
+
+describe('completed tasks are one file per task', () => {
+  it('has no root Completed_Tasks.md', () => {
+    expect(
+      existsSync(join(REPO_ROOT, 'Completed_Tasks.md')),
+      'write docs/tasks/completed/TASK-###.md',
+    ).toBe(false);
+  });
+
+  it('describes the layout in the root Task files section', () => {
+    const section = rootText.slice(rootText.indexOf('## Task files'));
+    expect(section).toContain('`docs/tasks/completed/TASK-###.md`');
+  });
+
+  it('has the task records', () => {
+    expect(taskFiles.length).toBeGreaterThan(0);
+  });
+
+  it.each(taskFiles)('%s is named for a task and holds only that task', (name) => {
+    const id = /^(TASK-[0-9]+[a-z0-9]*)\.md$/.exec(name)?.[1];
+    expect(id, 'name it TASK-###.md').toBeDefined();
+    const ids = readFileSync(join(COMPLETED_DIR, name), 'utf8')
+      .split(/\r?\n/)
+      .map((line) => ENTRY.exec(line)?.[1])
+      .filter((found) => found !== undefined);
+    expect(ids.length, 'a record starts with its `- [x] TASK-###` line').toBeGreaterThan(0);
+    expect(new Set(ids)).toEqual(new Set([id]));
+  });
+});

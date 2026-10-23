@@ -28,9 +28,9 @@
  *    table says it covers, and the table would go on saying it.
  * 3. **A waiver expires by itself.** It names the task that owns the scenario,
  *    and that task must still be open in `Pending_Tasks.md`. The prompt that
- *    completes TASK-059 does not have to remember this file: moving its line to
- *    `Completed_Tasks.md` fails this test until the load run it promised is
- *    here.
+ *    completes TASK-059 does not have to remember this file: recording it in
+ *    `docs/tasks/completed/` and closing its line fails this test until the load
+ *    run it promised is here.
  *
  * What this file does **not** do is run any of them. It is an inventory check,
  * which is why it is a fast unit test and not an `.e2e.` one.

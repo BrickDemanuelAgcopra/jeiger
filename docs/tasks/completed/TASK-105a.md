@@ -1,0 +1,111 @@
+- [x] TASK-105a · 2026-10-03 · PRD FLAG-1 (DATE-7's pilot cohort) · feature map §37 row 3 · PDD §4 (`flags`), §5.2 · ADR-160 (new) · PRD §12 q448, q713 (updated), q1076–q1081 (new). **TASK-105 split four ways before any code (overflow rule): this is the experiments API core and carries all three acceptance items; Bee's API is 105b, the clients 105c, the consoles 105d.**
+  - **What shipped:**
+    - **Contracts (`packages/contracts/src/experiments.ts`, new):**
+      - `EXPERIMENT_SURFACES`, a closed catalogue built like `FLAG_KEYS`. Each surface names its flag, its arms with the control first, and its goals:
+        - `bee_pilot`: `swipe` | `bee` (flag `bee_pilot`, goal `match.created`);
+        - `suggest_a_date`: `shown` | `hidden` (`event.sent`);
+        - `liked_you_layout`: `grid` | `list` (`match.created`).
+      - The state machine (`experimentTransition`).
+      - The input, update, transition, read, results, assignments, exposure and explanation schemas. A surface's unknown arms, a missing control, shares not summing to 10 000, and goals the surface cannot count are all refused.
+      - `assignExperimentVariant`.
+    - **Migration `1789010500000-Experiments`:**
+      - Reshapes P08's empty `experiments` stub into typed columns. `up` refuses if a stub row exists; `down` restores the stub.
+      - CHECKs for states, traffic, started/ended and winner.
+      - Partial unique index `experiments_one_live`: one running or paused experiment per surface.
+      - New table `experiment_exposures`: `PK(experiment_key, user_id)`, first arm kept, `converted_at` after first exposure.
+    - **`modules/flags/experiments/` (new):**
+      - `experiment-evaluator.ts` (pure): five gates (`not_running`, `anonymous`, `flag`, `audience`, `cohort`, `traffic`), then `rolloutBucket(userId, 'experiment:<key>')` over the weights. The traffic salt is independent of that one.
+      - `experiments.store.ts` (SQL).
+      - `experiments.service.ts`:
+        - `ExperimentsReader` (`assignments`, `assignmentFor`, `expose`), exported from `FlagsModule` for 105b;
+        - a Redis-cached running list;
+        - an hourly `SET NX` exposure guard;
+        - every failure answers `null` (control);
+        - audited admin writes;
+        - arms and goal frozen once started.
+      - `experiments.controller.ts`: `GET /experiments/assignments`, `POST /experiments/:surface/exposures` (server-computed arm).
+      - `admin-experiments.controller.ts`: `/admin/experiments` list, create, read, update, delete-draft, `…/status`, `…/results`, `…/assignment` (`permission.flag.read|edit`).
+      - `experiment-conversions.consumer.ts`: `match.created` converts both people; `event.sent` converts the user actor.
+      - `experiments-data-rights.contributor.ts`: erases and exports exposures. FlagsModule is in api-core, api-worker and the indexer.
+  - **Verification:**
+    - **Start of session:**
+      - Gates green: `turbo run lint typecheck` 23/23, `format:check` clean.
+      - `pnpm outdated` took `@colyseus/schema` 5.0.36 (game 50/50, typecheck clean). Everything else is a recorded hold.
+    - **Unit:**
+      - `experiment-evaluator.test.ts` **22**:
+        - every gate;
+        - determinism;
+        - the hash and salt pinned;
+        - independent whether/which salts;
+        - traffic monotonicity (10% → 60% → 100% keeps everyone's arm);
+        - two experiments split independently;
+        - 50/50, 90/10 and 25/75 within ±2 points at 10 000 people, and traffic 30% within ±2;
+        - **cohort gating with the real `evaluateFlag`** (`bee_pilot` `beta` + `countries: ['GB']`):
+          - the invited cohort in GB is split between both arms;
+          - 2 000 uninvited people are in no arm;
+          - invited people in US, or with no country, are in no arm;
+          - flag off puts nobody in.
+      - `experiments.service.test.ts` **22**:
+        - every surface answered;
+        - a flag failure, a Redis failure and a PostgreSQL failure;
+        - cache drop on write;
+        - exposure written once per hour with the server's arm;
+        - nothing written for no arm, anonymous or paused;
+        - a failed write answers `null` and frees the guard;
+        - the admin rules (frozen arms/goal, draft-only arm edits, concluded read-only, transitions, one live per surface, winner, delete-draft, results with `null` rate, explain).
+      - Contracts `experiments.test.ts` **31** (every state × action).
+    - **Integration** (Testcontainers PostgreSQL, real `FlagsService`/`AuditService`), `experiments.integration.test.ts` **11**:
+      - migration up/down/up;
+      - CHECKs and `experiments_one_live` hold past the service;
+      - the invited cohort in GB logged once each with the server's arm (equal to `assignExperiment`), both arms present;
+      - nobody logged outside the cohort or country;
+      - first arm kept;
+      - paused logs nothing, and resume restores the arm;
+      - frozen arms, with audit rows `experiment.create`/`experiment.transition`;
+      - conversions:
+        - none before exposure, none for another goal;
+        - the unexposed side not counted;
+        - a redelivery changes nothing;
+        - none after conclude;
+        - results counts;
+      - explain;
+      - erasure removes only that person's rows.
+      - All-migrations suites still green: analytics **8**, dues **10**; flags **19**.
+    - **Mutations**, each red and restored byte for byte (copied aside, never `git checkout`):
+      - one salt for traffic and arm → the independence test fails;
+      - cohort gate removed → the cohort test fails;
+      - `converted_at IS NULL` removed → the integration redelivery test fails.
+    - **Totals:**
+      - api unit **666 files, 11 847 passed, 1 skipped (re-run after the fixes, exit 0)**. The first full run failed 2: the admin-route registry and the OpenAPI digest, which needed the new routes. Both were updated; the digest diff is 173 insertions and 0 deletions.
+      - Contracts **158 files, 3 353**.
+      - Sweep/route-shadowing/flags-routes e2e **26**.
+      - `check-catalogues` snapshot gained `EXPERIMENT_STATES`.
+    - **End of session:** `turbo run lint typecheck` **23/23**, `format:check` clean.
+    - **Not run:**
+      - Playwright/Detox: no client change; that is 105c.
+      - The rest of `test:integration`.
+    - **Notes:**
+      - **My own error:** I first concluded `.claude/rules/*.md` was outside `format:check`, because I tested a copy in the temp folder away from the repo's prettier config. It is inside. `format:check` caught it, and the file was formatted.
+      - Recording this entry: a long bash heredoc truncated it mid-write, as the memory warns. It was removed and rewritten from a scratchpad file.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{experiments.ts (new), index.ts}`, `test/experiments.test.ts` (new).
+    - API:
+      - `apps/api/src/migrations/1789010500000-Experiments.ts` (new);
+      - `src/modules/flags/{flags.module.ts, README.md, dto/experiments.dto.ts (new), experiments/* (7 new)}`;
+      - `test/modules/flags/{experiment-evaluator,experiments.service}.test.ts` (new);
+      - `test/integration/experiments.integration.test.ts` (new);
+      - `test/{requires-sweep.e2e.test.ts (waiver `universal`for`expose`), admin-routes.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`.
+    - Admin: `apps/admin/src/lib/nav.ts` (comments: 105a built, 105d draws).
+    - Game: `apps/game/package.json`, `pnpm-lock.yaml`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-160 (new), adr/README.md}`, `.claude/rules/api-platform.md`, both task files.
+  - _P105a left:_
+    - PRD §12 q1076–q1081:
+      - the arms' meanings;
+      - no significance test;
+      - pause shows control;
+      - hourly exposure grain;
+      - a match converts both people;
+      - erasure shrinks results.
+    - TASK-105b reads `ExperimentsReader.expose('bee_pilot', …)` (`bee` arm → Bee's proposals) and writes `bee_pilot`'s cohort through `FlagsService.set`.
+    - TASK-105c reads `GET /experiments/assignments` and posts `/experiments/:surface/exposures` where the Liked You and Suggest a Date arms render.
+    - TASK-105d draws `/admin/experiments`.
