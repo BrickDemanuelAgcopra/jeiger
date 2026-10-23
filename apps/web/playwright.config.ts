@@ -78,6 +78,13 @@ export default defineConfig({
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
+      /*
+       * Emulates `prefers-reduced-transparency` through the Chrome DevTools
+       * Protocol, which WebKit does not speak (TASK-117v). Left out of the
+       * project rather than skipped inside it: CI fails a job on any skipped
+       * test (TASK-108h).
+       */
+      testIgnore: 'glass-fallback.spec.ts',
     },
   ],
 

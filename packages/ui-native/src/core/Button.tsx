@@ -10,7 +10,13 @@ import {
 
 import { useTheme } from '../ThemeProvider';
 import { GlassMaterial, frameFill, useGlassLayers, usePressScale } from '../surface/GlassMaterial';
-import { glassFill, glassLift, glassRecipe, type GlassAccent } from './glassRecipe';
+import {
+  glassFill,
+  glassForeground,
+  glassLift,
+  glassRecipe,
+  type GlassAccent,
+} from './glassRecipe';
 
 export type ButtonVariant =
   'primary' | 'uv' | 'secondary' | 'ghost' | 'outline' | 'danger' | 'glass';
@@ -141,7 +147,11 @@ export function Button({
             intensity={theme.glass.intensity}
             {...(testID === undefined ? {} : { testID })}
           />
-          {busy ? <ActivityIndicator size="small" color={recipe.foreground} /> : iconLeft}
+          {busy ? (
+            <ActivityIndicator size="small" color={glassForeground(recipe, layers)} />
+          ) : (
+            iconLeft
+          )}
           {typeof children === 'string' ? (
             <Text
               style={[
@@ -149,7 +159,7 @@ export function Button({
                 {
                   fontFamily: theme.fonts.body.semibold,
                   fontSize: theme.type[size === 'xl' ? 'body' : 'bodySm'].fontSize,
-                  color: recipe.foreground,
+                  color: glassForeground(recipe, layers),
                 },
               ]}
             >

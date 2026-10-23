@@ -28,7 +28,8 @@ import { glassControl, glassRim } from '../lib/glass.js';
  * are the control fill (`glass-control`) with the `glass-border` outline and
  * the warm neutral rim; `ghost` is the same over half the fill. Every label's
  * contrast on its plate, rest / hover / pressed, is computed in
- * `docs/evidence/task-117u-glass-v3/` (README).
+ * `docs/evidence/task-117u-glass-final/contrast.mjs` (gated by `@jeiger/config`'s
+ * `test/glass-contrast.test.ts`).
  */
 /** The neutral glass plate: the outline, a foreground label, a fuller fill and a brighter rim on hover. */
 const GLASS_NEUTRAL = `${glassControl} border-glass-border text-foreground inset-shadow-glass hover:border-foreground/30 hover:bg-surface-muted/60`;
