@@ -164,8 +164,8 @@ describe('glass and glow tokens', () => {
     const horizon = glows.dark.horizon;
     expect(horizon).toMatchObject({ cx: 0.5, cy: 1.08, rx: 1.2, ry: 0.8 });
     expect(horizon.stops).toStrictEqual([
-      { offset: 0, color: oklchToHex('oklch(0.70 0.19 42)'), opacity: 0.5 },
-      { offset: 0.4, color: oklchToHex('oklch(0.60 0.19 40)'), opacity: 0.2 },
+      { offset: 0, color: oklchToHex('oklch(0.70 0.19 42)'), opacity: 0.3 },
+      { offset: 0.4, color: oklchToHex('oklch(0.60 0.19 40)'), opacity: 0.12 },
       { offset: 0.72, color: oklchToHex('oklch(0.60 0.19 40)'), opacity: 0 },
     ]);
   });
@@ -175,7 +175,7 @@ describe('glass and glow tokens', () => {
     expect(glows.light.uv.stops[0]).toStrictEqual({
       offset: 0,
       color: oklchToHex('oklch(0.76 0.16 291)'),
-      opacity: 0.24,
+      opacity: 0.17,
     });
     expect(glows.light.horizon.stops.at(-1)?.opacity).toBe(0);
   });

@@ -56,12 +56,53 @@ export function brandColorsDrawn(
 
 const DEFAULT_PORT: Readonly<Record<string, string>> = { http: '80', https: '443' };
 
+/** Four decimal octets, no leading zeros: the one IPv4 spelling this reader takes. */
+const DOTTED_QUAD =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/u;
+
+/**
+ * WHATWG's "ends in a number": a host whose last label (a trailing dot
+ * aside) is decimal or `0x` hex is parsed as IPv4, and refused when it is not
+ * one — `evil.example127.1` is not an address at all (TASK-135's CI found it,
+ * fast-check seed -170284238). This reader takes only {@link DOTTED_QUAD} for
+ * such a host, a strict subset of what the parser accepts.
+ */
+function endsInANumber(host: string): boolean {
+  const labels = host.split('.');
+  if (labels.length > 1 && labels[labels.length - 1] === '') labels.pop();
+  return /^(?:\d+|0x[0-9a-f]*)$/u.test(labels[labels.length - 1] ?? '');
+}
+
+/** A host outside brackets: no bracket in it, and a dotted quad if it ends in a number. */
+function isNameOrDottedQuad(host: string): boolean {
+  if (/[[\]]/u.test(host)) return false;
+  return !endsInANumber(host) || DOTTED_QUAD.test(host);
+}
+
+/**
+ * `[…]` holding exactly an IPv6 address in hex groups: eight, or fewer around
+ * one `::`. Nothing may follow the bracket (`[::1]x` is no host to WHATWG,
+ * fast-check seed -438170936), and an embedded IPv4 tail is refused — a
+ * strict subset of what the parser accepts.
+ */
+function isIpv6Literal(host: string): boolean {
+  const inner = /^\[([0-9a-f:]+)\]$/u.exec(host)?.[1];
+  if (inner === undefined) return false;
+  const halves = inner.split('::');
+  if (halves.length > 2) return false;
+  const groups = halves.map((half) => (half === '' ? [] : half.split(':')));
+  if (groups.some((part) => part.some((group) => !/^[0-9a-f]{1,4}$/u.test(group)))) return false;
+  const count = groups.reduce((sum, part) => sum + part.length, 0);
+  return halves.length === 2 ? count < 8 : count === 8;
+}
+
 /**
  * `scheme://host[:port]` of an absolute `http(s)` address, lower-cased with a
  * default port dropped (the WHATWG origin), or `null` — also for anything this
  * reader will not interpret: whitespace or a control character anywhere, a
- * backslash, userinfo, a percent escape or a non-ASCII host, an empty host, or
- * a port that is not one.
+ * backslash, userinfo, a percent escape or a non-ASCII host, an empty host, a
+ * host ending in a number that is not a dotted quad, a bracketed host that is
+ * not exactly an IPv6 address, or a port that is not one.
  */
 export function httpOriginOf(address: string): string | null {
   // oxlint-disable-next-line no-control-regex -- refusing control characters is the point.
@@ -77,8 +118,9 @@ export function httpOriginOf(address: string): string | null {
     ? authority.indexOf(']:') + 1
     : authority.lastIndexOf(':');
   let host = authority;
+  if (portAt > 0) host = authority.slice(0, portAt);
+  if (host.startsWith('[') ? !isIpv6Literal(host) : !isNameOrDottedQuad(host)) return null;
   if (portAt > 0) {
-    host = authority.slice(0, portAt);
     const port = authority.slice(portAt + 1);
     if (!/^\d{1,5}$/u.test(port) || Number(port) > 65_535) return null;
     const value = String(Number(port));

@@ -38,10 +38,13 @@ import {
 /* oxlint-disable no-await-in-loop -- one shot after another on purpose. */
 
 const PREFIX = 'p117g4shot';
-const OUT = join(
-  fileURLToPath(new URL('../../../docs/evidence/task-117u-glass-final/', import.meta.url)),
-  'after',
-);
+// TASK-117v: `CAPTURE_OUT` points a re-capture elsewhere (docs/evidence/task-117v/after).
+const OUT =
+  process.env['CAPTURE_OUT'] ??
+  join(
+    fileURLToPath(new URL('../../../docs/evidence/task-117u-glass-final/', import.meta.url)),
+    'after',
+  );
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false },

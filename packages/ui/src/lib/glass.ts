@@ -124,9 +124,14 @@ export const glassFrameOff =
 
 export const glassControl = `jg-glass jg-glass-control border ${LENS} bg-size-[100%_56%] active:bg-(image:--gradient-glass-lens-press)`;
 
-/** The rims a variant can pick, as the class that sets `--glass-rim`. */
+/**
+ * The rims a variant can pick, as the class that sets `--glass-rim`, with the
+ * tone's marker class (`jg-glass-brand` …): the accessibility fallbacks in the
+ * kit stylesheet (TASK-117v — reduced transparency, more contrast, forced
+ * colours) read it to give the control its solid colour instead of glass.
+ */
 export const glassRim = {
-  brand: '[--glass-rim:var(--gradient-glass-rim-brand)]',
-  uv: '[--glass-rim:var(--gradient-glass-rim-uv)]',
-  danger: '[--glass-rim:var(--gradient-glass-rim-danger)]',
+  brand: 'jg-glass-brand [--glass-rim:var(--gradient-glass-rim-brand)]',
+  uv: 'jg-glass-uv [--glass-rim:var(--gradient-glass-rim-uv)]',
+  danger: 'jg-glass-danger [--glass-rim:var(--gradient-glass-rim-danger)]',
 } as const;

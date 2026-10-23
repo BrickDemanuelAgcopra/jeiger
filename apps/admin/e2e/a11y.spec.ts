@@ -14,15 +14,15 @@
  * screen, a skip link that points at something, and a sidebar that is a real
  * landmark with a real current-page marker.
  *
- * ## `color-contrast` is tracked separately, and it is a real defect
+ * ## `color-contrast` is its own test, and it asserts
  *
- * P28 measured it: the light theme's `brand` and `link` are both
- * `--color-ember-600`, which comes out at 4.15:1 and 3.98:1 against their
- * backgrounds where AA needs 4.5:1. Fixing it means darkening a brand colour,
- * which is a design decision rather than an engineering one — recorded in PRD
- * §12 and ADR-035. `test.fail()` on its own test means Playwright reports an
- * **unexpected pass** the day somebody fixes the palette, so this clears itself
- * rather than being a permanent exclusion.
+ * P28 measured the light theme's `brand` and `link` at 4.15:1 and 3.98:1
+ * (`ember-600`); the owner's darker orange closed that (ADR-012 §6). The
+ * console is dark only now (TASK-117t) with solid surfaces (TASK-117u4), and
+ * its last miss was the dark `foreground-subtle` at 3.91:1 on `surface`, which
+ * TASK-117v's token change (regolith-700, shared with `muted`) closed. So the
+ * test that was `test.fail()` until then asserts: no contrast violation, and
+ * nothing axe leaves unmeasured except a label over a kit button's glass rim.
  */
 
 import { AxeBuilder } from '@axe-core/playwright';
@@ -400,17 +400,47 @@ test.describe('signed in', () => {
     await expect(nav.getByRole('link', { name: 'Cron' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test.fail('the JEIGER palette does not yet meet AA contrast — PRD §12', async ({ page }) => {
+  test('the palette meets AA contrast, and only a glass rim leaves text unmeasured', async ({
+    page,
+  }) => {
     test.skip(admin === undefined, STACK_REQUIRED);
     await useSession(page, session);
     await page.goto('/system/feature-flags', { waitUntil: 'networkidle' });
 
-    const { violations } = await new AxeBuilder({ page })
+    const { violations, incomplete } = await new AxeBuilder({ page })
       .withTags(TAGS)
       .withRules(TRACKED_SEPARATELY)
       .analyze();
 
     expect(violations, describe(violations)).toEqual([]);
+
+    // The kit's buttons keep their glass plate, whose specular rim is a
+    // `::before`, so axe answers "needs review" (`pseudoContent`) for their
+    // labels; those pairs are computed in contrast.mjs. Any other reason, or a
+    // pseudo-element that is not a glass rim, is a ground nobody measured.
+    const checks = incomplete.flatMap((entry) =>
+      entry.nodes.flatMap((node) =>
+        [...node.any, ...node.all].map((check) => ({
+          target: node.target.join(' '),
+          key: (check.data as { messageKey?: string } | null)?.messageKey ?? '',
+          related: (check.relatedNodes ?? []).map((related) => related.target.join(' ')),
+        })),
+      ),
+    );
+    const otherReasons = checks.filter((check) => check.key !== 'pseudoContent');
+    expect(otherReasons, JSON.stringify(otherReasons)).toEqual([]);
+    const notGlass = await page.evaluate(
+      (rows) =>
+        rows
+          .filter(
+            (row) =>
+              row.related.length === 0 ||
+              row.related.some((css) => !document.querySelector(css)?.matches('.jg-glass')),
+          )
+          .map((row) => `${row.target} over ${row.related.join(', ') || 'nothing named'}`),
+      checks,
+    );
+    expect(notGlass, notGlass.join('; ')).toEqual([]);
   });
 });
 

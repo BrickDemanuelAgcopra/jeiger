@@ -253,7 +253,8 @@ The recipe is one place, `packages/ui/src/lib/glass.ts`, exported from `@jeiger/
 - **The backdrop has colour across its height:** the consumer's `GlassBackdrop` (now also behind the
   sign-in pages) and the business and admin bodies paint `uv-glow`, `uv-glow-low` and `horizon-glow`.
 
-Contrast is recomputed in `docs/evidence/task-117u-glass-v2/` (`contrast.mjs`, README), over the
+Contrast was recomputed for v2 (that evidence folder was removed at TASK-117v; the current computation is
+`docs/evidence/task-117u-glass-final/contrast.mjs`), over the
 brightest pixel each glow paints in a phone and a desktop viewport. Every button label passes 4.5:1
 in the dark theme. In the light theme the `primary` (3.44) and `uv` (3.25) labels cannot: bone on **solid**
 ember-600 is already 4.16 and on solid uv-600 4.12 on origin/main, so no alpha of those colours reaches
@@ -325,7 +326,7 @@ The recipe is still one place, `packages/ui/src/lib/glass.ts`, and every surface
   panel drops the fill, blur, lens, inner light and rim (business `in-data-glass:`, admin `[.bg-glass_&]:`)
   and keeps the outline.
 
-Contrast is recomputed in `docs/evidence/task-117u-glass-v3/` (`contrast.mjs`, README): fill, lens and inner
+Contrast was recomputed for v3 (folder removed at TASK-117v; now `docs/evidence/task-117u-glass-final/`): fill, lens and inner
 light composited at the text's own position (a label at the top, middle and bottom of its font box at every
 size; panel text 12px from the top and bottom edge), over canvas and each glow at its on-screen peak, rest /
 hover / pressed. **No text pair is worse than v2.** The denser panel fill fixes v2's dark
@@ -427,6 +428,75 @@ recipe is split structurally, not conditionally:
 - **The Super Admin is solid** (owner, 2026-10-21: "just remove the liquid glass UI from the admin pages"):
   `apps/admin` is back to its pre-glass surfaces; user-facing pages keep the glass.
 
+#### AA on glass (prod reviewer's gate on PR #123, 2026-10-21, TASK-117v)
+
+The rule: **every neutral text token (`foreground`, `foreground-muted`, `foreground-subtle`, `link`,
+`link-hover`) and every glass control label passes 4.5:1 (WCAG 2.1 1.4.3)** on the page, in a glass panel,
+in a nested (outline) panel and on the solid cards, over the bare canvas, each glow's on-screen peak, the
+strongest pixel and **all three glows' peaks stacked at one point** — a ground no pixel reaches, gated
+anyway — in both themes, on the web and on the phone. One computation holds it,
+`packages/config/src/glass-contrast.ts` (`webContrastRows`, `nativeContrastRows`); CI gates it in
+`packages/config/test/glass-contrast.test.ts` and `packages/ui-native/test/glass-contrast.test.ts` (with the
+phone's platform alphas imported from `theme.ts`), and `docs/evidence/task-117u-glass-final/contrast.mjs` /
+`-mobile/contrast.mjs` print it and exit non-zero on a failing row. A new plate or text token goes into
+that module before it ships.
+
+The levers, the smallest set that passes everywhere (no new hue or chroma; every value an existing ramp
+step or a shipped colour at an alpha):
+
+| Token (theme)                     | Before (450d2f84)            | After                              |
+| --------------------------------- | ---------------------------- | ---------------------------------- |
+| `foreground-muted` (dark)         | regolith-600                 | regolith-700                       |
+| `foreground-subtle` (dark)        | regolith-500                 | regolith-700 (shares `muted`)      |
+| `link-hover` (dark)               | ember-400                    | ember-300 (hover is the underline) |
+| `foreground-subtle` (light)       | regolith-500                 | regolith-400 (shares `muted`)      |
+| `horizon-glow` (dark)             | ember-500 0.5, ember-600 0.2 | 0.3, 0.12                          |
+| `uv-glow` / `uv-glow-low` (dark)  | uv-500 0.42 / 0.24           | 0.25 / 0.14                        |
+| `horizon-glow` (light)            | ember-400 0.3                | 0.21                               |
+| `uv-glow` / `uv-glow-low` (light) | uv-400 0.24 / 0.18           | 0.17 / 0.13                        |
+
+The glows are capped at 60% (dark) and 70% (light) of their alphas, same hues and ellipses; since
+TASK-117u4 draws them from baked rasters, those were re-baked from the capped tokens in Linux WebKit
+(`docs/evidence/task-117v/bake-glow.mjs`, which reproduces the earlier rasters exactly from the earlier
+alphas; peak alpha 108 → 65 dark, 59 → 42 light). The panel fill
+(`glass`, `glass-control`) is unchanged — the denser-panel lever was not needed. Why these: dark
+regolith-500 is 4.21:1 on the bare canvas, so `subtle` had to move whatever the glass did, and over the
+stacked glows only regolith-700 and lighter pass on the page at any glow strength that still reads as
+colour (regolith-600 needs the glows at 42% of their shipped alphas or less); light regolith-500 is 4.55 on the bare canvas and 3.14
+over the stacked glows. So the text hierarchy is two tones (`foreground`, `muted` = `subtle`) in both
+themes; the token names stay, so a later palette step can split them again. Dark `link` on the page over
+the stacked glows needed the cap (3.04 → 5.00).
+
+**Open (reported, not gated):** the status and accent colours used as text — `danger`, `success`,
+`warning`, `brand`, `uv` — miss 4.5:1 over the glows (light `warning` 2.97:1 and light `success` 4.12:1
+even on the bare canvas; dark `danger` 2.54:1 over the stacked glows). Closing them needs a step of those
+hues the palette does not have: the owner's decision, PRD §12 q1234.
+
+#### When the reader asks for less glass (TASK-117v)
+
+The web follows the phone's Reduce Transparency rule. In `packages/ui/src/styles/tokens.css`, **unlayered**
+(so it beats the glass utilities and their `hover:`/`active:` variants):
+
+- `prefers-reduced-transparency: reduce` and `prefers-contrast: more` — every `.jg-glass` surface and control
+  is an opaque `surface` with the `border-strong` hairline: no backdrop blur, no lens or sheen
+  (`background-image: none`), no inner light (`--tw-inset-shadow` cleared), no specular rim (`::before`
+  hidden). The accent controls carry tone markers from `glassRim` (`jg-glass-brand`, `jg-glass-uv`,
+  `jg-glass-danger`): primary is solid `brand`, UV solid `uv`, and danger the outlined control — `danger`
+  text and border on `surface` — because bone on opaque `danger` is 3.6:1 in the dark theme. The canvas glows
+  go (the `<body>` gradient, the web's `glass-backdrop` layer and the baked `jg-glow` / `jg-glow-fixed`
+  rasters): the page is the bare canvas. A panel's baked frame (`jg-glass-frame*`, TASK-117u4) is its inner
+  light, drop and rim, so it goes too (`border-image-source: none`, the outline in the hairline's colour).
+- `forced-colors: active` — the same removals, in system colours (`Canvas`/`CanvasText` for surfaces,
+  `ButtonFace`/`ButtonText` for controls), `forced-color-adjust` left at `auto`. Chromium's UA drops the
+  gradients itself but **keeps `backdrop-filter` and a translucent background** (probed 2026-10-21), so the
+  block is needed.
+
+The phone's Reduce Transparency danger control changed to the same outlined form (`glassRecipe` `solid`
+now carries its label colour, `glassForeground`), for the same 3.6:1 reason. Held by
+`packages/ui/test/glass-fallback.test.ts` (the compiled stylesheet) and `apps/web/e2e/glass-fallback.spec.ts`
+(Chromium: forced colours and more contrast through `emulateMedia`, reduced transparency through CDP, which
+Playwright 1.64's `emulateMedia` does not offer).
+
 ## Consequences
 
 - **`apps/web`, `apps/business` and `apps/admin` add no design layer of their own.** Each imports
@@ -506,7 +576,7 @@ recipe is split structurally, not conditionally:
   anywhere — every layer is a flat paint under the text, which is drawn untouched. Pressed, a second
   rim fades in and the lens crossfades to `glass-lens-press` on the native driver; under reduced
   motion both jump and the press scale is 1. The sheen and edge line of v2 are gone, replaced as on
-  the web. Label contrast is unchanged from v2 on every plate (`docs/evidence/task-117u-glass-v3-mobile`);
+  the web. Label contrast is unchanged from v2 on every plate (now `docs/evidence/task-117u-glass-final-mobile`);
   the light ember (3.44) and UV (3.25 inside a panel) gaps remain the owner's (PRD §12 q1234).
 - **Mobile: the darker orange and glass on every screen (owner, 2026-10-21, TASK-117u4).** _"Darker
   orange that sits well with the text. … Roll this out and implement in all the pages of web and
