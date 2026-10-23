@@ -53,8 +53,8 @@
 # reads or writes it (`TURBO_CACHE` below). A push to `main`, the nightly run and
 # a dispatched run (the one a tag cites) neither read nor write it: they build and
 # test every package cold. On jeiger-ci the cache is a directory each instance
-# keeps between jobs (`TURBO_CACHE_DIR`, set in infra/ci-runner's image); on a
-# hosted runner it is `.turbo`, restored from the Actions cache on a pull request.
+# keeps between jobs (`TURBO_CACHE_DIR` below, on a pull request there only); on
+# a hosted runner it is `.turbo`, restored from the Actions cache on a pull request.
 # ---------------------------------------------------------------------------
 
 name: CI
@@ -100,6 +100,13 @@ env:
   # worst a planted entry can do is turn a pull request green that the next push,
   # nightly or dispatched run then runs cold.
   TURBO_CACHE: ${{ case(github.event_name == 'pull_request', 'local:rw,remote:rw', 'local:,remote:') }}
+  # Where it lives: the directory a jeiger-ci instance keeps between jobs, for a
+  # pull request there and nothing else; turbo's own `.turbo/cache` in the
+  # checkout (emptied every job) for every other event and on a hosted runner.
+  # Set here rather than in the runner image, so a workflow that predates this
+  # switch — main's own, until it merges — never finds a warm cache (an empty
+  # value is not turbo's default: turbo 2.11.7 then wrote no `.turbo/cache`).
+  TURBO_CACHE_DIR: ${{ case(github.event_name == 'pull_request' && vars.CI_RUNNER != 'hosted', '/home/runner/actions-runner/_work/.turbo-cache', '.turbo/cache') }}
   # Colourless, non-interactive output; `turbo` prints a summary rather than a
   # live TUI when it knows it is in CI.
   TURBO_TELEMETRY_DISABLED: 1

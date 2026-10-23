@@ -23,9 +23,10 @@ set -euo pipefail
 readonly IMAGE_CAP_BYTES=$((50 * 1024 ** 3))
 readonly BUILD_CACHE_CAP_BYTES=$((20 * 1024 ** 3))
 readonly RUNNER_CACHE=/home/runner/ci-cache RUNNER_CACHE_CAP_KIB=$((15 * 1024 ** 2))
-# npm_config_store_dir and TURBO_CACHE_DIR are set in the image (Dockerfile).
+# npm_config_store_dir is set in the image (Dockerfile). Turbo's directory is
+# ci.yml's TURBO_CACHE_DIR on a pull request, which this hook does not see.
 readonly PNPM_STORE="${npm_config_store_dir:?}" PNPM_STORE_CAP_KIB=$((15 * 1024 ** 2))
-readonly TURBO_CACHE="${TURBO_CACHE_DIR:?}" TURBO_CACHE_CAP_KIB=$((15 * 1024 ** 2))
+readonly TURBO_CACHE=/home/runner/actions-runner/_work/.turbo-cache TURBO_CACHE_CAP_KIB=$((15 * 1024 ** 2))
 
 # Where the store lived before it moved to _work: nothing reads it any more.
 rm -rf "$RUNNER_CACHE/pnpm-store"

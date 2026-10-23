@@ -81,13 +81,13 @@ COPY --chmod=0755 entrypoint.sh job-started.sh /opt/ci/
 # so a pull request's job replays what an earlier job on this instance built or
 # tested from the same inputs. turbo evicts the oldest entries past
 # TURBO_CACHE_MAX_SIZE itself; job-started.sh empties it past 15 GiB besides.
-# ci.yml lets only a pull request read or write it (TURBO_CACHE).
+# ci.yml points TURBO_CACHE_DIR there, for a pull request only — not this image,
+# so a workflow that does not know the rule never reads it.
 ENV DOCKER_HOST=unix:///var/run/dind/docker.sock \
     ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/ci/job-started.sh \
     RUNNER_TOOL_CACHE=/home/runner/ci-cache/toolcache \
     AGENT_TOOLSDIRECTORY=/home/runner/ci-cache/toolcache \
     npm_config_store_dir=/home/runner/actions-runner/_work/.pnpm-store \
-    TURBO_CACHE_DIR=/home/runner/actions-runner/_work/.turbo-cache \
     TURBO_CACHE_MAX_SIZE=10GB \
     PLAYWRIGHT_BROWSERS_PATH=/home/runner/ci-cache/ms-playwright
 

@@ -245,6 +245,11 @@ describe('the workflows', () => {
     expect(env['TURBO_CACHE']).toBe(
       "${{ case(github.event_name == 'pull_request', 'local:rw,remote:rw', 'local:,remote:') }}",
     );
+    // The kept directory is named by the workflow, on a jeiger-ci pull request
+    // only — never by the runner image, which a workflow without this rule runs on.
+    expect(env['TURBO_CACHE_DIR']).toBe(
+      "${{ case(github.event_name == 'pull_request' && vars.CI_RUNNER != 'hosted', '/home/runner/actions-runner/_work/.turbo-cache', '.turbo/cache') }}",
+    );
     const restores = Object.entries(jobs).flatMap(([job, body]) =>
       (body.steps ?? [])
         .filter((step) => step.name === 'Restore turbo cache')

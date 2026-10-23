@@ -53,9 +53,10 @@ both in ci-runner-<n>.slice (MemoryMax 10G), so a job's containers count against
   off on jeiger-ci for that reason. Only what a job downloads, never what it builds:
   `_work` and the daemon are still emptied every job. The hook empties the volume
   when it passes 15 GiB.
-- **Turbo's cache, the one build output kept (TASK-148b).** `TURBO_CACHE_DIR` is
-  `_work/.turbo-cache`, set in the image and kept by `entrypoint.sh`'s wipe beside the
-  store, so a pull request's job replays a package's lint, typecheck, unit test or build
+- **Turbo's cache, the one build output kept (TASK-148b).** `_work/.turbo-cache`,
+  kept by `entrypoint.sh`'s wipe beside the store and named by ci.yml's `TURBO_CACHE_DIR`
+  on a pull request only (not by the image, so a workflow that predates the rule, main's
+  until TASK-148b merged, never finds it warm), so a pull request's job replays a package's lint, typecheck, unit test or build
   that an earlier pull request's job on the same instance ran from the same inputs. Only
   a pull request reads or writes it: ci.yml sets `TURBO_CACHE=local:,remote:` (no cache)
   on every other event, so a push, the nightly run and a dispatched run (the one a tag
