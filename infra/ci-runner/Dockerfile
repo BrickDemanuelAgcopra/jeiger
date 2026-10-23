@@ -76,11 +76,19 @@ COPY --chmod=0755 entrypoint.sh job-started.sh /opt/ci/
 # volume is another mount than _work, so every install copied every file. It is
 # _work/.pnpm-store instead — the same host directory as the checkout, kept by
 # entrypoint.sh's wipe and capped by job-started.sh.
+#
+# Turbo's local cache likewise (TASK-148b): _work/.turbo-cache, kept by the wipe,
+# so a pull request's job replays what an earlier job on this instance built or
+# tested from the same inputs. turbo evicts the oldest entries past
+# TURBO_CACHE_MAX_SIZE itself; job-started.sh empties it past 15 GiB besides.
+# ci.yml lets only a pull request read or write it (TURBO_CACHE).
 ENV DOCKER_HOST=unix:///var/run/dind/docker.sock \
     ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/ci/job-started.sh \
     RUNNER_TOOL_CACHE=/home/runner/ci-cache/toolcache \
     AGENT_TOOLSDIRECTORY=/home/runner/ci-cache/toolcache \
     npm_config_store_dir=/home/runner/actions-runner/_work/.pnpm-store \
+    TURBO_CACHE_DIR=/home/runner/actions-runner/_work/.turbo-cache \
+    TURBO_CACHE_MAX_SIZE=10GB \
     PLAYWRIGHT_BROWSERS_PATH=/home/runner/ci-cache/ms-playwright
 
 USER runner

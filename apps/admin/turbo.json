@@ -1,0 +1,14 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "description": "Unit tests. test/unit/nav.test.ts reads the feature map and Pending_Tasks.md, outside this package, so a change to either must invalidate a cached result (TASK-148b).",
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/jeiger-feature-map.md",
+        "$TURBO_ROOT$/Pending_Tasks.md"
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "description": "Unit tests. test/env.schema.test.ts reads every app's .env.example, outside this package, so a change to one must invalidate a cached result (TASK-148b).",
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/.env.example"]
+    }
+  }
+}

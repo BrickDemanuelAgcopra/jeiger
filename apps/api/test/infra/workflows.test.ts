@@ -182,8 +182,10 @@ describe('the workflows', () => {
     // tested merge, and B, the API matrix and its coverage on a docs-only
     // change. TASK-148 (owner, 2026-10-22): the coverage floor and the images
     // not on a push to `main`, and a tested merge keeps only WebKit, so
-    // Playwright runs there with `quality` skipped. A job gated by anything
-    // else, or on another output, fails here.
+    // Playwright runs there with `quality` skipped. TASK-148b: `quality` split
+    // into `quality`, `unit` and `build`, gated alike, and Playwright waits on
+    // none of them. A job gated by anything else, or on another output, fails
+    // here.
     const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
       jobs: Record<string, { if?: string; steps?: { name?: string; if?: string; run?: string }[] }>;
     };
@@ -196,29 +198,62 @@ describe('the workflows', () => {
       integration: "needs.changes.outputs.api == 'true'",
       coverage: "always() && needs.changes.outputs.coverage == 'true'",
       // TASK-148: the apps Playwright serves, built once per run.
-      'e2e-build':
-        "!cancelled() && needs.changes.outputs.e2e == 'true' && " +
-        "(needs.quality.result == 'success' || " +
-        "(needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))",
+      'e2e-build': "!cancelled() && needs.changes.outputs.e2e == 'true'",
       e2e:
         "!cancelled() && needs.changes.outputs.e2e == 'true' && " +
-        "needs.e2e-build.result == 'success' && " +
-        "(needs.quality.result == 'success' || " +
-        "(needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))",
+        "needs.e2e-build.result == 'success'",
       'image-matrix': "needs.changes.outputs.images == 'true'",
       quality: "needs.changes.outputs.tested != 'true'",
+      unit: "needs.changes.outputs.tested != 'true'",
+      build: "needs.changes.outputs.tested != 'true'",
       audit: "needs.changes.outputs.tested != 'true'",
       helm: "needs.changes.outputs.tested != 'true'",
     });
 
     // B never drops the tests that read the documents: when the API matrix
-    // skips, `quality` runs them, after its build (they import the workspace).
+    // skips, `quality` runs them, after Typecheck (they import the workspace,
+    // and Typecheck builds every package the API imports, `^build`).
     const steps = jobs['quality']?.steps ?? [];
     const docs = steps.findIndex((step) => step.name === 'API document tests (docs-only change)');
     expect(steps[docs]?.if).toBe("needs.changes.outputs.api == 'false'");
     expect(steps[docs]?.run).toContain('test/quality');
     expect(steps[docs]?.run).toContain('test/infra');
-    expect(docs).toBeGreaterThan(steps.findIndex((step) => step.name === 'Build'));
+    expect(docs).toBeGreaterThan(steps.findIndex((step) => step.name === 'Typecheck'));
+  });
+
+  it('runs every package but the API in the two unit parts, and nothing in neither (TASK-148b)', () => {
+    // The split of `pnpm test --filter=!@jeiger/api`: a package in neither part
+    // would never be tested, one in both would be tested twice.
+    const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
+      jobs: Record<string, { strategy?: { matrix?: { include?: { filter: string }[] } } }>;
+    };
+    const filters = (jobs['unit']?.strategy?.matrix?.include ?? []).map((part) => part.filter);
+    expect(filters).toEqual([
+      '--filter=@jeiger/mobile --filter=@jeiger/ui-native',
+      '--filter=!@jeiger/api --filter=!@jeiger/mobile --filter=!@jeiger/ui-native',
+    ]);
+  });
+
+  it("reads and writes turbo's cache on a pull request only, and restores `.turbo` on hosted pull requests only (TASK-148b)", () => {
+    // A push, the nightly run and a dispatched run (the one a tag cites) neither
+    // read nor write it (prod operator, 2026-10-23), so they prove every package
+    // cold. `local:` is turbo's "no cache".
+    const { env, jobs } = parse(workflows.get('ci.yml') ?? '') as {
+      env: Record<string, string>;
+      jobs: Record<string, { steps?: { name?: string; if?: string }[] }>;
+    };
+    expect(env['TURBO_CACHE']).toBe(
+      "${{ case(github.event_name == 'pull_request', 'local:rw,remote:rw', 'local:,remote:') }}",
+    );
+    const restores = Object.entries(jobs).flatMap(([job, body]) =>
+      (body.steps ?? [])
+        .filter((step) => step.name === 'Restore turbo cache')
+        .map((step) => [job, step.if] as const),
+    );
+    expect(restores.length).toBeGreaterThan(0);
+    for (const [job, gate] of restores) {
+      expect(gate, job).toBe("vars.CI_RUNNER == 'hosted' && github.event_name == 'pull_request'");
+    }
   });
 
   it('can choose every Playwright suite, each shard once', () => {

@@ -115,6 +115,10 @@ const shards = (o: Outputs): string[] =>
 /** The apps `e2e-build` builds (TASK-148). */
 const builds = (o: Outputs): unknown => JSON.parse(o['builds'] ?? 'null');
 
+/** The image groups `image-matrix` builds (TASK-148b). */
+const imageGroups = (o: Outputs): unknown => JSON.parse(o['image_groups'] ?? 'null');
+const EVERY_IMAGE = ['api', 'colyseus', 'web', 'business', 'admin'];
+
 describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
   it('found the step', () => expect(classify).toContain('run_suites'));
 
@@ -166,6 +170,52 @@ describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
   it('one app: that app only (business with web)', () => {
     expect(suites(pr(['apps/admin/src/app/page.tsx']).outputs)).toEqual(['admin']);
     expect(suites(pr(['apps/web/src/app/page.tsx']).outputs)).toEqual(['web', 'business']);
+  });
+
+  it.each([
+    ['apps/api/src/main.ts', ['api']],
+    ['apps/game/src/index.ts', ['colyseus']],
+    ['apps/admin/src/app/page.tsx', ['admin']],
+    ['apps/web/src/app/page.tsx', ['web']],
+    ['apps/business/src/app/page.tsx', ['business']],
+  ])('%s: only the images it feeds (TASK-148b)', (path, groups) => {
+    const r = pr([path]);
+    expect(r.status, r.log).toBe(0);
+    expect(imageGroups(r.outputs)).toEqual(groups);
+    expect(r.outputs['images']).toBe('true');
+  });
+
+  it.each([
+    ['pnpm-lock.yaml'],
+    ['package.json'],
+    ['apps/mobile/package.json'],
+    ['packages/contracts/src/index.ts'],
+    ['packages/config/src/env.ts'],
+    // Any package fails towards building (prod operator, 2026-10-23), even
+    // one no Dockerfile copies today.
+    ['packages/ui/src/button.tsx'],
+    ['packages/ui-native/src/button.tsx'],
+    ['.nvmrc'],
+    ['infra/docker/web.Dockerfile'],
+    ['.dockerignore'],
+    ['tsconfig.base.json'],
+    ['.github/workflows/ci.yml'],
+  ])('%s: every image, which all copy it (TASK-148b)', (path) => {
+    const r = pr([path]);
+    expect(imageGroups(r.outputs)).toEqual(EVERY_IMAGE);
+    expect(r.outputs['images']).toBe('true');
+  });
+
+  it.each([
+    ['docs/JEIGER_PRD.md'],
+    ['apps/mobile/src/app/index.tsx'],
+    ['infra/helm/jeiger/values.yaml'],
+    ['infra/observability/alerts/queues.rules.yaml'],
+  ])('%s: no image (TASK-148b)', (path) => {
+    const r = pr([path]);
+    expect(r.status, r.log).toBe(0);
+    expect(imageGroups(r.outputs)).toEqual([]);
+    expect(r.outputs['images']).toBe('false');
   });
 
   it('docs since a green commit (rule 2): skips, and vouches for no base (option A)', () => {
@@ -266,6 +316,14 @@ describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
         coverage: 'true',
         images: 'true',
       });
+      // TASK-148b: never narrowed by paths.
+      expect(JSON.parse(r.outputs['image_groups'] ?? 'null')).toEqual([
+        'api',
+        'colyseus',
+        'web',
+        'business',
+        'admin',
+      ]);
     },
   );
 
@@ -321,7 +379,18 @@ describe.skipIf(!tools)(
     const gate =
       workflow.jobs['ci']?.steps.find((step) => step.name === 'Verify every job succeeded')?.run ??
       '';
-    const JOBS = ['changes', 'quality', 'integration', 'coverage', 'e2e', 'helm', 'audit'];
+    const JOBS = [
+      'changes',
+      'quality',
+      'unit',
+      'build',
+      'integration',
+      'coverage',
+      'e2e-build',
+      'e2e',
+      'helm',
+      'audit',
+    ];
     const IMAGES = ['image-matrix', 'images'];
 
     function verdict(outputs: Outputs, results: Record<string, string>) {
@@ -346,7 +415,16 @@ describe.skipIf(!tools)(
       images: 'false',
       tested: 'true',
     };
-    const PROVED = ['quality', 'integration', 'coverage', 'helm', 'audit', ...IMAGES];
+    const PROVED = [
+      'quality',
+      'unit',
+      'build',
+      'integration',
+      'coverage',
+      'helm',
+      'audit',
+      ...IMAGES,
+    ];
     const pull = { e2e: 'true', api: 'true', coverage: 'true', images: 'true' };
 
     it('found the step', () => expect(gate).toContain('$coverage'));
@@ -383,6 +461,34 @@ describe.skipIf(!tools)(
 
     it('Playwright skipped while `changes` scheduled it: red', () => {
       expect(verdict(pull, { e2e: 'skipped' }).status).toBe(1);
+    });
+
+    // TASK-148b (prod operator, 2026-10-23): the jobs `quality` split into, and
+    // the Playwright build that no longer waits for them, are skipped only when
+    // `changes` says so — otherwise the gate is red.
+    it.each(['quality', 'unit', 'build', 'e2e-build'])(
+      '%s skipped on a pull request `changes` did not skip it on: red',
+      (job) => {
+        const r = verdict(pull, { [job]: 'skipped' });
+        expect(r.status).toBe(1);
+        expect(r.log).toContain(`did not succeed: ${job}`);
+      },
+    );
+
+    it('unit or build failed: red', () => {
+      for (const job of ['unit', 'build']) {
+        const r = verdict(pull, { [job]: 'failure' });
+        expect(r.status, job).toBe(1);
+        expect(r.log).toContain(`did not succeed: ${job}`);
+      }
+    });
+
+    it('images narrowed to none by `changes` (images=false): their skips are green', () => {
+      const r = verdict(
+        { ...pull, images: 'false' },
+        { 'image-matrix': 'skipped', images: 'skipped' },
+      );
+      expect(r.status, r.log).toBe(0);
     });
 
     it('a tested merge: everything its pull request proved skipped, WebKit green: green', () => {

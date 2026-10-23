@@ -30,13 +30,16 @@
 # The `changes` job decides, per event, and the `CI` gate reads its answer:
 #
 #                         pull_request     push to main    nightly / dispatch
-#   quality, audit, helm  yes              yes             yes
+#   quality, unit, build, yes              yes             yes
+#     audit, helm
 #   API unit + app boots  yes (not docs)   yes             yes
 #   API integration +     yes (not docs)   no              yes
 #     coverage floor
 #   Playwright Chromium   the PR's suites  no              every suite
 #   Playwright WebKit     no               every suite     every suite
-#   images (build + scan) yes              no              yes
+#   images (build + scan) the images its   no              every image
+#                         paths feed (any
+#                         package: all)
 #
 # A push to `main` that is a tested merge (option A, TASK-115: its parents are
 # exactly the `main` its pull request was green on and that pull request's
@@ -45,6 +48,13 @@
 #
 # So only a nightly or dispatched run proves a commit whole, and a `v*` tag
 # needs one, green, on exactly its commit (`deploy.yml`, full-run.sh).
+#
+# **Turbo's cache (TASK-148b, prod operator 2026-10-23).** Only a pull request
+# reads or writes it (`TURBO_CACHE` below). A push to `main`, the nightly run and
+# a dispatched run (the one a tag cites) neither read nor write it: they build and
+# test every package cold. On jeiger-ci the cache is a directory each instance
+# keeps between jobs (`TURBO_CACHE_DIR`, set in infra/ci-runner's image); on a
+# hosted runner it is `.turbo`, restored from the Actions cache on a pull request.
 # ---------------------------------------------------------------------------
 
 name: CI
@@ -82,6 +92,14 @@ env:
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
   TURBO_API: ${{ vars.TURBO_API }}
+  # TASK-148b: a pull request reads and writes the cache; every other event
+  # neither reads nor writes it (turbo's `--cache` syntax: `local:` is no cache,
+  # and turbo 2.11.7 answers "cache bypass" to every task). An entry is whatever
+  # an earlier pull request's job on that instance wrote, and only people who can
+  # push a branch run jobs there (internal repository, no fork runs), so the
+  # worst a planted entry can do is turn a pull request green that the next push,
+  # nightly or dispatched run then runs cold.
+  TURBO_CACHE: ${{ case(github.event_name == 'pull_request', 'local:rw,remote:rw', 'local:,remote:') }}
   # Colourless, non-interactive output; `turbo` prints a summary rather than a
   # live TUI when it knows it is in CI.
   TURBO_TELEMETRY_DISABLED: 1
@@ -127,6 +145,8 @@ jobs:
       # shard) and the image builds.
       coverage: ${{ steps.classify.outputs.coverage }}
       images: ${{ steps.classify.outputs.images }}
+      # TASK-148b: which of them (`image-matrix`).
+      image_groups: ${{ steps.classify.outputs.image_groups }}
       # A: a push to `main` whose exact tree a pull request run already proved.
       tested: ${{ steps.classify.outputs.tested }}
       # A: whether this pull request run may vouch for its base. Not under rule
@@ -218,15 +238,20 @@ jobs:
           parts="$(jq -c --argjson more "$integration_parts" '. + $more' <<< "$unit_parts")"
           coverage=true
           images=true
+          # TASK-148b: which images, by group — an image's `APP` build arg, or
+          # its Dockerfile's name (`image-matrix` reads it the same way).
+          image_groups='["api","colyseus","web","business","admin"]'
           tested=false
           emit() {
             [[ $api == true ]] || coverage=false
-            echo "API matrix: ${api} ($(jq -r 'map(.part) | join(", ")' <<< "$parts")); coverage floor: ${coverage}; images: ${images}; tested merge: ${tested}"
+            [[ $image_groups != '[]' ]] || images=false
+            echo "API matrix: ${api} ($(jq -r 'map(.part) | join(", ")' <<< "$parts")); coverage floor: ${coverage}; images: ${images} ($(jq -r 'join(", ")' <<< "$image_groups")); tested merge: ${tested}"
             {
               echo "api=${api}"
               echo "api_matrix={\"include\":${parts}}"
               echo "coverage=${coverage}"
               echo "images=${images}"
+              echo "image_groups=${image_groups}"
               echo "projects=${projects}"
               echo "tested=${tested}"
             } >> "$GITHUB_OUTPUT"
@@ -302,6 +327,7 @@ jobs:
               || echo false)"
             if [[ $status == ahead ]] && (( count > 0 && count < 300 )) && [[ $passed == true ]] && docs_only "$changed"; then
               api=false
+              image_groups='[]'
               echo "proof=false" >> "$GITHUB_OUTPUT"
               skip_all "Docs and task files only since ${BEFORE:0:8}, whose CI passed: Playwright and the API matrix are not run again."
             fi
@@ -312,6 +338,24 @@ jobs:
           echo "${count} paths touched."
           if (( count == 0 || count >= 3000 )); then
             run_suites '["web","business","admin"]'
+          fi
+          # TASK-148b: the images this pull request's paths feed, failing
+          # towards building (prod operator, 2026-10-23). A Dockerfile or
+          # anything in infra/docker, the lockfile, any manifest, any package
+          # under packages/ or this workflow is every image; otherwise each
+          # app's own sources are its images. A path that is none of these
+          # (docs, apps/mobile's sources, the rest of infra/, .claude/) builds
+          # none. A push and the full run are not narrowed (rules 0 and 1).
+          if grep -qE '^(infra/docker/|\.dockerignore$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.npmrc$|\.nvmrc$|tsconfig\.base\.json$|\.github/workflows/ci\.yml$|apps/[^/]+/package\.json$|packages/)' <<< "$paths"; then
+            echo "Every image: a path every image copies changed."
+          else
+            groups='[]'
+            grep -qE '^apps/api/' <<< "$paths" && groups="$(jq -c '. + ["api"]' <<< "$groups")"
+            grep -qE '^apps/game/' <<< "$paths" && groups="$(jq -c '. + ["colyseus"]' <<< "$groups")"
+            grep -qE '^apps/web/' <<< "$paths" && groups="$(jq -c '. + ["web"]' <<< "$groups")"
+            grep -qE '^apps/business/' <<< "$paths" && groups="$(jq -c '. + ["business"]' <<< "$groups")"
+            grep -qE '^apps/admin/' <<< "$paths" && groups="$(jq -c '. + ["admin"]' <<< "$groups")"
+            image_groups="$(jq -c 'unique' <<< "$groups")"
           fi
           if docs_only "$paths"; then
             api=false
@@ -335,22 +379,22 @@ jobs:
           run_suites "$(jq -c 'unique' <<< "$apps")"
 
   # -------------------------------------------------------------------------
-  # quality — lint, types, unit tests with the coverage floor, formatting, build.
+  # quality, unit, build — lint, types, formatting and shell; the unit tests of
+  # every package but the API; the build.
   #
-  # One job rather than five parallel ones: each would repeat a two-minute pnpm
-  # install to run a ten-second check, and turbo already parallelises within the
-  # workspace graph.
+  # Three jobs since TASK-148b, which were one: on jeiger-ci that one job was
+  # 48 min (unit tests 18, the build 13.5, formatting 5) and the image builds
+  # and Playwright waited for all of it, though none of them reads its result.
+  # An install costs ~25 s there now (pnpm's store hard-links, TASK-148), which
+  # was the reason to keep them together. Each repeats `^build` for what it
+  # needs, from turbo's cache on a pull request.
   # -------------------------------------------------------------------------
   quality:
-    name: Lint, typecheck, unit tests, build
+    name: Lint, typecheck, format, shell
     needs: [changes]
     if: needs.changes.outputs.tested != 'true'
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
-    # 45, not 30: unit tests now run one package at a time (below), and the
-    # three Next.js builds follow them (TASK-108f). 60 on jeiger-ci (TASK-148):
-    # with its three cores and a cold turbo cache (6 of 44 tasks cached) the
-    # job reached the Next.js builds' end at 44 min and was cancelled at 45.
-    timeout-minutes: 60
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -375,7 +419,12 @@ jobs:
 
       - name: Restore turbo cache
         # Belt and braces for the remote cache: this is what a fork PR, which
-        # cannot see TURBO_TOKEN, falls back to.
+        # cannot see TURBO_TOKEN, falls back to. Hosted runners and pull
+        # requests only (TASK-148b): a jeiger-ci instance keeps its own turbo
+        # cache between jobs (TURBO_CACHE_DIR), saving `.turbo` back to the
+        # Actions cache took ~5 min after every job there, and no other event
+        # may read a cache (TURBO_CACHE).
+        if: vars.CI_RUNNER == 'hosted' && github.event_name == 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
@@ -391,26 +440,6 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
-
-      - name: Unit tests
-        # Not `test:cov`. P35 moved the 80% floor onto the *whole* suite — the
-        # stores and the thin admin controllers are tested by Testcontainers, and
-        # measuring only the unit project counted every repository as dead code
-        # (`business.store.ts` read 0 of 111 branches while its integration test
-        # exercised it against real PostgreSQL). The floor is therefore enforced
-        # in the `integration` job below, which already has a Docker daemon. This
-        # step stays because it is the one that fails in ninety seconds.
-        #
-        # One package at a time (TASK-108f). Run in parallel on a hosted runner,
-        # mobile's and ui-native's Jest workers and the web apps' Vitest pools
-        # starve one another: the first GitHub runs timed out `rps-game.test.tsx`
-        # and `p94f-services.test.tsx` after 200+ s per file, which pass alone.
-        # Local sweeps already run this way for the same reason.
-        #
-        # Every package but the API: its unit project runs once, with coverage,
-        # as the two `unit` parts of the `integration` matrix, whose report the floor
-        # is measured from. Running it here as well cost ten minutes for nothing.
-        run: pnpm test --concurrency=1 --filter=!@jeiger/api
 
       - name: Formatting
         run: pnpm format:check
@@ -456,23 +485,151 @@ jobs:
             exit 1
           fi
 
-      - name: Build
-        # Two builds at a time (q1228's PR): with a cold .turbo (main never saves one, so a
-        # branch's first run is cold) the five app builds at once killed the runner twice on
-        # #104 ("The runner has received a shutdown signal") with no compile error.
-        run: pnpm build --concurrency=2
-
       # Option B: a docs-only change skips the API matrix, whose `unit` project
       # is where the tests that read the documents live: test/quality
       # (CLAUDE.md's line budget, PDD §18's scenario table, the task files) and
       # test/infra, which reads infra/**/*.md — ALERTS.md's runbook anchors
       # (observability.test.ts), RUNBOOK.md (data-deploy, data-runbook) and
       # RELEASE.md (release-workflow) (prod operator, #75 review). They read
-      # files and need no stack, so they run here instead — after the build, because
-      # most of them import the workspace packages (@jeiger/contracts' dist).
+      # files and need no stack, so they run here instead — after Typecheck,
+      # because most of them import the workspace packages (@jeiger/contracts'
+      # dist), and Typecheck builds every package the API imports (`^build`).
       - name: API document tests (docs-only change)
         if: needs.changes.outputs.api == 'false'
         run: pnpm --filter @jeiger/api exec vitest run --project unit test/quality test/infra
+
+  unit:
+    name: Unit tests (${{ matrix.part }})
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
+    # Mobile's Jest suite alone ran ~5 min of the 18 on jeiger-ci (TASK-148b).
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: native
+            filter: --filter=@jeiger/mobile --filter=@jeiger/ui-native
+          - part: web and packages
+            filter: --filter=!@jeiger/api --filter=!@jeiger/mobile --filter=!@jeiger/ui-native
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        # Version comes from `packageManager` in package.json — the same source
+        # corepack reads in the Dockerfiles, so CI and the images cannot drift.
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
+
+      - name: Restore turbo cache
+        # Belt and braces for the remote cache: this is what a fork PR, which
+        # cannot see TURBO_TOKEN, falls back to. Hosted runners and pull
+        # requests only (TASK-148b): a jeiger-ci instance keeps its own turbo
+        # cache between jobs (TURBO_CACHE_DIR), saving `.turbo` back to the
+        # Actions cache took ~5 min after every job there, and no other event
+        # may read a cache (TURBO_CACHE).
+        if: vars.CI_RUNNER == 'hosted' && github.event_name == 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        # Not `test:cov`. P35 moved the 80% floor onto the *whole* suite — the
+        # stores and the thin admin controllers are tested by Testcontainers, and
+        # measuring only the unit project counted every repository as dead code
+        # (`business.store.ts` read 0 of 111 branches while its integration test
+        # exercised it against real PostgreSQL). The floor is therefore enforced
+        # in the `integration` job below, which already has a Docker daemon. This
+        # step stays because it is the one that fails in ninety seconds.
+        #
+        # One package at a time (TASK-108f). Run in parallel on a hosted runner,
+        # mobile's and ui-native's Jest workers and the web apps' Vitest pools
+        # starve one another: the first GitHub runs timed out `rps-game.test.tsx`
+        # and `p94f-services.test.tsx` after 200+ s per file, which pass alone.
+        # Local sweeps already run this way for the same reason.
+        #
+        # Every package but the API: its unit project runs once, with coverage,
+        # as the two `unit` parts of the `integration` matrix, whose report the floor
+        # is measured from. Running it here as well cost ten minutes for nothing.
+        #
+        # Two parts (TASK-148b): the React Native packages' Jest suites, and
+        # everything else. One at a time within each, as above; the two never
+        # share a runner. Together they are `--filter=!@jeiger/api`.
+        run: pnpm test --concurrency=1 ${{ matrix.filter }}
+
+  build:
+    name: Build
+    needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
+    # 45 min was what the one job got before it was split; the build alone
+    # took 13.5 of them cold on jeiger-ci (TASK-148b).
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        # Version comes from `packageManager` in package.json — the same source
+        # corepack reads in the Dockerfiles, so CI and the images cannot drift.
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
+
+      - name: Restore turbo cache
+        # Belt and braces for the remote cache: this is what a fork PR, which
+        # cannot see TURBO_TOKEN, falls back to. Hosted runners and pull
+        # requests only (TASK-148b): a jeiger-ci instance keeps its own turbo
+        # cache between jobs (TURBO_CACHE_DIR), saving `.turbo` back to the
+        # Actions cache took ~5 min after every job there, and no other event
+        # may read a cache (TURBO_CACHE).
+        if: vars.CI_RUNNER == 'hosted' && github.event_name == 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        # Two builds at a time (q1228's PR): with a cold .turbo (main never saves one, so a
+        # branch's first run is cold) the five app builds at once killed the runner twice on
+        # #104 ("The runner has received a shutdown signal") with no compile error.
+        run: pnpm build --concurrency=2
 
       # After the build, because it reads `.next/static` — which is the point.
       # P28's acceptance criterion is that only `NEXT_PUBLIC_*` reaches the
@@ -729,12 +886,12 @@ jobs:
   # pass nor fail — the `CI` gate never sees it.
   e2e-build:
     name: Build ${{ matrix.app }} for Playwright
-    needs: [quality, changes]
-    # As `e2e` below.
+    # Not after `quality`, `unit` or `build` (TASK-148b): it reads nothing they
+    # produce, and the `CI` gate still needs all of them. Waiting for them put
+    # 48 min in front of every Playwright run on jeiger-ci.
+    needs: [changes]
     if: >-
-      !cancelled() && needs.changes.outputs.e2e == 'true' &&
-      (needs.quality.result == 'success' ||
-      (needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))
+      !cancelled() && needs.changes.outputs.e2e == 'true'
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 30
     permissions:
@@ -760,6 +917,8 @@ jobs:
           cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Restore turbo cache
+        # Hosted runners and pull requests only, as in `quality` (TASK-148b).
+        if: vars.CI_RUNNER == 'hosted' && github.event_name == 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
@@ -806,15 +965,12 @@ jobs:
 
   e2e:
     name: Playwright (${{ matrix.suite.app }} ${{ matrix.suite.shard }}/${{ matrix.suite.of }}, ${{ matrix.project }})
-    needs: [quality, changes, e2e-build]
-    # After `quality`, except on a tested merge (rule 1a), where `quality` is
-    # skipped because the pull request run already passed it on this tree.
-    # After `e2e-build`, whose apps it serves.
+    needs: [changes, e2e-build]
+    # After `e2e-build`, whose apps it serves; not after `quality` (TASK-148b,
+    # as `e2e-build` above).
     if: >-
       !cancelled() && needs.changes.outputs.e2e == 'true' &&
-      needs.e2e-build.result == 'success' &&
-      (needs.quality.result == 'success' ||
-      (needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))
+      needs.e2e-build.result == 'success'
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # The consumer suite alone ran 52 minutes on WebKit with the stack's own
     # start on top; at 60 its Chromium twin was cancelled mid-run (TASK-108g).
@@ -1272,10 +1428,16 @@ jobs:
         # `buildable: false` marks a deployable whose app does not exist yet;
         # `apps/api/test/infra/dockerfiles.test.ts` requires each of those to
         # name the prompt that unblocks it, so nothing sits here unexplained.
+        # TASK-148b: only the groups `changes` chose — an image's group is its
+        # `APP` build arg, or its Dockerfile's name (api, colyseus).
+        env:
+          GROUPS_JSON: ${{ needs.changes.outputs.image_groups }}
         run: |
-          images=$(jq -c '[
+          images=$(jq -c --argjson groups "$GROUPS_JSON" '[
             .[]
             | select(.buildable)
+            | select((.buildArgs.APP // (.dockerfile | split("/") | last | rtrimstr(".Dockerfile"))) as $g
+                | $groups | index($g))
             | .buildArgs = ([.buildArgs | to_entries[] | "\(.key)=\(.value)"] | join("\n"))
           ]' infra/docker/images.json)
           echo "images=$images" >> "$GITHUB_OUTPUT"
@@ -1284,7 +1446,8 @@ jobs:
 
   images:
     name: Build ${{ matrix.image.name }}
-    needs: [image-matrix, quality]
+    # Not after `quality` (TASK-148b): a Docker build reads only the checkout.
+    needs: [image-matrix]
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 30
     permissions:
@@ -1377,7 +1540,20 @@ jobs:
     name: CI
     if: always()
     needs:
-      [changes, quality, integration, coverage, e2e-build, e2e, helm, audit, image-matrix, images]
+      [
+        changes,
+        quality,
+        unit,
+        build,
+        integration,
+        coverage,
+        e2e-build,
+        e2e,
+        helm,
+        audit,
+        image-matrix,
+        images,
+      ]
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 5
     permissions:
