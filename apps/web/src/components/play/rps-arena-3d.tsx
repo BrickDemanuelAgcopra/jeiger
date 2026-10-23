@@ -20,6 +20,7 @@ import { CountdownRing, RpsPickPanel, type RpsFeedback, type RpsMessageComposer 
 
 import type { ScenePose } from '@/lib/game/scene-pose';
 import { ArenaDoors } from '@/components/play/arena-doors';
+import { FaceOff } from '@/components/play/face-off';
 import { createScene, type SceneHandle } from '@/components/play/use-three-scene';
 
 export interface RpsArena3DProps {
@@ -88,6 +89,13 @@ export function RpsArena3D({
     >
       <div className="relative flex min-h-72 flex-1 flex-col">
         <canvas ref={canvas} aria-hidden className="block h-full min-h-72 w-full flex-1" />
+        {/* The newest decided cycle: `cycles` keeps the one that ended the match,
+            which `lastCycleResult` (the cycle being announced) does not. */}
+        <FaceOff
+          pose={pose}
+          result={state.cycles?.at(-1) ?? state.lastCycleResult}
+          reducedMotion={reducedMotion}
+        />
         <ArenaDoors reducedMotion={reducedMotion} />
       </div>
       <p className="sr-only" aria-live="polite">

@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react';
 import type { RpsHandKind } from '@jeiger/contracts';
 import { cn } from '../lib/cn.js';
-import { Icon, type IconName } from '../components/icon.js';
+import { RpsBurst, RpsCharacter } from './rps-character.js';
 
 export interface RpsHandProps {
   kind: RpsHandKind;
@@ -28,41 +28,23 @@ export interface RpsHandProps {
   /**
    * Where the tile sits in its pick row (0, 1, 2). A control with an `order`
    * builds in one after the other — a line that snaps open into its panel —
-   * and its hand bursts out of the frame on hover, focus or selection
-   * (TASK-154, PRD §12 q1251). Reduced motion lands every one at rest.
+   * and its character breathes and blinks, hops and laughs on hover or focus,
+   * and pops out of the frame with a burst when chosen while the others doze
+   * (TASK-154, PRD §12 q1251). Reduced motion keeps the poses, not the moves.
    */
   order?: number;
   className?: string;
   'data-testid'?: string;
 }
 
-const ICON: Readonly<Record<RpsHandKind, IconName>> = {
-  rock: 'grab',
-  paper: 'hand',
-  scissors: 'scissors',
-};
-
-/** The burst's outline: the tile's own glow (`shadow-glow-uv` on scissors). */
-const BOLT: Readonly<Record<RpsHandKind, string>> = {
-  rock: 'text-ember-300',
-  paper: 'text-ember-300',
-  scissors: 'text-uv',
-};
-
 /**
- * A jagged ring, as points on a 100 × 100 box: sixteen spikes alternating
- * between two radii, so the burst reads as an electric outline, not a halo.
+ * The panel behind each character: a tint of its colour, not the colour
+ * itself — a rock character on a solid rock square would vanish (TASK-154).
  */
-const BOLT_POINTS = Array.from({ length: 32 }, (_, i) => {
-  const angle = (i / 32) * Math.PI * 2;
-  const radius = i % 2 === 0 ? 49 : 40;
-  return `${(50 + Math.cos(angle) * radius).toFixed(1)},${(50 + Math.sin(angle) * radius).toFixed(1)}`;
-}).join(' ');
-
 const FACE: Readonly<Record<RpsHandKind, string>> = {
-  rock: 'bg-rps-rock text-bone',
-  paper: 'bg-rps-paper text-regolith-0',
-  scissors: 'bg-rps-scissors text-bone',
+  rock: 'bg-ember-500/20',
+  paper: 'bg-regolith-800/20',
+  scissors: 'bg-uv-500/20',
 };
 
 /**
@@ -142,6 +124,7 @@ export function RpsHand({
     <label
       data-slot="rps-hand"
       data-testid={testId}
+      data-pickable={order === undefined ? undefined : ''}
       className={cn(
         'group grid justify-items-center gap-2 rounded-lg p-1',
         'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
@@ -179,12 +162,6 @@ function Tile({
   animated: boolean;
 }) {
   const depth = Math.round(size * 0.1);
-  /*
-   * TASK-154: a pick control's hand bursts out of its frame while it is
-   * hovered or focused, and stays out once chosen. A locked, unchosen tile
-   * keeps still — it is no longer a choice.
-   */
-  const bursts = animated && !hidden && !(locked && !selected);
 
   return (
     <span
@@ -202,14 +179,14 @@ function Tile({
         style={{ left: depth * 0.6, top: depth, width: size, height: size }}
       />
       <span
-        className={cn('absolute rounded-[22%] opacity-55', FACE[kind])}
+        className={cn('absolute rounded-[22%] bg-surface', hidden ? 'opacity-55' : '')}
         style={{ left: depth * 0.4, top: depth * 0.7, width: size, height: size }}
       />
 
       <span
         className={cn(
-          'absolute left-0 top-0 grid place-items-center rounded-[22%] border',
-          hidden ? 'border-border-strong bg-surface-muted text-foreground-subtle' : FACE[kind],
+          'absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface',
+          hidden ? 'border-border-strong bg-surface-muted text-foreground-subtle' : '',
           selected ? 'border-bone' : 'border-border-strong',
           selected ? (kind === 'scissors' ? 'shadow-glow-uv' : 'shadow-glow-ember') : 'shadow-lg',
           locked && !selected ? 'opacity-40' : '',
@@ -219,36 +196,20 @@ function Tile({
         {hidden ? (
           <span className="type-label">locked</span>
         ) : (
-          <span
-            data-slot="rps-hand-glyph"
-            className={cn(
-              'relative grid place-items-center',
-              bursts && selected ? 'animate-tile-burst' : '',
-              bursts && !selected
-                ? 'group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst'
-                : '',
-            )}
-          >
-            {bursts ? (
-              <svg
-                viewBox="0 0 100 100"
-                className={cn(
-                  'pointer-events-none absolute -inset-[45%] opacity-0',
-                  'group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt',
-                  BOLT[kind],
-                )}
-              >
-                <polygon
-                  points={BOLT_POINTS}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={3}
-                  strokeLinejoin="miter"
-                />
-              </svg>
-            ) : null}
-            <Icon name={ICON[kind]} size={size * 0.46} strokeWidth={1.6} />
-          </span>
+          <>
+            <span className={cn('absolute inset-[6%] rounded-[18%]', FACE[kind])} />
+            {/* TASK-154: the hand is a character. Its moods and moves are CSS
+                keyed to this tile's state (styles/tokens.css); the burst plays
+                once each time this tile becomes the chosen one. */}
+            <RpsCharacter
+              kind={kind}
+              size={Math.round(size * 0.9)}
+              mood={selected ? 'happy' : 'idle'}
+              still={!animated}
+              className="relative"
+            />
+            {animated && selected ? <RpsBurst key={kind} /> : null}
+          </>
         )}
       </span>
     </span>

@@ -68,31 +68,43 @@ describe('RpsPickPanel', () => {
   });
 });
 
-describe('pick tile motion (TASK-154, PRD §12 q1251)', () => {
-  const glyph = (hand: string) =>
-    screen.getByTestId(`rps-tile-${hand}`).querySelector('[data-slot="rps-hand-glyph"]');
+/** The character a pick tile draws (TASK-154). */
+const character = (hand: string) =>
+  screen.getByTestId(`rps-tile-${hand}`).querySelector('[data-slot="rps-character"]');
+const burstIn = (hand: string) =>
+  screen.getByTestId(`rps-tile-${hand}`).querySelector('[data-slot="rps-burst"]');
 
-  it('builds the three tiles in one after another', () => {
+describe('pick tile characters (TASK-154, PRD §12 q1251)', () => {
+  it('builds the three tiles in one after another, each a pickable character', () => {
     render(<RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />);
     for (const [order, hand] of ['rock', 'paper', 'scissors'].entries()) {
       const tile = screen.getByTestId(`rps-tile-${hand}`);
       expect(tile.style.getPropertyValue('--jg-order')).toBe(String(order));
+      expect(tile).toHaveAttribute('data-pickable');
       expect(tile.querySelector('.animate-tile-build')).not.toBeNull();
+      expect(character(hand)).toHaveAttribute('data-kind', hand);
+      expect(character(hand)).toHaveAttribute('data-mood', 'idle');
+      expect(character(hand)).toHaveAttribute('aria-hidden', 'true');
     }
   });
 
-  it('bursts a tile on hover or focus, and keeps the chosen one out', async () => {
+  it('makes the chosen one laugh and burst, and only that one', async () => {
     const user = userEvent.setup();
     render(<RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />);
-    expect(glyph('paper')?.className).toContain('group-hover:animate-tile-burst');
-    expect(glyph('paper')?.className).toContain('group-has-[:focus-visible]:animate-tile-burst');
-    expect(glyph('paper')?.querySelector('svg polygon')).not.toBeNull();
+    expect(burstIn('paper')).toBeNull();
 
     await user.click(screen.getByRole('radio', { name: 'Pick paper' }));
-    expect(glyph('paper')?.className).toMatch(/(^| )animate-tile-burst( |$)/u);
+    expect(character('paper')).toHaveAttribute('data-mood', 'happy');
+    expect(burstIn('paper')).not.toBeNull();
+    expect(burstIn('rock')).toBeNull();
+    expect(character('rock')).toHaveAttribute('data-mood', 'idle');
+
+    await user.click(screen.getByRole('radio', { name: 'Pick scissors' }));
+    expect(burstIn('paper')).toBeNull();
+    expect(burstIn('scissors')).not.toBeNull();
   });
 
-  it('keeps an unchosen tile still once the pick is committed', async () => {
+  it('keeps the chosen one happy once the pick is committed, the others smiling', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
       <RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />,
@@ -107,8 +119,8 @@ describe('pick tile motion (TASK-154, PRD §12 q1251)', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Committed' })).toBeInTheDocument();
-    expect(glyph('scissors')?.className).not.toContain('animate-tile-burst');
-    expect(glyph('scissors')?.querySelector('svg polygon')).toBeNull();
-    expect(glyph('rock')?.className).toMatch(/(^| )animate-tile-burst( |$)/u);
+    expect(character('rock')).toHaveAttribute('data-mood', 'happy');
+    expect(character('scissors')).toHaveAttribute('data-mood', 'idle');
+    expect(burstIn('scissors')).toBeNull();
   });
 });

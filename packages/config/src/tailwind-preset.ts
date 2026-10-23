@@ -496,16 +496,38 @@ const keyframes = {
     'from { opacity: 0.9; transform: scale(0.1); } to { opacity: 0; transform: scale(2.4); }',
   /*
    * TASK-154 (PRD §12 q1251) · the arena's motion. A pick tile is drawn as a
-   * line, snaps open into its slanted panel and settles; a hovered or focused
-   * tile's hand bursts up out of the frame inside a jagged outline that fires
-   * once; the arena opens like a vault door around its lock.
+   * line, snaps open into its slanted panel and settles; the arena opens like
+   * a vault door around its lock. The hands are cartoon characters
+   * (`RpsCharacter`): they breathe and blink, hop and laugh when hovered,
+   * squash-pop and fling bits when chosen while the others doze, pump on
+   * "rock, paper, scissors" and, after the shot, win proud or lose dizzy.
    */
   'jg-tile-build':
     '0% { opacity: 0; transform: scaleY(0.04) skewX(-10deg); } 40% { opacity: 1; transform: scaleY(0.04) skewX(-10deg); } 72% { transform: scaleY(1.06) skewX(-3deg); } 100% { opacity: 1; transform: none; }',
-  'jg-tile-burst':
-    '0% { transform: none; } 45% { transform: translateY(-22%) scale(1.5) rotate(-6deg); } 100% { transform: translateY(-16%) scale(1.34) rotate(-3deg); }',
-  'jg-tile-bolt':
-    '0% { opacity: 0; transform: scale(0.82); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.22); }',
+  'jg-char-breathe':
+    '0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-2%) scale(1.025, 0.975); }',
+  'jg-char-blink': '0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); }',
+  'jg-char-hop':
+    '0% { transform: none; } 28% { transform: translateY(2.5%) scale(1.12, 0.86); } 58% { transform: translateY(-10%) scale(0.93, 1.09); } 80% { transform: translateY(0) scale(1.05, 0.95); } 100% { transform: none; }',
+  'jg-char-bang':
+    '0% { opacity: 0; transform: translateY(8%) scale(0.3) rotate(-20deg); } 100% { opacity: 1; transform: none; }',
+  'jg-char-flex': 'from { transform: rotate(0); } to { transform: rotate(-9deg) translateY(-2%); }',
+  'jg-char-wave': 'from { transform: rotate(-7deg); } to { transform: rotate(7deg); }',
+  'jg-char-snip-a': 'from { transform: rotate(0); } to { transform: rotate(10deg); }',
+  'jg-char-snip-b': 'from { transform: rotate(0); } to { transform: rotate(-10deg); }',
+  'jg-char-pop':
+    '0% { transform: none; } 18% { transform: translateY(4%) scale(1.24, 0.72); } 44% { transform: translateY(-17%) scale(0.86, 1.24) rotate(-4deg); } 66% { transform: translateY(0) scale(1.1, 0.92); } 100% { transform: scale(1.08); }',
+  'jg-char-proud':
+    '0%, 100% { transform: scale(1.08) translateY(0); } 50% { transform: scale(1.1, 1.06) translateY(-2.5%); }',
+  'jg-char-doze': 'to { transform: translateY(4%) scale(0.9) rotate(-3deg); }',
+  'jg-char-fly':
+    '0% { opacity: 1; transform: translate(0, 0) scale(0.2) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1) rotate(var(--r)); }',
+  'jg-char-pow':
+    '0% { opacity: 0.9; transform: scale(0.2) rotate(-20deg); } 100% { opacity: 0; transform: scale(1.35) rotate(10deg); }',
+  'jg-char-pump':
+    'from { transform: translateY(0) rotate(0); } to { transform: translateY(-13%) rotate(-8deg); }',
+  'jg-char-dizzy':
+    '0% { transform: none; } 30% { transform: rotate(-10deg) translateX(-3%); } 60% { transform: rotate(8deg) translateX(2%); } 100% { transform: translateY(6%) scale(0.9) rotate(-4deg); }',
   'jg-door-left': 'from { transform: none; } to { transform: translateX(-101%); }',
   'jg-door-right': 'from { transform: none; } to { transform: translateX(101%); }',
   'jg-door-lock':
@@ -527,13 +549,28 @@ const animation = {
   /*
    * TASK-154. Durations and delays are the `--dur-*` tokens, so the reduced-
    * motion block below zeroes them and every one of these lands on its last
-   * frame at once (WCAG 2.3.3). The bolt fires once per hover: never more than
-   * three flashes a second (WCAG 2.3.1).
+   * frame at once (WCAG 2.3.3); `@jeiger/ui` also stops the characters' loops
+   * outright under reduced motion. Nothing here flashes.
    */
   'tile-build':
     'jg-tile-build calc(var(--dur-slow) * 1.25) var(--ease-out) calc(var(--jg-order, 0) * var(--dur-fast)) both',
-  'tile-burst': 'jg-tile-burst var(--dur-slow) var(--ease-spring) both',
-  'tile-bolt': 'jg-tile-bolt var(--dur-slow) var(--ease-out) both',
+  'char-breathe': 'jg-char-breathe calc(var(--dur-cinematic) * 2.9) var(--ease-in-out) infinite',
+  'char-blink': 'jg-char-blink calc(var(--dur-slow) * 10) linear infinite',
+  'char-hop': 'jg-char-hop calc(var(--dur-slow) * 1.67) var(--ease-spring) both',
+  'char-bang': 'jg-char-bang calc(var(--dur-slow) * 1.43) var(--ease-spring) var(--dur-fast) both',
+  'char-flex':
+    'jg-char-flex calc(var(--dur-slow) * 1.2) var(--ease-in-out) var(--dur-base) 2 alternate',
+  'char-wave': 'jg-char-wave var(--dur-slow) var(--ease-in-out) var(--dur-fast) 4 alternate',
+  'char-snip-a': 'jg-char-snip-a var(--dur-base) var(--ease-in-out) var(--dur-fast) 6 alternate',
+  'char-snip-b': 'jg-char-snip-b var(--dur-base) var(--ease-in-out) var(--dur-fast) 6 alternate',
+  'char-pop': 'jg-char-pop calc(var(--dur-slow) * 1.8) var(--ease-spring) both',
+  'char-proud':
+    'jg-char-proud calc(var(--dur-cinematic) * 1.55) var(--ease-in-out) calc(var(--dur-slow) * 1.8) infinite',
+  'char-doze': 'jg-char-doze calc(var(--dur-slow) * 1.2) var(--ease-out) both',
+  'char-fly': 'jg-char-fly var(--dur-cinematic) var(--ease-out) var(--jg-delay, 0s) both',
+  'char-pow': 'jg-char-pow calc(var(--dur-slow) * 1.3) var(--ease-out) both',
+  'char-pump': 'jg-char-pump calc(var(--dur-slow) * 0.86) var(--ease-in-out) 4 alternate',
+  'char-dizzy': 'jg-char-dizzy var(--dur-cinematic) var(--ease-in-out) both',
   'door-left': 'jg-door-left var(--dur-cinematic) var(--ease-in-out) var(--dur-slow) both',
   'door-right': 'jg-door-right var(--dur-cinematic) var(--ease-in-out) var(--dur-slow) both',
   'door-lock': 'jg-door-lock var(--dur-cinematic) var(--ease-in-out) both',

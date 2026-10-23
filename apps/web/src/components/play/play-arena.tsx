@@ -81,7 +81,7 @@ import { mutationHeaders } from '@/lib/client/csrf-client';
 import { definePreference } from '@/lib/client/preference';
 import { useReducedMotion } from '@/lib/client/use-reduced-motion';
 import { commitHash, newNonce } from '@/lib/game/commitment';
-import { REVEAL_SECONDS } from '@/lib/game/hand-rig';
+import { REVEAL_HOLD_MS } from '@/lib/game/face-off';
 import { forgetSealed, recallSealed, rememberSealed } from '@/lib/game/nonce-store';
 import { poseFor } from '@/lib/game/scene-pose';
 import {
@@ -173,8 +173,8 @@ export function PlayArena({
   // page opens the sheet when the room announces the decision.
   const [sheetOpen, setSheetOpen] = useState(game.outcome !== undefined);
   /*
-   * TASK-154: in the 3D arena the hands pump and punch before the result is
-   * told, so the sheet waits out the reveal clip instead of covering it. The
+   * TASK-154: in the 3D arena the characters pump and shoot before the result
+   * is told, so the sheet waits out the reveal clip instead of covering it. The
    * 2D arena and reduced motion open it at once. `sheetHold` is set below, once
    * the arena is chosen; the room's handler reads it through the ref.
    */
@@ -280,7 +280,7 @@ export function PlayArena({
   });
   const onUnavailable = useCallback(() => setWebglMissing(true), []);
   useEffect(() => {
-    sheetHold.current = renderMode === '3d' && !reducedMotion ? REVEAL_SECONDS * 1000 : 0;
+    sheetHold.current = renderMode === '3d' && !reducedMotion ? REVEAL_HOLD_MS : 0;
   }, [renderMode, reducedMotion]);
 
   /* --------------------------------------------------------- the view */

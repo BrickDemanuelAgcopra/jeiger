@@ -5,7 +5,7 @@
  *
  * Two halves meet over the scene with the lock at the seam — the pick-window
  * ring's own shape. The lock turns, the halves slide apart, and the hands
- * rise out of the floor behind them (`hand-rig.ts`'s intro clip). It plays
+ * stand behind them (`face-off.tsx`'s characters). It plays
  * once, when the arena mounts, and removes itself when the doors are open.
  *
  * Decoration only: `aria-hidden`, no pointer events, and never drawn under
