@@ -342,8 +342,10 @@ jobs:
     if: needs.changes.outputs.tested != 'true'
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # 45, not 30: unit tests now run one package at a time (below), and the
-    # three Next.js builds follow them (TASK-108f).
-    timeout-minutes: 45
+    # three Next.js builds follow them (TASK-108f). 60 on jeiger-ci (TASK-148):
+    # with its three cores and a cold turbo cache (6 of 44 tasks cached) the
+    # job reached the Next.js builds' end at 44 min and was cancelled at 45.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
