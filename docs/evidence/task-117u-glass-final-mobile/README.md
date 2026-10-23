@@ -7,7 +7,7 @@ Captured 2026-10-21 on the `jeiger_detox` emulator (API 36, x86_64) from the emb
 (`-DdetoxEmbedBundle=true`, package `com.jeiger.consumer`) built from `feat/task-117u2-mobile` after
 merging the darker-orange tokens (`aa158af1`), against the local api-core on :3001 (`adb reverse`).
 Theme switched with `adb shell cmd uimode night yes|no`. Local test account `p117u2-glass@example.com`.
-Files 01–12 are the same screens, by the same names, as `../task-117u-glass-v3-mobile/`.
+Files 01–12 are the same screens, by the same names, as the v3 pass (its folder was removed at TASK-117v).
 
 | File                                      | Screen                                                                     |
 | ----------------------------------------- | -------------------------------------------------------------------------- |
@@ -40,6 +40,12 @@ Files 01–12 are the same screens, by the same names, as `../task-117u-glass-v3
 The first device pass found the dating section's content drawn on the navigator's default light card
 colour under the dark header (pre-existing, `app/dating/_layout.tsx`); its `Stack` now has a transparent
 `contentStyle`, and 16/16b/16c are from the rebuilt APK.
+
+> **TASK-117v (2026-10-21):** `contrast.mjs` now prints `nativeContrastRows` from
+> `packages/config/src/glass-contrast.ts` (text on the backdrop, in a `GlassSurface` and a glass `Card`, and
+> every label, over on-screen glow peaks and the stacked peaks, exit 1 on a failure), gated in
+> `packages/ui-native/test/glass-contrast.test.ts`; `contrast-output.txt` is its output. The table below is
+> the TASK-117u4 one — see `../task-117v/README.md`.
 
 `node docs/evidence/task-117u-glass-final-mobile/contrast.mjs` (after `pnpm --filter @jeiger/config
 build`) composites ground → (glass panel) → plate → inner light → lens at the top, middle and bottom of

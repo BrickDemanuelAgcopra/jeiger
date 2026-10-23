@@ -22,8 +22,13 @@ was 3.25:1 and uv-700 is the step that passes.
 
 ## Contrast (WCAG 2.x; 4.5:1 for text)
 
+> **TASK-117v (2026-10-21):** `contrast.mjs` now prints the gated computation in
+> `packages/config/src/glass-contrast.ts` (every text token and label, stacked glows gated, exit 1 on a
+> failure) and `contrast-output.txt` is its output on the TASK-117v tokens. The tables below are the
+> TASK-117u4 figures; the gaps listed as still failing are closed there — see `../task-117v/README.md`.
+
 `pnpm --filter @jeiger/config build && node docs/evidence/task-117u-glass-final/contrast.mjs` — the v3
-script (`../task-117u-glass-v3/contrast.mjs`, same layers, grounds and text positions) plus two tables: text
+script (the v3 one, removed at TASK-117v; same layers, grounds and text positions) plus two tables: text
 straight on the page, and the light primary / UV labels per ground and placement. The full output is
 `contrast-output.txt`. Every dark row is byte-identical to the output before the change.
 

@@ -76,7 +76,8 @@ const SCREENS = {
 
 const screens = wanted.length > 0 ? wanted : Object.keys(SCREENS);
 for (const name of screens) if (!SCREENS[name]) throw new Error(`unknown screen ${name}`);
-const outDir = join(here, 'after');
+// TASK-117v: `CAPTURE_OUT` points a re-capture elsewhere (docs/evidence/task-117v/after).
+const outDir = process.env.CAPTURE_OUT ?? join(here, 'after');
 await mkdir(outDir, { recursive: true });
 
 const browser = await chromium.launch();

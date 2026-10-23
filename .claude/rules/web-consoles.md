@@ -1270,7 +1270,7 @@ message, sentences)`** with a map in `lib/event-form-sentences.ts` keyed by the 
   classes: an app's button is `Button`/`buttonVariants`/`iconButtonVariants` (on the existing element, `cn` for
   layout, the toggled state's classes after it), so a look change is one edit in the kit. A control's sheen is
   `bg-size-[100%_50%]` so it ends above the label; a contrast claim about a translucent plate is computed over
-  the **on-screen** glow peak (`docs/evidence/task-117u-glass-v2/contrast.mjs`), not the gradient's first stop.
+  the **on-screen** glow peak (`docs/evidence/task-117u-glass-final/contrast.mjs`), not the gradient's first stop.
   A nested panel that drops glass also drops the sheen (`bg-none`). For a capture through
   `context.route(...).continue({ headers })`, spread `await request.allHeaders()` — `headers()` leaves out the
   cookie and every form post is refused; and a standalone server needs `NEXT_PUBLIC_SITE_URL` at run time
@@ -1281,7 +1281,7 @@ message, sentences)`** with a map in `lib/event-form-sentences.ts` keyed by the 
   gradient in an app. Never put a `filter`, an SVG `url(...)` filter or a hover scale on anything holding text
   (tests in `button.test.tsx`/`tokens.test.ts`). A lens or inner light must end above the label: size its box
   (`bg-size-*`) so it is gone where the glyphs start, and recompute with
-  `docs/evidence/task-117u-glass-v3/contrast.mjs`, which evaluates every layer at the text's position. A nested
+  `docs/evidence/task-117u-glass-final/contrast.mjs`, which evaluates every layer at the text's position. A nested
   panel that drops glass also hides the rim (`before:hidden`). A glass card is `rounded-glass`; `cn` does not
   know custom radius names, so the radius lives in each `cardVariants` variant, not the base.
 - **A pill a reader picks from is the kit's glass chip (`packages/ui` `chipVariants`/`sidebarLinkVariants`,
@@ -1305,4 +1305,16 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   panel nested in glass turns the frame off with `[border-image-source:none] outline-none` — never
   `[border-image:none]`, which the CSS minifier empties to `border-image:` and drops. The frames and the
   `jg-glow` canvas raster are re-rendered in Linux WebKit from the tokens whenever a shadow, rim or glow
-  token changes.
+  token changes (the glows: `docs/evidence/task-117v/bake-glow.mjs`, which reads the preset).
+- **AA on glass is a gated computation, and less glass is one stylesheet block (`@jeiger/config`
+  `glass-contrast.ts`, `packages/ui` `tokens.css`, TASK-117v, ADR-012 §6).** Every neutral text token and
+  every glass label must pass 4.5:1 over every glow **and the three glows' peaks stacked**, page, panel,
+  nested panel and solid fallback, web and phone; `test/glass-contrast.test.ts` (config, ui-native) fails CI
+  otherwise, so a new plate, label or text token is added to `WEB_PLATES`/`nativeContrastRows` first. The
+  status colours are computed and reported, not gated (q1234). `foreground-subtle` shares `muted`'s step —
+  no darker neutral passes. The reduced-transparency / more-contrast / forced-colours fallback is the
+  unlayered block in `tokens.css` keyed on `.jg-glass`, the `glassRim` tone markers (`jg-glass-brand`…),
+  the baked frames (`jg-glass-frame*`, `border-image-source: none`) and glows (`jg-glow`, `jg-glow-fixed`);
+  a new glass accent, frame kind or glow class needs a line there. Chromium's UA keeps `backdrop-filter` under forced colours, and
+  Playwright's `emulateMedia` has no `reducedTransparency` — emulate it through CDP
+  `Emulation.setEmulatedMedia` and assert `matchMedia` first (`apps/web/e2e/glass-fallback.spec.ts`).

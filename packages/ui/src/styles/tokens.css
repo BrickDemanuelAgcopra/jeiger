@@ -235,6 +235,135 @@
   }
 }
 
+/* --- Glass, when the reader asks for less of it (TASK-117v, ADR-012 §6) -----
+ * `prefers-reduced-transparency: reduce` and `prefers-contrast: more`: every
+ * glass surface and control (`.jg-glass`) is an opaque `surface` with the
+ * strong hairline — no backdrop blur, no lens, no inner light, no specular
+ * rim — and an accent control is its solid colour (`jg-glass-brand`, `-uv`;
+ * the danger control is the outlined one, `danger` on `surface`, because bone
+ * on opaque `danger` is 3.6:1 in the dark theme). A panel's baked frame
+ * (`jg-glass-frame*`, TASK-117u4) is its inner light, drop and rim, so it goes
+ * too. The canvas glows go (the `<body>` gradient, the web's backdrop layer,
+ * the baked `jg-glow` rasters): the page is the bare canvas. The phone does
+ * the same under iOS/Android Reduce Transparency (`useGlassLayers`).
+ *
+ * `forced-colors: active`: the UA already replaces the colours; these rules
+ * remove what it does not (the blur, the gradients, the rim, the inner light,
+ * the baked frames and glows) and name the system colours, with `forced-color-adjust` left at `auto`.
+ *
+ * Unlayered on purpose: unlayered CSS beats every cascade layer, so these win
+ * over the glass utilities and their `hover:`/`active:` variants with no
+ * importance flag.
+ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body {
+    background-image: none;
+  }
+
+  [data-slot='glass-backdrop'] {
+    display: none;
+  }
+
+  .jg-glow {
+    background-image: none;
+  }
+
+  .jg-glow-fixed::before {
+    display: none;
+  }
+
+  .jg-glass {
+    --tw-inset-shadow: 0 0 transparent;
+    border-color: var(--color-border-strong);
+    background-color: var(--color-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .jg-glass::before {
+    display: none;
+  }
+
+  /* The baked frame (TASK-117u4) is the inner light, drop and rim as a
+   * border image: off, so the painted border shows, the outline matching it. */
+  .jg-glass-frame,
+  .jg-glass-frame-float,
+  .jg-glass-frame-tall,
+  .jg-glass-frame-bar,
+  .jg-glass-frame-bar-float,
+  .jg-glass-frame-strip {
+    border-image-source: none;
+    outline-color: var(--color-border-strong);
+  }
+
+  .jg-glass-brand {
+    border-color: var(--color-brand);
+    background-color: var(--color-brand);
+  }
+
+  .jg-glass-uv {
+    border-color: var(--color-uv);
+    background-color: var(--color-uv);
+  }
+
+  .jg-glass-danger {
+    border-color: var(--color-danger);
+    background-color: var(--color-surface);
+    color: var(--color-danger);
+  }
+}
+
+@media (forced-colors: active) {
+  body {
+    background-image: none;
+  }
+
+  [data-slot='glass-backdrop'] {
+    display: none;
+  }
+
+  .jg-glow {
+    background-image: none;
+  }
+
+  .jg-glow-fixed::before {
+    display: none;
+  }
+
+  .jg-glass {
+    --tw-inset-shadow: 0 0 transparent;
+    border-color: CanvasText;
+    background-color: Canvas;
+    background-image: none;
+    color: CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .jg-glass::before {
+    display: none;
+  }
+
+  /* The baked frame (TASK-117u4) is the inner light, drop and rim as a
+   * border image: off, so the painted border shows, the outline matching it. */
+  .jg-glass-frame,
+  .jg-glass-frame-float,
+  .jg-glass-frame-tall,
+  .jg-glass-frame-bar,
+  .jg-glass-frame-bar-float,
+  .jg-glass-frame-strip {
+    border-image-source: none;
+    outline-color: CanvasText;
+  }
+
+  .jg-glass-control {
+    border-color: ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+}
+
 /* --- Stretched link -------------------------------------------------------
  * One control covers a whole card, so a list of results is one tab stop per
  * result rather than four. Anything that must stay separately clickable —
