@@ -38,6 +38,11 @@
 #   Playwright WebKit     no               every suite     every suite
 #   images (build + scan) yes              no              yes
 #
+# A push to `main` that is a tested merge (option A, TASK-115: its parents are
+# exactly the `main` its pull request was green on and that pull request's
+# head) runs Playwright WebKit only: the tree is the one the pull request run
+# proved, on every row but the engine it did not run.
+#
 # So only a nightly or dispatched run proves a commit whole, and a `v*` tag
 # needs one, green, on exactly its commit (`deploy.yml`, full-run.sh).
 # ---------------------------------------------------------------------------
@@ -103,8 +108,11 @@ jobs:
     permissions:
       pull-requests: read
       checks: read
-      # Rule 2's compare of the pushed range.
+      # Rule 2's compare of the pushed range, and rule 1a's read of the PR a
+      # `main` commit came from and the base its run was tested on (the
+      # `ci/tested-base` status the `ci` job writes).
       contents: read
+      statuses: read
     outputs:
       e2e: ${{ steps.classify.outputs.e2e }}
       suites: ${{ steps.classify.outputs.suites }}
@@ -117,6 +125,12 @@ jobs:
       # shard) and the image builds.
       coverage: ${{ steps.classify.outputs.coverage }}
       images: ${{ steps.classify.outputs.images }}
+      # A: a push to `main` whose exact tree a pull request run already proved.
+      tested: ${{ steps.classify.outputs.tested }}
+      # A: whether this pull request run may vouch for its base. Not under rule
+      # 2, which skips suites on the strength of an EARLIER commit's run, whose
+      # base `main` may since have moved.
+      proof: ${{ steps.classify.outputs.proof }}
     steps:
       - name: Classify the change set
         id: classify
@@ -126,11 +140,21 @@ jobs:
         # 0. `schedule` or `workflow_dispatch`: the full run — every suite on
         #    Chromium and WebKit, every API part with the coverage floor, the
         #    images (TASK-148). The one run a release may cite (full-run.sh).
-        # 1. Any other push (`main`): quality, audit and helm, the API unit
+        # 1a. A push to `main` that is a merge commit whose parents are exactly
+        #    [the `main` its pull request was green on, that pull request's
+        #    head] (the PR is the one whose `merge_commit_sha` is this commit;
+        #    the base is its head's `ci/tested-base` status): Playwright WebKit
+        #    only. The merge tree IS the tree that run tested (owner,
+        #    2026-10-17, option A), on Chromium, so WebKit is the one thing it
+        #    has not proved. A squash or rebase merge has other parents and
+        #    takes rule 1b. `pnpm audit` is skipped with the rest: a new
+        #    advisory is caught by the next pull request run, by Dependabot,
+        #    the nightly run, and the audit step of
+        #    docs/ops/CHECKLIST-release.md before any tag.
+        # 1b. Any other push (`main`): quality, audit and helm, the API unit
         #    parts and app boots, and WebKit on every suite — the engine no pull
         #    request ran. No integration, coverage or images: the pull request
-        #    ran those, and the nightly run proves the merge (TASK-148; this
-        #    replaced TASK-115's option A, which ran nothing at all here).
+        #    ran those, and the nightly run proves the merge (TASK-148).
         # 2. A push whose only new files are docs or task files, on top of a
         #    commit whose `CI` check passed: none — that commit's Playwright
         #    result stands. Its diff must be a fast-forward of fewer than 300
@@ -192,15 +216,17 @@ jobs:
           parts="$(jq -c --argjson more "$integration_parts" '. + $more' <<< "$unit_parts")"
           coverage=true
           images=true
+          tested=false
           emit() {
             [[ $api == true ]] || coverage=false
-            echo "API matrix: ${api} ($(jq -r 'map(.part) | join(", ")' <<< "$parts")); coverage floor: ${coverage}; images: ${images}"
+            echo "API matrix: ${api} ($(jq -r 'map(.part) | join(", ")' <<< "$parts")); coverage floor: ${coverage}; images: ${images}; tested merge: ${tested}"
             {
               echo "api=${api}"
               echo "api_matrix={\"include\":${parts}}"
               echo "coverage=${coverage}"
               echo "images=${images}"
               echo "projects=${projects}"
+              echo "tested=${tested}"
             } >> "$GITHUB_OUTPUT"
           }
           run_suites() {
@@ -232,9 +258,29 @@ jobs:
             run_suites '["web","business","admin"]'
           fi
           if [[ $EVENT != pull_request ]]; then
-            # Rule 1: a push to `main`.
-            echo "A push: quality, the API unit parts, and WebKit on every suite."
             projects='["webkit"]'
+            # Rule 1a. Any failure to read the PR or the status takes rule 1b.
+            pulls="$(gh api "repos/${REPO}/commits/${SHA}/pulls" || echo '[]')"
+            pr_head="$(jq -r --arg sha "$SHA" 'map(select(.merge_commit_sha == $sha))[0].head.sha // ""' <<< "$pulls" || true)"
+            parents="$(gh api "repos/${REPO}/commits/${SHA}" --jq '[.parents[].sha]' || echo '[]')"
+            tested_base=''
+            if [[ -n $pr_head ]]; then
+              statuses="$(gh api "repos/${REPO}/commits/${pr_head}/statuses" || echo '[]')"
+              # The newest `ci/tested-base` status, and only if it says success.
+              tested_base="$(jq -r '[.[] | select(.context == "ci/tested-base")][0]
+                | select(.state == "success") | .description // ""' <<< "$statuses" || true)"
+            fi
+            echo "pull request head: ${pr_head:-none}; parents: $(jq -c . <<< "$parents"); tested on: ${tested_base:-none}"
+            if [[ -n $tested_base && -n $pr_head ]] &&
+              jq -e --arg base "$tested_base" --arg head "$pr_head" '. == [$base, $head]' <<< "$parents" >/dev/null; then
+              echo "::notice::${pr_head:0:8} was green on exactly ${tested_base:0:8}, and this merge is [${tested_base:0:8}, ${pr_head:0:8}]: its tree is the one that run tested. Only WebKit, which it did not run, runs now."
+              tested=true
+              api=false
+              images=false
+              run_suites '["web","business","admin"]'
+            fi
+            # Rule 1b: any other push to `main`.
+            echo "A push: quality, the API unit parts, and WebKit on every suite."
             parts="$(jq -c . <<< "$unit_parts")"
             coverage=false
             images=false
@@ -251,6 +297,7 @@ jobs:
               || echo false)"
             if [[ $status == ahead ]] && (( count > 0 && count < 300 )) && [[ $passed == true ]] && docs_only "$changed"; then
               api=false
+              echo "proof=false" >> "$GITHUB_OUTPUT"
               skip_all "Docs and task files only since ${BEFORE:0:8}, whose CI passed: Playwright and the API matrix are not run again."
             fi
           fi
@@ -292,6 +339,7 @@ jobs:
   quality:
     name: Lint, typecheck, unit tests, build
     needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # 45, not 30: unit tests now run one package at a time (below), and the
     # three Next.js builds follow them (TASK-108f).
@@ -653,7 +701,12 @@ jobs:
   e2e:
     name: Playwright (${{ matrix.suite.app }} ${{ matrix.suite.shard }}/${{ matrix.suite.of }}, ${{ matrix.project }})
     needs: [quality, changes]
-    if: needs.changes.outputs.e2e == 'true'
+    # After `quality`, except on a tested merge (rule 1a), where `quality` is
+    # skipped because the pull request run already passed it on this tree.
+    if: >-
+      !cancelled() && needs.changes.outputs.e2e == 'true' &&
+      (needs.quality.result == 'success' ||
+      (needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # The consumer suite alone ran 52 minutes on WebKit with the stack's own
     # start on top; at 60 its Chromium twin was cancelled mid-run (TASK-108g).
@@ -972,6 +1025,7 @@ jobs:
   audit:
     name: Dependency audit
     needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 10
     permissions:
@@ -1031,6 +1085,7 @@ jobs:
   helm:
     name: Helm chart (lint, render, snapshot)
     needs: [changes]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 10
     permissions:
@@ -1194,8 +1249,14 @@ jobs:
     needs: [changes, quality, integration, coverage, e2e, helm, audit, image-matrix, images]
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 5
-    # Reads only `needs`.
-    permissions: {}
+    permissions:
+      # Option A: the `ci/tested-base` status on a green pull request's head,
+      # and reading the merge commit GitHub built to name its first parent.
+      # Without `contents: read` that read answered 403 ("Resource not
+      # accessible by integration") on #75's own run, so no status was written
+      # and its merge ran everything (TASK-115).
+      contents: read
+      statuses: write
     steps:
       - name: Verify every job succeeded
         # `needs.<job>.result` is 'success', 'failure', 'cancelled' or 'skipped'.
@@ -1206,7 +1267,8 @@ jobs:
         #   · `e2e` when `changes` said no suite (TASK-108h);
         #   · `integration` when it said no API matrix (option B);
         #   · `coverage` when it said no coverage floor (option B, a push);
-        #   · `image-matrix` and `images` when it said no images (a push).
+        #   · `image-matrix` and `images` when it said no images (a push);
+        #   · every job but `e2e` when it said this push is a tested merge (A).
         #
         # A matrix leg the event does not run (WebKit on a pull request, an
         # integration shard on a push) is not skipped: `changes` never put it in
@@ -1223,6 +1285,7 @@ jobs:
             | (.changes.outputs.api // "") as $api
             | (.changes.outputs.coverage // "") as $coverage
             | (.changes.outputs.images // "") as $images
+            | (.changes.outputs.tested // "") as $tested
             | to_entries[]
             | select(.value.result != "success")
             | select((.value.result == "skipped" and (
@@ -1230,9 +1293,31 @@ jobs:
                 or (.key == "integration" and $api == "false")
                 or (.key == "coverage" and $coverage == "false")
                 or ((.key == "image-matrix" or .key == "images") and $images == "false")
+                or (.key != "changes" and .key != "e2e" and $tested == "true")
               )) | not)
             | .key' <<< "$NEEDS")"
           if [[ -n $failed ]]; then
             echo "::error::a required job did not succeed: $(xargs <<< "$failed")"
             exit 1
           fi
+
+      # Option A (owner, 2026-10-17). A green pull request run records which
+      # `main` it was tested on: the first parent of the merge commit GitHub
+      # built for it (`github.sha`), read rather than taken from the event, so
+      # it is the base the suites actually saw. `changes` reads it back on the
+      # push to `main` (rule 1a) and runs only WebKit when the merge sits on
+      # that same commit. Only after the step above passed, never under rule 2,
+      # and never failing the check: a missing status only means the merge
+      # takes rule 1b.
+      - name: Record the base this pull request was tested on
+        if: github.event_name == 'pull_request' && needs.changes.outputs.proof != 'false'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MERGE: ${{ github.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="$(gh api "repos/${REPO}/commits/${MERGE}" --jq '.parents[0].sha')"
+          gh api -X POST "repos/${REPO}/statuses/${HEAD}" -f state=success -f context=ci/tested-base -f description="${base}" >/dev/null
+          echo "recorded: ${HEAD:0:8} tested on main at ${base:0:8}"

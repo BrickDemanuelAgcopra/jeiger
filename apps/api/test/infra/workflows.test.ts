@@ -178,11 +178,12 @@ describe('the workflows', () => {
   });
 
   it('lets `changes` skip exactly what TASK-108h, TASK-115 and TASK-148 name, and nothing else', () => {
-    // TASK-108h: Playwright, by suite. TASK-115 (owner, 2026-10-17): B, the API
-    // matrix and its coverage on a docs-only change. TASK-148 (owner,
-    // 2026-10-22): the coverage floor and the images not on a push to `main`;
-    // quality, audit and helm on every run (option A's skip is gone).
-    // A job gated by anything else, or on another output, fails here.
+    // TASK-108h: Playwright, by suite. TASK-115 (owner, 2026-10-17): A, a
+    // tested merge, and B, the API matrix and its coverage on a docs-only
+    // change. TASK-148 (owner, 2026-10-22): the coverage floor and the images
+    // not on a push to `main`, and a tested merge keeps only WebKit, so
+    // Playwright runs there with `quality` skipped. A job gated by anything
+    // else, or on another output, fails here.
     const { jobs } = parse(workflows.get('ci.yml') ?? '') as {
       jobs: Record<string, { if?: string; steps?: { name?: string; if?: string; run?: string }[] }>;
     };
@@ -194,12 +195,15 @@ describe('the workflows', () => {
     expect(gates).toEqual({
       integration: "needs.changes.outputs.api == 'true'",
       coverage: "always() && needs.changes.outputs.coverage == 'true'",
-      e2e: "needs.changes.outputs.e2e == 'true'",
+      e2e:
+        "!cancelled() && needs.changes.outputs.e2e == 'true' && " +
+        "(needs.quality.result == 'success' || " +
+        "(needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))",
       'image-matrix': "needs.changes.outputs.images == 'true'",
+      quality: "needs.changes.outputs.tested != 'true'",
+      audit: "needs.changes.outputs.tested != 'true'",
+      helm: "needs.changes.outputs.tested != 'true'",
     });
-    for (const job of ['quality', 'audit', 'helm']) {
-      expect(jobs[job]?.if, `${job} runs on every event`).toBeUndefined();
-    }
 
     // B never drops the tests that read the documents: when the API matrix
     // skips, `quality` runs them, after its build (they import the workspace).

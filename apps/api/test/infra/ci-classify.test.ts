@@ -6,9 +6,9 @@
  * `--jq` with the real jq, as `gh` does). So every rule is held on the text
  * that ships, not on a copy: TASK-148's event table (a pull request on
  * Chromium, a push on WebKit with the API unit parts only, the nightly and
- * dispatched runs whole), option B's docs-only API skip, and option C's infra
- * paths. TASK-148 replaced option A's tested-merge skip, which ran nothing on a
- * push to `main`.
+ * dispatched runs whole), option A's tested merge (rule 1a: WebKit only, the
+ * engine its pull request did not run), option B's docs-only API skip, and
+ * option C's infra paths.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,6 +29,7 @@ const REPO = 'acme/jeiger';
 const HEAD = 'h'.repeat(40);
 const MERGE = 'm'.repeat(40);
 const OTHER = 'o'.repeat(40);
+const BASE = 'b'.repeat(40);
 
 /** `gh api [--paginate] PATH [--jq FILTER]`, answered from $GH_FIXTURES. */
 const STUB = `#!/usr/bin/env bash
@@ -158,7 +159,7 @@ describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
     expect(suites(pr(['apps/web/src/app/page.tsx']).outputs)).toEqual(['web', 'business']);
   });
 
-  it('docs since a green commit (rule 2): skips', () => {
+  it('docs since a green commit (rule 2): skips, and vouches for no base (option A)', () => {
     const r = run(
       { EVENT: 'pull_request', ACTION: 'synchronize', PR: '7', HEAD, BEFORE: OTHER, SHA: MERGE },
       {
@@ -171,7 +172,12 @@ describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
         },
       },
     );
-    expect(r.outputs).toMatchObject({ e2e: 'false', api: 'false', coverage: 'false' });
+    expect(r.outputs).toMatchObject({
+      e2e: 'false',
+      api: 'false',
+      coverage: 'false',
+      proof: 'false',
+    });
   });
 });
 
@@ -179,7 +185,8 @@ describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
   const event = (name: string) =>
     run({ EVENT: name, ACTION: '', PR: '', HEAD: '', BEFORE: '', SHA: MERGE }, {});
 
-  it('a push to main: WebKit on every suite, the API unit parts, no floor, no images', () => {
+  it('a push the API cannot place (rule 1b): WebKit on every suite, the API unit parts', () => {
+    // No fixtures: every `gh` read fails, and a failure takes rule 1b.
     const r = event('push');
     expect(r.status, r.log).toBe(0);
     expect(suites(r.outputs)).toEqual(['web', 'business', 'admin']);
@@ -190,7 +197,50 @@ describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
       api: 'true',
       coverage: 'false',
       images: 'false',
+      tested: 'false',
     });
+  });
+
+  /** A push of MERGE whose pull request's head is HEAD, with these parents and tested base. */
+  const push = (parents: string[], testedBase: string | null) =>
+    run(
+      { EVENT: 'push', ACTION: '', PR: '', HEAD: '', BEFORE: BASE, SHA: MERGE },
+      {
+        [`repos/${REPO}/commits/${MERGE}/pulls`]: [
+          { merge_commit_sha: MERGE, head: { sha: HEAD } },
+        ],
+        [`repos/${REPO}/commits/${MERGE}`]: { parents: parents.map((sha) => ({ sha })) },
+        [`repos/${REPO}/commits/${HEAD}/statuses`]:
+          testedBase === null
+            ? []
+            : [{ context: 'ci/tested-base', state: 'success', description: testedBase }],
+      },
+    );
+
+  it('a tested merge (rule 1a, option A): WebKit only, nothing its pull request ran', () => {
+    const r = push([BASE, HEAD], BASE);
+    expect(r.status, r.log).toBe(0);
+    expect(r.log).toContain('Only WebKit, which it did not run, runs now.');
+    expect(suites(r.outputs)).toEqual(['web', 'business', 'admin']);
+    expect(JSON.parse(r.outputs['projects'] ?? '')).toEqual(['webkit']);
+    expect(r.outputs).toMatchObject({
+      e2e: 'true',
+      api: 'false',
+      coverage: 'false',
+      images: 'false',
+      tested: 'true',
+    });
+  });
+
+  it.each([
+    ['a squash merge (one parent)', [HEAD], BASE],
+    ['a merge on a newer main than the run saw', [OTHER, HEAD], BASE],
+    ['a pull request head with no tested-base status', [BASE, HEAD], null],
+  ])('%s: rule 1b, the API unit parts run again', (_name, parents, testedBase) => {
+    const r = push(parents, testedBase);
+    expect(r.status, r.log).toBe(0);
+    expect(parts(r.outputs)).toEqual(UNIT);
+    expect(r.outputs).toMatchObject({ e2e: 'true', api: 'true', tested: 'false' });
   });
 
   it.each(['schedule', 'workflow_dispatch'])(
@@ -215,17 +265,18 @@ describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
     expect(JSON.parse(r.outputs['suites'] ?? '[]')).toHaveLength(9);
   });
 
-  it('asks the API nothing outside a pull request', () => {
-    // The fixtures are empty: a `gh` call would fail the step.
-    expect(event('push').log).not.toContain('gh stub: no fixture');
+  it('asks the API nothing on a nightly or dispatched run', () => {
+    // The fixtures are empty: a `gh` call would print the stub's complaint.
+    expect(event('schedule').log).not.toContain('gh stub: no fixture');
+    expect(event('workflow_dispatch').log).not.toContain('gh stub: no fixture');
   });
 });
 
-describe('ci.yml: the `CI` gate needs no token', () => {
-  it('reads only `needs`, so it holds no permission (TASK-148 removed the tested-base status)', () => {
+describe('ci.yml: the `CI` gate writes one status and nothing else (option A)', () => {
+  it('reads the merge commit and writes `ci/tested-base`: contents read, statuses write', () => {
     const ci = (workflow.jobs['ci'] as unknown as { permissions?: Record<string, string> })
       .permissions;
-    expect(ci).toEqual({});
+    expect(ci).toEqual({ contents: 'read', statuses: 'write' });
   });
 });
 
@@ -253,6 +304,14 @@ describe.skipIf(!tools)(
       return { status: result.status, log: `${result.stdout}${result.stderr}` };
     }
     const push = { e2e: 'true', api: 'true', coverage: 'false', images: 'false' };
+    const tested = {
+      e2e: 'true',
+      api: 'false',
+      coverage: 'false',
+      images: 'false',
+      tested: 'true',
+    };
+    const PROVED = ['quality', 'integration', 'coverage', 'helm', 'audit', ...IMAGES];
     const pull = { e2e: 'true', api: 'true', coverage: 'true', images: 'true' };
 
     it('found the step', () => expect(gate).toContain('$coverage'));
@@ -289,6 +348,20 @@ describe.skipIf(!tools)(
 
     it('Playwright skipped while `changes` scheduled it: red', () => {
       expect(verdict(pull, { e2e: 'skipped' }).status).toBe(1);
+    });
+
+    it('a tested merge: everything its pull request proved skipped, WebKit green: green', () => {
+      const r = verdict(tested, Object.fromEntries(PROVED.map((job) => [job, 'skipped'])));
+      expect(r.status, r.log).toBe(0);
+    });
+
+    it('a tested merge whose WebKit skipped: red', () => {
+      const r = verdict(tested, {
+        ...Object.fromEntries(PROVED.map((job) => [job, 'skipped'])),
+        e2e: 'skipped',
+      });
+      expect(r.status).toBe(1);
+      expect(r.log).toContain('did not succeed: e2e');
     });
   },
 );

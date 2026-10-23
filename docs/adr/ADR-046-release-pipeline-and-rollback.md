@@ -210,12 +210,15 @@ ran still fails it):
 | -------------------------- | -------------------------------------------------------------------------------------------------- |
 | pull request               | quality, audit, helm, every API part + coverage, images, **Playwright Chromium** (the PR's suites) |
 | push to `main`             | quality, audit, helm, the API unit parts and app boots, **Playwright WebKit** (every suite)        |
+| a tested merge to `main`   | **Playwright WebKit** (every suite) only                                                           |
 | nightly, workflow_dispatch | everything: every suite on both engines, every API part with the coverage floor, images            |
 
 This amends TASK-108h, which ran both engines on every pull request, and
-replaces TASK-115's option A, which ran nothing on a push to `main` whose tree
-a pull request run had proved — WebKit now first runs on `main`, so `main`
-must always run.
+TASK-115's option A, which ran nothing on a push to `main` whose tree a pull
+request run had proved (a merge whose parents are exactly the `main` that run
+was green on and the pull request's head, read from the `ci/tested-base`
+status the `CI` gate writes). That merge still runs nothing the pull request
+ran — but WebKit now first runs on `main`, so it runs WebKit.
 
 **A tag needs a full run.** Neither a pull request run nor a push run proves a
 commit whole any more. `deploy.yml`'s `release` job therefore runs
