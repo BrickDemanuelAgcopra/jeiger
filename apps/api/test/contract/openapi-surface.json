@@ -20526,6 +20526,20 @@
       }
     }
   },
+  "/api/v1/me/country-hints": {
+    "get": {
+      "operationId": "MeCountryHintsController_hints_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MyCountryHintsDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/data-licensing/consent": {
     "get": {
       "operationId": "MeDataLicensingController_get_v1",

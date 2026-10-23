@@ -1231,8 +1231,7 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   messages with **one sentence per box** in a non-`'use server'` module the action imports
   (`lib/participant-form.ts`), and say a cross-field rule (an email **or** a phone) **beside every box
   that fixes it**, not only on the path the schema hung it on. A value people write with punctuation (a
-  phone) is read as they write it — strip spaces, dashes, dots and brackets — but never guessed into a
-  country. The e2e types all three boxes, asserts the reason on the phone by accessible description and
+  phone) is read as they write it — strip spaces, dashes, dots and brackets — but never guessed into a country. **Revised by TASK-133 (owner D1, PRD §12 q1236): the country is chosen** — a picker beside the phone box, starting on the viewer's region (`x-jeiger-country`), always shown and editable; the action parses with `libphonenumber-js/max` (server only; the option list is built in the page, so no metadata reaches the browser) into E.164 and refuses a number not valid for that country. A number typed with `+` is read as written: libphonenumber calls the UK drama range `+44 7700 900xxx` invalid, and tightening what was already accepted is a separate decision. The e2e types all three boxes, asserts the reason on the phone by accessible description and
   **every** box's value after the refusal, then adds the corrected row; mutation: main's form, red.
 - **A `can()` refusal on an event form is worded by the form, with the quota's reset (`apps/web`, TASK-130b).**
   The API's 403 body is "You do not have access to this capability." whatever the step, so `FormError`
