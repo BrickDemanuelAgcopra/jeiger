@@ -35,6 +35,7 @@ ignored advisories still appear in every run's log rather than disappearing from
 | [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) | `image-size` | high     | 2026-09-07 | next React Native bump |
 | [GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv) | `node-forge` | high     | 2026-10-08 | next Expo SDK bump     |
 | [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) | `braces`     | high     | 2026-10-08 | next Detox bump        |
+| [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | `zod` 3.x    | high     | 2026-10-23 | next Expo SDK bump     |
 
 **Both are the same dependency and the same reasoning.**
 
@@ -69,6 +70,21 @@ vulnerable range — so there is nothing to override to.
   run only on developer machines and the CI runner, over input this repository supplies.
 - **What would resolve it.** A patched release, reaching us through an Expo SDK or Detox bump, or a
   root `pnpm.overrides` entry once one exists. Re-check on every Expo or Detox upgrade.
+
+**`zod` 3.25.76 (TASK-162).** GHSA-mrhx-c7xc-m3w5 (memory exhaustion validating oversized constrained
+collections) covers `zod <4.6.6`. Our own `zod` — every direct dependency in `apps/*` and `packages/*` — is
+4.6.7, past the patch, so the schemas the API and the web apps validate requests with are fixed by upgrade.
+What remains is the Expo CLI's own copy: `@expo/cli` depends on `zod ^3.25.76` up to its newest release
+(58.1.14, 2026-10-23), and the advisory names no patched 3.x, so there is nothing to override it to
+without moving the CLI onto an API major it was not written for.
+
+- **Reachability.** One path, `apps/mobile → expo → @expo/cli → zod` — the same CLI as `node-forge`
+  above, validating its own config and command-line input on a developer machine or the CI runner.
+- **Blast radius in production: none.** `apps/mobile` is in no image (`infra/docker/images.json`), and
+  the app ships as a native binary built by EAS, which does not carry the CLI.
+- **What would resolve it.** An `@expo/cli` on `zod >=4.6.6`, through an Expo SDK bump. Re-check on every
+  Expo upgrade. While the GHSA is ignored, a direct `zod` below 4.6.6 would not fail the gate either, so a
+  `zod` downgrade in any `package.json` is a review stop.
 
 ## Adding an exception
 
