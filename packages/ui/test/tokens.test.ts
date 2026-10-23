@@ -102,7 +102,9 @@ describe('design values live in exactly one place', () => {
     // whatever the glass holds.
     const css = readFileSync(componentStyles, 'utf8');
     const start = css.indexOf('.jg-glass {');
-    const end = css.indexOf('/* --- Stretched link');
+    // Up to the accessibility fallbacks (TASK-117v), whose job is to set
+    // `backdrop-filter: none`; `glass-fallback.test.ts` holds those.
+    const end = css.indexOf('/* --- Glass, when the reader asks for less of it');
     expect(start).toBeGreaterThan(-1);
     const rim = css.slice(start, end);
     expect(rim).toContain('pointer-events: none');
@@ -150,6 +152,9 @@ describe('every utility the source names resolves', () => {
       'jg-glass-frame-bar',
       'jg-glass-frame-bar-float',
       'jg-glass-frame-strip',
+      'jg-glass-brand',
+      'jg-glass-uv',
+      'jg-glass-danger',
     ]);
 
     /** Single-word utilities, which are otherwise indistinguishable from prose. */

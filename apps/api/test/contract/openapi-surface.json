@@ -24907,6 +24907,117 @@
       }
     }
   },
+  "/api/v1/product-comments/{commentId}": {
+    "delete": {
+      "operationId": "ProductCommentController_delete_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "ProductCommentController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": "application/json:UpdateProductCommentDto!",
+      "responses": {
+        "200": "application/json:ProductCommentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/product-comments/{commentId}/like": {
+    "put": {
+      "operationId": "ProductCommentController_like_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductCommentLikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "ProductCommentController_unlike_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductCommentLikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/product-comments/{commentId}/remove": {
+    "post": {
+      "operationId": "ProductCommentController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": "application/json:RemoveProductCommentDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/product-comments/{commentId}/replies": {
+    "get": {
+      "operationId": "ProductCommentController_replies_v1",
+      "security": [],
+      "parameters": [
+        "path:commentId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductCommentRepliesResponse"
+      }
+    }
+  },
+  "/api/v1/product-comments/{commentId}/report": {
+    "post": {
+      "operationId": "ProductCommentController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": "application/json:ReportProductCommentDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/products/{productId}": {
     "get": {
       "operationId": "ProductsController_get_v1",
@@ -24936,6 +25047,38 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/products/{productId}/comments": {
+    "get": {
+      "operationId": "ProductCommentsController_list_v1",
+      "security": [],
+      "parameters": [
+        "path:productId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductCommentPageResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "ProductCommentsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": "application/json:WriteProductCommentDto!",
+      "responses": {
+        "200": "application/json:ProductCommentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

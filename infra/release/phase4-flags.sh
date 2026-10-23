@@ -88,7 +88,7 @@ readonly EARLIER=(
   registration_form_builder broadcast_segments enterprise_organizations
   enterprise_lead_routing enterprise_data_feeds enterprise_ads ads_offline_attribution
   ads_audiences ads_creative_engine certified_partners affiliates data_licensing
-  ads_syndication email_ads white_label sdk_licensing
+  ads_syndication email_ads white_label sdk_licensing product_comments
 )
 
 readonly HELD_WHY='PRD §12 q864'

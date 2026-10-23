@@ -257,11 +257,19 @@ describe('the BIZ-6 extras', () => {
 });
 
 describe('resultHref', () => {
-  it('sends a business and a product to the listing, because there is no product page', () => {
-    // `HOME-*` and `BIZ-*` name none, and feature map §6 says a card opens the
-    // business's own page.
+  it('sends a business to its listing and a product to its own page, by id', () => {
     expect(resultHref(result())).toBe('/biz/koya-izakaya?via=search');
-    expect(resultHref(result({ entityType: 'product' }))).toBe('/biz/koya-izakaya?via=search');
+    // TASK-132 · `HOME-8`. A product's slug is unique only within its shop, so
+    // `/biz/<product slug>` (what this asserted until then) named no listing.
+    expect(resultHref(result({ entityType: 'product', slug: 'oat-cortado' }))).toBe(
+      '/products/cccccccc-0000-4000-8000-000000000001?via=search',
+    );
+  });
+
+  it('sends a person to their profile, which is `/u/:userId`', () => {
+    expect(resultHref(result({ entityType: 'people' }))).toBe(
+      '/u/cccccccc-0000-4000-8000-000000000001',
+    );
   });
 
   it('says where a listing link was followed from (P89 traffic source)', () => {

@@ -122,13 +122,22 @@ const semanticDark = {
   'glass-danger': 'oklch(0.64 0.21 25 / 0.7)',
 
   /* Text. `foreground-inverse` is for text sitting on `foreground` itself —
-   * a selected filter chip inverts, rather than tinting. */
+   * a selected filter chip inverts, rather than tinting.
+   *
+   * AA on glass (TASK-117v, ADR-012 §6): every text token passes 4.5:1 on the
+   * page, in a glass panel and on a solid card, over every glow and over all
+   * three glows' peaks stacked (`src/glass-contrast.ts`, gated by
+   * `test/glass-contrast.test.ts`). regolith-600 is 3.47:1 over the stacked
+   * glows and regolith-500 is 4.21:1 even on the bare canvas, so `muted` is
+   * regolith-700 and `subtle` shares it — no darker neutral passes. Hover
+   * keeps ember-300 (ember-400 is 3.95:1 over the stacked glows) and answers
+   * with the underline, the light theme's rule. */
   foreground: 'var(--color-regolith-900)',
-  'foreground-muted': 'var(--color-regolith-600)',
-  'foreground-subtle': 'var(--color-regolith-500)',
+  'foreground-muted': 'var(--color-regolith-700)',
+  'foreground-subtle': 'var(--color-regolith-700)',
   'foreground-inverse': 'var(--color-regolith-0)',
   link: 'var(--color-ember-300)',
-  'link-hover': 'var(--color-ember-400)',
+  'link-hover': 'var(--color-ember-300)',
 
   /* Hairlines. `border` is the quiet one, `border-strong` the deliberate one. */
   border: 'oklch(1 0 0 / 0.08)',
@@ -204,7 +213,9 @@ const semanticLight = {
 
   foreground: 'var(--color-regolith-50)',
   'foreground-muted': 'var(--color-regolith-400)',
-  'foreground-subtle': 'var(--color-regolith-500)',
+  /* TASK-117v: regolith-500 is 3.14:1 over the stacked glows (4.55 on the
+   * bare canvas), so `subtle` shares `muted`'s regolith-400. */
+  'foreground-subtle': 'var(--color-regolith-400)',
   'foreground-inverse': 'var(--color-bone)',
   /* Owner, 2026-10-21: the darker orange for text too. There is no darker
    * ember, so hover keeps ember-700 and answers with the underline. */
@@ -503,13 +514,19 @@ const animation = {
  * Atmosphere (imported `tokens/colors.css`)
  * ---------------------------------------------------------------------- */
 
+/* The canvas glows. TASK-117v (ADR-012 §6, "AA on glass") capped them at 60% of
+ * their shipped alphas in the dark theme and 70% in the light one — same hues,
+ * same ellipses — so that text over all three glows' peaks stacked at one point
+ * still passes 4.5:1 on the page and in a glass panel. Shipped (TASK-117u4):
+ * dark horizon 0.5 / 0.2, UV 0.42, low UV 0.24; light horizon 0.3, UV 0.24,
+ * low UV 0.18. */
 const gradientDark = {
   'horizon-glow':
-    'radial-gradient(120% 80% at 50% 108%, oklch(0.70 0.19 42 / 0.5), oklch(0.60 0.19 40 / 0.2) 40%, transparent 72%)',
-  'uv-glow': 'radial-gradient(80% 80% at 85% -15%, oklch(0.70 0.19 290 / 0.42), transparent 68%)',
+    'radial-gradient(120% 80% at 50% 108%, oklch(0.70 0.19 42 / 0.3), oklch(0.60 0.19 40 / 0.12) 40%, transparent 72%)',
+  'uv-glow': 'radial-gradient(80% 80% at 85% -15%, oklch(0.70 0.19 290 / 0.25), transparent 68%)',
   /* Glass v2: UV again at the left, half-way down, so a long page has colour
    * behind its glass across its whole height. */
-  'uv-glow-low': 'radial-gradient(60% 55% at 0% 55%, oklch(0.70 0.19 290 / 0.24), transparent 70%)',
+  'uv-glow-low': 'radial-gradient(60% 55% at 0% 55%, oklch(0.70 0.19 290 / 0.14), transparent 70%)',
   /* The glass top sheen: neutral light from above, gone by 45%. Glass v2's;
    * the web draws the v3 lens below instead, the phone still reads this one. */
   'glass-sheen': 'linear-gradient(180deg, oklch(1 0 0 / 0.12), oklch(1 0 0 / 0) 45%)',
@@ -534,9 +551,9 @@ const gradientDark = {
 
 const gradientLight = {
   'horizon-glow':
-    'radial-gradient(130% 70% at 50% 110%, oklch(0.76 0.17 43 / 0.3), transparent 64%)',
-  'uv-glow': 'radial-gradient(70% 70% at 80% -10%, oklch(0.76 0.16 291 / 0.24), transparent 64%)',
-  'uv-glow-low': 'radial-gradient(60% 55% at 0% 55%, oklch(0.76 0.16 291 / 0.18), transparent 70%)',
+    'radial-gradient(130% 70% at 50% 110%, oklch(0.76 0.17 43 / 0.21), transparent 64%)',
+  'uv-glow': 'radial-gradient(70% 70% at 80% -10%, oklch(0.76 0.16 291 / 0.17), transparent 64%)',
+  'uv-glow-low': 'radial-gradient(60% 55% at 0% 55%, oklch(0.76 0.16 291 / 0.13), transparent 70%)',
   'glass-sheen': 'linear-gradient(180deg, oklch(1 0 0 / 0.5), oklch(1 0 0 / 0) 45%)',
   'glass-rim':
     'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.95) 0%, oklch(0.99 0.004 70 / 0.6) 24%, oklch(0.99 0.004 70 / 0.2) 52%, oklch(0.70 0.19 42 / 0.1) 76%, oklch(0.70 0.19 42 / 0.32) 100%)',

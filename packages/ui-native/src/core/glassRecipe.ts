@@ -24,8 +24,8 @@ export interface GlassRecipe {
   pressedFill: string;
   border: string;
   foreground: string;
-  /** The opaque fallback for reduced transparency. */
-  solid: { fill: string; pressedFill: string; border: string };
+  /** The opaque fallback for reduced transparency, and the label it carries. */
+  solid: { fill: string; pressedFill: string; border: string; foreground: string };
 }
 
 export function glassRecipe(theme: Theme, accent: GlassAccent): GlassRecipe {
@@ -39,7 +39,12 @@ export function glassRecipe(theme: Theme, accent: GlassAccent): GlassRecipe {
         pressedFill: c.surfaceMuted,
         border: theme.glass.border,
         foreground: c.foreground,
-        solid: { fill: c.surfaceMuted, pressedFill: c.surfaceSunken, border: c.borderStrong },
+        solid: {
+          fill: c.surfaceMuted,
+          pressedFill: c.surfaceSunken,
+          border: c.borderStrong,
+          foreground: c.foreground,
+        },
       };
     case 'brand':
       return {
@@ -48,7 +53,12 @@ export function glassRecipe(theme: Theme, accent: GlassAccent): GlassRecipe {
         pressedFill: p.brandPressed,
         border: p.brandBorder,
         foreground: c.brandForeground,
-        solid: { fill: c.brand, pressedFill: c.brandPress, border: c.brand },
+        solid: {
+          fill: c.brand,
+          pressedFill: c.brandPress,
+          border: c.brand,
+          foreground: c.brandForeground,
+        },
       };
     case 'uv':
       return {
@@ -57,7 +67,7 @@ export function glassRecipe(theme: Theme, accent: GlassAccent): GlassRecipe {
         pressedFill: p.uvPressed,
         border: p.uvBorder,
         foreground: c.uvForeground,
-        solid: { fill: c.uv, pressedFill: c.uvHover, border: c.uv },
+        solid: { fill: c.uv, pressedFill: c.uvHover, border: c.uv, foreground: c.uvForeground },
       };
     case 'danger':
       return {
@@ -66,7 +76,10 @@ export function glassRecipe(theme: Theme, accent: GlassAccent): GlassRecipe {
         pressedFill: p.dangerPressed,
         border: p.dangerBorder,
         foreground: c.dangerForeground,
-        solid: { fill: c.danger, pressedFill: c.danger, border: c.danger },
+        /* TASK-117v: bone on opaque `danger` is 3.6:1 in the dark theme, so the
+         * solid danger control is the outlined one — `danger` text and border
+         * on `surface` (5.1:1 dark, 5.0:1 light), pressed answered by the scale. */
+        solid: { fill: c.surface, pressedFill: c.surface, border: c.danger, foreground: c.danger },
       };
   }
 }
@@ -91,13 +104,28 @@ export function glassChipRecipe(theme: Theme, selected: boolean): GlassRecipe {
       pressedFill: c.foreground,
       border: c.foreground,
       foreground: c.foregroundInverse,
-      solid: { fill: c.foreground, pressedFill: c.foreground, border: c.foreground },
+      solid: {
+        fill: c.foreground,
+        pressedFill: c.foreground,
+        border: c.foreground,
+        foreground: c.foregroundInverse,
+      },
     };
   }
   return {
     ...glassRecipe(theme, 'neutral'),
-    solid: { fill: c.surfaceMuted, pressedFill: c.surfaceSunken, border: c.border },
+    solid: {
+      fill: c.surfaceMuted,
+      pressedFill: c.surfaceSunken,
+      border: c.border,
+      foreground: c.foreground,
+    },
   };
+}
+
+/** The label colour a glass control draws for its current layers. */
+export function glassForeground(recipe: GlassRecipe, layers: { reduced: boolean }): string {
+  return layers.reduced ? recipe.solid.foreground : recipe.foreground;
 }
 
 /** The tint a glass control draws for its current layers and press state. */
