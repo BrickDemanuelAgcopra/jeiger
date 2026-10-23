@@ -29,7 +29,14 @@ import type { Viewer } from '@/lib/viewer';
 import { CaptchaField } from '@/components/auth/captcha-field';
 import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/forms/form-parts';
 
-export function RegisterForm({ csrf }: { readonly csrf: string }): React.JSX.Element {
+export function RegisterForm({
+  csrf,
+  next,
+}: {
+  readonly csrf: string;
+  /** Already validated by the page (`safeReturnTo`); absent for the home page. */
+  readonly next?: string | undefined;
+}): React.JSX.Element {
   const t = useTranslations('auth.register');
   const tf = useTranslations('auth.fields');
   const tSignIn = useTranslations('auth.signIn');
@@ -42,6 +49,7 @@ export function RegisterForm({ csrf }: { readonly csrf: string }): React.JSX.Ele
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate>
       <CsrfField token={csrf} />
+      {next === undefined ? null : <input type="hidden" name="next" value={next} />}
 
       <FormError result={result} />
 
@@ -80,7 +88,10 @@ export function RegisterForm({ csrf }: { readonly csrf: string }): React.JSX.Ele
 
       <p className="text-sm">
         {t('haveAccount')}{' '}
-        <Link href="/login" className="text-foreground underline underline-offset-2">
+        <Link
+          href={next === undefined ? '/login' : `/login?next=${encodeURIComponent(next)}`}
+          className="text-foreground underline underline-offset-2"
+        >
           {tSignIn('submit')}
         </Link>
       </p>

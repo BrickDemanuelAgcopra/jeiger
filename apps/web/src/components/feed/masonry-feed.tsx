@@ -463,18 +463,19 @@ export function MasonryFeed({
             // A sponsored copy of a product is its own card (TASK-101o): keyed by its impression.
             key={card.ad?.impressionId ?? card.productId}
             product={product}
-            // The business page's products tab, anchored at this product. No
-            // product detail page exists: `HOME-*` and `BIZ-*` name none, and
-            // feature map §6 says Visit Site opens the business's own page.
-            // `?via=feed` is §34's traffic source (P89); an organization's
-            // sponsored card also carries its unit's id (`?jeiger_unit=`, q987).
+            // `HOME-8` (TASK-132): the product's own page. `?via=feed` is §34's
+            // traffic source (P89); an organization's sponsored card also
+            // carries its unit's id (`?jeiger_unit=`, q987), which the page's
+            // link to the listing hands on.
             href={withAdUnit(
-              withTrafficSource(`/biz/${card.businessSlug}/products#${card.productSlug}`, 'feed'),
+              withTrafficSource(`/products/${encodeURIComponent(card.productId)}`, 'feed'),
               handoffUnitOf(card.ad),
             )}
             linkComponent={Link}
             available={availability}
-            upgradeLabel={signedIn ? t('upgradeLabel') : t('signInLabel')}
+            // Signed out, an `upgrade` entry goes to sign-in when pressed, so it
+            // carries no mark (owner, TASK-144).
+            upgradeLabel={signedIn ? t('upgradeLabel') : null}
             liked={liked.has(card.productId)}
             wishlisted={wishlisted.has(card.productId)}
             onAction={onAction}

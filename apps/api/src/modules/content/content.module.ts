@@ -144,6 +144,18 @@ import { ReviewAggregateService } from './reviews/review-aggregate.service.js';
 import { ReviewDataRightsContributor } from './reviews/review-data-rights.contributor.js';
 import { AdminQaController } from './qa/admin-qa.controller.js';
 import {
+  ProductCommentLikeRow,
+  ProductCommentRow,
+} from './product-comments/entities/product-comment.entity.js';
+import { ProductCommentDataRightsContributor } from './product-comments/product-comment-data-rights.contributor.js';
+import { ProductCommentEnforcementListener } from './product-comments/product-comment-enforcement.listener.js';
+import { ProductCommentStore } from './product-comments/product-comment.store.js';
+import {
+  ProductCommentController,
+  ProductCommentsController,
+} from './product-comments/product-comments.controller.js';
+import { ProductComments } from './product-comments/product-comments.service.js';
+import {
   BusinessAnswerRow,
   BusinessAnswerVoteRow,
   BusinessQuestionFollowRow,
@@ -219,6 +231,9 @@ export class ContentModule {
           BusinessAnswerRow,
           BusinessAnswerVoteRow,
           BusinessQuestionFollowRow,
+          // TASK-132 · `HOME-9`.
+          ProductCommentRow,
+          ProductCommentLikeRow,
         ]),
         MulterModule.registerAsync({
           inject: [EnvService],
@@ -260,6 +275,13 @@ export class ContentModule {
         QaController,
         QaThreadController,
         AdminQaController,
+        /*
+         * TASK-132 · `HOME-9`. `products/:productId/comments` is a shape no
+         * `modules/business` controller registers, and a comment's own routes
+         * hang off `product-comments/` — `route-shadowing.e2e.test.ts` holds both.
+         */
+        ProductCommentsController,
+        ProductCommentController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -364,6 +386,13 @@ export class ContentModule {
         QaRagService,
         QaDataRightsContributor,
         QaEnforcementListener,
+        // TASK-132 · `HOME-9`: product comments. The listener carries
+        // `@OnDomainEvent('trust.action')` and is how a reported comment comes
+        // down; the contributor answers `AUTH-6` for the rows.
+        ProductCommentStore,
+        ProductComments,
+        ProductCommentDataRightsContributor,
+        ProductCommentEnforcementListener,
         // Claims `MEDIA_OWNER_TYPES`' `review`, which has denied every upload
         // since P17 because nobody had.
         ReviewMediaOwnerContributor,

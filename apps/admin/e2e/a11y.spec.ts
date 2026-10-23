@@ -14,15 +14,15 @@
  * screen, a skip link that points at something, and a sidebar that is a real
  * landmark with a real current-page marker.
  *
- * ## `color-contrast` is tracked separately, and it is a real defect
+ * ## `color-contrast` is its own test, and it asserts
  *
- * P28 measured it: the light theme's `brand` and `link` are both
- * `--color-ember-600`, which comes out at 4.15:1 and 3.98:1 against their
- * backgrounds where AA needs 4.5:1. Fixing it means darkening a brand colour,
- * which is a design decision rather than an engineering one — recorded in PRD
- * §12 and ADR-035. `test.fail()` on its own test means Playwright reports an
- * **unexpected pass** the day somebody fixes the palette, so this clears itself
- * rather than being a permanent exclusion.
+ * P28 measured the light theme's `brand` and `link` at 4.15:1 and 3.98:1
+ * (`ember-600`); the owner's darker orange closed that (ADR-012 §6). The
+ * console is dark only now (TASK-117t) with solid surfaces (TASK-117u4), and
+ * its last miss was the dark `foreground-subtle` at 3.91:1 on `surface`, which
+ * TASK-117v's token change (regolith-700, shared with `muted`) closed. So the
+ * test that was `test.fail()` until then asserts: no contrast violation, and
+ * nothing axe leaves unmeasured except a label over a kit button's glass rim.
  */
 
 import { AxeBuilder } from '@axe-core/playwright';
@@ -276,8 +276,9 @@ test.afterAll(async () => {
 });
 
 /*
- * Both sweeps below walk {@link PAGES}, so their budget is **derived from its
- * length** rather than written as a number.
+ * The `h1` sweep below walks {@link PAGES}, so its budget is **derived from its
+ * length** rather than written as a number. (The axe sweep is one test per
+ * screen since TASK-132, each with {@link AXE_MS_PER_SCREEN}.)
  *
  * P85e added five screens and both tests began timing out in `page.goto` — at
  * ninety-five pages the `h1` sweep fitted inside Playwright's thirty-second
@@ -289,13 +290,14 @@ test.afterAll(async () => {
  * standalone build talking to a live API, and a slow answer should fail the
  * assertion it is about rather than the sweep it is inside.
  */
-const AXE_MS_PER_PAGE = 4_000;
 const NAVIGATION_MS_PER_PAGE = 1_500;
 
-/** A navigation plus a full axe analysis, per page. */
-function axeBudget(): number {
-  return Math.max(180_000, PAGES.length * AXE_MS_PER_PAGE);
-}
+/**
+ * One screen's navigation plus a full axe analysis, in its own test (TASK-132).
+ * `/system/global-settings` is the heaviest: ~19 s of analysis in CI's WebKit,
+ * where every other screen takes under a second.
+ */
+const AXE_MS_PER_SCREEN = 90_000;
 
 /** A navigation and one assertion, per page. */
 function navigationBudget(): number {
@@ -320,20 +322,78 @@ test.describe('signed in', () => {
     test.skip(admin === undefined, STACK_REQUIRED);
   });
 
-  test('every console screen has no axe violations', async ({ page }) => {
-    test.setTimeout(axeBudget());
-    await useSession(page, session);
-
+  /*
+   * One test per screen, each with its own budget (TASK-132, prod operator
+   * 2026-10-22). As one walk, a single stuck screen spent the whole 576 s
+   * budget of all 144 and reported only "test timeout", with no screen named.
+   *
+   * The stuck screen was `/system/global-settings` in WebKit, on #126 and on
+   * #129 alike, in every try: axe's `runPartial` takes ~19 s there (0.1–0.3 s
+   * everywhere else), then the blank page axe opens to finish the run never
+   * answers its first `evaluate`. `setLegacyMode()` is what @axe-core/playwright
+   * offers for "an environment where opening a blank page causes issues": it
+   * runs the analysis in the page itself. The console is same-origin with no
+   * cross-origin frames, so legacy mode tests everything the default does.
+   * WebKit only — Chromium never hung, and keeps the default path.
+   */
+  test.describe('every console screen has no axe violations', () => {
     for (const [route, name] of PAGES) {
-      await page.goto(route, { waitUntil: 'networkidle' });
+      test(`${name} (${route})`, async ({ page, browserName }) => {
+        test.setTimeout(AXE_MS_PER_SCREEN);
+        await useSession(page, session);
+        await page.goto(route, { waitUntil: 'networkidle' });
 
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(TAGS)
-        .disableRules(TRACKED_SEPARATELY)
-        .analyze();
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(TAGS)
+          .disableRules(TRACKED_SEPARATELY)
+          .setLegacyMode(browserName === 'webkit')
+          .analyze();
 
-      expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+        expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+      });
     }
+  });
+
+  /*
+   * Global Settings draws a row's forms only when its "Edit" disclosure is
+   * opened (TASK-161), so the per-screen sweep above sees the closed rows and
+   * no form. This is the same analysis with one row opened — by keyboard, so
+   * the opener is held to being reachable and operable without a pointer.
+   */
+  test('global settings with a row opened has no axe violations', async ({ page, browserName }) => {
+    test.setTimeout(AXE_MS_PER_SCREEN);
+    await useSession(page, session);
+    await page.goto('/system/global-settings', { waitUntil: 'networkidle' });
+
+    const row = page
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: 'rps.best_of', exact: true }) });
+    const opener = row.getByRole('button', { name: 'Edit rps.best_of', exact: true });
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await opener.focus();
+    await page.keyboard.press('Enter');
+
+    const closer = row.getByRole('button', { name: 'Close rps.best_of', exact: true });
+    await expect(closer).toHaveAttribute('aria-expanded', 'true');
+    const controls = await closer.getAttribute('aria-controls');
+    expect(controls).not.toBeNull();
+    await expect(page.locator(`[id="${controls}"]`)).toContainText('Save');
+
+    const { violations } = await new AxeBuilder({ page })
+      .include(`[id="${controls}"]`)
+      .withTags(TAGS)
+      .disableRules(TRACKED_SEPARATELY)
+      .setLegacyMode(browserName === 'webkit')
+      .analyze();
+    expect(violations, describe(violations)).toEqual([]);
+
+    // And the whole screen with it open, which is what the sweep cannot reach.
+    const whole = await new AxeBuilder({ page })
+      .withTags(TAGS)
+      .disableRules(TRACKED_SEPARATELY)
+      .setLegacyMode(browserName === 'webkit')
+      .analyze();
+    expect(whole.violations, describe(whole.violations)).toEqual([]);
   });
 
   test('every screen has exactly one h1', async ({ page }) => {
@@ -382,17 +442,47 @@ test.describe('signed in', () => {
     await expect(nav.getByRole('link', { name: 'Cron' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test.fail('the JEIGER palette does not yet meet AA contrast — PRD §12', async ({ page }) => {
+  test('the palette meets AA contrast, and only a glass rim leaves text unmeasured', async ({
+    page,
+  }) => {
     test.skip(admin === undefined, STACK_REQUIRED);
     await useSession(page, session);
     await page.goto('/system/feature-flags', { waitUntil: 'networkidle' });
 
-    const { violations } = await new AxeBuilder({ page })
+    const { violations, incomplete } = await new AxeBuilder({ page })
       .withTags(TAGS)
       .withRules(TRACKED_SEPARATELY)
       .analyze();
 
     expect(violations, describe(violations)).toEqual([]);
+
+    // The kit's buttons keep their glass plate, whose specular rim is a
+    // `::before`, so axe answers "needs review" (`pseudoContent`) for their
+    // labels; those pairs are computed in contrast.mjs. Any other reason, or a
+    // pseudo-element that is not a glass rim, is a ground nobody measured.
+    const checks = incomplete.flatMap((entry) =>
+      entry.nodes.flatMap((node) =>
+        [...node.any, ...node.all].map((check) => ({
+          target: node.target.join(' '),
+          key: (check.data as { messageKey?: string } | null)?.messageKey ?? '',
+          related: (check.relatedNodes ?? []).map((related) => related.target.join(' ')),
+        })),
+      ),
+    );
+    const otherReasons = checks.filter((check) => check.key !== 'pseudoContent');
+    expect(otherReasons, JSON.stringify(otherReasons)).toEqual([]);
+    const notGlass = await page.evaluate(
+      (rows) =>
+        rows
+          .filter(
+            (row) =>
+              row.related.length === 0 ||
+              row.related.some((css) => !document.querySelector(css)?.matches('.jg-glass')),
+          )
+          .map((row) => `${row.target} over ${row.related.join(', ') || 'nothing named'}`),
+      checks,
+    );
+    expect(notGlass, notGlass.join('; ')).toEqual([]);
   });
 });
 

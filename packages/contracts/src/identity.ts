@@ -125,6 +125,20 @@ export const AuthenticatedUserSchema = z
   .strict();
 export type AuthenticatedUser = z.infer<typeof AuthenticatedUserSchema>;
 
+/**
+ * `GET /me/country-hints` (TASK-133, PRD §12 q1236): what the web's phone box
+ * defaults its country from once the edge gives no visitor country. Two
+ * alpha-2 codes — the account's own `country`, and the country of its own
+ * phone number — and never the number itself.
+ */
+export const MyCountryHintsSchema = z
+  .object({
+    country: CountryCodeSchema.nullable(),
+    phoneCountry: CountryCodeSchema.nullable(),
+  })
+  .strict();
+export type MyCountryHints = z.infer<typeof MyCountryHintsSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * Tokens

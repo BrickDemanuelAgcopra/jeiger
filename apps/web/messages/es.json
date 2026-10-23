@@ -90,7 +90,8 @@
       "failed": "Ese enlace ya no es válido. Solicita uno nuevo.",
       "failedTitle": "Este enlace caducó",
       "requestNew": "Obtener un enlace nuevo",
-      "continue": "Continuar"
+      "continue": "Continuar",
+      "continueToNext": "Continuar donde lo dejaste"
     },
     "password": {
       "forgotTitle": "Restablece tu contraseña",
@@ -1154,7 +1155,8 @@
       "searchLabel": "Buscar espacios",
       "search": "Buscar",
       "searchFailed": "No se pudieron buscar espacios ahora.",
-      "noResults": "Ningún espacio coincide.",
+      "noResults": "No se ha encontrado ningún lugar.",
+      "useAddress": "Escribe una dirección",
       "results": "Espacios",
       "capacity": "Aforo {n}",
       "availability": {
@@ -1202,6 +1204,8 @@
       "addLabel": "Añadir participante",
       "nameLabel": "Nombre",
       "emailLabel": "Correo electrónico",
+      "phoneCountryLabel": "País del teléfono",
+      "phoneCountryNone": "Ninguno: el número empieza por +",
       "phoneLabel": "Teléfono",
       "add": "Añadir participante"
     },
@@ -4733,5 +4737,61 @@
       "failed": "No pudimos abrir ese enlace ahora. Inténtalo de nuevo en un momento."
     },
     "browse": "Explorar negocios"
+  },
+  "products": {
+    "morePhotos": "Más fotos",
+    "priceOnRequest": "Precio a consultar",
+    "stock": {
+      "inStock": "Disponible",
+      "outOfStock": "Agotado",
+      "preorder": "Preventa",
+      "discontinued": "Ya no se vende"
+    },
+    "ratingLine": "{rating} ★ · {n, plural, one {# reseña} other {# reseñas}}",
+    "about": "Sobre este producto",
+    "tags": "Etiquetas",
+    "signInToReview": "Inicia sesión para reseñar este producto",
+    "actions": {
+      "share": "Compartir",
+      "visit": "Visitar sitio",
+      "like": "Me gusta",
+      "liked": "Te gusta",
+      "wishlist": "Lista de deseos",
+      "wishlisted": "En tu lista",
+      "rate": "Calificar",
+      "gift": "Regalar",
+      "meetup": "Crear un evento Meetup",
+      "date": "Crear una cita"
+    },
+    "comments": {
+      "heading": "{n, plural, =0 {Comentarios} one {# comentario} other {# comentarios}}",
+      "signIn": "Inicia sesión para comentar",
+      "empty": "Aún no hay comentarios. Haz una pregunta o comparte una idea.",
+      "listLabel": "Comentarios",
+      "repliesLabel": "Respuestas",
+      "composerLabel": "Añade un comentario",
+      "replyLabel": "Tu respuesta",
+      "submit": "Publicar comentario",
+      "replySubmit": "Publicar respuesta",
+      "cancel": "Cancelar",
+      "someone": "Alguien",
+      "tombstoneAuthor": "Comentario",
+      "business": "Negocio",
+      "edited": "(editado)",
+      "removed": "Este comentario fue retirado.",
+      "deleted": "Este comentario fue eliminado.",
+      "reply": "Responder",
+      "delete": "Eliminar",
+      "report": "Denunciar",
+      "remove": "Retirar",
+      "likeLabel": "{n, plural, one {# me gusta} other {# me gusta}} — dar me gusta a este comentario",
+      "reportReason": "¿Por qué lo denuncias?",
+      "chooseReason": "Elige un motivo",
+      "reportNote": "Algo más (opcional)",
+      "reportSubmit": "Enviar denuncia",
+      "reported": "Gracias: la denuncia se envió a nuestro equipo de Confianza y Seguridad.",
+      "removeReason": "¿Por qué se retira?",
+      "removeSubmit": "Retirar comentario"
+    }
   }
 }

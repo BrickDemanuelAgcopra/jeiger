@@ -94,6 +94,8 @@ test('no configuration editor is drawn either', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'rps.best_of' })).toBeVisible();
 
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  // Not even closed: the editor is a disclosure (TASK-161), and none is offered.
+  await expect(page.getByRole('button', { name: /^Edit /u })).toHaveCount(0);
   await expect(page.getByText('permission.config.edit')).toBeVisible();
 });
 

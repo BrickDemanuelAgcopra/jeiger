@@ -146,6 +146,41 @@ describe('brandAssetSrc: a logo or favicon only from the CDN origin', () => {
     expect(brandAssetSrc(address, cdn)).toBeNull();
   });
 
+  it('refuses a host ending in a number that is not an IPv4 address (seed -170284238)', () => {
+    // WHATWG parses `evil.example127.1` as IPv4 and refuses it; the reader had
+    // admitted it as a name, so an address no browser can load was "on the CDN".
+    for (const host of [
+      'evil.example127.1',
+      'x.1',
+      'a.0x1f',
+      'a.1.',
+      '256.0.0.1',
+      '127.1',
+      '010.0.0.1',
+    ]) {
+      expect(brandAssetSrc(`https://${host}/a`, `https://${host}/`)).toBeNull();
+    }
+    expect(brandAssetSrc('https://10.0.0.1/a', 'https://10.0.0.1/')).toBe('https://10.0.0.1/a');
+    expect(brandAssetSrc('https://cdn.1x/a', 'https://cdn.1x/')).toBe('https://cdn.1x/a');
+  });
+
+  it('refuses a bracketed host that is not exactly an IPv6 address (seed -438170936)', () => {
+    for (const host of [
+      '[::1]x',
+      '[::1][::1]',
+      'a[b]',
+      '[1:2]',
+      '[1::2::3]',
+      '[::ffff:1.2.3.4]',
+      '[12345::1]',
+    ]) {
+      expect(brandAssetSrc(`https://${host}/a`, `https://${host}/`)).toBeNull();
+    }
+    for (const host of ['[::1]', '[2001:db8::1]', '[1:2:3:4:5:6:7:8]']) {
+      expect(brandAssetSrc(`https://${host}/a`, `https://${host}/`)).toBe(`https://${host}/a`);
+    }
+  });
+
   it("admits an address only where WHATWG's parser puts it on the CDN's origin", () => {
     const piece = fc.constantFrom(
       'cdn.jeiger.example',

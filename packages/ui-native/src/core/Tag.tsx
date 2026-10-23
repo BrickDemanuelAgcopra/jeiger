@@ -10,7 +10,7 @@ import {
   usePressScale,
 } from '../surface/GlassMaterial';
 import { Icon } from './Icon';
-import { glassChipRecipe, glassFill } from './glassRecipe';
+import { glassChipRecipe, glassFill, glassForeground } from './glassRecipe';
 
 export interface TagProps {
   children: string;
@@ -89,7 +89,7 @@ export function Tag({
         ...theme.type.bodySm,
         fontFamily: theme.fonts.body.medium,
         fontSize: size === 'sm' ? theme.type.caption.fontSize : theme.type.bodySm.fontSize,
-        color: recipe.foreground,
+        color: glassForeground(recipe, layers),
       }}
     >
       {children}
@@ -206,7 +206,11 @@ export function Tag({
             transform: [{ scale: scale(pressed) }],
           })}
         >
-          <Icon name="x" size={theme.space[4] - theme.space[1] / 2} color={recipe.foreground} />
+          <Icon
+            name="x"
+            size={theme.space[4] - theme.space[1] / 2}
+            color={glassForeground(recipe, layers)}
+          />
         </Pressable>
       </InsideGlass.Provider>
     </View>

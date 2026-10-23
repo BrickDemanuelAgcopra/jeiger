@@ -198,7 +198,8 @@ test.describe('accessibility', () => {
 /**
  * The palette's contrast, kept visible (P28; closed by the owner's darker
  * orange, TASK-117u4). No contrast violation on `/login` in the light theme,
- * and every node axe could not measure is unmeasured because of the glass.
+ * and every node axe could not measure is unmeasured because of the glass —
+ * for `bgImage`, checked against what is actually painted behind the node.
  */
 const GLASS_NEEDS_REVIEW = new Set(['bgGradient', 'bgImage', 'pseudoContent']);
 
@@ -215,12 +216,74 @@ test.describe('design-system contrast', () => {
       .analyze();
     const failed = checks(violations);
     expect(failed, describeChecks(failed)).toEqual([]);
-    const unexplained = checks(incomplete).filter(
+    const unmeasured = checks(incomplete);
+    const unexplained = unmeasured.filter(
       (check) => !GLASS_NEEDS_REVIEW.has(check.data?.messageKey ?? ''),
     );
     expect(unexplained, describeChecks(unexplained)).toEqual([]);
+
+    // `bgImage` is excused only where the image behind the text is the baked
+    // glow or a glass plate: an image behind text anywhere else is a ground
+    // nobody computed, and fails here.
+    const imageTargets = [
+      ...new Set(
+        unmeasured
+          .filter((check) => check.data?.messageKey === 'bgImage')
+          .map((check) => check.target),
+      ),
+    ];
+    const foreignImages = await page.evaluate(imagesBehindOutsideGlass, imageTargets);
+    expect(foreignImages, foreignImages.join('; ')).toEqual([]);
   });
 });
+
+/**
+ * For each selector, every element (or `::before`/`::after`) whose background
+ * image covers the node's centre and is neither the baked glow (`.jg-glow`,
+ * TASK-117u4) nor a glass surface (`.jg-glass`, inside one included) — or the
+ * selector itself when no image covers it at all, since axe said one did.
+ * Found by geometry, not hit-testing: the glow layer is `pointer-events: none`,
+ * which `elementsFromPoint` skips. Runs in the page.
+ */
+function imagesBehindOutsideGlass(selectors: readonly string[]): string[] {
+  // axe's `bgImage` is an image (`url(…)`); a gradient is its `bgGradient`.
+  const painters: { element: Element; label: string; box: () => DOMRect }[] = [];
+  for (const element of document.querySelectorAll('*')) {
+    for (const pseudo of [null, '::before', '::after'] as const) {
+      const style = getComputedStyle(element, pseudo);
+      if (!style.backgroundImage.includes('url(') || style.display === 'none') continue;
+      const fixed = pseudo !== null && style.position === 'fixed';
+      painters.push({
+        element,
+        label: `${element.tagName.toLowerCase()}.${[...element.classList].join('.')}${pseudo ?? ''}`,
+        box: () =>
+          fixed ? new DOMRect(0, 0, innerWidth, innerHeight) : element.getBoundingClientRect(),
+      });
+    }
+  }
+  const foreign: string[] = [];
+  for (const selector of selectors) {
+    const node = document.querySelector(selector);
+    if (!node) {
+      foreign.push(`${selector}: not found`);
+      continue;
+    }
+    node.scrollIntoView({ block: 'center' });
+    const at = node.getBoundingClientRect();
+    const x = at.left + at.width / 2;
+    const y = at.top + at.height / 2;
+    const covering = painters.filter(({ element, box }) => {
+      const b = box();
+      return element !== node && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+    });
+    if (covering.length === 0) foreign.push(`${selector}: no background image behind it`);
+    for (const { element, label } of covering) {
+      if (element.closest('.jg-glow, .jg-glass') === null)
+        foreign.push(`${selector}: over ${label}`);
+    }
+  }
+  return foreign;
+}
 
 /** One row per check axe ran on a node: where, and the reason it gave. */
 interface AxeCheck {
