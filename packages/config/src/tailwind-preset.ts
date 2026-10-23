@@ -494,6 +494,22 @@ const keyframes = {
     'from { opacity: 0; transform: translateX(-30%); } 50% { opacity: 0.8; } to { opacity: 0; transform: translateX(30%); }',
   'jg-victory-ring':
     'from { opacity: 0.9; transform: scale(0.1); } to { opacity: 0; transform: scale(2.4); }',
+  /*
+   * TASK-154 (PRD §12 q1251) · the arena's motion. A pick tile is drawn as a
+   * line, snaps open into its slanted panel and settles; a hovered or focused
+   * tile's hand bursts up out of the frame inside a jagged outline that fires
+   * once; the arena opens like a vault door around its lock.
+   */
+  'jg-tile-build':
+    '0% { opacity: 0; transform: scaleY(0.04) skewX(-10deg); } 40% { opacity: 1; transform: scaleY(0.04) skewX(-10deg); } 72% { transform: scaleY(1.06) skewX(-3deg); } 100% { opacity: 1; transform: none; }',
+  'jg-tile-burst':
+    '0% { transform: none; } 45% { transform: translateY(-22%) scale(1.5) rotate(-6deg); } 100% { transform: translateY(-16%) scale(1.34) rotate(-3deg); }',
+  'jg-tile-bolt':
+    '0% { opacity: 0; transform: scale(0.82); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.22); }',
+  'jg-door-left': 'from { transform: none; } to { transform: translateX(-101%); }',
+  'jg-door-right': 'from { transform: none; } to { transform: translateX(101%); }',
+  'jg-door-lock':
+    '0% { opacity: 1; transform: rotate(0) scale(1); } 60% { opacity: 1; transform: rotate(-120deg) scale(1); } 100% { opacity: 0; transform: rotate(-120deg) scale(1.3); }',
 } as const;
 
 const animation = {
@@ -508,6 +524,19 @@ const animation = {
   'victory-pop': 'jg-victory-pop 1.2s var(--ease-out) both',
   'victory-sweep': 'jg-victory-sweep 2.4s var(--ease-in-out) both',
   'victory-ring': 'jg-victory-ring 1.6s var(--ease-out) both',
+  /*
+   * TASK-154. Durations and delays are the `--dur-*` tokens, so the reduced-
+   * motion block below zeroes them and every one of these lands on its last
+   * frame at once (WCAG 2.3.3). The bolt fires once per hover: never more than
+   * three flashes a second (WCAG 2.3.1).
+   */
+  'tile-build':
+    'jg-tile-build calc(var(--dur-slow) * 1.25) var(--ease-out) calc(var(--jg-order, 0) * var(--dur-fast)) both',
+  'tile-burst': 'jg-tile-burst var(--dur-slow) var(--ease-spring) both',
+  'tile-bolt': 'jg-tile-bolt var(--dur-slow) var(--ease-out) both',
+  'door-left': 'jg-door-left var(--dur-cinematic) var(--ease-in-out) var(--dur-slow) both',
+  'door-right': 'jg-door-right var(--dur-cinematic) var(--ease-in-out) var(--dur-slow) both',
+  'door-lock': 'jg-door-lock var(--dur-cinematic) var(--ease-in-out) both',
 } as const;
 
 /* -------------------------------------------------------------------------

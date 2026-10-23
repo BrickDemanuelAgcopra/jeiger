@@ -67,3 +67,48 @@ describe('RpsPickPanel', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 });
+
+describe('pick tile motion (TASK-154, PRD §12 q1251)', () => {
+  const glyph = (hand: string) =>
+    screen.getByTestId(`rps-tile-${hand}`).querySelector('[data-slot="rps-hand-glyph"]');
+
+  it('builds the three tiles in one after another', () => {
+    render(<RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />);
+    for (const [order, hand] of ['rock', 'paper', 'scissors'].entries()) {
+      const tile = screen.getByTestId(`rps-tile-${hand}`);
+      expect(tile.style.getPropertyValue('--jg-order')).toBe(String(order));
+      expect(tile.querySelector('.animate-tile-build')).not.toBeNull();
+    }
+  });
+
+  it('bursts a tile on hover or focus, and keeps the chosen one out', async () => {
+    const user = userEvent.setup();
+    render(<RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />);
+    expect(glyph('paper')?.className).toContain('group-hover:animate-tile-burst');
+    expect(glyph('paper')?.className).toContain('group-has-[:focus-visible]:animate-tile-burst');
+    expect(glyph('paper')?.querySelector('svg polygon')).not.toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: 'Pick paper' }));
+    expect(glyph('paper')?.className).toMatch(/(^| )animate-tile-burst( |$)/u);
+  });
+
+  it('keeps an unchosen tile still once the pick is committed', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />,
+    );
+    await user.click(screen.getByRole('radio', { name: 'Pick rock' }));
+    // The lock is the room's answer, not the click's.
+    rerender(
+      <RpsPickPanel
+        state={RPS_FIXTURES.committedWaiting}
+        compose={compose}
+        onMessage={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Committed' })).toBeInTheDocument();
+    expect(glyph('scissors')?.className).not.toContain('animate-tile-burst');
+    expect(glyph('scissors')?.querySelector('svg polygon')).toBeNull();
+    expect(glyph('rock')?.className).toMatch(/(^| )animate-tile-burst( |$)/u);
+  });
+});

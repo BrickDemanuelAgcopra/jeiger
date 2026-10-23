@@ -18002,6 +18002,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-default"
               data-slot="rps-hand"
               data-testid="rps-tile-rock"
+              style="--jg-order: 0;"
             >
               <input
                 aria-label="Pick rock"
@@ -18013,7 +18014,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -18028,37 +18029,42 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-rock text-bone border-border-strong shadow-lg opacity-40"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand-grab lucide-grab shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
-                    />
-                    <path
-                      d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
-                    />
-                    <path
-                      d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
-                    />
-                  </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand-grab lucide-grab shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
+                      />
+                      <path
+                        d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
+                      />
+                      <path
+                        d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -18071,6 +18077,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-default"
               data-slot="rps-hand"
               data-testid="rps-tile-paper"
+              style="--jg-order: 1;"
             >
               <input
                 aria-label="Pick paper"
@@ -18082,7 +18089,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -18097,34 +18104,39 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-paper text-regolith-0 border-border-strong shadow-lg opacity-40"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
-                    />
-                    <path
-                      d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
-                    />
-                  </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
+                      />
+                      <path
+                        d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -18137,6 +18149,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-default"
               data-slot="rps-hand"
               data-testid="rps-tile-scissors"
+              style="--jg-order: 2;"
             >
               <input
                 aria-label="Pick scissors"
@@ -18148,7 +18161,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -18163,41 +18176,46 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-scissors text-bone border-border-strong shadow-lg opacity-40"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-scissors shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center"
+                    data-slot="rps-hand-glyph"
                   >
-                    <circle
-                      cx="6"
-                      cy="6"
-                      r="3"
-                    />
-                    <path
-                      d="M8.12 8.12 12 12"
-                    />
-                    <path
-                      d="M20 4 8.12 15.88"
-                    />
-                    <circle
-                      cx="6"
-                      cy="18"
-                      r="3"
-                    />
-                    <path
-                      d="M14.8 14.8 20 20"
-                    />
-                  </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-scissors shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <circle
+                        cx="6"
+                        cy="6"
+                        r="3"
+                      />
+                      <path
+                        d="M8.12 8.12 12 12"
+                      />
+                      <path
+                        d="M20 4 8.12 15.88"
+                      />
+                      <circle
+                        cx="6"
+                        cy="18"
+                        r="3"
+                      />
+                      <path
+                        d="M14.8 14.8 20 20"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -18512,6 +18530,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-rock"
+              style="--jg-order: 0;"
             >
               <input
                 aria-label="Pick rock"
@@ -18522,7 +18541,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -18537,37 +18556,54 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-rock text-bone border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand-grab lucide-grab shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
-                    />
-                    <path
-                      d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
-                    />
-                    <path
-                      d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-ember-300"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand-grab lucide-grab shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
+                      />
+                      <path
+                        d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
+                      />
+                      <path
+                        d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -18580,6 +18616,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-paper"
+              style="--jg-order: 1;"
             >
               <input
                 aria-label="Pick paper"
@@ -18590,7 +18627,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -18605,34 +18642,51 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-paper text-regolith-0 border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
-                    />
-                    <path
-                      d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-ember-300"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
+                      />
+                      <path
+                        d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -18645,6 +18699,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-scissors"
+              style="--jg-order: 2;"
             >
               <input
                 aria-label="Pick scissors"
@@ -18655,7 +18710,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -18670,41 +18725,58 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-scissors text-bone border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-scissors shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <circle
-                      cx="6"
-                      cy="6"
-                      r="3"
-                    />
-                    <path
-                      d="M8.12 8.12 12 12"
-                    />
-                    <path
-                      d="M20 4 8.12 15.88"
-                    />
-                    <circle
-                      cx="6"
-                      cy="18"
-                      r="3"
-                    />
-                    <path
-                      d="M14.8 14.8 20 20"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-uv"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-scissors shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <circle
+                        cx="6"
+                        cy="6"
+                        r="3"
+                      />
+                      <path
+                        d="M8.12 8.12 12 12"
+                      />
+                      <path
+                        d="M20 4 8.12 15.88"
+                      />
+                      <circle
+                        cx="6"
+                        cy="18"
+                        r="3"
+                      />
+                      <path
+                        d="M14.8 14.8 20 20"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -19037,6 +19109,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-rock"
+              style="--jg-order: 0;"
             >
               <input
                 aria-label="Pick rock"
@@ -19047,7 +19120,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -19062,37 +19135,54 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-rock text-bone border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand-grab lucide-grab shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
-                    />
-                    <path
-                      d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
-                    />
-                    <path
-                      d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-ember-300"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand-grab lucide-grab shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
+                      />
+                      <path
+                        d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
+                      />
+                      <path
+                        d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -19105,6 +19195,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-paper"
+              style="--jg-order: 1;"
             >
               <input
                 aria-label="Pick paper"
@@ -19115,7 +19206,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -19130,34 +19221,51 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-paper text-regolith-0 border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
-                    />
-                    <path
-                      d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-ember-300"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
+                      />
+                      <path
+                        d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -19170,6 +19278,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-scissors"
+              style="--jg-order: 2;"
             >
               <input
                 aria-label="Pick scissors"
@@ -19180,7 +19289,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -19195,41 +19304,58 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-scissors text-bone border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-scissors shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <circle
-                      cx="6"
-                      cy="6"
-                      r="3"
-                    />
-                    <path
-                      d="M8.12 8.12 12 12"
-                    />
-                    <path
-                      d="M20 4 8.12 15.88"
-                    />
-                    <circle
-                      cx="6"
-                      cy="18"
-                      r="3"
-                    />
-                    <path
-                      d="M14.8 14.8 20 20"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-uv"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-scissors shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <circle
+                        cx="6"
+                        cy="6"
+                        r="3"
+                      />
+                      <path
+                        d="M8.12 8.12 12 12"
+                      />
+                      <path
+                        d="M20 4 8.12 15.88"
+                      />
+                      <circle
+                        cx="6"
+                        cy="18"
+                        r="3"
+                      />
+                      <path
+                        d="M14.8 14.8 20 20"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -22183,6 +22309,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-rock"
+              style="--jg-order: 0;"
             >
               <input
                 aria-label="Pick rock"
@@ -22193,7 +22320,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -22208,37 +22335,54 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-rock text-bone border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand-grab lucide-grab shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
-                    />
-                    <path
-                      d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
-                    />
-                    <path
-                      d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-ember-300"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand-grab lucide-grab shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
+                      />
+                      <path
+                        d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
+                      />
+                      <path
+                        d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -22251,6 +22395,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-paper"
+              style="--jg-order: 1;"
             >
               <input
                 aria-label="Pick paper"
@@ -22261,7 +22406,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -22276,34 +22421,51 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-paper text-regolith-0 border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-hand shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <path
-                      d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                    />
-                    <path
-                      d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                    />
-                    <path
-                      d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
-                    />
-                    <path
-                      d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-ember-300"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-hand shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                      />
+                      <path
+                        d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                      />
+                      <path
+                        d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
+                      />
+                      <path
+                        d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -22316,6 +22478,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               class="group grid justify-items-center gap-2 rounded-lg p-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring cursor-pointer"
               data-slot="rps-hand"
               data-testid="rps-tile-scissors"
+              style="--jg-order: 2;"
             >
               <input
                 aria-label="Pick scissors"
@@ -22326,7 +22489,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build"
                 style="width: 110px; height: 110px;"
               >
                 <span
@@ -22341,41 +22504,58 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                   class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-scissors text-bone border-border-strong shadow-lg"
                   style="width: 100px; height: 100px;"
                 >
-                  <svg
-                    aria-hidden="true"
-                    class="lucide lucide-scissors shrink-0"
-                    data-slot="icon"
-                    fill="none"
-                    focusable="false"
-                    height="46"
-                    stroke="currentColor"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.6"
-                    viewBox="0 0 24 24"
-                    width="46"
-                    xmlns="http://www.w3.org/2000/svg"
+                  <span
+                    class="relative grid place-items-center group-hover:animate-tile-burst group-has-[:focus-visible]:animate-tile-burst"
+                    data-slot="rps-hand-glyph"
                   >
-                    <circle
-                      cx="6"
-                      cy="6"
-                      r="3"
-                    />
-                    <path
-                      d="M8.12 8.12 12 12"
-                    />
-                    <path
-                      d="M20 4 8.12 15.88"
-                    />
-                    <circle
-                      cx="6"
-                      cy="18"
-                      r="3"
-                    />
-                    <path
-                      d="M14.8 14.8 20 20"
-                    />
-                  </svg>
+                    <svg
+                      class="pointer-events-none absolute -inset-[45%] opacity-0 group-hover:animate-tile-bolt group-has-[:focus-visible]:animate-tile-bolt text-uv"
+                      viewBox="0 0 100 100"
+                    >
+                      <polygon
+                        fill="none"
+                        points="99.0,50.0 89.2,57.8 95.3,68.8 83.3,72.2 84.6,84.6 72.2,83.3 68.8,95.3 57.8,89.2 50.0,99.0 42.2,89.2 31.2,95.3 27.8,83.3 15.4,84.6 16.7,72.2 4.7,68.8 10.8,57.8 1.0,50.0 10.8,42.2 4.7,31.2 16.7,27.8 15.4,15.4 27.8,16.7 31.2,4.7 42.2,10.8 50.0,1.0 57.8,10.8 68.8,4.7 72.2,16.7 84.6,15.4 83.3,27.8 95.3,31.2 89.2,42.2"
+                        stroke="currentColor"
+                        stroke-linejoin="miter"
+                        stroke-width="3"
+                      />
+                    </svg>
+                    <svg
+                      aria-hidden="true"
+                      class="lucide lucide-scissors shrink-0"
+                      data-slot="icon"
+                      fill="none"
+                      focusable="false"
+                      height="46"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.6"
+                      viewBox="0 0 24 24"
+                      width="46"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <circle
+                        cx="6"
+                        cy="6"
+                        r="3"
+                      />
+                      <path
+                        d="M8.12 8.12 12 12"
+                      />
+                      <path
+                        d="M20 4 8.12 15.88"
+                      />
+                      <circle
+                        cx="6"
+                        cy="18"
+                        r="3"
+                      />
+                      <path
+                        d="M14.8 14.8 20 20"
+                      />
+                    </svg>
+                  </span>
                 </span>
               </span>
               <span
@@ -22964,41 +23144,46 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
                 class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-scissors text-bone border-bone shadow-glow-uv"
                 style="width: 140px; height: 140px;"
               >
-                <svg
-                  aria-hidden="true"
-                  class="lucide lucide-scissors shrink-0"
-                  data-slot="icon"
-                  fill="none"
-                  focusable="false"
-                  height="64.4"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="1.6"
-                  viewBox="0 0 24 24"
-                  width="64.4"
-                  xmlns="http://www.w3.org/2000/svg"
+                <span
+                  class="relative grid place-items-center"
+                  data-slot="rps-hand-glyph"
                 >
-                  <circle
-                    cx="6"
-                    cy="6"
-                    r="3"
-                  />
-                  <path
-                    d="M8.12 8.12 12 12"
-                  />
-                  <path
-                    d="M20 4 8.12 15.88"
-                  />
-                  <circle
-                    cx="6"
-                    cy="18"
-                    r="3"
-                  />
-                  <path
-                    d="M14.8 14.8 20 20"
-                  />
-                </svg>
+                  <svg
+                    aria-hidden="true"
+                    class="lucide lucide-scissors shrink-0"
+                    data-slot="icon"
+                    fill="none"
+                    focusable="false"
+                    height="64.4"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.6"
+                    viewBox="0 0 24 24"
+                    width="64.4"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <circle
+                      cx="6"
+                      cy="6"
+                      r="3"
+                    />
+                    <path
+                      d="M8.12 8.12 12 12"
+                    />
+                    <path
+                      d="M20 4 8.12 15.88"
+                    />
+                    <circle
+                      cx="6"
+                      cy="18"
+                      r="3"
+                    />
+                    <path
+                      d="M14.8 14.8 20 20"
+                    />
+                  </svg>
+                </span>
               </span>
             </span>
             <span
@@ -23035,34 +23220,39 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
                 class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-paper text-regolith-0 border-bone shadow-glow-ember"
                 style="width: 140px; height: 140px;"
               >
-                <svg
-                  aria-hidden="true"
-                  class="lucide lucide-hand shrink-0"
-                  data-slot="icon"
-                  fill="none"
-                  focusable="false"
-                  height="64.4"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="1.6"
-                  viewBox="0 0 24 24"
-                  width="64.4"
-                  xmlns="http://www.w3.org/2000/svg"
+                <span
+                  class="relative grid place-items-center"
+                  data-slot="rps-hand-glyph"
                 >
-                  <path
-                    d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-                  />
-                  <path
-                    d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-                  />
-                  <path
-                    d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
-                  />
-                  <path
-                    d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
-                  />
-                </svg>
+                  <svg
+                    aria-hidden="true"
+                    class="lucide lucide-hand shrink-0"
+                    data-slot="icon"
+                    fill="none"
+                    focusable="false"
+                    height="64.4"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.6"
+                    viewBox="0 0 24 24"
+                    width="64.4"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+                    />
+                    <path
+                      d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+                    />
+                    <path
+                      d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
+                    />
+                    <path
+                      d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+                    />
+                  </svg>
+                </span>
               </span>
             </span>
             <span
@@ -23786,37 +23976,42 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
         class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-rock text-bone border-border-strong shadow-lg"
         style="width: 104px; height: 104px;"
       >
-        <svg
-          aria-hidden="true"
-          class="lucide lucide-hand-grab lucide-grab shrink-0"
-          data-slot="icon"
-          fill="none"
-          focusable="false"
-          height="47.84"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.6"
-          viewBox="0 0 24 24"
-          width="47.84"
-          xmlns="http://www.w3.org/2000/svg"
+        <span
+          class="relative grid place-items-center"
+          data-slot="rps-hand-glyph"
         >
-          <path
-            d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
-          />
-          <path
-            d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-          />
-          <path
-            d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
-          />
-          <path
-            d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-          />
-          <path
-            d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
-          />
-        </svg>
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-hand-grab lucide-grab shrink-0"
+            data-slot="icon"
+            fill="none"
+            focusable="false"
+            height="47.84"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.6"
+            viewBox="0 0 24 24"
+            width="47.84"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"
+            />
+            <path
+              d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+            />
+            <path
+              d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"
+            />
+            <path
+              d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+            />
+            <path
+              d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"
+            />
+          </svg>
+        </span>
       </span>
     </span>
     <span
@@ -23847,34 +24042,39 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
         class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-paper text-regolith-0 border-bone shadow-glow-ember"
         style="width: 104px; height: 104px;"
       >
-        <svg
-          aria-hidden="true"
-          class="lucide lucide-hand shrink-0"
-          data-slot="icon"
-          fill="none"
-          focusable="false"
-          height="47.84"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.6"
-          viewBox="0 0 24 24"
-          width="47.84"
-          xmlns="http://www.w3.org/2000/svg"
+        <span
+          class="relative grid place-items-center"
+          data-slot="rps-hand-glyph"
         >
-          <path
-            d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
-          />
-          <path
-            d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
-          />
-          <path
-            d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
-          />
-          <path
-            d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
-          />
-        </svg>
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-hand shrink-0"
+            data-slot="icon"
+            fill="none"
+            focusable="false"
+            height="47.84"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.6"
+            viewBox="0 0 24 24"
+            width="47.84"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"
+            />
+            <path
+              d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"
+            />
+            <path
+              d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"
+            />
+            <path
+              d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+            />
+          </svg>
+        </span>
       </span>
     </span>
     <span
@@ -23905,41 +24105,46 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
         class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-rps-scissors text-bone border-border-strong shadow-lg opacity-40"
         style="width: 104px; height: 104px;"
       >
-        <svg
-          aria-hidden="true"
-          class="lucide lucide-scissors shrink-0"
-          data-slot="icon"
-          fill="none"
-          focusable="false"
-          height="47.84"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.6"
-          viewBox="0 0 24 24"
-          width="47.84"
-          xmlns="http://www.w3.org/2000/svg"
+        <span
+          class="relative grid place-items-center"
+          data-slot="rps-hand-glyph"
         >
-          <circle
-            cx="6"
-            cy="6"
-            r="3"
-          />
-          <path
-            d="M8.12 8.12 12 12"
-          />
-          <path
-            d="M20 4 8.12 15.88"
-          />
-          <circle
-            cx="6"
-            cy="18"
-            r="3"
-          />
-          <path
-            d="M14.8 14.8 20 20"
-          />
-        </svg>
+          <svg
+            aria-hidden="true"
+            class="lucide lucide-scissors shrink-0"
+            data-slot="icon"
+            fill="none"
+            focusable="false"
+            height="47.84"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.6"
+            viewBox="0 0 24 24"
+            width="47.84"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="6"
+              cy="6"
+              r="3"
+            />
+            <path
+              d="M8.12 8.12 12 12"
+            />
+            <path
+              d="M20 4 8.12 15.88"
+            />
+            <circle
+              cx="6"
+              cy="18"
+              r="3"
+            />
+            <path
+              d="M14.8 14.8 20 20"
+            />
+          </svg>
+        </span>
       </span>
     </span>
     <span
