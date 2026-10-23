@@ -79,6 +79,18 @@ test.beforeEach(() => {
  */
 const SAVED = { timeout: 30_000 };
 
+/**
+ * The row's stored `global` entry holding `value`, as the save's answer listed
+ * it. The editor no longer refreshes its page (TASK-161), so this is the only
+ * thing on screen that says what the API stored.
+ */
+function storedAt(row: import('@playwright/test').Locator, value: string) {
+  return row
+    .getByRole('listitem')
+    .filter({ has: row.page().getByText('global', { exact: true }) })
+    .filter({ has: row.page().getByText(value, { exact: true }) });
+}
+
 /** The panel for one key, found by its heading. */
 function settingRow(page: import('@playwright/test').Page) {
   return page.locator('article').filter({ has: page.getByRole('heading', { name: KEY }) });
@@ -97,11 +109,14 @@ test('editing a value writes an audit entry the viewer shows with its diff', asy
   await row.getByLabel('Value', { exact: true }).fill('5');
   await row.getByRole('button', { name: 'Save' }).click();
   await expect(row.getByText(/recorded in the audit log/u)).toBeVisible(SAVED);
+  await expect(storedAt(row, '5')).toBeVisible();
 
-  // A second edit, so the entry has a real `before` rather than null.
+  // A second edit, so the entry has a real `before` rather than null. "Saved"
+  // is already on screen from the first, so the stored row is what proves it.
   await row.getByLabel('Value', { exact: true }).fill('7');
   await row.getByRole('button', { name: 'Save' }).click();
-  await expect(row.getByText(/recorded in the audit log/u)).toBeVisible(SAVED);
+  await expect(storedAt(row, '7')).toBeVisible(SAVED);
+  await expect(storedAt(row, '5')).toHaveCount(0);
 
   // The criterion: the audit viewer, filtered to this exact row.
   await page.goto(

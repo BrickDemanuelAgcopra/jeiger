@@ -26,9 +26,17 @@
  * `cron.schedules`. The action runs that validator before the API does, so a
  * refusal carries the catalogue's reason ("best_of must be odd so a match
  * cannot draw") rather than a generic 422.
+ *
+ * ## The rows come from the row's own answers
+ *
+ * Neither action revalidates the page (one save re-rendered all ~600 rows,
+ * TASK-161), so the list shown here is the page's read, then each answer
+ * applied once by `rowsAfter` — adjusted while rendering, the pattern for
+ * re-seeding from a save's answer. A newer page read (a reload, a navigation
+ * back) replaces it.
  */
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { Badge, Button, Input } from '@jeiger/ui';
@@ -40,7 +48,8 @@ import {
   type ConfigWriteResult,
 } from '@/actions/config.actions';
 import { FormMessage } from '@/components/form-message';
-import type { ConfigSetting } from '@/lib/server/config';
+import { rowsAfter } from '@/lib/config-rows';
+import type { ConfigRow, ConfigSetting } from '@/lib/server/config';
 
 export function ConfigSettingRow({
   setting,
@@ -60,6 +69,24 @@ export function ConfigSettingRow({
     ActionResult<ConfigWriteResult> | undefined,
     FormData
   >(clearConfigAction, undefined);
+
+  const [rows, setRows] = useState<readonly ConfigRow[]>(setting.rows);
+  const [applied, setApplied] = useState({ read: setting.rows, saveState, clearState });
+  if (
+    applied.read !== setting.rows ||
+    applied.saveState !== saveState ||
+    applied.clearState !== clearState
+  ) {
+    let next = applied.read === setting.rows ? rows : setting.rows;
+    if (applied.saveState !== saveState && saveState?.ok === true) {
+      next = rowsAfter(next, saveState.data);
+    }
+    if (applied.clearState !== clearState && clearState?.ok === true) {
+      next = rowsAfter(next, clearState.data);
+    }
+    setApplied({ read: setting.rows, saveState, clearState });
+    setRows(next);
+  }
 
   return (
     <article className="space-y-3 border-t border-border py-4">
@@ -88,13 +115,13 @@ export function ConfigSettingRow({
         </dd>
       </dl>
 
-      {setting.rows.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-xs text-foreground-muted">
           No override. This key resolves from its catalogued default.
         </p>
       ) : (
         <ul className="space-y-1 text-xs">
-          {setting.rows.map((row) => (
+          {rows.map((row) => (
             <li key={row.scope} className="flex flex-wrap items-baseline gap-x-3">
               <span className="font-mono">{row.scope}</span>
               <span className="font-mono break-all">{json(row.value)}</span>
@@ -135,7 +162,7 @@ export function ConfigSettingRow({
               name="value"
               label="Value"
               mono
-              defaultValue={json(setting.rows[0]?.value ?? setting.default)}
+              defaultValue={json(rows[0]?.value ?? setting.default)}
               hint="JSON."
               error={fieldError(saveState, 'value')}
             />
@@ -148,14 +175,14 @@ export function ConfigSettingRow({
 
           <FormMessage state={saveState} success="Saved, and recorded in the audit log." />
 
-          {setting.rows.length > 0 ? (
+          {rows.length > 0 ? (
             <form action={clearAction} className="flex flex-wrap items-end gap-3">
               {csrfField}
               <input type="hidden" name="key" value={setting.key} />
               <Input
                 name="scope"
                 label="Remove the row at"
-                defaultValue={setting.rows[0]?.scope ?? 'global'}
+                defaultValue={rows[0]?.scope ?? 'global'}
                 mono
                 containerClassName="w-48"
               />
