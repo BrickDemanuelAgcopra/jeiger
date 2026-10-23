@@ -195,8 +195,14 @@ describe('the workflows', () => {
     expect(gates).toEqual({
       integration: "needs.changes.outputs.api == 'true'",
       coverage: "always() && needs.changes.outputs.coverage == 'true'",
+      // TASK-148: the apps Playwright serves, built once per run.
+      'e2e-build':
+        "!cancelled() && needs.changes.outputs.e2e == 'true' && " +
+        "(needs.quality.result == 'success' || " +
+        "(needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))",
       e2e:
         "!cancelled() && needs.changes.outputs.e2e == 'true' && " +
+        "needs.e2e-build.result == 'success' && " +
         "(needs.quality.result == 'success' || " +
         "(needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))",
       'image-matrix': "needs.changes.outputs.images == 'true'",
@@ -223,25 +229,29 @@ describe('the workflows', () => {
       jobs: Record<string, { steps?: { run?: string }[]; strategy?: { matrix?: unknown } }>;
     };
     const script = jobs['changes']?.steps?.[0]?.run ?? '';
-    const listed = /all='(\[[\s\S]*?\])'/u.exec(script)?.[1];
-    expect(listed, 'the `all` suite list in `changes`').toBeDefined();
-    const suites = JSON.parse(listed ?? '[]') as { app: string; shard: number; of: number }[];
+    // TASK-148: one count per suite for hosted runners and one for jeiger-ci;
+    // the shards themselves are generated from the counts, each 1..of
+    // (ci-classify.test.ts runs that and holds the result).
+    const counts = [...script.matchAll(/shards='(\{[^']*\})'/gu)].map(
+      (match) => JSON.parse(match[1] ?? '{}') as Record<string, number>,
+    );
+    expect(counts, 'the hosted and the jeiger-ci shard counts in `changes`').toHaveLength(2);
 
     const apps = readdirSync(join(repoRoot, 'apps')).filter((app) =>
       existsSync(join(repoRoot, 'apps', app, 'playwright.config.ts')),
     );
-    expect([...new Set(suites.map((suite) => suite.app))].toSorted()).toEqual(apps.toSorted());
-    for (const app of apps) {
-      const mine = suites.filter((suite) => suite.app === app);
-      const of = mine[0]?.of ?? 0;
-      expect(mine.every((suite) => suite.of === of)).toBe(true);
-      expect(mine.map((suite) => suite.shard)).toEqual(Array.from({ length: of }, (_, i) => i + 1));
+    for (const count of counts) {
+      expect(Object.keys(count).toSorted()).toEqual(apps.toSorted());
+      for (const of of Object.values(count)) expect(Number.isInteger(of) && of >= 1).toBe(true);
     }
     expect(jobs['e2e']?.strategy?.matrix).toMatchObject({
       suite: '${{ fromJSON(needs.changes.outputs.suites) }}',
       // TASK-148: the engine is the event's, so WebKit is not a leg of a pull
       // request at all (ci-classify.test.ts holds which event gets which).
       project: '${{ fromJSON(needs.changes.outputs.projects) }}',
+    });
+    expect(jobs['e2e-build']?.strategy?.matrix).toMatchObject({
+      app: '${{ fromJSON(needs.changes.outputs.builds) }}',
     });
     expect(jobs['integration']?.strategy?.matrix).toBe(
       '${{ fromJSON(needs.changes.outputs.api_matrix) }}',

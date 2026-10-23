@@ -106,6 +106,15 @@ const suites = (o: Outputs): string[] =>
     .map((s) => s.app)
     .filter((a, i, all) => all.indexOf(a) === i);
 
+/** Every Playwright shard, as `app n/of`. */
+const shards = (o: Outputs): string[] =>
+  (JSON.parse(o['suites'] ?? '[]') as { app: string; shard: number; of: number }[]).map(
+    (s) => `${s.app} ${s.shard}/${s.of}`,
+  );
+
+/** The apps `e2e-build` builds (TASK-148). */
+const builds = (o: Outputs): unknown => JSON.parse(o['builds'] ?? 'null');
+
 describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
   it('found the step', () => expect(classify).toContain('run_suites'));
 
@@ -182,8 +191,8 @@ describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
 });
 
 describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
-  const event = (name: string) =>
-    run({ EVENT: name, ACTION: '', PR: '', HEAD: '', BEFORE: '', SHA: MERGE }, {});
+  const event = (name: string, env: Record<string, string> = {}) =>
+    run({ EVENT: name, ACTION: '', PR: '', HEAD: '', BEFORE: '', SHA: MERGE, ...env }, {});
 
   it('a push the API cannot place (rule 1b): WebKit on every suite, the API unit parts', () => {
     // No fixtures: every `gh` read fails, and a failure takes rule 1b.
@@ -261,8 +270,34 @@ describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
   );
 
   it('every suite shard appears once per engine on the full run', () => {
-    const r = event('schedule');
-    expect(JSON.parse(r.outputs['suites'] ?? '[]')).toHaveLength(9);
+    // jeiger-ci (the default): fewer, longer shards (TASK-148).
+    expect(shards(event('schedule').outputs)).toEqual([
+      'web 1/2',
+      'web 2/2',
+      'business 1/2',
+      'business 2/2',
+      'admin 1/2',
+      'admin 2/2',
+    ]);
+    // CI_RUNNER=hosted, the fallback: the counts hosted runners were tuned to.
+    expect(shards(event('schedule', { RUNNER: 'hosted' }).outputs)).toEqual([
+      'web 1/2',
+      'web 2/2',
+      'business 1/3',
+      'business 2/3',
+      'business 3/3',
+      'admin 1/4',
+      'admin 2/4',
+      'admin 3/4',
+      'admin 4/4',
+    ]);
+  });
+
+  it('builds each app the suites serve once, apps/web for business too (TASK-148)', () => {
+    expect(builds(event('schedule').outputs)).toEqual(['admin', 'business', 'web']);
+    expect(builds(pr(['apps/admin/src/app/page.tsx']).outputs)).toEqual(['admin']);
+    expect(builds(pr(['apps/business/src/app/page.tsx']).outputs)).toEqual(['business', 'web']);
+    expect(builds(pr(['docs/JEIGER_PRD.md']).outputs)).toEqual([]);
   });
 
   it('asks the API nothing on a nightly or dispatched run', () => {

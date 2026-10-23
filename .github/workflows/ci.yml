@@ -116,6 +116,8 @@ jobs:
     outputs:
       e2e: ${{ steps.classify.outputs.e2e }}
       suites: ${{ steps.classify.outputs.suites }}
+      # TASK-148: the Next.js apps `e2e-build` builds once for those suites.
+      builds: ${{ steps.classify.outputs.builds }}
       # TASK-148: the Playwright engines this event runs.
       projects: ${{ steps.classify.outputs.projects }}
       # B: whether the API matrix runs at all, and (TASK-148) which parts of it.
@@ -183,18 +185,18 @@ jobs:
           BEFORE: ${{ github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           SHA: ${{ github.sha }}
+          RUNNER: ${{ vars.CI_RUNNER }}
         run: |
-          all='[
-            {"app":"web","filter":"@jeiger/web","shard":1,"of":2},
-            {"app":"web","filter":"@jeiger/web","shard":2,"of":2},
-            {"app":"business","filter":"@jeiger/business","shard":1,"of":3},
-            {"app":"business","filter":"@jeiger/business","shard":2,"of":3},
-            {"app":"business","filter":"@jeiger/business","shard":3,"of":3},
-            {"app":"admin","filter":"@jeiger/admin","shard":1,"of":4},
-            {"app":"admin","filter":"@jeiger/admin","shard":2,"of":4},
-            {"app":"admin","filter":"@jeiger/admin","shard":3,"of":4},
-            {"app":"admin","filter":"@jeiger/admin","shard":4,"of":4}
-          ]'
+          # Playwright shards per suite (see `e2e` below). On jeiger-ci, fewer
+          # and longer (TASK-148): every shard pays the stack's start again, and
+          # there four runners take every job of the run.
+          if [[ $RUNNER == hosted ]]; then
+            shards='{"web":2,"business":3,"admin":4}'
+          else
+            shards='{"web":2,"business":2,"admin":2}'
+          fi
+          all="$(jq -c '[to_entries[] | .key as $app | .value as $of | range(1; $of + 1)
+            | {app: $app, filter: "@jeiger/\($app)", shard: ., of: $of}]' <<< "$shards")"
           # The API matrix's parts: the unit project's two store-less shards, its
           # twelve app-boot files on the local stack, and the integration
           # project's four Testcontainers shards (see `integration` below).
@@ -237,6 +239,8 @@ jobs:
             {
               echo "e2e=true"
               echo "suites=${suites}"
+              # Business's shards serve apps/web too, for the cross-app specs.
+              echo "builds=$(jq -c 'map(.app) | if index("business") then . + ["web"] else . end | unique' <<< "$suites")"
             } >> "$GITHUB_OUTPUT"
             exit 0
           }
@@ -246,6 +250,7 @@ jobs:
             {
               echo "e2e=false"
               echo "suites=[]"
+              echo "builds=[]"
             } >> "$GITHUB_OUTPUT"
             exit 0
           }
@@ -363,7 +368,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Restore turbo cache
         # Belt and braces for the remote cache: this is what a fork PR, which
@@ -533,7 +541,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -630,7 +641,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -692,6 +706,19 @@ jobs:
   # Admin's `a11y.spec.ts` is ~9 min of one file and sets that floor. Each
   # shard repeats ~8 min of stack start, which is the price of the wall clock.
   #
+  # **On jeiger-ci, web 2, business 2, admin 2** (TASK-148). A job there runs
+  # ~2x as long as on a hosted runner (per file, business 1.92x and admin 2.5x
+  # on run 39897235154), and its four runners take every job of the run, so
+  # each shard's setup comes out of the same four. Split by test count as
+  # Playwright does, run 39875685359's per-file times x those ratios give web
+  # 15.9/22.6, business 19.8/17.9 and admin 20.8/26.4 test minutes per shard:
+  # no longer than an integration shard there (24-31 min), with three setups
+  # fewer than 2/3/4.
+  #
+  # **The apps are built once, by `e2e-build`** (TASK-148), and a shard only
+  # serves its download: the webServer's own `next build` was nine builds a
+  # run, and on jeiger-ci one alone outlasted its 180 s.
+  #
   # **Skipped when a pull request changes only docs and task files** (the
   # `changes` job below, TASK-108h): nothing Playwright exercises reads them.
   # `main` always runs it, and the `ci` job accepts the skip only then.
@@ -700,13 +727,92 @@ jobs:
   # Chromium, a push to `main` runs WebKit, the nightly and dispatched runs both.
   # A leg the event does not run is not in the matrix at all, so it can neither
   # pass nor fail — the `CI` gate never sees it.
-  e2e:
-    name: Playwright (${{ matrix.suite.app }} ${{ matrix.suite.shard }}/${{ matrix.suite.of }}, ${{ matrix.project }})
+  e2e-build:
+    name: Build ${{ matrix.app }} for Playwright
     needs: [quality, changes]
-    # After `quality`, except on a tested merge (rule 1a), where `quality` is
-    # skipped because the pull request run already passed it on this tree.
+    # As `e2e` below.
     if: >-
       !cancelled() && needs.changes.outputs.e2e == 'true' &&
+      (needs.quality.result == 'success' ||
+      (needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.builds) }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # As in `quality`.
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
+
+      - name: Restore turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        # The app with its .env.example as `.env` and its suite's origin, as
+        # the webServer's own build had them: `next build` inlines both
+        # (NEXT_PUBLIC_*). The app itself outside turbo, whose cache key does
+        # not carry those values; its packages through turbo. The `.env` the
+        # build copies into the standalone output is not uploaded: each shard
+        # writes its own, with keys made up for that run.
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          case "$APP" in
+            web) port=3000 ;;
+            business) port=3002 ;;
+            admin) port=3003 ;;
+            *) echo "::error::no Playwright origin for ${APP}"; exit 1 ;;
+          esac
+          cp "apps/${APP}/.env.example" "apps/${APP}/.env"
+          pnpm turbo run build --filter="@jeiger/${APP}^..."
+          NEXT_PUBLIC_SITE_URL="http://localhost:${port}" pnpm --filter "@jeiger/${APP}" build
+          rm -f "apps/${APP}/.next/standalone/apps/${APP}/.env"
+          # tar, not the artifact's own zip: the standalone node_modules is
+          # pnpm's symlinks, which a zip would not keep. The server carries the
+          # checkout's absolute path (outputFileTracingRoot); a shard runs on
+          # the same pool as this job (`CI_RUNNER`), so it is the same path.
+          tar --zstd -cf "e2e-${APP}.tar.zst" -C "apps/${APP}" .next/standalone .next/static
+
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-build-${{ matrix.app }}
+          path: e2e-${{ matrix.app }}.tar.zst
+          retention-days: 1
+          if-no-files-found: error
+
+  e2e:
+    name: Playwright (${{ matrix.suite.app }} ${{ matrix.suite.shard }}/${{ matrix.suite.of }}, ${{ matrix.project }})
+    needs: [quality, changes, e2e-build]
+    # After `quality`, except on a tested merge (rule 1a), where `quality` is
+    # skipped because the pull request run already passed it on this tree.
+    # After `e2e-build`, whose apps it serves.
+    if: >-
+      !cancelled() && needs.changes.outputs.e2e == 'true' &&
+      needs.e2e-build.result == 'success' &&
       (needs.quality.result == 'success' ||
       (needs.quality.result == 'skipped' && needs.changes.outputs.tested == 'true'))
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
@@ -743,7 +849,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -769,25 +878,34 @@ jobs:
         # builds with none running.
         #
         # Only what the stack runs, plus what this job's app is built from
-        # (`^...`: its dependencies, not the app). Playwright's webServer runs the
-        # app's own `next build`, so `pnpm build` built all three Next.js apps for
+        # (`^...`: its dependencies, not the app), which the specs import. The
+        # app is `e2e-build`'s; `pnpm build` built all three Next.js apps for
         # nothing — and still took the web job's runner down once (TASK-108g).
         env:
           FILTER: ${{ matrix.suite.filter }}
         run: pnpm turbo run build --filter='@jeiger/api...' --filter='@jeiger/game...' --filter="${FILTER}^..."
 
-      - name: Build apps/web for the business suite's cross-app specs
+      - name: Download this suite's app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-build-${{ matrix.suite.app }}
+
+      - name: Download apps/web for the business suite's cross-app specs
         # business-page, group-branding, groups-flow and reservations finish in
-        # the consumer app and skip without one at :3000 (TASK-108h). Built here,
-        # before the stack, for the memory reason above; with its own .env, which
-        # `next build` copies into the standalone output, and its origin inlined.
+        # the consumer app and skip without one at :3000 (TASK-108h).
         if: matrix.suite.app == 'business'
-        env:
-          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-build-web
+
+      - name: Unpack the builds
         run: |
-          cp apps/web/.env.example apps/web/.env
-          sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" apps/web/.env
-          pnpm --filter @jeiger/web build
+          for archive in e2e-*.tar.zst; do
+            app="${archive#e2e-}"
+            app="${app%.tar.zst}"
+            tar --zstd -xf "$archive" -C "apps/${app}"
+            rm "$archive"
+          done
 
       - name: Bring up the local stack
         # Creates infra/local/.env from the example, starts the containers, and
@@ -937,10 +1055,15 @@ jobs:
           if [[ $APP == web ]]; then
             echo "CMS_REVALIDATE_SECRET=${E2E_CMS_SECRET}" >> "apps/${APP}/.env"
           fi
+          # Where the prebuilt server reads it (`e2e-build` uploads none).
+          cp "apps/${APP}/.env" "apps/${APP}/.next/standalone/apps/${APP}/.env"
 
       - name: Serve apps/web for the business suite
         if: matrix.suite.app == 'business'
         run: |
+          env=apps/web/.next/standalone/apps/web/.env
+          cp apps/web/.env.example "$env"
+          sed -i "s|^CSRF_SECRET=.*|CSRF_SECRET=$(openssl rand -hex 32)|" "$env"
           (cd apps/web && node scripts/serve-standalone.mjs 3000 > ../../web.log 2>&1 &)
           for _ in $(seq 1 30); do
             if curl -fsS http://localhost:3000/api/health > /dev/null; then
@@ -971,6 +1094,8 @@ jobs:
           SHARD: ${{ matrix.suite.shard }}/${{ matrix.suite.of }}
           # Read by the step below; the config's own reporters are kept.
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/playwright-results.json
+          # Serve `e2e-build`'s app instead of building one (playwright.config.ts).
+          E2E_PREBUILT: '1'
         run: |
           pnpm --filter "$FILTER" exec playwright test --project="$PROJECT" --shard="$SHARD"             --reporter=github,list,json
 
@@ -1045,7 +1170,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Not on jeiger-ci, whose pnpm store is a volume that outlives the
+          # job (infra/ci-runner): restoring the Actions cache over it took
+          # 3 min of every job there (TASK-148).
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -1248,7 +1376,8 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, quality, integration, coverage, e2e, helm, audit, image-matrix, images]
+    needs:
+      [changes, quality, integration, coverage, e2e-build, e2e, helm, audit, image-matrix, images]
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     timeout-minutes: 5
     permissions:
@@ -1266,11 +1395,12 @@ jobs:
         # anything, and `if: always()` means this step is reached even then.
         # The exceptions are skips `changes` scheduled, never a skip because an
         # upstream job failed (that job's own result reports it):
-        #   · `e2e` when `changes` said no suite (TASK-108h);
+        #   · `e2e` and `e2e-build` when `changes` said no suite (TASK-108h);
         #   · `integration` when it said no API matrix (option B);
         #   · `coverage` when it said no coverage floor (option B, a push);
         #   · `image-matrix` and `images` when it said no images (a push);
-        #   · every job but `e2e` when it said this push is a tested merge (A).
+        #   · every job but `e2e` and its `e2e-build` when it said this push is
+        #     a tested merge (A).
         #
         # A matrix leg the event does not run (WebKit on a pull request, an
         # integration shard on a push) is not skipped: `changes` never put it in
@@ -1291,11 +1421,11 @@ jobs:
             | to_entries[]
             | select(.value.result != "success")
             | select((.value.result == "skipped" and (
-                (.key == "e2e" and $e2e == "false")
+                ((.key == "e2e" or .key == "e2e-build") and $e2e == "false")
                 or (.key == "integration" and $api == "false")
                 or (.key == "coverage" and $coverage == "false")
                 or ((.key == "image-matrix" or .key == "images") and $images == "false")
-                or (.key != "changes" and .key != "e2e" and $tested == "true")
+                or (.key != "changes" and .key != "e2e" and .key != "e2e-build" and $tested == "true")
               )) | not)
             | .key' <<< "$NEEDS")"
           if [[ -n $failed ]]; then

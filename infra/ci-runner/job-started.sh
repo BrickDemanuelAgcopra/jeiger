@@ -7,6 +7,11 @@
 # goes by when an image was created, so it would remove postgres or cassandra
 # on every job and pull them again.
 #
+# The runner's own cache (ci-cache: Node, the pnpm store, Playwright's
+# browsers) is kept too, under its own cap: every lockfile change adds to the
+# store and every Playwright bump adds a browser, and nothing else removes
+# either.
+#
 # _work is not touched here: by the time this hook runs, the runner has already
 # downloaded this job's actions into _work/_actions. It is empty anyway — the
 # container is new for every job and entrypoint.sh removes it before the
@@ -15,6 +20,13 @@ set -euo pipefail
 
 readonly IMAGE_CAP_BYTES=$((50 * 1024 ** 3))
 readonly BUILD_CACHE_CAP_BYTES=$((20 * 1024 ** 3))
+readonly RUNNER_CACHE=/home/runner/ci-cache RUNNER_CACHE_CAP_KIB=$((15 * 1024 ** 2))
+
+cache_kib="$(du -sk "$RUNNER_CACHE" | cut -f1)"
+if ((cache_kib > RUNNER_CACHE_CAP_KIB)); then
+  echo "jeiger-ci: runner cache at ${cache_kib} KiB, over the cap: emptying it"
+  find "$RUNNER_CACHE" -mindepth 1 -delete
+fi
 
 echo "jeiger-ci: cleaning this instance's docker daemon"
 ids="$(docker ps -aq)"

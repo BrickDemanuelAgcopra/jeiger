@@ -41,6 +41,14 @@ both in ci-runner-<n>.slice (MemoryMax 10G), so a job's containers count against
   the runner has already downloaded the job's actions there. Images and build cache are
   kept as the cache, until they pass 50 GiB / 20 GiB, and then all of them go. A size
   cap, not an age filter: `--filter until=` goes by an image's creation date.
+- **A download cache that outlives the container.** Volume `ci-cache-<n>`, mounted in
+  the runner container only, holds setup-node's toolcache (`RUNNER_TOOL_CACHE`), pnpm's
+  store (`npm_config_store_dir`) and Playwright's browsers (`PLAYWRIGHT_BROWSERS_PATH`),
+  all set in the image. Without it every job downloaded Node, restored a whole pnpm
+  store from the Actions cache (setup-node: 186 s of a Playwright job on run 39897235154) and fetched its browser again. ci.yml turns setup-node's `cache: pnpm`
+  off on jeiger-ci for that reason. Only what a job downloads, never what it builds:
+  `_work` and the daemon are still emptied every job. The hook empties the volume
+  when it passes 15 GiB.
 - **Passwordless sudo inside the runner container only**, because the Playwright job
   runs `playwright install --with-deps` as it would on a hosted runner. On the host,
   `runner` has the docker group and nothing else (no sudo, no SSH, `nologin`).

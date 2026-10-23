@@ -33,6 +33,8 @@
  * Putting half the headers here and half there would be two places to audit.
  */
 
+import { availableParallelism } from 'node:os';
+
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 
@@ -69,6 +71,15 @@ function remotePatterns(): NonNullable<NonNullable<NextConfig['images']>['remote
 const nextConfig: NextConfig = {
   // See the header. The Dockerfile depends on this.
   output: 'standalone',
+
+  /*
+   * Build workers for the cores this process may use. Next counts
+   * `os.cpus()`, every core on the machine, so on a CI box whose instance is
+   * pinned to three of twelve it started eleven workers on three cores
+   * (TASK-148). `availableParallelism()` honours the affinity; on a machine
+   * with no pinning it is the same number, minus one as Next's own default.
+   */
+  experimental: { cpus: Math.max(1, availableParallelism() - 1) },
 
   // CLAUDE.md, Frontend: "typed routes". Stable in Next 16 — `experimental.typedRoutes`
   // is deprecated, and the generated `Route` type is what makes a dead internal

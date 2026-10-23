@@ -51,6 +51,7 @@ RUN apt-get update -qq \
 # runner would. The container is thrown away after the job.
 RUN groupadd --gid 2375 docker \
  && useradd --create-home --uid 2000 --groups docker runner \
+ && install -d -o runner -g runner /home/runner/ci-cache \
  && printf 'runner ALL=(ALL) NOPASSWD:ALL\n' >/etc/sudoers.d/runner \
  && chmod 0440 /etc/sudoers.d/runner \
  && visudo -c -f /etc/sudoers.d/runner
@@ -67,8 +68,16 @@ RUN curl -fsSL -o /tmp/runner.tar.gz \
 
 COPY --chmod=0755 entrypoint.sh job-started.sh /opt/ci/
 
+# What a job downloads and a hosted runner would fetch again every time: Node
+# from setup-node, pnpm's package store, Playwright's browsers. One volume per
+# instance at ci-cache (instance.sh), so they outlive the container that is
+# thrown away after every job; job-started.sh caps its size.
 ENV DOCKER_HOST=unix:///var/run/dind/docker.sock \
-    ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/ci/job-started.sh
+    ACTIONS_RUNNER_HOOK_JOB_STARTED=/opt/ci/job-started.sh \
+    RUNNER_TOOL_CACHE=/home/runner/ci-cache/toolcache \
+    AGENT_TOOLSDIRECTORY=/home/runner/ci-cache/toolcache \
+    npm_config_store_dir=/home/runner/ci-cache/pnpm-store \
+    PLAYWRIGHT_BROWSERS_PATH=/home/runner/ci-cache/ms-playwright
 
 USER runner
 ENTRYPOINT ["/opt/ci/entrypoint.sh"]

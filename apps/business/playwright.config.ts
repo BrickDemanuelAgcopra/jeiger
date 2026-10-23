@@ -84,10 +84,20 @@ export default defineConfig({
      * prints "does not work with output: standalone" and serves a different
      * code path from the deployed one).
      */
-    command: `pnpm build && node ./scripts/serve-standalone.mjs ${PORT}`,
+    /*
+     * CI builds the app once per run, in its own job, and every shard serves
+     * that build (E2E_PREBUILT, ci.yml `e2e-build`, TASK-148): nine builds a
+     * run were the shards' slowest step, and on jeiger-ci one outlasted this
+     * timeout. Locally it still builds first. Serving alone is seconds, which
+     * is all the shorter timeout allows.
+     */
+    command:
+      process.env['E2E_PREBUILT'] === '1'
+        ? `node ./scripts/serve-standalone.mjs ${PORT}`
+        : `pnpm build && node ./scripts/serve-standalone.mjs ${PORT}`,
     url: `${BASE_URL}/api/health`,
     reuseExistingServer: process.env['CI'] !== 'true',
-    timeout: 240_000,
+    timeout: process.env['E2E_PREBUILT'] === '1' ? 60_000 : 240_000,
     stdout: 'pipe',
     stderr: 'pipe',
     env: {

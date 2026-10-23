@@ -9,6 +9,10 @@
 #   instance.sh stop <n>      remove the runner container (dind stays: its
 #                             image cache is the point of a persistent box)
 #
+# The runner's own cache — Node, the pnpm store, Playwright's browsers — is the
+# volume ci-cache-<n>, mounted in the runner container only: it is what a job
+# downloads, never what it builds, and no container the job starts sees it.
+#
 # Both containers sit in ci-runner-<n>.slice, so the instance's memory cap
 # covers the runner, its daemon and every container a job starts in it. The
 # runner joins the daemon's network namespace, so a port a job's container
@@ -90,6 +94,7 @@ run)
     --volume "${SOCK_VOL}:/var/run/dind" \
     --volume "${WORK_DIR}:${JOB_WORK}" \
     --volume "${TMP_DIR}:/tmp" \
+    --volume "ci-cache-${n}:/home/runner/ci-cache" \
     --volume "/srv/ci-runner/${n}:/config:ro" \
     --log-opt max-size=20m --log-opt max-file=3 \
     "$RUNNER_IMAGE"
