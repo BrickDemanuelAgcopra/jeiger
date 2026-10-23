@@ -86,3 +86,32 @@ test('a product a feed link anchored counts a product view with the feed as its 
     .poll(() => recordedEvents('product.view', listing.productId, since), { timeout: 30_000 })
     .toEqual([{ entityId: listing.productId, properties: { platform: 'web', source: 'feed' } }]);
 });
+
+test('the product page counts one product view, with the feed as its source (TASK-132)', async ({
+  page,
+}) => {
+  const since = new Date();
+  // `recordedEvents` reads whole UTC hours, so the anchored view the test above
+  // recorded is in the bucket: count what is there and expect exactly one more.
+  const before = (await recordedEvents('product.view', listing.productId, since)).length;
+  // What a masonry card now opens (`HOME-8`): the page's own beacon, the
+  // phone's product screen's rule — one `product.view` per visit.
+  await page.goto(`/products/${listing.productId}?via=feed`);
+  await expect(page.getByRole('heading', { level: 1, name: listing.productName })).toBeVisible();
+  await hydrated(page, '[data-slot="product-shop"]');
+  await page.goto('about:blank');
+
+  await expect
+    .poll(async () => (await recordedEvents('product.view', listing.productId, since)).length, {
+      timeout: 20_000,
+    })
+    .toBe(before + 1);
+  const rows = await recordedEvents('product.view', listing.productId, since);
+  expect(rows.at(-1)).toEqual({
+    entityId: listing.productId,
+    properties: { platform: 'web', source: 'feed' },
+  });
+  // And only one: a page that counted twice (React's double mount) would land a second.
+  await page.waitForTimeout(3_000);
+  expect(await recordedEvents('product.view', listing.productId, since)).toHaveLength(before + 1);
+});

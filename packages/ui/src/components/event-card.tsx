@@ -87,15 +87,23 @@ export function EventCard({
       data-slot="event-card"
       className={cn('relative isolate gap-0 overflow-hidden p-0', className)}
     >
-      <div className="relative h-45">
+      {/*
+        TASK-132 · the cover is a one-cell grid, not a positioned box: the
+        title's stretched link measures its `::after` against the nearest
+        positioned ancestor, and while the cover and its text were `relative`/
+        `absolute` that ancestor was the text strip — only the title's own line
+        opened the event. Stacked in one grid cell, nothing between the link and
+        the `relative` card is positioned, so the whole card is the link.
+      */}
+      <div className="grid h-45 *:col-start-1 *:row-start-1">
         {coverUrl ? (
           <img src={coverUrl} alt="" className="size-full object-cover" loading="lazy" />
         ) : (
           <span aria-hidden="true" className="jg-placeholder block size-full" />
         )}
-        <span aria-hidden="true" className="jg-card-scrim absolute inset-0" />
+        <span aria-hidden="true" className="jg-card-scrim block size-full" />
 
-        <div className="absolute right-5 bottom-4 left-5 flex items-end justify-between gap-3 text-bone">
+        <div className="z-1 mx-5 mb-4 flex items-end justify-between gap-3 self-end text-bone">
           <div className="min-w-0">
             {eyebrow === undefined ? null : (
               <p

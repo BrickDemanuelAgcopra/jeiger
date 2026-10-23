@@ -90,7 +90,8 @@
       "failed": "That link is no longer valid. Request a new one.",
       "failedTitle": "This link has expired",
       "requestNew": "Get a new link",
-      "continue": "Continue"
+      "continue": "Continue",
+      "continueToNext": "Continue where you left off"
     },
     "password": {
       "forgotTitle": "Reset your password",
@@ -4733,5 +4734,61 @@
       "failed": "We couldn’t open that link just now. Try it again in a moment."
     },
     "browse": "Browse businesses instead"
+  },
+  "products": {
+    "morePhotos": "More photos",
+    "priceOnRequest": "Price on request",
+    "stock": {
+      "inStock": "In stock",
+      "outOfStock": "Out of stock",
+      "preorder": "Pre-order",
+      "discontinued": "No longer sold"
+    },
+    "ratingLine": "{rating} ★ · {n, plural, one {# review} other {# reviews}}",
+    "about": "About this product",
+    "tags": "Tags",
+    "signInToReview": "Sign in to review this product",
+    "actions": {
+      "share": "Share",
+      "visit": "Visit site",
+      "like": "Like",
+      "liked": "Liked",
+      "wishlist": "Wishlist",
+      "wishlisted": "Wishlisted",
+      "rate": "Rate",
+      "gift": "Gift this",
+      "meetup": "Create a Meetup Event",
+      "date": "Create a Date Event"
+    },
+    "comments": {
+      "heading": "{n, plural, =0 {Comments} one {# comment} other {# comments}}",
+      "signIn": "Sign in to comment",
+      "empty": "No comments yet. Ask a question or share a thought.",
+      "listLabel": "Comments",
+      "repliesLabel": "Replies",
+      "composerLabel": "Add a comment",
+      "replyLabel": "Your reply",
+      "submit": "Post comment",
+      "replySubmit": "Post reply",
+      "cancel": "Cancel",
+      "someone": "Someone",
+      "tombstoneAuthor": "Comment",
+      "business": "Business",
+      "edited": "(edited)",
+      "removed": "This comment was removed.",
+      "deleted": "This comment was deleted.",
+      "reply": "Reply",
+      "delete": "Delete",
+      "report": "Report",
+      "remove": "Remove",
+      "likeLabel": "{n, plural, one {# like} other {# likes}} — like this comment",
+      "reportReason": "Why are you reporting this?",
+      "chooseReason": "Choose a reason",
+      "reportNote": "Anything else (optional)",
+      "reportSubmit": "Send report",
+      "reported": "Thanks — the report was sent to our Trust & Safety team.",
+      "removeReason": "Why is it being removed?",
+      "removeSubmit": "Remove comment"
+    }
   }
 }

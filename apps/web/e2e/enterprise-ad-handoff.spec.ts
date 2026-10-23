@@ -8,8 +8,9 @@
  *    creative's own words under the product and a **Call** button dialling the
  *    campaign's call-tracking number (`tel:` — the number planted for the
  *    location, never the listing's own phone).
- * 2. Following the card lands on the location's products tab carrying the
- *    unit's id (`?jeiger_unit=`), and the API kept the click's conversion memo
+ * 2. Following the card lands on the product's page carrying the unit's id
+ *    (`?jeiger_unit=`; TASK-132 · `HOME-8`), whose link to the shop carries it
+ *    on to the location's listing, and the API kept the click's conversion memo
  *    (`ads:cv:<id>`) — the record the Conversion API credits a report against.
  * 3. The listing's **Website** links (the header's and the action row's) carry
  *    the same id to the brand's own site, and still do on another tab of the
@@ -253,8 +254,11 @@ test.describe('ADS-3 — an organization’s card, and the unit id it hands on (
 
     await clickable(page, shownAt);
     await title.click();
-    await page.waitForURL(new RegExp(`/biz/${brand.slug}/products\\?.*jeiger_unit=${unit}`, 'u'));
+    // TASK-132 · the card opens the product's page; its shop link hands the id on.
+    await page.waitForURL(new RegExp(`/products/[0-9a-f-]{36}\\?.*jeiger_unit=${unit}`, 'u'));
     await expect.poll(() => conversionMemoExists(unit), { timeout: 10_000 }).toBe(true);
+    await page.locator('a[data-slot="product-shop"]').filter({ visible: true }).click();
+    await page.waitForURL(new RegExp(`/biz/${brand.slug}\\?.*jeiger_unit=${unit}`, 'u'));
 
     // q987 · both Website links carry the id to the brand's own site.
     const website = page.locator('a[data-ad-handoff]').filter({ visible: true });
