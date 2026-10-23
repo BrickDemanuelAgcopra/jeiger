@@ -457,7 +457,7 @@ function opaque(color: string): string {
  * **Pressed**, a brand or UV plate fills in to the opaque accent: of the
  * shades available that is the one whose label contrast is never below the
  * resting plate's (the darker `brand-press`/`uv-hover` at the plate alpha
- * drops the dark-theme label to 3.5:1, `docs/evidence/task-117u-glass-v2-mobile`).
+ * drops the dark-theme label to 3.5:1, measured at TASK-117u2).
  * `danger` has no pressed shade and its opaque colour reads worse than its
  * plate in the dark theme, so a pressed danger plate keeps its fill and
  * answers with the press scale alone.

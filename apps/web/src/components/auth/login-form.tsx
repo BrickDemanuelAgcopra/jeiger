@@ -85,6 +85,21 @@ export function LoginForm({ csrf, next }: LoginFormProps): React.JSX.Element {
           {t('usePhone')}
         </Link>
       </div>
+
+      {/*
+        TASK-132 · the way to an account from here. Somebody sent to sign in
+        from a card action has no account more often than a forgotten password,
+        and `next` rides along so registering lands them where they started.
+      */}
+      <p className="text-sm">
+        {t('noAccount')}{' '}
+        <Link
+          href={next === undefined ? '/register' : `/register?next=${encodeURIComponent(next)}`}
+          className="text-foreground underline underline-offset-2"
+        >
+          {t('createAccount')}
+        </Link>
+      </p>
     </form>
   );
 }

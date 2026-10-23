@@ -13,20 +13,34 @@ import { getTranslations } from 'next-intl/server';
 
 import { RegisterForm } from '@/components/auth/register-form';
 import { SocialButtons } from '@/components/auth/social-buttons';
+import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
 import { cachedOauthProviders } from '@/lib/server/cached';
 import { csrfToken } from '@/lib/server/csrf';
 
+/** `referrer: no-referrer` for the sign-in page's reason: `?next=` can carry a bearer link. */
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('auth.register');
-  return { title: t('title') };
+  return { title: t('title'), referrer: 'no-referrer' };
 }
 
-export default async function RegisterPage(): Promise<React.JSX.Element> {
-  const [t, csrf, providers] = await Promise.all([
+/**
+ * TASK-132 · `?next=` is validated once here, as `/login` does, so a visitor
+ * who chose "Create an account" from a sign-in prompt comes back to the page
+ * that asked (through `/verify-email`) instead of to the home page.
+ */
+export default async function RegisterPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const [t, params, csrf, providers] = await Promise.all([
     getTranslations('auth.register'),
+    searchParams,
     csrfToken(),
     cachedOauthProviders(),
   ]);
+  const raw = params['next'];
+  const next = safeReturnTo(typeof raw === 'string' ? raw : undefined);
 
   return (
     <div className="flex flex-col gap-6">
@@ -35,7 +49,7 @@ export default async function RegisterPage(): Promise<React.JSX.Element> {
         <p className="text-sm text-foreground-muted">{t('subtitle')}</p>
       </div>
 
-      <RegisterForm csrf={csrf} />
+      <RegisterForm csrf={csrf} next={next === AFTER_SIGN_IN ? undefined : next} />
       <SocialButtons providers={providers} />
     </div>
   );

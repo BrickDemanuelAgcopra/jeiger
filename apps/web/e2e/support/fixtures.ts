@@ -554,6 +554,15 @@ export function reindexBusinesses(): void {
   });
 }
 
+/** The product index, the same way (TASK-132: a product search result's link). */
+export function reindexProducts(): void {
+  execFileSync(process.execPath, ['--env-file-if-exists=.env', REINDEX_SCRIPT, 'product'], {
+    cwd: API_DIR,
+    stdio: 'pipe',
+    timeout: 180_000,
+  });
+}
+
 const API_DIR = fileURLToPath(new URL('../../../api/', import.meta.url));
 const REINDEX_SCRIPT = 'dist/modules/search/scripts/reindex.js';
 

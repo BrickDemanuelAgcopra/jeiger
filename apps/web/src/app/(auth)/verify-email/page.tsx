@@ -23,7 +23,7 @@
  * "verified" page.
  */
 
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { Button } from '@jeiger/ui';
@@ -31,7 +31,7 @@ import { Button } from '@jeiger/ui';
 import { verifyEmailAction } from '@/actions/auth.actions';
 import { ResendVerification } from '@/components/auth/resend-verification';
 import { csrfToken } from '@/lib/server/csrf';
-import { AFTER_SIGN_IN } from '@/lib/routes';
+import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('auth.verifyEmail');
@@ -70,10 +70,23 @@ export default async function VerifyEmailPage({
     );
   }
 
+  /*
+   * TASK-132 · registering signed this visitor in already, so the page they
+   * registered from (`?next=`, validated again) is one press away. Verifying
+   * can wait for the email; nothing on that page needs it first.
+   */
+  const rawNext = params['next'];
+  const next = safeReturnTo(typeof rawNext === 'string' ? rawNext : undefined);
+
   return (
     <div className="flex flex-col gap-5">
       <h1 className="type-h2">{t('title')}</h1>
       <ResendVerification csrf={csrf} />
+      {next === AFTER_SIGN_IN ? null : (
+        <Button asChild variant="secondary">
+          <Link href={next as Route}>{t('continueToNext')}</Link>
+        </Button>
+      )}
     </div>
   );
 }

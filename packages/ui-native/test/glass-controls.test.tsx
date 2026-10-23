@@ -90,7 +90,7 @@ function ratio(a: Rgba, b: Rgba): number {
  * button can stand on: the bare canvas, and the canvas under each glow at its
  * strongest stop. The blur averages a smooth glow into itself, so it does not
  * change the figure; the lens and inner light are left out here because they are gone by mid-height,
- * where the label sits — `docs/evidence/task-117u-glass-v3-mobile/contrast.mjs` composites them.
+ * where the label sits — `test/glass-contrast.test.ts` (`@jeiger/config/glass-contrast`) composites them.
  */
 function worstContrast(theme: ThemeName, accent: GlassAccent): number {
   const t = makeTheme(theme);
