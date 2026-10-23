@@ -473,7 +473,9 @@ export function MasonryFeed({
             )}
             linkComponent={Link}
             available={availability}
-            upgradeLabel={signedIn ? t('upgradeLabel') : t('signInLabel')}
+            // Signed out, an `upgrade` entry goes to sign-in when pressed, so it
+            // carries no mark (owner, TASK-144).
+            upgradeLabel={signedIn ? t('upgradeLabel') : null}
             liked={liked.has(card.productId)}
             wishlisted={wishlisted.has(card.productId)}
             onAction={onAction}
