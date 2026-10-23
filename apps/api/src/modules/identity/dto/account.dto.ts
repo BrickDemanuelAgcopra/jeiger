@@ -319,3 +319,22 @@ export class DataRequestDecisionDto {
   @Length(1, 2_000)
   note!: string;
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * Country hints — TASK-133, PRD §12 q1236
+ * ---------------------------------------------------------------------------
+ */
+
+/** `GET /me/country-hints`: two alpha-2 codes, never the number. */
+export class MyCountryHintsDto {
+  @ApiProperty({ nullable: true, example: 'PH', description: 'The account’s own `country`.' })
+  country!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    example: 'PH',
+    description: 'The country of the account’s own phone number, when it has one in a country.',
+  })
+  phoneCountry!: string | null;
+}

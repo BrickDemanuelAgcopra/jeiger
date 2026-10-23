@@ -75,6 +75,7 @@ import { EmailChangeService } from './account/email-change.service.js';
 import { ErasureScheduler } from './account/erasure-scheduler.js';
 import { ErasureService } from './account/erasure.service.js';
 import { MeAccountController } from './account/me-account.controller.js';
+import { MeCountryHintsController } from './me-country-hints.controller.js';
 import { DataExportProcessor } from './account/processors/data-export.processor.js';
 import { ErasureProcessor } from './account/processors/erasure.processor.js';
 import { ActivityTrailService } from './activity/activity-trail.service.js';
@@ -208,6 +209,7 @@ export class IdentityModule {
         MfaController,
         MeMfaController,
         MeAccountController,
+        MeCountryHintsController,
         MeActivityController,
         AdminDataRequestsController,
         AdminUsersController,

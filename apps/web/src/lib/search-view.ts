@@ -186,7 +186,7 @@ function categoryLine(result: SearchResultView, options: ResultCardOptions): str
  * unit's id (`?jeiger_unit=`, q987), for the listing's Website link to hand on.
  */
 export function resultHref(
-  result: Pick<SearchResultCard, 'entityType' | 'slug' | 'sponsored' | 'ad'>,
+  result: Pick<SearchResultCard, 'entityType' | 'id' | 'slug' | 'sponsored' | 'ad'>,
   via?: TrafficSource,
 ): string {
   const source = via ?? (result.sponsored ? 'ad' : 'search');
@@ -195,15 +195,20 @@ export function resultHref(
     case 'business':
       return withAdUnit(withTrafficSource(`/biz/${result.slug}`, source), unit);
     case 'product':
-      // No product detail page exists — `HOME-*` and `BIZ-*` name none — so a
-      // product result opens its shop's catalogue, anchored at the product.
-      return withAdUnit(withTrafficSource(`/biz/${result.slug}`, source), unit);
+      // `HOME-8` (TASK-132): the product's own page, by id. A product's `slug`
+      // is unique only within its shop, so `/biz/<slug>` named a listing that
+      // does not exist — every product result was "Page not found" until then.
+      return withAdUnit(
+        withTrafficSource(`/products/${encodeURIComponent(result.id)}`, source),
+        unit,
+      );
     case 'group':
       return `/groups/${result.slug}`;
     case 'event':
       return `/events/${result.slug}`;
     case 'people':
-      return `/people/${result.slug}`;
+      // A person's page is `/u/:userId`; no `/people` route has ever existed.
+      return `/u/${encodeURIComponent(result.id)}`;
   }
 }
 

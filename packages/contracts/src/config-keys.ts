@@ -7199,6 +7199,35 @@ const communityKeys = [
     source: 'Feature map §19 ("spam rate limits") — ADR-058 working default',
     description: 'Most comments and replies one account may post across events in an hour.',
   }),
+  /*
+   * TASK-132 · `HOME-9`: product comments, the event comment's three limits
+   * with the same working values (PRD §12 q1235). Whether comments are open at
+   * all is the `product_comments` flag, not a posture row.
+   */
+  define({
+    key: 'product.comment_max_length',
+    schema: z.int().min(50).max(COMMUNITY_BODY_CEILING),
+    default: 2_000,
+    scope: 'brand',
+    source: 'PRD HOME-9 — the `event.comment_max_length` working default (q1235)',
+    description: 'Longest comment or reply on a product.',
+  }),
+  define({
+    key: 'product.comment_thread_max_depth',
+    schema: z.int().min(0).max(COMMENT_DEPTH_CEILING),
+    default: 2,
+    scope: 'brand',
+    source: 'PRD HOME-9 — the `event.comment_thread_max_depth` working default (q1235)',
+    description: 'How deep replies to product comments may nest. 0 allows no replies.',
+  }),
+  define({
+    key: 'product.comment_rate_per_hour',
+    schema: z.int().min(1).max(10_000),
+    default: 30,
+    scope: 'region',
+    source: 'PRD HOME-9 — the `event.comment_rate_per_hour` working default (q1235)',
+    description: 'Most comments and replies one account may post across products in an hour.',
+  }),
   define({
     key: 'event.comment_retention_days',
     // No default: see the block header. Unset keeps comments.
