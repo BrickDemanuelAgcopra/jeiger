@@ -204,7 +204,7 @@ describe('the storage diet on a real MinIO (TASK-117f)', () => {
     );
     expect(totalOf(objects.public)).toBeLessThanOrEqual(variantsTotal * 1.05);
     expect(row.originalKey).toBe(row.variants.large?.key);
-    // Recorded for Completed_Tasks.md: what this photo would have cost before.
+    // Recorded for docs/tasks/completed/TASK-117f.md: what this photo would have cost before.
     console.log(
       `storage diet: upload ${String(uploaded.length)} B, variants ${String(variantsTotal)} B, stored ${String(totalOf(objects.public))} B (was ${String(uploaded.length + 2 * variantsTotal)} B)`,
     );

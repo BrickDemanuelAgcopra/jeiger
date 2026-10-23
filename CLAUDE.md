@@ -20,10 +20,11 @@ if a behaviour is not in these docs, ask or record it under PRD §12 Open Questi
   run `pnpm lint typecheck test`, confirm behaviour against the cited PRD ID, and hunt for hallucinations —
   verify every import, decorator, config key and CLI flag against installed `node_modules` or official docs.
 - Never mark a task done without executed proof (test output, build log, applied migration).
-- Work one task at a time from `Pending_Tasks.md`. On completion move it to `Completed_Tasks.md` with date,
-  PRD IDs, files touched and verification evidence. Both live in repo root and are updated after every task.
+- Work one task at a time from `Pending_Tasks.md`. On completion tick its line there and write
+  `docs/tasks/completed/TASK-###.md` with date, PRD IDs, files touched and verification evidence.
 - Run `/clear` when a context cycle is reached (task finished, or context ≥ ~70% full) before starting the next
-  task. After clearing, re-read this file, both task files, and the PRD/PDD sections for the next task.
+  task. After clearing, re-read this file, `Pending_Tasks.md`, the last task record, and the PRD/PDD sections
+  for the next task.
 - Conventional Commits with PRD ID: `feat(costshare): counter-proposal rounds [CS-6]`. Small diffs.
 - When a new reusable pattern emerges (guard, decorator, hook, query helper, workflow), add it to the
   `.claude/rules/<area>.md` file for its area (see Pattern library below), not to this file.
@@ -202,4 +203,6 @@ install anything but the latest stable · guess an API instead of verifying it.
 ## Task files
 
 `Pending_Tasks.md`: `- [ ] TASK-### · PRD IDs · scope · acceptance`.
-`Completed_Tasks.md`: `- [x] TASK-### · date · PRD IDs · files · verification`. Update both after every task.
+`docs/tasks/completed/TASK-###.md`, one file per task: `- [x] TASK-### · date · PRD IDs · files · verification`.
+Update both after every task. Never recreate a root `Completed_Tasks.md`: one append-only file conflicted
+between every pair of open PRs (operator, 2026-10-22); `claude-md.test.ts` holds the layout.

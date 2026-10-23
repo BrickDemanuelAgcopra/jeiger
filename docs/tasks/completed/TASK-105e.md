@@ -1,0 +1,100 @@
+- [x] TASK-105e · 2026-10-04 · PRD DATE-7 (Bee on the phone), FLAG-1 (the phone's arms) · feature map §15 (Dates powered by Bee), §37 row 3 · PDD §4 (`flags` experiments paragraph) · ADR-160 §7 (phone paragraph), ADR-161 (clients line) · PRD §12 q1076 (updated), q1093–q1094 (new). **Split from TASK-105c before any code; with it, all five parts of TASK-105 are done.**
+  - **What shipped:**
+    - **Contracts (the rules moved before the phone's copy was written):**
+      - `experiment-arms.ts`: `LIKED_YOU_LAYOUTS`, `SUGGEST_A_DATE_OFFERED`, `likedYouLayoutOf`, `suggestADateOffered`, `ExperimentArmOf`. This is the web's `lib/experiment-arms.ts`, moved.
+      - `bee-presentation.ts`: `beeText`, `beeDraftOf`, `beeUnansweredRequired`, `beeErrorsByQuestion` and `beeProposalStepOf` (moved from the web's `bee-view.ts`), plus two new rules:
+        - `beeAnswersOfDraft`: the questions' order, nothing-picked left out, picks copied;
+        - `beeWhyOf`: model sentence / "answers alike" / nothing, never the answers' sentence for a model pick.
+      - The web re-exports both under its old names; its Bee page now asks `beeWhyOf`.
+    - **The phone's arms (`apps/mobile`):**
+      - `lib/api/experiments.ts`:
+        - `myArms`/`myArmOf`: `?platform=ios|android`, parsed; every failure or unknown shape is `null` for every surface, and it never throws.
+        - `postExposure`: the body is `{ platform }` only, and the answer is parsed.
+      - `components/ExposureBeacon.tsx`: an effect posts once the screen has drawn the arm. There is no BFF and no CSRF (no cookie, no prefetch on a phone).
+      - **Liked You:** the arm is read beside the page.
+        - `list` turns the blurred tiles into full-width rows.
+        - The full cards are already one per row on a phone, so both arms draw them alike (q1093).
+        - testIDs: `liked-you-blurred-<layout>`, `liked-you-full-<layout>`.
+        - The beacon is mounted only when somebody is drawn.
+      - **Suggest a Date:** `suggestADateOffered(flag, arm)` on Matches and in a match thread. The beacon is mounted where an active match is drawn and the person has an arm.
+    - **Bee (`apps/mobile`):**
+      - `lib/api/bee.ts`: `beeHome`, `beeProposals` (`Read<T>` through dating's `read`, now exported as `readGated`), `saveBeeAnswers`, `respondToBee` (contracts-parsed bodies and answers).
+      - `lib/bee-copy.ts`: the web's English, with total tables over the steps and page reasons.
+      - **People:** `BeeInvite` above the deck (and above a refused/unavailable deck) where Bee is offered. A Bee failure is caught, so the deck stays.
+      - **`app/dating/bee.tsx`:**
+        - "not open to you" asks no proposals and draws no question;
+        - then how Bee works;
+        - then `BeeQuestionnaire`: `Radio` for one option, a `Checkbox` per option for several, `Radio` over the scale points with the hint. The draft is the screen's, so a refusal keeps every pick. Refusals from both `fieldErrors` and `details.fieldErrors` land on the question sent N-th.
+        - The proposals are asked only once the questionnaire is complete: `BeeProposalCard` is the person's card, why Bee chose them, Accept/Decline named with the person, or the step's sentence (+ "See your matches").
+        - The questions are drawn in English (q1094).
+      - The outcome provider gains `beeAccepted`/`beeDeclined`.
+  - **Verification:**
+    - **Start of session:**
+      - `turbo run lint typecheck` 23/23, `format:check` clean.
+      - `pnpm outdated` took `lucide-react`/`lucide-react-native` 1.52.0 and `jsdom` 30.1.2 (web/admin/business; ui held at 30.0.1). Typecheck + tests of ui, ui-native, web, admin and business passed: 13/13 tasks; web 84 files, admin 47, business 32.
+    - **Unit (new):**
+      - contracts `bee-presentation.test.ts` **11**:
+        - arm tables = catalogue, control for null/unknown/`toString`, flag never widened;
+        - the step × `beeRespondDecision` sweep;
+        - the draft round trip, emptied picks never sent, picks copied;
+        - `answers.N` on the N-th sent;
+        - language fallback; `beeWhyOf`.
+      - mobile `p105e-bee-experiments-api.test.ts` **9**:
+        - platform query, all surfaces read, status quo on failure/unknown shape;
+        - exposure body without an arm, answer parsed;
+        - Bee reads parsed, `mode` kept, 404 → null;
+        - writes refused before any request (empty, duplicate);
+        - respond path/body/parse;
+        - a sentence for every non-answer step.
+      - mobile `p105e-bee-experiments.test.tsx` **11**:
+        - invitation above the deck, none outside the pilot or when Bee throws;
+        - not offered → no proposals asked;
+        - picks sent in order, with the optional question left out, so `answers.1` lands on the scale and the picks are kept; the multi-choice is then sent between the others;
+        - proposals only once complete; Accept named, outcome, waiting has no buttons; match announced; no-location reason;
+        - Liked You `list` rows + one exposure, grid with no arm, nothing posted for an empty page;
+        - Suggest a Date `hidden` → no button + exposure; no arm → button and no exposure; an arm never widens the flag; an expired match posts nothing.
+      - `dating-screens.test.tsx` now mocks the two new modules.
+    - **Mutations**, each red and then restored from a copy:
+      - (A) refusals keyed to the drawn order;
+      - (B) Liked You beacon removed;
+      - (C) Matches ignoring the arm;
+      - (D) invitation whenever Bee answers;
+      - (E) proposals asked while incomplete;
+      - (F) beacon with nobody drawn;
+      - (G) an arm in the exposure body;
+      - (H) the draft not copied;
+      - (I) "answers alike" for a model pick.
+      - The first cut of the refusal test answered every question, which left (A) undetectable; it was rewritten before the mutation ran.
+    - **Detox (device):** `e2e/bee.test.ts` **2/2** on `jeiger_detox` (embedded-bundle debug APK, `android.attached.debug`, against the running api-core; build 2m06s, run 53 s).
+      - Ben sees the invitation and his `bee_pilot` exposure is stored `bee`.
+      - The Bee screen mounts on Hermes, and he answers through the native radios' accessible names.
+      - His re-read draws Alice, she accepts through the API, and his Accept is "It's a match with Alice!" with `matches.origin = 'bee'`.
+      - Matches shows no Suggest a Date, and the exposure is `hidden`.
+      - Liked You (Cara liked him) is laid out by the `list` arm, and the exposure is `list`.
+      - `e2e/dating.test.ts` 3/3 on the same build.
+      - **Device mutation:** with the Matches beacon removed and the APK rebuilt, the spec failed on "No p105e_suggest exposure was stored". It was restored, rebuilt and green again.
+      - The fixtures restored `bee_pilot`, `liked_you` and `suggest_a_date` as found and left no experiments, questions, answers, proposals, runs or config rows (checked with psql).
+      - **Two fixture/harness facts the device found:**
+        - a flag's `countries: []` admits nobody (the cohort manager deletes the key instead);
+        - on Android `by.label` also matches a control's inner text.
+    - **Totals:** whole repo `VITEST_MAX_WORKERS=6 turbo run test --concurrency=1 --continue`, all packages green:
+      - api 667 files / 11 862 passed, 1 skipped;
+      - **contracts 160 / 3 400**;
+      - **mobile 55 suites / 648**;
+      - web 1 056, admin 810, business 711, ui 316, ui-native 340, game 50, config 68.
+    - **End of session:** `turbo run lint typecheck` 23/23; `format:check` clean; `pnpm audit --audit-level high`: the same 9 high transitive advisories as at TASK-105c/105d, none from this change.
+    - **Not run:** `test:integration` (no API change); iOS (no simulator on this machine).
+  - **Files:**
+    - Contracts: `src/{experiment-arms.ts, bee-presentation.ts} (new)`, `src/index.ts`, `test/bee-presentation.test.ts (new)`.
+    - Web: `src/lib/{experiment-arms.ts, bee-view.ts}` (re-exports), `src/app/(consumer)/dating/bee/page.tsx` (`beeWhyOf`).
+    - Mobile:
+      - `app/dating/bee.tsx (new)`, `app/dating/{index.tsx, liked-you.tsx, matches.tsx}`, `app/messages/[conversationId].tsx`;
+      - `src/components/{ExposureBeacon.tsx, dating/BeeInvite.tsx, dating/BeeQuestionnaire.tsx, dating/BeeProposalCard.tsx} (new)`, `src/components/dating/outcome.tsx`;
+      - `src/lib/api/{experiments.ts, bee.ts} (new)`, `src/lib/api/dating.ts`, `src/lib/bee-copy.ts (new)`;
+      - `test/{p105e-bee-experiments-api.test.ts, p105e-bee-experiments.test.tsx} (new)`, `test/dating-screens.test.tsx`;
+      - `e2e/bee.test.ts (new)`, `e2e/support/fixtures.ts`.
+    - Deps: `packages/{ui,ui-native}/package.json`, `apps/{web,admin,business}/package.json`, `pnpm-lock.yaml`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-160-experiments.md, adr/ADR-161-bee-pilot.md}`, `.claude/rules/mobile.md`, both task files.
+  - _P105e left:_
+    - PRD §12 q1093 (whether the phone wants its own list arm) and q1094 (per-language questions once the phone ships catalogues);
+    - the 9 high audit advisories still await a decision.

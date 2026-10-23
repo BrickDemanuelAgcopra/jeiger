@@ -1,0 +1,127 @@
+- [x] TASK-106a · 2026-10-04 · PRD MON-3 (Certified Partner Program; the referral commission engine), MON-1 (`referral_commission` as a `fee_schedule` row) · feature map §39 row "Certified Partner Program" · PDD §4 (`monetization`), §5.2 (five tables), §13 (referral commissions) · ADR-162 (new) · PRD §12 q788 (updated), q1095–q1101 (new). **TASK-106 was split eight ways before any code (the overflow rule). 106a carries the commission-engine acceptance, 106c affiliate attribution and 106d anonymisation. 106b–h are recorded in Pending_Tasks.md.**
+  - **What shipped:**
+    - **Contracts (`packages/contracts/src/certified-partners.ts`, new):**
+      - Programs:
+        - `certifiedProgramTransition`: `draft → open ⇄ closed`.
+        - Input and update schemas: criteria 1–20 with unique keys; fair-price ranges with low ≤ high, one per job and country.
+        - `certifiedProgramUpdateIssue`: criteria are frozen once the program is open.
+        - `fairPriceEstimatesFor`.
+      - Certifications:
+        - `certificationTransition`: seven states, with `LIVE_CERTIFICATION_STATES`.
+        - `CertificationDecisionInputSchema`: rejecting, suspending or revoking needs a reason.
+        - `certificationAuditIssue`, `certificationAuditPassed`.
+      - Referred jobs: `referralJobTransition`, and `referringProgramOf` (the most specific program on the lead's category path).
+      - **The commission engine:**
+        - `referralFeeTermsOf`;
+        - `referralCommissionOf`: applies the row's pct, fixed or tiered fee with its min/max, **capped at the job's value**;
+        - `commissionNetOf`;
+        - `commissionStepTo`: one `charge` or `clawback` entry for the difference.
+      - Read schemas: `CertifiedProgram`, `Certification`, `ReferralJob`, their lists, and `FairPriceEstimates`.
+      - `BUSINESS_BADGES` gains `certified` (`BusinessBadgeInput.certified`).
+      - Flag `certified_partners`: empty `gates`, asked in the service.
+    - **Migration `1789010700000-CertifiedPartnerProgram`:**
+      - `certified_programs`: one per category (unique).
+      - `certifications`: partial unique index `certifications_one_live`.
+      - `certification_audits` and `referral_commission_entries`: append-only (UPDATE, DELETE and TRUNCATE refused).
+      - `referral_jobs`:
+        - unique per lead;
+        - CHECKs that a value comes with a currency and only once the job is reported;
+        - trigger `referral_jobs_terms_frozen`.
+      - Every catalogue CHECK is named, so `check-catalogues` sees it.
+    - **`modules/monetization/partners/` (new; `@Global()` for one export):**
+      - `CertifiedProgramsService`:
+        - programs, with every write audited;
+        - apply: checks the flag, an open program and the category path; the route carries `@Requires('raq')`;
+        - withdraw: never gated;
+        - audits;
+        - decisions: certify only after a latest audit that passed every criterion;
+        - `CERTIFIED_BUSINESSES.certifiedAmong`, which never throws.
+      - `ReferralJobsService`:
+        - `openFromLeadEvent`: `service_lead.updated` with `won` opens one job per lead; the flag is asked when the job opens.
+        - `report`: the first report resolves `referral_commission` with the program as `partnerId`, the listing's country and the instant the lead was won, and fixes those terms on the job. No row, or a row in another currency, fixes the job unpriced.
+        - `dispute`.
+        - `resolve`: audited, needs `permission.finance.manage`.
+      - `ReferralJobsListener`, registered through `PartnersJobsModule` in api-worker only.
+      - Data-rights contributor: detaches `applied_by` and `reported_by`, and reports them as `retained`.
+      - Routes:
+        - `/admin/certified-programs`, `/admin/certifications`, `/admin/referral-jobs`: `permission.services.read|manage`; resolving a dispute needs `permission.finance.manage`.
+        - `/businesses/:businessId/{certified-programs,certifications,referral-jobs}`: `permission.billing.manage` at the business.
+        - Public: `GET /certified-programs/:programId/estimates?region=`.
+    - **Badge:** `BusinessBadgeService` asks `CERTIFIED_BUSINESSES` (`@Optional()`) about subjects that carry an id, once per page. The web labels it "Certified partner" / "Socio certificado".
+  - **Verification:**
+    - **Start of session:**
+      - Gates green: `turbo run lint typecheck` 23/23, `format:check` clean.
+      - `pnpm outdated` took `openai` 7.28.0, `pino-pretty` 13.2.0 and `@tanstack/react-table` 9.2.6 (commit `5b07c639`; ai 267 and ui 316 green). Everything else is a recorded hold.
+    - **Unit:**
+      - Contracts `certified-partners.test.ts` **21**:
+        - every transition table, both ways;
+        - audit issues; the badge; the dispute schema;
+        - the engine: pct rounded half-up, fixed capped, a ladder with a floor, no terms;
+        - **property tests**: the commission never exceeds the value (2 000 runs); over 1 000 random revision sequences the entries always sum to the current commission and no claw-back exceeds what was charged; a dispute that zeroes the job claws everything back.
+      - `flag-keys.test.ts` gained P106a.
+      - API `badges.test.ts` +3: certified through the port; one ask per page; no port or no id means no badge.
+    - **Integration** (Testcontainers PostgreSQL, every migration, real `FeeResolverService` and `AuditService`), `certified-partners.integration.test.ts` **13**:
+      - migration down and up;
+      - one program per category, frozen criteria, audit rows;
+      - estimates only while the program is open;
+      - apply refusals: `not_open`, `switched_off`, `not_eligible`, `conflict`;
+      - certify refused before review and without a passing audit; suspend, reinstate and withdraw, and the badge port following each;
+      - audits are append-only;
+      - job opening: `not_won`, `duplicate`, `not_certified`, `no_program`, `switched_off`; the most specific program and the region;
+      - **pricing:**
+        - the program-keyed row wins over the region's;
+        - the terms survive a schedule change;
+        - a revision claws back 5 000;
+        - an upheld dispute at zero claws back the rest;
+        - a rejected dispute moves nothing;
+      - a fixed fee is capped at the value;
+      - an unpriced job stays unpriced; a currency mismatch makes it unpriced;
+      - the terms trigger, append-only entries and the value CHECK hold;
+      - keyset pages and the dispute queue;
+      - data rights.
+      - Every output parses with its `.strict()` contracts schema.
+      - All-migrations neighbours: analytics **8**, dues **10**.
+    - **Mutations** (each file copied aside and restored byte for byte):
+      - contracts: no cap (4 red); claw back everything (2 red); an audit passes on any one result (1 red);
+      - services: no `partnerId` (4 red); re-resolving the fee on a revision (2 red); certify without a passing audit (1 red).
+    - **Totals** (`turbo run test --concurrency=1 --continue`):
+      - config 68; contracts 161 files / 3 421; ui 316; game 50;
+      - **api 667 files / 11 870 passed, 1 skipped**;
+      - business 711; admin 810;
+      - web 1 055 passed and 1 failed: `menu-ordering.test.tsx` "sends the browser to the answered URL". This is the recorded web menu-ordering waitFor flake: run alone it passed 2 of 3 times, and nothing in this task touches it. An earlier standalone web run was 85 files / 1 063, all green.
+      - The first full api run failed `phase4-flags.test.ts`, because the new flag needed a list. Fixed by adding `certified_partners` to `EARLIER`.
+    - **Sweeps:**
+      - requires-sweep, admin-routes (gained `AdminCertifiedProgramsController`) and route-shadowing are green.
+      - OpenAPI digest regenerated: **389 insertions, 0 deletions**.
+      - The `check-catalogues` snapshot gained five catalogues (a textual edit).
+    - **End of session:** `turbo run lint typecheck` **23/23**, `format:check` clean.
+    - **Not run:**
+      - Playwright and Detox: there is no client screen yet; the badge's label is covered by the web build's total table. The consoles are 106f, the dashboard 106g, the phone 106h.
+      - The rest of `test:integration`.
+    - **Note:** my first CHECKs were inline and unnamed, so `check-catalogues` could not see them. They are now named and snapshotted, and the lesson is recorded in `.claude/rules/api-commerce-ads.md`.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{certified-partners.ts (new), business.ts, flag-keys.ts, index.ts}`, `test/{certified-partners.test.ts (new), flag-keys.test.ts}`.
+    - API:
+      - `apps/api/src/migrations/1789010700000-CertifiedPartnerProgram.ts` (new);
+      - `src/modules/monetization/partners/*` (new, with README);
+      - `src/modules/monetization/README.md`;
+      - `src/modules/business/badges/business-badge.service.ts`;
+      - `src/{app,api-worker}.module.ts`;
+      - `test/integration/certified-partners.integration.test.ts` (new);
+      - `test/{admin-routes.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json, modules/business/badges.test.ts}`.
+    - Web: `apps/web/src/components/business/business-header.tsx`, `messages/{en,es}.json`.
+    - Admin: `apps/admin/src/lib/nav.ts` (a comment).
+    - Infra: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-162 (new), adr/README.md}`, `.claude/rules/api-commerce-ads.md`, both task files.
+  - _P106a left:_
+    - PRD §12 q1095–q1101:
+      - the rates, and what `partner_id` means;
+      - the cap;
+      - closing a program keeps its members;
+      - which lead is a referral; there is no reporting deadline;
+      - a claw-back moves no money;
+      - who runs the program;
+      - the badge's label and search cards.
+    - TASK-106b collects the membership fee and the net of `referral_commission_entries`.
+    - TASK-106f draws the three admin routes.
+    - TASK-106g draws the dashboard routes and the badge's program label.
