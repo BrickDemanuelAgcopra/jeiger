@@ -77,8 +77,15 @@ ssh has no agent on Windows, so use PowerShell:
 ```powershell
 cd infra; tar -cf $env:TEMP\ci-runner.tar ci-runner
 Get-Content -Raw -AsByteStream $env:TEMP\ci-runner.tar |
-  ssh brick@109.199.124.54 'sudo rm -rf /root/ci-runner && sudo tar -C /root -xf - && sudo chmod 0644 /root/ci-runner/Dockerfile /root/ci-runner/versions.env /root/ci-runner/README.md'
+  ssh brick@109.199.124.54 'sudo rm -rf /root/ci-runner && sudo tar -C /root -xf - && sudo chmod 0755 /root/ci-runner /root/ci-runner/*.sh && sudo chmod 0644 /root/ci-runner/Dockerfile /root/ci-runner/versions.env /root/ci-runner/README.md'
 ```
+
+Windows `tar` records no execute bit and a world-writable mode (0666 files, a 0777
+directory), so the `chmod`s are not optional: without them `sudo ./ci-runner.sh` answers
+"command not found" (2026-10-23). After `host` rebuilt the image, an **idle** instance
+still runs the old one until its next job; `sudo systemctl restart ci-runner@<n>` swaps it
+now, and it shows offline ("A session for this runner already exists") until GitHub
+drops the old session, a few minutes.
 
 | Command (on the box, `sudo`, in `/root/ci-runner`)     | What it does                                                                                 |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
