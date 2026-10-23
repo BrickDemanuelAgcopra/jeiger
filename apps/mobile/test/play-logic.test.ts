@@ -13,7 +13,7 @@ import { RPS_PLAY_DEEP_LINK_TEMPLATE } from '@jeiger/contracts';
 import type { HandPose, RpsViewState, ScenePose } from '@jeiger/contracts';
 
 import { describeScene } from '@/components/play/PlayArena';
-import { handPaint, handTarget, ringFor, shapeFor } from '@/components/play/RpsScene';
+import { ringFor } from '@/components/play/RpsScene';
 import { APP_SCHEME, pathFromDeepLink } from '@/lib/deep-links';
 import { createFeedback, SOUND_ASSETS, type PlayerLike, type SoundCue } from '@/lib/game/feedback';
 import { presentationFor, stakeOf } from '@/lib/game/presentation';
@@ -113,23 +113,6 @@ const palette = arenaPalette(lookup, { arena: 'default' }, theme);
 
 describe('the scene’s pure parts', () => {
   const idle: HandPose = { kind: null, sealed: false, shown: false, lit: 'none' };
-
-  it('shows a fist for nothing known, the pick only when it may be seen', () => {
-    expect(shapeFor(idle)).toBe('fist');
-    expect(shapeFor({ ...idle, kind: 'paper' })).toBe('paper');
-    // Sealed and unshown: the pick stays behind the seal, even on this device.
-    expect(shapeFor({ ...idle, kind: 'paper', sealed: true })).toBe('fist');
-    expect(shapeFor({ ...idle, kind: 'paper', sealed: true, shown: true })).toBe('paper');
-  });
-
-  it('raises and lights the winner, lowers and dims the loser, from the pose alone', () => {
-    expect(handTarget({ ...idle, lit: 'win' }).y).toBeGreaterThan(handTarget(idle).y);
-    expect(handTarget({ ...idle, lit: 'loss' }).y).toBeLessThan(handTarget(idle).y);
-    expect(handPaint({ ...idle, lit: 'win' }, palette).color).toBe(palette.glow);
-    expect(handPaint({ ...idle, lit: 'win' }, palette, '#ff3d5a').color).toBe('#ff3d5a');
-    expect(handPaint({ ...idle, lit: 'loss' }, palette).color).toBe(palette.dim);
-    expect(handPaint(idle, palette).color).toBe(palette.hand);
-  });
 
   it('draws the ring as the server’s fraction, full while waiting, danger in the last tenth', () => {
     const base: ScenePose = {

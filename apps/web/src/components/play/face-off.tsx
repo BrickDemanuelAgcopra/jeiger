@@ -6,7 +6,8 @@
  *
  * The canvas is the stage — floor, grid, the pick-window ring — and these
  * stand on it, one per seat, the opponent's mirrored to face the viewer's.
- * `lib/game/face-off.ts` says what each does; this only adds the clock. When
+ * `rps-face-off.ts` in `@jeiger/contracts` (shared with the phone) says what
+ * each does; this only adds the clock. When
  * a new cycle result arrives both fists pump for `PUMP_MS`, then the two signs
  * show for `SHOW_MS` (the winner bursts), then the seats follow the live pose
  * again. A page opened on a result already decided does not replay it. Under
@@ -18,10 +19,16 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { RpsCycleResult } from '@jeiger/contracts';
+import {
+  PUMP_MS,
+  SHOW_MS,
+  seatView,
+  seatsForResult,
+  type RpsCycleResult,
+  type SeatView,
+} from '@jeiger/contracts';
 import { RpsBurst, RpsCharacter } from '@jeiger/ui';
 
-import { PUMP_MS, SHOW_MS, seatView, seatsForResult, type SeatView } from '@/lib/game/face-off';
 import type { ScenePose } from '@/lib/game/scene-pose';
 
 export interface FaceOffProps {

@@ -6,10 +6,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { RpsCycleResult } from '@jeiger/contracts';
-
-import { PUMP_MS, REVEAL_HOLD_MS, seatView, seatsForResult } from '@/lib/game/face-off';
-import type { HandPose } from '@/lib/game/scene-pose';
+import {
+  PUMP_MS,
+  REVEAL_HOLD_MS,
+  seatView,
+  seatsForResult,
+  type HandPose,
+  type RpsCycleResult,
+} from '../src/index.js';
 
 const pose = (over: Partial<HandPose>): HandPose => ({
   kind: null,

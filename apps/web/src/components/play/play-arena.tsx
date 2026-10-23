@@ -51,6 +51,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   chooseRenderMode,
   cycleResultFor,
+  REVEAL_HOLD_MS,
   type CosmeticItem,
   RpsRoomEmoteRelaySchema,
   RpsRoomMatchDecidedSchema,
@@ -81,7 +82,6 @@ import { mutationHeaders } from '@/lib/client/csrf-client';
 import { definePreference } from '@/lib/client/preference';
 import { useReducedMotion } from '@/lib/client/use-reduced-motion';
 import { commitHash, newNonce } from '@/lib/game/commitment';
-import { REVEAL_HOLD_MS } from '@/lib/game/face-off';
 import { forgetSealed, recallSealed, rememberSealed } from '@/lib/game/nonce-store';
 import { poseFor } from '@/lib/game/scene-pose';
 import {

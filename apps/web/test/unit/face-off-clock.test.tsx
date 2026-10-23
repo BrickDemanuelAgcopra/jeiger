@@ -5,11 +5,10 @@
  */
 
 import { act, render } from '@testing-library/react';
-import type { RpsCycleResult } from '@jeiger/contracts';
+import { PUMP_MS, SHOW_MS, type RpsCycleResult } from '@jeiger/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FaceOff } from '@/components/play/face-off';
-import { PUMP_MS, SHOW_MS } from '@/lib/game/face-off';
 import type { ScenePose } from '@/lib/game/scene-pose';
 
 const hidden = { kind: null, sealed: false, shown: false, lit: 'none' } as const;

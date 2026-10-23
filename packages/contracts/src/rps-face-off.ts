@@ -1,10 +1,12 @@
 /**
- * What each seat's character does in the 3D arena's face-off (TASK-154, PRD
- * §12 q1251).
+ * What each seat's character does in the 3D arena's face-off (TASK-154/155,
+ * PRD §12 q1251).
  *
- * The characters stand over the scene (`components/play/face-off.tsx`); this
- * module turns a seat's `HandPose` — which is `poseFor(state)`, the server's
- * truth — into an act, a signal and a mood. Pure, so every pose is a test.
+ * The characters stand over the scene (web `components/play/face-off.tsx`,
+ * phone `components/play/FaceOff.tsx`); this module turns a seat's `HandPose`
+ * — `poseFor(state)`, the server's truth — into an act, a signal and a mood.
+ * Pure, and here rather than in either app for the reason `poseFor` is: two
+ * clients drawing the same game must draw it the same way.
  *
  * ## It never shows a pick early
  *
@@ -24,9 +26,8 @@
  * pose has moved on to. The result card waits {@link REVEAL_HOLD_MS}, so the
  * shot lands before it covers the arena.
  */
-import type { RpsCycleResult, RpsHandKind } from '@jeiger/contracts';
-
-import type { HandPose } from '@/lib/game/scene-pose';
+import type { HandPose } from './rps-projection.js';
+import type { RpsCycleResult, RpsHandKind } from './rps-view-state.js';
 
 /** Four beats of the pump at 360 ms (`--animate-char-pump`). */
 export const PUMP_MS = 1_440;

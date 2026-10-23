@@ -142,6 +142,13 @@ export {
 export { CountdownRing, type CountdownRingProps } from './game/CountdownRing';
 export { RpsHand, type Hand, type RpsHandProps } from './game/RpsHand';
 export { MechGlyph, type MechGlyphProps } from './game/MechGlyph';
+export {
+  RpsBurst,
+  RpsCharacter,
+  type RpsCharacterAct,
+  type RpsCharacterMood,
+  type RpsCharacterProps,
+} from './game/RpsCharacter';
 export { ArenaFloor, type ArenaFloorProps, type ArenaTone } from './game/ArenaFloor';
 export { RpsHud, type RpsHudProps } from './game/RpsHud';
 export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/RpsArena2D';
