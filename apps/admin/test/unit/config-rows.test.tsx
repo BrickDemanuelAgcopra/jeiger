@@ -4,7 +4,9 @@
  * Neither config action revalidates the page any more — one save re-rendered
  * all ~600 rows — so the row's list is the page's read plus each answer. The
  * failure worth guarding is a stale list: a second save still showing the
- * first value, or a removed scope still listed beside "Removed".
+ * first value, or a removed scope still listed beside "Removed". The editor
+ * is a disclosure (~1,170 forms were the page's weight), so it is also held to
+ * mounting nothing until opened and keeping nothing stale once closed.
  */
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -87,6 +89,7 @@ describe('ConfigSettingRow', () => {
     render(<ConfigSettingRow setting={SETTING} canEdit csrfField={null} />);
     const list = (): HTMLElement => screen.getByRole('list');
     expect(within(list()).getByText('3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit rps.best_of' }));
 
     for (const value of ['5', '7']) {
       fireEvent.change(screen.getByLabelText('Value', { exact: true }), {
@@ -110,5 +113,62 @@ describe('ConfigSettingRow', () => {
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getByText(/resolves from its catalogued default/u)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  it('draws no form until opened, and a reopened editor starts from the stored rows', async () => {
+    setConfigAction.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        kind: 'set',
+        key: 'rps.best_of',
+        scope: 'global',
+        rows: [row('global', 5, OPERATOR)],
+      },
+    });
+
+    const { container } = render(<ConfigSettingRow setting={SETTING} canEdit csrfField={null} />);
+    expect(container.querySelector('form')).toBeNull();
+
+    const toggle = screen.getByRole('button', { name: 'Edit rps.best_of' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAccessibleName('Close rps.best_of');
+    // The disclosure names what it opened.
+    expect(document.getElementById(toggle.getAttribute('aria-controls') ?? '')).toContainElement(
+      screen.getByRole('button', { name: 'Save' }),
+    );
+
+    fireEvent.change(screen.getByLabelText('Value', { exact: true }), { target: { value: '5' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    });
+    expect(screen.getByText(/Saved, and recorded/u)).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(container.querySelector('form')).toBeNull();
+    expect(toggle).not.toHaveAttribute('aria-controls');
+    // Closing keeps the stored row, and nothing of the editor's last answer.
+    expect(within(screen.getByRole('list')).getByText('5')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.queryByText(/Saved, and recorded/u)).toBeNull();
+    expect(screen.getByLabelText('Value', { exact: true })).toHaveValue('5');
+  });
+
+  it('asks for a page refresh only on a screen that shows a slice', () => {
+    const { container, rerender } = render(
+      <ConfigSettingRow setting={SETTING} canEdit csrfField={null} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit rps.best_of' }));
+    expect(container.querySelector('input[name="refresh"]')).toBeNull();
+
+    rerender(<ConfigSettingRow setting={SETTING} canEdit csrfField={null} refreshesPage />);
+    expect(container.querySelectorAll('input[name="refresh"]')).toHaveLength(2);
+  });
+
+  it('offers no editor to an operator who may only read', () => {
+    render(<ConfigSettingRow setting={SETTING} canEdit={false} csrfField={null} />);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

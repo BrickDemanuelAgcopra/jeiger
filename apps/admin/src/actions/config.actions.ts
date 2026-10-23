@@ -27,15 +27,17 @@
  * defaults it silently — an operator who meant `region:GB` and wrote `global`
  * should see which one they wrote in the audit row, and they do.
  *
- * ## Neither action revalidates its page
+ * ## Neither action revalidates Global Settings
  *
  * A Server Action that calls `revalidatePath` answers with the whole current
  * page re-rendered, and Global Settings is ~600 rows: one save cost 16 s on a
  * hosted CI runner (TASK-161). Each action answers with what it changed instead
  * ({@link ConfigWriteResult}) and the row applies it; the audit viewer and the
- * "history" link are dynamic reads made fresh on their own visit.
+ * "history" link are dynamic reads made fresh on their own visit. A smaller
+ * screen that shows what the value decides asks for a `refresh()`.
  */
 
+import { refresh } from 'next/cache';
 import { ConfigScopeTokenSchema, configKey, parseConfigValue } from '@jeiger/contracts';
 
 import { failure, success, type ActionResult } from '@/actions/action-result';
@@ -110,6 +112,7 @@ export async function setConfigAction(
       forward: await forwardedFromHeaders(),
     });
 
+    refreshIfAsked(form);
     return success({ kind: 'set', key, scope: scope.data, rows: answer.rows });
   } catch (error) {
     return apiFailure(error, 'That setting could not be saved.');
@@ -145,10 +148,23 @@ export async function clearConfigAction(
       forward: await forwardedFromHeaders(),
     });
 
+    refreshIfAsked(form);
     return success({ kind: 'cleared', key, scope: scope.data });
   } catch (error) {
     return apiFailure(error, 'That override could not be removed.');
   }
+}
+
+/**
+ * Re-render the page the row is on, when its screen asked (`refresh=1`).
+ *
+ * A screen showing a slice of the catalogue beside what the slice decides —
+ * Dating's explained view, Ordering's provider list — must show the new value
+ * there too. Global Settings, which is only rows, never asks: that re-render
+ * is the 600-row one this file avoids.
+ */
+function refreshIfAsked(form: FormData): void {
+  if (form.get('refresh') === '1') refresh();
 }
 
 /**

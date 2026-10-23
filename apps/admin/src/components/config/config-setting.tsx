@@ -29,14 +29,20 @@
  *
  * ## The rows come from the row's own answers
  *
- * Neither action revalidates the page (one save re-rendered all ~600 rows,
- * TASK-161), so the list shown here is the page's read, then each answer
- * applied once by `rowsAfter` — adjusted while rendering, the pattern for
- * re-seeding from a save's answer. A newer page read (a reload, a navigation
- * back) replaces it.
+ * Neither action revalidates Global Settings (one save re-rendered all ~600
+ * rows, TASK-161), so the list shown here is the page's read, then each
+ * answer applied by `rowsAfter` as the action returns. A newer page read (a
+ * reload, a navigation back) replaces it.
+ *
+ * ## The editor is drawn only when the row is opened
+ *
+ * Two forms per row on a ~600-row page was ~1,170 live forms, which made the
+ * page and every save slow on its own (TASK-161). "Edit" is a disclosure: the
+ * forms mount when it opens and unmount when it closes, so a reopened editor
+ * starts from the rows as they now stand and never shows an earlier answer.
  */
 
-import { useActionState, useState } from 'react';
+import { useActionState, useId, useState } from 'react';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { Badge, Button, Input } from '@jeiger/ui';
@@ -55,37 +61,27 @@ export function ConfigSettingRow({
   setting,
   canEdit,
   csrfField,
+  refreshesPage = false,
 }: {
   readonly setting: ConfigSetting;
   readonly canEdit: boolean;
   readonly csrfField: React.ReactNode;
+  /**
+   * Whether a save re-renders the page the row is on. A screen that shows a
+   * slice of the catalogue beside what the slice decides (Dating, Ordering)
+   * wants that; Global Settings, which is only rows, must not.
+   */
+  readonly refreshesPage?: boolean;
 }): React.JSX.Element {
-  const [saveState, saveAction, savePending] = useActionState<
-    ActionResult<ConfigWriteResult> | undefined,
-    FormData
-  >(setConfigAction, undefined);
+  const editorId = useId();
+  const [open, setOpen] = useState(false);
 
-  const [clearState, clearAction, clearPending] = useActionState<
-    ActionResult<ConfigWriteResult> | undefined,
-    FormData
-  >(clearConfigAction, undefined);
-
+  // The page's read, replaced by a newer one; each answer is applied on top.
   const [rows, setRows] = useState<readonly ConfigRow[]>(setting.rows);
-  const [applied, setApplied] = useState({ read: setting.rows, saveState, clearState });
-  if (
-    applied.read !== setting.rows ||
-    applied.saveState !== saveState ||
-    applied.clearState !== clearState
-  ) {
-    let next = applied.read === setting.rows ? rows : setting.rows;
-    if (applied.saveState !== saveState && saveState?.ok === true) {
-      next = rowsAfter(next, saveState.data);
-    }
-    if (applied.clearState !== clearState && clearState?.ok === true) {
-      next = rowsAfter(next, clearState.data);
-    }
-    setApplied({ read: setting.rows, saveState, clearState });
-    setRows(next);
+  const [read, setRead] = useState(setting.rows);
+  if (read !== setting.rows) {
+    setRead(setting.rows);
+    setRows(setting.rows);
   }
 
   return (
@@ -102,6 +98,20 @@ export function ConfigSettingRow({
             <Badge mono size="sm" tone="warning">
               no default
             </Badge>
+          ) : null}
+          {canEdit ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              // The key in the name, so a list of ~600 is not ~600 "Edit" buttons.
+              aria-label={`${open ? 'Close' : 'Edit'} ${setting.key}`}
+              aria-expanded={open}
+              aria-controls={open ? editorId : undefined}
+              onClick={() => setOpen((current) => !current)}
+            >
+              {open ? 'Close' : 'Edit'}
+            </Button>
           ) : null}
         </div>
       </header>
@@ -144,63 +154,111 @@ export function ConfigSettingRow({
         </ul>
       )}
 
-      {canEdit ? (
-        <div className="space-y-3">
-          <form action={saveAction} className="grid gap-3 sm:grid-cols-[12rem_1fr_auto]">
-            {csrfField}
-            <input type="hidden" name="key" value={setting.key} />
-
-            <Input
-              name="scope"
-              label="Scope"
-              defaultValue="global"
-              mono
-              hint="global, region:GB, plan:…, brand:…"
-              error={fieldError(saveState, 'scope')}
-            />
-            <Input
-              name="value"
-              label="Value"
-              mono
-              defaultValue={json(rows[0]?.value ?? setting.default)}
-              hint="JSON."
-              error={fieldError(saveState, 'value')}
-            />
-            <div className="flex items-end">
-              <Button type="submit" loading={savePending}>
-                Save
-              </Button>
-            </div>
-          </form>
-
-          <FormMessage state={saveState} success="Saved, and recorded in the audit log." />
-
-          {rows.length > 0 ? (
-            <form action={clearAction} className="flex flex-wrap items-end gap-3">
-              {csrfField}
-              <input type="hidden" name="key" value={setting.key} />
-              <Input
-                name="scope"
-                label="Remove the row at"
-                defaultValue={rows[0]?.scope ?? 'global'}
-                mono
-                containerClassName="w-48"
-              />
-              <Button type="submit" variant="ghost" size="sm" loading={clearPending}>
-                Remove
-              </Button>
-              <span className="text-xs text-foreground-muted">
-                {setting.requiresAdministratorValue
-                  ? 'This key has no default — removing its last row makes the next read of it fail.'
-                  : 'The catalogued default applies again.'}
-              </span>
-            </form>
-          ) : null}
-
-          <FormMessage state={clearState} success="Removed, and recorded in the audit log." />
-        </div>
+      {canEdit && open ? (
+        <ConfigEditor
+          id={editorId}
+          setting={setting}
+          rows={rows}
+          csrfField={csrfField}
+          refreshesPage={refreshesPage}
+          onAnswer={(result) => setRows((current) => rowsAfter(current, result))}
+        />
       ) : null}
     </article>
+  );
+}
+
+/** The two forms, mounted only while the row is open. */
+function ConfigEditor({
+  id,
+  setting,
+  rows,
+  csrfField,
+  refreshesPage,
+  onAnswer,
+}: {
+  readonly id: string;
+  readonly setting: ConfigSetting;
+  readonly rows: readonly ConfigRow[];
+  readonly csrfField: React.ReactNode;
+  readonly refreshesPage: boolean;
+  readonly onAnswer: (result: ConfigWriteResult) => void;
+}): React.JSX.Element {
+  const [saveState, saveAction, savePending] = useActionState<
+    ActionResult<ConfigWriteResult> | undefined,
+    FormData
+  >(async (previous, form) => {
+    const result = await setConfigAction(previous, form);
+    if (result.ok) onAnswer(result.data);
+    return result;
+  }, undefined);
+
+  const [clearState, clearAction, clearPending] = useActionState<
+    ActionResult<ConfigWriteResult> | undefined,
+    FormData
+  >(async (previous, form) => {
+    const result = await clearConfigAction(previous, form);
+    if (result.ok) onAnswer(result.data);
+    return result;
+  }, undefined);
+
+  return (
+    <div id={id} className="space-y-3">
+      <form action={saveAction} className="grid gap-3 sm:grid-cols-[12rem_1fr_auto]">
+        {csrfField}
+        <input type="hidden" name="key" value={setting.key} />
+        {refreshesPage ? <input type="hidden" name="refresh" value="1" /> : null}
+
+        <Input
+          name="scope"
+          label="Scope"
+          defaultValue="global"
+          mono
+          hint="global, region:GB, plan:…, brand:…"
+          error={fieldError(saveState, 'scope')}
+        />
+        <Input
+          name="value"
+          label="Value"
+          mono
+          defaultValue={json(rows[0]?.value ?? setting.default)}
+          hint="JSON."
+          error={fieldError(saveState, 'value')}
+        />
+        <div className="flex items-end">
+          <Button type="submit" loading={savePending}>
+            Save
+          </Button>
+        </div>
+      </form>
+
+      <FormMessage state={saveState} success="Saved, and recorded in the audit log." />
+
+      {rows.length > 0 ? (
+        <form action={clearAction} className="flex flex-wrap items-end gap-3">
+          {csrfField}
+          <input type="hidden" name="key" value={setting.key} />
+          {refreshesPage ? <input type="hidden" name="refresh" value="1" /> : null}
+          <Input
+            name="scope"
+            label="Remove the row at"
+            defaultValue={rows[0]?.scope ?? 'global'}
+            mono
+            containerClassName="w-48"
+          />
+          <Button type="submit" variant="ghost" size="sm" loading={clearPending}>
+            Remove
+          </Button>
+          <span className="text-xs text-foreground-muted">
+            {setting.requiresAdministratorValue
+              ? 'This key has no default — removing its last row makes the next read of it fail.'
+              : 'The catalogued default applies again.'}
+          </span>
+        </form>
+      ) : null}
+
+      <FormMessage state={clearState} success="Removed, and recorded in the audit log." />
+    </div>
   );
 }
 

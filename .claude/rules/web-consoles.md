@@ -1318,11 +1318,14 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   Playwright's `emulateMedia` has no `reducedTransparency` — emulate it through CDP
   `Emulation.setEmulatedMedia` and assert `matchMedia` first (`apps/web/e2e/glass-fallback.spec.ts`).
 - **An action on a big page answers with its row instead of revalidating (`apps/admin` Global Settings,
-  TASK-161).** A Server Action that calls `revalidatePath` answers with the **whole current
-  page** re-rendered, and the client re-reconciles every row: on a ~600-row page one save cost 16 s on a hosted
-  runner while the API answered in 0.5 s. Where a page draws a form per row, the action returns what it changed
-  (`ConfigWriteResult`: the `PUT`'s own rows, or the scope a 204 removed), a pure `rowsAfter` in a
-  non-`server-only` module applies it, and the row holds the list in state **adjusted while rendering** — page
-  read, then each answer once; a newer page read replaces it. Pages that list the same data elsewhere are
-  dynamic and read fresh on their own visit. The spec asserts the **stored row** after each save, never the
-  "Saved" sentence a second save finds already on screen.
+  TASK-161).** A Server Action that calls `revalidatePath` answers with the **whole current page** re-rendered,
+  and the client re-reconciles every row: on a ~600-row page one save cost 16 s on a hosted runner while the API
+  answered in 0.5 s. Where a page draws a form per row, the action returns what it changed (`ConfigWriteResult`:
+  the `PUT`'s own rows, or the scope a 204 removed), a pure `rowsAfter` in a non-`server-only` module applies
+  it from a wrapper around the action passed to `useActionState`, and the row holds the list in state (a newer
+  page read replaces it). A **smaller** screen that shows what the value decides still asks for `refresh()`
+  (`refresh=1` in the form; the answer then carries `x-action-revalidated: 2`). And **a row's forms mount only
+  from its disclosure** — a `<button>` named "Edit <key>" with `aria-expanded` and `aria-controls` — so the page
+  is not ~1,170 live forms; closing unmounts them, so a reopened editor shows no earlier answer. The spec
+  asserts the **stored row** after each save, never the "Saved" sentence a second save finds already on screen,
+  and the axe sweep checks one row opened by keyboard.
