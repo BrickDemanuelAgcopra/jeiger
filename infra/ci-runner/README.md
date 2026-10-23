@@ -5,13 +5,14 @@
 stay on GitHub-hosted runners: they hold the cluster's OIDC trust and push images, and
 this box must never hold either.
 
-|              |                                                                                                |
-| ------------ | ---------------------------------------------------------------------------------------------- |
-| Host         | `jeiger-ci`, 109.199.124.54 (Contabo, Germany), Ubuntu 24.04, 12 vCPU, 48 GB, 387 GB           |
-| Runners      | `jeiger-ci-1` … `jeiger-ci-4`, label `jeiger-ci` (plus GitHub's `self-hosted`, `Linux`, `X64`) |
-| Per instance | 10 GiB memory cap (`ci-runner-<n>.slice`, MemoryMax only), its own Docker daemon, ~3 vCPU      |
-| Admin        | `brick` (sudo, keys only); root and password login are off                                     |
-| Fallback     | repo variable `CI_RUNNER=hosted` sends every `ci.yml` job back to `ubuntu-24.04`               |
+|              |                                                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Host         | `jeiger-ci`, 109.199.124.54 (Contabo, Germany), Ubuntu 24.04, 12 vCPU, 48 GB, 387 GB                                              |
+| Host 2       | `jeiger-ci-b`, 173.212.240.35 (Contabo), the same plan; `CI_HOSTNAME=jeiger-ci-b` on every command                                |
+| Runners      | `jeiger-ci-1` … `-4` and `jeiger-ci-b-1` … `-4` (`<CI_HOSTNAME>-<n>`), all label `jeiger-ci` (plus `self-hosted`, `Linux`, `X64`) |
+| Per instance | 10 GiB memory cap (`ci-runner-<n>.slice`, MemoryMax only), its own Docker daemon, ~3 vCPU                                         |
+| Admin        | `brick` (sudo, keys only); root and password login are off                                                                        |
+| Fallback     | repo variable `CI_RUNNER=hosted` sends every `ci.yml` job back to `ubuntu-24.04`                                                  |
 
 ## How an instance works
 

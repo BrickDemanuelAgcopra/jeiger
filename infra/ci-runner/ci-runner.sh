@@ -22,7 +22,8 @@
 #   ./ci-runner.sh status
 #       read-only: instances, memory, firewall, fail2ban
 #
-# Environment: ADMIN_USER (brick), CI_HOSTNAME (jeiger-ci), RUNNERS (computed from RAM), INSTANCE_MEMORY_GIB
+# Environment: ADMIN_USER (brick), CI_HOSTNAME (jeiger-ci; also the runners' name
+# prefix, so a second box is jeiger-ci-b), RUNNERS (computed from RAM), INSTANCE_MEMORY_GIB
 # (10), HOST_RESERVE_GIB (6), REPO_URL (this repository).
 #
 # What this box must never hold: production secrets, a kubeconfig, an OIDC
@@ -36,7 +37,13 @@ readonly HERE
 source "$HERE/versions.env"
 
 readonly ADMIN_USER="${ADMIN_USER:-brick}"
-readonly CI_HOSTNAME="${CI_HOSTNAME:-jeiger-ci}"
+# Unset, a box already named jeiger-ci or jeiger-ci-<x> keeps its name, so a
+# re-run on the second box without CI_HOSTNAME neither renames it nor
+# registers its runners under the first box's names. Letters only: a
+# runner is <hostname>-<n>.
+current_host="$(hostnamectl --static 2>/dev/null || true)"
+[[ $current_host =~ ^jeiger-ci(-[a-z]+)?$ ]] || current_host=jeiger-ci
+readonly CI_HOSTNAME="${CI_HOSTNAME:-$current_host}"
 readonly REPO_URL="${REPO_URL:-https://github.com/BrickDemanuelAgcopra/jeiger}"
 readonly INSTANCE_MEMORY_GIB="${INSTANCE_MEMORY_GIB:-10}"
 readonly HOST_RESERVE_GIB="${HOST_RESERVE_GIB:-6}"
@@ -478,14 +485,17 @@ register() {
   [[ -t 0 ]] && echo >&2
   [[ -n $token ]] || die 'no token on stdin'
   for i in "${todo[@]}"; do
-    log "registering jeiger-ci-${i}"
+    # Named after the box, so a second box (CI_HOSTNAME=jeiger-ci-b) registers
+    # jeiger-ci-b-<n>: with the first box's names, `--replace` would take over
+    # its runners. Every box carries the one label ci.yml asks for, jeiger-ci.
+    log "registering ${CI_HOSTNAME}-${i}"
     install -d -m 0700 -o runner -g runner "$STATE/$i"
     # -e NAME with no value: docker passes it from this process's environment,
     # so the token is in no argv and no file. The container is removed on exit.
     ACTIONS_RUNNER_INPUT_TOKEN="$token" docker run --rm --network ci-net \
       --env ACTIONS_RUNNER_INPUT_TOKEN \
       --volume "$STATE/$i:/config" \
-      "$RUNNER_IMAGE" register "jeiger-ci-${i}" "$REPO_URL"
+      "$RUNNER_IMAGE" register "${CI_HOSTNAME}-${i}" "$REPO_URL"
     chmod 0600 "$STATE/$i"/.runner "$STATE/$i"/.credentials "$STATE/$i"/.credentials_rsaparams
     systemctl enable --quiet --now "ci-runner@${i}.service"
   done
