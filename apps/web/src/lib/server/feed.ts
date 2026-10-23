@@ -138,11 +138,12 @@ export function cardQuotaResets(
  * The availability a signed-out visitor gets.
  *
  * `open`, `share` and `visit` render as they are. Like, Wishlist and Rate are
- * drawn **marked "Sign in"** (`upgrade`): they carry no flag and no plan, so
- * the only thing between a visitor and them is an account, and choosing one
- * goes to sign-in and back (TASK-117n; before it, all six were hidden and the
- * card's menu opened empty). Gift this and Create Event stay hidden: each is
- * behind a flag this page does not read for a visitor (`gift_this`,
+ * `upgrade`: they carry no flag and no plan, so the only thing between a
+ * visitor and them is an account, and choosing one goes to sign-in and back
+ * (TASK-117n; before it, all six were hidden and the card's menu opened
+ * empty). The card draws them with no mark (`upgradeLabel={null}`, owner,
+ * TASK-144): the press already says it. Gift this and Create Event stay
+ * hidden: each is behind a flag this page does not read for a visitor (`gift_this`,
  * `date_events`), and offering them would promise what may be switched off. This is not a duplicate of the `can()` pipeline — an anonymous caller
  * resolves every gated key to denied there too — it is what the page uses when
  * there is no session to ask about, so a logged-out home feed makes no request

@@ -157,6 +157,8 @@ const P106E_FLAG_KEYS = ['ads_syndication', 'email_ads'];
 const P107A_FLAG_KEYS = ['white_label'];
 // TASK-107c · `MON-4`: SDK licensing, asked at the gateway and when a licence or key begins (ADR-172).
 const P107C_FLAG_KEYS = ['sdk_licensing'];
+/** TASK-132 · `HOME-9`: product comments, asked in the service. */
+const TASK131_FLAG_KEYS = ['product_comments'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -210,6 +212,7 @@ describe('FLAG_KEYS', () => {
         ...P106E_FLAG_KEYS,
         ...P107A_FLAG_KEYS,
         ...P107C_FLAG_KEYS,
+        ...TASK131_FLAG_KEYS,
       ].toSorted(),
     );
   });

@@ -182,6 +182,8 @@ export * from './pii.js';
 export * from './ai.js';
 export * from './staging-accounts.js';
 export * from './event-comments.js';
+/* TASK-132 · `HOME-9`: product comments, after `event-comments.js` whose vocabulary they reuse. */
+export * from './product-comments.js';
 export * from './group-discussions.js';
 /* P88b · `SOC-4`: the Talk forum. */
 export * from './forum.js';
