@@ -53,6 +53,18 @@ both in ci-runner-<n>.slice (MemoryMax 10G), so a job's containers count against
   off on jeiger-ci for that reason. Only what a job downloads, never what it builds:
   `_work` and the daemon are still emptied every job. The hook empties the volume
   when it passes 15 GiB.
+- **Turbo's cache, the one build output kept (TASK-148b).** `_work/.turbo-cache`,
+  kept by `entrypoint.sh`'s wipe beside the store and named by ci.yml's `TURBO_CACHE_DIR`
+  on a pull request only (not by the image, so a workflow that predates the rule, main's
+  until TASK-148b merged, never finds it warm), so a pull request's job replays a package's lint, typecheck, unit test or build
+  that an earlier pull request's job on the same instance ran from the same inputs. Only
+  a pull request reads or writes it: ci.yml sets `TURBO_CACHE=local:,remote:` (no cache)
+  on every other event, so a push, the nightly run and a dispatched run (the one a tag
+  cites) run every task cold. turbo evicts past `TURBO_CACHE_MAX_SIZE` (10GB, the image); the hook
+  empties it past 15 GiB. Each instance has its own, and an instance runs one job at a
+  time, so nothing writes it concurrently. An entry is whatever an earlier job wrote:
+  only people who can push a branch run jobs here (no fork runs), and the worst a
+  planted entry can do is turn a pull request green that the cold runs then refuse.
 - **Passwordless sudo inside the runner container only**, because the Playwright job
   runs `playwright install --with-deps` as it would on a hosted runner. On the host,
   `runner` has the docker group and nothing else (no sudo, no SSH, `nologin`).
