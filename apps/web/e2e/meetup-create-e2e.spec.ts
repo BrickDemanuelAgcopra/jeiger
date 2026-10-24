@@ -27,7 +27,9 @@
  *
  * The listing and its venue (`seedListing`, `makeVenue`), the plan cells a
  * Meetup needs on the default plan (`allowEventCreation`), the masonry and the
- * two TASK-170 flags (restored to what they were), and the friendship — each an
+ * two TASK-170 flags and `friends_enabled` (each restored to what it was; the
+ * friends source suggests nobody while friends are off, which a fresh CI
+ * database starts with), and the friendship — each an
  * operator's or another feature's decision, not this spec's subject. Every
  * context carries the edge's `cf-ipcountry: CA`: a long-lived local database
  * can hold a region allow-list for `event.create.meetup` (P57's pilot) that a
@@ -70,7 +72,7 @@ import { MAILBOX_REQUIRED, invitationPathIn, mailboxIsUp, waitForMail } from './
 
 const PREFIX = 'p170meetup';
 const EDGE = { 'cf-ipcountry': 'CA' } as const;
-const FLAGS = ['event_invitee_picker', 'event_link_previews'] as const;
+const FLAGS = ['event_invitee_picker', 'event_link_previews', 'friends_enabled'] as const;
 
 let listing: SeededListing;
 const flagsFound = new Map<string, string>();
