@@ -7124,6 +7124,24 @@
       }
     }
   },
+  "/api/v1/admin/product-comments/{commentId}": {
+    "get": {
+      "operationId": "AdminProductCommentsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/products": {
     "get": {
       "operationId": "AdminProductsController_list_v1",
