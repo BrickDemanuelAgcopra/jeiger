@@ -37,6 +37,7 @@ import {
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
+  InviteeSuggestionListSchema,
   ProductSchema,
   RegistrationFormRulesViewSchema,
   RsvpSettingsViewSchema,
@@ -61,9 +62,10 @@ import {
   type RsvpSettingsView,
   type RsvpView,
   type VenueBooking,
+  type InviteeSuggestionList,
 } from '@jeiger/contracts';
 
-import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { ApiError, apiFetch, type ForwardedHeaders } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { accessToken } from '@/lib/server/session';
 
@@ -160,6 +162,28 @@ export const eventView = cache(async (eventId: string): Promise<EventView | null
   read(eventPath(eventId), EventViewSchema),
 );
 
+/**
+ * TASK-170 · `EVT-13`: the event as a **signed-out visitor** sees it — what a
+ * link preview may say (PRD §12 q1267). No session is read or sent, so a
+ * private event is `null` here whoever is asking. Never throws: a preview that
+ * cannot be read is the site's default card, never an error page.
+ */
+export async function publicEventView(
+  eventId: string,
+  forward?: ForwardedHeaders,
+): Promise<EventView | null> {
+  try {
+    const payload = await apiFetch<unknown>({
+      path: eventPath(eventId),
+      forward: forward ?? (await forwardedFromHeaders()),
+    });
+    const parsed = EventViewSchema.safeParse(payload);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A product-card draft of this account's (`HOME-4`). Anybody else's is a 404, so `null`. */
 export async function eventDraft(draftId: string): Promise<EventDraft | null> {
   return readSignedIn(`/events/drafts/${encodeURIComponent(draftId)}`, EventDraftSchema);
@@ -174,6 +198,20 @@ export const eventFormRules = cache(async (): Promise<EventFormRules | null> =>
 export async function eventParticipants(eventId: string): Promise<readonly EventParticipant[]> {
   return (
     (await readSignedIn(`${eventPath(eventId)}/participants`, EventParticipantListSchema)) ?? []
+  );
+}
+
+/**
+ * TASK-170 · `EVT-11`: the JEIGER people the organizer may invite by account
+ * (PRD §12 q1266). Closed (`open: false`) while `event_invitee_picker` is off,
+ * on a Date Event, and for anybody who may not change the event.
+ */
+export async function inviteeSuggestions(eventId: string): Promise<InviteeSuggestionList> {
+  return (
+    (await readSignedIn(
+      `${eventPath(eventId)}/invitee-suggestions`,
+      InviteeSuggestionListSchema,
+    )) ?? { open: false, items: [] }
   );
 }
 

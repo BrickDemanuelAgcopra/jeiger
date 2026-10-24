@@ -65,6 +65,7 @@ import { InvitationService } from './invitations/invitation.service.js';
 import { InvitationsController } from './invitations/invitations.controller.js';
 import { MyInvitationController } from './invitations/my-invitation.controller.js';
 import { ProposalNotifier } from './invitations/proposal-notifier.service.js';
+import { PublishAndSendService } from './invitations/publish-and-send.service.js';
 import { CostShareCancelListener } from './negotiation/cost-share-cancel.listener.js';
 import { InviteExpiryProcessor } from './negotiation/invite-expiry.processor.js';
 import { RPS_BINDING } from './binding/rps-binding.port.js';
@@ -122,6 +123,8 @@ export class CostShareModule {
         SchemeCatalogService,
         EstimateService,
         NegotiationService,
+        // TASK-170 · `EVT-12`: Send publishes only if the invitations go out (q1263).
+        PublishAndSendService,
         CostShareCancelListener,
         InvitationContentService,
         InvitationDispatcher,

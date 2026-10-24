@@ -702,6 +702,8 @@ organization. `analytics_facts.subject_type` gains `organization`. Flags `enterp
 
 *P101g · `ADS-3` (feature map §26 row 4 "Audiences, retargeting, co-branded, dynamic content ads") added audiences and the creative engine to the `ads` module (ADR-145): `ad_audiences(id, organization_id, name — unique per organization case-insensitively, rules jsonb (1–5, `AdAudienceRulesSchema`), created_by, created_at, updated_at)` — no column holds a member; `ad_campaigns.audience_id → ad_audiences ON DELETE SET NULL` (`ad_campaigns_audience_check`: an `enterprise` campaign only); `ad_creative_variants(id, campaign_id → ad_campaigns, organization_id, kind standard|co_branded|dynamic, status draft|awaiting_partner|in_review|approved|rejected|declined|retired, headline, body, image_media_id, cta, partner_business_id (a co-branded one's only), partner_decided_by, partner_decided_at, review_note, reviewed_by, reviewed_at, created_by, created_at, updated_at)`. Retargeting lists live in Redis only. Flags `ads_audiences`, `ads_creative_engine` (seeded off), config `ads.audiences`. PRD §12 q990–q999.*
 
+*TASK-170 · `EVT-11`–`EVT-20`, `RSVP-6`–`RSVP-9`, `NOT-3`, `NOT-4` (owner, 2026-10-24) adds no table; the tables TASK-171–177 will add (`event_cohosts`, `event_invitation_styles`, `invitation_style_templates`, `event_guests`, `event_guest_deliveries`, `greeting_cards`, `canva_connections`) are sketched in §8.13. PRD §12 q1260–q1270.*
+
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
 - `Event *..1 Business (venue)` — optional; required when a venue booking is requested.
@@ -1051,6 +1053,52 @@ Validation errors are returned as structured field errors so the form can highli
 - **Words:** `receptionist.host_phrases` (en, es; tag → subtag → `en`), dates and lists through `Intl` in the
   call's language. Rows: `reservations.source`, `waitlist_parties.source` and
   `restaurant_order_referrals.surface` gain `phone` (migration `HostModeSources`).
+
+### 8.13 Meetup guests, co-hosts and the Invitation Style (`EVT-11`–`EVT-20`, `RSVP-6`–`RSVP-9`, `NOT-3`, `NOT-4`; TASK-170–179)
+
+Owner directive (2026-10-24): "Create Meetup Event must work end to end, from the card's kebab to a creator filling in every detail, with working forms, a Partiful-style theme and co-hosts, plus the Partiful feature list." PRD §12 q1260–q1270 record the decisions and the working defaults. Every capability below ships behind a flag that is off (PDD §19); only TASK-170's two flags exist so far.
+
+**Send is one call (`EVT-12`, TASK-170, q1263).** `POST /events/:eventId/participants/publish-and-send` (cost-share module, `PublishAndSendService`):
+
+```
+@Requires('events.per_month')         guard spends one unit (q224); EntitlementInterceptor releases it on a throw
+can('event.create.<type>')            service-side, the send's own capability, refused in RequiresGuard's shape
+EVENT_NEGOTIATION.publishForSend      EventService.publish without event.published: status → published, audit row
+NegotiationService.send               unchanged — terms, links, the Sent transition, dispatch
+  └─ refused → EVENT_NEGOTIATION.revertPublishForSend(eventId, publishedAt)
+                 UPDATE … SET status='draft', published_at=NULL WHERE status='published' AND published_at=$2
+                 + audit row event.publish_reverted; then rethrow (→ quota released)
+  └─ sent    → EVENT_NEGOTIATION.announcePublished   the held event.published, so search, feed and series see it
+```
+
+`POST …/participants/send` stays for an event that is already published (no quota on that path).
+
+**The invitee picker (`EVT-11`, TASK-170, q1266).** `GET /events/:eventId/invitee-suggestions?q=&limit=` — an editor of the event (`EventAccess.loadEditable`), flag `event_invitee_picker` asked in the service (a read carries no `@Requires`). The event module owns `InviteeSourceRegistry` (`register({ name, suggest(userId, query, limit) })`, warn-and-replace on a duplicate name, a throwing source left out and logged): `friends` (social: accepted friendships), `past_guests` (event: participants with an account on events the caller organised; rsvp: Yes answers on them), `group_members` (group: active members of the groups the caller is an active member of, private groups only to their members). The service merges by account id, drops the caller, blocked accounts both ways (`SOCIAL_GRAPH.blockedIdsFor`) and people already on the list, ranks by the number of sources then by name, and answers `{ userId, displayName, sources[] }` — never a contact. The web's participant form sends the chosen `userId` with the display name; `POST …/participants` already accepts it, and the in-app invitation finds the participant by `user_id`.
+
+**Link previews (`EVT-13`, TASK-170, q1267).** `apps/web` `/events/[eventId]`: `generateMetadata` adds `openGraph` (title, description, `url` = the canonical `/events/:id`, `type: website`) and `twitter: { card: 'summary_large_image' }` when `event_link_previews` is on **and** the event's public view (read with no session) answers; `opengraph-image.tsx` draws 1200×630 with `ImageResponse`: the cover's public rung, when it is public, approved and not sensitive, `object-fit: cover` blurred under the same picture contained, else the title over the brand fill. `/i/*` declares no `openGraph`, `twitter` or `alternates`, and a unit test asserts that no metadata field of any bearer-link page can carry the token.
+
+**Planned schema (TASK-171–177; additive, reversible, migrations 1789012500000–1789012599999).**
+
+- `event_cohosts(event_id, user_id, status pending|accepted|declined|removed, invited_by, invited_at, answered_at)` — `UNIQUE (event_id, user_id)`; `EventAccess.canEdit` admits `accepted`; `events.organizer_user_id` moves on a hand-over, audited (TASK-171).
+- `event_invitation_styles(event_id PK, poster_media_id, template_id, palette, custom_hue, font, effect, updated_by, updated_at)` with `palette`, `font` and `effect` CHECKed against contracts catalogues written literally (TASK-172); `invitation_style_templates(id, occasion, moods[], poster_media_id, palette, font, effect, status)` seeded from CMS/config.
+- `event_guests(id, event_id, user_id NULL, name, email_encrypted, email_index, phone_encrypted, phone_index, source invitee|share_link|in_app|import, status, plus_ones, first_rsvp_at, approved_by, …)` — one row per guest, the cost-share participants included by reference (`participant_id`), so "who is coming" has one table (TASK-173); a share-link visitor's email code is an identity-module challenge, not a column here.
+- `event_guest_deliveries(guest_id, channel, status sent|send_error|delivery_error|unsubscribed, provider_message_id, at)` and the SES SNS webhook's idempotency key (TASK-174).
+- `greeting_cards(id, owner_user_id, style …, message, share_token_hash, status)` (TASK-176); `canva_connections(user_id, access_token_encrypted, refresh_token_encrypted, expires_at, scopes)` through `CREDENTIAL_VAULT` (TASK-177).
+
+**Guest status (`RSVP-8`, TASK-173).** One machine per guest, a cost-share participant included:
+
+```
+Invited ──enqueue ok──▶ Sent ──provider bounce/complaint──▶ DeliveryError
+   └──enqueue failed──▶ SendError ──resend──▶ Sent
+Sent ─answer─▶ Going | Maybe | Declined            (cost-share Accept ⇒ Going; Reject ⇒ Declined)
+Sent ─Going, capacity full─▶ Waitlist ─a place frees (FIFO by first_rsvp_at)─▶ Going
+Going|Maybe ─approval on─▶ PendingApproval ─host approves─▶ Approved (counts as Going) | host declines ─▶ Declined
+any answer ─guest withdraws─▶ Withdrawn
+```
+
+Approval and the waitlist combine: an approved guest past capacity waits; a promoted guest who still needs approval becomes PendingApproval holding the place. Unsubscribed is a delivery status, not an answer.
+
+**Capabilities.** Flags (all off): `event_invitee_picker`, `event_link_previews` (TASK-170); `meetup_cohosts` (171), `invitation_style` (172), `meetup_rsvp` (173), `meetup_guest_import`, `meetup_reminders`, `meetup_blasts` (174), `meetup_guest_media` (175), `greeting_cards` (176), `canva` (177), `app_clip` (178). Feature keys for `can()` (asked by `@Requires` on the mutating routes): `event.cohosts` (171), `event.invitation_style.custom` (172: a custom poster or hue; templates are free), `event.guest_import` (174), `event.blast` (174, a `limit` key per event), `greeting_card.create` (176), `canva.design` (177). No plan or region is named in code; each key's cell is a plan-builder row.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
@@ -2123,6 +2171,14 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 | `event.ai_plan_prompt_key` | `event.plan` | The `ai_prompts` key the AI event planner runs; must answer venue, product and split picks **by the tags it was offered** (`V1`, `P1`, `organizer`/`G1`). Ships unregistered — P84a, ADR-096 |
 | `event.ai_plan_timeout_ms` | 15000 | How long a plan waits for the model before it is refused — P84a (working default) |
 | `event.ai_plan_candidates` (region) | `{ venues: 10, products: 20 }` | How many venues and products the planner shows the model. The cost lever: a call costs mostly what was shown. Zero for either **drops that section from the prompt** rather than turning the planner off — P84a, ADR-096 |
+| `event.max_cohosts` | 10 | How many co-hosts one event may have, Pending ones included — TASK-171 (PRD §12 q1265, working default) |
+| `event.share_link_rsvp` | true | The default of a Meetup's "people with the link may RSVP" setting — TASK-173 (q1265) |
+| `rsvp.plus_ones_max` | 1 | The +1s a Meetup's RSVP settings start from, bounded by `rsvp.max_guests_per_rsvp` — TASK-173 (q1265) |
+| `event.email_invites_max` | 500 | Guests one Meetup may invite by email; `event.max_participants` still bounds the cost-share participants — TASK-174 (q1265) |
+| `event.meetup_reminders` | `{ unansweredMinutes: [10080], goingMinutes: [120] }` | When a Meetup's Maybe/unanswered and Going guests are reminded, before the start; idempotent per (event, guest, offset) — TASK-174 (q1265) |
+| `broadcast.event_blasts_max` | 10 | Text blasts one Meetup may send — TASK-174 (q1265) |
+| `broadcast.event_blast_unanswered_max` | 100 | A blast is refused while more invitees than this have not answered — TASK-174 (q1265) |
+| `event.invitee_suggestions_max` | 20 | The most suggestions one picker read answers — TASK-170 (q1266, working default) |
 | `gift.suggest_prompt_key` | `gift.suggest` | The `ai_prompts` key that suggests gifts; must answer `{"suggestions":[{"product":"<tag>","why"}]}` naming only offered tags. Ships unregistered — P84a, ADR-096 |
 | `gift.suggest_timeout_ms` | 8000 | How long a gift suggestion waits for the model before answering `available: false` — P84a (working default) |
 | `gift.suggest_candidates` (region) | 24 | How many candidate products a gift suggestion shows the model, of which at most ten come back — P84a (working default) |
