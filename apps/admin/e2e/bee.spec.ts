@@ -195,21 +195,26 @@ test('the Read-only Auditor reads Bee and is offered no control', async ({ page 
   await expect(page.getByRole('form', { name: 'New question' })).toHaveCount(0);
 });
 
-test('Bee’s console passes axe', async ({ page }) => {
-  test.skip(admin === undefined, STACK_REQUIRED);
-  await useSession(page, adminSession);
+/*
+ * One test per screen, and WebKit runs axe in the page itself (`setLegacyMode`):
+ * TASK-163, as `a11y.spec.ts` since TASK-132, which says why.
+ */
+test.describe('Bee’s console passes axe', () => {
   for (const path of [
     '/dating/bee-experiments',
     '/dating/bee-experiments/questions',
     `/dating/bee-experiments/questions/${QUESTION}`,
   ]) {
-    // oxlint-disable-next-line no-await-in-loop -- one tab, pages in order.
-    await page.goto(path);
-    // oxlint-disable-next-line no-await-in-loop
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(results.violations, path).toEqual([]);
+    test(path, async ({ page, browserName }) => {
+      test.skip(admin === undefined, STACK_REQUIRED);
+      await useSession(page, adminSession);
+      await page.goto(path);
+      const results = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(results.violations, path).toEqual([]);
+    });
   }
 });

@@ -288,20 +288,24 @@ test('the Read-only Auditor reads both pages and is offered no control', async (
   ).toHaveCount(0);
 });
 
-test('axe finds nothing on either page', async ({ page }) => {
-  test.skip(admin === undefined, STACK_REQUIRED);
-  await useSession(page, adminSession);
+/*
+ * One test per screen, and WebKit runs axe in the page itself (`setLegacyMode`):
+ * TASK-163, as `a11y.spec.ts` since TASK-132, which says why.
+ */
+test.describe('axe finds nothing on either page', () => {
   for (const path of [SYNDICATION, EMAIL, `${EMAIL}?status=in_review`]) {
-    // oxlint-disable-next-line no-await-in-loop -- one tab, pages in order.
-    await page.goto(path);
-    // oxlint-disable-next-line no-await-in-loop
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // oxlint-disable-next-line no-await-in-loop
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(results.violations, path).toEqual([]);
+    test(path, async ({ page, browserName }) => {
+      test.skip(admin === undefined, STACK_REQUIRED);
+      await useSession(page, adminSession);
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(results.violations, path).toEqual([]);
+    });
   }
 });

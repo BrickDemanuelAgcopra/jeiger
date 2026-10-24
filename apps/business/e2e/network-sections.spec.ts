@@ -407,41 +407,48 @@ test('on the founder’s plan, an application and a key without leads; an admin 
 
 /* -------------------------------------------------------------------- axe */
 
-test('every new network section has no axe or CSP violations', async ({ page }) => {
-  test.skip(fixtures === undefined || networkId === undefined, skipReason ?? 'no network');
-  if (networkId === undefined) return;
-  test.setTimeout(240_000);
-
-  const violations = await collectCspViolations(page);
-  await asFounder(page);
-  const applications = await networkApplicationPath(page, networkId);
-
-  for (const route of [
-    `/n/${networkId}/broadcasts`,
-    `/n/${networkId}/sponsors`,
-    `/n/${networkId}/analytics`,
-    `/n/${networkId}/developer`,
-    `/n/${networkId}/developer/plans`,
-    `/n/${networkId}/developer/billing`,
-    ...(applications === undefined ? [] : [applications]),
-  ]) {
-    violations.length = 0;
-    // oxlint-disable-next-line no-await-in-loop -- each iteration navigates the same page
-    await page.goto(route, { waitUntil: 'networkidle' });
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    const { violations: axe } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(
-      axe.map(
-        (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
-      ),
-      route,
-    ).toEqual([]);
-    expect(violations, describeViolations(route, violations)).toEqual([]);
+/*
+ * One test per screen, each with the default budget (TASK-163, as `a11y.spec.ts`,
+ * which says why), and WebKit runs axe in the page itself (`setLegacyMode`). The
+ * application's page is read from the list, so its test finds it first; with no
+ * application there is nothing to sweep, as before.
+ */
+test.describe('every new network section has no axe or CSP violations', () => {
+  const screens: readonly (readonly [
+    string,
+    (page: Page, id: string) => Promise<string | undefined>,
+  ])[] = [
+    ['/n/:id/broadcasts', async (_page, id) => `/n/${id}/broadcasts`],
+    ['/n/:id/sponsors', async (_page, id) => `/n/${id}/sponsors`],
+    ['/n/:id/analytics', async (_page, id) => `/n/${id}/analytics`],
+    ['/n/:id/developer', async (_page, id) => `/n/${id}/developer`],
+    ['/n/:id/developer/plans', async (_page, id) => `/n/${id}/developer/plans`],
+    ['/n/:id/developer/billing', async (_page, id) => `/n/${id}/developer/billing`],
+    ['the first API application', networkApplicationPath],
+  ];
+  for (const [screen, routeOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(fixtures === undefined || networkId === undefined, skipReason ?? 'no network');
+      if (networkId === undefined) return;
+      await asFounder(page);
+      const route = await routeOf(page, networkId);
+      if (route === undefined) return;
+      const violations = await collectCspViolations(page);
+      await page.goto(route, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      const { violations: axe } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(
+        axe.map(
+          (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
+        ),
+        route,
+      ).toEqual([]);
+      expect(violations, describeViolations(route, violations)).toEqual([]);
+    });
   }
 });
 
