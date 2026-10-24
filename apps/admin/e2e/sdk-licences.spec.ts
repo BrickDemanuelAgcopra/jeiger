@@ -342,29 +342,33 @@ test('keys, usage and a failed bill, and a key revoked', async ({ page }) => {
   await expect(page.getByRole('form', { name: `Revoke ${keyName}` })).toHaveCount(0);
 });
 
-test('every page passes axe', async ({ page }) => {
-  test.skip(fixture === undefined, STACK_REQUIRED);
-  test.setTimeout(120_000);
-  const { licenceId, invoiceId } = fixture!;
-  await useSession(page, adminSession);
-
-  for (const path of [
-    PLANS,
-    BASE,
-    `${BASE}/licences/${licenceId}`,
-    `${BASE}/invoices`,
-    `${BASE}/invoices/${invoiceId}`,
-  ]) {
-    // oxlint-disable-next-line no-await-in-loop -- one tab, pages in order.
-    await page.goto(path);
-    // oxlint-disable-next-line no-await-in-loop
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // oxlint-disable-next-line no-await-in-loop
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(results.violations, path).toEqual([]);
+/*
+ * One test per screen, and WebKit runs axe in the page itself (`setLegacyMode`):
+ * TASK-163, as `a11y.spec.ts` since TASK-132, which says why. Each screen has
+ * the default budget; the walk of all five had 120 s.
+ */
+test.describe('every page passes axe', () => {
+  const screens: readonly (readonly [string, (f: NonNullable<typeof fixture>) => string])[] = [
+    [PLANS, () => PLANS],
+    [BASE, () => BASE],
+    [`${BASE}/licences/:id`, (f) => `${BASE}/licences/${f.licenceId}`],
+    [`${BASE}/invoices`, () => `${BASE}/invoices`],
+    [`${BASE}/invoices/:id`, (f) => `${BASE}/invoices/${f.invoiceId}`],
+  ];
+  for (const [screen, pathOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(fixture === undefined, STACK_REQUIRED);
+      const path = pathOf(fixture!);
+      await useSession(page, adminSession);
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(results.violations, path).toEqual([]);
+    });
   }
 });

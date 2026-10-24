@@ -101,7 +101,7 @@ export async function ReviewList({
           value={summary.aggregate.rating}
           count={summary.aggregate.reviewCount}
           emptyLabel={t('belowThreshold')}
-          label={t('ratingLabel')}
+          label={String(t.raw('ratingLabel'))}
         />
       </div>
 

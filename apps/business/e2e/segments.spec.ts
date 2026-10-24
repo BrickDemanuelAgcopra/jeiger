@@ -383,44 +383,56 @@ test('a network’s builder picks some of its groups, and its composer offers me
 
 /* ------------------------------------------------------------- a11y, CSP */
 
-test('every segment screen passes axe and draws nothing CSP refuses', async ({ page }) => {
-  test.skip(fixtures === undefined, skipReason ?? 'no fixtures');
-  if (fixtures === undefined) return;
-  test.setTimeout(150_000);
-  const violations = await collectCspViolations(page);
-  await asFounder(page);
-  const [groupSegment] = await segmentRowsFor(fixtures.groupId);
-  const [networkSegment] = await segmentRowsFor(fixtures.networkId);
+/** The first segment the owner holds, read where the screen needs one. */
+async function firstSegment(ownerId: string): Promise<string> {
+  return (await segmentRowsFor(ownerId))[0]?.id ?? '';
+}
 
-  for (const route of [
-    `/g/${fixtures.groupId}/segments`,
-    `/g/${fixtures.groupId}/segments/${groupSegment?.id ?? ''}`,
-    `/n/${fixtures.networkId}/segments`,
-    `/n/${fixtures.networkId}/segments/${networkSegment?.id ?? ''}`,
-    `/g/${fixtures.groupId}/broadcasts`,
-  ]) {
-    violations.length = 0;
-    // oxlint-disable-next-line no-await-in-loop -- each iteration navigates the same page
-    await page.goto(route, { waitUntil: 'networkidle' });
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    if (route.endsWith('/broadcasts')) {
-      // The segment picker drawn, with its count.
-      // oxlint-disable-next-line no-await-in-loop -- see above
-      await page.getByTestId('broadcast-audience-segment').check();
-    }
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    const { violations: axe } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(
-      axe.map(
-        (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
-      ),
-      route,
-    ).toEqual([]);
-    expect(violations, describeViolations(route, violations)).toEqual([]);
+/*
+ * One test per screen, each with the default budget (TASK-163, as `a11y.spec.ts`,
+ * which says why), and WebKit runs axe in the page itself (`setLegacyMode`).
+ */
+test.describe('every segment screen passes axe and draws nothing CSP refuses', () => {
+  type Ready = NonNullable<typeof fixtures>;
+  const screens: readonly (readonly [string, (f: Ready) => Promise<string>])[] = [
+    ['/g/:id/segments', async (f) => `/g/${f.groupId}/segments`],
+    [
+      '/g/:id/segments/:segment',
+      async (f) => `/g/${f.groupId}/segments/${await firstSegment(f.groupId)}`,
+    ],
+    ['/n/:id/segments', async (f) => `/n/${f.networkId}/segments`],
+    [
+      '/n/:id/segments/:segment',
+      async (f) => `/n/${f.networkId}/segments/${await firstSegment(f.networkId)}`,
+    ],
+    ['/g/:id/broadcasts', async (f) => `/g/${f.groupId}/broadcasts`],
+  ];
+  for (const [screen, routeOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(fixtures === undefined, skipReason ?? 'no fixtures');
+      if (fixtures === undefined) return;
+      const route = await routeOf(fixtures);
+      const violations = await collectCspViolations(page);
+      await asFounder(page);
+      await page.goto(route, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      if (route.endsWith('/broadcasts')) {
+        // The segment picker drawn, with its count.
+        await page.getByTestId('broadcast-audience-segment').check();
+      }
+      const { violations: axe } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(
+        axe.map(
+          (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
+        ),
+        route,
+      ).toEqual([]);
+      expect(violations, describeViolations(route, violations)).toEqual([]);
+    });
   }
 });
 

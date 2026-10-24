@@ -399,39 +399,48 @@ test('the group’s Primary Organizer takes it out of the network', async ({ pag
 
 const SECTIONS = ['', '/profile', '/groups', '/admins', '/organizers', '/manage'] as const;
 
-test('every network console screen, and the group’s network panel, has no axe or CSP violations', async ({
-  page,
-}) => {
-  test.skip(fixtures === undefined || networkId === undefined, skipReason ?? 'no network');
-  if (fixtures === undefined || networkId === undefined) return;
-  test.setTimeout(240_000);
-
-  const violations = await collectCspViolations(page);
-  await asFounder(page);
-
-  for (const route of [
-    '/',
-    '/networks/new',
-    ...SECTIONS.map((suffix) => `/n/${networkId}${suffix}`),
-    `/g/${fixtures.groupA.id}/manage`,
-  ]) {
-    violations.length = 0;
-    // oxlint-disable-next-line no-await-in-loop -- each iteration navigates the same page
-    await page.goto(route, { waitUntil: 'networkidle' });
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    const { violations: axe } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(
-      axe.map(
-        (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
-      ),
-      route,
-    ).toEqual([]);
-    expect(violations, describeViolations(route, violations)).toEqual([]);
+/*
+ * One test per screen, each with the default budget (TASK-163, as `a11y.spec.ts`,
+ * which says why), and WebKit runs axe in the page itself (`setLegacyMode`).
+ */
+test.describe('every network console screen, and the group’s network panel, has no axe or CSP violations', () => {
+  const screens: readonly (readonly [
+    string,
+    (f: NonNullable<typeof fixtures>, id: string) => string,
+  ])[] = [
+    ['/', () => '/'],
+    ['/networks/new', () => '/networks/new'],
+    ...SECTIONS.map(
+      (suffix) =>
+        [
+          `/n/:id${suffix}`,
+          (_f: NonNullable<typeof fixtures>, id: string) => `/n/${id}${suffix}`,
+        ] as const,
+    ),
+    ['/g/:groupA/manage', (f) => `/g/${f.groupA.id}/manage`],
+  ];
+  for (const [screen, routeOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(fixtures === undefined || networkId === undefined, skipReason ?? 'no network');
+      if (fixtures === undefined || networkId === undefined) return;
+      const route = routeOf(fixtures, networkId);
+      const violations = await collectCspViolations(page);
+      await asFounder(page);
+      await page.goto(route, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      const { violations: axe } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(
+        axe.map(
+          (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
+        ),
+        route,
+      ).toEqual([]);
+      expect(violations, describeViolations(route, violations)).toEqual([]);
+    });
   }
 });
 
