@@ -510,7 +510,6 @@
     "quotaUsed": "Ya has usado lo que tu plan permite para esto, por ahora.",
     "quotaUsedUntil": "Ya has usado lo que tu plan permite para esto. Podrás volver a usarlo a partir del {at, date, medium} a las {at, time, short}.",
     "upgradeLabel": "Mejorar",
-    "signInLabel": "Iniciar sesión",
     "dateInvitee": {
       "title": "Una cita en torno a {name}",
       "description": "¿Con quién es la cita? Tus coincidencias pueden ser invitadas de inmediato.",
