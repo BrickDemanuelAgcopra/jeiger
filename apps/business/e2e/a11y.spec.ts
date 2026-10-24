@@ -164,36 +164,47 @@ test.describe('signed in', () => {
     test.skip(owner === undefined, STACK_REQUIRED);
   });
 
-  test('every dashboard screen has no axe violations', async ({ page }) => {
-    test.setTimeout(240_000);
-    await useSession(page, session);
-
+  /*
+   * One test per screen, each with the default budget (TASK-163, as the admin
+   * console's `a11y.spec.ts` since TASK-132): as one walk, a single stalled
+   * screen spent the whole 240 s of all of them and named none. In WebKit axe
+   * runs in the page itself (`setLegacyMode`), because the blank page axe opens
+   * to finish a run can stop answering there (admin run 40026350407). Legacy
+   * mode skips cross-origin frames — only Stripe's card field, whose markup is
+   * Stripe's — and Chromium still tests them on the default path.
+   */
+  test.describe('every dashboard screen has no axe violations', () => {
     for (const [suffix, name] of SECTIONS) {
-      const route = `/b/${businessId}${suffix}`;
-      await page.goto(route, { waitUntil: 'networkidle' });
+      test(`${name} (/b/:id${suffix})`, async ({ page, browserName }) => {
+        await useSession(page, session);
+        const route = `/b/${businessId}${suffix}`;
+        await page.goto(route, { waitUntil: 'networkidle' });
 
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(TAGS)
-        .disableRules(TRACKED_SEPARATELY)
-        .analyze();
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(TAGS)
+          .disableRules(TRACKED_SEPARATELY)
+          .setLegacyMode(browserName === 'webkit')
+          .analyze();
 
-      expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+        expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+      });
     }
   });
 
-  test('every account screen has no axe violations', async ({ page }) => {
-    test.setTimeout(120_000);
-    await useSession(page, session);
-
+  test.describe('every account screen has no axe violations', () => {
     for (const [route, name] of ACCOUNT_PAGES) {
-      await page.goto(route, { waitUntil: 'networkidle' });
+      test(`${name} (${route})`, async ({ page, browserName }) => {
+        await useSession(page, session);
+        await page.goto(route, { waitUntil: 'networkidle' });
 
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(TAGS)
-        .disableRules(TRACKED_SEPARATELY)
-        .analyze();
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(TAGS)
+          .disableRules(TRACKED_SEPARATELY)
+          .setLegacyMode(browserName === 'webkit')
+          .analyze();
 
-      expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+        expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+      });
     }
   });
 

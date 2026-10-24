@@ -263,27 +263,29 @@ test('a Customer Service member reaches neither half', async ({ page }) => {
   }
 });
 
-test('the forms themselves have no axe violations with advertising on', async ({ page }) => {
-  // `a11y.spec.ts` walks these routes with `ads` off, where they draw a sentence.
-  test.setTimeout(120_000);
-  const { owner, businessId } = need();
-  await as(page, owner);
-
-  /* oxlint-disable no-await-in-loop -- one tab, navigated in turn: `Promise.all`
-     would race four `goto` calls against the same page. */
+/*
+ * `a11y.spec.ts` walks these routes with `ads` off, where they draw a sentence.
+ * One test per screen, each with the default budget, and WebKit runs axe in the
+ * page itself (`setLegacyMode`): TASK-163, as `a11y.spec.ts`, which says why.
+ */
+test.describe('the forms themselves have no axe violations with advertising on', () => {
   for (const suffix of ['/ads', '/ads/new', '/ads/promotions', '/ads/billing']) {
-    const route = `/b/${businessId}${suffix}`;
-    await page.goto(route, { waitUntil: 'networkidle' });
-    if (suffix === '/ads/new') await expect(visible(page, 'campaign-form')).toBeVisible();
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .disableRules(['color-contrast'])
-      .analyze();
-    const found = violations.map((violation) => [
-      violation.id,
-      violation.nodes.map((node) => node.target),
-    ]);
-    expect(violations, `${route} ${JSON.stringify(found)}`).toEqual([]);
+    test(`/b/:id${suffix}`, async ({ page, browserName }) => {
+      const { owner, businessId } = need();
+      await as(page, owner);
+      const route = `/b/${businessId}${suffix}`;
+      await page.goto(route, { waitUntil: 'networkidle' });
+      if (suffix === '/ads/new') await expect(visible(page, 'campaign-form')).toBeVisible();
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      const found = violations.map((violation) => [
+        violation.id,
+        violation.nodes.map((node) => node.target),
+      ]);
+      expect(violations, `${route} ${JSON.stringify(found)}`).toEqual([]);
+    });
   }
-  /* oxlint-enable no-await-in-loop */
 });

@@ -7,8 +7,9 @@
  * The same Server Actions the masonry card presses (`recordProductAction`,
  * `createEventDraft`, `dateInvitees`) and the same dialogs (Share, the Date
  * Event's "who is it with?"), drawn from the same `ProductCardAvailability` the
- * feed computes — `hide` draws nothing, `upgrade` draws the button marked and
- * leads to sign-in (signed out) or says the plan does not include it.
+ * feed computes — `hide` draws nothing, `upgrade` leads to sign-in (signed
+ * out, unmarked, TASK-144a) or draws the button marked and says the plan does
+ * not include it (signed in).
  *
  * **Rate** goes to the review composer on this page rather than opening a star
  * dialog: the page already carries the whole review (stars, words, photos), and
@@ -141,11 +142,14 @@ export function ProductActions({
     });
   };
 
+  /**
+   * Signed in, an `upgrade` button carries the plan's mark. Signed out it
+   * carries none: the press goes to sign-in, which says it — as the card's
+   * menu does (`upgradeLabel={null}`, owner, TASK-144/TASK-144a).
+   */
   const mark = (action: ProductCardAction): React.ReactNode =>
-    upgrades(action) ? (
-      <span className="type-caption text-foreground-muted">
-        {signedIn ? tFeed('upgradeLabel') : tFeed('signInLabel')}
-      </span>
+    upgrades(action) && signedIn ? (
+      <span className="type-caption text-foreground-muted">{tFeed('upgradeLabel')}</span>
     ) : null;
 
   return (

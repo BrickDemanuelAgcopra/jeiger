@@ -438,25 +438,34 @@ test('another business’s licence, a business with none, and a member without t
   await expect(page.locator('main form')).toHaveCount(0);
 });
 
-test('every page of the section passes axe', async ({ page }) => {
-  const f = ready();
-  await as(page, f.owner);
-  for (const path of [
-    `/b/${f.businessId}/sdk`,
-    `/b/${f.businessId}/sdk/licences/${f.liveId}?month=${f.month}`,
-    `/b/${f.businessId}/sdk/licences/${f.liveId}/bills`,
-    `/b/${f.businessId}/sdk/licences/${f.endedId}`,
-  ]) {
-    // oxlint-disable-next-line no-await-in-loop -- one page, visited in turn.
-    await page.goto(path);
-    // oxlint-disable-next-line no-await-in-loop -- the heading of the page just visited.
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // oxlint-disable-next-line no-await-in-loop -- axe reads the page just visited.
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      // The shell's tokens, tracked in `a11y.spec.ts` (every console spec).
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(results.violations, path).toEqual([]);
+/*
+ * One test per screen, and WebKit runs axe in the page itself (`setLegacyMode`):
+ * TASK-163, as `a11y.spec.ts`, which says why.
+ */
+test.describe('every page of the section passes axe', () => {
+  const screens: readonly (readonly [string, (f: Fixtures) => string])[] = [
+    ['/b/:id/sdk', (f) => `/b/${f.businessId}/sdk`],
+    [
+      '/b/:id/sdk/licences/:live?month',
+      (f) => `/b/${f.businessId}/sdk/licences/${f.liveId}?month=${f.month}`,
+    ],
+    ['/b/:id/sdk/licences/:live/bills', (f) => `/b/${f.businessId}/sdk/licences/${f.liveId}/bills`],
+    ['/b/:id/sdk/licences/:ended', (f) => `/b/${f.businessId}/sdk/licences/${f.endedId}`],
+  ];
+  for (const [screen, pathOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      const f = ready();
+      await as(page, f.owner);
+      const path = pathOf(f);
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        // The shell's tokens, tracked in `a11y.spec.ts` (every console spec).
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(results.violations, path).toEqual([]);
+    });
   }
 });
