@@ -53,7 +53,7 @@ export default defineConfig({
           ],
           // Loads .env.example into process.env, so the schema every deployable
           // validates against is checked against the file developers actually copy.
-          setupFiles: ['./test/support/env.setup.ts'],
+          setupFiles: ['./test/support/clock-shift.setup.ts', './test/support/env.setup.ts'],
           // Nest apps bind an HTTP server per suite; running files in one process
           // keeps port and OTel-provider state from interleaving.
           pool: 'forks',
@@ -113,7 +113,7 @@ export default defineConfig({
           environment: 'node',
           include: ['test/integration/**/*.integration.test.ts'],
           globalSetup: ['./test/setup/global-setup.ts'],
-          setupFiles: ['./test/setup/integration.setup.ts'],
+          setupFiles: ['./test/support/clock-shift.setup.ts', './test/setup/integration.setup.ts'],
           pool: 'forks',
           // One store, one truth: two files migrating the same database or
           // draining the same consumer group would race each other.

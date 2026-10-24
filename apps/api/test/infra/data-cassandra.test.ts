@@ -162,6 +162,13 @@ describe('maintenance CronJobs keep going past a node they cannot reach', () => 
   ].join('\n');
 
   /** Runs the CronJob's script under sh; returns its nodetool calls, and the result. */
+  // The tag is the script's `date -u`, so it is read from the same clock: a
+  // `new Date()` here is a second clock, which disagrees across UTC midnight and
+  // under TASK-165's shifted `Date`.
+  function shellToday(): string {
+    return spawnSync('sh', ['-c', 'date -u +%Y%m%d'], { encoding: 'utf8' }).stdout.trim();
+  }
+
   function run(name: string, env: { FAIL_NODE?: string; LISTED?: string } = {}) {
     const script = scriptOf(name);
     expect(script, name).toBeDefined();
@@ -193,7 +200,7 @@ describe('maintenance CronJobs keep going past a node they cannot reach', () => 
 
   it.skipIf(!hasSh)('cassandra-snapshot snapshots every reachable node, then fails', () => {
     const { ran, result } = run('cassandra-snapshot');
-    const tag = `jeiger-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`;
+    const tag = `jeiger-${shellToday()}`;
     expect(ran('snapshot')).toEqual([
       `cassandra-1:-t ${tag} ${ALL}`,
       `cassandra-2:-t ${tag} ${ALL}`,
@@ -218,7 +225,7 @@ describe('maintenance CronJobs keep going past a node they cannot reach', () => 
       FAIL_NODE: '',
       LISTED: 'jeiger_core jeiger_social',
     });
-    const tag = `jeiger-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`;
+    const tag = `jeiger-${shellToday()}`;
     expect(ran('snapshot')).toEqual(
       ['cassandra-0', 'cassandra-1', 'cassandra-2'].map(
         (node) => `${node}:-t ${tag} jeiger_game jeiger_analytics`,
