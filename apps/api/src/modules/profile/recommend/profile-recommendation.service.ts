@@ -284,8 +284,8 @@ export class ProfileRecommendationService {
    * nobody would ever change is a key that only makes the screen harder to
    * read (P85e's posture on an explained console).
    */
-  async insights(): Promise<AdminRecommendationRules> {
-    const since = new Date(Date.now() - REFERRAL_INSIGHTS_WINDOW_DAYS * 86_400_000);
+  async insights(now = new Date()): Promise<AdminRecommendationRules> {
+    const since = new Date(now.getTime() - REFERRAL_INSIGHTS_WINDOW_DAYS * 86_400_000);
     const [enabled, rules, tallies] = await Promise.all([
       this.flags.isOn('profile_recommendations', {}),
       this.config.get('profile.recommendation_rules', {}),

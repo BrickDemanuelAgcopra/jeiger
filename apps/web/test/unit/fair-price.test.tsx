@@ -121,6 +121,25 @@ describe('the certified badge in the header', () => {
     );
     expect(screen.getByText('Certified partner')).toBeTruthy();
   });
+
+  it('says the rating as a sentence, the template filled by the stars and not by next-intl', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      render(
+        await BusinessHeader({
+          business: listing(),
+          rating: 4.5,
+          reviewCount: 12,
+          categoryNames: [],
+        }),
+      );
+      expect(screen.getByText('4.5 out of 5')).toBeTruthy();
+      // `t('ratingLabel')` without values was a FORMATTING_ERROR on every render.
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+  });
 });
 
 describe('the fair-price estimate', () => {

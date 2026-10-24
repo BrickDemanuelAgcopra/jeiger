@@ -181,6 +181,11 @@ describe('OrderOptions', () => {
         expect(screen.getByText('That ordering link is not available.')).toBeVisible(),
       );
       expect(assign).not.toHaveBeenCalled();
+      // The refusal is set after the action's await, so it can commit before the
+      // transition ends: a click on the still-disabled button is dropped (TASK-164).
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Order catering' })).toBeEnabled(),
+      );
 
       apiFetch.mockResolvedValueOnce({
         referralId: REFERRAL,

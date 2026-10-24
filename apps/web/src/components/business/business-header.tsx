@@ -161,7 +161,7 @@ export async function BusinessHeader({
               value={rating}
               count={reviewCount}
               emptyLabel={t('noRatingYet')}
-              label={t('ratingLabel')}
+              label={String(t.raw('ratingLabel'))}
             />
             {business.openState === null ? null : (
               <OpenState
