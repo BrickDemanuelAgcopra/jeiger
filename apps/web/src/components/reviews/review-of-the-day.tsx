@@ -68,7 +68,7 @@ export async function ReviewOfTheDayBand({
         <RatingStars
           value={pick.review.rating}
           emptyLabel={t('noRating')}
-          label={t('ratingLabel')}
+          label={String(t.raw('ratingLabel'))}
         />
         <time dateTime={pick.review.createdAt} className="text-xs text-foreground-muted">
           {new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
