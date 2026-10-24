@@ -535,7 +535,7 @@ describe('ProfileRecommendationService.revoke', () => {
 describe('ProfileRecommendationService.insights', () => {
   it('reports the four figures and a null rate when nothing was recommended', async () => {
     const h = harness();
-    const answer = await h.service.insights();
+    const answer = await h.service.insights(NOW);
     expect(answer.enabled).toBe(true);
     expect(answer.rules).toEqual(DEFAULT_PROFILE_RECOMMENDATION_RULES);
     expect(answer.insights.recommended).toBe(0);
@@ -549,7 +549,7 @@ describe('ProfileRecommendationService.insights', () => {
     await h.service.read(actorOf(CARA), accepted, NOW);
     await h.service.accept(actorOf(CARA), accepted, NOW);
 
-    const answer = await h.service.insights();
+    const answer = await h.service.insights(NOW);
     expect(answer.insights).toMatchObject({
       recommended: 2,
       opened: 1,
