@@ -93,13 +93,20 @@ describe('previewDescription', () => {
   });
 });
 
-describe('the mailed-link page (`/i/:eventId`)', () => {
-  it('declares no preview, so a token can never reach one', async () => {
-    const { generateMetadata } = await import('@/app/(consumer)/i/[eventId]/page');
-    const metadata = await generateMetadata();
-    expect(metadata).not.toHaveProperty('openGraph');
-    expect(metadata).not.toHaveProperty('twitter');
-    expect(metadata).not.toHaveProperty('alternates');
-    expect(metadata).toMatchObject({ referrer: 'no-referrer', robots: { index: false } });
-  }, 60_000);
+describe('the bearer-link pages (`/i/:eventId`, `/pay/:chargeId`)', () => {
+  it.each([
+    ['/i/:eventId', async () => import('@/app/(consumer)/i/[eventId]/page')],
+    ['/pay/:chargeId', async () => import('@/app/(consumer)/pay/[chargeId]/page')],
+  ])(
+    '%s declares no preview, so a token can never reach one',
+    async (_path, load) => {
+      const { generateMetadata } = await load();
+      const metadata = await generateMetadata();
+      expect(metadata).not.toHaveProperty('openGraph');
+      expect(metadata).not.toHaveProperty('twitter');
+      expect(metadata).not.toHaveProperty('alternates');
+      expect(metadata).toMatchObject({ referrer: 'no-referrer', robots: { index: false } });
+    },
+    60_000,
+  );
 });
