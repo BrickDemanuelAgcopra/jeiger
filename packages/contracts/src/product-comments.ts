@@ -96,3 +96,30 @@ export type ProductCommentPage = z.infer<typeof ProductCommentPageSchema>;
 /** `PUT`/`DELETE …/like` answers the recomputed count. */
 export const ProductCommentLikeCountSchema = z.object({ likeCount: z.int().min(0) }).strict();
 export type ProductCommentLikeCount = z.infer<typeof ProductCommentLikeCountSchema>;
+
+/**
+ * One product comment for a Trust & Safety `comment` case (TASK-132c), read by
+ * `GET /admin/product-comments/:id` under `permission.case.read`.
+ *
+ * A case names only `comment` and an id, and event comments share the type
+ * (PRD §12 q1235), so the case page asks this read and draws the words, the
+ * product and the standing when it answers — and says "not a product comment"
+ * on a 404. The words are what the row holds: a tombstone's are gone.
+ */
+export const AdminProductCommentSchema = z
+  .object({
+    id: IdSchema,
+    productId: IdSchema,
+    parentId: IdSchema.nullable(),
+    authorId: IdSchema.nullable(),
+    byOwner: z.boolean(),
+    body: z.string().nullable(),
+    status: CommunityPostStatusSchema,
+    removalReason: z.string().nullable(),
+    likeCount: z.int().min(0),
+    replyCount: z.int().min(0),
+    editedAt: IsoDateTimeSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdminProductComment = z.infer<typeof AdminProductCommentSchema>;

@@ -1225,6 +1225,9 @@
       "typedHint": "Su nombre, y un correo o un teléfono para la invitación."
     },
     "costShare": {
+      "headcountLabel": "Personas que esperas, contándote a ti",
+      "headcountHint": "Opcional. Sirve para estimar antes de invitar a nadie; la cuenta se reparte entre las personas que invites.",
+      "perPerson": "Unos {each} por persona para {count, plural, one {# persona} other {# personas}}; tu parte es {organizer}.",
       "formLabel": "Reparto del coste",
       "schemeLabel": "¿Cómo se reparte el coste?",
       "schemeNone": "Elige un esquema",

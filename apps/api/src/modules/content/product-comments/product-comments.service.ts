@@ -339,6 +339,15 @@ export class ProductComments {
     if (comment.authorId === principal.id) {
       throw new ProductCommentRefusedError('invalid', 'You cannot report your own comment.');
     }
+    // TASK-132c · the server's half of `canReport`: a tombstone (withdrawn or
+    // removed) has no words left to report, and a case about one would ask
+    // Trust & Safety to judge nothing.
+    if (comment.status !== 'published') {
+      throw new ProductCommentRefusedError(
+        'gone',
+        'That comment was deleted or removed, so there is nothing to report.',
+      );
+    }
     if (this.trust === undefined) {
       // A root without trust has nowhere to put a report; refusing silently
       // would tell the reporter it was filed.

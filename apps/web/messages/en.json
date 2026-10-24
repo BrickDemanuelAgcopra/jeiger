@@ -1225,6 +1225,9 @@
       "typedHint": "Their name, and an email or a phone number for the invitation."
     },
     "costShare": {
+      "headcountLabel": "People you expect, including you",
+      "headcountHint": "Optional. For the estimate before anybody is invited; the bill is split over the people you invite.",
+      "perPerson": "About {each} each for {count, plural, one {# person} other {# people}}; your share is {organizer}.",
       "formLabel": "Cost sharing",
       "schemeLabel": "How is the cost shared?",
       "schemeNone": "Choose a scheme",

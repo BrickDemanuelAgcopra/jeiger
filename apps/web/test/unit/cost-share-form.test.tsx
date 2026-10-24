@@ -90,6 +90,7 @@ function view(overrides: Partial<CostShareView> = {}): CostShareView {
     inviteExpiresAt: null,
     maxRounds: null,
     pctSteps: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+    plannedHeadcount: null,
     ...overrides,
   };
 }
@@ -223,5 +224,60 @@ describe('<CostShareForm>', () => {
     expect(screen.getByTestId('share-row-organizer')).toHaveTextContent('£48.00');
     expect(screen.getByTestId(`share-row-${SAM}`)).toHaveTextContent('£36.00');
     expect(screen.queryByTestId('share-errors')).toBeNull();
+  });
+});
+
+describe('<CostShareForm> before anybody is invited (TASK-143, PRD §12 q1237)', () => {
+  const equal = [scheme('EQUAL', 'Equal split'), scheme('ORGANIZER_ALL', 'Organizer covers all')];
+
+  it('offers a planned headcount under Equal and says what it comes to per person as it is typed', () => {
+    renderForm({ view: view({ scheme: 'EQUAL' }), schemes: equal });
+    const box = screen.getByTestId('planned-headcount');
+    expect(screen.queryByTestId('per-person-estimate')).toBeNull();
+
+    fireEvent.change(box, { target: { value: '3' } });
+    // £120.00 over three: 34% / 33% / 33%, the rounding Send bills by.
+    expect(screen.getByTestId('per-person-estimate').textContent).toBe(
+      'About £39.60 each for 3 people; your share is £40.80.',
+    );
+
+    fireEvent.change(box, { target: { value: '1' } });
+    expect(screen.queryByTestId('per-person-estimate')).toBeNull();
+  });
+
+  it('starts from the saved headcount', () => {
+    renderForm({ view: view({ scheme: 'EQUAL', plannedHeadcount: 4 }), schemes: equal });
+    expect(screen.getByTestId('planned-headcount')).toHaveValue(4);
+    expect(screen.getByTestId('per-person-estimate').textContent).toBe(
+      'About £30.00 each for 4 people; your share is £30.00.',
+    );
+  });
+
+  it('draws no headcount for Custom', () => {
+    renderForm({ view: view({ scheme: 'CUSTOM' }), schemes: [scheme('CUSTOM', 'Custom %')] });
+    expect(screen.queryByTestId('planned-headcount')).toBeNull();
+  });
+
+  it('shows the engine’s sentence when the list is the problem, under the form', async () => {
+    setCostShare.mockResolvedValue({
+      ok: false,
+      message: 'The cost share could not be saved.',
+      code: 'cost_share_invalid',
+      fieldErrors: [
+        {
+          path: 'participants',
+          code: 'party_count',
+          message: 'Add at least one participant to share the cost with.',
+        },
+      ],
+    });
+    renderForm({ view: view({ scheme: 'CUSTOM' }), schemes: [scheme('CUSTOM', 'Custom %')] });
+    fireEvent.click(screen.getByRole('button', { name: messages.events.costShare.save }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('share-errors').textContent).toContain(
+        'Add at least one participant to share the cost with.',
+      ),
+    );
   });
 });
