@@ -8,7 +8,7 @@
  * `test/integration/profile-recommendations.integration.test.ts`.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_PROFILE_PRIVACY,
   DEFAULT_PROFILE_RECOMMENDATION_RULES,
@@ -533,6 +533,16 @@ describe('ProfileRecommendationService.revoke', () => {
 });
 
 describe('ProfileRecommendationService.insights', () => {
+  // `insights()` counts the last 30 days from the clock, and the rows are
+  // minted at `NOW`: the clock is pinned a day after it, or the test expires.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW.getTime() + 86_400_000));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('reports the four figures and a null rate when nothing was recommended', async () => {
     const h = harness();
     const answer = await h.service.insights();
