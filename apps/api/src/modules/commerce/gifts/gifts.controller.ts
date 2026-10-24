@@ -35,6 +35,7 @@ import {
   Post,
   Query,
   Req,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -45,6 +46,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { GiftCreateRequestSchema } from '@jeiger/contracts';
@@ -55,7 +57,9 @@ import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js'
 import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { BillingRejectedError } from '../billing/billing.service.js';
 import { idempotencyKeyOf, regionOf, type CommerceRequestContext } from '../commerce-context.js';
+import { StripeCallError, StripeNotConfiguredError } from '../stripe/stripe.gateway.js';
 import { mapPurchaseError } from '../wallet/me-wallet.controller.js';
 import { AiThrottle } from '../../../security/throttle-buckets.js';
 import { GiftCheckoutService } from './gift-checkout.service.js';
@@ -104,6 +108,37 @@ export function mapGiftError(error: unknown): unknown {
     default:
       return new ConflictException(body);
   }
+}
+
+/**
+ * Whether sending a gift failed because this deployment cannot take payments
+ * (TASK-146, PRD §12 q1238): no Stripe key, one not shaped like a key, one
+ * Stripe refuses (`StripeNotConfiguredError`), or Stripe unreachable or
+ * throttling us. Each is raised before anything is charged — the first Stripe
+ * call is the customer lookup, ahead of any gift or ledger row — or, at the
+ * payment intent, leaves the rows `failed`, never paid.
+ */
+export function paymentsUnavailable(error: unknown): boolean {
+  if (error instanceof StripeNotConfiguredError) return true;
+  if (error instanceof BillingRejectedError) return error.reason === 'not_configured';
+  return (
+    error instanceof StripeCallError && (error.kind === 'provider' || error.kind === 'rate_limited')
+  );
+}
+
+/**
+ * `POST /gifts`' refusals: {@link mapGiftError}, except that a deployment that
+ * cannot take payments answers one typed 503, `payments_unavailable`, the code
+ * dues, tickets and giving already use — never a 500 (TASK-146).
+ */
+export function mapGiftSendError(error: unknown): unknown {
+  if (paymentsUnavailable(error)) {
+    return new ServiceUnavailableException({
+      message: 'Gifting isn’t available yet. Nothing was charged.',
+      reason: 'payments_unavailable',
+    });
+  }
+  return mapGiftError(error);
 }
 
 async function answer<T>(work: () => Promise<T>): Promise<T> {
@@ -190,6 +225,10 @@ export class GiftsController {
   @ApiConflictResponse({
     description: '`not_priced`, `out_of_stock`, `business_not_payable` or `fee_currency_mismatch`.',
   })
+  @ApiServiceUnavailableResponse({
+    description:
+      '`payments_unavailable`: this deployment cannot take payments; nothing was charged.',
+  })
   async send(
     @CurrentUser() principal: Principal,
     @Req() request: GiftRequest,
@@ -205,14 +244,16 @@ export class GiftsController {
         })),
       });
     }
-    return answer(() =>
-      this.checkout.purchase({
+    try {
+      return await this.checkout.purchase({
         principal,
         request: parsed.data,
         region: regionOf(request),
         idempotencyKey: idempotencyKeyOf(request, 'gift'),
-      }),
-    );
+      });
+    } catch (error) {
+      throw mapGiftSendError(error);
+    }
   }
 }
 
