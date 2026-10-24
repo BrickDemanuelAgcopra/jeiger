@@ -236,6 +236,8 @@ describe('the admin surface', () => {
         // TASK-104a · `SOC-3`: Social ▸ Calls — the rules and the counts under
         // `permission.config.read`, one call by id for a case under `permission.case.read`.
         'AdminCallsController',
+        // TASK-132c · one product comment for a Trust & Safety `comment` case.
+        'AdminProductCommentsController',
         // P88c · `SOC-4`: §19's "events CMS". The one admin controller that
         // moves an event, and only an official one: §19 makes it the
         // platform's, so the community team is its organizer rather than an

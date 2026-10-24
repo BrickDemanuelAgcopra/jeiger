@@ -777,7 +777,7 @@ function apportion(scheme, participants, estimatedCost) {
   }
 }
 ```
-Validation errors are returned as structured field errors so the form can highlight rows. Estimated cost = `venue_pricing(event) + Σ product.price × qty`; organizer overrides are stored alongside the computed value for analytics.
+Validation errors are returned as structured field errors so the form can highlight rows. **Save and send differ on the party count (TASK-143, PRD §12 q1237):** saving the terms calls `apportion({ …, requireParties: false })`, which lets `ORGANIZER_ALL` and `EQUAL` through with fewer than two parties (the organizer alone holds 100%); the live Draft table does the same and leaves the count to the Send checklist ("Add someone to invite."); Send calls it with `requireParties: true`, so a cost share is never *sent* to fewer than two people. `event_cost_shares.planned_headcount` (nullable, 2..`event.max_participants`) is a planning figure for the per-person estimate (`perPersonEstimate` in `@jeiger/contracts`: `equalSplit` + `allocateMinor`, the organizer's row taking the remainder) and is never billed. Estimated cost = `venue_pricing(event) + Σ product.price × qty`; organizer overrides are stored alongside the computed value for analytics.
 
 ### 8.4 Invitation form (`CS-5`)
 - On submit, for each participant: generate `invite_token` (random 256-bit), store SHA-256 hash, sign a URL `https://jeiger.com/i/{eventId}?t={token}` with expiry = `event.invite_expiry_hours`.

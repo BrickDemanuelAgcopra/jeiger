@@ -325,3 +325,12 @@ NULL`), never an unconditional UPDATE.
   payment puts it back, or the sweep re-reads it for ever. Privacy a person asked for (**anonymous**) is
   dropped in the **view mapper** for every audience but themselves and the id-only admin list, and the name
   lookup is never handed their id — the test asserts the lookup's arguments, not just the output.
+- **Saving the terms is not sending them (`costshare`, TASK-143, PRD §12 q1237).** `apportion()` takes
+  `requireParties`: `false` where the terms are saved and the Draft table is drawn (Organizer covers all and
+  Equal then pass with the organizer alone at 100%), the default `true` at Send. Never relax Send: a cost
+  share is never sent to fewer than two people. A planning figure the organizer types
+  (`event_cost_shares.planned_headcount`) is never billed — Send splits over the invited list. **A new
+  column on a table an integration suite borrows needs its migration in every suite that hand-lists
+  migrations** (six suites list `CreateCostShareTables1789002700000`; `grep -rl` the class name), or the
+  entity selects a column the test database does not have. A suite whose last test runs an older
+  migration's `down`/`up` recreates the table without the new column: put new cases before it.

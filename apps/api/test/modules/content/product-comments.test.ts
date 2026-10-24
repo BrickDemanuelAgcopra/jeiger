@@ -15,8 +15,14 @@
 
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { ProductCommentPageSchema, ProductCommentSchema } from '@jeiger/contracts';
+import { NotFoundException } from '@nestjs/common';
+import {
+  AdminProductCommentSchema,
+  ProductCommentPageSchema,
+  ProductCommentSchema,
+} from '@jeiger/contracts';
 
+import { AdminProductCommentsController } from '../../../src/modules/content/product-comments/admin-product-comments.controller.js';
 import type { Principal } from '../../../src/modules/identity/identity.types.js';
 import type {
   ProductCommentLikeRow,
@@ -570,6 +576,22 @@ describe('reports', () => {
     );
   });
 
+  it('refuses a tombstone with gone and files nothing (TASK-132c, the server half of canReport)', async () => {
+    const { comments, trust } = build();
+    const removed = await comments.create(as(ALICE), PRODUCT, { body: 'a' }, {});
+    await comments.applyRemoval(removed.id, null, 'TS');
+    const parent = await comments.create(as(ALICE), PRODUCT, { body: 'b' }, {});
+    await comments.create(as(OWNER), PRODUCT, { body: 'c', parentId: parent.id }, {});
+    await comments.delete(as(ALICE), parent.id); // a reply hangs off it: a `deleted` tombstone
+
+    for (const id of [removed.id, parent.id]) {
+      expect((await refusal(comments.report(as(BOB), id, { reason: 'spam' }, {}))).reason).toBe(
+        'gone',
+      );
+    }
+    expect(trust?.file).not.toHaveBeenCalled();
+  });
+
   it('refuses rather than pretending, when trust is absent', async () => {
     const { comments } = build({ trust: null });
     const top = await comments.create(as(ALICE), PRODUCT, { body: 'a' }, {});
@@ -622,5 +644,33 @@ describe('trust.action and erasure', () => {
     });
     expect(store.comments.get(top.id)).toMatchObject({ likeCount: 0, replyCount: 0 });
     expect([...store.comments.values()].filter((row) => row.authorId === ALICE)).toEqual([]);
+  });
+});
+
+describe('the admin read for a Trust & Safety comment case (TASK-132c)', () => {
+  it('answers the row as stored, words while published, a tombstone after; 404 for any other id', async () => {
+    const { comments, store } = build();
+    const top = await comments.create(as(ALICE), PRODUCT, { body: 'buy followers here' }, {});
+    const admin = new AdminProductCommentsController(store as never);
+
+    const live = await admin.get({ commentId: top.id });
+    expect(AdminProductCommentSchema.parse(live)).toMatchObject({
+      id: top.id,
+      productId: PRODUCT,
+      authorId: ALICE,
+      body: 'buy followers here',
+      status: 'published',
+      removalReason: null,
+    });
+
+    await comments.applyRemoval(top.id, null, 'spam');
+    expect(await admin.get({ commentId: top.id })).toMatchObject({
+      body: null,
+      status: 'removed',
+      removalReason: 'spam',
+    });
+
+    // An event comment's id (or one retention took) is not this module's row.
+    await expect(admin.get({ commentId: randomUUID() })).rejects.toBeInstanceOf(NotFoundException);
   });
 });

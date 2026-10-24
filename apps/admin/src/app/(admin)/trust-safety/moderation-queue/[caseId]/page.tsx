@@ -38,6 +38,7 @@ import {
 } from '@/components/trust/case-actions';
 import { can } from '@/lib/operator';
 import { currentSession } from '@/lib/server/roles';
+import { adminProductComment } from '@/lib/server/product-comments';
 import { caseDetail } from '@/lib/server/trust';
 
 export async function generateMetadata({
@@ -78,6 +79,10 @@ export default async function CaseDetailPage({
   }
 
   const row = detail.data;
+  // TASK-132c · a `comment` case may be a product comment (event comments share
+  // the type, q1235): read it so the moderator sees the words and the product.
+  const productComment =
+    row.entityType === 'comment' ? await adminProductComment(row.entityId) : null;
 
   return (
     <>
@@ -133,6 +138,7 @@ export default async function CaseDetailPage({
               </>
             ) : null}
           </dd>
+          {productComment === null ? null : <ProductCommentFacts read={productComment} />}
           <dt className="text-foreground-muted">Opened</dt>
           <dd className="font-mono">{row.createdAt}</dd>
           <dt className="text-foreground-muted">Resolved</dt>
@@ -289,6 +295,63 @@ export default async function CaseDetailPage({
           no controls.
         </output>
       )}
+    </>
+  );
+}
+
+/**
+ * The product comment a `comment` case names (TASK-132c), as rows of the
+ * Subject list: what kind of comment, its words while published, its standing.
+ * A 404 is an event comment or one that no longer exists, said as such.
+ */
+function ProductCommentFacts({
+  read,
+}: {
+  readonly read: Awaited<ReturnType<typeof adminProductComment>>;
+}): React.JSX.Element {
+  if (!read.ok) {
+    return (
+      <>
+        <dt className="text-foreground-muted">Comment</dt>
+        <dd data-slot="case-comment">
+          {read.reason === 'not_found'
+            ? 'Not a product comment: an event comment, or one that no longer exists.'
+            : 'The product comment could not be read just now.'}
+        </dd>
+      </>
+    );
+  }
+  const comment = read.data;
+  return (
+    <>
+      <dt className="text-foreground-muted">Comment</dt>
+      <dd data-slot="case-comment">
+        {comment.body === null ? (
+          <span className="text-foreground-muted">
+            {comment.status === 'removed'
+              ? `Removed (${comment.removalReason ?? 'no reason recorded'}); its words are gone.`
+              : 'Deleted by its author; its words are gone.'}
+          </span>
+        ) : (
+          <q className="whitespace-pre-line">{comment.body}</q>
+        )}
+      </dd>
+      <dt className="text-foreground-muted">On product</dt>
+      <dd className="font-mono break-all">
+        {comment.productId}{' '}
+        <span className="font-sans text-foreground-muted">
+          (/products/{comment.productId} on the consumer site)
+        </span>
+      </dd>
+      <dt className="text-foreground-muted">Standing</dt>
+      <dd>
+        {comment.status}
+        {comment.parentId === null ? ', top-level' : ', a reply'}
+        {comment.byOwner ? ', written by the business' : ''}
+        {`, ${comment.likeCount} likes, ${comment.replyCount} replies`}
+      </dd>
+      <dt className="text-foreground-muted">Author</dt>
+      <dd className="font-mono">{comment.authorId ?? 'erased'}</dd>
     </>
   );
 }

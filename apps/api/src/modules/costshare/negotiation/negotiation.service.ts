@@ -231,6 +231,23 @@ export class NegotiationService {
     const steps = await this.config.get('costshare.pct_steps', context);
 
     const previous = await this.store.termsFor(eventId);
+    // TASK-143: absent keeps what was saved; `null` clears it.
+    const plannedHeadcount =
+      input.plannedHeadcount === undefined
+        ? (previous?.plannedHeadcount ?? null)
+        : input.plannedHeadcount;
+    if (plannedHeadcount !== null) {
+      const maxParticipants = await this.config.get('event.max_participants', context);
+      if (plannedHeadcount > maxParticipants) {
+        throw invalid([
+          {
+            field: 'plannedHeadcount',
+            code: 'headcount_too_large',
+            message: `Plan for at most ${maxParticipants} people.`,
+          },
+        ]);
+      }
+    }
     const overrideMinor = schemeHidesCostInputs(input.scheme)
       ? null
       : input.estimatedCostOverrideMinor === undefined
@@ -248,6 +265,9 @@ export class NegotiationService {
         shares: input.shares,
         overrideProvided: input.estimatedCostOverrideMinor != null,
         steps,
+        // TASK-143: Organizer covers all and Equal save before anybody is
+        // invited; Send still requires two people.
+        requireParties: false,
       });
       if (!result.ok) throw invalid(result.errors);
       const accountErrors = challengeAccountErrors(input.scheme, event);
@@ -261,6 +281,7 @@ export class NegotiationService {
         input.scheme === 'CUSTOM' ? [...(input.shares ?? [])] : null,
         result,
         estimate,
+        { plannedHeadcount },
       );
       return { event: await this.lock(eventId, manager), terms };
     });
@@ -335,7 +356,12 @@ export class NegotiationService {
         previous.customShares,
         result,
         estimate,
-        { state: 'Sent', inviteExpiresAt: expiresAt, maxRounds },
+        {
+          plannedHeadcount: previous.plannedHeadcount,
+          state: 'Sent',
+          inviteExpiresAt: expiresAt,
+          maxRounds,
+        },
       );
       // CS-5: one single-use link per person on the list, hashed in this
       // transaction so a link can never exist for an event that did not send.
@@ -790,11 +816,13 @@ export class NegotiationService {
     result: Extract<ApportionResult, { ok: true }>,
     estimate: CostEstimate,
     extra: {
+      readonly plannedHeadcount: number | null;
       readonly state?: EventState;
       readonly inviteExpiresAt?: Date;
       readonly maxRounds?: number;
-    } = {},
+    },
   ): Promise<EventCostShareRow> {
+    const { plannedHeadcount, ...negotiation } = extra;
     const pctOf = new Map(result.shares.map((share) => [share.party, share.pct]));
     const terms: Omit<EventCostShareRow, 'createdAt' | 'updatedAt'> = {
       eventId: event.eventId,
@@ -807,12 +835,13 @@ export class NegotiationService {
       currency: estimate.currency,
       breakdown: estimate.lines,
       computedAt: new Date(),
+      plannedHeadcount,
     };
     await this.store.saveTerms(terms, manager);
     await this.events.applyNegotiation(
       event.eventId,
       {
-        ...extra,
+        ...negotiation,
         costSchemeId: scheme.id,
         estimatedCostMinor: estimate.effectiveMinor,
         participants: event.participants.map((participant) => ({
@@ -855,6 +884,9 @@ export class NegotiationService {
           shares: terms.customShares ?? undefined,
           overrideProvided: false,
           steps,
+          // TASK-143: the count is the Send checklist's to say, not an error
+          // on a table that was just saved.
+          requireParties: false,
         });
         if (result.ok) {
           pctOf = new Map(result.shares.map((share) => [share.party, share.pct]));
@@ -913,6 +945,7 @@ export class NegotiationService {
       inviteExpiresAt: event.inviteExpiresAt?.toISOString() ?? null,
       maxRounds: event.maxRounds,
       pctSteps: [...steps],
+      plannedHeadcount: terms?.plannedHeadcount ?? null,
     };
   }
 
