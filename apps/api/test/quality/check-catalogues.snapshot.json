@@ -294,6 +294,7 @@
   "GROUP_VISIBILITIES": ["public", "private"],
   "GUEST_SURVEY_STATUSES": ["sent", "answered", "expired"],
   "INTEGRATION_CONNECTION_STATUSES": ["active", "error"],
+  "GREETING_CARD_STATUSES": ["draft", "shared", "withdrawn"],
   "INVITATION_ART": ["balloons", "candles", "blanket", "dice", "glasses", "rocket"],
   "INVITATION_EFFECTS": ["none", "confetti", "sparkles", "bubbles", "snow"],
   "INVITATION_FONTS": ["classic", "modern", "friendly", "script", "typewriter"],

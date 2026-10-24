@@ -161,6 +161,10 @@ import { CanvaDataRightsContributor } from './canva/canva-data-rights.contributo
 import { CanvaConnectionRow, CanvaDesignRow } from './canva/canva.entities.js';
 import { CANVA_FETCH, CanvaHttp } from './canva/canva-http.js';
 import { CanvaService } from './canva/canva.service.js';
+import { GreetingCardDataRightsContributor } from './greeting-cards/greeting-card-data-rights.contributor.js';
+import { GreetingCardRow } from './greeting-cards/greeting-card.entity.js';
+import { GreetingCardService } from './greeting-cards/greeting-card.service.js';
+import { GreetingCardsController } from './greeting-cards/greeting-cards.controller.js';
 import {
   BusinessAnswerRow,
   BusinessAnswerVoteRow,
@@ -242,6 +246,8 @@ export class ContentModule {
           // TASK-177 · `EVT-18`.
           CanvaConnectionRow,
           CanvaDesignRow,
+          // TASK-176 · `EVT-17`.
+          GreetingCardRow,
           ProductCommentLikeRow,
         ]),
         MulterModule.registerAsync({
@@ -292,6 +298,8 @@ export class ContentModule {
         ProductCommentsController,
         // TASK-177 · `EVT-18`: Design with Canva.
         CanvaController,
+        // TASK-176 · `EVT-17`: greeting cards.
+        GreetingCardsController,
         ProductCommentController,
         AdminProductCommentsController,
       ],
@@ -408,6 +416,8 @@ export class ContentModule {
         CanvaHttp,
         CanvaService,
         CanvaDataRightsContributor,
+        GreetingCardService,
+        GreetingCardDataRightsContributor,
         ProductCommentEnforcementListener,
         // Claims `MEDIA_OWNER_TYPES`' `review`, which has denied every upload
         // since P17 because nobody had.

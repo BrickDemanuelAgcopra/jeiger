@@ -29,6 +29,7 @@ export * from './canva.js';
 export * from './invitation-style.js';
 export * from './meetup-guests.js';
 export * from './meetup-invitations.js';
+export * from './greeting-cards.js';
 /* P87b · `EVT-10`: after `event-wire.js`, whose `EventHostSchema` a template's
    content embeds. */
 export * from './event-templates.js';

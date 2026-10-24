@@ -34,6 +34,9 @@ vi.mock('next-intl/server', () => ({
     }),
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.pathname }));
+// TASK-176: the greeting cards entry follows `greeting_cards`.
+const flagState: { flags: Record<string, boolean> } = { flags: {} };
+vi.mock('@/lib/server/cached', () => ({ cachedPublicFlags: async () => flagState.flags }));
 const setDatingModeAction = vi.hoisted(() => vi.fn());
 vi.mock('@/actions/mode.actions', () => ({
   readDatingMode: async () => state.datingMode,
@@ -182,6 +185,17 @@ describe('ConsumerHeader, signed in', () => {
       'submit',
     );
     expect(within(header).queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+
+  it('offers greeting cards in the account menu only while greeting_cards is on (TASK-176)', async () => {
+    state.datingMode = DATE_MODE_OFF;
+    flagState.flags = { greeting_cards: true };
+    const header = await draw(true);
+    const menu = within(header).getByTestId('account-menu');
+    expect(
+      within(menu).getByRole('link', { name: 'Greeting cards', hidden: true }),
+    ).toHaveAttribute('href', '/cards');
+    flagState.flags = {};
   });
 
   it('draws Date Mode as the server reads it, and posts the requested value', async () => {

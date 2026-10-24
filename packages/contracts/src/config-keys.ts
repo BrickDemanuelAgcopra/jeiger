@@ -887,6 +887,22 @@ const rsvpKeys = [
       'When a Meetup reminds its guests, in minutes before the start: Maybe and unanswered guests, and Going ones.',
   }),
   define({
+    key: 'greeting_card.message_max_length',
+    schema: z.int().min(20).max(2_000),
+    default: 600,
+    scope: 'global',
+    source: 'PRD EVT-17; PRD §12 q1285 — TASK-176 working default',
+    description: 'The longest message a greeting card may carry.',
+  }),
+  define({
+    key: 'greeting_card.max_per_user',
+    schema: z.int().min(1).max(10_000),
+    default: 100,
+    scope: 'global',
+    source: 'PRD EVT-17; PRD §12 q1285 — TASK-176 working default',
+    description: 'The most greeting cards one account may keep.',
+  }),
+  define({
     key: 'event.share_link_rsvp',
     schema: z.boolean(),
     default: true,

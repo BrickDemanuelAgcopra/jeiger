@@ -41,6 +41,8 @@ export const FEATURE_KEYS = [
   // TASK-174 · `NOT-3`, `NOT-4`: inviting guests by email, and Meetup blasts.
   'event.guest_import',
   'event.blast',
+  // TASK-176 · `EVT-17`: making and sharing greeting cards; behind `greeting_cards`.
+  'greeting_card.create',
   // TASK-172 · `EVT-15`: a custom poster or hue (a template is free); behind `invitation_style`.
   'event.invitation_style.custom',
   'rps.challenge',
@@ -186,6 +188,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.cohosts': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.guest_import': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.blast': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'greeting_card.create': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.invitation_style.custom': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
   'rps.cosmetics': { kind: 'boolean', audience: ['consumer'] },

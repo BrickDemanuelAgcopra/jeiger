@@ -39,6 +39,7 @@ import { BrandHomeLink } from '@/components/brand/brand-home-link';
 import { SiteHeaderNav } from '@/components/cms/site-chrome';
 import { SignOutButton } from '@/components/session/sign-out-button';
 
+import { cachedPublicFlags } from '@/lib/server/cached';
 import { AccountMenu } from './account-menu';
 import { HeaderDateMode } from './header-date-mode';
 import { HeaderFrame } from './header-frame';
@@ -54,9 +55,11 @@ export async function ConsumerHeader({
   readonly signedIn: boolean;
   readonly csrf: string;
 }): Promise<React.JSX.Element> {
-  const [t, datingMode] = await Promise.all([
+  const [t, datingMode, flags] = await Promise.all([
     getTranslations('nav'),
     signedIn ? readDatingMode() : Promise.resolve(undefined),
+    // TASK-176: the greeting cards entry, only while `greeting_cards` is on.
+    signedIn ? cachedPublicFlags() : Promise.resolve<Readonly<Record<string, boolean>>>({}),
   ]);
 
   const navigation = (
@@ -141,6 +144,13 @@ export async function ConsumerHeader({
             {t('collections')}
           </Link>
         </li>
+        {flags['greeting_cards'] === true ? (
+          <li>
+            <Link href="/cards" className={MENU_LINK}>
+              {t('cards')}
+            </Link>
+          </li>
+        ) : null}
         <li>
           <Link href="/settings" className={MENU_LINK}>
             {t('settings')}

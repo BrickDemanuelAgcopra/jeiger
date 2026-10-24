@@ -719,6 +719,15 @@ const sectionGatedKeys = [
     gates: ['event.blast'],
   }),
   define({
+    key: 'greeting_cards',
+    description:
+      'People make digital greeting cards from the Invitation Style pieces and a message, and ' +
+      'share a view-only link once the text passes the policy scan (TASK-176).',
+    source:
+      'PRD EVT-17; PRD §12 q1285; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['greeting_card.create'],
+  }),
+  define({
     key: 'meetup_guest_media',
     description:
       'A Meetup’s signed-in guests add photos to its album while its hosts allow it, and a ' +

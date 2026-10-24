@@ -28,7 +28,8 @@
     "dateMode": "Date Mode",
     "dateModeSetUp": "Set up Date Mode",
     "themeToDark": "Switch to dark theme",
-    "themeToLight": "Switch to light theme"
+    "themeToLight": "Switch to light theme",
+    "cards": "Greeting cards"
   },
   "home": {
     "title": "Find the thing. Make it an event.",
@@ -5115,5 +5116,59 @@
       "removeReason": "Why is it being removed?",
       "removeSubmit": "Remove comment"
     }
+  },
+  "cards": {
+    "title": "Greeting cards",
+    "intro": "Make a card from an artwork, a colour, a font and an effect, write your message, and share a private link.",
+    "listLabel": "Your cards",
+    "newHeading": "A new card",
+    "editTitle": "Your card",
+    "back": "All your cards",
+    "formLabel": "Greeting card",
+    "artHeading": "Artwork",
+    "art": {
+      "none": "No artwork",
+      "balloons": "Balloons",
+      "candles": "Candles",
+      "blanket": "Picnic blanket",
+      "dice": "Dice",
+      "glasses": "Glasses",
+      "rocket": "Rocket"
+    },
+    "toLabel": "To (optional)",
+    "fromLabel": "From (optional)",
+    "messageLabel": "Your message",
+    "messageHint": "{used} of {max} characters",
+    "messagePlaceholder": "Your message appears here.",
+    "to": "Dear {name},",
+    "from": "— {name}",
+    "create": "Make the card",
+    "save": "Save the card",
+    "saved": "Saved.",
+    "previewLabel": "Preview",
+    "status": {
+      "draft": "Draft",
+      "shared": "Shared",
+      "withdrawn": "Link ended"
+    },
+    "statusLine": {
+      "draft": "Only you can see this card until you share it.",
+      "shared": "Anyone with the link can see this card. Nobody is told when it is opened.",
+      "withdrawn": "The link no longer works. Share again for a new one."
+    },
+    "shareHeading": "Share",
+    "share": "Share — get a link",
+    "shareAgain": "Get a new link",
+    "withdraw": "End the link",
+    "delete": "Delete the card",
+    "linkLabel": "The card’s link",
+    "linkCopied": "Copied — the card’s link",
+    "linkHint": "Keep it: it is shown once. Getting a new link ends this one.",
+    "closed": "Greeting cards are not available to you yet.",
+    "full": "You have {max} cards, the most you can keep. Delete one to make another.",
+    "sharedTitle": "A greeting card",
+    "goneHeading": "This card is not available",
+    "goneBody": "Its link has ended, or it was never a card’s link.",
+    "makeYourOwn": "Make your own card"
   }
 }

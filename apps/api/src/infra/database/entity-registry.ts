@@ -196,6 +196,7 @@ import {
   ProductCommentRow,
 } from '../../modules/content/product-comments/entities/product-comment.entity.js';
 import { CanvaConnectionRow, CanvaDesignRow } from '../../modules/content/canva/canva.entities.js';
+import { GreetingCardRow } from '../../modules/content/greeting-cards/greeting-card.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
@@ -444,6 +445,8 @@ export const ENTITIES = [
   // TASK-177 · `EVT-18`.
   CanvaConnectionRow,
   CanvaDesignRow,
+  // TASK-176 · `EVT-17`.
+  GreetingCardRow,
   GroupDiscussionRow,
   GroupDiscussionReplyRow,
   GroupDiscussionLikeRow,

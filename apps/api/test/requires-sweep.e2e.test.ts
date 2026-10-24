@@ -217,6 +217,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeAppealsController', handlers: 'all', reason: 'self-service' },
   // TASK-177 · `EVT-18`: disconnecting your own Canva account is never gated.
   { controller: 'CanvaController', handlers: ['disconnect'], reason: 'self-service' },
+  // TASK-176 · `EVT-17`: deleting or withdrawing your own greeting card is never gated.
+  {
+    controller: 'GreetingCardsController',
+    handlers: ['remove', 'withdraw'],
+    reason: 'self-service',
+  },
   /*
    * P76 · `HOME-5`. The recipient issuing a fresh code for a gift somebody
    * else paid for, and the sender cancelling their own unredeemed gift under

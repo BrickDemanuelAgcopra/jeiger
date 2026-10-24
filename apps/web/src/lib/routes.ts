@@ -145,6 +145,11 @@ const PUBLIC_PREFIXES: readonly string[] = [
    * here would break every link.
    */
   '/a',
+  /*
+   * TASK-176 · a shared greeting card (`/c?t=`): its recipient usually has no
+   * account, and the page reads the card with no session (PRD §12 q1285).
+   */
+  '/c',
 ];
 
 /**

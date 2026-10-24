@@ -32,7 +32,8 @@ describe('FEATURE_KEYS', () => {
     // TASK-210 · `PAY-2` added `wallet.purchase`.
     // TASK-172 · `EVT-15` added `event.invitation_style.custom` (PDD §8.13).
     // TASK-174 · `NOT-3`, `NOT-4` added `event.guest_import` and `event.blast`.
-    expect(FEATURE_KEYS).toHaveLength(74);
+    // TASK-176 · `EVT-17` added `greeting_card.create`.
+    expect(FEATURE_KEYS).toHaveLength(75);
     expect(FEATURE_KEY_META['event.cohosts']).toEqual({
       kind: 'boolean',
       audience: ['consumer', 'organizer'],

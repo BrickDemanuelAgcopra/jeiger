@@ -28,7 +28,8 @@
     "dateMode": "Modo Cita",
     "dateModeSetUp": "Activar el Modo Cita",
     "themeToDark": "Cambiar al tema oscuro",
-    "themeToLight": "Cambiar al tema claro"
+    "themeToLight": "Cambiar al tema claro",
+    "cards": "Tarjetas"
   },
   "home": {
     "title": "Encuentra el plan. Conviértelo en un evento.",
@@ -5115,5 +5116,59 @@
       "removeReason": "¿Por qué se retira?",
       "removeSubmit": "Retirar comentario"
     }
+  },
+  "cards": {
+    "title": "Tarjetas de felicitación",
+    "intro": "Crea una tarjeta con una ilustración, un color, una fuente y un efecto, escribe tu mensaje y comparte un enlace privado.",
+    "listLabel": "Tus tarjetas",
+    "newHeading": "Una tarjeta nueva",
+    "editTitle": "Tu tarjeta",
+    "back": "Todas tus tarjetas",
+    "formLabel": "Tarjeta de felicitación",
+    "artHeading": "Ilustración",
+    "art": {
+      "none": "Sin ilustración",
+      "balloons": "Globos",
+      "candles": "Velas",
+      "blanket": "Manta de pícnic",
+      "dice": "Dados",
+      "glasses": "Copas",
+      "rocket": "Cohete"
+    },
+    "toLabel": "Para (opcional)",
+    "fromLabel": "De (opcional)",
+    "messageLabel": "Tu mensaje",
+    "messageHint": "{used} de {max} caracteres",
+    "messagePlaceholder": "Tu mensaje aparece aquí.",
+    "to": "Querida/o {name}:",
+    "from": "— {name}",
+    "create": "Crear la tarjeta",
+    "save": "Guardar la tarjeta",
+    "saved": "Guardada.",
+    "previewLabel": "Vista previa",
+    "status": {
+      "draft": "Borrador",
+      "shared": "Compartida",
+      "withdrawn": "Enlace cerrado"
+    },
+    "statusLine": {
+      "draft": "Solo tú ves esta tarjeta hasta que la compartas.",
+      "shared": "Cualquiera con el enlace puede verla. Nadie recibe aviso cuando se abre.",
+      "withdrawn": "El enlace ya no funciona. Compártela de nuevo para obtener otro."
+    },
+    "shareHeading": "Compartir",
+    "share": "Compartir — obtener un enlace",
+    "shareAgain": "Obtener un enlace nuevo",
+    "withdraw": "Cerrar el enlace",
+    "delete": "Eliminar la tarjeta",
+    "linkLabel": "El enlace de la tarjeta",
+    "linkCopied": "Copiado — el enlace de la tarjeta",
+    "linkHint": "Guárdalo: se muestra una vez. Un enlace nuevo cierra este.",
+    "closed": "Las tarjetas de felicitación aún no están disponibles para ti.",
+    "full": "Tienes {max} tarjetas, el máximo. Elimina una para crear otra.",
+    "sharedTitle": "Una tarjeta de felicitación",
+    "goneHeading": "Esta tarjeta no está disponible",
+    "goneBody": "Su enlace se cerró, o nunca fue el enlace de una tarjeta.",
+    "makeYourOwn": "Crea tu propia tarjeta"
   }
 }
