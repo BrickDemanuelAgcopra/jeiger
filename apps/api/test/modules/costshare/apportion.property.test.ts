@@ -22,6 +22,7 @@ import {
   EVENT_PARTICIPANT_STATUSES,
   ORGANIZER_PARTY,
   PARTICIPANT_TRIGGERS,
+  perPersonEstimate,
   type CostShareEventType,
   type CostShareParty,
   type CostShareScheme,
@@ -397,5 +398,88 @@ describe('property 5 — rounds ≤ max (event.counter_proposal_max_rounds)', ()
       }),
       RUNS,
     );
+  });
+});
+
+describe('property 6 — saving is not sending (TASK-143, PRD §12 q1237)', () => {
+  const alone = (
+    eventType: CostShareEventType,
+    scheme: CostShareScheme,
+    participants: number,
+    requireParties: boolean,
+  ) =>
+    apportion({
+      eventType,
+      scheme,
+      parties: partiesFor(participants),
+      shares: scheme === 'CUSTOM' ? [{ party: ORGANIZER_PARTY, pct: 100 }] : undefined,
+      overrideProvided: false,
+      steps: DEFAULT_STEPS,
+      requireParties,
+    });
+
+  it('saves a Meetup’s Organizer covers all and Equal with nobody invited, the organizer holding 100%', () => {
+    for (const scheme of ['ORGANIZER_ALL', 'EQUAL'] as const) {
+      const result = alone('meetup', scheme, 0, false);
+      expect(result).toEqual({ ok: true, shares: [{ party: ORGANIZER_PARTY, pct: 100 }] });
+    }
+  });
+
+  it('still refuses every scheme at Send below two people, and Custom and the two-person schemes at save', () => {
+    fc.assert(
+      fc.property(eventTypeArb, schemeArb, (eventType, scheme) => {
+        const sent = alone(eventType, scheme, 0, true);
+        expect(sent.ok).toBe(false);
+        const relaxed =
+          eventType === 'meetup' && (scheme === 'ORGANIZER_ALL' || scheme === 'EQUAL');
+        const saved = alone(eventType, scheme, 0, false);
+        expect(saved.ok).toBe(relaxed);
+        if (!saved.ok) {
+          expect(saved.errors.map((error) => error.code)).toContain('party_count');
+        }
+      }),
+      RUNS,
+    );
+  });
+
+  it('changes nothing from two people up: save and send answer alike', () => {
+    fc.assert(
+      fc.property(
+        eventTypeArb,
+        schemeArb,
+        fc.integer({ min: 1, max: 60 }),
+        (eventType, scheme, n) => {
+          expect(alone(eventType, scheme, n, false)).toEqual(alone(eventType, scheme, n, true));
+        },
+      ),
+      RUNS,
+    );
+  });
+});
+
+describe('property 7 — the per-person estimate is the bill’s rounding (TASK-143)', () => {
+  it('per-person × (N − 1) + the organizer’s row is the total, and matches what Send bills', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 10_000_000 }),
+        fc.integer({ min: 2, max: 200 }),
+        (total, headcount) => {
+          const estimate = perPersonEstimate(total, headcount);
+          if (estimate === null) throw new Error('two or more people always have an estimate');
+          expect(estimate.perPersonMinor * (headcount - 1) + estimate.organizerMinor).toBe(total);
+          expect(estimate.organizerMinor).toBeGreaterThanOrEqual(estimate.perPersonMinor);
+          // The same split Send bills an EQUAL event of that many people.
+          const billed = allocateMinor(total, equalSplit(headcount));
+          expect(Math.min(...billed.slice(1))).toBe(estimate.perPersonMinor);
+          expect(billed.reduce((sum, part) => sum + part, 0)).toBe(total);
+        },
+      ),
+      RUNS,
+    );
+  });
+
+  it('has nothing to say below two people', () => {
+    expect(perPersonEstimate(1_000, 1)).toBeNull();
+    expect(perPersonEstimate(1_000, 0)).toBeNull();
   });
 });

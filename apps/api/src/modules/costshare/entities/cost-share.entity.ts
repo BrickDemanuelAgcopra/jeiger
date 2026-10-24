@@ -96,6 +96,14 @@ export class EventCostShareRow {
   @Column({ name: 'computed_at', type: 'timestamptz' })
   computedAt!: Date;
 
+  /**
+   * TASK-143 (PRD §12 q1237). The organizer's planned headcount, themself
+   * included, for the per-person estimate before anybody is invited. Never
+   * billed: Send splits over the invited list.
+   */
+  @Column({ name: 'planned_headcount', type: 'smallint', nullable: true })
+  plannedHeadcount!: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
