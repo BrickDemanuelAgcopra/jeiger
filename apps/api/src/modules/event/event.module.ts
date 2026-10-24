@@ -204,6 +204,7 @@ import { DateEventMatchRegistry } from './participants/date-event-match.registry
 import { EventGroupSignalContributor } from './signals/event-group-signal.contributor.js';
 import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
 import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry.js';
+import { MeetupMediaGateRegistry } from './access/meetup-media-gate.registry.js';
 
 @Global()
 @Module({
@@ -297,6 +298,7 @@ import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry
     InviteeSuggestionsService,
     // TASK-173 · q1276: the rsvp module registers who may see a Meetup's address.
     MeetupAddressGateRegistry,
+    MeetupMediaGateRegistry,
     EventInviteeSource,
     EventPreviewImageService,
     EventShareQrService,
@@ -403,6 +405,7 @@ import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry
     // TASK-170: where social, group and rsvp register who the invitee picker may suggest.
     InviteeSourceRegistry,
     MeetupAddressGateRegistry,
+    MeetupMediaGateRegistry,
     // P61: where P67's dating module registers "are these two a match?".
     DateEventMatchRegistry,
     // P49: what `EventJobsModule`'s workers run.

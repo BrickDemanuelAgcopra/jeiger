@@ -175,6 +175,8 @@ const TASK217_FLAG_KEYS = ['organizer_plan_holder'];
 const TASK172_FLAG_KEYS = ['invitation_style'];
 const TASK173_FLAG_KEYS = ['meetup_rsvp'];
 /** TASK-174 · `NOT-3`, `NOT-4`, `EVT-13` (PRD §12 q1277–q1282). */
+/** TASK-175 · `EVT-16` (PRD §12 q1283, q1284). */
+const TASK175_FLAG_KEYS = ['meetup_guest_media'];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',
   'meetup_reminders',
@@ -245,6 +247,7 @@ describe('FLAG_KEYS', () => {
         ...TASK172_FLAG_KEYS,
         ...TASK173_FLAG_KEYS,
         ...TASK174_FLAG_KEYS,
+        ...TASK175_FLAG_KEYS,
       ].toSorted(),
     );
   });

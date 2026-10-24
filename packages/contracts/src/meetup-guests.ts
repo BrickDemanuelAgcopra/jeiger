@@ -211,6 +211,8 @@ export const MeetupRsvpOptionsSchema = z
     hideGuestCount: z.boolean(),
     /** TASK-174 (q1280): the automatic reminders, on by default. */
     remindersEnabled: z.boolean(),
+    /** TASK-175 (q1283): guests who answered may add photos to the album, on by default. */
+    guestUploads: z.boolean(),
   })
   .strict();
 export type MeetupRsvpOptions = z.infer<typeof MeetupRsvpOptionsSchema>;

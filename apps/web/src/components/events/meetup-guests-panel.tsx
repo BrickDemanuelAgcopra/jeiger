@@ -43,6 +43,8 @@ const OPTIONS = [
   'hideGuestCount',
   // TASK-174 · `NOT-4` (q1280).
   'remindersEnabled',
+  // TASK-175 · `EVT-16` (q1283).
+  'guestUploads',
 ] as const;
 
 /** The deadline as the event's own wall clock — the same text on the server and here. */

@@ -719,6 +719,16 @@ const sectionGatedKeys = [
     gates: ['event.blast'],
   }),
   define({
+    key: 'meetup_guest_media',
+    description:
+      'A Meetup’s signed-in guests add photos to its album while its hosts allow it, and a ' +
+      'comment with a prohibited term is refused before it is stored (TASK-175). Needs ' +
+      'meetup_rsvp.',
+    source:
+      'PRD EVT-16, MED-1; PRD §12 q1283, q1284; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'event_share_qr',
     description:
       'An event’s page and phone screen offer a QR code of its public link, as SVG and PNG (TASK-174).',

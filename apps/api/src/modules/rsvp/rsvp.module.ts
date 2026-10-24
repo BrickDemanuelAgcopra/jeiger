@@ -236,6 +236,7 @@ import { MeetupGuestStore } from './meetup/meetup-guest.store.js';
 import { MeetupGuestsController } from './meetup/meetup-guests.controller.js';
 import { MeetupInvitationService } from './meetup/meetup-invitation.service.js';
 import { MeetupBroadcastAudience } from './meetup/meetup-broadcast-audience.js';
+import { MeetupMediaGateContributor } from './meetup/meetup-media.gate.js';
 import { MeetupReminderListener } from './meetup/meetup-reminder.listener.js';
 import { MeetupReminders } from './meetup/meetup-reminders.service.js';
 import { MeetupInvitationsController } from './meetup/meetup-invitations.controller.js';
@@ -320,6 +321,8 @@ export class RsvpModule {
         MeetupReminderListener,
         // TASK-174 · `NOT-4`: a Meetup's guests as broadcast audiences.
         MeetupBroadcastAudience,
+        // TASK-175 · `EVT-16`: who adds photos to a Meetup's album.
+        MeetupMediaGateContributor,
         MeetupAddressGate,
         MeetupGuestRetention,
         RsvpNotifier,

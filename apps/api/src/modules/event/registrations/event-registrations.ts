@@ -26,7 +26,7 @@
  *   uses to show or hide the composer.
  */
 
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import type { MediaOwnerType } from '@jeiger/contracts';
 
 import {
@@ -41,6 +41,7 @@ import {
 import type { ReviewEligibility } from '../../content/subjects/content-subject.registry.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { EventAccess } from '../access/event-access.service.js';
+import { MeetupMediaGateRegistry } from '../access/meetup-media-gate.registry.js';
 import { EventAttendees } from '../attendees/event-attendees.service.js';
 import { EventReviewEligibility } from '../content/event-review-eligibility.service.js';
 import { EventRejectedError } from '../event-errors.js';
@@ -55,6 +56,7 @@ export class EventMediaOwnerContributor implements MediaOwnerContributor, OnModu
     private readonly access: EventAccess,
     private readonly store: EventStore,
     private readonly attendees: EventAttendees,
+    @Optional() private readonly meetupMedia?: MeetupMediaGateRegistry,
   ) {}
 
   onModuleInit(): void {
@@ -76,7 +78,13 @@ export class EventMediaOwnerContributor implements MediaOwnerContributor, OnModu
     if (event === undefined) return false;
     if (event.status !== 'published' && event.status !== 'cancelled') return false;
     if (!(await this.access.canView(principal.id, event))) return false;
-    return this.attendees.isAttending(principal.id, event);
+    // TASK-175 (q1283): a Meetup with `meetup_guest_media` on answers for itself —
+    // its hosts always, its guests while the hosts allow it.
+    const verdict = (await this.meetupMedia?.decide(principal.id, event.id)) ?? 'abstain';
+    if (verdict === 'abstain') return this.attendees.isAttending(principal.id, event);
+    if (await this.access.canEdit(principal.id, event)) return true;
+    if (await this.store.isHost(event.id, principal.id)) return true;
+    return verdict === 'allow';
   }
 }
 

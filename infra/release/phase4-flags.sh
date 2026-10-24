@@ -94,6 +94,7 @@ readonly EARLIER=(
   invitation_style
   meetup_rsvp
   meetup_guest_import meetup_reminders meetup_blasts event_share_qr
+  meetup_guest_media
 )
 
 readonly HELD_WHY='PRD §12 q864'

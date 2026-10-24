@@ -55,6 +55,7 @@ import { consumeFixedWindow } from '../../../infra/redis/fixed-window.js';
 import { InjectRedis } from '../../../infra/redis/redis.decorators.js';
 import type { RedisCounter } from '../../../infra/redis/redis.types.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import {
@@ -67,6 +68,7 @@ import {
   TrustReportRefusedError,
   type TrustReportsPort,
 } from '../../trust/reports/trust-reports.port.js';
+import { POLICY_SCAN, type PolicyScanPort } from '../../trust/policy/policy-scan.port.js';
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventCommentReportRow, EventCommentRow } from '../entities/event-comment.entity.js';
 import type { EventRow } from '../entities/event.entity.js';
@@ -107,6 +109,8 @@ export class EventComments {
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
     @Optional() @Inject(SOCIAL_GRAPH) private readonly graph?: SocialGraph,
     @Optional() @Inject(TRUST_REPORTS) private readonly trust?: TrustReportsPort,
+    @Optional() private readonly flags?: FlagsService,
+    @Optional() @Inject(POLICY_SCAN) private readonly policy?: PolicyScanPort,
   ) {}
 
   /* ------------------------------------------------------------------ reads */
@@ -142,6 +146,30 @@ export class EventComments {
 
   /* ----------------------------------------------------------------- writes */
 
+  /**
+   * TASK-175 (q1284): on a Meetup with `meetup_guest_media` on, a comment is
+   * scanned before it is stored, and one that matches a prohibited term is
+   * refused — nothing unmoderated reaches the guest list. Links and contact
+   * details are findings the scan reports and this allows: guests share them
+   * on purpose. Every other event keeps EVT-9's publish-then-moderate.
+   */
+  private async screenMeetupComment(
+    event: { readonly type: string },
+    body: string,
+    context: ConfigContext,
+  ): Promise<void> {
+    if (event.type !== 'meetup' || this.policy === undefined || this.flags === undefined) return;
+    if (!(await this.flags.isOn('meetup_guest_media'))) return;
+    const scan = await this.policy.scan({ surface: 'event_comment', fields: { body } }, context);
+    if (scan.findings.some((finding) => finding.kind === 'prohibited_term')) {
+      throw new EventRejectedError(
+        'invalid',
+        'This comment can’t be posted here. Reword it and try again.',
+        { field: 'body', problem: 'prohibited_term' },
+      );
+    }
+  }
+
   async create(
     principal: Principal,
     eventId: string,
@@ -151,6 +179,7 @@ export class EventComments {
     const context = await this.contexts.forLocation(event.locationId);
     await this.assertOpen(event, context);
     const body = await this.normaliseBody(input.body, context);
+    await this.screenMeetupComment(event, body, context);
 
     let parent: EventCommentRow | undefined;
     if (input.parentId !== undefined) {

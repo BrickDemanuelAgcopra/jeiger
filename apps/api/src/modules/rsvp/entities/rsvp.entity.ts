@@ -94,6 +94,10 @@ export class RsvpSettingsRow {
   @Column({ name: 'reminders_enabled', type: 'boolean', default: true })
   remindersEnabled!: boolean;
 
+  /** TASK-175 (q1283): a Meetup's guests may add photos; off, only its hosts. */
+  @Column({ name: 'guest_uploads_enabled', type: 'boolean', default: true })
+  guestUploads!: boolean;
+
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
   updatedBy!: string | null;
 

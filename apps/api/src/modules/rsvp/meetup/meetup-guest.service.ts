@@ -606,6 +606,7 @@ export class MeetupGuestService {
       hideGuestList: false,
       hideGuestCount: false,
       remindersEnabled: true,
+      guestUploads: true,
       updatedBy: null,
       createdAt: new Date(0),
       updatedAt: new Date(0),
@@ -848,6 +849,7 @@ function settingsViewOf(
       hideGuestList: settings.hideGuestList,
       hideGuestCount: settings.hideGuestCount,
       remindersEnabled: settings.remindersEnabled,
+      guestUploads: settings.guestUploads,
     },
     placesTaken: taken,
   };
@@ -866,6 +868,7 @@ function settingsAudit(settings: RsvpSettingsRow): Record<string, unknown> {
     hideGuestList: settings.hideGuestList,
     hideGuestCount: settings.hideGuestCount,
     remindersEnabled: settings.remindersEnabled,
+    guestUploads: settings.guestUploads,
   };
 }
 

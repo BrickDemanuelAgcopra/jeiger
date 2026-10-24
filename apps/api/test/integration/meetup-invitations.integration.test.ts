@@ -46,6 +46,7 @@ import { CreateOrganizerBroadcasts1789007700000 } from '../../src/migrations/178
 import { CreateRsvpTables1789003000000 } from '../../src/migrations/1789003000000-CreateRsvpTables.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { MeetupInvitations1789012540000 } from '../../src/migrations/1789012540000-MeetupInvitations.js';
+import { MeetupGuestUploads1789012550000 } from '../../src/migrations/1789012550000-MeetupGuestUploads.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { SuppressionEntry } from '../../src/modules/notification/entities/suppression-entry.entity.js';
@@ -108,6 +109,7 @@ describe('a Meetup’s invitations, delivery, reminders and blasts (NOT-3, NOT-4
       await new CreateOrganizerBroadcasts1789007700000().up(runner);
       await new BroadcastSegments1789009800000().up(runner);
       await new MeetupInvitations1789012540000().up(runner);
+      await new MeetupGuestUploads1789012550000().up(runner);
     } finally {
       await runner.release();
     }

@@ -48,6 +48,8 @@ interface BuildOptions {
   readonly blocked?: readonly (readonly [string, string])[];
   readonly brokenRedis?: boolean;
   readonly trust?: { file: ReturnType<typeof vi.fn> } | null;
+  /** TASK-175: `meetup_guest_media`, and what the policy scan finds. */
+  readonly screen?: { readonly on: boolean; readonly kinds: readonly string[] };
 }
 
 function build(options: BuildOptions = {}) {
@@ -101,6 +103,17 @@ function build(options: BuildOptions = {}) {
     options.trust === null
       ? undefined
       : (options.trust ?? { file: vi.fn(async () => ({ reportId: 'r1', caseId: CASE })) });
+  const policy = {
+    scan: vi.fn(async () => ({
+      findings: (options.screen?.kinds ?? []).map((kind) => ({
+        kind,
+        field: 'body',
+        excerpt: '',
+        confidence: 1,
+      })),
+      score: 0,
+    })),
+  };
   const comments = new EventComments(
     store as never,
     access,
@@ -111,8 +124,10 @@ function build(options: BuildOptions = {}) {
     names,
     graph,
     trust as never,
+    { isOn: vi.fn(async () => options.screen?.on ?? false) } as never,
+    policy as never,
   );
-  return { comments, store, events, event, notifications, redis, trust, config, graph };
+  return { comments, store, events, event, notifications, redis, trust, config, graph, policy };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<EventRejectedError> {
@@ -655,5 +670,43 @@ describe('erasure', () => {
       status: 'deleted',
     });
     expect(store.comments.get(top.id)).toMatchObject({ likeCount: 0, replyCount: 0 });
+  });
+});
+
+describe('a Meetup’s comments, screened before they show (TASK-175 · EVT-16, q1284)', () => {
+  it('refuses a comment with a prohibited term on a Meetup, and stores nothing', async () => {
+    const { comments, event, store, policy } = build({
+      event: { type: 'meetup' },
+      screen: { on: true, kinds: ['prohibited_term', 'external_link'] },
+    });
+    const refused = await rejection(comments.create(as(MEMBER), event.id, { body: 'nope' }));
+    expect(refused.reason).toBe('invalid');
+    expect(refused.details).toMatchObject({ field: 'body', problem: 'prohibited_term' });
+    expect(policy.scan).toHaveBeenCalledWith(
+      { surface: 'event_comment', fields: { body: 'nope' } },
+      expect.anything(),
+    );
+    expect(store.comments.size).toBe(0);
+  });
+
+  it('lets links and contact details through — guests share them on purpose', async () => {
+    const { comments, event } = build({
+      event: { type: 'meetup' },
+      screen: { on: true, kinds: ['external_link', 'contact_details'] },
+    });
+    const posted = await comments.create(as(MEMBER), event.id, { body: 'https://x.example' });
+    expect(posted.body).toBe('https://x.example');
+  });
+
+  it('leaves every other event, and a Meetup while the flag is off, to publish-then-moderate', async () => {
+    const other = build({ screen: { on: true, kinds: ['prohibited_term'] } });
+    await other.comments.create(as(MEMBER), other.event.id, { body: 'a' });
+    expect(other.policy.scan).not.toHaveBeenCalled();
+    const off = build({
+      event: { type: 'meetup' },
+      screen: { on: false, kinds: ['prohibited_term'] },
+    });
+    await off.comments.create(as(MEMBER), off.event.id, { body: 'a' });
+    expect(off.policy.scan).not.toHaveBeenCalled();
   });
 });

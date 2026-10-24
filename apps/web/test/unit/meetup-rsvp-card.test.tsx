@@ -176,6 +176,7 @@ const SETTINGS: MeetupRsvpSettingsView = {
     hideGuestList: false,
     hideGuestCount: false,
     remindersEnabled: true,
+    guestUploads: true,
   },
   placesTaken: 1,
   invitationsOpen: false,

@@ -33,6 +33,7 @@ import { CreateEventTables1789002500000 } from '../../src/migrations/17890025000
 import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
 import { CreateMeetupGuests1789012530000 } from '../../src/migrations/1789012530000-CreateMeetupGuests.js';
 import { MeetupInvitations1789012540000 } from '../../src/migrations/1789012540000-MeetupInvitations.js';
+import { MeetupGuestUploads1789012550000 } from '../../src/migrations/1789012550000-MeetupGuestUploads.js';
 import { CreateOrganizerBroadcasts1789007700000 } from '../../src/migrations/1789007700000-CreateOrganizerBroadcasts.js';
 import { BroadcastSegments1789009800000 } from '../../src/migrations/1789009800000-BroadcastSegments.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
@@ -43,6 +44,8 @@ import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-Su
 import type { MeetupParticipantGuest } from '../../src/modules/event/rsvps/event-rsvps.port.js';
 import { MeetupGuestRetention } from '../../src/modules/rsvp/meetup/meetup-guest-retention.service.js';
 import { MeetupGuestService } from '../../src/modules/rsvp/meetup/meetup-guest.service.js';
+import { MeetupMediaGateContributor } from '../../src/modules/rsvp/meetup/meetup-media.gate.js';
+import { MeetupMediaGateRegistry } from '../../src/modules/event/access/meetup-media-gate.registry.js';
 import { MeetupGuestStore } from '../../src/modules/rsvp/meetup/meetup-guest.store.js';
 import { RsvpStore } from '../../src/modules/rsvp/rsvp.store.js';
 
@@ -88,6 +91,7 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       await new CreateOrganizerBroadcasts1789007700000().up(runner);
       await new BroadcastSegments1789009800000().up(runner);
       await new MeetupInvitations1789012540000().up(runner);
+      await new MeetupGuestUploads1789012550000().up(runner);
     } finally {
       await runner.release();
     }
@@ -220,6 +224,7 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
           hideGuestList: false,
           hideGuestCount: false,
           remindersEnabled: true,
+          guestUploads: true,
         },
         ...overrides,
       } as never);
@@ -538,5 +543,43 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       reason: 'not_found',
     });
     expect((await closed.service.publicView(null, open.eventId)).open).toBe(false);
+  });
+
+  it('keeps the hosts’ photo switch, and lets only guests who answered add photos (TASK-175)', async () => {
+    const event = await seedMeetup();
+    const w = world(event);
+    const going = randomUUID();
+    const declined = randomUUID();
+    await w.service.answerAsUser(going, event.eventId, answer('going'), {});
+    await w.service.answerAsUser(declined, event.eventId, answer('declined'), {});
+    const gate = new MeetupMediaGateContributor(
+      new MeetupMediaGateRegistry(),
+      { factsFor: async () => ({ type: 'meetup' }) } as never,
+      { meetupParticipants: async () => w.participants } as never,
+      { isOn: async () => true } as never,
+      new RsvpStore(dataSource),
+      w.guests,
+    );
+    expect(await gate.decide(going, event.eventId)).toBe('allow');
+    expect(await gate.decide(declined, event.eventId)).toBe('deny');
+    expect(await gate.decide(randomUUID(), event.eventId)).toBe('deny');
+
+    const saved = await w.setSettings({
+      options: {
+        allowMaybe: true,
+        approvalRequired: false,
+        plusOneNamesRequired: false,
+        shareLinkRsvp: true,
+        hideGuestList: false,
+        hideGuestCount: false,
+        remindersEnabled: true,
+        guestUploads: false,
+      },
+    });
+    expect(saved.options.guestUploads).toBe(false);
+    expect(
+      (await w.service.settingsView(event.organizer, event.eventId)).options.guestUploads,
+    ).toBe(false);
+    expect(await gate.decide(going, event.eventId)).toBe('deny');
   });
 });

@@ -1379,7 +1379,8 @@
         "count": "{n, plural, =0 {No photos yet} one {# photo} other {# photos}}",
         "upload": "Add a photo",
         "uploaded": "Uploaded. It appears once it has been checked.",
-        "failed": "That photo could not be uploaded."
+        "failed": "That photo could not be uploaded.",
+        "added": "Added."
       },
       "reviews": {
         "heading": "Reviews",
@@ -2139,7 +2140,8 @@
         "shareLinkRsvp": "Let people with the link answer",
         "hideGuestList": "Hide who is coming from guests",
         "hideGuestCount": "Hide how many are coming",
-        "remindersEnabled": "Remind guests before it starts"
+        "remindersEnabled": "Remind guests before it starts",
+        "guestUploads": "Guests may add photos"
       },
       "save": "Save RSVP settings",
       "saved": "RSVP settings saved.",

@@ -200,7 +200,7 @@ export function PhotoUpload({ eventId }: { readonly eventId: string }): React.JS
   const t = useTranslations('events.page.photos');
   const router = useRouter();
   const inputId = useId();
-  const [state, setState] = useState<'idle' | 'uploading' | 'failed' | 'done'>('idle');
+  const [state, setState] = useState<'idle' | 'uploading' | 'failed' | 'done' | 'added'>('idle');
 
   const upload = async (file: File): Promise<void> => {
     setState('uploading');
@@ -214,8 +214,14 @@ export function PhotoUpload({ eventId }: { readonly eventId: string }): React.JS
         body,
         headers: { [CSRF_HEADER]: readCsrfCookie() },
       });
-      setState(response.ok ? 'done' : 'failed');
-      if (response.ok) router.refresh();
+      if (!response.ok) {
+        setState('failed');
+        return;
+      }
+      // TASK-175 (q1283): say whether it shows now or waits for review.
+      const answer = (await response.json().catch(() => null)) as { status?: unknown } | null;
+      setState(answer?.status === 'approved' ? 'added' : 'done');
+      router.refresh();
     } catch {
       setState('failed');
     }
@@ -237,7 +243,8 @@ export function PhotoUpload({ eventId }: { readonly eventId: string }): React.JS
         }}
         className="text-sm"
       />
-      {state === 'done' ? <p className="text-xs">{t('uploaded')}</p> : null}
+      {state === 'done' ? <output className="text-xs">{t('uploaded')}</output> : null}
+      {state === 'added' ? <output className="text-xs">{t('added')}</output> : null}
       {state === 'failed' ? (
         <p role="alert" className="text-xs text-danger">
           {t('failed')}

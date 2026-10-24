@@ -14,6 +14,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { EventAccess } from '../../../src/modules/event/access/event-access.service.js';
+import { MeetupMediaGateRegistry } from '../../../src/modules/event/access/meetup-media-gate.registry.js';
 import { EventAttendees } from '../../../src/modules/event/attendees/event-attendees.service.js';
 import { EventAttendanceRegistry } from '../../../src/modules/event/calendar/event-attendance.registry.js';
 import { EventChats } from '../../../src/modules/event/chat/event-chat.service.js';
@@ -179,14 +180,22 @@ describe('the review composer (P50 acceptance: flag off hides the review compose
 });
 
 describe('the attendee album (EVT-9 photos)', () => {
-  function album(options: Parameters<typeof build>[0] = {}) {
+  function album(
+    options: Parameters<typeof build>[0] = {},
+    verdicts?: Readonly<Record<string, 'abstain' | 'allow' | 'deny'>>,
+  ) {
     const built = build(options);
     const registry = new MediaOwnerRegistry();
+    const gates = new MeetupMediaGateRegistry();
+    if (verdicts !== undefined) {
+      gates.register({ decide: async (userId) => verdicts[userId] ?? 'deny' });
+    }
     const contributor = new EventMediaOwnerContributor(
       registry,
       built.access,
       built.store as never,
       built.attendees,
+      gates,
     );
     contributor.onModuleInit();
     return { ...built, registry };
@@ -323,5 +332,58 @@ describe('the event chat (EVT-9, SOC-4)', () => {
     expect((await rejection(indexer.chats.join(as(ATTENDEE), indexer.event.id))).reason).toBe(
       'not_permitted',
     );
+  });
+});
+
+describe('a Meetup’s album answers for itself (TASK-175 · EVT-16, q1283)', () => {
+  function meetupAlbum(verdicts?: Readonly<Record<string, 'abstain' | 'allow' | 'deny'>>) {
+    const built = build();
+    const registry = new MediaOwnerRegistry();
+    const gates = new MeetupMediaGateRegistry();
+    if (verdicts !== undefined) {
+      gates.register({ decide: async (userId) => verdicts[userId] ?? 'deny' });
+    }
+    new EventMediaOwnerContributor(
+      registry,
+      built.access,
+      built.store as never,
+      built.attendees,
+      gates,
+    ).onModuleInit();
+    return { registry, event: built.event };
+  }
+
+  it('lets a guest the Meetup allows add photos, whatever the attendee rule says', async () => {
+    const { registry, event } = meetupAlbum({ [OUTSIDER]: 'allow', [ATTENDEE]: 'deny' });
+    expect(await registry.canContribute('event', event.id, as(OUTSIDER))).toBe(true);
+    expect(await registry.canContribute('event', event.id, as(ATTENDEE))).toBe(false);
+  });
+
+  it('keeps the hosts and the organizer able to, when the guests may not', async () => {
+    const { registry, event } = meetupAlbum({ [HOST]: 'deny', [ORGANIZER]: 'deny' });
+    expect(await registry.canContribute('event', event.id, as(HOST))).toBe(true);
+    expect(await registry.canContribute('event', event.id, as(ORGANIZER))).toBe(true);
+  });
+
+  it('falls back to the attendee rule when the gate abstains, or none is registered', async () => {
+    const abstaining = meetupAlbum({ [ATTENDEE]: 'abstain', [OUTSIDER]: 'abstain' });
+    expect(
+      await abstaining.registry.canContribute('event', abstaining.event.id, as(ATTENDEE)),
+    ).toBe(true);
+    expect(
+      await abstaining.registry.canContribute('event', abstaining.event.id, as(OUTSIDER)),
+    ).toBe(false);
+    const none = meetupAlbum();
+    expect(await none.registry.canContribute('event', none.event.id, as(ATTENDEE))).toBe(true);
+  });
+
+  it('refuses when the gate throws (fails closed)', async () => {
+    const gates = new MeetupMediaGateRegistry();
+    gates.register({
+      decide: async () => {
+        throw new Error('rsvp store down');
+      },
+    });
+    expect(await gates.decide(OUTSIDER, 'e')).toBe('deny');
   });
 });

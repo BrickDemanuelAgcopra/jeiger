@@ -45,6 +45,7 @@ export type SettingsWrite = Pick<
       | 'hideGuestList'
       | 'hideGuestCount'
       | 'remindersEnabled'
+      | 'guestUploads'
     >
   >;
 

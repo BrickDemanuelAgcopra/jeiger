@@ -327,6 +327,8 @@ export async function saveMeetupRsvpSettings(
       hideGuestCount: form.get('hideGuestCount') === 'on',
       // TASK-174 (q1280).
       remindersEnabled: form.get('remindersEnabled') === 'on',
+      // TASK-175 (q1283).
+      guestUploads: form.get('guestUploads') === 'on',
     },
   });
   if (!parsed.success) return fromZod(parsed.error, 'Those settings could not be saved.');

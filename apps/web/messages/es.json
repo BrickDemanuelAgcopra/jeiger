@@ -1379,7 +1379,8 @@
         "count": "{n, plural, =0 {Todavía no hay fotos} one {# foto} other {# fotos}}",
         "upload": "Añadir una foto",
         "uploaded": "Subida. Aparecerá cuando se haya revisado.",
-        "failed": "No se pudo subir esa foto."
+        "failed": "No se pudo subir esa foto.",
+        "added": "Añadida."
       },
       "reviews": {
         "heading": "Reseñas",
@@ -2139,7 +2140,8 @@
         "shareLinkRsvp": "Permitir responder con el enlace",
         "hideGuestList": "Ocultar a los invitados quién viene",
         "hideGuestCount": "Ocultar cuántos vienen",
-        "remindersEnabled": "Recordar a los invitados antes de que empiece"
+        "remindersEnabled": "Recordar a los invitados antes de que empiece",
+        "guestUploads": "Los invitados pueden añadir fotos"
       },
       "save": "Guardar ajustes",
       "saved": "Ajustes guardados.",
