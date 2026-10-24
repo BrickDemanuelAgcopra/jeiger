@@ -23,16 +23,16 @@
 
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
-import { useActionState, useRef, useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input, formatMoney } from '@jeiger/ui';
 import type { GiftPurchaseResult, GiftQuote } from '@jeiger/contracts';
 
 import { glassPanel } from '@/lib/glass';
-import { IDLE, type ActionResult } from '@/actions/action-result';
 import { sendGift } from '@/actions/gift.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 
 let stripePromise: Promise<Stripe | null> | undefined;
 
@@ -71,16 +71,19 @@ export function GiftCheckout({
   const [kind, setKind] = useState<ContactKind>('email');
   /** One key per decision: kept across a retry of the same recipient, replaced when it changes. */
   const key = useRef<string | null>(null);
-  const [state, action, pending] = useActionState<
-    ActionResult<GiftPurchaseResult> | undefined,
-    FormData
-  >(async (previous, form) => {
+  // A kept form (TASK-146): a refusal — `payments_unavailable` above all, which
+  // asks them to come back later — must not empty the address they typed.
+  const {
+    result: state,
+    pending,
+    formProps,
+  } = useKeptForm<GiftPurchaseResult>(async (previous, form) => {
     key.current ??= crypto.randomUUID();
     form.set('idempotencyKey', key.current);
     const outcome = await sendGift(previous, form);
     if (outcome.ok && outcome.data.status === 'succeeded') router.push(GIFT_SENT_PATH);
     return outcome;
-  }, IDLE);
+  });
 
   if (publishableKey === undefined) {
     return <output className="block type-body-sm text-foreground-muted">{t('unavailable')}</output>;
@@ -112,7 +115,7 @@ export function GiftCheckout({
 
   return (
     <form
-      action={action}
+      {...formProps}
       className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
       data-testid="gift-recipient-form"
     >
@@ -203,6 +206,7 @@ function refusalCopy(
     'recipient_not_found',
     'self_gift',
     'card_declined',
+    'payments_unavailable',
     'plan',
     'flag',
     'geo',

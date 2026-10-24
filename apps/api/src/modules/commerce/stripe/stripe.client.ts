@@ -23,7 +23,17 @@
  * nothing to fail — but {@link isConfigured} exists so a deployment with no
  * credentials answers 503 on the routes that would charge instead of throwing a
  * provider error from inside a request. The placeholder from `.env.example` is
- * treated as absent, because a key that says `replace_me` is not a key.
+ * treated as absent, because a key that says `replace_me` is not a key, and so
+ * is any value not shaped like a secret or restricted key (TASK-146).
+ *
+ * ## Credentials Stripe refuses are "not configured" too
+ *
+ * A well-formed key Stripe does not accept (revoked, from another account, or
+ * a made-up stand-in) can only be found by asking. Its 401/403 becomes
+ * `StripeNotConfiguredError` rather than a provider fault, so every charging
+ * route answers its 503 refusal (`payments_unavailable` on a gift) and never a
+ * 500 — and nothing has been charged, because no call that moves money succeeds
+ * with a refused key (TASK-146, PRD §12 q1238).
  *
  * ## Idempotency reaches Stripe
  *
@@ -80,6 +90,12 @@ import {
  */
 const PLACEHOLDER_KEYS = new Set(['sk_test_replace_me', 'whsec_replace_me', 'ca_replace_me']);
 
+/**
+ * What a Stripe secret (`sk_`) or restricted (`rk_`) key looks like, test or
+ * live. Anything else is not a key Stripe could accept (TASK-146).
+ */
+const SECRET_KEY_SHAPE = /^(?:sk|rk)_(?:test|live)_[0-9A-Za-z]{16,}$/u;
+
 /** Stripe timestamps are seconds since the epoch, or null. */
 function instant(seconds: number | null | undefined): Date | null {
   return seconds === null || seconds === undefined ? null : new Date(seconds * 1_000);
@@ -96,6 +112,13 @@ export class StripeClient implements StripeGatewayPort {
       this.stripe = null;
       this.logger.warn(
         'STRIPE_SECRET_KEY is unset or is the .env.example placeholder; every charging route will answer 503.',
+      );
+      return;
+    }
+    if (!SECRET_KEY_SHAPE.test(key)) {
+      this.stripe = null;
+      this.logger.warn(
+        'STRIPE_SECRET_KEY is not shaped like a Stripe secret key (sk_/rk_, test or live); every charging route will answer 503.',
       );
       return;
     }
@@ -628,6 +651,18 @@ export class StripeClient implements StripeGatewayPort {
       }
       if (error instanceof Stripe.errors.StripeRateLimitError) {
         throw new StripeCallError(operation, error.message, 'rate_limited');
+      }
+      // TASK-146: Stripe refused this deployment's key. Not a provider fault and
+      // not the caller's: the deployment cannot take payments, so the route
+      // answers its "not configured" 503. Logged, because only an operator can fix it.
+      if (
+        error instanceof Stripe.errors.StripeAuthenticationError ||
+        error instanceof Stripe.errors.StripePermissionError
+      ) {
+        this.logger.error(
+          `${operation}: Stripe refused this deployment's credentials (${error.type})`,
+        );
+        throw new StripeNotConfiguredError();
       }
 
       this.logger.error(

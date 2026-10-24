@@ -460,3 +460,16 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   with a `kind` and `UNIQUE (licence, month, kind)` carries both bills through one claim, charge,
   reconcile and pay-by-hand path. A new constructor parameter on `PaymentIntentWebhookHandler` went
   into 20 positional constructions — append by matching parentheses (script in the task's log).
+- **A provider whose keys are not real is "not configured", never a 500 (`commerce/stripe`, gifts, TASK-146).**
+  `StripeClient` treats a key that is unset, a `.env.example` placeholder, or not shaped like
+  `sk_`/`rk_` + `test`/`live` as absent at construction, and maps Stripe's 401/403
+  (`StripeAuthenticationError`, `StripePermissionError`) to `StripeNotConfiguredError` at call
+  time, so every charging route answers its own 503 rather than a provider fault. A route that
+  must say so to a person maps it to a **typed 503** (`payments_unavailable`, the code dues,
+  tickets and giving already use) through a send-specific mapper (`mapGiftSendError`), not the
+  shared one other verbs of the module use: "nothing was charged" is true of a send and false
+  of a payout. The reason does not survive the filter (q680), so the web words the **status** on
+  that route and the form is a kept form. Prove it with the real `BillingService` +
+  `StripeClient` over a key that is not one (refused at construction, so nothing reaches
+  api.stripe.com) and assert zero ledger and zero gift rows; never test the 401 path with a
+  well-formed key, which would call Stripe.
