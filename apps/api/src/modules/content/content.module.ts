@@ -147,6 +147,7 @@ import {
   ProductCommentLikeRow,
   ProductCommentRow,
 } from './product-comments/entities/product-comment.entity.js';
+import { AdminProductCommentsController } from './product-comments/admin-product-comments.controller.js';
 import { ProductCommentDataRightsContributor } from './product-comments/product-comment-data-rights.contributor.js';
 import { ProductCommentEnforcementListener } from './product-comments/product-comment-enforcement.listener.js';
 import { ProductCommentStore } from './product-comments/product-comment.store.js';
@@ -282,6 +283,7 @@ export class ContentModule {
          */
         ProductCommentsController,
         ProductCommentController,
+        AdminProductCommentsController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.

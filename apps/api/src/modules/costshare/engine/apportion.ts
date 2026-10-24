@@ -29,10 +29,20 @@
  *
  * Every refusal is a structured field error, all of them at once, so the form
  * can mark every wrong row in one round trip.
+ *
+ * ## Saving is not sending (TASK-143, PRD §12 q1237)
+ *
+ * `requireParties: false` — saving the terms and drawing the Draft table — lets
+ * `ORGANIZER_ALL` and `EQUAL` through with the organizer alone, who then holds
+ * 100%: a Meetup's cost share is chosen before anybody is invited. Send leaves
+ * it at the default `true`, so nothing is ever sent to fewer than two people.
+ * `CUSTOM` is per person and the two-person schemes are for exactly two, so
+ * neither is relaxed.
  */
 
 import {
   DATE_EVENT_PARTY_SIZE,
+  equalSplit,
   notInStepsMessage,
   ORGANIZER_PARTY,
   schemeHidesCostInputs,
@@ -55,7 +65,15 @@ export interface ApportionInput {
   readonly overrideProvided: boolean;
   /** `costshare.pct_steps`. */
   readonly steps: readonly number[];
+  /**
+   * Whether fewer than two parties is refused. `true` (the default) at Send;
+   * `false` when the terms are saved, for the schemes that can wait (above).
+   */
+  readonly requireParties?: boolean;
 }
+
+/** The schemes whose terms may be saved before anybody is invited (TASK-143). */
+const SAVABLE_ALONE: ReadonlySet<CostShareScheme> = new Set(['ORGANIZER_ALL', 'EQUAL']);
 
 export interface ApportionedShare {
   readonly party: CostShareParty;
@@ -81,7 +99,7 @@ export function apportion(input: ApportionInput): ApportionResult {
       code: 'party_count',
       message: 'This scheme is for exactly two people: you and one participant.',
     });
-  } else if (n < 2) {
+  } else if (n < 2 && (input.requireParties !== false || !SAVABLE_ALONE.has(scheme))) {
     errors.push({
       field: 'participants',
       code: 'party_count',
@@ -130,14 +148,6 @@ export function apportion(input: ApportionInput): ApportionResult {
   }
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, shares };
-}
-
-/** `n` whole percentages, as equal as integers allow, summing to 100; the leftover to the first rows. */
-export function equalSplit(n: number): number[] {
-  if (n <= 0) return [];
-  const base = Math.floor(100 / n);
-  const leftover = 100 - base * n;
-  return Array.from({ length: n }, (_, index) => base + (index < leftover ? 1 : 0));
 }
 
 function custom(input: ApportionInput, errors: CostShareFieldError[]): ApportionedShare[] {
@@ -203,3 +213,6 @@ function custom(input: ApportionInput, errors: CostShareFieldError[]): Apportion
  * `@jeiger/contracts` since P52 so the web form's preview uses the same cents.
  */
 export { allocateMinor } from '@jeiger/contracts';
+
+/** `EQUAL`'s whole percentages; in `@jeiger/contracts` since TASK-143 for the per-person estimate. */
+export { equalSplit } from '@jeiger/contracts';

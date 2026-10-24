@@ -330,6 +330,7 @@ describe('InvitationDispatcher (CS-4, NOT-2)', () => {
       inviteExpiresAt: new Date(NOW.getTime() + 72 * HOUR).toISOString(),
       maxRounds: 3,
       pctSteps: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+      plannedHeadcount: null,
     };
 
     const sent = await w.dispatcher.dispatch(w.h.port.get(), view, [

@@ -108,6 +108,41 @@ beforeEach(() => {
 });
 
 describe('setCostShare', () => {
+  it('sends the planned headcount, and null for an emptied box (TASK-143)', async () => {
+    apiFetch.mockResolvedValue({});
+    await setCostShare(
+      undefined,
+      form({ eventType: 'meetup', scheme: 'EQUAL', plannedHeadcount: '6' }),
+    );
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({
+      method: 'PUT',
+      body: { scheme: 'EQUAL', plannedHeadcount: 6 },
+    });
+
+    apiFetch.mockClear();
+    await setCostShare(
+      undefined,
+      form({ eventType: 'meetup', scheme: 'EQUAL', plannedHeadcount: '' }),
+    );
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({ body: { plannedHeadcount: null } });
+
+    apiFetch.mockClear();
+    await setCostShare(undefined, form({ eventType: 'meetup', scheme: 'CUSTOM' }));
+    expect(apiFetch.mock.calls[0]?.[0]).not.toHaveProperty('body.plannedHeadcount');
+  });
+
+  it('refuses a headcount below two beside the box, sending nothing (TASK-143)', async () => {
+    const result = await setCostShare(
+      undefined,
+      form({ eventType: 'meetup', scheme: 'EQUAL', plannedHeadcount: '1' }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      fieldErrors: [{ path: 'plannedHeadcount', code: 'invalid' }],
+    });
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
   it('sends percentages under CUSTOM, with the override in minor units', async () => {
     apiFetch.mockResolvedValue({});
     const result = await setCostShare(

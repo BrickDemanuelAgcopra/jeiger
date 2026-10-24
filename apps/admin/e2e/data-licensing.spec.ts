@@ -359,31 +359,48 @@ test('a past-due licence: its standing and invoices, and the invoice list by sta
   await expect(page.getByTestId(`invoice-status-${failedId}`)).toBeVisible();
 });
 
-test('axe finds nothing on the console', async ({ page }) => {
-  test.skip(published === undefined, STACK_REQUIRED);
-  const licenceId = await plantDataLicenceRequest(published!);
-  const { licenceId: active } = await plantActiveLicence(published!);
-  await plantLicenceInvoices(active);
-  await useSession(page, adminSession);
-  for (const path of [
-    BASE,
-    `${BASE}/datasets/${published!}`,
-    `${BASE}/licences`,
-    `${BASE}/licences/${licenceId}`,
-    `${BASE}/licences/${active}`,
-    `${BASE}/invoices`,
-    `${BASE}/invoices?status=failed`,
-  ]) {
-    // oxlint-disable-next-line no-await-in-loop -- one tab, pages in order.
-    await page.goto(path);
-    // oxlint-disable-next-line no-await-in-loop
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // oxlint-disable-next-line no-await-in-loop
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(results.violations, path).toEqual([]);
+/*
+ * One test per screen (TASK-163), as `a11y.spec.ts` since TASK-132: as one
+ * walk it was flaky in WebKit (run 40026350407), where a stalled axe run spends
+ * the whole budget and names no screen. WebKit runs axe in the page itself
+ * (`setLegacyMode`), because the blank page axe opens to finish a run can stop
+ * answering there; the console has no cross-origin frames, so legacy mode tests
+ * what the default does. The rows the screens draw are planted once, below.
+ */
+test.describe('axe finds nothing on the console', () => {
+  let planted: { dataset: string; requested: string; active: string } | undefined;
+
+  test.beforeAll(async () => {
+    if (published === undefined) return;
+    const requested = await plantDataLicenceRequest(published);
+    const { licenceId: active } = await plantActiveLicence(published);
+    await plantLicenceInvoices(active);
+    planted = { dataset: published, requested, active };
+  });
+
+  const screens: readonly (readonly [string, (rows: NonNullable<typeof planted>) => string])[] = [
+    [BASE, () => BASE],
+    [`${BASE}/datasets/:id`, (rows) => `${BASE}/datasets/${rows.dataset}`],
+    [`${BASE}/licences`, () => `${BASE}/licences`],
+    [`${BASE}/licences/:requested`, (rows) => `${BASE}/licences/${rows.requested}`],
+    [`${BASE}/licences/:active`, (rows) => `${BASE}/licences/${rows.active}`],
+    [`${BASE}/invoices`, () => `${BASE}/invoices`],
+    [`${BASE}/invoices?status=failed`, () => `${BASE}/invoices?status=failed`],
+  ];
+  for (const [screen, pathOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(planted === undefined, STACK_REQUIRED);
+      const path = pathOf(planted!);
+      await useSession(page, adminSession);
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(results.violations, path).toEqual([]);
+    });
   }
 });

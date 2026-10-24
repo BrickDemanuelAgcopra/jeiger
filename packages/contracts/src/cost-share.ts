@@ -275,6 +275,9 @@ export const CostShareInputSchema = z
   .strict();
 export type CostShareInput = z.infer<typeof CostShareInputSchema>;
 
+/** The smallest planned headcount: the organizer and one other person (TASK-143). */
+export const PLANNED_HEADCOUNT_MIN = 2;
+
 /**
  * `PUT /events/:eventId/cost-share`.
  *
@@ -289,6 +292,13 @@ export const CostShareWriteSchema = z
     shares: z.array(CostShareInputSchema).max(101).optional(),
     /** `null` clears an override. Refused under `RPS_CHALLENGE`. */
     estimatedCostOverrideMinor: MinorUnitsSchema.min(0).nullable().optional(),
+    /**
+     * TASK-143 (PRD §12 q1237). How many people the organizer expects, themself
+     * included, for the per-person estimate before anybody is invited. A
+     * planning figure: nothing is billed from it. The service holds it to
+     * `event.max_participants`; `null` clears it, absent keeps what was saved.
+     */
+    plannedHeadcount: z.int().min(PLANNED_HEADCOUNT_MIN).max(10_000).nullable().optional(),
   })
   .strict();
 export type CostShareWrite = z.infer<typeof CostShareWriteSchema>;
@@ -317,6 +327,8 @@ export const COST_SHARE_ERROR_CODES = [
   // `date_event.require_match` restricts a Date Event's invitees to matches.
   'invitee_needs_account',
   'invitee_not_a_match',
+  // TASK-143 · a planned headcount above `event.max_participants`.
+  'headcount_too_large',
 ] as const;
 export type CostShareErrorCode = (typeof COST_SHARE_ERROR_CODES)[number];
 
@@ -413,6 +425,8 @@ export const CostShareViewSchema = z
      * rather than the documented default (PDD §21).
      */
     pctSteps: z.array(z.int().min(0).max(100)),
+    /** TASK-143. The organizer's planned headcount, when one was saved. */
+    plannedHeadcount: z.int().min(PLANNED_HEADCOUNT_MIN).nullable(),
   })
   .strict();
 export type CostShareView = z.infer<typeof CostShareViewSchema>;
@@ -450,6 +464,46 @@ export function allocateMinor(total: number, pcts: readonly number[]): number[] 
     leftover -= 1;
   }
   return parts;
+}
+
+/**
+ * `n` whole percentages, as equal as integers allow, summing to 100; the
+ * leftover points to the first rows — the organizer's, which is first.
+ *
+ * `EQUAL`'s split (PDD §8.3). Moved here from the API's engine in TASK-143 so
+ * the per-person estimate uses the rounding the bill will; the engine
+ * re-exports it.
+ */
+export function equalSplit(n: number): number[] {
+  if (n <= 0) return [];
+  const base = Math.floor(100 / n);
+  const leftover = 100 - base * n;
+  return Array.from({ length: n }, (_, index) => base + (index < leftover ? 1 : 0));
+}
+
+/** What a planned headcount comes to per person (TASK-143). */
+export interface PerPersonEstimate {
+  /** What each invited person would pay. */
+  readonly perPersonMinor: number;
+  /** The organizer's row, which takes whatever the equal parts leave over. */
+  readonly organizerMinor: number;
+}
+
+/**
+ * An `EQUAL` split of `totalMinor` over `headcount` people, the organizer
+ * included, before anybody is invited (PRD §12 q1237).
+ *
+ * The engine's own rounding, not a new one: `equalSplit` for the percentages
+ * and `allocateMinor` for the cents, exactly what Send will bill. Every invited
+ * person is quoted the smallest of their parts, and the organizer's row takes
+ * the rest, so `perPersonMinor × (headcount − 1) + organizerMinor` is the total
+ * to the cent. `null` below two people, where there is nobody to share with.
+ */
+export function perPersonEstimate(totalMinor: number, headcount: number): PerPersonEstimate | null {
+  if (!Number.isSafeInteger(headcount) || headcount < PLANNED_HEADCOUNT_MIN) return null;
+  const parts = allocateMinor(totalMinor, equalSplit(headcount));
+  const perPersonMinor = Math.min(...parts.slice(1));
+  return { perPersonMinor, organizerMinor: totalMinor - perPersonMinor * (headcount - 1) };
 }
 
 /**

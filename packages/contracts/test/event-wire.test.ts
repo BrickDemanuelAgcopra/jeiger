@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   allocateMinor,
   CostShareViewSchema,
+  CostShareWriteSchema,
   EventFormRulesSchema,
   EventPageSchema,
   EventParticipantSchema,
@@ -19,6 +20,7 @@ import {
   isOrganizerEvent,
   OrganizerEventSchema,
   participantCapFor,
+  perPersonEstimate,
   previewCustomShareErrors,
   splitCostShareErrors,
 } from '../src/index.js';
@@ -153,13 +155,54 @@ describe('cost-share view carries the configured steps', () => {
       errors: [],
       inviteExpiresAt: null,
       maxRounds: null,
+      plannedHeadcount: null,
     };
     expect(CostShareViewSchema.safeParse(view).success).toBe(false);
     expect(CostShareViewSchema.parse({ ...view, pctSteps: [10, 20] }).pctSteps).toEqual([10, 20]);
   });
+
+  it('carries the planned headcount, two or more, or null (TASK-143)', () => {
+    const view = {
+      eventId: ID,
+      eventType: 'meetup',
+      state: 'Draft',
+      scheme: 'EQUAL',
+      estimate: {
+        currency: 'GBP',
+        computedMinor: 0,
+        complete: true,
+        overrideMinor: null,
+        effectiveMinor: 0,
+        lines: [],
+      },
+      rows: [],
+      errors: [],
+      inviteExpiresAt: null,
+      maxRounds: null,
+      pctSteps: [10],
+    };
+    expect(CostShareViewSchema.safeParse(view).success).toBe(false);
+    expect(CostShareViewSchema.parse({ ...view, plannedHeadcount: 6 }).plannedHeadcount).toBe(6);
+    expect(CostShareViewSchema.safeParse({ ...view, plannedHeadcount: 1 }).success).toBe(false);
+    expect(
+      CostShareWriteSchema.safeParse({ eventType: 'meetup', scheme: 'EQUAL', plannedHeadcount: 1 })
+        .success,
+    ).toBe(false);
+    expect(
+      CostShareWriteSchema.parse({ eventType: 'meetup', scheme: 'EQUAL', plannedHeadcount: null })
+        .plannedHeadcount,
+    ).toBeNull();
+  });
 });
 
 describe('form helpers', () => {
+  it('perPersonEstimate quotes the bill’s own rounding, the remainder on the organizer (TASK-143)', () => {
+    // 90.00 over three: 34% / 33% / 33%.
+    expect(perPersonEstimate(9_000, 3)).toEqual({ perPersonMinor: 2_970, organizerMinor: 3_060 });
+    expect(perPersonEstimate(12_000, 4)).toEqual({ perPersonMinor: 3_000, organizerMinor: 3_000 });
+    expect(perPersonEstimate(9_000, 1)).toBeNull();
+  });
+
   it('allocateMinor hands out every cent', () => {
     expect(allocateMinor(1001, [40, 30, 30])).toEqual([401, 300, 300]);
     expect(() => allocateMinor(100, [50, 40])).toThrow(RangeError);
