@@ -1,6 +1,7 @@
 # ADR-046 — A tag is the release: per-environment web images, OIDC instead of a stored kubeconfig, and a rollback the gate decides
 
-- **Status:** Accepted
+- **Status:** Accepted · amended 2026-10-22 by TASK-148 (§6: where CI runs, what
+  runs when, and the full run a tag needs)
 - **Date:** 2026-09-12
 - **Task:** P39 · TASK-039
 - **Refs:** PDD §16 (CI/CD) · CLAUDE.md (GitHub Actions, Docker, Kubernetes,
@@ -181,6 +182,52 @@ have run" is not a procedure. It also made this task verifiable:
 `infra/release/local/rehearse.sh` drives the real chart through a working
 release, a failed release and a rollback on a single-node k3s with the
 `infra/local` compose stack aliased in — no VPS, no DNS, no registry.
+
+---
+
+## 6. Amendment (TASK-148, 2026-10-22): a self-hosted CI pool, and the full run a tag needs
+
+**Why.** ~47.8k Linux minutes in seven days and a ~$300 Actions charge (owner,
+2026-10-22), Playwright 60% of it — WebKit alone 242 of one full pull request
+run's 573 job-minutes (run 39804551137).
+
+**Where CI runs.** Every `ci.yml` job runs on the self-hosted `jeiger-ci` pool:
+one Contabo VPS (`infra/ci-runner/`), a fresh runner container per job, each
+with its own Docker daemon, so two jobs' stacks never meet. The repository
+variable `CI_RUNNER=hosted` sends every job back to GitHub's `ubuntu-24.04` for
+when the box is down. **`deploy.yml` and `operand-images.yml` stay on GitHub's
+runners**: they hold a registry write token and the cluster's OIDC trust (§2),
+and the CI box holds neither — no production secret, no kubeconfig, no OIDC
+trust, no route to the cluster. A compromise of the CI box is a compromise of
+CI's own results, not of a release; the full-run gate below is what turns those
+results into a release decision, and it runs on a hosted runner.
+
+**What runs when** (the `changes` job decides; the `CI` gate reads its answer,
+so a leg an event does not schedule is not a leg, and a skip inside a leg that
+ran still fails it):
+
+| Event                      | Runs                                                                                               |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| pull request               | quality, audit, helm, every API part + coverage, images, **Playwright Chromium** (the PR's suites) |
+| push to `main`             | quality, audit, helm, the API unit parts and app boots, **Playwright WebKit** (every suite)        |
+| a tested merge to `main`   | **Playwright WebKit** (every suite) only                                                           |
+| nightly, workflow_dispatch | everything: every suite on both engines, every API part with the coverage floor, images            |
+
+This amends TASK-108h, which ran both engines on every pull request, and
+TASK-115's option A, which ran nothing on a push to `main` whose tree a pull
+request run had proved (a merge whose parents are exactly the `main` that run
+was green on and the pull request's head, read from the `ci/tested-base`
+status the `CI` gate writes). That merge still runs nothing the pull request
+ran — but WebKit now first runs on `main`, so it runs WebKit.
+
+**A tag needs a full run.** Neither a pull request run nor a push run proves a
+commit whole any more. `deploy.yml`'s `release` job therefore runs
+`infra/release/full-run.sh` first, on a tag push: a `schedule` or
+`workflow_dispatch` run of `ci.yml`, concluded `success`, on exactly the tag's
+commit — or the release stops before anything is built. A dispatch of
+`deploy.yml` (a redeploy or a rollback) does not ask: it re-runs a tag that
+passed when it was pushed, and a rollback to a tag older than the gate must not
+be refused by it. The prod operator additionally declines to tag without one.
 
 ---
 

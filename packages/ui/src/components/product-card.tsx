@@ -66,8 +66,13 @@ export interface ProductCardProps {
   linkComponent?: ElementType;
   /** See {@link ProductCardAvailability}. Absent means every action renders. */
   available?: ProductCardAvailability;
-  /** Suffix for an entry the viewer would have to upgrade for, e.g. `Upgrade`. */
-  upgradeLabel?: string;
+  /**
+   * Suffix for an entry the viewer would have to upgrade for, e.g. `Upgrade`.
+   * `null` draws no suffix: the entry still renders and `onAction` still fires,
+   * for a caller whose answer to the press says it all (signed out, the press
+   * goes to sign-in; TASK-144).
+   */
+  upgradeLabel?: string | null;
   /** Reflected on the Like item, so the card can show server state. */
   liked?: boolean;
   /** Reflected on the Wishlist item. */
@@ -143,6 +148,9 @@ export function ProductCard({
   const shows = (action: ProductCardAction): boolean => available?.[action] !== 'hide';
   /** `upgrade` renders the entry with a marker and still fires `onAction`. */
   const upgrades = (action: ProductCardAction): boolean => available?.[action] === 'upgrade';
+  /** The marker an `upgrade` entry carries, unless the caller asked for none. */
+  const mark = (action: ProductCardAction): ReactNode =>
+    upgrades(action) && upgradeLabel !== null ? <UpgradeMark label={upgradeLabel} /> : null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [tiltVars, setTiltVars] = useState<CSSProperties>({});
   const cardRef = useRef<HTMLDivElement>(null);
@@ -317,7 +325,7 @@ export function ProductCard({
                       >
                         <Icon name="heart" className="size-4" />
                         {liked ? 'Liked' : 'Like'}
-                        {upgrades('like') ? <UpgradeMark label={upgradeLabel} /> : null}
+                        {mark('like')}
                       </DropdownMenu.CheckboxItem>
                     ) : null}
                     {shows('wishlist') ? (
@@ -328,14 +336,14 @@ export function ProductCard({
                       >
                         <Icon name="bookmark" className="size-4" />
                         {wishlisted ? 'Wishlisted' : 'Wishlist'}
-                        {upgrades('wishlist') ? <UpgradeMark label={upgradeLabel} /> : null}
+                        {mark('wishlist')}
                       </DropdownMenu.CheckboxItem>
                     ) : null}
                     {shows('rate') ? (
                       <DropdownMenu.Item onSelect={fire('rate')} className="jg-menu-item">
                         <Icon name="star" className="size-4" />
                         Rate
-                        {upgrades('rate') ? <UpgradeMark label={upgradeLabel} /> : null}
+                        {mark('rate')}
                       </DropdownMenu.Item>
                     ) : null}
                     {/* `HOME-5`'s Gift this. Gated twice — the `gift_this` flag
@@ -345,7 +353,7 @@ export function ProductCard({
                       <DropdownMenu.Item onSelect={fire('gift')} className="jg-menu-item">
                         <Icon name="gift" className="size-4" />
                         Gift this
-                        {upgrades('gift') ? <UpgradeMark label={upgradeLabel} /> : null}
+                        {mark('gift')}
                       </DropdownMenu.Item>
                     ) : null}
 
@@ -360,9 +368,7 @@ export function ProductCard({
                       >
                         <Icon name="users" className="size-4" />
                         Create Meetup
-                        {upgrades('create-meetup-event') ? (
-                          <UpgradeMark label={upgradeLabel} />
-                        ) : null}
+                        {mark('create-meetup-event')}
                       </DropdownMenu.Item>
                     ) : null}
                     {shows('create-date-event') ? (
@@ -372,9 +378,7 @@ export function ProductCard({
                       >
                         <Icon name="calendar-heart" className="size-4" />
                         Set Up a Date
-                        {upgrades('create-date-event') ? (
-                          <UpgradeMark label={upgradeLabel} />
-                        ) : null}
+                        {mark('create-date-event')}
                       </DropdownMenu.Item>
                     ) : null}
                   </DropdownMenu.Content>

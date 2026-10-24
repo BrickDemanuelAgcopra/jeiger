@@ -896,7 +896,7 @@ describe('helm chart — the api startup budget (TASK-108x)', () => {
    * on the api-core image under `--cpus=0.2`: staging's 200m request, which is
    * what a pod is guaranteed on a busy node. 47.8 s with the OpenTelemetry ESM
    * hook narrowed to the instrumented modules; 96 s before (TASK-108x,
-   * Completed_Tasks.md). Re-measure and update this when boot changes shape.
+   * docs/tasks/completed/TASK-108x.md). Re-measure and update this when boot changes shape.
    */
   const MEASURED_BOOT_AT_REQUEST_S = 48;
 

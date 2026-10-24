@@ -65,6 +65,7 @@ import { answerPathOf } from '@/lib/registration-answers';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
+import { rememberPhoneCountry } from '@/lib/server/phone-countries';
 import { accessToken } from '@/lib/server/session';
 import {
   failure,
@@ -566,10 +567,13 @@ export async function addParticipant(
   const eventId = eventIdOf(form);
   if (eventId === null) return failure('That event could not be found.');
 
+  // TASK-133: the host's pick starts the next row's picker, kept or refused.
+  await rememberPhoneCountry(field(form, 'phoneCountry'));
   const parsed = EventParticipantWriteSchema.safeParse({
     name: field(form, 'name') ?? '',
     email: field(form, 'email'),
-    phone: participantPhoneOf(field(form, 'phone')),
+    // TASK-133: read for the country picked beside the box.
+    phone: participantPhoneOf(field(form, 'phone'), field(form, 'phoneCountry')),
   });
   if (!parsed.success) {
     return failure('That person could not be added. Check the highlighted boxes.', {

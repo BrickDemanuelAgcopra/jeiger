@@ -55,6 +55,13 @@ export const AFFILIATE_CLICKS_COOKIE = 'jg_aff';
 export const LOCALE_COOKIE = 'jg_locale';
 
 /**
+ * The country the host last picked beside a participant's phone box (TASK-133,
+ * PRD §12 q1236): a two-letter code and nothing else. `HttpOnly` — only the
+ * server reads it, to start the next row's picker on it.
+ */
+export const PHONE_COUNTRY_COOKIE = 'jg_phone_country';
+
+/**
  * `SameSite=Lax`, which CLAUDE.md names.
  *
  * `Strict` would break the one flow this app cannot break: an emailed

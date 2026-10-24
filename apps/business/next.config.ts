@@ -33,6 +33,8 @@
  * token, and `test/unit/server-boundary.test.ts` walks the import graph.
  */
 
+import { availableParallelism } from 'node:os';
+
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 
@@ -69,6 +71,15 @@ const nextConfig: NextConfig = {
   // `infra/docker/web.Dockerfile` copies `.next/standalone`. Without this the
   // `COPY` fails — loudly, which is the right outcome.
   output: 'standalone',
+
+  /*
+   * Build workers for the cores this process may use. Next counts
+   * `os.cpus()`, every core on the machine, so on a CI box whose instance is
+   * pinned to three of twelve it started eleven workers on three cores
+   * (TASK-148). `availableParallelism()` honours the affinity; on a machine
+   * with no pinning it is the same number, minus one as Next's own default.
+   */
+  experimental: { cpus: Math.max(1, availableParallelism() - 1) },
 
   // CLAUDE.md, Frontend: "typed routes". The dashboard's navigation is derived
   // from `src/lib/nav.ts` and every link is `/b/[businessId]/…`; a dead one is

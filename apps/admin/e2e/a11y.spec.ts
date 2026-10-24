@@ -354,6 +354,48 @@ test.describe('signed in', () => {
     }
   });
 
+  /*
+   * Global Settings draws a row's forms only when its "Edit" disclosure is
+   * opened (TASK-161), so the per-screen sweep above sees the closed rows and
+   * no form. This is the same analysis with one row opened — by keyboard, so
+   * the opener is held to being reachable and operable without a pointer.
+   */
+  test('global settings with a row opened has no axe violations', async ({ page, browserName }) => {
+    test.setTimeout(AXE_MS_PER_SCREEN);
+    await useSession(page, session);
+    await page.goto('/system/global-settings', { waitUntil: 'networkidle' });
+
+    const row = page
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: 'rps.best_of', exact: true }) });
+    const opener = row.getByRole('button', { name: 'Edit rps.best_of', exact: true });
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await opener.focus();
+    await page.keyboard.press('Enter');
+
+    const closer = row.getByRole('button', { name: 'Close rps.best_of', exact: true });
+    await expect(closer).toHaveAttribute('aria-expanded', 'true');
+    const controls = await closer.getAttribute('aria-controls');
+    expect(controls).not.toBeNull();
+    await expect(page.locator(`[id="${controls}"]`)).toContainText('Save');
+
+    const { violations } = await new AxeBuilder({ page })
+      .include(`[id="${controls}"]`)
+      .withTags(TAGS)
+      .disableRules(TRACKED_SEPARATELY)
+      .setLegacyMode(browserName === 'webkit')
+      .analyze();
+    expect(violations, describe(violations)).toEqual([]);
+
+    // And the whole screen with it open, which is what the sweep cannot reach.
+    const whole = await new AxeBuilder({ page })
+      .withTags(TAGS)
+      .disableRules(TRACKED_SEPARATELY)
+      .setLegacyMode(browserName === 'webkit')
+      .analyze();
+    expect(whole.violations, describe(whole.violations)).toEqual([]);
+  });
+
   test('every screen has exactly one h1', async ({ page }) => {
     // axe cannot check this: several `<h1>`s is valid HTML and a broken
     // document outline, which is how a screen-reader user loses their place.

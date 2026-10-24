@@ -1,7 +1,7 @@
 /**
  * `LaunchCatalogueRunner` (TASK-117a) over in-memory fakes of the services it
  * calls. The real services and their SQL are exercised by the live run recorded
- * in Completed_Tasks.md; here, the runner's own decisions: what it writes, that a
+ * in docs/tasks/completed/TASK-117a.md; here, the runner's own decisions: what it writes, that a
  * second run writes nothing, that it never touches a listing it did not make,
  * that a photo moderation held keeps its product inactive, and how it closes.
  */

@@ -1,0 +1,93 @@
+- [x] TASK-105b · 2026-10-03 · PRD DATE-7 (Bee AI assistant pilot) · feature map §15 (Dates powered by Bee), §37 row 3 · PDD §5 (schema), §10 (a third match origin), §21 · ADR-161 (new) · PRD §12 q448, q1076 (updated), q1082–q1088 (new).
+  - **What shipped:**
+    - **Contracts (`packages/contracts/src/bee.ts`, new):**
+      - the questionnaire: `single`/`multi`/`scale` 1–5, no free text; `draft → live → retired`; `beeQuestionUpdateIssues` freezes a live question's kind and options;
+      - answers: `beeAnswerIssue`, `beeQuestionnaireComplete`;
+      - `beeCompatibility`, the fallback ranking;
+      - the model's strict answer and `beeResolvePicks`: tags only, an unknown tag or a repeat is dropped, a bad reason becomes `null`;
+      - proposals: `beeProposalStatusAt` and the `beeRespondDecision` table;
+      - member and admin read schemas;
+      - `MATCH_ORIGINS` gains `bee`;
+      - five `bee.*` config keys; the prompt key ships unregistered.
+    - **Migration `1789010600000-BeePilot`:**
+      - `bee_questions`, `bee_answers`, `bee_proposal_runs`;
+      - `bee_proposals`: one per pair, ever; status ⇔ the two answers ⇔ match id, one CHECK per column;
+      - `matches_origin_check` re-created with `bee`; `down` restores the old list.
+    - **`modules/dating/bee/` (new):**
+      - `BeePilotGate`: the `bee` arm of `bee_pilot`. `expose()` for the person acting; `assignmentFor()` by profile country for anybody else.
+      - `BeeService`:
+        - home and answers;
+        - the UTC-day draw: the deck's pool → never proposed and not busy → pilot members with complete answers → `beeCompatibility` shortlist → the model picks by tag, or the fallback;
+        - every read re-asks the other person;
+        - accept re-asks `assertSwipeable`, and the second accept is `MatchService.createFromBee`, with the proposal marked inside the match's transaction;
+        - decline is never gated.
+      - `BeeAdminService`:
+        - questionnaire CMS, audited, under `permission.catalog.*`;
+        - cohort manager over `bee_pilot`'s `targeting.cohort` and `countries`, via `FlagsService.update`, under `permission.flag.edit`;
+        - read-only assistant console under `permission.dating.read`.
+      - A data-rights contributor and two controllers.
+    - **Matches:** `createFromBee`. Instant Match and Bee share one private `createFromOrigin`.
+    - **Flags:**
+      - `FlagsService.update(key, mutate, actor)`: read-modify-write under the row lock; `set` now delegates to it.
+      - `removeFromCohorts` and a new `flag_cohorts` data-rights contributor. No flag cohort was ever scrubbed before.
+  - **Verification:**
+    - **Start of session:**
+      - `turbo run lint typecheck` 23/23, `format:check` clean.
+      - `pnpm outdated` showed only recorded holds (@swc/core, rrule-temporal, socket.io, jsdom, oxlint, the Expo-pinned mobile packages). Nothing upgraded.
+    - **Integration** (Testcontainers PostgreSQL, every migration, real `FlagsService`/`ExperimentsService`/`AuditService`), `bee.integration.test.ts` **20**:
+      - **Cohort gating:**
+        - offered: invited, in GB;
+        - not offered: uninvited; invited but asking from the US; invited with no country on the request;
+        - outside the cohort, every route but the home refuses with `flag`, nothing is drawn and no exposure is logged;
+        - proposals go only to pilot members, never to the uninvited, a US profile or no country — **asserted on the stored rows**;
+        - a 50/50 split offers Bee to the bee arm alone and proposes only bee-arm people;
+        - a paused experiment or the flag off offers nothing;
+        - a counterpart who leaves the cohort is hidden and cannot be accepted, and comes back when re-invited.
+      - **Proposals:**
+        - one draw per day;
+        - the model chooses from answers and is never sent an id;
+        - a refusal falls back to answers;
+        - an incomplete questionnaire draws nothing;
+        - both accepting makes one `origin = 'bee'` match, and a repeated accept answers it;
+        - a decline closes it for both and is allowed outside the pilot;
+        - an expired proposal is refused;
+        - five CHECKs hold.
+      - **Questionnaire:** the lifecycle and its four audit rows; answer validation.
+      - **Cohort manager:** two simultaneous invites both kept; the 500 cap.
+      - **Erasure:** both sides of a proposal, the answers and the cohort id; the exports.
+      - **Migration:** down, then up.
+    - **Related integration suites,** re-run one per process: experiments **11**, flags **19**, dating-matches **16**, account-erasure **9**.
+    - **Mutations,** each red and restored byte for byte from a copy:
+      - proposals read without the gate → the outside-cohort test fails;
+      - the counterpart not re-asked on read → the left-the-cohort test fails;
+      - the flag update without the row lock → the simultaneous-invites test fails;
+      - every candidate admitted → the pilot-only test fails.
+      - **The first attempt at the last one stayed green.** It removed a filter that was not the only guard. The test was strengthened to assert the stored rows, and the mutation moved to where the decision is made.
+    - **Unit:**
+      - `bee.test.ts` **7**: the gate's two questions and its failure, what the model is shown, a proposal as each person reads it, cohort removal;
+      - `instant-match.service.test.ts` **+3** (`createFromBee`): bee origin and no like; a refused claim rolls back; Date Mode off;
+      - contracts `bee.test.ts` **35**.
+    - **Totals:**
+      - api unit **667 files, 11 862 passed, 1 skipped, exit 0**;
+      - contracts **159 files, 3 388**;
+      - route sweeps (requires-sweep, admin-routes, route-shadowing) **25**;
+      - OpenAPI digest +249 lines, 0 deletions. The regenerator also reformatted the three tier files; that was formatting only, and they were restored;
+      - check-catalogues snapshot: +5 catalogues, and `MATCH_ORIGINS` updated.
+    - **End of session:**
+      - `turbo run lint typecheck` **23/23**, `format:check` clean.
+      - Two problems caught and fixed on the way: `format:check` found the rules file unformatted, and the package typecheck found a missing non-null in the contracts test that `tsc -p tsconfig.json` does not cover.
+    - **Not run:** Playwright/Detox (no client change; that is 105c); the rest of `test:integration`.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{bee.ts (new), config-keys.ts, dating.ts, index.ts}`, `test/bee.test.ts` (new).
+    - API:
+      - `src/migrations/1789010600000-BeePilot.ts` (new);
+      - `src/modules/dating/{bee/* (8 new), dto/bee.dto.ts (new), dating.module.ts, dating-errors.ts, matches/match.service.ts, README.md}`;
+      - `src/modules/flags/{flags.service.ts, flags.module.ts, flag-cohorts-data-rights.contributor.ts (new), README.md}`;
+      - `test/integration/bee.integration.test.ts` (new); `test/modules/dating/{bee.test.ts (new), instant-match.service.test.ts}`;
+      - `test/{requires-sweep.e2e.test.ts (MeDatingBeeController answer/respond universal), admin-routes.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`.
+    - Admin: `apps/admin/src/lib/nav.ts` (comment).
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-161-bee-pilot.md (new), adr/README.md}`, `.claude/rules/{api-dating-social-trust.md, api-platform.md}`, both task files.
+  - _P105b left:_
+    - PRD §12 q1082–q1088;
+    - TASK-105c renders Bee on web and phone;
+    - TASK-105d draws `/admin/dating/bee`, its questionnaire CMS and the cohort manager.

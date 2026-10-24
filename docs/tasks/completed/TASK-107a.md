@@ -1,0 +1,114 @@
+- [x] TASK-107a · 2026-10-07 · PRD MON-4 (white-label / multi-brand), §3.2 · feature map §39 row "White-label / multi-brand deployments" · PDD §4 (`monetization`), §5.2 (two tables), §6 (the brand in step 1), §21 (`brand.disabled_features`) · ADR-011 (new, the reserved number) · PRD §12 q1170–q1175 (new). **TASK-107 was split eight ways before any code (107a–h in Pending_Tasks.md, commit `c2763796`).**
+  - **What shipped:**
+    - **Contracts** `brands.ts` (new):
+      - the brand machine (`draft → active ⇄ suspended → retired`, with a reason required to take one down);
+      - hostnames: `normalizeBrandHostname` and `BrandHostnameSchema`;
+      - the TXT challenge: `_jeiger-verify.<host>`, `jeiger-verify=<token>`, `brandDomainChallengeMet`;
+      - **`resolveRequestBrand`**: the host wins, a differing header is `brand_mismatch`, an unknown one `unknown_brand`;
+      - `BRAND_HEADER`, `BRAND_OPERATOR_SETTINGS` (the four `site.*` keys), write and read schemas, `BrandPresentation`, `BRAND_REJECTIONS`.
+      - Also new: the flag `white_label`; the flag targeting dimension `brands` and `FlagContext.brandId`; the config key `brand.disabled_features` (scope `brand`, default `[]`); the business module `brand` and the permission `permission.brand.manage` (Owner and Administrator).
+    - **Migration `1789011500000-WhiteLabelBrands`:**
+      - `brands`: the slug is UNIQUE and shape-checked, and `brands_guard` freezes it and every retired row; `brands_down_has_reason`; the operator is a foreign key onto `partners`.
+      - `brand_domains`: the hostname is UNIQUE, its normal form a CHECK; `verified_has_instant`.
+      - Catalogue CHECKs are named; `down` is reversible.
+    - **`common/brand-scope.ts`:** `runInBrand` and `currentBrand` over `AsyncLocalStorage`.
+      - **`ConfigStore.get`** and **`FlagsService`** (`isOn`, `evaluateAll`, `allowsFeature`) take the ambient brand when the caller names none.
+      - A flag listed in the brand's `brand.disabled_features` is off on its storefront, and a feature set that cannot be read turns every flag off.
+      - The flag evaluator matches the `brands` dimension.
+    - **`monetization/brands/`** (new):
+      - `BrandsService`: the registry; transitions that open a brand need an active `brand` partner; `operatedBy` (another business's brand is `not_found`).
+      - `BrandDomainsService`: claim, verify by DNS TXT through `DOMAIN_TXT_RESOLVER` (`node:dns/promises`), remove.
+      - `BrandSettingsService`: theme and feature set as `brand:<slug>` rows through `ConfigStore.set`, and `GET /brand`'s presentation.
+      - `BrandDirectory`: one Redis snapshot, invalidated after every write, with a 300 s TTL.
+      - **`BrandContextMiddleware`**: on every route but the probes. With `white_label` off it does nothing. It refuses with 400 `brand_mismatch` or `unknown_brand`, or 503 `brand_unavailable`, and runs the request inside `runInBrand`.
+      - Also `BrandsStore` and the README.
+      - Routes:
+        - `/admin/brands[/:id]`, `…/status`, `…/domains[/:id[/verify]]`, `…/settings[/:key]`, `…/features` (read `permission.plan.read`, write `permission.finance.manage`);
+        - `/businesses/:id/brands[/:brandId]/…`: the same without the registry and status (`permission.brand.manage` at the business);
+        - public `GET /brand`.
+    - **Affiliates:** a `BRAND_PARTNERS` port and provider, exported by the `@Global()` `AffiliatesModule`.
+    - Wired into `app.module.ts`; `phase4-flags.sh` lists `white_label`.
+  - **Verification:**
+    - **Start of session:**
+      - `turbo run lint typecheck` 23/23, `format:check` clean.
+      - `pnpm outdated` took `@anthropic-ai/sdk` 0.132.0, `@aws-sdk/*` 3.1147.0, `@google/genai` 2.28.0, `nodemailer` 10.0.16 and the OpenTelemetry 0.223/2.12 set (commit `a24f8941`). The api ai, notification, telemetry and port tests (991) and game (72) were green after it.
+      - Everything else is a recorded hold (swc, rrule-temporal, socket.io, majors) or part of the Expo/React Native group.
+    - **Integration** `brands.integration.test.ts` (new) **25/25**: real PostgreSQL with every migration; real `ConfigStore`, `FlagsService`, `admin_audit` and partner registry. **The acceptance (tenant isolation):**
+      - **Host:**
+        - a verified domain of an active brand resolves, in any letter case; a pending domain, a foreign host and no host do not;
+        - a suspended brand stops resolving at once (the directory is invalidated) and its header is refused; once reinstated it resolves again; a retired brand never does;
+        - off a brand host, a header resolves its brand and an unknown one is 400; on a brand host, a header naming another brand is `brand_mismatch`;
+        - with the switch off nothing resolves; an unreadable directory answers 503 and `next` is never called.
+      - **Config:**
+        - A's rows (`site.name`, `rps.best_of`) answer only A's requests; B and the core get identical values;
+        - a change to the core reaches B but not A;
+        - **sixty interleaved requests over three storefronts** each see their own brand and value;
+        - outside a request the read is the core, and an explicit `brandId` still reads A.
+      - **Flags:**
+        - a `brands`-targeted flag is on for A alone;
+        - `calls` and `rps_challenge` switched off by A are off for A through `isOn`, `evaluateAll` and `allowsFeature('rps.challenge')`, and on for B and the core;
+        - a feature set cannot switch on what JEIGER has off.
+      - **Operators:**
+        - each business reaches only its own brand; an affiliate partner's business, a stranger and an unknown id are all `not_found`, and their lists are empty;
+        - non-theme keys (`rps.best_of`, `brand.disabled_features`) are `not_operator_setting`; a bad colour is `invalid` with `fieldErrors`;
+        - writes land at `brand:acme` only, and a reset restores the core's value;
+        - a retired brand changes nothing.
+      - **Registry, domains and the database:**
+        - registry refusals: `not_brand_partner`, `slug_taken` (retired slugs included), `partner_not_active`, `reason_required`, `invalid_transition`; audit rows are written, and with the switch off nothing is added;
+        - TXT verification: an absent record and a wrong token fail, the right token among other records passes;
+        - a hostname belongs to one brand at a time and is freed on removal; another brand's domain is `not_found`;
+        - the database refuses a changed slug, any change to a retired brand, a missing reason, a malformed hostname and a verified domain with no instant; the migration goes down and up.
+    - **Mutations** (copied aside, restored, checksums compared). **All 9 red**:
+      - A: the header ignored on a brand host;
+      - B: no ambient brand in `ConfigStore`;
+      - C: the feature set never read;
+      - D: any brand partner operates any brand;
+      - E: pending domains resolve;
+      - F: no invalidation on transition;
+      - G: `next()` outside the scope (4 red);
+      - H: any TXT record verifies;
+      - I: the `brands` targeting line dropped.
+    - **Unit:**
+      - `test/modules/monetization/brands.test.ts` (new) **25/25**: the scope (including a nested core), the middleware's decisions and refusals, the directory cache (garbage, Redis down, prototype names), the refusal mapping, every operator handler on `permission.brand.manage` at `businessId`, admin `@AdminOnly`, and `GET /brand` public.
+      - `flags.service.test.ts` +4: brand switch-off, the core asks nothing, the ambient brand, an unreadable feature set turns everything off.
+      - `config-store.test.ts` +1: the ambient brand, and an explicit brand winning.
+      - Contracts `brands.test.ts` (new): property tests (hostname idempotence, 1 000 runs; the host's brand never overridden, 2 000) and the role matrix (Owner and Administrator only); `flags.test.ts` and `flag-keys.test.ts` updated.
+    - **Sweeps:**
+      - OpenAPI digest regenerated (483 insertions, 0 deletions; tier files unchanged).
+      - `check-catalogues` snapshot edited textually (`BRAND_STATES`, `BRAND_DOMAIN_STATES`).
+      - `admin-routes` gained `AdminBrandsController`.
+      - requires-sweep, route-shadowing, public-routes and composition-roots green; `phase4-flags` 4/4.
+    - **Totals** (whole repo, `VITEST_MAX_WORKERS=6 turbo run test --concurrency=1 --continue --force`): **13/13 tasks**. config 68; contracts 3 591; ui 316; **api 674 files / 11 988 passed, 1 skipped**; game 50; business 836; web 1 087; admin 943; ui-native 340; mobile 686.
+    - **Integration, wider:**
+      - A full `test:integration` run was **stopped by Claude Code for low memory** after 74 of 104 files, 73 of them green.
+      - Its one red file was `affiliates.integration.test.ts` (22 red). Its migration test takes `Affiliates` down inline while `brands` references `partners`.
+      - Fixed: brands go down first and up last, there and in both affiliate suites' `beforeEach`; `down` now uses `IF EXISTS`.
+      - Then one file per process: affiliates 22/22, affiliate-payouts 14/14, brands 25/25, flags 19/19, config 23/23, bee 20/20, experiments 11/11, migrations 5/5.
+      - **Not re-run:** the full suite, because of the memory stop. The run's output does not say which 30 files it never reached.
+    - **End of session:** `turbo run lint typecheck` 23/23, `format:check` clean.
+    - **Not run / incomplete:**
+      - No Playwright or Detox: there is no screen yet (107e–h).
+      - No live `api-core` walk.
+      - `infra/helm/jeiger/verify.sh` is still inherited red (`CALLS_JITSI_ORIGIN`, TASK-104); this task adds no queue or deployable.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{brands.ts (new), flags.ts, flag-keys.ts, config-keys.ts, rbac.ts, index.ts}`, `test/{brands.test.ts (new), flags.test.ts, flag-keys.test.ts}`.
+    - API:
+      - `src/common/brand-scope.ts` (new);
+      - `src/migrations/1789011500000-WhiteLabelBrands.ts` (new);
+      - `src/modules/monetization/brands/*` (new);
+      - `src/modules/monetization/affiliates/{brand-partners.port.ts, brand-partners.provider.ts}` (new), `affiliates.module.ts`;
+      - `src/modules/config/config-store.service.ts`, `src/modules/flags/{flags.service.ts, flag-evaluator.ts}`, `src/app.module.ts`, `monetization/README.md`.
+    - Tests:
+      - `test/integration/brands.integration.test.ts` (new); `affiliates`, `affiliate-payouts`, `bee`, `experiments` and `flags` `.integration.test.ts`;
+      - `test/modules/monetization/brands.test.ts` (new), `test/modules/{flags/flags.service.test.ts, config/config-store.test.ts}`;
+      - `test/{admin-routes.e2e.test.ts, contract/openapi-surface.json, quality/check-catalogues.snapshot.json}`.
+    - Infra: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md, JEIGER_PDD.md, jeiger-feature-map.md, adr/ADR-011-tenant-isolation.md (new), adr/README.md}`, `.claude/rules/api-platform.md`, both task files.
+  - _P107a left:_ PRD §12 q1170–q1175:
+    - whether a brand may narrow the shared marketplace;
+    - account binding (107b) and brand CORS origins;
+    - further keys an operator should own;
+    - domain re-verification, and TLS and ingress per domain;
+    - brands run by an individual partner, and whether a partner's suspension should suspend its brands;
+    - per-brand allow-lists, and flags that can never be switched off.
+    - Next: TASK-107b.

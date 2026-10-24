@@ -1231,8 +1231,7 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   messages with **one sentence per box** in a non-`'use server'` module the action imports
   (`lib/participant-form.ts`), and say a cross-field rule (an email **or** a phone) **beside every box
   that fixes it**, not only on the path the schema hung it on. A value people write with punctuation (a
-  phone) is read as they write it — strip spaces, dashes, dots and brackets — but never guessed into a
-  country. The e2e types all three boxes, asserts the reason on the phone by accessible description and
+  phone) is read as they write it — strip spaces, dashes, dots and brackets — but never guessed into a country. **Revised by TASK-133 (owner D1, PRD §12 q1236): the country is chosen** — a picker beside the phone box, starting on the viewer's region (`x-jeiger-country`), always shown and editable; the action parses with `libphonenumber-js/max` (server only; the option list is built in the page, so no metadata reaches the browser) into E.164 and refuses a number not valid for that country. A number typed with `+` is read as written: libphonenumber calls the UK drama range `+44 7700 900xxx` invalid, and tightening what was already accepted is a separate decision. The e2e types all three boxes, asserts the reason on the phone by accessible description and
   **every** box's value after the refusal, then adds the corrected row; mutation: main's form, red.
 - **A `can()` refusal on an event form is worded by the form, with the quota's reset (`apps/web`, TASK-130b).**
   The API's 403 body is "You do not have access to this capability." whatever the step, so `FormError`
@@ -1318,3 +1317,15 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   a new glass accent, frame kind or glow class needs a line there. Chromium's UA keeps `backdrop-filter` under forced colours, and
   Playwright's `emulateMedia` has no `reducedTransparency` — emulate it through CDP
   `Emulation.setEmulatedMedia` and assert `matchMedia` first (`apps/web/e2e/glass-fallback.spec.ts`).
+- **An action on a big page answers with its row instead of revalidating (`apps/admin` Global Settings,
+  TASK-161).** A Server Action that calls `revalidatePath` answers with the **whole current page** re-rendered,
+  and the client re-reconciles every row: on a ~600-row page one save cost 16 s on a hosted runner while the API
+  answered in 0.5 s. Where a page draws a form per row, the action returns what it changed (`ConfigWriteResult`:
+  the `PUT`'s own rows, or the scope a 204 removed), a pure `rowsAfter` in a non-`server-only` module applies
+  it from a wrapper around the action passed to `useActionState`, and the row holds the list in state (a newer
+  page read replaces it). A **smaller** screen that shows what the value decides still asks for `refresh()`
+  (`refresh=1` in the form; the answer then carries `x-action-revalidated: 2`). And **a row's forms mount only
+  from its disclosure** — a `<button>` named "Edit <key>" with `aria-expanded` and `aria-controls` — so the page
+  is not ~1,170 live forms; closing unmounts them, so a reopened editor shows no earlier answer. The spec
+  asserts the **stored row** after each save, never the "Saved" sentence a second save finds already on screen,
+  and the axe sweep checks one row opened by keyboard.
