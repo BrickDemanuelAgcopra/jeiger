@@ -61,10 +61,18 @@ describe('ProductActions event buttons (q1250)', () => {
     expect(screen.getByRole('button', { name: 'Organizar una cita' })).toBeInTheDocument();
   });
 
-  it('draws nothing for a hidden gate and marks an upgrade', () => {
+  it('draws nothing for a hidden gate, and marks an upgrade only when signed in', () => {
     draw({ 'create-meetup-event': 'upgrade', 'create-date-event': 'hide' }, 'en', false);
     expect(screen.queryByRole('button', { name: /Set Up a Date/u })).toBeNull();
-    const meetup = screen.getByRole('button', { name: /^Create Meetup/u });
-    expect(meetup).toHaveTextContent(en.feed.signInLabel);
+    // Signed out, no mark: the press goes to sign-in, which says it (TASK-144a).
+    expect(screen.getByRole('button', { name: /^Create Meetup/u })).toHaveTextContent(
+      /^Create Meetup$/u,
+    );
+    cleanup();
+
+    draw({ 'create-meetup-event': 'upgrade', 'create-date-event': 'hide' }, 'en', true);
+    expect(screen.getByRole('button', { name: /^Create Meetup/u })).toHaveTextContent(
+      en.feed.upgradeLabel,
+    );
   });
 });
