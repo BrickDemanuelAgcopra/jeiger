@@ -13,7 +13,8 @@
 # ci-cache-<n>, mounted in the runner container only: it is what a job
 # downloads, never what it builds, and no container the job starts sees it.
 # pnpm's store is _work/.pnpm-store instead, on the same host directory as the
-# checkout, because pnpm hard-links only within one filesystem (Dockerfile).
+# checkout, because pnpm hard-links only within one filesystem (Dockerfile);
+# turbo's cache is _work/.turbo-cache beside it (TASK-148b).
 #
 # Both containers sit in ci-runner-<n>.slice, so the instance's memory cap
 # covers the runner, its daemon and every container a job starts in it. The

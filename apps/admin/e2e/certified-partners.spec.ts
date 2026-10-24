@@ -357,38 +357,53 @@ test('the Read-only Auditor reads every page and is offered no control', async (
   await expect(page.getByRole('table', { name: 'Commission lines' })).toBeVisible();
 });
 
-test('every page of the console passes axe', async ({ page }) => {
-  test.skip(admin === undefined || fixtureProgramId === undefined, STACK_REQUIRED);
-  test.setTimeout(180_000);
-  const { certificationId, businessId } = await plantCertification(fixtureProgramId as string);
-  const planted = await plantDisputedJob({
-    programId: fixtureProgramId as string,
-    certificationId,
-    businessId,
-  });
-  await useSession(page, adminSession);
+/*
+ * One test per screen, and WebKit runs axe in the page itself (`setLegacyMode`):
+ * TASK-163, as `a11y.spec.ts` since TASK-132, which says why. Each screen has
+ * the default budget; the walk of all eight had 180 s. The rows the screens
+ * draw are planted once, below.
+ */
+test.describe('every page of the console passes axe', () => {
+  let planted:
+    { programId: string; certificationId: string; jobId: string; statementId: string } | undefined;
 
-  for (const path of [
-    BASE,
-    `${BASE}/programs/${fixtureProgramId}`,
-    `${BASE}/applications`,
-    `${BASE}/applications/${certificationId}`,
-    `${BASE}/referral-jobs?state=disputed`,
-    `${BASE}/referral-jobs/${planted.jobId}`,
-    `${BASE}/statements`,
-    `${BASE}/statements/${planted.statementId}`,
-  ]) {
-    // oxlint-disable-next-line no-await-in-loop -- one tab, pages in order.
-    await page.goto(path);
-    // oxlint-disable-next-line no-await-in-loop
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // `color-contrast` is the shell's (the brand button and the nav's task tags,
-    // 4.15:1 and 3.97:1) and is tracked in `a11y.spec.ts`, as every console spec does.
-    // oxlint-disable-next-line no-await-in-loop
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(results.violations, path).toEqual([]);
+  test.beforeAll(async () => {
+    if (admin === undefined || fixtureProgramId === undefined) return;
+    const programId = fixtureProgramId;
+    const { certificationId, businessId } = await plantCertification(programId);
+    const { jobId, statementId } = await plantDisputedJob({
+      programId,
+      certificationId,
+      businessId,
+    });
+    planted = { programId, certificationId, jobId, statementId };
+  });
+
+  const screens: readonly (readonly [string, (rows: NonNullable<typeof planted>) => string])[] = [
+    [BASE, () => BASE],
+    [`${BASE}/programs/:id`, (rows) => `${BASE}/programs/${rows.programId}`],
+    [`${BASE}/applications`, () => `${BASE}/applications`],
+    [`${BASE}/applications/:id`, (rows) => `${BASE}/applications/${rows.certificationId}`],
+    [`${BASE}/referral-jobs?state=disputed`, () => `${BASE}/referral-jobs?state=disputed`],
+    [`${BASE}/referral-jobs/:id`, (rows) => `${BASE}/referral-jobs/${rows.jobId}`],
+    [`${BASE}/statements`, () => `${BASE}/statements`],
+    [`${BASE}/statements/:id`, (rows) => `${BASE}/statements/${rows.statementId}`],
+  ];
+  for (const [screen, pathOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(planted === undefined, STACK_REQUIRED);
+      const path = pathOf(planted!);
+      await useSession(page, adminSession);
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // `color-contrast` is the shell's (the brand button and the nav's task tags,
+      // 4.15:1 and 3.97:1) and is tracked in `a11y.spec.ts`, as every console spec does.
+      const results = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(results.violations, path).toEqual([]);
+    });
   }
 });

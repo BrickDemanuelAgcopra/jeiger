@@ -31,10 +31,10 @@
  */
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Cookie, type Page } from '@playwright/test';
 
 import { collectCspViolations, describeViolations } from './support/csp';
-import { signIn } from './support/dashboard';
+import { sessionCookies, signIn, useSession } from './support/dashboard';
 import {
   apiAs,
   apiIsUp,
@@ -239,47 +239,60 @@ const CONSOLE_SECTIONS = [
   '/manage',
 ] as const;
 
-test('every organizer console screen has no axe or CSP violations', async ({ page }) => {
-  test.skip(fixtures === undefined, skipReason ?? STACK_REQUIRED);
-  if (fixtures === undefined) return;
-  test.setTimeout(240_000);
+/*
+ * One test per screen, each with the default budget (TASK-163, as `a11y.spec.ts`,
+ * which says why), and WebKit runs axe in the page itself (`setLegacyMode`). The
+ * group and the organizer's session are made once, below: one sign-in, not one
+ * per screen, which would cross the `auth` bucket.
+ */
+test.describe('every organizer console screen has no axe or CSP violations', () => {
+  let groupId: string | undefined;
+  let organizerCookies: readonly Cookie[] = [];
 
-  const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const created = await apiAs(fixtures.organizer, '/groups', {
-    method: 'POST',
-    body: {
-      name: `${PREFIX} Sweep ${unique}`,
-      slug: `p51-sweep-${unique}`,
-      membershipPolicy: 'open',
-      photoRequired: false,
-    },
+  test.beforeAll(async ({ browser }) => {
+    if (fixtures === undefined) return;
+    const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const created = await apiAs(fixtures.organizer, '/groups', {
+      method: 'POST',
+      body: {
+        name: `${PREFIX} Sweep ${unique}`,
+        slug: `p51-sweep-${unique}`,
+        membershipPolicy: 'open',
+        photoRequired: false,
+      },
+    });
+    expect(created.status, await created.clone().text()).toBe(201);
+    ({ id: groupId } = (await created.json()) as { id: string });
+    organizerCookies = await sessionCookies(browser, fixtures.organizer);
   });
-  expect(created.status, await created.clone().text()).toBe(201);
-  const { id: groupId } = (await created.json()) as { id: string };
 
-  const violations = await collectCspViolations(page);
-  await signIn(page, fixtures.organizer);
-
-  for (const route of [
-    '/groups/new',
-    ...CONSOLE_SECTIONS.map((suffix) => `/g/${groupId}${suffix}`),
-  ]) {
-    violations.length = 0;
-    // oxlint-disable-next-line no-await-in-loop -- each iteration navigates the same page
-    await page.goto(route, { waitUntil: 'networkidle' });
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    const { violations: axe } = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(
-      axe.map(
-        (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
-      ),
-      route,
-    ).toEqual([]);
-    expect(violations, describeViolations(route, violations)).toEqual([]);
+  const screens: readonly (readonly [string, (id: string) => string])[] = [
+    ['/groups/new', () => '/groups/new'],
+    ...CONSOLE_SECTIONS.map(
+      (suffix) => [`/g/:id${suffix}`, (id: string) => `/g/${id}${suffix}`] as const,
+    ),
+  ];
+  for (const [screen, routeOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(fixtures === undefined, skipReason ?? STACK_REQUIRED);
+      if (groupId === undefined) return;
+      const route = routeOf(groupId);
+      const violations = await collectCspViolations(page);
+      await useSession(page, organizerCookies);
+      await page.goto(route, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      const { violations: axe } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(
+        axe.map(
+          (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
+        ),
+        route,
+      ).toEqual([]);
+      expect(violations, describeViolations(route, violations)).toEqual([]);
+    });
   }
 });

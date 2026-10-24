@@ -340,31 +340,40 @@ test('the Read-only Auditor reads every page and is offered no control', async (
   ).toBeVisible();
 });
 
-test('axe finds nothing on the consoles', async ({ page }) => {
-  test.skip(fixturePartner === undefined, STACK_REQUIRED);
-  const planted = fixturePartner!;
-  await useSession(page, adminSession);
-  for (const path of [
-    BASE,
-    `${BASE}/partners/${planted.id}`,
-    `${BASE}/conversions`,
-    `${BASE}/conversions/${planted.reversed}`,
-    `${BASE}/conversions/${planted.refused}`,
-    `${BASE}/payouts`,
-    `${BASE}/ordering-statements`,
-    COMMISSIONS,
-  ]) {
-    // oxlint-disable-next-line no-await-in-loop -- one tab, pages in order.
-    await page.goto(path);
-    // oxlint-disable-next-line no-await-in-loop
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // oxlint-disable-next-line no-await-in-loop
-    const results = await new AxeBuilder({ page })
-      .withTags(TAGS)
-      // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
-      .disableRules(['color-contrast'])
-      .analyze();
-    expect(results.violations, path).toEqual([]);
+/*
+ * One test per screen (TASK-163), as `a11y.spec.ts` since TASK-132: as one
+ * walk, WebKit timed out in `frame.evaluate` with no screen named (run
+ * 40026350407). WebKit runs axe in the page itself (`setLegacyMode`), because
+ * the blank page axe opens to finish a run can stop answering there; the
+ * console has no cross-origin frames, so legacy mode tests what the default does.
+ */
+test.describe('axe finds nothing on the consoles', () => {
+  type Planted = NonNullable<typeof fixturePartner>;
+  const screens: readonly (readonly [string, (planted: Planted) => string])[] = [
+    [BASE, () => BASE],
+    [`${BASE}/partners/:id`, (planted) => `${BASE}/partners/${planted.id}`],
+    [`${BASE}/conversions`, () => `${BASE}/conversions`],
+    [`${BASE}/conversions/:reversed`, (planted) => `${BASE}/conversions/${planted.reversed}`],
+    [`${BASE}/conversions/:refused`, (planted) => `${BASE}/conversions/${planted.refused}`],
+    [`${BASE}/payouts`, () => `${BASE}/payouts`],
+    [`${BASE}/ordering-statements`, () => `${BASE}/ordering-statements`],
+    [COMMISSIONS, () => COMMISSIONS],
+  ];
+  for (const [screen, pathOf] of screens) {
+    test(screen, async ({ page, browserName }) => {
+      test.skip(fixturePartner === undefined, STACK_REQUIRED);
+      const path = pathOf(fixturePartner!);
+      await useSession(page, adminSession);
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        // The shell's brand colours are tracked in a11y.spec.ts, as in every console spec.
+        .disableRules(['color-contrast'])
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(results.violations, path).toEqual([]);
+    });
   }
 });
 
