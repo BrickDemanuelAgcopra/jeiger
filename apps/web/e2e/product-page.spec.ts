@@ -6,7 +6,8 @@
  *    most of the card, and it opened nothing: the title's stretched link was
  *    boxed into the text band. The spec presses the photo, not the title.
  * 2. **The product page** shows the product, its shop (linked), its price, its
- *    reviews section, and — signed out — "Sign in" prompts that carry the page.
+ *    reviews section, and — signed out — "Sign in" prompts that carry the page;
+ *    its action bar's Like/Wishlist/Rate carry no "Sign in" mark (TASK-144a).
  * 3. **A product search result opens the product page**, where it used to be
  *    `/biz/<product slug>`, a listing that does not exist.
  * 4. **Registering from a sign-in prompt comes back**: `/login?next=` offers
@@ -113,6 +114,18 @@ test.describe('the product page', () => {
       `/login?next=${next}`,
     );
     await axe(page);
+
+    // TASK-144a: the action bar's Like, Wishlist and Rate carry no "Sign in"
+    // mark, as the card's menu (TASK-144) — and a press still goes to sign-in.
+    await expect(main.getByRole('button', { name: /^Like$/u })).toBeVisible();
+    await expect(main.getByRole('button', { name: /^Wishlist$/u })).toBeVisible();
+    await expect(main.getByRole('button', { name: /^Rate$/u })).toBeVisible();
+    await expect(main.getByRole('button', { name: /Sign in$/u })).toHaveCount(0);
+    await hydrated(page, 'main button[aria-pressed]');
+    await main.getByRole('button', { name: /^Like$/u }).click();
+    await expect(page).toHaveURL(
+      (url) => url.pathname === '/login' && url.search === `?next=${next}`,
+    );
   });
 
   test('a product search result opens the product page, not a missing listing', async ({

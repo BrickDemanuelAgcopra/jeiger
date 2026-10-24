@@ -143,6 +143,25 @@ describe('configuration', () => {
     expect(new StripeClient(env()).isConfigured()).toBe(true);
   });
 
+  it('treats a value not shaped like a secret key as absent (TASK-146)', () => {
+    for (const key of [
+      'not-configured',
+      'pk_test_51abcdefghijklmnop',
+      'sk_prod_51abcdefghijklmnop',
+      'sk_test_short',
+      'whsec_51abcdefghijklmnop',
+    ]) {
+      expect(new StripeClient(env(key)).isConfigured(), key).toBe(false);
+    }
+    for (const key of [
+      'sk_live_51abcdefghijklmnop',
+      'rk_test_51abcdefghijklmnop',
+      'rk_live_51abcdefghijklmnop',
+    ]) {
+      expect(new StripeClient(env(key)).isConfigured(), key).toBe(true);
+    }
+  });
+
   it('answers every call with StripeNotConfiguredError when it has no key', async () => {
     const client = new StripeClient(env(''));
 
@@ -984,6 +1003,25 @@ describe('error translation', () => {
         }),
       ),
     ).rejects.toMatchObject({ kind: 'rate_limited' });
+  });
+
+  it('answers a key Stripe refuses as not configured, never a provider fault (TASK-146)', async () => {
+    await expect(
+      failing(
+        new Stripe.errors.StripeAuthenticationError({
+          type: 'authentication_error',
+          message: 'Invalid API Key provided: sk_test_****',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(StripeNotConfiguredError);
+    await expect(
+      failing(
+        new Stripe.errors.StripePermissionError({
+          type: 'invalid_request_error',
+          message: 'The provided key does not have access to this resource.',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(StripeNotConfiguredError);
   });
 
   it('reduces anything else to a kind and a sentence that names no vendor', async () => {

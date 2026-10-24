@@ -1,0 +1,15 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "description": "Unit tests. test/unit/nav.test.ts reads the feature map and Pending_Tasks.md, and a dozen console tests read the API's controllers and services under apps/api/src — all outside this package, which does not depend on @jeiger/api — so a change to any of them must invalidate a cached result (TASK-148b). apps/api/test/infra/turbo-test-inputs.test.ts holds this list to what the tests read.",
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/src/**",
+        "$TURBO_ROOT$/docs/jeiger-feature-map.md",
+        "$TURBO_ROOT$/Pending_Tasks.md"
+      ]
+    }
+  }
+}
