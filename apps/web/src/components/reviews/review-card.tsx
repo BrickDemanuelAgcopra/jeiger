@@ -89,7 +89,11 @@ export function ReviewCard({
   return (
     <article className="flex flex-col gap-3 border-b border-border py-4 last:border-b-0">
       <div className="flex flex-wrap items-center gap-3">
-        <RatingStars value={review.rating} emptyLabel={t('noRating')} label={t('ratingLabel')} />
+        <RatingStars
+          value={review.rating}
+          emptyLabel={t('noRating')}
+          label={String(t.raw('ratingLabel'))}
+        />
         <time dateTime={review.createdAt} className="text-xs text-foreground-muted">
           {new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
             new Date(review.createdAt),
