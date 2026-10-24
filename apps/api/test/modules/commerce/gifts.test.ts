@@ -37,11 +37,16 @@ import {
   mintRedeemCode,
   type GiftRefusal,
 } from '../../../src/modules/commerce/gifts/gift.service.js';
+import { BillingRejectedError } from '../../../src/modules/commerce/billing/billing.service.js';
 import {
   GiftsController,
   mapGiftError,
+  mapGiftSendError,
 } from '../../../src/modules/commerce/gifts/gifts.controller.js';
-import { StripeNotConfiguredError } from '../../../src/modules/commerce/stripe/stripe.gateway.js';
+import {
+  StripeCallError,
+  StripeNotConfiguredError,
+} from '../../../src/modules/commerce/stripe/stripe.gateway.js';
 import type { NotificationTrigger } from '../../../src/modules/notification/notification.types.js';
 
 const GIFT = '76767676-aaaa-4aaa-8aaa-76767676aa01';
@@ -122,6 +127,43 @@ describe('mapGiftError', () => {
     expect(mapGiftError(new StripeNotConfiguredError())).toBeInstanceOf(
       ServiceUnavailableException,
     );
+  });
+});
+
+describe('mapGiftSendError (TASK-146)', () => {
+  const unavailable: [string, unknown][] = [
+    ['no usable key', new StripeNotConfiguredError()],
+    ['billing says not configured', new BillingRejectedError('not_configured', 'no')],
+    ['Stripe unreachable', new StripeCallError('paymentIntents.create', 'down', 'provider')],
+    ['Stripe throttling', new StripeCallError('paymentIntents.create', 'slow', 'rate_limited')],
+  ];
+
+  it.each(unavailable)('answers %s as a 503 payments_unavailable, never a 500', (_label, error) => {
+    const mapped = mapGiftSendError(error) as HttpException;
+    expect(mapped).toBeInstanceOf(ServiceUnavailableException);
+    expect(mapped.getStatus()).toBe(503);
+    expect(mapped.getResponse()).toMatchObject({ reason: 'payments_unavailable' });
+  });
+
+  it('keeps a declined card a 400 and a gift refusal its own status', () => {
+    const declined = mapGiftSendError(
+      new StripeCallError('paymentIntents.create', 'Your card was declined.', 'card_declined'),
+    ) as HttpException;
+    expect(declined.getStatus()).toBe(400);
+    expect(declined.getResponse()).toMatchObject({ reason: 'card_declined' });
+    const busy = mapGiftSendError(
+      new GiftRejectedError('business_not_payable', 'not yet'),
+    ) as HttpException;
+    expect(busy.getStatus()).toBe(409);
+  });
+
+  it('leaves other billing refusals and unknown errors to the existing mapping', () => {
+    const frozen = mapGiftSendError(
+      new BillingRejectedError('payments_frozen', 'frozen'),
+    ) as HttpException;
+    expect(frozen.getStatus()).toBe(403);
+    const unknown = new Error('a bug');
+    expect(mapGiftSendError(unknown)).toBe(unknown);
   });
 });
 

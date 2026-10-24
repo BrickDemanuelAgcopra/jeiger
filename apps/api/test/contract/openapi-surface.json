@@ -18603,7 +18603,8 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
-        "409": "application/json:ErrorResponseDto"
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },

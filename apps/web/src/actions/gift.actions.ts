@@ -136,6 +136,14 @@ export async function sendGift(
       ),
     );
   } catch (error) {
+    // TASK-146: the API's deliberate 503 arrives reasonless (q680), and on this
+    // route it only ever means "this deployment cannot take payments" — nothing
+    // was charged, so the form says come back later rather than "an unexpected error".
+    if (error instanceof ApiError && error.status === 503) {
+      return failure('Gifting isn’t available yet. Try again later.', {
+        code: 'payments_unavailable',
+      });
+    }
     return fromApi(error, 'This gift could not be sent.');
   }
 }
