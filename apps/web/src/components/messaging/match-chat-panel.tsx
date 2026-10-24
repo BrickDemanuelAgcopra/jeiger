@@ -21,6 +21,7 @@ import { askToVerify, suggestDate } from '@/actions/dating.actions';
 import { Countdown } from '@/components/dating/match-card';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 import { firstMoveKey, timerRunning, type PersonCard } from '@/lib/dating-view';
+import { glassPanel } from '@/lib/glass';
 
 export function MatchChatPanel({
   match,
@@ -47,7 +48,7 @@ export function MatchChatPanel({
   return (
     <section
       aria-label={t('panelLabel', { name })}
-      className="flex flex-col gap-3 rounded-2xl border border-border p-4"
+      className={glassPanel('flex flex-col gap-3 p-4')}
       data-testid="match-panel"
     >
       <p className="type-body-sm" data-testid="first-move">

@@ -14,7 +14,7 @@ import {
   type LeaderboardPeriod,
   type RpsLeaderboard,
 } from '@jeiger/contracts';
-import { Card, RpsLeaderboardRow, Tabs, useTheme } from '@jeiger/ui-native';
+import { GlassSurface, RpsLeaderboardRow, Tabs, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -138,7 +138,7 @@ export default function LeaderboardScreen() {
                 message="Nobody is on this board yet."
               />
             ) : (
-              <Card padding={0}>
+              <GlassSurface padding={0}>
                 {board.entries.map((entry) => (
                   <RpsLeaderboardRow
                     key={entry.userId}
@@ -149,7 +149,7 @@ export default function LeaderboardScreen() {
                     testID={`board-row-${String(entry.rank)}`}
                   />
                 ))}
-              </Card>
+              </GlassSurface>
             )}
           </View>
         )}

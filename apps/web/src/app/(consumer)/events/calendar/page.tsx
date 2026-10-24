@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 
+import { glassNotice } from '@/lib/glass';
 import { CalendarFeedControls, GoogleCalendarConnect } from '@/components/events/calendar-controls';
 import { Section } from '@/components/events/event-fields';
 import {
@@ -90,9 +91,7 @@ export default async function CalendarPage({
       </div>
 
       {outcome === 'connected' || outcome === 'failed' ? (
-        <output className="block rounded-md border border-border p-3 text-sm">
-          {t(`google.outcome.${outcome}`)}
-        </output>
+        <output className={glassNotice('py-3')}>{t(`google.outcome.${outcome}`)}</output>
       ) : null}
 
       <nav aria-label={t('monthNav')} className="flex items-center justify-between">

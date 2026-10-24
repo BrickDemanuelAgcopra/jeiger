@@ -46,7 +46,7 @@ import {
   type ProfileRecommendationView,
   type RecommendationLinkRefusal,
 } from '@jeiger/contracts';
-import { Button, Card, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { Notice } from '@/components/dating/parts';
 import { Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -171,7 +171,7 @@ export default function RecommendationLinkScreen() {
           </Notice>
         ) : (
           <>
-            <Card>
+            <GlassSurface>
               <View style={{ gap: theme.space[2] }}>
                 <Text style={{ ...theme.type.h3, color: theme.colors.foreground }}>
                   {`${view.recommendedBy ?? SOMEONE} thinks you should meet ${
@@ -186,7 +186,7 @@ export default function RecommendationLinkScreen() {
                   who they are.
                 </Text>
               </View>
-            </Card>
+            </GlassSurface>
 
             {problem === null ? null : <Notice testID="recommendation-problem">{problem}</Notice>}
 

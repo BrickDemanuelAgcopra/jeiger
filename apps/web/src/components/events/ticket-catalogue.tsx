@@ -37,6 +37,7 @@ import { useTranslations } from 'next-intl';
 import { Badge, Button, Input, Select, formatMoney } from '@jeiger/ui';
 import { TICKET_TIER_STATUSES, type TicketPromo, type TicketTier } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import type { ActionResult } from '@/actions/action-result';
 import {
   deleteTicketPromo,
@@ -46,6 +47,7 @@ import {
 } from '@/actions/ticket.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { isKnownRefusal } from '@/lib/refusal-copy';
 import { TICKET_REFUSALS } from '@/lib/ticket-view';
 
@@ -66,7 +68,7 @@ export function TicketCatalogue({
 
   return (
     <div className="flex flex-col gap-10">
-      <section aria-labelledby="tiers-heading" className="flex flex-col gap-4">
+      <section aria-labelledby="tiers-heading" className={glassPanel({ className: 'gap-4' })}>
         <h2 id="tiers-heading" className="type-h3">
           {t('tiersHeading')}
         </h2>
@@ -84,7 +86,7 @@ export function TicketCatalogue({
         <TierForm csrf={csrf} eventId={eventId} tier={null} />
       </section>
 
-      <section aria-labelledby="promos-heading" className="flex flex-col gap-4">
+      <section aria-labelledby="promos-heading" className={glassPanel({ className: 'gap-4' })}>
         <h2 id="promos-heading" className="type-h3">
           {t('promosHeading')}
         </h2>
@@ -177,7 +179,11 @@ function TierForm({
 }): React.JSX.Element {
   const t = useTranslations('events.tickets');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(saveTicketTier, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(saveTicketTier, { resetOnSuccess: true });
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
@@ -185,7 +191,7 @@ function TierForm({
 
   return (
     <form
-      action={formAction}
+      {...formActionForm}
       className="flex flex-col gap-3 rounded-lg border border-border-muted p-4"
       aria-label={tier === null ? t('addTier') : t('editTier', { name: tier.name })}
       data-testid={tier === null ? 'tier-new-form' : 'tier-edit-form'}
@@ -351,7 +357,11 @@ function PromoForm({
 }): React.JSX.Element {
   const t = useTranslations('events.tickets');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(saveTicketPromo, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(saveTicketPromo, { resetOnSuccess: true });
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
@@ -359,7 +369,7 @@ function PromoForm({
 
   return (
     <form
-      action={formAction}
+      {...formActionForm}
       className="flex flex-col gap-3 rounded-lg border border-border-muted p-4"
       aria-label={t('addPromo')}
       data-testid="promo-new-form"

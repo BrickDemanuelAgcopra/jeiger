@@ -29,6 +29,7 @@ import {
   setPostLiked,
   startDiscussion,
 } from '@/actions/group.actions';
+import { glassPanel } from '@/lib/glass';
 import { CsrfField, errorFor, FormError } from '@/components/forms/form-parts';
 
 interface GroupRef {
@@ -71,7 +72,7 @@ export function DiscussionComposer(props: GroupRef): React.JSX.Element {
     <form
       action={formAction}
       aria-label={t('composerLabel')}
-      className="flex max-w-2xl flex-col gap-3 rounded-md border border-border p-4"
+      className={glassPanel('flex max-w-2xl flex-col gap-3 p-4')}
     >
       <GroupFields {...props} />
       <FormError result={result} />

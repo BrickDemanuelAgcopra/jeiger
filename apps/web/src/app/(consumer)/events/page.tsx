@@ -11,10 +11,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { Badge, Button, cn, EventCard } from '@jeiger/ui';
+import { Badge, Button, chipVariants, EventCard, Icon } from '@jeiger/ui';
 
 import { EVENT_CALENDAR_LISTS, type EventCalendarList } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import { eventHref, formatEventWhen } from '@/lib/event-form';
 import { MY_DONATIONS_PATH } from '@/lib/giving-view';
 import { WALLET_PATH } from '@/lib/ticket-view';
@@ -51,12 +52,17 @@ export default async function MyEventsPage({
   };
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="type-h1">{t('heading')}</h1>
-        <div className="flex gap-2">
+    // TASK-117s PR-2: the kit's hero row (headline left, actions right), the
+    // kit's chips for the lists, and its event cards on the page's glow.
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <h1 className="type-h1 text-pretty">{t('heading')}</h1>
+        <div className="flex flex-wrap gap-2">
           <Button asChild variant="secondary" size="sm">
-            <Link href="/events/calendar">{t('calendar')}</Link>
+            <Link href="/events/calendar">
+              <Icon name="calendar" />
+              {t('calendar')}
+            </Link>
           </Button>
           {/*
            * The wallet (P86c). Here because a ticket is for an event and this
@@ -66,14 +72,23 @@ export default async function MyEventsPage({
            * with no way in.
            */}
           <Button asChild variant="secondary" size="sm">
-            <Link href={WALLET_PATH}>{t('tickets')}</Link>
+            <Link href={WALLET_PATH}>
+              <Icon name="qr-code" />
+              {t('tickets')}
+            </Link>
           </Button>
           {/* TASK-103c · `RSVP-5` — what this account has given, beside what it has bought. */}
           <Button asChild variant="secondary" size="sm">
-            <Link href={MY_DONATIONS_PATH}>{t('donations')}</Link>
+            <Link href={MY_DONATIONS_PATH}>
+              <Icon name="gift" />
+              {t('donations')}
+            </Link>
           </Button>
           <Button asChild size="sm">
-            <Link href="/events/new">{t('create')}</Link>
+            <Link href="/events/new">
+              <Icon name="calendar-plus" />
+              {t('create')}
+            </Link>
           </Button>
         </div>
       </div>
@@ -84,10 +99,8 @@ export default async function MyEventsPage({
             key={name}
             href={href({ list: name }) as `/events?${string}`}
             aria-current={name === list ? 'page' : undefined}
-            className={cn(
-              'rounded-pill border px-3 py-1 text-sm',
-              name === list ? 'border-foreground font-semibold' : 'border-border',
-            )}
+            // The kit's glass chip, as a link: a selected chip inverts.
+            className={chipVariants({ selected: name === list })}
           >
             {t(`lists.${name}`)}
           </Link>
@@ -95,16 +108,20 @@ export default async function MyEventsPage({
       </nav>
 
       {page.pending !== undefined ? (
-        <output className="block text-sm text-foreground-muted">{t('pending')}</output>
+        <output className={glassPanel({ className: 'block text-sm text-foreground-muted' })}>
+          {t('pending')}
+        </output>
       ) : page.items.length === 0 ? (
-        <p className="text-sm text-foreground-muted">{t(`empty.${list}`)}</p>
+        <p className={glassPanel({ className: 'block text-sm text-foreground-muted' })}>
+          {t(`empty.${list}`)}
+        </p>
       ) : (
         // The kit's event card (feature map §11, "event lists"). The list read is
         // the public view, which carries `status` but not PDD §8.1's negotiation
         // state, so the corner shows the status in this language; the eyebrow is
         // the type's own word, coloured only for the two kinds the kit pairs.
         <ul
-          className="grid gap-4 sm:grid-cols-2"
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
           aria-label={t(`lists.${list}`)}
           data-testid="my-events"
         >
@@ -129,24 +146,26 @@ export default async function MyEventsPage({
       )}
 
       {page.total <= MY_EVENTS_PAGE_SIZE ? null : (
-        <nav aria-label={t('pagination')} className="flex gap-3 text-sm">
+        <nav aria-label={t('pagination')} className="flex gap-2">
           {offset === 0 ? null : (
-            <Link
-              href={
-                href({ offset: Math.max(0, offset - MY_EVENTS_PAGE_SIZE) }) as `/events?${string}`
-              }
-              className="underline"
-            >
-              {t('previous')}
-            </Link>
+            <Button asChild variant="secondary" size="sm">
+              <Link
+                href={
+                  href({ offset: Math.max(0, offset - MY_EVENTS_PAGE_SIZE) }) as `/events?${string}`
+                }
+              >
+                <Icon name="chevron-left" />
+                {t('previous')}
+              </Link>
+            </Button>
           )}
           {offset + MY_EVENTS_PAGE_SIZE >= page.total ? null : (
-            <Link
-              href={href({ offset: offset + MY_EVENTS_PAGE_SIZE }) as `/events?${string}`}
-              className="underline"
-            >
-              {t('next')}
-            </Link>
+            <Button asChild variant="secondary" size="sm">
+              <Link href={href({ offset: offset + MY_EVENTS_PAGE_SIZE }) as `/events?${string}`}>
+                {t('next')}
+                <Icon name="chevron-right" />
+              </Link>
+            </Button>
           )}
         </nav>
       )}

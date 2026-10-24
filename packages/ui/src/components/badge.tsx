@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
+import { glassControl } from '../lib/glass.js';
 import { EVENT_STATE_LABELS, type EventState } from '@jeiger/contracts';
 
 const badgeVariants = cva(
@@ -15,7 +16,8 @@ const badgeVariants = cva(
         warning: 'bg-warning-soft text-warning',
         danger: 'bg-danger-soft text-danger',
         solid: 'bg-brand text-brand-foreground',
-        glass: 'border border-border-strong bg-glass text-foreground backdrop-blur-glass',
+        /* The lens in the top half, gone by 25% of the height, where a badge's glyphs start. */
+        glass: `${glassControl} bg-size-[100%_50%] border-glass-border bg-glass-control text-foreground inset-shadow-glass`,
         /** Event-state pills read on a neutral chip; the dot carries the colour. */
         state: 'bg-surface-muted text-foreground',
       },

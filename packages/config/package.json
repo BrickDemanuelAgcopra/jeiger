@@ -31,6 +31,10 @@
     "./color": {
       "types": "./dist/color.d.ts",
       "default": "./dist/color.js"
+    },
+    "./glass-contrast": {
+      "types": "./dist/glass-contrast.d.ts",
+      "default": "./dist/glass-contrast.js"
     }
   },
   "files": [

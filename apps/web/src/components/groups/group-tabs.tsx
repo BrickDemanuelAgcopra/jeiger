@@ -11,8 +11,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { cn } from '@jeiger/ui';
+import { chipVariants } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { GROUP_TABS, groupTabHref, type GroupTab } from '@/lib/group-view';
 
 export function GroupTabs({
@@ -27,8 +28,9 @@ export function GroupTabs({
   const pathname = usePathname();
 
   return (
-    <nav aria-label={navLabel} className="border-b border-border">
-      <ul className="flex gap-1 overflow-x-auto">
+    <nav aria-label={navLabel}>
+      {/* The kit's glass chips (TASK-117u4); `p-1` keeps the focus ring inside the scroller. */}
+      <ul className="flex gap-2 overflow-x-auto p-1">
         {GROUP_TABS.map((tab) => {
           const href = groupTabHref(slug, tab);
           const current =
@@ -41,13 +43,7 @@ export function GroupTabs({
               <Link
                 href={href}
                 aria-current={current ? 'page' : undefined}
-                className={cn(
-                  'block border-b-2 px-4 py-2 text-sm whitespace-nowrap',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  current
-                    ? 'border-brand text-foreground'
-                    : 'border-transparent text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ selected: current })}
               >
                 {labels[tab]}
               </Link>
@@ -72,7 +68,7 @@ export function HiddenSection({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <output className="block rounded-md border border-dashed border-border px-4 py-6 text-sm text-foreground-muted">
+    <output className={glassPanel('block px-4 py-6 text-sm text-foreground-muted')}>
       {children}
     </output>
   );

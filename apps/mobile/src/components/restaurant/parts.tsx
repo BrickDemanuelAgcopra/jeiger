@@ -5,10 +5,13 @@
  * area are each one tap from a short visible list, and a sheet per choice
  * would be three extra screens to reach a table. Each chip is a real button
  * with its selected state exposed, so a screen reader and Detox both drive it.
+ *
+ * Both are the design system's glass now (TASK-117u4): a chip is a `Tag`, a
+ * stepper button an `IconButton`.
  */
 
-import { Pressable, Text, View } from 'react-native';
-import { Icon, useTheme } from '@jeiger/ui-native';
+import { Text, View } from 'react-native';
+import { Icon, IconButton, Tag, iconButtonColor, useTheme } from '@jeiger/ui-native';
 
 export function Chip({
   label,
@@ -23,30 +26,15 @@ export function Chip({
   readonly accessibilityLabel?: string;
   readonly testID?: string;
 }): React.JSX.Element {
-  const theme = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Tag
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: theme.control.md,
-        justifyContent: 'center',
-        paddingHorizontal: theme.space[3],
-        borderRadius: theme.radius.button,
-        borderWidth: 1,
-        borderColor: selected ? theme.colors.brand : theme.colors.border,
-        backgroundColor: selected
-          ? theme.colors.surfaceMuted
-          : pressed
-            ? theme.colors.surfaceMuted
-            : theme.colors.surface,
-      })}
-      testID={testID}
+      selected={selected}
+      onToggle={onPress}
+      {...(testID === undefined ? {} : { testID })}
     >
-      <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>{label}</Text>
-    </Pressable>
+      {label}
+    </Tag>
   );
 }
 
@@ -71,30 +59,18 @@ export function PartyStepper({
 }): React.JSX.Element {
   const theme = useTheme();
   const step = (delta: number, label: string, icon: 'x' | 'plus', enabled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !enabled }}
+    <IconButton
+      label={label}
       disabled={!enabled}
       onPress={() => onChange(value + delta)}
-      style={{
-        width: theme.control.md,
-        height: theme.control.md,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: theme.radius.button,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        opacity: enabled ? 1 : 0.4,
-      }}
       testID={`${testID}-${delta < 0 ? 'less' : 'more'}`}
     >
       {icon === 'plus' ? (
-        <Icon name="plus" size={16} color={theme.colors.foreground} />
+        <Icon name="plus" size={16} color={iconButtonColor(theme)} />
       ) : (
-        <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>−</Text>
+        <Text style={{ ...theme.type.body, color: iconButtonColor(theme) }}>−</Text>
       )}
-    </Pressable>
+    </IconButton>
   );
 
   return (

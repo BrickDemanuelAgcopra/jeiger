@@ -115,7 +115,7 @@ export default async function RootLayout({
       data-scroll-behavior="smooth"
       data-theme="dark"
     >
-      <body className="min-h-dvh bg-surface text-foreground antialiased">
+      <body className="min-h-dvh bg-canvas jg-glow-fixed text-foreground antialiased">
         <ZodClientConfig />
         <a
           href="#main"

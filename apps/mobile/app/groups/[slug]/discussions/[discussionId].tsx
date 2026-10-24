@@ -21,7 +21,7 @@ import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { Discussion, DiscussionReply } from '@jeiger/contracts';
-import { Button, Card, Input, useTheme } from '@jeiger/ui-native';
+import { Button, Card, GlassSurface, Input, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -117,17 +117,17 @@ function Thread({ slug, discussionId }: { slug: string; discussionId: string }) 
       />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
-        <Card testID="discussion-body">
+        <GlassSurface testID="discussion-body">
           <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
             {discussion.status === 'published' ? (discussion.body ?? '') : 'This post was removed.'}
           </Text>
-        </Card>
+        </GlassSurface>
 
         {replies.length === 0 ? (
           <EmptyState icon="message-circle" title="No replies yet" />
         ) : (
           replies.map((entry) => (
-            <Card key={entry.id} testID={`reply-${entry.id}`}>
+            <Card variant="glass" key={entry.id} testID={`reply-${entry.id}`}>
               <View style={{ gap: theme.space[1] }}>
                 <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
                   {entry.author?.displayName ?? 'A member'}

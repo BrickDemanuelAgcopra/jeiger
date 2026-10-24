@@ -23,6 +23,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { GroupTabs } from '@/components/groups/group-tabs';
 import { loadGroupPage } from '@/lib/server/groups';
 import { cachedImage, cachedImages, drawableUnasked, drawableUnaskedAll } from '@/lib/server/media';
@@ -153,7 +154,10 @@ export default async function GroupLayout({
       {children}
 
       {group.sponsors.length === 0 ? null : (
-        <section aria-labelledby="sponsors-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="sponsors-heading"
+          className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+        >
           <h2 id="sponsors-heading" className="type-h3">
             {t('sponsors')}
           </h2>

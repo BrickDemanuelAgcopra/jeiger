@@ -9,6 +9,7 @@ import type { InboxItem } from '@jeiger/contracts';
 import { markAllNotificationsRead, markNotificationRead } from '@/actions/notification.actions';
 import { useChatStream } from '@/components/messaging/use-chat-stream';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
+import { glassPanel } from '@/lib/glass';
 
 export interface InboxListProps {
   readonly initial: readonly InboxItem[];
@@ -52,7 +53,7 @@ export function InboxList({ initial, unread, csrf }: InboxListProps): React.JSX.
   });
 
   if (items.length === 0) {
-    return <p className="type-body-sm text-foreground-muted">{t('empty')}</p>;
+    return <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('empty')}</p>;
   }
 
   return (
@@ -73,7 +74,7 @@ export function InboxList({ initial, unread, csrf }: InboxListProps): React.JSX.
       <FormError result={markResult} />
       <FormError result={allResult} />
 
-      <ul className="flex flex-col gap-2">
+      <ul className={glassPanel('flex flex-col gap-2 p-2')}>
         {items.map((item) => (
           <NotificationRow
             key={item.id}

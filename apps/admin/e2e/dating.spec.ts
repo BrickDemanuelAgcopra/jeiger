@@ -172,6 +172,7 @@ test('a rule changed on Matching Rules is the expiry of the next match', async (
 
   // The operator's edit, through the console's one config editor.
   const editor = setting(page, EXPIRY_KEY);
+  await editor.getByRole('button', { name: `Edit ${EXPIRY_KEY}`, exact: true }).click();
   await editor.getByLabel('Scope', { exact: true }).fill('global');
   await editor.getByLabel('Value', { exact: true }).fill(String(hours));
   await editor.getByRole('button', { name: 'Save' }).click();

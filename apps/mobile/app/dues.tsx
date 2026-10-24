@@ -74,7 +74,7 @@ export default function MyDuesScreen() {
                 }}
                 testID="my-dues-row"
               >
-                <Card>
+                <Card variant="glass">
                   <View style={{ gap: theme.space[1] }}>
                     <View
                       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}

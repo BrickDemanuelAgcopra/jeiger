@@ -15,6 +15,7 @@ import { gallery } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { toResolvedImage } from '@/lib/server/media';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata({
   params,
@@ -69,7 +70,7 @@ export default async function BusinessPhotosPage({
     .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined);
 
   if (photos.length === 0) {
-    return <p className="text-sm text-foreground-muted">{t('none')}</p>;
+    return <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('none')}</p>;
   }
 
   /*

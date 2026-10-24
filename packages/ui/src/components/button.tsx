@@ -2,6 +2,7 @@ import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
+import { glassControl, glassRim } from '../lib/glass.js';
 
 /**
  * Variants are data, not conditionals at the call site.
@@ -13,12 +14,31 @@ import { cn } from '../lib/cn.js';
  * Buttons are pills (`rounded-button` → `--radius-pill`), which is the imported
  * system's most recognisable shape decision. The radius comes from the token so
  * a Super Admin radius override reaches every button at once.
+ *
+ * **Every variant but `link` is liquid glass** (ADR-012 §6 Glass v2 and
+ * Liquid glass v3, owner 2026-10-21): the kit's `glassControl` plate — lens,
+ * specular rim — with the variant's own fill, outline, rim and inner light.
+ * No variant carries a backdrop filter (TASK-117u4): a control sits in the
+ * page's flow, and a backdrop layer per button starved Linux WebKit of frames. Nothing on the plate filters or displaces the label, and no state
+ * scales it beyond the press (`--press-scale`, 1 under reduced motion). The
+ * primary is the ember action colour as a translucent plate (`glass-brand`)
+ * with the ember rim and inner light and a warm drop (`shadow-glass-ember`);
+ * hovering makes it more opaque and pressing makes it solid, so the state
+ * reads as the plate filling in. `uv` is the same in UV. The neutral variants
+ * are the control fill (`glass-control`) with the `glass-border` outline and
+ * the warm neutral rim; `ghost` is the same over half the fill. Every label's
+ * contrast on its plate, rest / hover / pressed, is computed in
+ * `docs/evidence/task-117u-glass-final/contrast.mjs` (gated by `@jeiger/config`'s
+ * `test/glass-contrast.test.ts`).
  */
+/** The neutral glass plate: the outline, a foreground label, a fuller fill and a brighter rim on hover. */
+const GLASS_NEUTRAL = `${glassControl} border-glass-border text-foreground inset-shadow-glass hover:border-foreground/30 hover:bg-surface-muted/60`;
+
 export const buttonVariants = cva(
   [
     'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-button',
     'font-body font-semibold tracking-tight',
-    'transition-[transform,background-color,box-shadow] duration-(--dur-fast) ease-out',
+    'transition-[transform,background-color,border-color,box-shadow] duration-(--dur-fast) ease-out',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
     'disabled:pointer-events-none disabled:opacity-(--opacity-disabled)',
     '[&_svg]:pointer-events-none [&_svg]:shrink-0',
@@ -29,18 +49,15 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         /** Ember — the action colour. One primary per view. */
-        primary:
-          'bg-brand text-brand-foreground hover:bg-brand-hover active:bg-brand-press inset-shadow-edge shadow-sm',
+        primary: `${glassControl} ${glassRim.brand} border-glass-brand-border bg-glass-brand text-brand-foreground inset-shadow-glass-brand shadow-glass-ember hover:bg-brand/90 hover:border-brand-hover active:bg-brand`,
         /** UV — Date Mode, AI and anything the system itself is doing. */
-        uv: 'bg-uv text-uv-foreground hover:bg-uv-hover inset-shadow-edge shadow-sm',
-        secondary:
-          'border border-border bg-surface-muted text-foreground hover:bg-surface-sunken inset-shadow-edge',
-        ghost: 'border border-transparent text-foreground hover:bg-surface-muted',
-        outline: 'border border-border-strong text-foreground hover:bg-surface-muted',
-        danger: 'bg-danger text-danger-foreground hover:bg-danger/90',
-        /** Sits on a photograph or a glass bar without a solid plate behind it. */
-        glass:
-          'border border-border-strong bg-glass text-foreground backdrop-blur-glass hover:bg-surface-muted',
+        uv: `${glassControl} ${glassRim.uv} border-uv-hover/60 bg-uv/85 text-uv-foreground inset-shadow-glass-uv shadow-glass-uv hover:bg-uv/95 hover:border-uv-hover active:bg-uv`,
+        secondary: `${GLASS_NEUTRAL} bg-glass-control shadow-sm`,
+        ghost: `${GLASS_NEUTRAL} bg-glass-control/50`,
+        outline: `${GLASS_NEUTRAL} bg-glass-control`,
+        danger: `${glassControl} ${glassRim.danger} border-danger/60 bg-glass-danger text-danger-foreground inset-shadow-glass shadow-sm hover:border-danger`,
+        /** Sits on a photograph or a glass bar. */
+        glass: `${GLASS_NEUTRAL} bg-glass-control shadow-sm`,
         link: 'text-link underline-offset-4 hover:text-link-hover hover:underline',
       },
       size: {

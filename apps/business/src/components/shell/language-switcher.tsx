@@ -14,6 +14,7 @@
  */
 
 import { useActionState, useId, useRef } from 'react';
+import { Button } from '@jeiger/ui';
 
 import { setLocaleAction } from '@/actions/settings.actions';
 import { FormMessage } from '@/components/form-message';
@@ -71,13 +72,9 @@ export function LanguageSwitcher({
          * control work without JavaScript, and hiding it with CSS would leave
          * it announced to a screen reader that then cannot see why it is there.
          */}
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground-muted hover:bg-surface-muted"
-        >
+        <Button type="submit" disabled={pending} variant="secondary" size="sm">
           {submitLabel}
-        </button>
+        </Button>
       </div>
       <FormMessage state={state} success={savedLabel} />
     </form>

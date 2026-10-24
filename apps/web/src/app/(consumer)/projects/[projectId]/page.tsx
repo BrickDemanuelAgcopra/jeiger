@@ -29,6 +29,7 @@ import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { canHireServiceLead, serviceAnswerText, serviceProjectActions } from '@jeiger/contracts';
 import { formatMoney } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { ProjectForm } from '@/components/services/project-form';
 import { ProjectPhotos } from '@/components/services/project-photos';
 import {
@@ -236,7 +237,10 @@ export default async function ProjectPage({
         )}
       </header>
 
-      <section aria-labelledby="project-details" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="project-details"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="project-details" className="type-h3">
           {t('details')}
         </h2>
@@ -306,7 +310,10 @@ export default async function ProjectPage({
         <>
           <QuoteComparison csrf={csrf} projectId={project.id} quotes={quotes} locale={locale} />
 
-          <section aria-labelledby="project-leads" className="flex flex-col gap-2">
+          <section
+            aria-labelledby="project-leads"
+            className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}
+          >
             <h2 id="project-leads" className="type-h3">
               {t('leads.heading')}
             </h2>

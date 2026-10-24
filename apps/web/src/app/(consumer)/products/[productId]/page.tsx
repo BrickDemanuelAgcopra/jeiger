@@ -1,53 +1,371 @@
 /**
- * `/products/:id` — where a sponsored unit promoting a product points
- * (TASK-094a · `ADS-1`), and the path the iOS association already claims.
+ * `/products/:id` — the product page (`HOME-8`, TASK-132; feature map §6
+ * "Product page"; PRD §12 q719, q839 decided).
  *
- * No product detail page exists on the web: the masonry opens a product on its
- * business's products tab, anchored at the product (`HOME-*` and `BIZ-*` name
- * no detail page). A sponsored link's unit id (`?jeiger_unit=`, q987) is kept. So this route asks the public `GET /products/:id` which
- * listing the product belongs to and moves the visitor there — the same place a
- * masonry card opens. A product that is not live is `notFound()`.
+ * What a masonry card (anywhere on it) and a product search result open: the
+ * photographs, the price, the description, the business it belongs to, every
+ * card action as a button, the product's rating summary and reviews (`REV-1`),
+ * and its comments (`HOME-9`). Until TASK-132 this route only redirected to the
+ * listing's products tab, because no document named a product page; the owner
+ * decided one on 2026-10-21.
+ *
+ * ## Public, like the listing it belongs to
+ *
+ * `/products/:id` is public by exact id shape in `lib/routes.ts` (P94a). A
+ * signed-out visitor sees everything; the writes are drawn marked "Sign in" and
+ * lead to `/login?next=` this page.
+ *
+ * ## A sponsored unit's id is kept
+ *
+ * A sponsored link lands here with `?jeiger_unit=` (q987). The listing is what
+ * remembers it and hands it to the brand's own site, so the page's link to the
+ * listing carries it on — the redirect's job before this was a page.
  */
 
-import type { Route } from 'next';
-import { notFound, redirect } from 'next/navigation';
-import { AD_UNIT_PARAM, adUnitParamOf, IdSchema, withAdUnit } from '@jeiger/contracts';
-import { z } from 'zod';
+import type { Metadata, Route } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { getLocale, getTranslations } from 'next-intl/server';
+import {
+  AD_UNIT_PARAM,
+  adUnitParamOf,
+  allow,
+  IdSchema,
+  PRODUCT_CARD_ACTION_FEATURE_KEYS,
+  PRODUCT_CARD_ACTION_QUOTA_KEYS,
+  PRODUCT_CARD_ACTIONS,
+  productCardActionDecision,
+  REVIEW_SORTS,
+  withAdUnit,
+  withTrafficSource,
+  type Decision,
+  type FeatureKey,
+  type ProductCardAction,
+  type ProductComment,
+  type ReviewSort,
+  type StockStatus,
+} from '@jeiger/contracts';
+import { Badge, formatMoney } from '@jeiger/ui';
 
-import { ApiError, apiFetch } from '@/lib/server/api-client';
-import { forwardedFromHeaders } from '@/lib/server/bff';
+import { AnalyticsViewBeacon } from '@/components/analytics/analytics-beacon';
+import { SensitivePhoto } from '@/components/media/sensitive-photo';
+import { ProductActions } from '@/components/products/product-actions';
+import { ProductComments } from '@/components/products/product-comments';
+import { ReviewComposer } from '@/components/reviews/review-composer';
+import { ReviewList } from '@/components/reviews/review-list';
+import { business } from '@/lib/server/business';
+import { canAll } from '@/lib/server/can';
+import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
+import { csrfToken } from '@/lib/server/csrf';
+import { cardAvailability, SIGNED_OUT_AVAILABILITY } from '@/lib/server/feed';
+import { cachedImages } from '@/lib/server/media';
+import { productById, productCommentReplies, productComments } from '@/lib/server/product-page';
+import { hasSessionCookie } from '@/lib/server/session';
+import { publicSiteUrl } from '@/lib/server/site';
 
-/** The two fields this route needs out of the public product. */
-const ProductLocationSchema = z.object({ businessId: IdSchema, slug: z.string().min(1) });
+type Params = Promise<{ productId: string }>;
+type Query = Promise<Record<string, string | string[] | undefined>>;
 
-export default async function ProductByIdPage({
+const REVIEW_PAGE_SIZE = 20;
+
+export async function generateMetadata({ params }: { readonly params: Params }): Promise<Metadata> {
+  const { productId } = await params;
+  if (!IdSchema.safeParse(productId).success) return {};
+  const product = await productById(productId);
+  if (product === null) return { robots: { index: false, follow: false } };
+  const shop = await business(product.businessId);
+  return {
+    title: shop === null ? product.name : `${product.name} · ${shop.name}`,
+    ...(product.description === null ? {} : { description: product.description.slice(0, 160) }),
+  };
+}
+
+export default async function ProductPage({
   params,
   searchParams,
 }: {
-  readonly params: Promise<{ productId: string }>;
-  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
-}): Promise<never> {
+  readonly params: Params;
+  readonly searchParams: Query;
+}): Promise<React.JSX.Element> {
   const [{ productId }, query] = await Promise.all([params, searchParams]);
-  const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
   if (!IdSchema.safeParse(productId).success) notFound();
 
-  let payload: unknown;
-  try {
-    payload = await apiFetch<unknown>({
-      path: `/products/${encodeURIComponent(productId)}`,
-      forward: await forwardedFromHeaders(),
-    });
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) notFound();
-    throw error;
-  }
-  const product = ProductLocationSchema.safeParse(payload);
-  if (!product.success) notFound();
+  const product = await productById(productId);
+  if (product === null) notFound();
 
-  redirect(
-    withAdUnit(
-      `/biz/${encodeURIComponent(product.data.businessId)}/products#${encodeURIComponent(product.data.slug)}`,
-      unit,
-    ) as Route,
+  const path = `/products/${product.id}`;
+  const sort = toSort(query['sort']);
+  const offset = toOffset(query['offset']);
+  const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
+
+  const [t, locale, signedIn, csrf, shop, summary, page, comments, images] = await Promise.all([
+    getTranslations('products'),
+    getLocale(),
+    hasSessionCookie(),
+    csrfToken(),
+    business(product.businessId),
+    reviewSummary('product', product.id),
+    reviews({ entityType: 'product', entityId: product.id, sort, limit: REVIEW_PAGE_SIZE, offset }),
+    productComments(product.id),
+    cachedImages(product.images),
+  ]);
+  // A product whose listing is gone or hidden has nowhere to be bought.
+  if (shop === null) notFound();
+
+  const [mine, reviewReasons, commentReasons, availability, replies, reviewImages] =
+    await Promise.all([
+      signedIn ? myReview('product', product.id) : Promise.resolve(null),
+      signedIn ? reportReasons('review') : Promise.resolve([]),
+      signedIn && comments.open ? reportReasons('comment') : Promise.resolve([]),
+      signedIn ? availabilityForViewer() : Promise.resolve(SIGNED_OUT_AVAILABILITY),
+      repliesOf(comments.items),
+      cachedImages(page.items.flatMap((review) => review.mediaIds)),
+    ]);
+
+  const photos = product.images
+    .map((id) => images.get(id))
+    .filter((image): image is NonNullable<typeof image> => image !== undefined);
+  const [cover, ...rest] = photos;
+  const signInHref = `/login?next=${encodeURIComponent(path)}`;
+  const shopHref = withAdUnit(`/biz/${encodeURIComponent(shop.slug)}`, unit);
+  const shareUrl = `${publicSiteUrl()}${withTrafficSource(path, 'share')}`;
+  const visitUrl =
+    product.url ?? (shop.website !== null && shop.website.length > 0 ? shop.website : null);
+
+  return (
+    <div className="flex flex-col gap-10">
+      {/* `HOME-6`: one product view per visit, as the phone's product screen counts. */}
+      <AnalyticsViewBeacon type="product.view" entityId={product.id} />
+
+      <article className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3">
+          {cover === undefined ? (
+            <div
+              aria-hidden="true"
+              className="jg-placeholder aspect-4/5 w-full rounded-card bg-surface-muted"
+            />
+          ) : (
+            <SensitivePhoto sensitive={cover.sensitive} previewUrl={cover.previewUrl}>
+              <img
+                src={cover.url}
+                srcSet={cover.srcSet}
+                sizes="(min-width: 1024px) 55vw, 100vw"
+                width={cover.width}
+                height={cover.height}
+                alt={product.name}
+                data-slot="product-photo"
+                className="w-full rounded-card bg-surface-muted object-cover"
+              />
+            </SensitivePhoto>
+          )}
+          {rest.length === 0 ? null : (
+            <ul className="grid grid-cols-4 gap-2" aria-label={t('morePhotos')}>
+              {rest.map((image) => (
+                <li key={image.url}>
+                  <SensitivePhoto sensitive={image.sensitive} previewUrl={image.previewUrl}>
+                    <img
+                      src={image.url}
+                      srcSet={image.srcSet}
+                      sizes="(min-width: 1024px) 12vw, 25vw"
+                      width={image.width}
+                      height={image.height}
+                      alt=""
+                      loading="lazy"
+                      className="aspect-square w-full rounded-md bg-surface-muted object-cover"
+                    />
+                  </SensitivePhoto>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <Link
+              href={shopHref as Route}
+              data-slot="product-shop"
+              className="text-sm font-medium underline underline-offset-4"
+            >
+              {shop.name}
+            </Link>
+            <h1 className="type-h1 text-pretty">{product.name}</h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="type-price text-2xl" data-slot="product-price">
+                {product.priceMinor === null
+                  ? t('priceOnRequest')
+                  : formatMoney(product.priceMinor, product.currency)}
+              </span>
+              <Badge tone={product.stockStatus === 'in_stock' ? 'success' : 'neutral'}>
+                {t(`stock.${stockKey(product.stockStatus)}`)}
+              </Badge>
+              {summary.aggregate.displayed && summary.aggregate.rating !== null ? (
+                <a href="#reviews" className="text-sm underline underline-offset-4">
+                  {t('ratingLine', {
+                    rating: summary.aggregate.rating.toFixed(1),
+                    n: summary.aggregate.reviewCount,
+                  })}
+                </a>
+              ) : null}
+            </div>
+          </div>
+
+          <ProductActions
+            csrf={csrf}
+            signedIn={signedIn}
+            productId={product.id}
+            productName={product.name}
+            availability={availability}
+            share={{ url: shareUrl, appUrl: shareUrl }}
+            visitUrl={visitUrl}
+            signInHref={signInHref}
+          />
+
+          {product.description === null ? null : (
+            <section aria-labelledby="product-about" className="flex flex-col gap-2">
+              <h2 id="product-about" className="type-h3">
+                {t('about')}
+              </h2>
+              <p className="whitespace-pre-line text-foreground-muted">{product.description}</p>
+            </section>
+          )}
+
+          {product.tags.length === 0 ? null : (
+            <ul className="flex flex-wrap gap-1.5" aria-label={t('tags')}>
+              {product.tags.map((tag) => (
+                <li key={tag}>
+                  <Badge size="sm">{tag}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </article>
+
+      {/* A plain wrapper: `ReviewList` is itself the "Reviews" landmark (`#reviews-heading`),
+          and a second section labelled by it is a duplicate landmark (axe). */}
+      <div id="reviews" className="flex flex-col gap-6">
+        {signedIn ? (
+          <div id="write-review">
+            <ReviewComposer
+              csrf={csrf}
+              entityType="product"
+              entityId={product.id}
+              existing={mine}
+              returnTo={path}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-foreground-muted">
+            <Link href={signInHref as Route} className="underline underline-offset-4">
+              {t('signInToReview')}
+            </Link>
+          </p>
+        )}
+        <ReviewList
+          csrf={csrf}
+          reviews={page.items}
+          total={page.total}
+          summary={summary}
+          images={reviewImages}
+          reportReasons={reviewReasons}
+          signedIn={signedIn}
+          myReviewId={mine?.id ?? null}
+          sort={sort}
+          basePath={path}
+          locale={locale}
+        />
+      </div>
+
+      <ProductComments
+        csrf={csrf}
+        productId={product.id}
+        page={comments}
+        replies={replies}
+        signedIn={signedIn}
+        signInHref={signInHref}
+        reportReasons={commentReasons}
+        locale={locale}
+      />
+    </div>
   );
+}
+
+/**
+ * `HOME-3`'s actions as `can()` answers them for this viewer — the masonry
+ * service's `actionsFor`, asked from the page: each action's own key and its
+ * quota key (TASK-127: Meetup is marked Upgrade only once `events.per_month`
+ * is used), in one never-consuming `canAll`.
+ */
+async function availabilityForViewer(): Promise<ReturnType<typeof cardAvailability>> {
+  const keys = [
+    ...new Set<FeatureKey>([
+      ...Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS),
+      ...Object.values(PRODUCT_CARD_ACTION_QUOTA_KEYS),
+    ]),
+  ];
+  const decisions = await canAll(keys);
+  const actions: Partial<Record<ProductCardAction, Decision>> = {};
+  for (const action of PRODUCT_CARD_ACTIONS) {
+    const key = PRODUCT_CARD_ACTION_FEATURE_KEYS[action];
+    const quotaKey = PRODUCT_CARD_ACTION_QUOTA_KEYS[action];
+    const own = key === undefined ? allow() : (decisions[key] ?? allow());
+    actions[action] = productCardActionDecision(
+      own,
+      quotaKey === undefined ? undefined : decisions[quotaKey],
+    );
+  }
+  return cardAvailability(actions);
+}
+
+/**
+ * Replies, two levels down (`product.comment_thread_max_depth` ships 2): the
+ * replies of every top-level comment that has any, then of those replies.
+ */
+async function repliesOf(
+  top: readonly ProductComment[],
+): Promise<Record<string, readonly ProductComment[]>> {
+  const out: Record<string, readonly ProductComment[]> = {};
+  const first = await Promise.all(
+    top
+      .filter((comment) => comment.replyCount > 0)
+      .map(async (comment) => [comment.id, await productCommentReplies(comment.id)] as const),
+  );
+  for (const [id, items] of first) out[id] = items;
+  const second = await Promise.all(
+    first
+      .flatMap(([, items]) => items)
+      .filter((comment) => comment.replyCount > 0)
+      .map(async (comment) => [comment.id, await productCommentReplies(comment.id)] as const),
+  );
+  for (const [id, items] of second) out[id] = items;
+  return out;
+}
+
+/** `STOCK_STATUSES`, each worded. Total, so a new status is a compile error here. */
+function stockKey(status: StockStatus): 'inStock' | 'outOfStock' | 'preorder' | 'discontinued' {
+  switch (status) {
+    case 'in_stock':
+      return 'inStock';
+    case 'out_of_stock':
+      return 'outOfStock';
+    case 'preorder':
+      return 'preorder';
+    case 'discontinued':
+      return 'discontinued';
+  }
+}
+
+/** A hand-edited sort falls back rather than reaching the API to be refused. */
+function toSort(value: string | string[] | undefined): ReviewSort {
+  const first = Array.isArray(value) ? value[0] : value;
+  return (REVIEW_SORTS as readonly string[]).includes(first ?? '')
+    ? (first as ReviewSort)
+    : 'default';
+}
+
+function toOffset(value: string | string[] | undefined): number {
+  const first = Array.isArray(value) ? value[0] : value;
+  const parsed = Number(first);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
 }

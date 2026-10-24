@@ -110,7 +110,7 @@ export default function SentRecommendationsScreen() {
           links.map((link) => {
             const state = recommendationStateOf(link, now);
             return (
-              <Card key={link.id} testID={`recommendation-${link.id}`}>
+              <Card variant="glass" key={link.id} testID={`recommendation-${link.id}`}>
                 <View style={{ gap: theme.space[2] }}>
                   <View
                     style={{

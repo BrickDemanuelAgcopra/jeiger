@@ -22,7 +22,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { CoinLedgerRow } from '@jeiger/contracts';
-import { Button, Card, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -218,7 +218,7 @@ export default function CoinsScreen() {
         ) : rows.length === 0 ? (
           <Text style={caption}>{ECONOMY_COPY.historyEmpty}</Text>
         ) : (
-          <Card>
+          <GlassSurface>
             <View style={{ gap: theme.space[2] }} testID="coins-ledger">
               {rows.map((row) => (
                 <View
@@ -239,7 +239,7 @@ export default function CoinsScreen() {
                 </View>
               ))}
             </View>
-          </Card>
+          </GlassSurface>
         )}
         {next === null ? null : (
           <Button variant="ghost" onPress={() => void readHistory(next)} testID="coins-older">

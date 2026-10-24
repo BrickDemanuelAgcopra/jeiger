@@ -28,6 +28,7 @@ import { redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { glassNotice } from '@/lib/glass';
 import { SentRecommendations } from '@/components/profile/sent-recommendations';
 import { csrfToken } from '@/lib/server/csrf';
 import { myRecommendations } from '@/lib/server/recommendations';
@@ -67,10 +68,7 @@ export default async function SentRecommendationsPage({
       <p className="type-body-sm text-foreground-muted">{t('intro')}</p>
 
       {query['revoked'] === '1' ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="recommendation-revoked"
-        >
+        <output className={glassNotice()} data-testid="recommendation-revoked">
           {t('revoked')}
         </output>
       ) : null}

@@ -44,7 +44,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { configKey } from '@jeiger/contracts';
 
-import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
+import { API_REQUIRED, apiIsUp, freshAccount, hydrated, registerThroughForm } from './support/api';
 import {
   allowEventCreation,
   cleanUpAccounts,
@@ -328,6 +328,9 @@ test.describe('NET-1 · the registration form builder and answering it (P100j)',
     const questions = shown(guest, 'registration-questions');
     await expect(questions).toBeVisible();
     await expect(shown(guest, 'answer-q8')).toHaveCount(0);
+    // A box filled before React adopts it is emptied by hydration: the
+    // refusal then named q1, not the consent (Linux WebKit, TASK-117u4).
+    await hydrated(guest, '[data-testid="answer-q1"]');
 
     await type(shown(guest, 'answer-q1'), guestName);
     await guest.getByRole('button', { name: 'Going', exact: true }).click();

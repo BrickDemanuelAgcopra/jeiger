@@ -64,6 +64,8 @@ async function saveGlobal(page: Page, key: string, value: string): Promise<void>
   const editor = page
     .locator('article')
     .filter({ has: page.getByRole('heading', { name: key, exact: true }) });
+  // The editor is drawn on request (TASK-161).
+  await editor.getByRole('button', { name: `Edit ${key}`, exact: true }).click();
   await editor.getByLabel('Scope', { exact: true }).fill('global');
   await editor.getByLabel('Value', { exact: true }).fill(value);
   await expect(editor.getByLabel('Value', { exact: true })).toHaveValue(value);

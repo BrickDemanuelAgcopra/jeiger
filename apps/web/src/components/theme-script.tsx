@@ -17,6 +17,9 @@
  * The design system is dark-first. With no stored choice the script writes
  * `data-theme="dark"` itself, so an OS light preference no longer turns a
  * first visit light; a stored `light` and the header's toggle still win.
+ * The stored choice is read in its own `try` and the attribute is written
+ * outside it, so storage that refuses the read (blocked site data, some
+ * private modes) still gets `dark` rather than no `data-theme` at all.
  *
  * ## It is the only inline script in the app, and it carries the nonce
  *
@@ -44,7 +47,7 @@
  */
 
 /** No template literal, no concatenation, nothing from a request. */
-const THEME_SCRIPT = `(function(){try{var s=document.currentScript;if(s&&s.nonce){window.__webpack_nonce__=s.nonce}}catch(e){}try{var t=localStorage.getItem('jg-theme');document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark')}catch(e){}})();`;
+const THEME_SCRIPT = `(function(){try{var s=document.currentScript;if(s&&s.nonce){window.__webpack_nonce__=s.nonce}}catch(e){}var t=null;try{t=localStorage.getItem('jg-theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark')})();`;
 
 export function ThemeScript({ nonce }: { readonly nonce?: string | undefined }): React.JSX.Element {
   return (

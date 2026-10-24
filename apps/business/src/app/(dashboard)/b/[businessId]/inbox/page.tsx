@@ -30,7 +30,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, getFormatter } from 'next-intl/server';
-import { Badge, Input } from '@jeiger/ui';
+import { Badge, Button, Input } from '@jeiger/ui';
 import { INBOX_SUBJECT_FILTERS, type InboxSubjectFilter } from '@jeiger/contracts';
 
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -113,12 +113,9 @@ export default async function InboxPage({
               ))}
             </select>
           </label>
-          <button
-            type="submit"
-            className="rounded-md border border-border px-3 py-2 text-sm text-foreground-muted hover:bg-surface-muted"
-          >
+          <Button type="submit" variant="secondary">
             {t('search')}
-          </button>
+          </Button>
         </form>
 
         {!page.ok ? (

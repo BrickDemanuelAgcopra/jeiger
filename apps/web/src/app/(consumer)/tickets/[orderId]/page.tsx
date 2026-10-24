@@ -19,6 +19,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, formatMoney } from '@jeiger/ui';
 import { IdSchema } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { myTicketHref } from '@/lib/attendance-view';
 import { eventHref } from '@/lib/event-form';
 import { hasSessionCookie } from '@/lib/server/session';
@@ -78,7 +79,10 @@ export default async function TicketOrderPage({
         </Link>
       </p>
 
-      <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm" data-testid="order-lines">
+      <dl
+        className={glassPanel('grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 p-5 text-sm')}
+        data-testid="order-lines"
+      >
         {order.lines.map((line) => (
           <div key={line.tierId} className="contents">
             <dt>

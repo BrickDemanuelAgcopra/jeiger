@@ -13,6 +13,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
+import { glassPanel } from '@/lib/glass';
 import { DeviceList } from '@/components/settings/device-list';
 import { csrfToken } from '@/lib/server/csrf';
 import { mfaStatus, sessions } from '@/lib/server/account';
@@ -45,7 +46,10 @@ export default async function SecuritySettingsPage(): Promise<React.JSX.Element>
         </Button>
       </div>
 
-      <section aria-labelledby="factors-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="factors-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="factors-heading" className="type-h3">
           {t('factorsHeading')}
         </h2>
@@ -76,7 +80,10 @@ export default async function SecuritySettingsPage(): Promise<React.JSX.Element>
         <p className="type-body-sm text-foreground-muted">{t('enrolElsewhere')}</p>
       </section>
 
-      <section aria-labelledby="devices-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="devices-heading"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="devices-heading" className="type-h3">
           {t('devicesHeading')}
         </h2>

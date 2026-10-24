@@ -163,7 +163,12 @@ function Row({
 }): React.JSX.Element {
   const theme = useTheme();
   return (
-    <Card onPress={onPress} accessibilityLabel={`${title}, ${detail}, ${status}`} testID={testID}>
+    <Card
+      variant="glass"
+      onPress={onPress}
+      accessibilityLabel={`${title}, ${detail}, ${status}`}
+      testID={testID}
+    >
       <View style={{ gap: theme.space[1] }}>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>{title}</Text>
         <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>{detail}</Text>

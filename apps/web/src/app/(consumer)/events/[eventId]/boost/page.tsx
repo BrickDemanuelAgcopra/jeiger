@@ -52,6 +52,7 @@ import {
   isPersonalPromotionKind,
 } from '@jeiger/contracts';
 
+import { glassNotice } from '@/lib/glass';
 import { BoostPanel, type BoostInterest } from '@/components/events/boost-panel';
 import { isRefused, myBoosts, promotionPackages } from '@/lib/server/ads';
 import { csrfToken } from '@/lib/server/csrf';
@@ -119,18 +120,12 @@ export default async function BoostPage({
       </header>
 
       {query['bought'] === '1' ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="boost-bought"
-        >
+        <output className={glassNotice()} data-testid="boost-bought">
           {t('bought')}
         </output>
       ) : null}
       {query['cancelled'] === '1' ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="boost-cancelled"
-        >
+        <output className={glassNotice()} data-testid="boost-cancelled">
           {t('cancelled')}
         </output>
       ) : null}
@@ -138,10 +133,7 @@ export default async function BoostPage({
       {mine ? (
         <>
           {boostable ? null : (
-            <output
-              className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-              data-testid="boost-unavailable"
-            >
+            <output className={glassNotice()} data-testid="boost-unavailable">
               {t('unavailable')}
             </output>
           )}

@@ -41,6 +41,7 @@ import { csrfToken } from '@/lib/server/csrf';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { reportReasons } from '@/lib/server/content';
 import { QA_PAGE_SIZE, qaRules, questions } from '@/lib/server/qa';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata({
   params,
@@ -81,7 +82,7 @@ export default async function BusinessQaPage({
   // Both `null` together: the flag is off platform-wide, or the listing is not
   // visible. There is no Q&A section here, and saying so is the whole answer.
   if (rules === null || page === null) {
-    return <p className="text-sm text-foreground-muted">{t('noSection')}</p>;
+    return <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('noSection')}</p>;
   }
 
   return (
@@ -98,7 +99,10 @@ export default async function BusinessQaPage({
         />
       ) : null}
 
-      <section aria-labelledby="qa-ask-heading" className="flex flex-col gap-2">
+      <section
+        aria-labelledby="qa-ask-heading"
+        className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}
+      >
         <h2 id="qa-ask-heading" className="type-h3 text-base">
           {t('askHeading', { name: data.business.name })}
         </h2>
@@ -150,7 +154,7 @@ export default async function BusinessQaPage({
         </div>
 
         {page.items.length === 0 ? (
-          <p className="text-sm text-foreground-muted" data-testid="qa-empty">
+          <p className={glassPanel('text-sm text-foreground-muted p-4')} data-testid="qa-empty">
             {t('noQuestionsYet')}
           </p>
         ) : (

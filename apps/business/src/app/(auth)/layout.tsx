@@ -12,6 +12,8 @@
 
 import { Wordmark } from '@jeiger/ui';
 
+import { glass } from '@/components/glass';
+
 export default function AuthLayout({
   children,
 }: {
@@ -23,7 +25,8 @@ export default function AuthLayout({
       className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-8 px-6 py-16"
     >
       <Wordmark />
-      {children}
+      {/* The form floats on glass over the canvas and its glow (TASK-117u). */}
+      <div className={glass('p-6 sm:p-8')}>{children}</div>
     </main>
   );
 }

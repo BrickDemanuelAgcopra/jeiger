@@ -13,6 +13,7 @@ import { business as listing } from '@/lib/server/business';
 import { isRefused, myAppointments } from '@/lib/server/services';
 import { hasSessionCookie } from '@/lib/server/session';
 import { MY_APPOINTMENTS_PATH, appointmentPath } from '@/lib/services-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('services.appointments');
@@ -45,11 +46,11 @@ export default async function MyAppointmentsPage(): Promise<React.JSX.Element> {
         <p className="text-sm text-foreground-muted">{t('subtitle')}</p>
       </header>
       {items.length === 0 ? (
-        <p className="text-sm" data-testid="no-appointments">
+        <p className={glassPanel('text-sm p-4')} data-testid="no-appointments">
           {t('empty')}
         </p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className={glassPanel('divide-y divide-border px-4')}>
           {items.map((appointment) => (
             <li key={appointment.id} className="py-3">
               <Link

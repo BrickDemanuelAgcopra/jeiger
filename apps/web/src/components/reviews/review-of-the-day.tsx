@@ -35,6 +35,7 @@ import { RatingStars } from '@jeiger/ui';
 import type { ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
 
 import { reviewEntityHref } from '@/lib/review-links';
+import { glassPanel } from '@/lib/glass';
 
 /** How much of the review the band shows before it stops being a band. */
 const EXCERPT_LENGTH = 320;
@@ -57,7 +58,7 @@ export async function ReviewOfTheDayBand({
     <section
       aria-labelledby="review-of-the-day-heading"
       data-testid="review-of-the-day"
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      className={glassPanel('flex flex-col gap-3 p-4')}
     >
       <h2 id="review-of-the-day-heading" className="type-h3">
         {t('heading')}

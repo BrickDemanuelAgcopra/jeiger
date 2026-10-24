@@ -1,18 +1,26 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
+import { glassChrome, glassPanel } from '../lib/glass.js';
 
 /**
  * The container every JEIGER surface builds on: masonry product cards, event
  * summaries, business results, admin console panels.
  *
- * Four depths, from the imported design. They are not decoration — each one
+ * Five depths, from the imported design. They are not decoration — each one
  * says where the surface sits relative to the page:
  *
  * - `default` — a card on the page.
  * - `raised` — a card above other cards: a summary rail, an active panel.
- * - `glass` — a surface over content that must stay partly visible: a sticky
- *   bar, an overlay panel, a toast.
+ * - `glass` — a glass panel in the page's flow, over the canvas: the kit's
+ *   glass recipe (`glassSurface`, ADR-012 §6 Liquid glass v3): a specular rim,
+ *   a curved lens across the top, inner light and a translucent fill, rounder
+ *   than a card (`rounded-glass`), lifted by `shadow-lg` — the inner light and
+ *   the drop baked into a border-image frame (`glassPanel`). No backdrop filter:
+ *   nothing passes behind it but the fixed canvas, and a page of blurred
+ *   panels starved Linux WebKit of animation frames (TASK-117u4).
+ * - `chrome` — the same glass over content that scrolls under it (a sticky
+ *   bar, a sticky sidebar): `glassChrome`, which adds the saturating blur.
  * - `outline` — a boundary with no fill: a grouping that must not read as a
  *   separate plane.
  *
@@ -20,13 +28,14 @@ import { cn } from '../lib/cn.js';
  * screen reader gets a document outline from a grid of cards (WCAG 1.3.1).
  * Supply your own heading where the nesting level differs.
  */
-export const cardVariants = cva('flex flex-col rounded-card text-foreground', {
+export const cardVariants = cva('flex flex-col text-foreground', {
   variants: {
     variant: {
-      default: 'border border-border bg-surface inset-shadow-edge shadow-sm',
-      raised: 'border border-border bg-surface-muted inset-shadow-edge shadow-md',
-      glass: 'border border-border-strong bg-glass backdrop-blur-glass inset-shadow-edge shadow-lg',
-      outline: 'border border-border-strong bg-transparent',
+      default: 'rounded-card border border-border bg-surface inset-shadow-edge shadow-sm',
+      raised: 'rounded-card border border-border bg-surface-muted inset-shadow-edge shadow-md',
+      glass: `rounded-glass ${glassPanel}`,
+      chrome: `rounded-glass ${glassChrome} shadow-lg`,
+      outline: 'rounded-card border border-border-strong bg-transparent',
     },
     interactive: {
       true: 'cursor-pointer transition-shadow duration-(--dur-base) hover:shadow-lg motion-reduce:transition-none',

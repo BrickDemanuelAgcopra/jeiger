@@ -18,6 +18,7 @@ import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { DatingVisibility, MyTravel, TravelCity } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { endTravel, setIncognito, snooze, startTravel, wake } from '@/actions/dating.actions';
 import { CsrfField, FormError, SubmitButton } from '@/components/forms/form-parts';
 import { UpgradeNotice } from '@/components/dating/upgrade-notice';
@@ -50,7 +51,10 @@ export function SnoozeSection({
         : visibility;
 
   return (
-    <section aria-labelledby="snooze-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="snooze-heading"
+      className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+    >
       <h2 id="snooze-heading" className="type-h3">
         {t('heading')}
       </h2>
@@ -118,7 +122,10 @@ export function IncognitoSection({
   const on = result?.ok === true ? result.data.incognito : visibility.incognito;
 
   return (
-    <section aria-labelledby="incognito-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="incognito-heading"
+      className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+    >
       <h2 id="incognito-heading" className="type-h3">
         {t('heading')}
       </h2>
@@ -165,7 +172,10 @@ export function TravelSection({
         : travel;
 
   return (
-    <section aria-labelledby="travel-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="travel-heading"
+      className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+    >
       <h2 id="travel-heading" className="type-h3">
         {t('heading')}
       </h2>

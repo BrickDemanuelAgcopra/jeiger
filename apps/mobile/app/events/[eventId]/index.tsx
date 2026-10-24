@@ -47,7 +47,7 @@ import {
   type RsvpSettingsView,
   type RsvpView,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, CostShareTable, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, CostShareTable, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { RegistrationQuestions } from '@/components/events/RegistrationQuestions';
@@ -233,7 +233,7 @@ export default function EventScreen() {
           </Text>
         )}
 
-        <Card testID="event-summary">
+        <GlassSurface testID="event-summary">
           <View style={{ gap: theme.space[2] }}>
             {official ? (
               <Text
@@ -267,13 +267,13 @@ export default function EventScreen() {
               </Text>
             )}
           </View>
-        </Card>
+        </GlassSurface>
 
         {/* The online bundle is `EventOnlineAccess`'s decision, already made by
             the server: the link is present only for a viewer it admits, and
             `linkHidden` says so for everybody else. */}
         {event.online === null ? null : (
-          <Card variant="outline" testID="event-online">
+          <GlassSurface testID="event-online">
             <View style={{ gap: theme.space[2] }}>
               <Badge tone="uv" size="sm">
                 {event.format === 'hybrid' ? 'Online and in person' : 'Online'}
@@ -288,7 +288,7 @@ export default function EventScreen() {
                 </Text>
               )}
             </View>
-          </Card>
+          </GlassSurface>
         )}
 
         {share === null || share.scheme === null || share.rows.length === 0 ? null : (
@@ -318,7 +318,7 @@ export default function EventScreen() {
         )}
 
         {settings === null ? null : (
-          <Card testID="event-rsvp">
+          <GlassSurface testID="event-rsvp">
             <View style={{ gap: theme.space[3] }}>
               <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
                 Are you going?
@@ -425,7 +425,7 @@ export default function EventScreen() {
                 </Button>
               ) : null}
             </View>
-          </Card>
+          </GlassSurface>
         )}
 
         {/* Tickets, where the organizer said the event charges and something is on sale. */}

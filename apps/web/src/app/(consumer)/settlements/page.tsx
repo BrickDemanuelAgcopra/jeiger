@@ -16,6 +16,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
 
 import { mySettlements } from '@/lib/server/settlements';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('settlements');
@@ -49,13 +50,13 @@ export default async function SettlementsPage({
           {t('mine')}
         </h2>
         {mine === null || mine.charges.length === 0 ? (
-          <p className="type-body-sm text-foreground-muted">{t('mineEmpty')}</p>
+          <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('mineEmpty')}</p>
         ) : (
           <ul className="flex flex-col gap-2" data-testid="my-shares">
             {mine.charges.map((charge) => (
               <li
                 key={charge.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3"
+                className={glassPanel('flex flex-wrap items-center justify-between gap-2 p-3')}
               >
                 <span className="flex flex-col">
                   <span className="font-medium">{charge.eventTitle ?? t('untitled')}</span>
@@ -89,13 +90,15 @@ export default async function SettlementsPage({
           {t('organized')}
         </h2>
         {mine === null || mine.organized.length === 0 ? (
-          <p className="type-body-sm text-foreground-muted">{t('organizedEmpty')}</p>
+          <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>
+            {t('organizedEmpty')}
+          </p>
         ) : (
           <ul className="flex flex-col gap-2" data-testid="organized-settlements">
             {mine.organized.map((settlement) => (
               <li
                 key={settlement.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3"
+                className={glassPanel('flex flex-wrap items-center justify-between gap-2 p-3')}
               >
                 <Link
                   href={`/events/${settlement.eventId}/money` as Route}

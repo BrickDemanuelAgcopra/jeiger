@@ -37,6 +37,7 @@ import {
   SHOP_PATH,
 } from '@/lib/virtual-goods-view';
 import { preferredMethodOf } from '@/lib/wallet-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('virtualGoods');
@@ -129,7 +130,7 @@ export default async function CoinsPage({
                     key={pack.code}
                     data-testid="coins-pack"
                     data-pack={pack.code}
-                    className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+                    className={glassPanel('flex flex-col gap-2 p-4')}
                   >
                     <p className="font-medium">{t('coins.pack', { coins: pack.coins })}</p>
                     <CoinPackCheckout
@@ -148,7 +149,10 @@ export default async function CoinsPage({
         </section>
       ) : null}
 
-      <section aria-labelledby="coins-history" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="coins-history"
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      >
         <h2 id="coins-history" className="type-h2">
           {t('coins.historyHeading')}
         </h2>

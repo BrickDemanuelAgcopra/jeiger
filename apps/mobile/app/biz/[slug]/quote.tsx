@@ -143,7 +143,7 @@ function ExistingProject({
   };
 
   return (
-    <Card variant="outline" testID={`quote-existing-${project.id}`}>
+    <Card variant="glass" testID={`quote-existing-${project.id}`}>
       <View style={{ gap: theme.space[2] }}>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>{project.title}</Text>
         <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>

@@ -41,6 +41,7 @@ import {
   type FundraisingSummary,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import type { ActionResult } from '@/actions/action-result';
 import {
   closeCampaign,
@@ -50,6 +51,7 @@ import {
 } from '@/actions/giving-manage.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 
 type Tone = 'neutral' | 'success' | 'warning' | 'danger';
 
@@ -82,7 +84,7 @@ export function FundraisingMoney({
 
   if (summary === null) {
     return (
-      <section aria-labelledby="donation-money" className="flex flex-col gap-3">
+      <section aria-labelledby="donation-money" className={glassPanel({ className: 'gap-3' })}>
         <h2 id="donation-money" className="type-h3">
           {t('heading')}
         </h2>
@@ -115,7 +117,7 @@ export function FundraisingMoney({
     anonymous ? tf('anonymous') : (name ?? tf('supporter'));
 
   return (
-    <section aria-labelledby="donation-money" className="flex flex-col gap-4">
+    <section aria-labelledby="donation-money" className={glassPanel({ className: 'gap-4' })}>
       <h2 id="donation-money" className="type-h3">
         {t('heading')}
       </h2>
@@ -303,13 +305,17 @@ function CampaignForm({
   readonly currencyLocked: boolean;
 }): React.JSX.Element {
   const t = useTranslations('settlements.event.donations');
-  const [result, action, pending] = useActionState(saveCampaign, undefined);
+  const {
+    result,
+    pending,
+    formProps: actionForm,
+  } = useKeptForm(saveCampaign, { resetOnSuccess: true });
   const campaign = summary?.campaign ?? null;
   const currency = campaign?.currency ?? defaultCurrency;
   const local = campaign === null ? undefined : isoToZonedLocal(campaign.deadline, zone);
   return (
     <form
-      action={action}
+      {...actionForm}
       aria-label={campaign === null ? t('start') : t('edit')}
       className="grid max-w-xl gap-3 sm:grid-cols-2"
       data-testid="campaign-form"
@@ -402,10 +408,14 @@ function RefundForm({
   readonly name: string;
 }): React.JSX.Element {
   const t = useTranslations('settlements.event.donations');
-  const [result, action, pending] = useActionState(refundDonation, undefined);
+  const {
+    result,
+    pending,
+    formProps: actionForm,
+  } = useKeptForm(refundDonation, { resetOnSuccess: true });
   return (
     <form
-      action={action}
+      {...actionForm}
       aria-label={t('refundLabel', { name })}
       className="flex basis-full flex-wrap items-end gap-2"
     >
@@ -428,10 +438,14 @@ function RefundForm({
 
 function PayoutsForm({ csrf }: { readonly csrf: string }): React.JSX.Element {
   const t = useTranslations('settlements.event.donations.payouts');
-  const [result, action, pending] = useActionState(startMyPayouts, undefined);
+  const {
+    result,
+    pending,
+    formProps: actionForm,
+  } = useKeptForm(startMyPayouts, { resetOnSuccess: true });
   return (
     <form
-      action={action}
+      {...actionForm}
       aria-label={t('heading')}
       className="flex flex-col gap-2 rounded-md border border-border p-3"
       data-testid="donation-payouts"

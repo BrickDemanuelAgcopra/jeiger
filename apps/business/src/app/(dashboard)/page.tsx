@@ -94,7 +94,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
           const place = placeLabel(entry);
           return (
             <li key={entry.id}>
-              <Card variant="outline">
+              <Card variant="glass">
                 <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
                   <div className="min-w-0 space-y-1">
                     <Link

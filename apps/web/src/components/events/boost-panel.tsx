@@ -47,9 +47,11 @@ import {
   type AdPromotionPurchaseResult,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { buyBoost, cancelBoost } from '@/actions/boost.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { BOOST_REFUSALS, boostHref } from '@/lib/boost-view';
 import { isKnownRefusal } from '@/lib/refusal-copy';
 
@@ -107,16 +109,20 @@ export function BoostPanel({
   const [chosen, setChosen] = useState<string>(packages[0]?.id ?? '');
   /** One key per decision: kept across a retry of the same package, replaced when it changes. */
   const key = useRef<string | null>(null);
-  const [bought, buyAction, buying] = useActionState<
-    ActionResult<AdPromotionPurchaseResult> | undefined,
-    FormData
-  >(async (previous, form) => {
-    key.current ??= crypto.randomUUID();
-    form.set('idempotencyKey', key.current);
-    const outcome = await buyBoost(previous, form);
-    if (outcome.ok && outcome.data.clientSecret === null) router.push(boughtPath(eventId));
-    return outcome;
-  }, IDLE);
+  const {
+    result: bought,
+    pending: buying,
+    formProps: buyActionForm,
+  } = useKeptForm<AdPromotionPurchaseResult>(
+    async (previous, form) => {
+      key.current ??= crypto.randomUUID();
+      form.set('idempotencyKey', key.current);
+      const outcome = await buyBoost(previous, form);
+      if (outcome.ok && outcome.data.clientSecret === null) router.push(boughtPath(eventId));
+      return outcome;
+    },
+    { resetOnSuccess: true },
+  );
 
   const selected = packages.find((item) => item.id === chosen) ?? packages[0];
   const price = selected?.prices[0];
@@ -144,7 +150,7 @@ export function BoostPanel({
           {t('noPackages')}
         </output>
       ) : clientSecret !== null && publishableKey !== undefined ? (
-        <section className="flex flex-col gap-4" data-testid="boost-pay">
+        <section className={glassPanel({ className: 'gap-4' })} data-testid="boost-pay">
           <h2 className="type-h2">{t('payHeading')}</h2>
           <Elements stripe={stripeFor(publishableKey)} options={{ clientSecret }}>
             <ConfirmPayment
@@ -158,7 +164,7 @@ export function BoostPanel({
           </Elements>
         </section>
       ) : (
-        <form action={buyAction} className="flex flex-col gap-5" data-testid="boost-form">
+        <form {...buyActionForm} className="flex flex-col gap-5" data-testid="boost-form">
           <CsrfField token={csrf} />
           <input type="hidden" name="eventId" value={eventId} />
 
@@ -334,7 +340,7 @@ function BoostList({
   >(cancelBoost, IDLE);
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className={glassPanel({ className: 'gap-3' })}>
       <h2 className="type-h2">{t('yoursHeading')}</h2>
       {/*
         How many of this event's boosts the cap counts — and deliberately not

@@ -19,9 +19,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { Badge } from '@jeiger/ui';
+import { Badge, cardVariants, cn } from '@jeiger/ui';
 import { organizerVerificationStanding } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { FormSuccess } from '@/components/forms/form-parts';
 import { OrganizerVerificationForm } from '@/components/settings/organizer-verification-panel';
 import { csrfToken } from '@/lib/server/csrf';
@@ -71,7 +72,10 @@ export default async function OrganizerVerificationPage({
         </p>
       ) : (
         <>
-          <section aria-labelledby="standing-heading" className="flex flex-col gap-2">
+          <section
+            aria-labelledby="standing-heading"
+            className={glassPanel('flex flex-col gap-2 p-5 sm:p-6')}
+          >
             <h2 id="standing-heading" className="type-h3">
               {t('standing.heading')}
             </h2>
@@ -86,7 +90,10 @@ export default async function OrganizerVerificationPage({
           </section>
 
           {standing.canSubmit ? (
-            <section aria-labelledby="submit-heading" className="flex flex-col gap-3">
+            <section
+              aria-labelledby="submit-heading"
+              className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+            >
               <h2 id="submit-heading" className="type-h3">
                 {standing.state === 'none' ? t('form.heading') : t('form.again')}
               </h2>
@@ -109,7 +116,10 @@ export default async function OrganizerVerificationPage({
                   <li
                     key={row.id}
                     data-testid="organizer-request"
-                    className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-3 text-sm"
+                    className={cn(
+                      cardVariants({ variant: 'glass' }),
+                      'flex flex-col gap-1 p-3 text-sm',
+                    )}
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge>{t(`status.${row.status}`)}</Badge>

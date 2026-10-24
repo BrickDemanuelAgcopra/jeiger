@@ -48,7 +48,16 @@ import {
   type LocalDateTime,
   type ReadinessItem,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, CostShareTable, Input, Radio, useTheme } from '@jeiger/ui-native';
+import {
+  Badge,
+  Button,
+  Card,
+  CostShareTable,
+  GlassSurface,
+  Input,
+  Radio,
+  useTheme,
+} from '@jeiger/ui-native';
 
 import { AiDescription } from '@/components/events/AiDescription';
 import { AiPlanner } from '@/components/events/AiPlanner';
@@ -264,11 +273,11 @@ export default function EditEventScreen() {
             missing={missing}
           />
         ) : (
-          <Card variant="outline">
+          <GlassSurface>
             <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
               Invitations have been sent. Watch the answers on the Responses screen.
             </Text>
-          </Card>
+          </GlassSurface>
         )}
 
         <Button
@@ -611,7 +620,7 @@ function ParticipantsSection({
   return (
     <Section title="Who is invited" testID="section-participants">
       {participants.map((participant) => (
-        <Card key={participant.id} testID={`participant-row-${participant.id}`}>
+        <Card variant="glass" key={participant.id} testID={`participant-row-${participant.id}`}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
             <View style={{ flex: 1 }}>
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>

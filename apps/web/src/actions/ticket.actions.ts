@@ -56,9 +56,11 @@ import {
   type TicketTier,
 } from '@jeiger/contracts';
 
+import { TICKET_PROMO_SENTENCES, TICKET_TIER_SENTENCES } from '@/lib/event-form-sentences';
 import {
   failure,
   fromZod,
+  fromZodWorded,
   success,
   type ActionFailure,
   type ActionResult,
@@ -286,7 +288,8 @@ export async function saveTicketTier(
     position: Number(field(form, 'position') ?? '0'),
     status: field(form, 'status') ?? 'draft',
   });
-  if (!parsed.success) return fromZod(parsed.error, 'That tier could not be saved.');
+  if (!parsed.success)
+    return fromZodWorded(parsed.error, 'That tier could not be saved.', TICKET_TIER_SENTENCES);
 
   try {
     const tier = TicketTierSchema.parse(
@@ -366,7 +369,8 @@ export async function saveTicketPromo(
       .filter((value) => IdSchema.safeParse(value).success),
     active: field(form, 'active') === 'true',
   });
-  if (!parsed.success) return fromZod(parsed.error, 'That code could not be saved.');
+  if (!parsed.success)
+    return fromZodWorded(parsed.error, 'That code could not be saved.', TICKET_PROMO_SENTENCES);
 
   try {
     const promo = TicketPromoSchema.parse(

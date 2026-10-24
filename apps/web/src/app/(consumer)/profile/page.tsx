@@ -12,7 +12,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { Button, type MediaLibraryItem } from '@jeiger/ui';
+import { Button, cardVariants, cn, type MediaLibraryItem } from '@jeiger/ui';
 import type { MediaView } from '@jeiger/contracts';
 
 import { MediaLibrary } from '@/components/profile/media-library';
@@ -44,7 +44,9 @@ export default async function ProfilePage(): Promise<React.JSX.Element> {
   const media = await profileMedia(profile.userId);
 
   return (
-    <div className="flex max-w-2xl flex-col gap-10">
+    // TASK-117s PR-3: each section is a floating glass card; the fields inside
+    // keep their solid surfaces.
+    <div className="flex max-w-2xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="type-h1">{t('title')}</h1>
         <nav aria-label={t('sectionsLabel')} className="flex flex-wrap gap-2">
@@ -63,14 +65,20 @@ export default async function ProfilePage(): Promise<React.JSX.Element> {
         </nav>
       </div>
 
-      <section aria-labelledby="basics-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="basics-heading"
+        className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-4 p-6')}
+      >
         <h2 id="basics-heading" className="type-h3">
           {t('basicsHeading')}
         </h2>
         <ProfileEditor profile={profile} completion={profile.completion} csrf={csrf} />
       </section>
 
-      <section aria-labelledby="media-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="media-heading"
+        className={cn(cardVariants({ variant: 'glass' }), 'flex flex-col gap-4 p-6')}
+      >
         <h2 id="media-heading" className="type-h3">
           {t('mediaHeading')}
         </h2>

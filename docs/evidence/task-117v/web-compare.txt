@@ -1,0 +1,152 @@
+| Theme | Placement / control                                  | Text / label       | Before (worst ground)                 | After (worst ground)                  | AA     |
+| ----- | ---------------------------------------------------- | ------------------ | ------------------------------------- | ------------------------------------- | ------ |
+| dark  | page                                                 | foreground         | 5.34 (glows at their peaks, stacked)  | 8.78 (glows at their peaks, stacked)  | pass   |
+| dark  | glass panel                                          | foreground         | 8.71 (glows at their peaks, stacked)  | 10.98 (glows at their peaks, stacked) | pass   |
+| dark  | nested outline panel                                 | foreground         | 10.41 (glows at their peaks, stacked) | 13.15 (glows at their peaks, stacked) | pass   |
+| dark  | solid surface                                        | foreground         | 17.78 (opaque)                        | 17.78 (opaque)                        | pass   |
+| dark  | solid surface-muted                                  | foreground         | 16.21 (opaque)                        | 16.21 (opaque)                        | pass   |
+| dark  | page                                                 | foreground-muted   | 2.13 (glows at their peaks, stacked)  | 5.76 (glows at their peaks, stacked)  | pass   |
+| dark  | glass panel                                          | foreground-muted   | 3.48 (glows at their peaks, stacked)  | 7.21 (glows at their peaks, stacked)  | pass   |
+| dark  | nested outline panel                                 | foreground-muted   | 4.16 (glows at their peaks, stacked)  | 8.64 (glows at their peaks, stacked)  | pass   |
+| dark  | solid surface                                        | foreground-muted   | 7.10 (opaque)                         | 11.68 (opaque)                        | pass   |
+| dark  | solid surface-muted                                  | foreground-muted   | 6.48 (opaque)                         | 10.65 (opaque)                        | pass   |
+| dark  | page                                                 | foreground-subtle  | 1.17 (glows at their peaks, stacked)  | 5.76 (glows at their peaks, stacked)  | pass   |
+| dark  | glass panel                                          | foreground-subtle  | 1.92 (glows at their peaks, stacked)  | 7.21 (glows at their peaks, stacked)  | pass   |
+| dark  | nested outline panel                                 | foreground-subtle  | 2.29 (glows at their peaks, stacked)  | 8.64 (glows at their peaks, stacked)  | pass   |
+| dark  | solid surface                                        | foreground-subtle  | 3.91 (opaque)                         | 11.68 (opaque)                        | pass   |
+| dark  | solid surface-muted                                  | foreground-subtle  | 3.57 (opaque)                         | 10.65 (opaque)                        | pass   |
+| dark  | page                                                 | link               | 3.04 (glows at their peaks, stacked)  | 5.00 (glows at their peaks, stacked)  | pass   |
+| dark  | glass panel                                          | link               | 4.96 (glows at their peaks, stacked)  | 6.26 (glows at their peaks, stacked)  | pass   |
+| dark  | nested outline panel                                 | link               | 5.93 (glows at their peaks, stacked)  | 7.50 (glows at their peaks, stacked)  | pass   |
+| dark  | solid surface                                        | link               | 10.13 (opaque)                        | 10.13 (opaque)                        | pass   |
+| dark  | solid surface-muted                                  | link               | 9.24 (opaque)                         | 9.24 (opaque)                         | pass   |
+| dark  | page                                                 | link-hover         | 2.43 (glows at their peaks, stacked)  | 5.00 (glows at their peaks, stacked)  | pass   |
+| dark  | glass panel                                          | link-hover         | 3.96 (glows at their peaks, stacked)  | 6.26 (glows at their peaks, stacked)  | pass   |
+| dark  | nested outline panel                                 | link-hover         | 4.73 (glows at their peaks, stacked)  | 7.50 (glows at their peaks, stacked)  | pass   |
+| dark  | solid surface                                        | link-hover         | 8.09 (opaque)                         | 10.13 (opaque)                        | pass   |
+| dark  | solid surface-muted                                  | link-hover         | 7.37 (opaque)                         | 9.24 (opaque)                         | pass   |
+| dark  | page                                                 | danger             | 1.54 (glows at their peaks, stacked)  | 2.54 (glows at their peaks, stacked)  | open   |
+| dark  | glass panel                                          | danger             | 2.52 (glows at their peaks, stacked)  | 3.18 (glows at their peaks, stacked)  | open   |
+| dark  | nested outline panel                                 | danger             | 3.01 (glows at their peaks, stacked)  | 3.81 (glows at their peaks, stacked)  | open   |
+| dark  | solid surface                                        | danger             | 5.14 (opaque)                         | 5.14 (opaque)                         | open   |
+| dark  | solid surface-muted                                  | danger             | 4.69 (opaque)                         | 4.69 (opaque)                         | open   |
+| dark  | page                                                 | success            | 2.31 (glows at their peaks, stacked)  | 3.79 (glows at their peaks, stacked)  | open   |
+| dark  | glass panel                                          | success            | 3.76 (glows at their peaks, stacked)  | 4.75 (glows at their peaks, stacked)  | open   |
+| dark  | nested outline panel                                 | success            | 4.50 (glows at their peaks, stacked)  | 5.69 (glows at their peaks, stacked)  | open   |
+| dark  | solid surface                                        | success            | 7.69 (opaque)                         | 7.69 (opaque)                         | open   |
+| dark  | solid surface-muted                                  | success            | 7.01 (opaque)                         | 7.01 (opaque)                         | open   |
+| dark  | page                                                 | warning            | 2.82 (glows at their peaks, stacked)  | 4.64 (glows at their peaks, stacked)  | open   |
+| dark  | glass panel                                          | warning            | 4.60 (glows at their peaks, stacked)  | 5.80 (glows at their peaks, stacked)  | open   |
+| dark  | nested outline panel                                 | warning            | 5.50 (glows at their peaks, stacked)  | 6.95 (glows at their peaks, stacked)  | open   |
+| dark  | solid surface                                        | warning            | 9.39 (opaque)                         | 9.39 (opaque)                         | open   |
+| dark  | solid surface-muted                                  | warning            | 8.56 (opaque)                         | 8.56 (opaque)                         | open   |
+| dark  | page                                                 | brand              | 1.99 (glows at their peaks, stacked)  | 3.27 (glows at their peaks, stacked)  | open   |
+| dark  | glass panel                                          | brand              | 3.24 (glows at their peaks, stacked)  | 4.09 (glows at their peaks, stacked)  | open   |
+| dark  | nested outline panel                                 | brand              | 3.88 (glows at their peaks, stacked)  | 4.90 (glows at their peaks, stacked)  | open   |
+| dark  | solid surface                                        | brand              | 6.63 (opaque)                         | 6.63 (opaque)                         | open   |
+| dark  | solid surface-muted                                  | brand              | 6.04 (opaque)                         | 6.04 (opaque)                         | open   |
+| dark  | page                                                 | uv                 | 1.97 (glows at their peaks, stacked)  | 3.24 (glows at their peaks, stacked)  | open   |
+| dark  | glass panel                                          | uv                 | 3.22 (glows at their peaks, stacked)  | 4.06 (glows at their peaks, stacked)  | open   |
+| dark  | nested outline panel                                 | uv                 | 3.84 (glows at their peaks, stacked)  | 4.86 (glows at their peaks, stacked)  | open   |
+| dark  | solid surface                                        | uv                 | 6.57 (opaque)                         | 6.57 (opaque)                         | open   |
+| dark  | solid surface-muted                                  | uv                 | 5.99 (opaque)                         | 5.99 (opaque)                         | open   |
+| dark  | Button primary                                       | brand-foreground   | 5.00 (canvas)                         | 5.00 (canvas)                         | pass   |
+| dark  | Button primary :hover                                | brand-foreground   | 5.91 (canvas)                         | 5.91 (canvas)                         | pass   |
+| dark  | Button primary :active                               | brand-foreground   | 7.13 (canvas)                         | 7.13 (canvas)                         | pass   |
+| dark  | Button uv                                            | uv-foreground      | 5.30 (canvas)                         | 5.30 (canvas)                         | pass   |
+| dark  | Button uv :hover                                     | uv-foreground      | 6.44 (canvas)                         | 6.44 (canvas)                         | pass   |
+| dark  | Button uv :active                                    | uv-foreground      | 7.07 (canvas)                         | 7.07 (canvas)                         | pass   |
+| dark  | Button secondary / outline                           | foreground         | 9.46 (glows at their peaks, stacked)  | 12.49 (glows at their peaks, stacked) | pass   |
+| dark  | Button secondary :hover                              | foreground         | 10.88 (glows at their peaks, stacked) | 13.12 (glows at their peaks, stacked) | pass   |
+| dark  | Button secondary :active                             | foreground         | 10.88 (glows at their peaks, stacked) | 13.12 (glows at their peaks, stacked) | pass   |
+| dark  | Button ghost                                         | foreground         | 7.04 (glows at their peaks, stacked)  | 10.44 (glows at their peaks, stacked) | pass   |
+| dark  | Button ghost :hover                                  | foreground         | 10.88 (glows at their peaks, stacked) | 13.12 (glows at their peaks, stacked) | pass   |
+| dark  | Button danger                                        | danger-foreground  | 4.25 (glows at their peaks, stacked)  | 4.82 (glows at their peaks, stacked)  | pass   |
+| dark  | Button danger :active                                | danger-foreground  | 4.25 (glows at their peaks, stacked)  | 4.82 (glows at their peaks, stacked)  | pass   |
+| dark  | Badge glass                                          | foreground         | 9.46 (glows at their peaks, stacked)  | 12.49 (glows at their peaks, stacked) | pass   |
+| dark  | Chip glass                                           | foreground         | 9.46 (glows at their peaks, stacked)  | 12.49 (glows at their peaks, stacked) | pass   |
+| dark  | Chip glass :hover                                    | foreground         | 10.88 (glows at their peaks, stacked) | 13.12 (glows at their peaks, stacked) | pass   |
+| dark  | Segmented muted trigger                              | foreground-muted   | 3.78 (glows at their peaks, stacked)  | 8.20 (glows at their peaks, stacked)  | pass   |
+| dark  | Sidebar current row                                  | foreground         | 9.46 (glows at their peaks, stacked)  | 12.49 (glows at their peaks, stacked) | pass   |
+| dark  | Button primary (fallback)                            | brand-foreground   | 7.13 (opaque)                         | 7.13 (opaque)                         | pass   |
+| dark  | Button uv (fallback)                                 | uv-foreground      | 7.07 (opaque)                         | 7.07 (opaque)                         | pass   |
+| dark  | Button danger (fallback)                             | danger             | 5.14 (opaque)                         | 5.14 (opaque)                         | pass   |
+| dark  | neutral control, chip, badge (fallback)              | foreground         | 17.78 (opaque)                        | 17.78 (opaque)                        | pass   |
+| dark  | Segmented muted trigger (fallback)                   | foreground-muted   | 7.10 (opaque)                         | 11.68 (opaque)                        | pass   |
+| dark  | Chip selected                                        | foreground-inverse | 19.13 (opaque)                        | 19.13 (opaque)                        | pass   |
+| light | page                                                 | foreground         | 12.93 (glows at their peaks, stacked) | 14.28 (glows at their peaks, stacked) | pass   |
+| light | glass panel                                          | foreground         | 16.38 (glows at their peaks, stacked) | 17.03 (glows at their peaks, stacked) | pass   |
+| light | nested outline panel                                 | foreground         | 16.38 (glows at their peaks, stacked) | 17.03 (glows at their peaks, stacked) | pass   |
+| light | solid surface                                        | foreground         | 19.53 (opaque)                        | 19.53 (opaque)                        | pass   |
+| light | solid surface-muted                                  | foreground         | 16.39 (opaque)                        | 16.39 (opaque)                        | pass   |
+| light | page                                                 | foreground-muted   | 5.95 (glows at their peaks, stacked)  | 6.58 (glows at their peaks, stacked)  | pass   |
+| light | glass panel                                          | foreground-muted   | 7.54 (glows at their peaks, stacked)  | 7.84 (glows at their peaks, stacked)  | pass   |
+| light | nested outline panel                                 | foreground-muted   | 7.54 (glows at their peaks, stacked)  | 7.84 (glows at their peaks, stacked)  | pass   |
+| light | solid surface                                        | foreground-muted   | 8.99 (opaque)                         | 8.99 (opaque)                         | pass   |
+| light | solid surface-muted                                  | foreground-muted   | 7.55 (opaque)                         | 7.55 (opaque)                         | pass   |
+| light | page                                                 | foreground-subtle  | 3.14 (glows at their peaks, stacked)  | 6.58 (glows at their peaks, stacked)  | pass   |
+| light | glass panel                                          | foreground-subtle  | 3.98 (glows at their peaks, stacked)  | 7.84 (glows at their peaks, stacked)  | pass   |
+| light | nested outline panel                                 | foreground-subtle  | 3.98 (glows at their peaks, stacked)  | 7.84 (glows at their peaks, stacked)  | pass   |
+| light | solid surface                                        | foreground-subtle  | 4.74 (opaque)                         | 8.99 (opaque)                         | pass   |
+| light | solid surface-muted                                  | foreground-subtle  | 3.98 (opaque)                         | 7.55 (opaque)                         | pass   |
+| light | page                                                 | link               | 4.16 (glows at their peaks, stacked)  | 4.60 (glows at their peaks, stacked)  | pass   |
+| light | glass panel                                          | link               | 5.28 (glows at their peaks, stacked)  | 5.49 (glows at their peaks, stacked)  | pass   |
+| light | nested outline panel                                 | link               | 5.28 (glows at their peaks, stacked)  | 5.49 (glows at their peaks, stacked)  | pass   |
+| light | solid surface                                        | link               | 6.29 (opaque)                         | 6.29 (opaque)                         | pass   |
+| light | solid surface-muted                                  | link               | 5.28 (opaque)                         | 5.28 (opaque)                         | pass   |
+| light | page                                                 | link-hover         | 4.16 (glows at their peaks, stacked)  | 4.60 (glows at their peaks, stacked)  | pass   |
+| light | glass panel                                          | link-hover         | 5.28 (glows at their peaks, stacked)  | 5.49 (glows at their peaks, stacked)  | pass   |
+| light | nested outline panel                                 | link-hover         | 5.28 (glows at their peaks, stacked)  | 5.49 (glows at their peaks, stacked)  | pass   |
+| light | solid surface                                        | link-hover         | 6.29 (opaque)                         | 6.29 (opaque)                         | pass   |
+| light | solid surface-muted                                  | link-hover         | 5.28 (opaque)                         | 5.28 (opaque)                         | pass   |
+| light | page                                                 | danger             | 3.48 (glows at their peaks, stacked)  | 3.84 (glows at their peaks, stacked)  | open   |
+| light | glass panel                                          | danger             | 4.41 (glows at their peaks, stacked)  | 4.58 (glows at their peaks, stacked)  | open   |
+| light | nested outline panel                                 | danger             | 4.41 (glows at their peaks, stacked)  | 4.58 (glows at their peaks, stacked)  | open   |
+| light | solid surface                                        | danger             | 5.25 (opaque)                         | 5.25 (opaque)                         | open   |
+| light | solid surface-muted                                  | danger             | 4.41 (opaque)                         | 4.41 (opaque)                         | open   |
+| light | page                                                 | success            | 2.84 (glows at their peaks, stacked)  | 3.14 (glows at their peaks, stacked)  | open   |
+| light | glass panel                                          | success            | 3.60 (glows at their peaks, stacked)  | 3.75 (glows at their peaks, stacked)  | open   |
+| light | nested outline panel                                 | success            | 3.60 (glows at their peaks, stacked)  | 3.75 (glows at their peaks, stacked)  | open   |
+| light | solid surface                                        | success            | 4.30 (opaque)                         | 4.30 (opaque)                         | open   |
+| light | solid surface-muted                                  | success            | 3.61 (opaque)                         | 3.61 (opaque)                         | open   |
+| light | page                                                 | warning            | 2.05 (glows at their peaks, stacked)  | 2.27 (glows at their peaks, stacked)  | open   |
+| light | glass panel                                          | warning            | 2.60 (glows at their peaks, stacked)  | 2.70 (glows at their peaks, stacked)  | open   |
+| light | nested outline panel                                 | warning            | 2.60 (glows at their peaks, stacked)  | 2.70 (glows at their peaks, stacked)  | open   |
+| light | solid surface                                        | warning            | 3.10 (opaque)                         | 3.10 (opaque)                         | open   |
+| light | solid surface-muted                                  | warning            | 2.60 (opaque)                         | 2.60 (opaque)                         | open   |
+| light | page                                                 | brand              | 4.16 (glows at their peaks, stacked)  | 4.60 (glows at their peaks, stacked)  | open   |
+| light | glass panel                                          | brand              | 5.28 (glows at their peaks, stacked)  | 5.49 (glows at their peaks, stacked)  | open   |
+| light | nested outline panel                                 | brand              | 5.28 (glows at their peaks, stacked)  | 5.49 (glows at their peaks, stacked)  | open   |
+| light | solid surface                                        | brand              | 6.29 (opaque)                         | 6.29 (opaque)                         | open   |
+| light | solid surface-muted                                  | brand              | 5.28 (opaque)                         | 5.28 (opaque)                         | open   |
+| light | page                                                 | uv                 | 4.15 (glows at their peaks, stacked)  | 4.58 (glows at their peaks, stacked)  | open   |
+| light | glass panel                                          | uv                 | 5.26 (glows at their peaks, stacked)  | 5.47 (glows at their peaks, stacked)  | open   |
+| light | nested outline panel                                 | uv                 | 5.26 (glows at their peaks, stacked)  | 5.47 (glows at their peaks, stacked)  | open   |
+| light | solid surface                                        | uv                 | 6.27 (opaque)                         | 6.27 (opaque)                         | open   |
+| light | solid surface-muted                                  | uv                 | 5.26 (opaque)                         | 5.26 (opaque)                         | open   |
+| light | Button primary                                       | brand-foreground   | 4.81 (canvas)                         | 4.81 (canvas)                         | pass   |
+| light | Button primary :hover                                | brand-foreground   | 5.29 (canvas)                         | 5.29 (canvas)                         | pass   |
+| light | Button primary :active                               | brand-foreground   | 6.29 (canvas)                         | 6.29 (canvas)                         | pass   |
+| light | Button uv                                            | uv-foreground      | 4.55 (canvas)                         | 4.55 (canvas)                         | pass   |
+| light | Button uv :hover                                     | uv-foreground      | 5.61 (canvas)                         | 5.61 (canvas)                         | pass   |
+| light | Button uv :active                                    | uv-foreground      | 6.27 (canvas)                         | 6.27 (canvas)                         | pass   |
+| light | Button secondary / outline                           | foreground         | 16.38 (glows at their peaks, stacked) | 17.03 (glows at their peaks, stacked) | pass   |
+| light | Button secondary :hover                              | foreground         | 14.90 (glows at their peaks, stacked) | 15.51 (glows at their peaks, stacked) | pass   |
+| light | Button secondary :active                             | foreground         | 14.90 (glows at their peaks, stacked) | 15.51 (glows at their peaks, stacked) | pass   |
+| light | Button ghost                                         | foreground         | 14.52 (glows at their peaks, stacked) | 15.64 (glows at their peaks, stacked) | pass   |
+| light | Button ghost :hover                                  | foreground         | 14.90 (glows at their peaks, stacked) | 15.51 (glows at their peaks, stacked) | pass   |
+| light | Button danger                                        | danger-foreground  | 5.00 (canvas)                         | 5.00 (canvas)                         | pass   |
+| light | Button danger :active                                | danger-foreground  | 5.00 (canvas)                         | 5.00 (canvas)                         | pass   |
+| light | Badge glass                                          | foreground         | 16.38 (glows at their peaks, stacked) | 17.03 (glows at their peaks, stacked) | pass   |
+| light | Chip glass                                           | foreground         | 16.38 (glows at their peaks, stacked) | 17.03 (glows at their peaks, stacked) | pass   |
+| light | Chip glass :hover                                    | foreground         | 14.90 (glows at their peaks, stacked) | 15.51 (glows at their peaks, stacked) | pass   |
+| light | Segmented muted trigger                              | foreground-muted   | 7.54 (glows at their peaks, stacked)  | 7.84 (glows at their peaks, stacked)  | pass   |
+| light | Sidebar current row                                  | foreground         | 16.38 (glows at their peaks, stacked) | 17.03 (glows at their peaks, stacked) | pass   |
+| light | Button primary (fallback)                            | brand-foreground   | 6.29 (opaque)                         | 6.29 (opaque)                         | pass   |
+| light | Button uv (fallback)                                 | uv-foreground      | 6.27 (opaque)                         | 6.27 (opaque)                         | pass   |
+| light | Button danger (fallback)                             | danger             | 5.25 (opaque)                         | 5.25 (opaque)                         | pass   |
+| light | neutral control, chip, badge (fallback)              | foreground         | 19.53 (opaque)                        | 19.53 (opaque)                        | pass   |
+| light | Segmented muted trigger (fallback)                   | foreground-muted   | 8.99 (opaque)                         | 8.99 (opaque)                         | pass   |
+| light | Chip selected                                        | foreground-inverse | 19.53 (opaque)                        | 19.53 (opaque)                        | pass   |
+
+web, after: 644 of 644 gated rows pass 4.5:1; 0 fail. 59 open (status-colour) rows under 4.5:1, reported and not gated.

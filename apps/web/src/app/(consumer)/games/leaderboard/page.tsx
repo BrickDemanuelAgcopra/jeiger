@@ -17,6 +17,7 @@ import { LEADERBOARD_PERIODS } from '@jeiger/contracts';
 
 import { leaderboard } from '@/lib/server/games';
 import { myProfile } from '@/lib/server/profile';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('games.leaderboard');
@@ -108,9 +109,9 @@ export default async function LeaderboardPage({
         {board.computedAt === null ? (
           <p className="type-body-sm text-foreground-muted">{t('notBuilt')}</p>
         ) : board.entries.length === 0 ? (
-          <p className="type-body-sm text-foreground-muted">{t('empty')}</p>
+          <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('empty')}</p>
         ) : (
-          <div className="overflow-x-auto rounded-card border border-border bg-surface">
+          <div className={glassPanel('overflow-x-auto')}>
             <RpsLeaderboardTable
               entries={board.entries}
               viewerId={profile.userId}

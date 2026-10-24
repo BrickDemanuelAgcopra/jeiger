@@ -12,8 +12,9 @@
 
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { Badge } from '@jeiger/ui';
+import { Badge, glassFrames } from '@jeiger/ui';
 
+import { glassAs } from '@/components/glass';
 import { NetworkSidebar } from '@/components/networks/network-sidebar';
 import { myNetwork } from '@/lib/server/networks';
 
@@ -30,20 +31,33 @@ export default async function NetworkConsoleLayout({
   if (current === undefined) notFound();
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="hidden w-56 shrink-0 border-r border-border bg-surface-muted md:block">
-        <NetworkSidebar networkId={networkId} permissions={current.permissions} />
+    <div className="flex min-h-0 flex-1 gap-3 p-3">
+      {/*
+       * The sidebar and the bar above the page are floating glass panels
+       * (TASK-117u); the sidebar stays in view under the sticky header.
+       */}
+      <aside className="hidden w-56 shrink-0 md:block">
+        <div
+          className={glassAs(
+            glassFrames.tall,
+            'sticky top-20 max-h-[calc(100dvh-5.75rem)] overflow-y-auto',
+          )}
+        >
+          <NetworkSidebar networkId={networkId} permissions={current.permissions} />
+        </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div
+          className={glassAs(glassFrames.strip, 'flex-row flex-wrap items-center gap-2 px-4 py-2')}
+        >
           <span className="truncate type-label">{current.name}</span>
           <Badge size="sm" tone={current.status === 'approved' ? 'success' : 'warning'}>
             {t(`status.${current.status}`)}
           </Badge>
         </div>
 
-        <main id="main" className="min-w-0 flex-1 space-y-6 p-4 md:p-6">
+        <main id="main" className="min-w-0 flex-1 space-y-6 px-1 py-3 md:px-3">
           {children}
         </main>
       </div>

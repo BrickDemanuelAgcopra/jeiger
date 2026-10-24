@@ -70,6 +70,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      # The full-run gate below lists ci.yml's runs for the tag's commit.
+      actions: read
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
@@ -85,6 +87,18 @@ jobs:
           # code that tag names, never the default branch.
           ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
+
+      - name: A green full CI run on this commit
+        # TASK-148 (prod operator, 2026-10-22): a pull request run skips WebKit
+        # and a push to `main` skips the integration suite, so only a nightly
+        # or dispatched ci.yml run proves a commit whole — and a tag is released
+        # only on one of those, green, at exactly the commit it names. A tag
+        # push only: a dispatch re-deploys a tag that already passed this, and a
+        # rollback to a tag older than the gate must not be refused by it.
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: infra/release/full-run.sh --sha "$(git rev-parse HEAD)" --repo "$GITHUB_REPOSITORY"
 
       - name: Set up Helm
         uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1

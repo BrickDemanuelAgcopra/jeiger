@@ -35,6 +35,7 @@ import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 import { BUSINESS_REPORT_KINDS, type BusinessReportKind } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { reportBusiness } from '@/actions/business.actions';
 import { CsrfField, FormError, FormSuccess } from '@/components/forms/form-parts';
 
@@ -67,7 +68,7 @@ export function ReportBusinessForm({
   }
 
   return (
-    <form action={formAction} className="flex max-w-xl flex-col gap-5">
+    <form action={formAction} className={glassPanel('flex max-w-xl flex-col gap-5 p-5 sm:p-6')}>
       <CsrfField token={csrf} />
       <input type="hidden" name="businessId" value={businessId} />
 

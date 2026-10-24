@@ -1,0 +1,78 @@
+- [x] TASK-101d · 2026-10-01 · PRD ADS-3 (enterprise ads: "Conversion API, Store Visits, call tracking"; Super Admin "offline attribution, tracking numbers") · **PRD §12 q982–q989 (new)** · ADR-144 · PDD §4 (`ads` row), §5.2 · feature map §26 row 4.
+  - **What it is (`apps/api/src/modules/ads/attribution/`, ADR-144):**
+    - **The unit remembers its click, not the viewer.** A valid click on an organization's `enterprise` unit stores `ads:cv:<impressionId>`: the campaign, organization, placement, day, the location it was drawn as (`ImpressionRecord.locationId`, new) and the click time. It lives for `ads.attribution_window_hours` plus `ads.offline_attribution.reportLagHours`. An invalid click stores nothing. Only organizations' campaigns take part (q982).
+    - **Conversion API.** `POST /ads/conversions` (`@Public()`, waived `signed-callback`) takes `{ unitId, conversionId, occurredAt }`.
+      - It is signed in `x-jeiger-signature` (the outbound-webhook recipe over the raw body, 300 s tolerance) by the key named in `x-jeiger-conversion-key`.
+      - Keys are created and revoked at `/organizations/:id/ads/conversion-keys`. Creating one asks `permission.marketing.manage` + `@Requires('enterprise.ads')`. The `acsec_` secret is shown once and stored sealed (AAD `ad_conversion_keys.secret`). At most `maxConversionKeys` (2) are active.
+      - Refusals: `invalid_signature` (401), `invalid_report` (400), `unknown_unit` and `outside_window` (422; the latter carries its `conversionTiming` verdict), `attribution_unavailable` (404).
+    - **Once.** `ad_offline_conversions.impression_id` is UNIQUE, so a unit converts once whichever source hears it first. `(organization_id, external_id)` makes the advertiser's own id idempotent. Only the winning insert raises `ad_daily_stats.conversions`, on the click's day and placement (q984).
+    - **Store Visits.** `AdsEventListener` hears `reservation.updated` (`arrived`, `seated`) and `waitlist.updated` (`seated`). A check-in counts when it is by the signed-in account that clicked, at the location the unit was drawn as, inside the window; it credits the unit. No row names the visitor. "A redeemed offer" is not built: nothing on the platform is redeemable (q985).
+    - **Call tracking.**
+      - Buying: `POST /organizations/:id/ads/campaigns/:campaignId/tracking-numbers { businessId }` buys a number through `TelephonyRegistry` (now exported by `ReceptionistModule`) in the location's country. There is one live number per (campaign, location). The location must be one the campaign can be drawn as, and it must show a phone.
+      - Serving: units drawn at that location carry `trackingPhone`, on `AdUnit` and on the search and masonry cards' `ad` (`AdTrackingSchema`).
+      - Calls: `TelephonyAdapter.trackingWebhookUrl` puts the webhook at `/webhooks/voice/:provider/tracking/:event`. A verified call is counted once per provider call reference, on the campaign's day, and forwarded to the listing's phone (`OrganizationLocationFacts.phone`, new). The caller is never stored. A location that has left, or one with no phone, rejects the call.
+      - Releasing: by the organization, or by the daily `ads-billing` run once the campaign has ended (q986).
+    - **Reports.** `GET …/campaigns/:campaignId/attribution` (marketing), `GET /admin/ads/campaigns/:campaignId/attribution` and `GET /admin/ads/tracking-numbers` (`permission.ad.read`) give API conversions, store visits and calls by the campaign's day.
+    - **Flag and config.** `ads_offline_attribution` has empty `gates`, is asked in the services at every act that begins something, and is seeded off. `ads.offline_attribution` = `{ reportLagHours: 72, maxConversionKeys: 2, dialTimeoutSeconds: 30 }` (q983).
+  - **Caught while building it:**
+    - TypeORM answers a bare `UPDATE … RETURNING` with `[rows, count]`, so release and revoke always reported success. Both are now wrapped in a CTE. The integration suite found it.
+    - The external-id CHECK `(source = 'api') = (external_id IS NOT NULL)` also fired for an unknown source, which hid the source CHECK. Each implication is now its own clause.
+    - The serial run's `redaction.test.ts` sweep caught the new header: `x-jeiger-conversion-key` is now in `REDACT_PATHS`.
+    - A Spotlight's click left no per-location memo. Its lead is now credited to its product's location (q989).
+  - **Session start:** `pnpm lint`, `pnpm typecheck` and `pnpm format:check` were green before any edit.
+  - **Verification:**
+    - **Acceptance — attribution tests** (`apps/api/test/modules/ads/offline-attribution.test.ts`) **19/19**. They use the real `AdsController.serve`, `AdServer`, `AdCandidateCache`, `EnterpriseServingService`, Redis counters, `ClickService`, `ConversionsController` over a raw body, `OfflineConversionService`, `AdsEventListener`, `CallTrackingService` and `CallTrackingWebhookController`. Covered:
+      - A conversion is credited once, to the clicked unit's campaign, placement, day and location. A replay, and a second conversion id on the same unit, are `duplicate`.
+      - `unknown_unit` for a unit nobody clicked, an invented id, another organization's unit and an invalid click's unit.
+      - `outside_window`, naming `before_click`, `outside_window`, `in_future` and `late`. A conversion in the window's last hour, reported inside the lag, is accepted.
+      - Forged reports get 401: a wrong secret, a tampered body, a stale signature, a malformed or unknown key id, and a revoked key.
+      - `invalid_report`, the flag off, the two-key limit and the sealed secret.
+      - Store Visits:
+        - credited once, across sources;
+        - nothing for a confirmation, another location (including a planted memo), another account, a walk-in or a late visit;
+        - a Spotlight's product location credits its campaign;
+        - nothing with the flag off;
+        - the unit's memo holds no viewer.
+      - Calls:
+        - the number is shown only at its location;
+        - a call is forwarded and counted once, with its duration and without the caller;
+        - a call to an unknown, released or departed number is rejected;
+        - refusals by reason;
+        - the ended-campaign sweep;
+        - the webhook's signature check.
+      - **Mutation-checked 13/13.** Each of these turned the suite red: removing the once-only counter guard, the organization check, the window, the signature check, the revoked-key check, the drawn-location check, the visit's timing, the visit's flag, the departed-location reject, the coverage check, the per-location phone lookup, the valid-click-only memo, or the webhook's verification. The drawn-location mutant first survived, and the planted-memo test was added for it.
+    - **Contracts:** `ads-attribution.test.ts` covers each `conversionTiming` verdict, a property test, the report schema, the defaults as a fixed point of their schema, and `trackingPhone`. `flag-keys.test.ts` was updated. Full suite: 145 files, 3,053 passed.
+    - **Integration (every migration applied):** `ads-offline-attribution.integration.test.ts` **7/7**:
+      - one conversion per unit across sources;
+      - the advertiser's id is idempotent per organization;
+      - each CHECK;
+      - the live-number indexes and release;
+      - the ended-campaign sweep;
+      - a redelivered call counted once;
+      - the report's day grouping across both tables;
+      - keys.
+    - **Sweeps:** all green — `admin-routes`, `requires-sweep` (two `signed-callback` waivers), `route-shadowing`, `public-routes`, `composition-roots`, `test/quality` (`AD_CONVERSION_SOURCES` snapshotted) and `test/contract`. The OpenAPI digest was regenerated (+171 lines, additions only); the tracking webhook is excluded like the receptionist's.
+    - **Unit, serial** (`turbo run test --concurrency=1 --continue`):
+      - config, contracts (145 files), ui (17), game (6), admin (39), business (24), web (70), mobile and ui-native: green.
+      - api: 647/648. The one failure was `redaction.test.ts`, fixed above and then 20/20.
+      - After the last edits: `test/modules/ads` with receptionist, search and feed, 46 files, 827/827; the acceptance file 19/19.
+    - **Gates:** `pnpm lint`, `pnpm typecheck` (13/13) and `pnpm format:check` exit 0 after every change.
+    - **Local state:** ran `pnpm --filter @jeiger/api build`, then `db:migrate` as `jeiger_api` (applied `AdsOfflineAttribution1789010200000`), then `db:seed`. `ads_offline_attribution` is `disabled` and `ads.offline_attribution` is seeded.
+  - **Not done / noted:**
+    - The screens are TASK-101e and the console TASK-101f. Which surface hands a unit's id to an advertiser, and which draws `trackingPhone`, is q987.
+    - Open: several conversions per click, view-through, a conversion value, a minimum call duration and excluding staff calls (q984, q986).
+    - No live Twilio walk: there are no credentials, and the test-only provider env rule applies.
+  - **Files:**
+    - Contracts: `packages/contracts/src/{ads-attribution.ts (new), ad-tracking.ts, ads.ts, config-keys.ts, flag-keys.ts, index.ts}`; `packages/contracts/test/{ads-attribution.test.ts (new), flag-keys.test.ts}`.
+    - API source:
+      - `apps/api/src/migrations/1789010200000-AdsOfflineAttribution.ts` (new);
+      - `apps/api/src/modules/ads/attribution/{attribution.store, attribution.dto, attribution.views, offline-conversion.service, conversion-keys.service, call-tracking.service, organization-attribution.controller, conversions.controller, call-tracking-webhook.controller, admin-attribution.controller}.ts` (new);
+      - `apps/api/src/modules/ads/{ads.module, ads.jobs, ads.listener, ads.errors, ads.constants, ads.controller}.ts`, `…/serving/{ad-server.service, ad-candidate.cache, click.service, sponsored-units.port}.ts`, `…/enterprise/enterprise-serving.service.ts`;
+      - `apps/api/src/modules/ai/receptionist/{receptionist.module.ts, telephony/telephony.port.ts, telephony/twilio-voice.adapter.ts}`;
+      - `apps/api/src/modules/business/organizations/organization-locations.{port,provider}.ts`;
+      - `apps/api/src/modules/identity/crypto/{credential-vault.port, pii-cipher}.ts`;
+      - `apps/api/src/modules/feed/masonry.service.ts`, `apps/api/src/modules/search/query/{search.service, result-card.presenter}.ts`;
+      - `apps/api/src/logging/redaction.ts`.
+    - API tests: `apps/api/test/modules/ads/offline-attribution.test.ts` (new), `test/integration/ads-offline-attribution.integration.test.ts` (new); `test/modules/ads/controllers-and-jobs.test.ts`, `test/modules/ai/receptionist/support/receptionist-fakes.ts`, `test/admin-routes.e2e.test.ts`, `test/requires-sweep.e2e.test.ts`, `test/contract/{openapi-contract.e2e.test.ts, openapi-surface.json}`, `test/quality/check-catalogues.snapshot.json`.
+    - Business: `apps/business/messages/{en,es}.json`. Infra: `infra/release/phase4-flags.sh`.
+    - Docs: `docs/{JEIGER_PRD.md (q982–q989), JEIGER_PDD.md (§4, §5.2), jeiger-feature-map.md (§26), adr/ADR-144 (new), adr/README.md}`; `.claude/rules/api-commerce-ads.md`; both task files.

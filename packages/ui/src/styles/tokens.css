@@ -179,10 +179,189 @@
 }
 
 .jg-price {
-  background: var(--color-glass);
+  /* A price over a photograph keeps a fuller plate than Glass v2's panels
+   * (ADR-012 §6): the surface colour at 72%, the light theme's old glass alpha
+   * and above the dark one's, so the figure reads over any image. */
+  background: color-mix(in oklab, var(--color-surface) 72%, transparent);
   border: 1px solid var(--color-border-strong);
   backdrop-filter: blur(var(--blur-overlay));
   -webkit-backdrop-filter: blur(var(--blur-overlay));
+}
+
+/* --- Liquid glass specular rim (ADR-012 §6 "Liquid glass v3") --------------
+ * A 1px ring just inside a glass element's outline, painted with the rim
+ * gradient the element names in `--glass-rim` (the neutral rim by default):
+ * warm light brightest at the top-left, fading along the sides, a glint of the
+ * variant's colour at the bottom-right. The ring is masked to the padding
+ * edge, so it never covers a label, and it is light only — nothing here
+ * filters, refracts or displaces anything, so text stays crisp.
+ *
+ * In `@layer components`, so any position utility a caller names (`sticky`,
+ * `absolute`, `fixed`) wins over the `relative` that anchors the ring, and a
+ * nested panel's `before:hidden` hides it.
+ */
+@layer components {
+  .jg-glass {
+    position: relative;
+  }
+
+  .jg-glass::before {
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background-image: var(--glass-rim, var(--gradient-glass-rim));
+    -webkit-mask:
+      linear-gradient(oklch(0 0 0 / 1) 0 0) content-box,
+      linear-gradient(oklch(0 0 0 / 1) 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(oklch(0 0 0 / 1) 0 0) content-box exclude,
+      linear-gradient(oklch(0 0 0 / 1) 0 0);
+    opacity: 0.85;
+    pointer-events: none;
+    content: '';
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
+  /* A control's rim brightens under the pointer and again when pressed. */
+  .jg-glass-control:hover::before,
+  .jg-glass-control:focus-visible::before {
+    opacity: 0.95;
+  }
+
+  .jg-glass-control:active::before {
+    opacity: 1;
+  }
+}
+
+/* --- Glass, when the reader asks for less of it (TASK-117v, ADR-012 §6) -----
+ * `prefers-reduced-transparency: reduce` and `prefers-contrast: more`: every
+ * glass surface and control (`.jg-glass`) is an opaque `surface` with the
+ * strong hairline — no backdrop blur, no lens, no inner light, no specular
+ * rim — and an accent control is its solid colour (`jg-glass-brand`, `-uv`;
+ * the danger control is the outlined one, `danger` on `surface`, because bone
+ * on opaque `danger` is 3.6:1 in the dark theme). A panel's baked frame
+ * (`jg-glass-frame*`, TASK-117u4) is its inner light, drop and rim, so it goes
+ * too. The canvas glows go (the `<body>` gradient, the web's backdrop layer,
+ * the baked `jg-glow` rasters): the page is the bare canvas. The phone does
+ * the same under iOS/Android Reduce Transparency (`useGlassLayers`).
+ *
+ * `forced-colors: active`: the UA already replaces the colours; these rules
+ * remove what it does not (the blur, the gradients, the rim, the inner light,
+ * the baked frames and glows) and name the system colours, with `forced-color-adjust` left at `auto`.
+ *
+ * Unlayered on purpose: unlayered CSS beats every cascade layer, so these win
+ * over the glass utilities and their `hover:`/`active:` variants with no
+ * importance flag.
+ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body {
+    background-image: none;
+  }
+
+  [data-slot='glass-backdrop'] {
+    display: none;
+  }
+
+  .jg-glow {
+    background-image: none;
+  }
+
+  .jg-glow-fixed::before {
+    display: none;
+  }
+
+  .jg-glass {
+    --tw-inset-shadow: 0 0 transparent;
+    border-color: var(--color-border-strong);
+    background-color: var(--color-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .jg-glass::before {
+    display: none;
+  }
+
+  /* The baked frame (TASK-117u4) is the inner light, drop and rim as a
+   * border image: off, so the painted border shows, the outline matching it. */
+  .jg-glass-frame,
+  .jg-glass-frame-float,
+  .jg-glass-frame-tall,
+  .jg-glass-frame-bar,
+  .jg-glass-frame-bar-float,
+  .jg-glass-frame-strip {
+    border-image-source: none;
+    outline-color: var(--color-border-strong);
+  }
+
+  .jg-glass-brand {
+    border-color: var(--color-brand);
+    background-color: var(--color-brand);
+  }
+
+  .jg-glass-uv {
+    border-color: var(--color-uv);
+    background-color: var(--color-uv);
+  }
+
+  .jg-glass-danger {
+    border-color: var(--color-danger);
+    background-color: var(--color-surface);
+    color: var(--color-danger);
+  }
+}
+
+@media (forced-colors: active) {
+  body {
+    background-image: none;
+  }
+
+  [data-slot='glass-backdrop'] {
+    display: none;
+  }
+
+  .jg-glow {
+    background-image: none;
+  }
+
+  .jg-glow-fixed::before {
+    display: none;
+  }
+
+  .jg-glass {
+    --tw-inset-shadow: 0 0 transparent;
+    border-color: CanvasText;
+    background-color: Canvas;
+    background-image: none;
+    color: CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .jg-glass::before {
+    display: none;
+  }
+
+  /* The baked frame (TASK-117u4) is the inner light, drop and rim as a
+   * border image: off, so the painted border shows, the outline matching it. */
+  .jg-glass-frame,
+  .jg-glass-frame-float,
+  .jg-glass-frame-tall,
+  .jg-glass-frame-bar,
+  .jg-glass-frame-bar-float,
+  .jg-glass-frame-strip {
+    border-image-source: none;
+    outline-color: CanvasText;
+  }
+
+  .jg-glass-control {
+    border-color: ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
 }
 
 /* --- Stretched link -------------------------------------------------------
@@ -195,6 +374,212 @@
   inset: 0;
   z-index: 10;
   content: '';
+}
+
+/* --- Glass panel frame (TASK-117u4) ---------------------------------------
+ * A glass panel's inner light (`inset-shadow-glass`), drop (`shadow-lg`, or
+ * `shadow-float` for the lifted one) and specular rim, pre-rendered once into
+ * a 9-slice image and drawn with `border-image`, instead of blurred and masked
+ * at run time on every repaint. Each image is Linux WebKit's own rendering of
+ * the panel's box-shadow stack and masked rim ring (`.jg-glass::before`
+ * above) on a 900×240 box with the `rounded-glass` 24px radius, at 2x, one
+ * per theme, stored as lossless WebP: the corners are the corner slices, so
+ * they stay round, and each edge slice is stretched to the panel's length,
+ * which carries the rim's diagonal light along it. The outsets are where the
+ * drop reaches, so nothing a panel used to cast is cut off. Regenerate the
+ * images whenever a shadow or rim token changes.
+ *
+ * Why: Linux WebKit, which CI's WebKit shards run, blurs every box-shadow
+ * and composites every masked pseudo-element in software each time anything
+ * under it repaints. A page of panels stopped producing animation frames,
+ * and the clicks that wait for two stable frames timed out. A border image
+ * is a cached bitmap blit.
+ *
+ * `border-image` replaces the painted border, so the `glass-border` hairline
+ * is an outline on the same edge (`outline-offset: -1px`), which follows the
+ * radius and still reads a brand's `--jeiger-glass-border`. A box far from a
+ * panel's proportions (a one-line strip, a tall sidebar), or one inside
+ * another glass panel, turns the frame off (`glassFrameOff`) and gets the
+ * runtime border, inner light and rim back.
+ */
+/* One frame per proportion: a panel (900×240), the lifted panel at the
+ * floating depth, a section's tall sidebar (240×800), a sticky bar (56px tall,
+ * or 68px at the floating depth) and a one-line strip (38px). Files next to
+ * this stylesheet (`frames/`), so the bundler serves them as cached assets and
+ * a page fetches only the ones it draws. A kind later in this list wins where
+ * an element carries two. */
+@layer components {
+  .jg-glass-frame {
+    border-image-source: url('./frames/glass-frame-panel-dark.webp');
+    border-image-slice: 80 128 176 128;
+    border-image-width: 40px 64px 88px 64px;
+    border-image-outset: 16px 40px 64px 40px;
+    border-image-repeat: stretch;
+    outline: 1px solid var(--color-glass-border);
+    outline-offset: -1px;
+  }
+
+  .jg-glass-frame-float {
+    border-image-source: url('./frames/glass-frame-float-dark.webp');
+    border-image-slice: 96 176 256 176;
+    border-image-width: 48px 88px 128px 88px;
+    border-image-outset: 24px 64px 104px 64px;
+    border-image-repeat: stretch;
+    outline: 1px solid var(--color-glass-border);
+    outline-offset: -1px;
+  }
+
+  .jg-glass-frame-tall {
+    border-image-source: url('./frames/glass-frame-tall-dark.webp');
+    border-image-slice: 80 128 176 128;
+    border-image-width: 40px 64px 88px 64px;
+    border-image-outset: 16px 40px 64px 40px;
+    border-image-repeat: stretch;
+    outline: 1px solid var(--color-glass-border);
+    outline-offset: -1px;
+  }
+
+  .jg-glass-frame-bar {
+    border-image-source: url('./frames/glass-frame-bar-dark.webp');
+    border-image-slice: 80 128 176 128;
+    border-image-width: 40px 64px 88px 64px;
+    border-image-outset: 16px 40px 64px 40px;
+    border-image-repeat: stretch;
+    outline: 1px solid var(--color-glass-border);
+    outline-offset: -1px;
+  }
+
+  .jg-glass-frame-bar-float {
+    border-image-source: url('./frames/glass-frame-bar-float-dark.webp');
+    border-image-slice: 96 176 256 176;
+    border-image-width: 48px 88px 128px 88px;
+    border-image-outset: 24px 64px 104px 64px;
+    border-image-repeat: stretch;
+    outline: 1px solid var(--color-glass-border);
+    outline-offset: -1px;
+  }
+
+  .jg-glass-frame-strip {
+    border-image-source: url('./frames/glass-frame-strip-dark.webp');
+    border-image-slice: 70 118 166 118;
+    border-image-width: 35px 59px 83px 59px;
+    border-image-outset: 16px 40px 64px 40px;
+    border-image-repeat: stretch;
+    outline: 1px solid var(--color-glass-border);
+    outline-offset: -1px;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme='dark']) .jg-glass-frame {
+      border-image-source: url('./frames/glass-frame-panel-light.webp');
+    }
+
+    :root:not([data-theme='dark']) .jg-glass-frame-float {
+      border-image-source: url('./frames/glass-frame-float-light.webp');
+    }
+
+    :root:not([data-theme='dark']) .jg-glass-frame-tall {
+      border-image-source: url('./frames/glass-frame-tall-light.webp');
+    }
+
+    :root:not([data-theme='dark']) .jg-glass-frame-bar {
+      border-image-source: url('./frames/glass-frame-bar-light.webp');
+    }
+
+    :root:not([data-theme='dark']) .jg-glass-frame-bar-float {
+      border-image-source: url('./frames/glass-frame-bar-float-light.webp');
+    }
+
+    :root:not([data-theme='dark']) .jg-glass-frame-strip {
+      border-image-source: url('./frames/glass-frame-strip-light.webp');
+    }
+  }
+
+  :root[data-theme='light'] .jg-glass-frame {
+    border-image-source: url('./frames/glass-frame-panel-light.webp');
+  }
+
+  :root[data-theme='light'] .jg-glass-frame-float {
+    border-image-source: url('./frames/glass-frame-float-light.webp');
+  }
+
+  :root[data-theme='light'] .jg-glass-frame-tall {
+    border-image-source: url('./frames/glass-frame-tall-light.webp');
+  }
+
+  :root[data-theme='light'] .jg-glass-frame-bar {
+    border-image-source: url('./frames/glass-frame-bar-light.webp');
+  }
+
+  :root[data-theme='light'] .jg-glass-frame-bar-float {
+    border-image-source: url('./frames/glass-frame-bar-float-light.webp');
+  }
+
+  :root[data-theme='light'] .jg-glass-frame-strip {
+    border-image-source: url('./frames/glass-frame-strip-light.webp');
+  }
+
+  /* The specular rim is in the frame (the panel's own masked ring, rendered
+   * with it), so a framed element draws no masked pseudo-element. */
+  .jg-glass-frame::before,
+  .jg-glass-frame-float::before,
+  .jg-glass-frame-tall::before,
+  .jg-glass-frame-bar::before,
+  .jg-glass-frame-bar-float::before,
+  .jg-glass-frame-strip::before {
+    display: none;
+  }
+}
+
+/* --- Glow backdrop (TASK-117u4) ------------------------------------------
+ * The canvas glows the glass floats over — `--gradient-uv-glow`,
+ * `--gradient-uv-glow-low` and `--gradient-horizon-glow` — rendered once by
+ * Linux WebKit into a transparent raster and stretched to the box. Every stop
+ * of those gradients is a percentage of the box, so the stretched raster is
+ * the same ellipse at any viewport; the canvas colour stays live underneath
+ * (a brand's `--jeiger-canvas` still reads). Three full-viewport radial
+ * gradients were rasterised in software on every repaint of what is over
+ * them, and a navigation drew no frame until they had (TASK-117u4).
+ *
+ * `jg-glow` is the consumer's `GlassBackdrop` order (horizon on top);
+ * `jg-glow-fixed` is the dashboard's body list (uv glow on top), drawn by a
+ * fixed pseudo-element so the page scrolls over it without repainting it.
+ */
+@layer components {
+  .jg-glow {
+    background-image: url('./frames/glass-glow-stack-dark.webp');
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+  }
+
+  .jg-glow-fixed::before {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-image: url('./frames/glass-glow-list-dark.webp');
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    pointer-events: none;
+    content: '';
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme='dark']) .jg-glow {
+      background-image: url('./frames/glass-glow-stack-light.webp');
+    }
+
+    :root:not([data-theme='dark']) .jg-glow-fixed::before {
+      background-image: url('./frames/glass-glow-list-light.webp');
+    }
+  }
+
+  :root[data-theme='light'] .jg-glow {
+    background-image: url('./frames/glass-glow-stack-light.webp');
+  }
+
+  :root[data-theme='light'] .jg-glow-fixed::before {
+    background-image: url('./frames/glass-glow-list-light.webp');
+  }
 }
 
 /* --- Menu surface ---------------------------------------------------------

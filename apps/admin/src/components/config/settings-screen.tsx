@@ -81,6 +81,9 @@ export function SettingsScreen({
   }
 
   const groups = [...groupByPrefix(scoped)];
+  // A slice sits beside what it decides, so a save there re-renders the page;
+  // the whole catalogue (Global Settings) is only rows and must not (TASK-161).
+  const slice = keys !== undefined || prefixes !== undefined;
 
   return (
     <>
@@ -101,6 +104,7 @@ export function SettingsScreen({
                 setting={setting}
                 canEdit={canEdit}
                 csrfField={<CsrfField />}
+                refreshesPage={slice}
               />
             ))}
           </div>

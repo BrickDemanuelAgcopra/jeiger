@@ -37,7 +37,7 @@
 import { useCallback, useId, useMemo, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Button, Icon, cn } from '@jeiger/ui';
+import { Button, Icon, buttonVariants, cn } from '@jeiger/ui';
 import {
   EVENT_FORMATS,
   PRICE_LEVELS,
@@ -335,12 +335,11 @@ function Chip({
         {...(accessibleName === undefined ? {} : { 'aria-label': accessibleName })}
         onClick={onClick}
         className={cn(
-          'rounded-full border px-3 py-1.5 text-sm transition-colors',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          'motion-reduce:transition-none',
+          buttonVariants({ variant: 'secondary', size: 'sm' }),
+          'font-normal',
           pressed
             ? 'border-brand bg-brand-soft text-foreground'
-            : 'border-border bg-surface text-foreground-muted hover:text-foreground',
+            : 'text-foreground-muted hover:text-foreground',
         )}
       >
         {label}

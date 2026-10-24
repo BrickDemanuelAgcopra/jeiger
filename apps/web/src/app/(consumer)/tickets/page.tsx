@@ -27,6 +27,7 @@ import { eventHref } from '@/lib/event-form';
 import { hasSessionCookie } from '@/lib/server/session';
 import { isRefused, myTicketOrders } from '@/lib/server/tickets';
 import { orderHoldIsLive, ticketOrderHref } from '@/lib/ticket-view';
+import { glassNotice, glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('tickets');
@@ -54,10 +55,7 @@ export default async function TicketsPage({
       <h1 className="type-h1">{t('title')}</h1>
 
       {bought ? (
-        <output
-          className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="tickets-bought"
-        >
+        <output className={glassNotice()} data-testid="tickets-bought">
           {t('bought')}
         </output>
       ) : null}
@@ -67,7 +65,7 @@ export default async function TicketsPage({
           {orders.message}
         </p>
       ) : orders === null || orders.length === 0 ? (
-        <p className="text-sm text-foreground-muted" data-testid="tickets-empty">
+        <p className={glassPanel('text-sm text-foreground-muted p-4')} data-testid="tickets-empty">
           {t('empty')}
         </p>
       ) : (
@@ -75,7 +73,7 @@ export default async function TicketsPage({
           {orders.map((order) => (
             <li
               key={order.id}
-              className="flex flex-col gap-2 rounded-lg border border-border p-4"
+              className={glassPanel('flex flex-col gap-2 p-4')}
               data-testid="ticket-order"
             >
               <div className="flex flex-wrap items-center gap-2">

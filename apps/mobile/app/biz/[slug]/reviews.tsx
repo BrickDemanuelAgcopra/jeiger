@@ -175,7 +175,7 @@ function ReviewCard({ review, onVoted }: { review: Review; onVoted: () => void }
   const theme = useTheme();
 
   return (
-    <Card testID={`review-${review.id}`}>
+    <Card variant="glass" testID={`review-${review.id}`}>
       <View style={{ gap: theme.space[2] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           <Icon name="star" size={16} color={theme.colors.brand} />

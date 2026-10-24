@@ -18,6 +18,7 @@ import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { DatingFilterField, DatingFiltersView } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { saveAdvancedFilters, saveBasicFilters } from '@/actions/dating.actions';
 import { CsrfField, FormError, FormSuccess, SubmitButton } from '@/components/forms/form-parts';
 import { UpgradeNotice } from '@/components/dating/upgrade-notice';
@@ -44,7 +45,11 @@ export function FiltersForm({
 
   return (
     <div className="flex flex-col gap-8">
-      <form action={basicAction} className="flex flex-col gap-3" aria-labelledby="basic-heading">
+      <form
+        action={basicAction}
+        className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+        aria-labelledby="basic-heading"
+      >
         <h2 id="basic-heading" className="type-h3">
           {t('basic')}
         </h2>
@@ -129,7 +134,7 @@ export function FiltersForm({
 
       <form
         action={advancedAction}
-        className="flex flex-col gap-4"
+        className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
         aria-labelledby="advanced-heading"
       >
         <h2 id="advanced-heading" className="type-h3">

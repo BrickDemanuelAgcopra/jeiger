@@ -18,6 +18,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { buttonVariants, cn } from '@jeiger/ui';
 
 import { SendPanel } from '@/components/services/project-panels';
 import { csrfToken } from '@/lib/server/csrf';
@@ -25,6 +26,7 @@ import { loadBusinessPage } from '@/lib/server/business-page';
 import { isRefused, myProjects } from '@/lib/server/services';
 import { hasSessionCookie } from '@/lib/server/session';
 import { businessQuotePath, newProjectPath, serviceProjectPath } from '@/lib/services-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata({
   params,
@@ -90,7 +92,7 @@ export default async function BusinessQuotePage({
             ...(target.primaryCategoryId === null ? {} : { category: target.primaryCategoryId }),
           }) as Route
         }
-        className="self-start rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground"
+        className={cn(buttonVariants({ variant: 'primary' }), 'self-start')}
         data-testid="quote-start"
       >
         {t('start')}
@@ -105,7 +107,7 @@ export default async function BusinessQuotePage({
             {live.map((project) => (
               <li
                 key={project.id}
-                className="flex flex-col gap-2 rounded-lg border border-border p-4"
+                className={glassPanel('flex flex-col gap-2 p-4')}
                 data-testid="quote-existing-project"
               >
                 <Link

@@ -105,16 +105,39 @@ const semanticDark = {
   'surface-muted': 'var(--color-regolith-200)',
   'surface-sunken': 'var(--color-regolith-300)',
   overlay: 'oklch(0.13 0.013 45 / 0.72)',
-  glass: 'oklch(0.17 0.014 45 / 0.62)',
+  /* Glass v2 (owner, 2026-10-21, ADR-012 §6): a translucent fill, a luminous
+   * neutral outline, and the ember action colour as a translucent plate for the
+   * primary button with an ember-300 rim, and the danger colour as the
+   * destructive button's plate. Every value is a neutral or an existing
+   * palette value at an alpha — no new hue, no new chroma. */
+  /* Liquid glass v3 (owner, 2026-10-21, ADR-012 §6): the panel fill is a touch
+   * denser than a control's, so muted text holds over a glow; the base outline
+   * is the theme's own warm light (bone), and the specular rim, lens and inner
+   * light are the `glass-*` gradients and inset shadows below. */
+  glass: 'oklch(0.17 0.014 45 / 0.5)',
+  'glass-control': 'oklch(0.17 0.014 45 / 0.42)',
+  'glass-border': 'oklch(0.99 0.004 70 / 0.12)',
+  'glass-brand': 'oklch(0.70 0.19 42 / 0.82)',
+  'glass-brand-border': 'oklch(0.82 0.13 45 / 0.6)',
+  'glass-danger': 'oklch(0.64 0.21 25 / 0.7)',
 
   /* Text. `foreground-inverse` is for text sitting on `foreground` itself —
-   * a selected filter chip inverts, rather than tinting. */
+   * a selected filter chip inverts, rather than tinting.
+   *
+   * AA on glass (TASK-117v, ADR-012 §6): every text token passes 4.5:1 on the
+   * page, in a glass panel and on a solid card, over every glow and over all
+   * three glows' peaks stacked (`src/glass-contrast.ts`, gated by
+   * `test/glass-contrast.test.ts`). regolith-600 is 3.47:1 over the stacked
+   * glows and regolith-500 is 4.21:1 even on the bare canvas, so `muted` is
+   * regolith-700 and `subtle` shares it — no darker neutral passes. Hover
+   * keeps ember-300 (ember-400 is 3.95:1 over the stacked glows) and answers
+   * with the underline, the light theme's rule. */
   foreground: 'var(--color-regolith-900)',
-  'foreground-muted': 'var(--color-regolith-600)',
-  'foreground-subtle': 'var(--color-regolith-500)',
+  'foreground-muted': 'var(--color-regolith-700)',
+  'foreground-subtle': 'var(--color-regolith-700)',
   'foreground-inverse': 'var(--color-regolith-0)',
   link: 'var(--color-ember-300)',
-  'link-hover': 'var(--color-ember-400)',
+  'link-hover': 'var(--color-ember-300)',
 
   /* Hairlines. `border` is the quiet one, `border-strong` the deliberate one. */
   border: 'oklch(1 0 0 / 0.08)',
@@ -178,13 +201,25 @@ const semanticLight = {
   'surface-muted': 'var(--color-regolith-800)',
   'surface-sunken': 'var(--color-regolith-700)',
   overlay: 'oklch(0.17 0.014 45 / 0.55)',
-  glass: 'oklch(0.99 0.004 70 / 0.72)',
+  glass: 'oklch(0.99 0.004 70 / 0.55)',
+  'glass-control': 'oklch(0.99 0.004 70 / 0.55)',
+  'glass-border': 'oklch(0.55 0.014 45 / 0.24)',
+  /* Owner, 2026-10-21 (ADR-012 §6, "Darker orange that sits well with the
+   * text"): the light action colour is ember-700, so the plate is ember-700
+   * at the same alpha and its outline one step darker (ember-500). */
+  'glass-brand': 'oklch(0.50 0.17 38 / 0.85)',
+  'glass-brand-border': 'oklch(0.70 0.19 42 / 0.7)',
+  'glass-danger': 'oklch(0.55 0.21 25 / 0.95)',
 
   foreground: 'var(--color-regolith-50)',
   'foreground-muted': 'var(--color-regolith-400)',
-  'foreground-subtle': 'var(--color-regolith-500)',
+  /* TASK-117v: regolith-500 is 3.14:1 over the stacked glows (4.55 on the
+   * bare canvas), so `subtle` shares `muted`'s regolith-400. */
+  'foreground-subtle': 'var(--color-regolith-400)',
   'foreground-inverse': 'var(--color-bone)',
-  link: 'var(--color-ember-600)',
+  /* Owner, 2026-10-21: the darker orange for text too. There is no darker
+   * ember, so hover keeps ember-700 and answers with the underline. */
+  link: 'var(--color-ember-700)',
   'link-hover': 'var(--color-ember-700)',
 
   border: 'oklch(0 0 0 / 0.08)',
@@ -192,14 +227,18 @@ const semanticLight = {
   input: 'oklch(0 0 0 / 0.08)',
   ring: 'var(--color-uv-500)',
 
-  brand: 'var(--color-ember-600)',
-  'brand-hover': 'var(--color-ember-500)',
+  /* Hover never lightens the plate under the bone label: it stays ember-700
+   * (the button fills in and its rim brightens). */
+  brand: 'var(--color-ember-700)',
+  'brand-hover': 'var(--color-ember-700)',
   'brand-press': 'var(--color-ember-700)',
   'brand-soft': 'oklch(0.60 0.19 40 / 0.12)',
   'brand-foreground': 'var(--color-bone)',
 
-  uv: 'var(--color-uv-600)',
-  'uv-hover': 'var(--color-uv-500)',
+  /* The same rule on the sibling accent (owner, 2026-10-21): uv-600 under a
+   * bone label is 4.12:1 even solid, so the light UV is uv-700. */
+  uv: 'var(--color-uv-700)',
+  'uv-hover': 'var(--color-uv-700)',
   'uv-soft': 'oklch(0.60 0.19 289 / 0.12)',
   'uv-foreground': 'var(--color-bone)',
 
@@ -326,6 +365,8 @@ const radiusRoles = {
   button: 'pill',
   input: 'md',
   sheet: 'xl',
+  /* Liquid glass v3: a floating glass panel or bar is rounder than a card. */
+  glass: 'xl',
 } as const;
 
 const control = {
@@ -369,10 +410,43 @@ const shadowStatic = {
   'glow-ember': '0 0 0 1px oklch(0.70 0.19 42 / 0.5), 0 0 32px -4px oklch(0.70 0.19 42 / 0.55)',
   'glow-uv': '0 0 0 1px oklch(0.70 0.19 290 / 0.5), 0 0 32px -4px oklch(0.70 0.19 290 / 0.55)',
   'ring-focus': '0 0 0 2px var(--color-canvas), 0 0 0 4px var(--color-ring)',
+  /* Liquid glass v3: the glass primary and UV buttons' warm drop, the glow at
+   * low strength and pushed down so it reads as depth, not a halo. */
+  'glass-ember':
+    '0 10px 28px -12px oklch(0.70 0.19 42 / 0.5), 0 2px 6px -2px oklch(0.60 0.19 40 / 0.3)',
+  'glass-uv':
+    '0 10px 28px -12px oklch(0.70 0.19 290 / 0.5), 0 2px 6px -2px oklch(0.60 0.19 289 / 0.3)',
+} as const;
+
+/**
+ * Liquid glass v3 inner light (Tailwind's inset-shadow channel, so it composes
+ * with a drop shadow and the focus ring). Three layers, none reaching a label:
+ * a 1px top highlight just under the specular rim, a soft shade along the
+ * bottom edge, and a faint glow from the edges tinted by the variant. Every
+ * colour is a neutral or a shipped colour at an alpha.
+ */
+const insetShadowDark = {
+  glass:
+    'inset 0 3px 1px -1px oklch(0.99 0.004 70 / 0.12), inset 0 -5px 4px -5px oklch(0.10 0.012 45 / 0.45), inset 0 0 10px -6px oklch(0.99 0.004 70 / 0.06)',
+  'glass-brand':
+    'inset 0 3px 1px -1px oklch(0.82 0.13 45 / 0.55), inset 0 -5px 4px -5px oklch(0.60 0.19 40 / 0.5), inset 0 0 10px -6px oklch(0.82 0.13 45 / 0.35)',
+  'glass-uv':
+    'inset 0 3px 1px -1px oklch(0.82 0.12 292 / 0.55), inset 0 -5px 4px -5px oklch(0.60 0.19 289 / 0.5), inset 0 0 10px -6px oklch(0.82 0.12 292 / 0.35)',
+} as const;
+
+const insetShadowLight = {
+  glass:
+    'inset 0 3px 1px -1px oklch(0.99 0.004 70 / 0.95), inset 0 -5px 4px -5px oklch(0.55 0.014 45 / 0.16), inset 0 0 10px -6px oklch(0.76 0.17 43 / 0.08)',
+  'glass-brand':
+    'inset 0 3px 1px -1px oklch(0.82 0.13 45 / 0.6), inset 0 -5px 4px -5px oklch(0.50 0.17 38 / 0.45), inset 0 0 10px -6px oklch(0.82 0.13 45 / 0.3)',
+  'glass-uv':
+    'inset 0 3px 1px -1px oklch(0.82 0.12 292 / 0.6), inset 0 -5px 4px -5px oklch(0.50 0.17 288 / 0.45), inset 0 0 10px -6px oklch(0.82 0.12 292 / 0.3)',
 } as const;
 
 const blur = {
-  glass: '18px',
+  /* Liquid glass v3: 25px, the largest radius expo-blur's Android intensity
+   * (capped at 100, divided by 4) still matches exactly. */
+  glass: '25px',
   overlay: '8px',
 } as const;
 
@@ -440,16 +514,59 @@ const animation = {
  * Atmosphere (imported `tokens/colors.css`)
  * ---------------------------------------------------------------------- */
 
+/* The canvas glows. TASK-117v (ADR-012 §6, "AA on glass") capped them at 60% of
+ * their shipped alphas in the dark theme and 70% in the light one — same hues,
+ * same ellipses — so that text over all three glows' peaks stacked at one point
+ * still passes 4.5:1 on the page and in a glass panel. Shipped (TASK-117u4):
+ * dark horizon 0.5 / 0.2, UV 0.42, low UV 0.24; light horizon 0.3, UV 0.24,
+ * low UV 0.18. */
 const gradientDark = {
   'horizon-glow':
-    'radial-gradient(110% 70% at 50% 108%, oklch(0.70 0.19 42 / 0.5), oklch(0.60 0.19 40 / 0.18) 40%, transparent 70%)',
-  'uv-glow': 'radial-gradient(70% 70% at 85% -15%, oklch(0.70 0.19 290 / 0.38), transparent 65%)',
+    'radial-gradient(120% 80% at 50% 108%, oklch(0.70 0.19 42 / 0.3), oklch(0.60 0.19 40 / 0.12) 40%, transparent 72%)',
+  'uv-glow': 'radial-gradient(80% 80% at 85% -15%, oklch(0.70 0.19 290 / 0.25), transparent 68%)',
+  /* Glass v2: UV again at the left, half-way down, so a long page has colour
+   * behind its glass across its whole height. */
+  'uv-glow-low': 'radial-gradient(60% 55% at 0% 55%, oklch(0.70 0.19 290 / 0.14), transparent 70%)',
+  /* The glass top sheen: neutral light from above, gone by 45%. Glass v2's;
+   * the web draws the v3 lens below instead, the phone still reads this one. */
+  'glass-sheen': 'linear-gradient(180deg, oklch(1 0 0 / 0.12), oklch(1 0 0 / 0) 45%)',
+  /* Liquid glass v3 specular rim, drawn as a 1px ring: the theme's warm light
+   * brightest at the top-left, fading along the sides, and a glint of the
+   * variant's colour at the bottom-right. */
+  'glass-rim':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.62) 0%, oklch(0.99 0.004 70 / 0.18) 24%, oklch(0.99 0.004 70 / 0.05) 52%, oklch(0.76 0.17 43 / 0.1) 76%, oklch(0.76 0.17 43 / 0.42) 100%)',
+  'glass-rim-brand':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.62) 0%, oklch(0.82 0.13 45 / 0.4) 30%, oklch(0.82 0.13 45 / 0.22) 60%, oklch(0.82 0.13 45 / 0.75) 100%)',
+  'glass-rim-uv':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.6) 0%, oklch(0.82 0.12 292 / 0.38) 30%, oklch(0.82 0.12 292 / 0.2) 60%, oklch(0.82 0.12 292 / 0.7) 100%)',
+  'glass-rim-danger':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.5) 0%, oklch(0.64 0.21 25 / 0.45) 35%, oklch(0.64 0.21 25 / 0.3) 60%, oklch(0.64 0.21 25 / 0.85) 100%)',
+  /* The lens: a curved highlight across the top, warm light, gone by half of
+   * its box (a control draws it in its top 56%, so it ends above the label). */
+  'glass-lens':
+    'radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.24), oklch(0.99 0.004 70 / 0.06) 15%, transparent 50%)',
+  'glass-lens-press':
+    'radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.12), oklch(0.99 0.004 70 / 0.03) 15%, transparent 50%)',
 } as const;
 
 const gradientLight = {
   'horizon-glow':
-    'radial-gradient(120% 60% at 50% 110%, oklch(0.76 0.17 43 / 0.22), transparent 60%)',
-  'uv-glow': 'radial-gradient(60% 60% at 80% -10%, oklch(0.76 0.16 291 / 0.18), transparent 60%)',
+    'radial-gradient(130% 70% at 50% 110%, oklch(0.76 0.17 43 / 0.21), transparent 64%)',
+  'uv-glow': 'radial-gradient(70% 70% at 80% -10%, oklch(0.76 0.16 291 / 0.17), transparent 64%)',
+  'uv-glow-low': 'radial-gradient(60% 55% at 0% 55%, oklch(0.76 0.16 291 / 0.13), transparent 70%)',
+  'glass-sheen': 'linear-gradient(180deg, oklch(1 0 0 / 0.5), oklch(1 0 0 / 0) 45%)',
+  'glass-rim':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.95) 0%, oklch(0.99 0.004 70 / 0.6) 24%, oklch(0.99 0.004 70 / 0.2) 52%, oklch(0.70 0.19 42 / 0.1) 76%, oklch(0.70 0.19 42 / 0.32) 100%)',
+  'glass-rim-brand':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.72) 0%, oklch(0.82 0.13 45 / 0.45) 30%, oklch(0.82 0.13 45 / 0.25) 60%, oklch(0.76 0.17 43 / 0.85) 100%)',
+  'glass-rim-uv':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.7) 0%, oklch(0.82 0.12 292 / 0.42) 30%, oklch(0.82 0.12 292 / 0.22) 60%, oklch(0.76 0.16 291 / 0.8) 100%)',
+  'glass-rim-danger':
+    'linear-gradient(150deg, oklch(0.99 0.004 70 / 0.65) 0%, oklch(0.64 0.21 25 / 0.45) 35%, oklch(0.64 0.21 25 / 0.3) 60%, oklch(0.64 0.21 25 / 0.85) 100%)',
+  'glass-lens':
+    'radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.9), oklch(0.99 0.004 70 / 0.35) 15%, transparent 50%)',
+  'glass-lens-press':
+    'radial-gradient(72% 100% at 50% 0%, oklch(0.99 0.004 70 / 0.45), oklch(0.99 0.004 70 / 0.18) 15%, transparent 50%)',
 } as const;
 
 /** Fractal-noise film grain, inlined so no network request is needed. */
@@ -491,6 +608,79 @@ const breakpoints = {
 } as const;
 
 /* -------------------------------------------------------------------------
+ * The brand-toned glass (TASK-117u4, TASK-107g)
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The glass painted in the **action colour** — the primary button's plate,
+ * outline, specular rim, inner light and warm drop — on a white-label
+ * storefront. The values above are the core look and are emitted unchanged
+ * (the phone, the contrast evidence and the guard test read them as data);
+ * without this every brand's primary button showed JEIGER ember, because the
+ * plate stopped being `bg-brand` at Glass v2.
+ *
+ * - **The plate and its outline** (`brandPlates`) read the brand's own
+ *   colours before the theme's: `--color-glass-brand:
+ *   var(--jeiger-glass-brand, var(--jeiger-brand, var(--jg-glass-brand)))`.
+ *   A brand's `brand` paints the plate itself, opaque, exactly as it painted
+ *   the solid button before glass; with no override the chain ends at the
+ *   theme's value, so the core is the same declaration it always resolved to.
+ * - **The rim, the inner light and the drop** (`brandToned`) are tones at an
+ *   alpha, so on a storefront (`<html data-brand>`, `apps/web`'s root
+ *   layout) each **ember step** in them is written as that step mixed with
+ *   `transparent` at the token's own alpha, read through the brand first:
+ *   `oklch(0.82 0.13 45 / 0.4)` (ember-300) becomes `color-mix(in oklab,
+ *   var(--jeiger-brand, var(--color-ember-300)) 40%, transparent)`. Mixing
+ *   with `transparent` keeps the colour and scales the alpha (CSS Color 5
+ *   interpolates premultiplied), so a storefront with no colours of its own
+ *   draws the core's tones. The neutral stops (the bone light) stay. Outside
+ *   a storefront none of this is emitted.
+ *
+ * `packages/ui-native`'s `brandTheme` applies the same two rules.
+ */
+const brandPlates = {
+  'glass-brand': ['brand'],
+  'glass-brand-border': ['brand-hover', 'brand'],
+} as const satisfies Partial<Record<keyof typeof semanticDark, readonly string[]>>;
+
+const brandToned = {
+  insetShadow: ['glass-brand'],
+  gradient: ['glass-rim-brand'],
+  shadowStatic: ['glass-ember'],
+} as const;
+
+const emberStepByLch: ReadonlyMap<string, PaletteToken> = new Map(
+  (Object.entries(palette) as [PaletteToken, string][])
+    .filter(([name]) => name.startsWith('ember-'))
+    .map(([name, value]) => [value.replace(/^oklch\(|\)$/g, ''), name]),
+);
+
+/** The ember step a token colour is (its exact L C H, at any alpha), or `undefined`. */
+export function brandToneStep(oklch: string): PaletteToken | undefined {
+  const match = /^oklch\(([\d.]+ [\d.]+ [\d.]+)(?: \/ [\d.]+)?\)$/.exec(oklch.trim());
+  return match ? emberStepByLch.get(match[1] as string) : undefined;
+}
+
+/** A brand-toned token value as the stylesheet writes it (see `brandToned`). */
+export function brandToneCss(value: string): string {
+  return value.replace(/oklch\([\d.]+ [\d.]+ [\d.]+ \/ ([\d.]+)\)/g, (colour, alpha: string) => {
+    const step = brandToneStep(colour);
+    if (step === undefined) return colour;
+    const percent = Number((Number(alpha) * 100).toFixed(4));
+    return `color-mix(in oklab, var(--jeiger-brand, var(--color-${step})) ${percent}%, transparent)`;
+  });
+}
+
+/** The brand-toned values of one token family, as a storefront's block writes them. */
+function toned(
+  values: Readonly<Record<string, string>>,
+  keys: readonly string[],
+  prefix: string,
+): string[] {
+  return keys.map((name) => `--${prefix}${name}: ${brandToneCss(values[name] as string)};`);
+}
+
+/* -------------------------------------------------------------------------
  * The exported token tree
  * ---------------------------------------------------------------------- */
 
@@ -509,6 +699,7 @@ export const jeigerTokens = {
   control,
   layout,
   shadow: { dark: shadowDark, light: shadowLight, static: shadowStatic },
+  insetShadow: { dark: insetShadowDark, light: insetShadowLight },
   blur,
   space3d,
   ease,
@@ -517,6 +708,8 @@ export const jeigerTokens = {
   keyframes,
   animation,
   gradient: { dark: gradientDark, light: gradientLight },
+  brandPlates,
+  brandToned,
   grain,
   masonry,
   breakpoints,
@@ -565,12 +758,14 @@ function decls(entries: Readonly<Record<string, string>>, prefix: string): strin
 function emitThemeVars(
   scheme: Readonly<Record<string, string>>,
   shadows: Readonly<Record<string, string>>,
+  insetShadows: Readonly<Record<string, string>>,
   gradients: Readonly<Record<string, string>>,
   colorScheme: 'dark' | 'light',
 ): string[] {
   return [
     ...decls(scheme, 'jg-'),
     ...decls(shadows, 'jg-shadow-'),
+    ...decls(insetShadows, 'jg-inset-shadow-'),
     ...decls(gradients, 'jg-gradient-'),
     `color-scheme: ${colorScheme};`,
   ];
@@ -603,9 +798,14 @@ export function buildPresetCss(): string {
     ([name, value]) => `--color-${name}: var(--jeiger-${name}, ${value});`,
   );
 
-  const semanticDecls = Object.keys(semanticDark).map(
-    (name) => `--color-${name}: var(--jeiger-${name}, var(--jg-${name}));`,
-  );
+  const semanticDecls = Object.keys(semanticDark).map((name) => {
+    // A brand plate reads the brand's own colours before the theme's (`brandPlates`).
+    const chain = (brandPlates[name as keyof typeof brandPlates] ?? []).reduceRight(
+      (fallback: string, token: string) => `var(--jeiger-${token}, ${fallback})`,
+      `var(--jg-${name})`,
+    );
+    return `--color-${name}: var(--jeiger-${name}, ${chain});`;
+  });
 
   const fontDecls = Object.entries(font).map(
     ([name, value]) => `--font-${name}: var(--jeiger-font-${name}, ${value});`,
@@ -635,7 +835,16 @@ export function buildPresetCss(): string {
      * channel — that is what lets `inset-shadow-edge shadow-md` compose into a
      * single box-shadow instead of the second utility replacing the first. */
     '--inset-shadow-edge: var(--jg-shadow-edge);',
-    ...Object.entries(shadowStatic).map(([name, value]) => `--shadow-${name}: ${value};`),
+    ...Object.keys(insetShadowDark).map(
+      (name) => `--inset-shadow-${name}: var(--jg-inset-shadow-${name});`,
+    ),
+    /* A drop a storefront re-tones (`brandToned`) goes through `--jg-shadow-*`,
+     * which the storefront block can reassign; the rest are written in place. */
+    ...Object.entries(shadowStatic).map(([name, value]) =>
+      (brandToned.shadowStatic as readonly string[]).includes(name)
+        ? `--shadow-${name}: var(--jg-shadow-${name});`
+        : `--shadow-${name}: ${value};`,
+    ),
   ];
 
   const sections: string[] = [];
@@ -785,11 +994,20 @@ export function buildPresetCss(): string {
   sections.push(
     [
       '/* --- Theme: dark is the default ------------------------------------------- */',
-      block(':root', emitThemeVars(semanticDark, shadowDark, gradientDark, 'dark')),
+      block(':root', [
+        ...emitThemeVars(semanticDark, shadowDark, insetShadowDark, gradientDark, 'dark'),
+        ...brandToned.shadowStatic.map((name) => `--jg-shadow-${name}: ${shadowStatic[name]};`),
+      ]),
     ].join('\n'),
   );
 
-  const lightVars = emitThemeVars(semanticLight, shadowLight, gradientLight, 'light');
+  const lightVars = emitThemeVars(
+    semanticLight,
+    shadowLight,
+    insetShadowLight,
+    gradientLight,
+    'light',
+  );
   sections.push(
     [
       '/* --- Theme: light ---------------------------------------------------------',
@@ -805,6 +1023,34 @@ export function buildPresetCss(): string {
       '}',
       '',
       block(":root[data-theme='light']", lightVars),
+    ].join('\n'),
+  );
+
+  const storefront = (theme: 'dark' | 'light') => [
+    ...toned(
+      theme === 'dark' ? insetShadowDark : insetShadowLight,
+      brandToned.insetShadow,
+      'jg-inset-shadow-',
+    ),
+    ...toned(theme === 'dark' ? gradientDark : gradientLight, brandToned.gradient, 'jg-gradient-'),
+    ...(theme === 'dark' ? toned(shadowStatic, brandToned.shadowStatic, 'jg-shadow-') : []),
+  ];
+  sections.push(
+    [
+      '/* --- A white-label storefront (TASK-117u4, TASK-107g) ---------------------',
+      " * `apps/web` marks a brand's domain `<html data-brand>` and writes its",
+      ' * `site.brand_colors` as `--jeiger-*` beside it. The brand plates read',
+      ' * those in the `@theme` bridge above; these are the tones drawn at an',
+      ' * alpha — the rim, the inner light, the drop — with each ember step read',
+      ' * through `--jeiger-brand` first (`brandToned`). Nowhere else matches.',
+      ' */',
+      block(':root[data-brand]', storefront('dark')),
+      '',
+      '@media (prefers-color-scheme: light) {',
+      block(":root[data-brand]:not([data-theme='dark'])", storefront('light'), INDENT),
+      '}',
+      '',
+      block(":root[data-brand][data-theme='light']", storefront('light')),
     ].join('\n'),
   );
 

@@ -16,6 +16,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
 import type { SuggestedInterest } from '@jeiger/contracts';
+import { buttonVariants, cn } from '@jeiger/ui';
 
 export async function SuggestedInterests({
   interests,
@@ -39,7 +40,10 @@ export async function SuggestedInterests({
           <li key={interest.topicId}>
             <Link
               href={`/search?topicIds=${encodeURIComponent(interest.topicId)}` as Route}
-              className="inline-flex items-baseline gap-1.5 rounded-full border border-border px-3 py-1 text-sm hover:bg-surface-muted"
+              className={cn(
+                buttonVariants({ variant: 'secondary', size: 'sm' }),
+                'items-baseline gap-1.5',
+              )}
             >
               {interest.label}
               <span className="text-xs text-foreground-subtle">{interest.documentCount}</span>

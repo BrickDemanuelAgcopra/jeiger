@@ -45,6 +45,7 @@ import {
 import { CsrfField, errorFor } from '@/components/forms/form-parts';
 import { ServiceRefusal } from '@/components/services/service-refusal';
 import { refusedDeliveriesOf, type RefusedDelivery } from '@/lib/services-view';
+import { glassPanel } from '@/lib/glass';
 
 const FIELD =
   'rounded-md border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -253,7 +254,7 @@ export function QuoteComparison({
         {t('heading')}
       </h2>
       {quotes.length === 0 ? (
-        <p className="text-sm text-foreground-muted" data-testid="quotes-none">
+        <p className={glassPanel('text-sm text-foreground-muted p-4')} data-testid="quotes-none">
           {t('none')}
         </p>
       ) : (
@@ -264,7 +265,7 @@ export function QuoteComparison({
             return (
               <li
                 key={entry.lead.id}
-                className="flex flex-col gap-2 rounded-lg border border-border p-4"
+                className={glassPanel('flex flex-col gap-2 p-4')}
                 data-testid="quote"
                 data-lead={entry.lead.id}
                 data-rank={entry.rank}

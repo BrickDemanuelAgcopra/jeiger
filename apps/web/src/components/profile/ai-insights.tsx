@@ -46,6 +46,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import { aiDenialStep, hasPhotoInsights, hasProfileGuidance } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { profileGuidance, profilePhotoInsights } from '@/actions/profile.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 
@@ -66,7 +67,10 @@ export function ProfileAiInsights({
   const t = useTranslations('profile.insights');
 
   return (
-    <section aria-labelledby="ai-insights-heading" className="flex flex-col gap-4">
+    <section
+      aria-labelledby="ai-insights-heading"
+      className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+    >
       <h2 id="ai-insights-heading" className="type-h3">
         {t('heading')}
       </h2>

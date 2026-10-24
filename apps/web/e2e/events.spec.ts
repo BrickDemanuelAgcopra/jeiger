@@ -280,6 +280,9 @@ test.describe('event creation, the event page and my events (P52)', () => {
     const email = add.getByLabel('Email', { exact: true });
     const phone = add.getByLabel('Phone', { exact: true });
     const address = `p52-jo-${Date.now()}@example.test`;
+    // TASK-133: the country is chosen, never assumed from where the test runs.
+    // A UK-style number is not a valid United States one, so it is refused.
+    await add.getByLabel('Phone country').selectOption('US');
     // Every fill is read back first: WebKit can leave a box empty after `fill()` (P88d).
     await expect(async () => {
       await name.fill('Jo');
@@ -292,7 +295,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await add.getByRole('button', { name: 'Add participant' }).click();
 
     await expect(phone).toHaveAccessibleDescription(
-      'Use international format, for example +14155550123.',
+      'Check the number for the country chosen, or start it with + and the country code.',
     );
     await expect(phone).toHaveAttribute('aria-invalid', 'true');
     await expect(add.getByRole('alert').filter({ hasText: 'could not be added' })).toBeVisible();
@@ -311,6 +314,67 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await expect(list.getByText(`${address} · +447700900123`)).toBeVisible();
     await expect(name).toHaveValue('');
     await expect(phone).toHaveValue('');
+  });
+
+  test.describe('a browser in the Philippines with no country header (TASK-133)', () => {
+    // Accept-Language `en-PH`. Nothing sends a country header, as on prod: the
+    // default must come from step 4 of the chain (the account has no country
+    // and no phone), and the picker is never touched.
+    test.use({ locale: 'en-PH' });
+
+    test('defaults the phone country to PH, stores a number dialled at home in international form, and remembers the pick', async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await signUp(page, false);
+
+      await createFromCard(page, 'Meetup Event');
+      await continueToForm(page, `${PREFIX} phone country`);
+
+      const add = page.getByRole('form', { name: 'Add a participant' });
+      const name = add.getByLabel('Name', { exact: true });
+      const phone = add.getByLabel('Phone', { exact: true });
+      const country = add.getByLabel('Phone country');
+      await expect(country).toHaveValue('PH');
+      await expect(add.getByTestId('phone-country')).toHaveAttribute(
+        'data-default-step',
+        'language',
+      );
+
+      /* Not a Philippine number: refused beside the box, every box kept. */
+      await expect(async () => {
+        await name.fill('Ana');
+        await phone.fill('0917 12');
+        await expect(name).toHaveValue('Ana');
+        await expect(phone).toHaveValue('0917 12');
+      }).toPass();
+      await add.getByRole('button', { name: 'Add participant' }).click();
+      await expect(phone).toHaveAccessibleDescription(
+        'Check the number for the country chosen, or start it with + and the country code.',
+      );
+      await expect(name).toHaveValue('Ana');
+      await expect(phone).toHaveValue('0917 12');
+      await expect(country).toHaveValue('PH');
+
+      /* The whole number, as it is dialled in the Philippines. */
+      await expect(async () => {
+        await phone.fill('0917 123 4567');
+        await expect(phone).toHaveValue('0917 123 4567');
+      }).toPass();
+      await add.getByRole('button', { name: 'Add participant' }).click();
+      const list = page.getByRole('list', { name: 'Participants' });
+      await expect(list.getByText('Ana', { exact: true })).toBeVisible();
+      await expect(list.getByText('+639171234567')).toBeVisible();
+      await expect(phone).toHaveValue('');
+
+      /* The host's pick is kept: the next visit starts on it, from the cookie. */
+      await page.reload();
+      await expect(add.getByTestId('phone-country')).toHaveAttribute(
+        'data-default-step',
+        'remembered',
+      );
+      await expect(country).toHaveValue('PH');
+    });
   });
 
   test('a new event keeps the time zone its organizer chose across two saves (TASK-124)', async ({
@@ -364,7 +428,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await expect(shown(page, 'month-grid')).toContainText(`${PREFIX} calendar check`);
 
     // A page of its own for the sweep, so the collector hears only the event
-    // routes — not the home feed the card menu was opened on (see Completed_Tasks).
+    // routes — not the home feed the card menu was opened on (see docs/tasks/completed/).
     const sweep = await context.newPage();
     const violations = await collectCspViolations(sweep);
     for (const route of [

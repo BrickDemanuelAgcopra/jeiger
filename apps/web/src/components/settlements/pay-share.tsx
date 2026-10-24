@@ -24,6 +24,7 @@ import { useTranslations } from 'next-intl';
 import { Button, formatMoney } from '@jeiger/ui';
 import type { PayIntentResult } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { openSharePayment } from '@/actions/settlement.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
@@ -93,7 +94,11 @@ export function PayShare({
   }
 
   return (
-    <form action={action} className="flex flex-col gap-3" data-testid="pay-share-form">
+    <form
+      action={action}
+      className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+      data-testid="pay-share-form"
+    >
       <CsrfField token={csrf} />
       <input type="hidden" name="mode" value={mode} />
       <input type="hidden" name="chargeId" value={chargeId} />

@@ -35,7 +35,7 @@ import {
   type ReservationAvailability,
   type ReservationOptions,
 } from '@jeiger/contracts';
-import { Button, Card, Checkbox, Input, Radio, useTheme } from '@jeiger/ui-native';
+import { Button, Checkbox, GlassSurface, Input, Radio, useTheme } from '@jeiger/ui-native';
 
 import { Chip, PartyStepper } from '@/components/restaurant/parts';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -530,7 +530,7 @@ function ConfirmForm({
       />
 
       {!cardNeeded ? null : (
-        <Card variant="outline" testID="confirm-card">
+        <GlassSurface testID="confirm-card">
           <View style={{ gap: theme.space[2] }}>
             <Text style={theme.type.label}>Card</Text>
             <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
@@ -555,7 +555,7 @@ function ConfirmForm({
               />
             )}
           </View>
-        </Card>
+        </GlassSurface>
       )}
 
       {problem === null ? null : (

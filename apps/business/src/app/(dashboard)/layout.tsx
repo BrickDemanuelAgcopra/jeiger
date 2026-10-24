@@ -19,6 +19,7 @@
 import { getTranslations } from 'next-intl/server';
 import { Wordmark } from '@jeiger/ui';
 
+import { glassChrome } from '@/components/glass';
 import { SignOutButton } from '@/components/shell/sign-out-button';
 import { membershipsReachable } from '@/lib/server/memberships';
 
@@ -31,7 +32,15 @@ export default async function DashboardLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
+      {/*
+       * A floating glass bar, inset from the edges and sticky, so the canvas
+       * and its glow read through it while the page scrolls (TASK-117u).
+       */}
+      <header
+        className={glassChrome(
+          'sticky top-3 z-30 mx-3 mt-3 h-14 shrink-0 flex-row items-center justify-between gap-4 px-4',
+        )}
+      >
         <Wordmark size="sm" />
         <div className="flex shrink-0 items-center gap-3">
           <SignOutButton />

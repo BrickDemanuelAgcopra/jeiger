@@ -25,6 +25,7 @@ import {
 } from '@jeiger/contracts';
 
 import { reportAdClick } from '@/lib/client/ad-click';
+import { glassPanel } from '@/lib/glass';
 
 export function AdUnitCard({
   unit,
@@ -46,7 +47,7 @@ export function AdUnitCard({
 
   return (
     <article
-      className="relative flex gap-3 rounded-md border border-border bg-surface p-3"
+      className={glassPanel('relative flex gap-3 p-3')}
       data-testid="ad-unit"
       data-impression-id={unit.impressionId}
     >

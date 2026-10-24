@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
+import { GlassMaterial, useGlassLayers } from '../surface/GlassMaterial';
 import type { ColorName, Theme } from '../theme';
+import { glassFill, glassRecipe } from './glassRecipe';
 
 export type BadgeTone =
   'neutral' | 'ember' | 'uv' | 'success' | 'warning' | 'danger' | 'solid' | 'glass';
@@ -43,8 +45,33 @@ function toneColors(theme: Theme, tone: BadgeTone): { background: string; foregr
     case 'solid':
       return { background: c.brand, foreground: c.brandForeground };
     case 'glass':
+      // Painted by `BadgeGlass`; the frame itself stays clear.
       return { background: c.glass, foreground: c.foreground };
   }
+}
+
+/**
+ * The `glass` tone's plate (TASK-117u2): the neutral glass recipe — blur where
+ * the platform draws one, tint, sheen, edge and the `glass-border` outline.
+ * A component of its own so only a glass badge subscribes to Reduce
+ * Transparency.
+ */
+function BadgeGlass({ testID }: { testID?: string }) {
+  const theme = useTheme();
+  const layers = useGlassLayers();
+  const recipe = glassRecipe(theme, 'neutral');
+  return (
+    <GlassMaterial
+      layers={layers}
+      radius={theme.radius.pill}
+      fill={glassFill(recipe, layers, false)}
+      border={layers.reduced ? recipe.solid.border : recipe.border}
+      intensity={theme.glass.overlayIntensity}
+      compact
+      ownsFill
+      {...(testID === undefined ? {} : { testID: `${testID}-glass` })}
+    />
+  );
 }
 
 const STATE_COLOR: Readonly<Record<EventState, ColorName>> = {
@@ -84,6 +111,7 @@ export function Badge({
   const content = children ?? (state ? EVENT_STATE_LABELS[state] : null);
   const dotSize = theme.space[2] - theme.space[1] / 2;
   const textColor = stateColor ? theme.colors.foreground : palette.foreground;
+  const glassTone = tone === 'glass' && !stateColor;
 
   return (
     <View
@@ -97,13 +125,16 @@ export function Badge({
           paddingHorizontal: size === 'sm' ? theme.space[2] : theme.space[3] - theme.space[1] / 2,
           borderRadius: theme.radius.pill,
           alignSelf: 'flex-start',
-          backgroundColor: stateColor ? theme.colors.surfaceMuted : palette.background,
-          borderWidth: tone === 'glass' ? 1 : 0,
-          borderColor: theme.colors.borderStrong,
+          backgroundColor: stateColor
+            ? theme.colors.surfaceMuted
+            : glassTone
+              ? 'transparent'
+              : palette.background,
         },
         style,
       ]}
     >
+      {glassTone ? <BadgeGlass {...(testID === undefined ? {} : { testID })} /> : null}
       {(dot ?? Boolean(stateColor)) ? (
         <View
           style={{

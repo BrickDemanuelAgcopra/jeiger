@@ -17,7 +17,7 @@ import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { InvitationAnswerResult, InvitationView } from '@jeiger/contracts';
-import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { AnswerForm } from '@/components/invitations/AnswerForm';
 import { InvitationDetails } from '@/components/invitations/InvitationDetails';
@@ -117,7 +117,7 @@ export default function MyInvitationScreen() {
             testID="invitation-answer"
           />
         ) : (
-          <Card testID="invitation-answered">
+          <GlassSurface testID="invitation-answered">
             <View style={{ gap: theme.space[2] }}>
               <Badge state={answered.state} size="sm" />
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
@@ -126,7 +126,7 @@ export default function MyInvitationScreen() {
                   : 'Your counter-proposal is with the organizer.'}
               </Text>
             </View>
-          </Card>
+          </GlassSurface>
         )}
 
         <Button

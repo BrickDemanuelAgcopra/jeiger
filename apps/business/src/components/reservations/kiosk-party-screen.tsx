@@ -25,6 +25,7 @@ import { useEffect } from 'react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { isActiveWaitlistStatus, type KioskPartyStatus } from '@jeiger/contracts';
+import { buttonVariants } from '@jeiger/ui';
 
 /** How often the place in line is re-read — the consumer page's cadence. */
 const POLL_MS = 20_000;
@@ -110,7 +111,7 @@ export function KioskPartyScreen({
 
       <a
         href={homeHref}
-        className="inline-block rounded-md border border-border px-6 py-3 text-lg font-medium"
+        className={buttonVariants({ variant: 'secondary', size: 'xl' })}
         data-testid="kiosk-party-done"
       >
         {copy.done}

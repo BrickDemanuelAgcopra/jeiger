@@ -124,7 +124,8 @@ test.describe('following an affiliate link (TASK-106p)', () => {
       expect(setCookie).toMatch(/;\s*HttpOnly/iu);
       expect(setCookie).toMatch(/;\s*SameSite=Lax/iu);
     }
-    await page.waitForURL(`**/biz/${seller.businessId}/products**`);
+    // A product link lands on the product's page since TASK-132 (`HOME-8`).
+    await page.waitForURL(`**/products/${seller.productId}**`);
     await expect(page.getByText(seller.productName).first()).toBeVisible();
 
     const [click] = await affiliateClicksOf(affiliate.productLink.id);

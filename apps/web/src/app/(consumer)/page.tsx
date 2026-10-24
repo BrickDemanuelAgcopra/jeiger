@@ -42,6 +42,7 @@ import { getTranslations } from 'next-intl/server';
 import { Button, Icon } from '@jeiger/ui';
 import type { ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { Gate } from '@/components/can/gate';
 import { FeedSections } from '@/components/feed/feed-sections';
 import { MasonryFeed } from '@/components/feed/masonry-feed';
@@ -201,10 +202,7 @@ async function PreMasonryHome({
 
       {dayReview === null ? null : <ReviewOfTheDayBand pick={dayReview} />}
 
-      <section
-        aria-labelledby="feed-heading"
-        className="rounded-lg border border-dashed border-border p-8 text-center"
-      >
+      <section aria-labelledby="feed-heading" className={glassPanel('p-8 text-center')}>
         <h2 id="feed-heading" className="type-h3">
           {t('feedUnavailable')}
         </h2>

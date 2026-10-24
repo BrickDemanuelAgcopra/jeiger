@@ -23,7 +23,7 @@ import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { SERVICE_LEAD_STATUSES, type ServiceLead, type ServiceLeadStatus } from '@jeiger/contracts';
-import { Badge, cn } from '@jeiger/ui';
+import { Badge, chipVariants } from '@jeiger/ui';
 
 import { Panel, ReadNotice } from '@/components/panel';
 import { QuotesHeader } from '@/components/quotes/quotes-header';
@@ -90,12 +90,7 @@ export default async function QuotesPage({
                 href={href({ status: value })}
                 aria-current={value === status ? 'page' : undefined}
                 data-testid={`leads-filter-${value ?? 'all'}`}
-                className={cn(
-                  'rounded-full border px-3 py-1',
-                  value === status
-                    ? 'border-primary text-foreground'
-                    : 'border-border text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ size: 'sm', selected: value === status })}
               >
                 {value === undefined ? t('leads.all') : t(`statuses.${value}`)}
               </Link>

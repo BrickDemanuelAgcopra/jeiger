@@ -22,7 +22,7 @@ import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { broadcastPath, broadcastSubjectPath, type ReceivedBroadcast } from '@jeiger/contracts';
-import { Button, Card, useTheme } from '@jeiger/ui-native';
+import { Button, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { receivedBroadcast } from '@/lib/api/broadcasts';
@@ -113,11 +113,11 @@ export default function ReceivedBroadcastScreen() {
         >
           {`${broadcast.senderName} · ${new Date(broadcast.sentAt).toLocaleString()}`}
         </Text>
-        <Card testID="broadcast-text">
+        <GlassSurface testID="broadcast-text">
           <Text selectable style={{ ...theme.type.body, color: theme.colors.foreground }}>
             {broadcast.body}
           </Text>
-        </Card>
+        </GlassSurface>
         {subjectPath === null ? null : (
           <Button
             variant="secondary"

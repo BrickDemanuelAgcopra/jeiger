@@ -64,7 +64,7 @@ function OrderRow({ order }: { readonly order: TicketOrder }): React.JSX.Element
   const caption = { ...theme.type.caption, color: theme.colors.foregroundMuted };
 
   return (
-    <Card testID="ticket-order">
+    <Card variant="glass" testID="ticket-order">
       <View style={{ gap: theme.space[2] }}>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
           {order.eventTitle ?? 'Untitled event'}

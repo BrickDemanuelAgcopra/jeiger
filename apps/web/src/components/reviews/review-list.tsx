@@ -24,13 +24,14 @@
 
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { RatingStars, cn } from '@jeiger/ui';
+import { chipVariants, cn, RatingStars } from '@jeiger/ui';
 import { REVIEW_SORTS, type ReviewSort } from '@jeiger/contracts';
 
 import { ReviewCard } from '@/components/reviews/review-card';
 import type { ApiReportReason, ApiReview, ApiReviewSummary } from '@/lib/server/content';
 import type { ResolvedImage } from '@/lib/server/media';
 import { photoSafetyByKey } from '@/lib/server/photo-safety';
+import { glassPanel } from '@/lib/glass';
 
 export interface ReviewListProps {
   readonly csrf: string;
@@ -132,12 +133,7 @@ export async function ReviewList({
                 // `aria-current="true"` rather than `page`: these are four
                 // views of one page, not four pages.
                 aria-current={option === sort ? 'true' : undefined}
-                className={cn(
-                  'rounded-full border px-3 py-1.5 text-sm',
-                  option === sort
-                    ? 'border-brand bg-brand-soft'
-                    : 'border-border text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ size: 'sm', selected: option === sort })}
               >
                 {t(`sort.${option}`)}
               </Link>
@@ -147,7 +143,7 @@ export async function ReviewList({
       </nav>
 
       {reviews.length === 0 ? (
-        <p className="text-sm text-foreground-muted">{t('none')}</p>
+        <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('none')}</p>
       ) : (
         <ul className="flex flex-col">
           {reviews.map((review) => (

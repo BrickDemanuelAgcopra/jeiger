@@ -29,6 +29,7 @@ import { useTranslations } from 'next-intl';
 import { Button, Input, formatMoney } from '@jeiger/ui';
 import type { GiftPurchaseResult, GiftQuote } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { sendGift } from '@/actions/gift.actions';
 import { CsrfField, FormError, errorFor } from '@/components/forms/form-parts';
@@ -110,7 +111,11 @@ export function GiftCheckout({
   }
 
   return (
-    <form action={action} className="flex flex-col gap-4" data-testid="gift-recipient-form">
+    <form
+      action={action}
+      className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+      data-testid="gift-recipient-form"
+    >
       <CsrfField token={csrf} />
       <input type="hidden" name="productId" value={quote.productId} />
       {summary}

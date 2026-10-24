@@ -35,6 +35,7 @@ import {
   type OrganizerWaitlistEntry,
 } from '@jeiger/contracts';
 
+import { glassPanel } from '@/lib/glass';
 import type { ActionResult } from '@/actions/action-result';
 import {
   moveWaitlistEntry,
@@ -43,6 +44,7 @@ import {
 } from '@/actions/attendance.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { WAITLIST_REFUSALS } from '@/lib/attendance-view';
 import { isKnownRefusal } from '@/lib/refusal-copy';
 
@@ -61,7 +63,10 @@ export function QueueConsole({
 
   return (
     <div className="flex flex-col gap-6">
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="queue-counts">
+      <dl
+        className={glassPanel('grid grid-cols-2 gap-2 p-4 sm:grid-cols-4')}
+        data-testid="queue-counts"
+      >
         <Figure label={t('waiting')} value={line.waitingCount} testId="count-waiting" />
         <Figure label={t('offered')} value={line.offeredCount} testId="count-offered" />
         <div className="rounded-md border border-border p-3">
@@ -140,7 +145,7 @@ function EntryRow({
   const actions = eventWaitlistOrganizerActions(entry.status);
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-border p-4" data-testid="queue-row">
+    <li className={glassPanel('flex flex-col gap-3 p-4')} data-testid="queue-row">
       <div className="flex flex-wrap items-center gap-2">
         <span className="type-h3 tabular-nums" data-testid="queue-place">
           {place}
@@ -269,14 +274,18 @@ function MoveForm({
 }): React.JSX.Element {
   const t = useTranslations('events.queue');
   const router = useRouter();
-  const [result, formAction, pending] = useActionState(moveWaitlistEntry, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(moveWaitlistEntry, { resetOnSuccess: true });
 
   useEffect(() => {
     if (result?.ok === true) router.refresh();
   }, [result, router]);
 
   return (
-    <form action={formAction} className="flex items-end gap-2">
+    <form {...formActionForm} className="flex items-end gap-2">
       <EventFields csrf={csrf} eventId={eventId} />
       <input type="hidden" name="entryId" value={entryId} />
       <Input

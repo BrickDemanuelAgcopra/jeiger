@@ -9,6 +9,7 @@ import { getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 
 import { receivedGifts } from '@/lib/server/gifts';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('gifts.received');
@@ -34,11 +35,11 @@ export default async function ReceivedGiftsPage(): Promise<React.JSX.Element> {
         </Link>
       </div>
       {gifts.length === 0 ? (
-        <p className="type-body-sm text-foreground-muted">{t('empty')}</p>
+        <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('empty')}</p>
       ) : (
         <ul className="flex flex-col gap-3" data-testid="received-gifts">
           {gifts.map((gift) => (
-            <li key={gift.id} className="rounded-card border border-border p-4">
+            <li key={gift.id} className={glassPanel('p-4')}>
               <Link
                 href={`/gifts/received/${gift.id}`}
                 className="flex flex-wrap items-baseline justify-between gap-2"

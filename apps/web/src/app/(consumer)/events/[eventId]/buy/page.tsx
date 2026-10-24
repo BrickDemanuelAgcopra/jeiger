@@ -31,6 +31,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 import { IdSchema } from '@jeiger/contracts';
 
+import { glassNotice } from '@/lib/glass';
 import { TicketCheckout } from '@/components/events/ticket-checkout';
 import { eventHref } from '@/lib/event-form';
 import { csrfToken } from '@/lib/server/csrf';
@@ -76,10 +77,7 @@ export default async function BuyTicketsPage({
       </header>
 
       {isRefused(tiers) ? (
-        <p
-          className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
-          data-testid="tickets-refused"
-        >
+        <p className={glassNotice()} data-testid="tickets-refused">
           {/*
            * The API's own sentence, kept: "ticketing is not available here" and
            * "your plan does not include this" are different facts, and only the

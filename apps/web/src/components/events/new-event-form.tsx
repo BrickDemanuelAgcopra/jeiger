@@ -13,11 +13,12 @@
 
 import { useId } from 'react';
 import { useTranslations } from 'next-intl';
-import { Button, Input } from '@jeiger/ui';
+import { Button, Icon, Input } from '@jeiger/ui';
 import type { EventType } from '@jeiger/contracts';
 
 import { createEvent } from '@/actions/event.actions';
 import { EventFormError } from '@/components/events/event-form-error';
+import { glassPanel } from '@/components/events/panels';
 import { CsrfField, errorFor } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 
@@ -45,7 +46,8 @@ export function NewEventForm({
   const idBase = useId();
 
   return (
-    <form {...formProps} aria-label={t('formLabel')} className="flex max-w-xl flex-col gap-4">
+    // TASK-117s PR-2: the page's one hero panel (glass, `shadow-float`).
+    <form {...formProps} aria-label={t('formLabel')} className={glassPanel({ hero: true })}>
       <CsrfField token={csrf} />
       {draftId === undefined ? null : <input type="hidden" name="draftId" value={draftId} />}
       {venueBusinessId === undefined ? null : (
@@ -55,10 +57,20 @@ export function NewEventForm({
 
       {draftId === undefined && kinds.length > 1 ? (
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium">{t('typeLabel')}</legend>
+          <legend className="type-caption mb-1.5 text-foreground-muted">{t('typeLabel')}</legend>
+          {/*
+            The kit's `RadioGroup` option look (a solid row that takes the
+            brand edge and tint when chosen), over native radios, so the
+            form still posts `type` with no script and nothing about the
+            control's name or behaviour changes.
+          */}
           {kinds.map((kind) => (
-            <div key={kind} className="flex items-center gap-3 rounded-md border border-border p-3">
+            <div
+              key={kind}
+              className="flex items-center gap-3 rounded-md border border-border bg-surface-muted p-3.5 transition-[background-color,border-color] duration-(--dur-fast) has-checked:border-brand has-checked:bg-brand-soft motion-reduce:transition-none"
+            >
               <input
+                className="size-4.5 shrink-0 accent-brand"
                 id={`${idBase}-${kind}`}
                 type="radio"
                 name="type"
@@ -69,11 +81,11 @@ export function NewEventForm({
               <span className="flex flex-col">
                 <label
                   htmlFor={`${idBase}-${kind}`}
-                  className="cursor-pointer text-sm font-semibold"
+                  className="type-body-sm cursor-pointer font-semibold"
                 >
                   {t(`type.${kind}`)}
                 </label>
-                <span id={`${idBase}-${kind}-hint`} className="text-xs text-foreground-muted">
+                <span id={`${idBase}-${kind}-hint`} className="type-caption text-foreground-muted">
                   {t(`typeHint.${kind}`)}
                 </span>
               </span>
@@ -97,7 +109,12 @@ export function NewEventForm({
         maxLength={500}
         error={errorFor(result, 'title')}
       />
-      <Button type="submit" loading={pending} className="self-start">
+      <Button
+        type="submit"
+        loading={pending}
+        className="self-start"
+        iconRight={<Icon name="arrow-right" />}
+      >
         {t('create')}
       </Button>
     </form>

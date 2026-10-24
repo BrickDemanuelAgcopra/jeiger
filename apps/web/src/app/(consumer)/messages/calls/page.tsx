@@ -25,6 +25,7 @@ import { callHistory } from '@/lib/server/calls';
 import { profilesById } from '@/lib/server/messaging';
 import { myProfile } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('calls.history');
@@ -70,7 +71,7 @@ export default async function CallHistoryPage({
       {page === null ? <p role="alert">{t('stale')}</p> : null}
 
       {rows.length === 0 ? (
-        <p className="type-body-sm text-foreground-muted">{t('empty')}</p>
+        <p className={glassPanel('type-body-sm text-foreground-muted p-4')}>{t('empty')}</p>
       ) : (
         <ul aria-label={t('listLabel')} className="flex flex-col gap-2">
           {rows.map(({ call, entry }) => {
@@ -80,10 +81,7 @@ export default async function CallHistoryPage({
                 : people.get(entry.counterpartId)?.displayName) ?? tCalls('someone');
             const missed = entry.outcome === 'missed';
             return (
-              <li
-                key={call.id}
-                className="flex items-center gap-3 rounded-card border border-border p-3"
-              >
+              <li key={call.id} className={glassPanel('flex items-center gap-3 p-3')}>
                 <Icon
                   name={call.media === 'video' ? 'video' : 'phone'}
                   className={missed ? 'size-5 text-danger' : 'size-5 text-foreground-muted'}

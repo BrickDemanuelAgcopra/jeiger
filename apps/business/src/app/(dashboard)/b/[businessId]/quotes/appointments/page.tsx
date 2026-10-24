@@ -15,7 +15,7 @@ import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { APPOINTMENT_STATUSES, type AppointmentStatus } from '@jeiger/contracts';
-import { Badge, cn } from '@jeiger/ui';
+import { Badge, chipVariants } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
 import { Panel, ReadNotice } from '@/components/panel';
@@ -87,12 +87,7 @@ export default async function AppointmentsPage({
               <Link
                 href={href({ status: value })}
                 aria-current={value === status ? 'page' : undefined}
-                className={cn(
-                  'rounded-full border px-3 py-1',
-                  value === status
-                    ? 'border-primary text-foreground'
-                    : 'border-border text-foreground-muted hover:text-foreground',
-                )}
+                className={chipVariants({ size: 'sm', selected: value === status })}
               >
                 {value === undefined ? t('leads.all') : t(`appointmentStatuses.${value}`)}
               </Link>

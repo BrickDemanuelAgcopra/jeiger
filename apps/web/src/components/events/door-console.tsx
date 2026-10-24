@@ -47,10 +47,12 @@ import { useTranslations } from 'next-intl';
 import { Badge, Button, Input } from '@jeiger/ui';
 import type { AttendanceList, AttendanceRow, AttendanceStatus } from '@jeiger/contracts';
 
+import { glassPanel } from '@/components/events/panels';
 import type { ActionResult } from '@/actions/action-result';
 import { markAttendance, scanAttendeeCode } from '@/actions/attendance.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
+import { useKeptForm } from '@/components/forms/kept-form';
 import { CHECK_IN_REFUSALS, looksScannable } from '@/lib/attendance-view';
 import { isKnownRefusal } from '@/lib/refusal-copy';
 
@@ -78,7 +80,7 @@ export function DoorConsole({
     <div className="flex flex-col gap-8">
       <ScanPanel csrf={csrf} eventId={eventId} open={list.scannerOpen} onScanned={refresh} />
 
-      <section aria-labelledby="door-list-heading" className="flex flex-col gap-3">
+      <section aria-labelledby="door-list-heading" className={glassPanel({ className: 'gap-3' })}>
         <h2 id="door-list-heading" className="type-h3">
           {t('listHeading')}
         </h2>
@@ -143,7 +145,11 @@ function ScanPanel({
   const t = useTranslations('events.door');
   const fieldId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [result, formAction, pending] = useActionState(scanAttendeeCode, undefined);
+  const {
+    result,
+    pending,
+    formProps: formActionForm,
+  } = useKeptForm(scanAttendeeCode, { resetOnSuccess: true });
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -162,7 +168,7 @@ function ScanPanel({
   }, []);
 
   return (
-    <section aria-labelledby="scan-heading" className="flex flex-col gap-3">
+    <section aria-labelledby="scan-heading" className={glassPanel({ className: 'gap-3' })}>
       <h2 id="scan-heading" className="type-h3">
         {t('scanHeading')}
       </h2>
@@ -170,7 +176,7 @@ function ScanPanel({
         {open ? t('windowOpen') : t('windowShut')}
       </p>
 
-      <form ref={formRef} action={formAction} className="flex flex-col gap-2">
+      <form ref={formRef} {...formActionForm} className="flex flex-col gap-2">
         <EventFields csrf={csrf} eventId={eventId} />
         <Input
           ref={inputRef}

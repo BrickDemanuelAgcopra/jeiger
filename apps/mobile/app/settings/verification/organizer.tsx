@@ -27,7 +27,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import {
   organizerVerificationStanding,
@@ -137,7 +137,7 @@ function OrganizerRequestRow({ row }: { readonly row: OrganizerVerification }) {
   const theme = useTheme();
   const caption = { ...theme.type.caption, color: theme.colors.foregroundSubtle };
   return (
-    <Card>
+    <Card variant="glass">
       <View style={{ gap: theme.space[1] }} testID={`organizer-request-${row.id}`}>
         <Badge size="sm">{ORGANIZER_STATUS_WORDS[row.status]}</Badge>
         <Text style={caption}>{organizerRequestSentence(row)}</Text>
@@ -267,14 +267,15 @@ function DocumentsForm({
                 style={{ width: 96, height: 96, borderRadius: theme.radius.card }}
                 accessibilityLabel={`Document ${index + 1}`}
               />
-              <Pressable
-                accessibilityRole="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 accessibilityLabel={`Remove document ${index + 1}`}
                 onPress={() => setPictures((current) => current.filter((entry) => entry !== uri))}
                 disabled={sending}
               >
-                <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>Remove</Text>
-              </Pressable>
+                Remove
+              </Button>
             </View>
           ))}
         </View>

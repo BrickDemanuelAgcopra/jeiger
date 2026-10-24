@@ -38,6 +38,7 @@ import { useCallback, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Icon } from '@jeiger/ui';
+import { glassPanel } from '@/lib/glass';
 
 /** ~100 m. See the header: more precision than a band can use is a leak. */
 const PRECISION = 3;
@@ -77,7 +78,7 @@ export function LocationPrompt({ params }: { readonly params: string }): React.J
 
   return (
     <div
-      className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4"
+      className={glassPanel('flex flex-wrap items-center gap-3 p-4')}
       data-testid="location-required"
     >
       <Icon name="map-pin" className="size-4 text-foreground-muted" />

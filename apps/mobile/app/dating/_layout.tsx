@@ -42,7 +42,15 @@ export default function DatingLayout() {
         <ScreenHeader title="Dating" />
         <DatingTabs />
         <DatingOutcomeBanner />
-        <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
+        {/* Transparent, so each section sits on the screen's glass scene rather than on
+            the navigator's default light card colour (TASK-117u4). */}
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: 'none',
+            contentStyle: { backgroundColor: 'transparent' },
+          }}
+        />
       </Screen>
     </DatingOutcomeProvider>
   );

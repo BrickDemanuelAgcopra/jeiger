@@ -38,7 +38,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Icon, cn } from '@jeiger/ui';
+import { Icon, cn, iconButtonVariants } from '@jeiger/ui';
 import { VoiceSearchResultSchema } from '@jeiger/contracts';
 
 import { CSRF_HEADER } from '@/lib/csrf-field';
@@ -153,8 +153,8 @@ export function VoiceSearch(): React.JSX.Element {
         aria-label={t(state === 'recording' ? 'stop' : 'start')}
         data-testid="voice-search"
         className={cn(
-          'rounded-full border border-border px-3',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          iconButtonVariants({ variant: 'secondary', size: 'md' }),
+          'shrink-0',
           state === 'recording' && 'bg-danger-soft',
           state === 'sending' && 'opacity-60',
         )}

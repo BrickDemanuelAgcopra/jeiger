@@ -26,7 +26,7 @@ import {
   type EventCalendarList,
   type PublicEvent,
 } from '@jeiger/contracts';
-import { Badge, Button, Card, Tabs, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, Card, GlassSurface, Tabs, useTheme } from '@jeiger/ui-native';
 
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -132,7 +132,7 @@ export default function MyEventsScreen() {
         {/* The grid is a view of the list above it, not a second fetch: a month
             with nothing in it is a month this list has nothing in, which is the
             honest answer and costs no round trip. */}
-        <Card testID="my-events-calendar">
+        <GlassSurface testID="my-events-calendar">
           <View style={{ gap: theme.space[2] }}>
             <View
               style={{
@@ -190,7 +190,7 @@ export default function MyEventsScreen() {
               </View>
             ))}
           </View>
-        </Card>
+        </GlassSurface>
 
         {!loaded ? (
           <Loading />
@@ -219,7 +219,7 @@ export default function MyEventsScreen() {
               onPress={() => router.push(`/events/${encodeURIComponent(event.id)}`)}
               testID={`event-row-${event.id}`}
             >
-              <Card>
+              <Card variant="glass">
                 <View style={{ gap: theme.space[1] }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
                     <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground, flex: 1 }}>

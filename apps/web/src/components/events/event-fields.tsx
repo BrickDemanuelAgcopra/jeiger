@@ -5,6 +5,7 @@
  * (P52). One place, so a section cannot forget the CSRF token or the event id.
  */
 
+import { glassPanel } from '@/components/events/panels';
 import { CsrfField } from '@/components/forms/form-parts';
 
 export function EventFields({
@@ -37,7 +38,9 @@ export function Section({
     <section
       aria-labelledby={`${id}-heading`}
       id={id}
-      className="flex flex-col gap-4 rounded-lg border border-border p-5"
+      // The kit's floating glass panel (TASK-117s PR-2); `scroll-mt` keeps a
+      // `#section` jump clear of the sticky header.
+      className={glassPanel({ className: 'scroll-mt-24 gap-4' })}
     >
       <div className="flex flex-col gap-1">
         <h2 id={`${id}-heading`} className="type-h3">
@@ -51,6 +54,12 @@ export function Section({
     </section>
   );
 }
+
+/**
+ * The id of the details form's address box (TASK-134): the venue picker's
+ * empty search links to it, so finding no venue never dead-ends the form.
+ */
+export const EVENT_ADDRESS_ID = 'event-address';
 
 /** The textarea look the rest of the app uses (`discussion-forms.tsx`). */
 export const TEXTAREA_CLASS =

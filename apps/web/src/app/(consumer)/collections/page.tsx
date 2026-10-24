@@ -30,6 +30,7 @@ import { CreateCollectionForm } from '@/components/collections/create-collection
 import { csrfToken } from '@/lib/server/csrf';
 import { editorialCollections, myCollections } from '@/lib/server/content';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('collections');
@@ -107,7 +108,7 @@ function CollectionCards({
   return (
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {collections.map((collection) => (
-        <li key={collection.id} className="rounded-lg border border-border p-4">
+        <li key={collection.id} className={glassPanel('p-4')}>
           <h3 className="text-sm font-medium">
             <Link
               href={`/collections/${collection.id}`}

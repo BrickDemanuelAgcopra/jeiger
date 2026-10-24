@@ -183,6 +183,10 @@ import {
   BusinessQuestionFollowRow,
   BusinessQuestionRow,
 } from '../../modules/content/qa/entities/qa.entity.js';
+import {
+  ProductCommentLikeRow,
+  ProductCommentRow,
+} from '../../modules/content/product-comments/entities/product-comment.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
@@ -414,6 +418,9 @@ export const ENTITIES = [
   EventCommentLikeRow,
   EventCommentReportRow,
   EventChatRow,
+  // TASK-132 · `HOME-9`.
+  ProductCommentRow,
+  ProductCommentLikeRow,
   GroupDiscussionRow,
   GroupDiscussionReplyRow,
   GroupDiscussionLikeRow,

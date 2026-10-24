@@ -27,6 +27,7 @@ import type { PublicBusinessPost } from '@jeiger/contracts';
 import { Badge } from '@jeiger/ui';
 
 import type { ResolvedImage } from '@/lib/server/media';
+import { glassPanel } from '@/lib/glass';
 
 export interface PostPhotos {
   readonly get: (mediaId: string) => ResolvedImage | undefined;
@@ -54,7 +55,7 @@ export async function BusinessPostCard({
     .filter((image): image is ResolvedImage => image !== undefined);
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-border p-4">
+    <article className={glassPanel('flex flex-col gap-3 p-4')}>
       <div className="flex flex-wrap items-center gap-2">
         <Heading className="type-h3 flex-1">
           {linked ? (

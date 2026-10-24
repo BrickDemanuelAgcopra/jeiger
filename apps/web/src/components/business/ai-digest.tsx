@@ -35,6 +35,7 @@
 import Link from 'next/link';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import type { BusinessDigest } from '@jeiger/contracts';
+import { glassPanel } from '@/lib/glass';
 
 export async function BusinessAiDigest({
   digest,
@@ -54,7 +55,7 @@ export async function BusinessAiDigest({
     <section
       aria-labelledby="ai-digest-heading"
       data-testid="ai-digest"
-      className="flex flex-col gap-3"
+      className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
     >
       <h2 id="ai-digest-heading" className="type-h3">
         {t('heading')}

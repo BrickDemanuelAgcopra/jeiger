@@ -31,6 +31,7 @@ import { hasSessionCookie } from '@/lib/server/session';
 import { friends, peopleIn } from '@/lib/server/social';
 import { myVirtualGoods } from '@/lib/server/virtual-goods';
 import { giftPath, SHOP_PATH } from '@/lib/virtual-goods-view';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('virtualGoods');
@@ -131,7 +132,7 @@ export default async function GiftPage({
 
   return frame(
     <>
-      <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface p-4">
+      <div className={glassPanel('flex items-start justify-between gap-3 p-4')}>
         <div className="flex flex-col gap-1">
           <h2 className="type-h3">{item.name}</h2>
           {item.priceCoins === null ? null : (

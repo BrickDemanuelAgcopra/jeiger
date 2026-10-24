@@ -198,7 +198,12 @@ export async function registerAction(
     return fromApi(error, 'That account could not be created.');
   }
 
-  redirect('/verify-email');
+  // TASK-132 · the page the visitor registered from, validated again here
+  // (a hand-built form can post anything), carried to `/verify-email`.
+  const next = safeReturnTo(field(form, 'next'));
+  redirect(
+    next === AFTER_SIGN_IN ? '/verify-email' : `/verify-email?next=${encodeURIComponent(next)}`,
+  );
 }
 
 /* ------------------------------------------------------------- phone / OTP */

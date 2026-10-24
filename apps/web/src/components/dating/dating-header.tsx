@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { DatingTabs } from '@/components/dating/dating-tabs';
 import { UpgradeNotice } from '@/components/dating/upgrade-notice';
 import type { Refused } from '@/lib/server/dating';
+import { glassPanel } from '@/lib/glass';
 
 export function DatingHeader({
   title,
@@ -47,10 +48,7 @@ export function RefusedSection({
   if (refused.reason === 'mode' && refused.requires === 'photo_verification') {
     // PRD §12 q453: the switch is on; the region wants a verification first.
     return (
-      <p
-        className="rounded-md border border-border p-4 text-sm"
-        data-testid="mode-needs-verification"
-      >
+      <p className={glassPanel('p-4 text-sm')} data-testid="mode-needs-verification">
         {t('modeNeedsVerification')}{' '}
         <Link href={VERIFICATION_DEEP_LINK} className="underline underline-offset-2">
           {t('modeNeedsVerificationLink')}
@@ -60,7 +58,7 @@ export function RefusedSection({
   }
   if (refused.reason === 'mode') {
     return (
-      <p className="rounded-md border border-border p-4 text-sm" data-testid="mode-off">
+      <p className={glassPanel('p-4 text-sm')} data-testid="mode-off">
         {t('modeOff')}{' '}
         <Link href="/settings" className="underline underline-offset-2">
           {t('modeOffLink')}
@@ -69,7 +67,7 @@ export function RefusedSection({
     );
   }
   if (refused.reason === undefined) {
-    return <p className="rounded-md border border-border p-4 text-sm">{refused.message}</p>;
+    return <p className={glassPanel('p-4 text-sm')}>{refused.message}</p>;
   }
   return <UpgradeNotice feature={feature} reason={refused.reason} />;
 }

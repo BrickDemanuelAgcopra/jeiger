@@ -34,7 +34,7 @@ import {
   setEventCover,
   setRecurrence,
 } from '@/actions/event.actions';
-import { EventFields, TEXTAREA_CLASS } from '@/components/events/event-fields';
+import { EVENT_ADDRESS_ID, EventFields, TEXTAREA_CLASS } from '@/components/events/event-fields';
 import { EventFormError } from '@/components/events/event-form-error';
 import { CsrfField, errorFor, FormError, FormSuccess } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
@@ -317,6 +317,7 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
         )}
 
         <Input
+          id={EVENT_ADDRESS_ID}
           label={t('addressLabel')}
           name="address"
           maxLength={500}

@@ -108,7 +108,7 @@ export default function GroupsScreen() {
               onPress={() => router.push(`/groups/${encodeURIComponent(hit.slug)}`)}
               testID={`group-row-${hit.id}`}
             >
-              <Card>
+              <Card variant="glass">
                 <View style={{ gap: theme.space[1] }}>
                   <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
                     {hit.name}

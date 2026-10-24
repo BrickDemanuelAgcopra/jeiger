@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatMoney } from '@jeiger/ui';
 import type { FairPriceEstimates } from '@jeiger/contracts';
+import { glassPanel } from '@/lib/glass';
 
 export interface FairPriceProps {
   /** One block per program, each with at least one range. */
@@ -34,7 +35,11 @@ export async function FairPrice({
   const [t, locale] = await Promise.all([getTranslations('business.fairPrice'), getLocale()]);
 
   return (
-    <section id="fair-price" aria-labelledby="fair-price-heading" className="flex flex-col gap-3">
+    <section
+      id="fair-price"
+      aria-labelledby="fair-price-heading"
+      className={glassPanel('flex flex-col gap-3 p-5')}
+    >
       <h2 id="fair-price-heading" className="type-h3">
         {t('heading')}
       </h2>

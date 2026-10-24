@@ -33,7 +33,7 @@ import {
   PLANS_PATH,
   type DatingModeResponse,
 } from '@jeiger/contracts';
-import { Card, Icon, Switch, useTheme, type IconName } from '@jeiger/ui-native';
+import { GlassSurface, Icon, Switch, useTheme, type IconName } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -179,7 +179,7 @@ export default function SettingsScreen() {
           gap: theme.space[4],
         }}
       >
-        <Card>
+        <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
             <Switch
               label="Date Mode"
@@ -224,9 +224,9 @@ export default function SettingsScreen() {
               </Text>
             ) : null}
           </View>
-        </Card>
+        </GlassSurface>
 
-        <Card>
+        <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
             <Switch
               label={`Lock JEIGER with ${biometrics.label}`}
@@ -249,7 +249,7 @@ export default function SettingsScreen() {
                 : 'Set a device passcode first — there would be nothing to fall back to.'}
             </Text>
           </View>
-        </Card>
+        </GlassSurface>
 
         {notice === null ? null : (
           <Text
@@ -261,18 +261,18 @@ export default function SettingsScreen() {
           </Text>
         )}
 
-        <View>
+        <GlassSurface padding={theme.space[2]}>
           {LINKS.map((link) => (
             <SettingsRow key={link.href} {...link} />
           ))}
-        </View>
+        </GlassSurface>
 
         {/*
           TASK-094h · `CMS-1`: the legal documents, each the current version
           (`/legal/:kind`). Where to read what the consent prompt on Home asked
           about, and what is in force whether or not it asked.
         */}
-        <View>
+        <GlassSurface padding={theme.space[2]}>
           <Text
             accessibilityRole="header"
             style={{
@@ -292,7 +292,7 @@ export default function SettingsScreen() {
               testID={`settings-legal-${kind}`}
             />
           ))}
-        </View>
+        </GlassSurface>
       </ScrollView>
     </Screen>
   );

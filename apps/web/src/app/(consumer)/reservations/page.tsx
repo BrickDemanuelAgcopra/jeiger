@@ -15,6 +15,7 @@ import { reservationPath } from '@/lib/reservation-view';
 import { isRefused, myReservations, myWaitlistParties } from '@/lib/server/restaurant';
 import { hasSessionCookie } from '@/lib/server/session';
 import { waitlistPartyPath } from '@jeiger/contracts';
+import { glassPanel } from '@/lib/glass';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('reservations');
@@ -42,11 +43,11 @@ export default async function MyReservationsPage(): Promise<React.JSX.Element> {
       <section className="space-y-3">
         <h2 className="type-h3">{t('mine.bookings')}</h2>
         {bookings === null || isRefused(bookings) || bookings.items.length === 0 ? (
-          <p className="text-sm" data-testid="no-reservations">
+          <p className={glassPanel('text-sm p-4')} data-testid="no-reservations">
             {t('mine.noBookings')}
           </p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className={glassPanel('divide-y divide-border px-4')}>
             {bookings.items.map((booking) => (
               <li key={booking.id} className="py-3">
                 <Link
@@ -88,11 +89,11 @@ export default async function MyReservationsPage(): Promise<React.JSX.Element> {
       <section className="space-y-3">
         <h2 className="type-h3">{t('mine.lines')}</h2>
         {parties === null || isRefused(parties) || parties.length === 0 ? (
-          <p className="text-sm" data-testid="no-waitlist">
+          <p className={glassPanel('text-sm p-4')} data-testid="no-waitlist">
             {t('mine.noLines')}
           </p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className={glassPanel('divide-y divide-border px-4')}>
             {parties.map((party) => (
               <li key={party.id} className="py-3">
                 <Link

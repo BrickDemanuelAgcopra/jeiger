@@ -200,7 +200,7 @@ export default function SupportScreen() {
             </Text>
           ) : (
             reads.requests.map((request) => (
-              <Card key={request.id}>
+              <Card variant="glass" key={request.id}>
                 <View style={{ gap: theme.space[1] }} testID={`support-request-${request.id}`}>
                   <View
                     style={{

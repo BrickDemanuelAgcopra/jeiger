@@ -71,9 +71,11 @@ import {
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
+import { RSVP_SETTINGS_SENTENCES } from '@/lib/event-form-sentences';
 import {
   failure,
   fromZod,
+  fromZodWorded,
   success,
   type ActionFailure,
   type ActionResult,
@@ -433,7 +435,8 @@ export async function saveRsvpSettings(
     questions: questionsOf(form),
     waitlistEnabled: field(form, 'waitlistEnabled') === 'true',
   });
-  if (!parsed.success) return fromZod(parsed.error, 'Those limits could not be saved.');
+  if (!parsed.success)
+    return fromZodWorded(parsed.error, 'Those limits could not be saved.', RSVP_SETTINGS_SENTENCES);
 
   try {
     const settings = RsvpSettingsViewSchema.parse(

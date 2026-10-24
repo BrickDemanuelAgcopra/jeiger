@@ -609,6 +609,10 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventCommentsController', handlers: 'all', reason: 'universal' },
   { controller: 'EventCommentController', handlers: 'all', reason: 'universal' },
   { controller: 'EventCommentReportsController', handlers: 'all', reason: 'universal' },
+  // TASK-132 · `HOME-9`: product comments — §29 sells no tier of commenting,
+  // liking or reporting; the `product_comments` flag is asked in the service.
+  { controller: 'ProductCommentsController', handlers: 'all', reason: 'universal' },
+  { controller: 'ProductCommentController', handlers: 'all', reason: 'universal' },
   { controller: 'EventChatController', handlers: 'all', reason: 'universal' },
   { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
   { controller: 'MediaController', handlers: 'all', reason: 'universal' },

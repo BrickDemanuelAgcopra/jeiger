@@ -66,6 +66,7 @@ import { cmsPathMetadata } from '@/lib/server/cms-metadata';
 import { cardImages } from '@/lib/server/media';
 import { filterPanel, search, trendingSearches } from '@/lib/server/search';
 import { hasSessionCookie } from '@/lib/server/session';
+import { glassPanel } from '@/lib/glass';
 
 /**
  * A search page is **not** indexed.
@@ -159,7 +160,7 @@ export default async function SearchPage({
       <AiHighlightSlot query={query} resultCount={results.total} />
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <div className="lg:sticky lg:top-20 lg:w-64 lg:shrink-0">
+        <div className={glassPanel('lg:sticky lg:top-20 lg:w-64 lg:shrink-0 p-4')}>
           <FilterPanel served={panel} ignored={ignored} />
         </div>
 

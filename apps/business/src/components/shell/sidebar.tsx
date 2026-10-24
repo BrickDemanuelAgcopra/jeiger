@@ -25,6 +25,7 @@
  */
 
 import Link from 'next/link';
+import { cn, sidebarLinkVariants } from '@jeiger/ui';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -80,15 +81,7 @@ function NavLink({
       href={href as Route}
       aria-current={current ? 'page' : undefined}
       title={node.built ? undefined : `Built by ${node.task}`}
-      className={[
-        'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm',
-        current
-          ? 'bg-surface-muted font-medium text-foreground'
-          : 'text-foreground-muted hover:bg-surface-muted',
-        node.built ? '' : 'opacity-60',
-      ]
-        .filter((part) => part.length > 0)
-        .join(' ')}
+      className={cn(sidebarLinkVariants({ current }), !node.built && 'opacity-60')}
     >
       <span className="truncate">{label}</span>
       {node.built ? null : (

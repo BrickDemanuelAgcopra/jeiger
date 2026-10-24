@@ -24,7 +24,7 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { router, usePathname, type Href } from 'expo-router';
 import {
   plansPath,
@@ -34,7 +34,7 @@ import {
   type ConsumableKind,
   type DateModeRequirement,
 } from '@jeiger/contracts';
-import { Button, useTheme } from '@jeiger/ui-native';
+import { Button, Tag, useTheme } from '@jeiger/ui-native';
 
 import type { Refused } from '@/lib/api/dating';
 import { useStoreSession } from '@/lib/billing/use-store-session';
@@ -66,27 +66,19 @@ export function DatingTabs() {
       {DATING_SECTIONS.map((section) => {
         const current = pathname === section.path;
         return (
-          <Pressable
+          // A glass chip (TASK-117u4): neutral glass off, inverted on.
+          <Tag
             key={section.path}
             accessibilityRole="tab"
-            accessibilityState={{ selected: current }}
-            onPress={() => {
+            size="sm"
+            selected={current}
+            onToggle={() => {
               if (!current) router.replace(section.path as never);
-            }}
-            style={{
-              paddingHorizontal: theme.space[3],
-              paddingVertical: theme.space[2],
-              borderRadius: theme.radius.pill,
-              backgroundColor: current ? theme.colors.uvSoft : theme.colors.surface,
-              borderWidth: 1,
-              borderColor: current ? theme.colors.uv : theme.colors.border,
             }}
             testID={section.testID}
           >
-            <Text style={{ ...theme.type.label, color: theme.colors.foreground }}>
-              {section.label}
-            </Text>
-          </Pressable>
+            {section.label}
+          </Tag>
         );
       })}
     </ScrollView>
@@ -111,7 +103,8 @@ export function Notice({
       ? theme.colors.uvSoft
       : tone === 'warning'
         ? theme.colors.warningSoft
-        : theme.colors.surfaceMuted;
+        : // The Card-glass colour for the neutral notice (TASK-117u4).
+          theme.colors.glass;
 
   return (
     <View
