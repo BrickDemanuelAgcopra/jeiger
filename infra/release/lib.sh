@@ -142,6 +142,10 @@ open_api() {
     API="${url}/api/v1"
     return 0
   fi
+  # The log exists before the forward starts: the background job's own redirect
+  # can land after the first read below, and a sed on a missing file ends the
+  # script under `set -e` before it can say why (TASK-169).
+  : >"${TMP}/pf.log"
   kubectl port-forward -n "$namespace" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
   FORWARD_PID=$!
   for _ in $(seq 1 60); do
