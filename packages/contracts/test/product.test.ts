@@ -23,12 +23,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  isProductActionType,
   isProductUrlAllowed,
   PRODUCT_ACTION_TYPES,
+  PRODUCT_REVERSAL_LOG_TYPES,
   PRODUCT_STAT_FIELDS,
   PRODUCT_STATUSES,
+  PRODUCT_VIEWER_STATE_MAX_IDS,
   ProductActionSchema,
+  ProductRatingWriteSchema,
   ProductSearchQuerySchema,
+  ProductViewerStatePageSchema,
   ProductStatsSchema,
   ProductUrlPolicySchema,
   ProductWriteSchema,
@@ -36,6 +41,7 @@ import {
   PUBLIC_PRODUCT_STATUSES,
   type ProductUrlPolicy,
 } from '../src/product.js';
+import { RATING_CEILING, RATING_FLOOR } from '../src/reviews.js';
 
 describe('price is integer minor units', () => {
   it('refuses a float, rather than rounding it', () => {
@@ -76,9 +82,45 @@ describe('card actions', () => {
     expect(ProductActionSchema.safeParse({ type: 'like' }).success).toBe(true);
   });
 
-  it('bounds a rating to one to five whole stars', () => {
-    for (const rating of [0, 6, 4.5]) {
+  it('bounds a rating only by what no configured scale can leave (q1292)', () => {
+    // The scale is `review.rating_scale_max`, checked by the API; the schema
+    // keeps whole stars from `RATING_FLOOR` to `RATING_CEILING`.
+    for (const rating of [RATING_FLOOR - 1, RATING_CEILING + 1, 4.5]) {
       expect(ProductActionSchema.safeParse({ type: 'rate', rating }).success).toBe(false);
+    }
+    for (const rating of [RATING_FLOOR, 6, RATING_CEILING]) {
+      expect(ProductActionSchema.safeParse({ type: 'rate', rating }).success).toBe(true);
+    }
+  });
+
+  it('takes a rating write and refuses anything else in it', () => {
+    expect(ProductRatingWriteSchema.safeParse({ rating: 4 }).success).toBe(true);
+    expect(ProductRatingWriteSchema.safeParse({ rating: 4, type: 'rate' }).success).toBe(false);
+    expect(ProductRatingWriteSchema.safeParse({ rating: 0 }).success).toBe(false);
+  });
+
+  it('caps a viewer-state page at one feed page', () => {
+    const row = {
+      productId: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b',
+      liked: true,
+      wished: false,
+      myRating: null,
+    };
+    const page = (n: number) => ({
+      items: Array.from({ length: n }, () => row),
+      ratingScaleMax: 5,
+    });
+    expect(ProductViewerStatePageSchema.safeParse(page(PRODUCT_VIEWER_STATE_MAX_IDS)).success).toBe(
+      true,
+    );
+    expect(
+      ProductViewerStatePageSchema.safeParse(page(PRODUCT_VIEWER_STATE_MAX_IDS + 1)).success,
+    ).toBe(false);
+  });
+
+  it('keeps the reversal log types out of the action vocabulary', () => {
+    for (const type of Object.values(PRODUCT_REVERSAL_LOG_TYPES)) {
+      expect(isProductActionType(type)).toBe(false);
     }
   });
 
