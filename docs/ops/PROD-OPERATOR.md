@@ -95,18 +95,23 @@ gh run watch "$(gh run list --workflow deploy.yml --limit 1 --json databaseId -q
   for `prod` only, `deploy-staging` is `skipped`, and `deploy-prod` waits for your approval alone.
 - A **prerelease** (`-rc.N`) tag push **stops in `release`**: it never reaches production. To put a tag on
   staging, dispatch it: `gh workflow run deploy.yml -f tag=<tag> -f environment=staging`.
-- Approve the `prod` gate only when all of these hold: `release` passed its full-run gate (a green full
-  `ci.yml` run — dispatch or nightly — at this tag's exact commit); the run built the `prod` images and
-  skipped `deploy-staging`; nothing in `docs/ops/GO-LIVE.md` is open for this release. No staging smoke
-  precedes the click any more: the production smoke after it is the check, and a red one rolls back on its
-  own (`helm rollback`).
+- Approve the `prod` gate only when all of these hold — there is no staging leg to lean on:
+  1. `release` passed its full-run gate: a green full `ci.yml` run (dispatch or nightly) at this tag's
+     exact commit;
+  2. every image job built its `prod` image, and `deploy-staging` is `skipped`;
+  3. production is healthy **before** the rollout: Grafana shows prod's error rate and latency normal and
+     no alert firing, so that a red smoke afterwards means the release, not the environment;
+  4. nothing in `docs/ops/GO-LIVE.md` is open for this release.
+- The `prod` environment also has a **5-minute wait timer** beside the required reviewer: `deploy-prod`
+  cannot start sooner than 5 minutes after it was queued, however early it is approved. After the rollout
+  the production smoke is the check, and a red one rolls back on its own (`helm rollback`).
 
 ```sh
 run=<the deploy run id>
 env_id="$(gh api "repos/{owner}/{repo}/actions/runs/${run}/pending_deployments" -q '.[] | select(.environment.name=="prod") | .environment.id')"
 gh api -X POST "repos/{owner}/{repo}/actions/runs/${run}/pending_deployments" \
   -F "environment_ids[]=${env_id}" -f state=approved \
-  -f comment='full-run gate green at <tag> (<ci run id>); GO-LIVE clear'
+  -f comment='full-run gate green at <tag> (<ci run id>); prod images built; prod healthy; GO-LIVE clear'
 ```
 
 Reject (`state=rejected`) with the reason when any condition fails, and tell the owner.
