@@ -124,7 +124,7 @@ export function dateModeRequirementOf(details: unknown): DateModeRequirement | u
 }
 
 /**
- * The matches a product card's *Create Event ▸ Date Event* offers as the
+ * The matches a product card's *Set Up a Date* offers as the
  * invitee (PRD §12 q450, TASK-094j): the **active** ones, in the order the API
  * listed them.
  *

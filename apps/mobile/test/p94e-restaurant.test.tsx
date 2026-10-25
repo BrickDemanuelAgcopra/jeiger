@@ -206,23 +206,50 @@ beforeEach(() => {
   mockDiscovery.business.mockResolvedValue({ id: BUSINESS, slug: 'old-hall' });
 });
 
+/**
+ * The UTC instant of a wall-clock time in London on `date` (YYYY-MM-DD). The
+ * screen asks for today, so the offset is BST or GMT depending on the day the
+ * suite runs; a fixed `Z` time read as 12:30 only until the clocks went back
+ * (2026-10-25).
+ */
+function londonAt(date: string, hour: number, minute: number): string {
+  const guess = new Date(
+    `${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00.000Z`,
+  );
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(guess);
+  const local =
+    Number(parts.find((p) => p.type === 'hour')?.value) * 60 +
+    Number(parts.find((p) => p.type === 'minute')?.value);
+  const offsetMinutes = local - (hour * 60 + minute);
+  return new Date(guess.getTime() - offsetMinutes * 60_000).toISOString();
+}
+
 describe('Reserve — choosing a time', () => {
+  /** The 19:00 slot's instant on the day the screen last asked for. */
+  let eveningAt = '';
+
   beforeEach(() => {
     mockParams['slug'] = 'old-hall';
     mockRestaurant.reservationOptions.mockResolvedValue(options());
-    mockRestaurant.availability.mockImplementation((_id: string, date: string, size: number) =>
-      Promise.resolve({
+    mockRestaurant.availability.mockImplementation((_id: string, date: string, size: number) => {
+      eveningAt = londonAt(date, 19, 0);
+      return Promise.resolve({
         businessId: BUSINESS,
         date,
         partySize: size,
         timezone: 'Europe/London',
+        // 19:00 and 12:30 in London, whatever the day's offset.
         slots: [
-          // 19:00 and 12:30 in London in October (BST, UTC+1).
-          { startsAt: `${date}T18:00:00.000Z`, areaIds: [AREA] },
-          { startsAt: `${date}T11:30:00.000Z`, areaIds: [] },
+          { startsAt: eveningAt, areaIds: [AREA] },
+          { startsAt: londonAt(date, 12, 30), areaIds: [] },
         ],
-      }),
-    );
+      });
+    });
   });
 
   it('offers the day’s times grouped in the venue’s zone, and holds the one pressed', async () => {
@@ -245,7 +272,7 @@ describe('Reserve — choosing a time', () => {
 
     await waitFor(() => expect(mockRouter.setParams).toHaveBeenCalledWith({ hold: ID(11) }));
     expect(mockRestaurant.holdTable).toHaveBeenCalledWith(BUSINESS, {
-      startsAt: expect.stringMatching(/T18:00:00\.000Z$/u),
+      startsAt: eveningAt,
       partySize: 2,
       areaId: null,
       guaranteeArea: false,

@@ -33,6 +33,7 @@ import {
 } from '../src/fixtures/rps.js';
 import { ArenaFloor } from '../src/game/arena-floor.js';
 import { MechGlyph } from '../src/game/mech-glyph.js';
+import { RpsBurst, RpsCharacter } from '../src/game/rps-character.js';
 import { RpsArena2D } from '../src/game/rps-arena-2d.js';
 import { RpsChallengeCard } from '../src/game/rps-challenge-card.js';
 import { RpsFallbackNotice } from '../src/game/rps-fallback-notice.js';
@@ -123,6 +124,47 @@ describe('MechGlyph', () => {
     const glyphs = container.querySelectorAll('[data-slot="mech-glyph"]');
     expect(glyphs).toHaveLength(3);
     for (const glyph of glyphs) expect(glyph).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('RpsCharacter (TASK-154)', () => {
+  it('draws each signal with every part its moods swap between', () => {
+    for (const kind of ['rock', 'paper', 'scissors'] as const) {
+      const { container, unmount } = render(<RpsCharacter kind={kind} />);
+      const svg = container.querySelector('[data-slot="rps-character"]');
+      expect(svg).toHaveAttribute('data-kind', kind);
+      expect(svg).toHaveAttribute('data-mood', 'idle');
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+      for (const part of [
+        'body',
+        'eyes-open',
+        'eyes-shut',
+        'eyes-x',
+        'mouth-smile',
+        'mouth-open',
+        'mouth-sad',
+        'bang',
+      ]) {
+        expect(svg?.querySelector(`[data-part="${part}"]`), `${kind} ${part}`).not.toBeNull();
+      }
+      unmount();
+    }
+  });
+
+  it('carries its mood and stillness as attributes the stylesheet reads', () => {
+    const { container } = render(<RpsCharacter kind="paper" mood="dizzy" still size={40} />);
+    const svg = container.querySelector('[data-slot="rps-character"]');
+    expect(svg).toHaveAttribute('data-mood', 'dizzy');
+    expect(svg).toHaveAttribute('data-still');
+    expect(svg).toHaveAttribute('width', '40');
+  });
+
+  it('bursts fourteen bits and a starburst, hidden from a reader', () => {
+    const { container } = render(<RpsBurst />);
+    const burst = container.querySelector('[data-slot="rps-burst"]');
+    expect(burst).toHaveAttribute('aria-hidden', 'true');
+    expect(burst?.querySelectorAll('i')).toHaveLength(14);
+    expect(burst?.querySelector('[data-part="pow"]')).not.toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Animated, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
-import { Icon, type IconName } from '../core/Icon';
+import { RpsBurst, RpsCharacter } from './RpsCharacter';
 
 export type Hand = 'rock' | 'paper' | 'scissors';
 
@@ -17,15 +17,14 @@ export interface RpsHandProps {
   onSelect?: (kind: Hand) => void;
   /** Caption under the tile. `null` hides it. */
   label?: string | null;
+  /**
+   * Another tile in the row was chosen: this one dozes off, eyes shut
+   * (TASK-155). `RpsPickPanel` knows; a tile alone does not.
+   */
+  dozing?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
-
-const ICON: Readonly<Record<Hand, IconName>> = {
-  rock: 'grab',
-  paper: 'hand',
-  scissors: 'scissors',
-};
 
 const HAND_COLOR = {
   rock: 'rpsRock',
@@ -54,6 +53,7 @@ export function RpsHand({
   hidden,
   onSelect,
   label,
+  dozing = false,
   style,
   testID,
 }: RpsHandProps) {
@@ -63,6 +63,7 @@ export function RpsHand({
   const corner = size * 0.22;
 
   const [scale] = useState(() => new Animated.Value(1));
+  const [pressed, setPressed] = useState(false);
   const press = (to: number) => {
     Animated.spring(scale, {
       toValue: to,
@@ -82,8 +83,14 @@ export function RpsHand({
       accessibilityLabel={hidden ? 'Opponent pick, hidden' : `Pick ${kind}`}
       accessibilityState={{ selected: Boolean(selected), disabled: Boolean(locked || hidden) }}
       onPress={() => onSelect?.(kind)}
-      onPressIn={() => press(0.94)}
-      onPressOut={() => press(1)}
+      onPressIn={() => {
+        press(0.94);
+        setPressed(true);
+      }}
+      onPressOut={() => {
+        press(1);
+        setPressed(false);
+      }}
       style={[{ alignItems: 'center', gap: theme.space[2] + theme.space[1] / 2 }, style]}
     >
       <Animated.View style={{ width: size + depth, height: size + depth, transform: [{ scale }] }}>
@@ -108,7 +115,7 @@ export function RpsHand({
             width: size,
             height: size,
             borderRadius: corner,
-            backgroundColor: color,
+            backgroundColor: theme.colors.surface,
             opacity: 0.55,
           }}
         />
@@ -119,7 +126,7 @@ export function RpsHand({
               width: size,
               height: size,
               borderRadius: corner,
-              backgroundColor: hidden ? theme.colors.surfaceMuted : color,
+              backgroundColor: hidden ? theme.colors.surfaceMuted : theme.colors.surface,
               alignItems: 'center',
               justifyContent: 'center',
               borderWidth: selected ? 2 : 1,
@@ -138,14 +145,38 @@ export function RpsHand({
               locked
             </Text>
           ) : (
-            <Icon
-              name={ICON[kind]}
-              size={size * 0.46}
-              strokeWidth={1.6}
-              // Paper is the light tile, so its glyph inverts. The other two are
-              // saturated, so bone reads on both.
-              color={kind === 'paper' ? theme.palette.regolith0 : theme.palette.bone}
-            />
+            <>
+              {/* A tint of the hand's colour behind its character (a rock on a
+                  solid rock square would vanish). */}
+              <View
+                style={{
+                  position: 'absolute',
+                  top: size * 0.06,
+                  left: size * 0.06,
+                  right: size * 0.06,
+                  bottom: size * 0.06,
+                  borderRadius: corner * 0.8,
+                  backgroundColor: color,
+                  opacity: 0.2,
+                }}
+              />
+              <RpsCharacter
+                kind={kind}
+                size={Math.round(size * 0.9)}
+                mood={dozing ? 'asleep' : selected || pressed ? 'happy' : 'idle'}
+                act={dozing ? 'doze' : selected ? 'pop' : pressed ? 'hop' : 'rest'}
+                still={onSelect === undefined}
+                testID={testID === undefined ? undefined : `${testID}-character`}
+              />
+              {selected && onSelect !== undefined ? (
+                <RpsBurst
+                  key={kind}
+                  size={size}
+                  color={color}
+                  testID={testID === undefined ? undefined : `${testID}-burst`}
+                />
+              ) : null}
+            </>
           )}
         </View>
       </Animated.View>

@@ -336,7 +336,7 @@ function ConsumerWeb() {
   );
 }
 
-/** The full kit: masonry home, Date Mode, and Create Event from a card. */
+/** The full kit: masonry home, Date Mode, and Create Meetup / Set Up a Date from a card. */
 export const MasonryHome: Story = {
   render: () => <ConsumerWeb />,
 };

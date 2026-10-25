@@ -2543,6 +2543,8 @@
     "signIn": "Inicia sesión para jugar",
     "notYours": "Esta partida no es tuya, o no existe.",
     "backToFeed": "Volver al feed",
+    "unavailable": "No se puede acceder a la partida ahora mismo. Tus elecciones están a salvo; inténtalo de nuevo en un momento.",
+    "tryAgain": "Intentar de nuevo",
     "you": "Jugador",
     "opponent": "Tu rival",
     "untitledEvent": "Cita",
@@ -4762,8 +4764,8 @@
       "wishlisted": "En tu lista",
       "rate": "Calificar",
       "gift": "Regalar",
-      "meetup": "Crear un evento Meetup",
-      "date": "Crear una cita"
+      "meetup": "Crear Meetup",
+      "date": "Organizar una cita"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comentarios} one {# comentario} other {# comentarios}}",
