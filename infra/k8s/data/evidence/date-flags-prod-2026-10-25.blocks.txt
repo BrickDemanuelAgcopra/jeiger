@@ -19,7 +19,8 @@
 # flags being on changes nothing visible until then — that is the ruling, not a defect.
 #
 # ---- V0 · before (read-only; operator or local) ----------------------------------------------
-#   bash date-flags-prod.sh before      prints both flag rows and the api-core image, asserts nothing
+#   bash date-flags-prod.sh before      prints both flag rows and the api-core image; asserts only V1
+#                                       (outside US/CA the flags answer False False, as in every mode)
 #
 # ---- F1 · the flags (owner, admin console, signed in with TOTP) ------------------------------
 #   https://admin.jeiger.com → System ▸ Feature flags, for EACH of date_events and rps_challenge:
@@ -66,7 +67,7 @@ REMOTE
 )"
 printf '%s\n' "$out"
 case "$mode" in
-before) echo "== BEFORE snapshot only (nothing asserted; the image must be the release carrying #145)" ;;
+before) echo "== BEFORE snapshot (only V1 asserted; the image must be the release carrying #145)" ;;
 verify)
   for key in date_events rps_challenge; do
     grep -q "^flag|$key|enabled|{\"countries\": \[\"US\", \"CA\"\]}$" <<<"$out" ||
