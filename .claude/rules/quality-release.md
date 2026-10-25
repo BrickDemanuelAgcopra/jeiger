@@ -81,3 +81,11 @@ Loaded only when Claude works with files matching the paths above.
   update the pinned base predates, so the shipped stage runs `apt-get upgrade` and deletes the package managers,
   and `dockerfiles.test.ts` holds both. Scan locally from `docker save` tarballs in a container with a CA bundle
   (`node:*-slim` has none — the DB download fails on x509).
+- **Dates and clocks in tests (TASK-165).** Two bombs went off on 2026-10-24/25: a test pinned `NOW` while the
+  service read `Date.now()` for a 30-day window (#147), and a fixture wrote a London wall-clock time as a fixed `Z`
+  instant, true only under BST (#145). The fixes: code under test takes `now = new Date()` and the test passes its
+  `NOW` — never move the pinned date forward; a fixture builds an instant from the wall time **for the day** (the
+  `londonAt` pattern in `apps/mobile/test/p94e-restaurant.test.tsx`); and a test comparing with a shell's `date`
+  reads the same clock (`data-cassandra.test.ts`). `packages/config/testing/clock-shift.js` is a setup file in the
+  api, web and mobile unit projects: `JEIGER_CLOCK_SHIFT_DAYS=60` or `JEIGER_CLOCK_AT=<instant>` (with `TZ=…` for
+  DST) moves `Date` and keeps it ticking; unset, it does nothing. `clock-shift.yml` runs it weekly.

@@ -76,6 +76,88 @@ both in ci-runner-<n>.slice (MemoryMax 10G), so a job's containers count against
   registered once rather than with `--ephemeral`: an ephemeral runner needs a fresh
   token after every job, and minting one needs exactly that credential.
 
+## Shared caches and capacity (TASK-166)
+
+Measured before the change, over the last five green pull-request runs (40128848235, 40116745133,
+40116742640, 40097965797, 40097849622): **~434 runner-minutes and 3.5–5.5 h wall clock per run, of which
+the longest job is 30–40 min — the rest is queue** (1.6–4 runner-hours of jobs waiting per run, the
+longest single wait 1.6–3.7 h). Per run: Playwright 170 min (6 jobs of ~28 min, ~21 of them the journeys),
+API integration 92 (4 × 23, all test time), the eight image builds ~85 (~9 min each, almost all of it the
+build step), API unit 30, the rest under 16 each. Over 24 h (2026-10-24/25) the eight runners were offered
+~14,850 runner-minutes against 11,520: 38% of it on cancelled runs, 7% on failed ones, 26% on
+`workflow_dispatch` runs of branches.
+
+- **Image builds use the instance's own daemon** (ci.yml `images`, `driver: docker` on jeiger-ci). Its
+  BuildKit layer cache is in the dind data volume, which outlives the job and which `job-started.sh` caps
+  at 20 GiB. The `docker-container` driver started a fresh BuildKit per job (removed by the next job's
+  cleanup: `docker system df` in ci-dind-1 showed 0 B of build cache and 49 images), so every layer came
+  back through the Actions cache. Hosted runners keep `docker-container` and `type=gha`.
+- **Playwright's local stack starts in the background** right after Node is set up, and "Bring up the
+  local stack" waits for it. Of a Playwright job's ~7 min of setup (web 1/2, run 40128848235), bringing up
+  the stack was 2 min 46 s — Cassandra 81 s and OpenSearch 101 s to healthy, then Cassandra's and
+  MinIO's bootstrap — and it now overlaps the install and the builds (1 min 50 s).
+- **A pull-through Docker Hub mirror per box**: `ci-registry-mirror` (`REGISTRY_IMAGE`) on ci-net, and every
+  instance's dockerd runs with `--registry-mirror=http://ci-registry-mirror:5000` (`DIND_LAYOUT` 3, so each
+  instance recreates its daemon at its next job; the data volume is kept). A daemon falls back to Docker
+  Hub itself when the mirror does not answer. Docker Hub credentials, if wanted, go only in
+  `/etc/ci-runner/registry-mirror.env` (root, 0600: `REGISTRY_PROXY_USERNAME`, `REGISTRY_PROXY_PASSWORD`);
+  no job can read it. Probed on jeiger-ci before it was written: a throwaway docker 29.9.2 dind with the
+  flag listed the mirror, pulled `alpine:3.22` through it, and the mirror's catalog listed
+  `library/alpine`.
+- **One Turborepo remote cache for all eight runners, over a WireGuard link**: `ci-turbo-cache`
+  (`TURBO_CACHE_IMAGE`) on jeiger-ci, host networking, listening on jeiger-ci's **wg0 address only**
+  (`10.251.0.1:3300`), data in `/srv/turbo-cache`, entries unread for 7 days removed daily. jeiger-ci-b's
+  runners reach it through the tunnel; nothing on the public network reaches it (operator, 2026-10-25: no
+  plain HTTP between the boxes). ci.yml already reads `vars.TURBO_API` (`http://10.251.0.1:3300`),
+  `vars.TURBO_TEAM` and `secrets.TURBO_TOKEN`, on a pull request only (`TURBO_CACHE`); push, nightly and
+  dispatched runs stay cold.
+  - **The link**: `wg0`, `10.251.0.0/24` — jeiger-ci `.1`, jeiger-ci-b `.2` — on UDP 51820, which UFW admits
+    from the other box's public address only. Each box generates its own private key
+    (`/etc/wireguard/wg0.key`, 0600) the first time `host` runs and never sends it anywhere; `wg0.conf` loads
+    it with `PostUp`. Only the public keys are exchanged, through `/etc/ci-runner/wireguard.env` (root, 0600):
+    `WG_ADDRESS`, `WG_PEER_PUBLIC_KEY`, `WG_PEER_ENDPOINT`, `WG_PEER_ADDRESS`. No key is in the repository.
+  - **UFW on jeiger-ci** admits 3300 from ci-net (its own runners) and `in on wg0` (jeiger-ci-b's), and
+    nothing else.
+
+  Once, as root, from this directory — the public keys go across by hand (they are not secrets):
+
+  ```sh
+  # jeiger-ci
+  printf 'WG_ADDRESS=10.251.0.1/24\nWG_PEER_PUBLIC_KEY=\nWG_PEER_ENDPOINT=173.212.240.35\nWG_PEER_ADDRESS=10.251.0.2/32\n' |
+    install -m 0600 /dev/stdin /etc/ci-runner/wireguard.env
+  printf 'TURBO_TOKEN=%s\n' "$(openssl rand -hex 32)" | install -m 0600 /dev/stdin /etc/ci-runner/turbo-cache.env
+  ./ci-runner.sh host        # prints jeiger-ci's public key; the link waits for the peer's
+  # jeiger-ci-b
+  printf 'WG_ADDRESS=10.251.0.2/24\nWG_PEER_PUBLIC_KEY=<jeiger-ci public key>\nWG_PEER_ENDPOINT=109.199.124.54\nWG_PEER_ADDRESS=10.251.0.1/32\n' |
+    install -m 0600 /dev/stdin /etc/ci-runner/wireguard.env
+  CI_HOSTNAME=jeiger-ci-b ./ci-runner.sh host   # prints jeiger-ci-b's public key
+  # jeiger-ci: WG_PEER_PUBLIC_KEY=<jeiger-ci-b public key> in wireguard.env, then
+  ./ci-runner.sh host        # wg0 up, the cache started on 10.251.0.1:3300
+  # check, on jeiger-ci-b: wg show wg0 latest-handshakes; curl -s http://10.251.0.1:3300/v8/artifacts/status
+  # then, from a workstation: the same token, and where the cache is
+  gh secret set TURBO_TOKEN # paste the TURBO_TOKEN value
+  gh variable set TURBO_API --body http://10.251.0.1:3300
+  gh variable set TURBO_TEAM --body jeiger
+  ```
+
+### A third box
+
+Not ordered — the owner's cost decision. The same plan as the first two (Contabo Cloud VPS 12: 12 vCPU,
+48 GB, 400 GB) lists at about €25 a month (check contabo.com before ordering). It adds four runners, 11,520
+to 17,280 runner-minutes a day. On 2026-10-24's demand that is 86% instead of 129%; on the demand that
+remains once cancelled and failed runs stop (~8,150 runner-minutes a day of green runs), 47% instead of 71%,
+which is where queues mostly disappear even before the box arrives. Its commands:
+
+```sh
+# on the new box, as root, from this directory
+CI_HOSTNAME=jeiger-ci-c ADMIN_SSH_KEYS="$(cat keys.pub)" ./ci-runner.sh host
+CI_HOSTNAME=jeiger-ci-c ./ci-runner.sh register <<<"$TOKEN"   # a fresh registration token
+CI_HOSTNAME=jeiger-ci-c ./ci-runner.sh lock-ssh               # once a key login works
+# on jeiger-ci: admit it to the turbo cache
+# a third box joins the cache with its own wg0 peer: add a [Peer] for it on jeiger-ci (TASK-166 follow-up:
+# wireguard_setup takes one peer today) and its tunnel address to nothing else — UFW admits wg0 as a whole
+```
+
 ## What the box is not
 
 No production secret, no kubeconfig, no OIDC trust, no route to `jeiger-1` or the

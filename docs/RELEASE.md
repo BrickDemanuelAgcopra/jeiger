@@ -7,12 +7,14 @@ them, installing the chart, proving the environment works, and taking it back
 out when it does not — happens without anybody typing a `helm` command.
 
 ```sh
-git tag -s v0.1.0-rc.1 -m 'Phase 1 release candidate'
-git push origin v0.1.0-rc.1
+git tag -s v0.1.0 -m 'Phase 1'
+git push origin v0.1.0
 ```
 
-That is the whole procedure for staging. Production adds one click, by a
-different person.
+That, and one click by a different person, is the whole procedure: **a tag goes
+straight to production** (owner, 2026-10-25; ADR-046 "Staging off the release
+path"). Staging is not on the way; it is one dispatch away when wanted
+([below](#staging-is-a-dispatch)).
 
 ---
 
@@ -24,13 +26,13 @@ already on fire, [`docs/ops/RUNBOOK-incident.md`](ops/RUNBOOK-incident.md).
 
 `.github/workflows/deploy.yml`, on any `v*` tag:
 
-| Job              | What it does                                                                                                                           | Gate                                                                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release`        | Requires a green full CI run on the tag's commit, validates the tag, decides whether it is a prerelease, and computes the image matrix | No green `schedule`/`workflow_dispatch` run of `ci.yml` on the commit (TASK-148), or a tag that is not `vMAJOR.MINOR.PATCH[-prerelease]`, fails here |
-| `images`         | Builds and pushes every image to GHCR with an SBOM and a signed provenance attestation                                                 | —                                                                                                                                                    |
-| `deploy-staging` | `infra/release/deploy.sh --environment staging`                                                                                        | Automatic                                                                                                                                            |
-| `deploy-prod`    | The same script against `prod`                                                                                                         | **Required reviewer**, and only for a full release                                                                                                   |
-| `notify`         | One message per release, whatever happened                                                                                             | —                                                                                                                                                    |
+| Job              | What it does                                                                                                                                | Gate                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release`        | Requires a green full CI run on the tag's commit, validates the tag, decides whether it is a prerelease, and computes the image matrix      | No green `schedule`/`workflow_dispatch` run of `ci.yml` on the commit (TASK-148), or a tag that is not `vMAJOR.MINOR.PATCH[-prerelease]`, fails here |
+| `images`         | Builds and pushes every image to GHCR with an SBOM and a signed provenance attestation                                                      | —                                                                                                                                                    |
+| `deploy-staging` | `infra/release/deploy.sh --environment staging` — **skipped on a tag push** since 2026-10-25; runs on a dispatch with `environment=staging` | Dispatch only                                                                                                                                        |
+| `deploy-prod`    | The same script against `prod`                                                                                                              | **Required reviewer**, and only for a full release                                                                                                   |
+| `notify`         | One message per release, whatever happened                                                                                                  | —                                                                                                                                                    |
 
 ### Before you tag: a full CI run on that commit
 
@@ -49,16 +51,28 @@ you mean to tag, push a branch at it and dispatch on that branch. A tag push
 without a green full run on its exact commit fails in `release` before anything
 is built; a redeploy or rollback by hand (`deploy.yml`'s dispatch) does not ask.
 
-### Prereleases are staging-only
+### Staging is a dispatch
 
-`v0.1.0-rc.1` deploys to staging and **no production job is created for it**.
-Only a clean `v0.1.0` creates the production job.
+On a tag push, `release` sets `deploy_staging=false` and `deploy_prod=true`, the
+image matrix builds the `prod` web images only, `deploy-staging` is `skipped`
+and `deploy-prod` waits for nothing but its reviewer. The full-run gate above,
+the reviewer, the prod smoke and its automatic rollback are all unchanged.
 
-A release candidate is by definition not production, and a pending approval
-that nobody should ever click is an approval that somebody eventually clicks.
-The rule is enforced twice: in the workflow, and by the cluster — GitHub issues
-the `…:environment:prod` identity only to a job that named the `prod`
-environment, and that job cannot start until it is approved.
+To put a tag on staging — a rehearsal, a release candidate — dispatch it:
+
+```sh
+gh workflow run deploy.yml -f tag=v0.1.0-rc.1 -f environment=staging
+```
+
+### Prereleases never reach production
+
+`v0.1.0-rc.1` pushed as a tag **stops in `release`** with that instruction:
+production is the only thing a push deploys, and a release candidate is by
+definition not production. A pending approval that nobody should ever click is
+an approval that somebody eventually clicks. The rule is enforced twice: in the
+workflow (a dispatch with `environment=prod` refuses a prerelease too), and by
+the cluster — GitHub issues the `…:environment:prod` identity only to a job that
+named the `prod` environment, and that job cannot start until it is approved.
 
 ### The images, and why three of them are built twice
 

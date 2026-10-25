@@ -46,8 +46,10 @@ readonly DIND="ci-dind-${n}" RUNNER="ci-runner-${n}" SLICE="ci-runner-${n}.slice
 readonly SOCK_VOL="ci-dind-${n}-sock" DATA_VOL="ci-dind-${n}-data"
 readonly WORK_DIR="/srv/ci-work/${n}/work" TMP_DIR="/srv/ci-work/${n}/tmp"
 readonly JOB_WORK=/home/runner/actions-runner/_work
-# Bumped whenever the daemon's mounts change, so `prepare` recreates it.
-readonly DIND_LAYOUT=2
+# Bumped whenever the daemon's mounts or flags change, so `prepare` recreates
+# it (3: --registry-mirror, TASK-166). A daemon falls back to Docker Hub itself
+# when the mirror does not answer.
+readonly DIND_LAYOUT=3
 
 case "$action" in
 prepare)
@@ -78,7 +80,7 @@ prepare)
       --volume "${TMP_DIR}:/tmp" \
       --log-opt max-size=20m --log-opt max-file=3 \
       "$DIND_IMAGE" \
-      dockerd --host=unix:///var/run/dind/docker.sock --group=2375 >/dev/null
+      dockerd --host=unix:///var/run/dind/docker.sock --group=2375       --registry-mirror=http://ci-registry-mirror:5000 >/dev/null
   elif [[ $(docker inspect --format '{{.State.Running}}' "$DIND") != true ]]; then
     docker start "$DIND" >/dev/null
   fi
