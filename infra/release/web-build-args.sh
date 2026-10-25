@@ -63,3 +63,27 @@ printf '%s\n' "$args"
 if [[ -n ${NEXT_PUBLIC_MAPS_PUBLIC_KEY-} ]]; then
   printf 'NEXT_PUBLIC_MAPS_PUBLIC_KEY=%s\n' "$NEXT_PUBLIC_MAPS_PUBLIC_KEY"
 fi
+
+# TASK-191 (PRD §12 q475): Stripe Elements' publishable key, for the two images
+# that render Elements — the consumer site's gift checkout and the dashboard's
+# billing card form. Per environment, because staging and production are
+# different Stripe accounts or modes: `STRIPE_PUBLISHABLE_KEY_STAGING` /
+# `STRIPE_PUBLISHABLE_KEY_PROD`, which deploy.yml passes from the repository
+# variables of those names. Unset, the argument is omitted and the image says
+# payments are not available, as before. A value is refused unless it is shaped
+# like a publishable key: whatever is passed here is printed into every
+# visitor's JavaScript, so a secret key pasted into the variable must fail the
+# build rather than ship.
+case "$DEPLOYABLE" in
+  web-consumer | web-business)
+    case "$ENVIRONMENT" in
+      staging) stripe_pk="${STRIPE_PUBLISHABLE_KEY_STAGING-}" ;;
+      prod) stripe_pk="${STRIPE_PUBLISHABLE_KEY_PROD-}" ;;
+    esac
+    if [[ -n ${stripe_pk-} ]]; then
+      [[ $stripe_pk =~ ^pk_(test|live)_[0-9A-Za-z]{16,}$ ]] ||
+        die "STRIPE_PUBLISHABLE_KEY_${ENVIRONMENT^^} is not shaped like a publishable key (pk_test_… or pk_live_…); nothing is built with it."
+      printf 'NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=%s\n' "$stripe_pk"
+    fi
+    ;;
+esac

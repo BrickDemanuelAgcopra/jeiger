@@ -66,16 +66,15 @@ describe('cardQuotaResets (TASK-130b)', () => {
 });
 
 describe('SIGNED_OUT_AVAILABILITY', () => {
-  it('offers the ungated writes as sign-in entries (TASK-117n)', () => {
-    // `upgrade` signed out means "an account": the entry is drawn, marked, and
-    // the feed sends the visitor to sign in.
-    for (const action of ['like', 'wishlist', 'rate'] as const) {
+  it('offers the ungated writes and Gift this as sign-in entries (TASK-117n, q1301)', () => {
+    // `upgrade` signed out means "an account": the entry is drawn, and the
+    // feed sends the visitor to sign in.
+    for (const action of ['like', 'wishlist', 'rate', 'gift'] as const) {
       expect(SIGNED_OUT_AVAILABILITY[action]).toBe('upgrade');
     }
   });
 
-  it('hides what a flag may have switched off', () => {
-    expect(SIGNED_OUT_AVAILABILITY.gift).toBe('hide');
+  it('hides what geo, mode or a targeted flag may refuse', () => {
     expect(SIGNED_OUT_AVAILABILITY['create-meetup-event']).toBe('hide');
     expect(SIGNED_OUT_AVAILABILITY['create-date-event']).toBe('hide');
   });

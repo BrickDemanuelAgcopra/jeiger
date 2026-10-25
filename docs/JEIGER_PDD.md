@@ -1512,7 +1512,7 @@ trigger event → template lookup → audience resolution → preference & suppr
   having come from a JEIGER referral, recorded as a `pending` `order` row (not a sale, not GMV) for the
   restaurant; see §8.10 and PRD §12 q882. P106i: the provider's statement moves it to `succeeded` or
   `failed` once (ADR-167).
-- **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`.
+- **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`. **TASK-191 (PRD §12 q1300, q1303):** the money's events arrive on two Stripe event destinations, each with its own signing secret: *Your account* (`payment_intent.*`, `charge.dispute.*`, `invoice.*`, `customer.subscription.*`, `radar.early_fraud_warning.*`, `review.*`) at `POST /webhooks/stripe` under `STRIPE_WEBHOOK_SECRET`, and *Connected accounts* (`account.updated`, `payout.*` of the businesses' Express accounts) at `POST /webhooks/stripe/connect` under `STRIPE_CONNECT_WEBHOOK_SECRET`. Both feed one dispatcher, idempotent on the event id. The SDK and both destinations are pinned to API version `2026-09-30.endive` (`stripe@23.0.1`).
   - **As built (P76, ADR-084).** `POST /gifts` (`@Requires('gift.send')`, `gift_this` flag) resolves `gift_fee`
     (charged on top) and `commission_gift` (taken at payout) for the sender's region, stores both on the gift,
     refuses a business with no payouts-enabled Connect account, records the gift and a `gift` ledger row

@@ -126,6 +126,10 @@ export function stripeEvent(
   return {
     id: `evt_${type.replaceAll('.', '_')}_1`,
     object: 'event',
+    // The prod destination's version (TASK-191): a Snapshot payload is
+    // rendered in the destination's API version, not the SDK's.
+    api_version: '2026-09-30.endive',
+    livemode: false,
     type,
     created: Math.floor(Date.now() / 1_000),
     data: { object },

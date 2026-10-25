@@ -1,13 +1,14 @@
 /**
- * The real `STRIPE_GATEWAY`, over `stripe@22.6.2`.
+ * The real `STRIPE_GATEWAY`, over `stripe@23.0.1` (API version `2026-09-30.endive`).
  *
  * Every call in this file was written against the installed type definitions
  * rather than from memory, and two of them are not what an older habit would
  * write:
  *
  * - **`current_period_start` / `current_period_end` are not on `Subscription`.**
- *   In API version `2026-08-26.dahlia` they live on each `SubscriptionItem`, and
- *   `Subscription.items` is a paginated list. {@link periodOf} reads them off
+ *   Since API version `2026-08-26.dahlia` (still so in `2026-09-30.endive`)
+ *   they live on each `SubscriptionItem`, and `Subscription.items` is a
+ *   paginated list. {@link periodOf} reads them off
  *   the first item, which is the only item every subscription this module
  *   creates has. A build that read the top-level fields would compile against
  *   `any` and hand every caller `undefined`.
@@ -128,7 +129,10 @@ export class StripeClient implements StripeGatewayPort {
       // Stripe use the account's default, which can differ per environment and
       // would make `Subscription.items[].current_period_end` present in one and
       // absent in another.
-      apiVersion: '2026-08-26.dahlia',
+      // TASK-191: endive, the version of the prod webhook destination (its
+      // Snapshot payloads are rendered in it), and the literal stripe@23.0.1's
+      // `LatestApiVersion` type accepts.
+      apiVersion: '2026-09-30.endive',
       typescript: true,
       maxNetworkRetries: 0,
       timeout: 20_000,
