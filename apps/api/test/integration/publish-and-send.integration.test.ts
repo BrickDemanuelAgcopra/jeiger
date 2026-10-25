@@ -30,6 +30,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
+import { CostSharePlannedHeadcount1789012300000 } from '../../src/migrations/1789012300000-CostSharePlannedHeadcount.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
@@ -94,6 +95,8 @@ describe('publish-and-send (EVT-12, q1263)', () => {
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
       await new ProposalRoundDecisions1789002900000().up(runner);
       await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
+      // `EventCostShareRow` declares `planned_headcount` since TASK-143 (the P69 rule).
+      await new CostSharePlannedHeadcount1789012300000().up(runner);
     } finally {
       await runner.release();
     }
