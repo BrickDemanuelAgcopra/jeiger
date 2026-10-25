@@ -594,6 +594,59 @@ export class EventService {
    * Ignored for a standalone event, which has nobody to tell.
    */
   async publish(actor: EventActor, eventId: string, announce: boolean): Promise<EventRow> {
+    const published = await this.publishHeld(actor, eventId);
+    await this.events.published({ eventId, actorId: actor.userId, groupId: published.groupId });
+    if (announce && published.groupId !== null) await this.announce(published);
+    return published;
+  }
+
+  /**
+   * TASK-170 · `EVT-12` (PRD §12 q1263): publish for a send that may still be
+   * refused. Every check `publish` makes, the same row and audit — and **no
+   * `event.published` yet**, so nothing downstream (search, the feed, a group's
+   * members) hears of an event whose invitations may never go out. The caller
+   * ends it with `announceHeldPublish` or `revertHeldPublish`.
+   */
+  async publishForSend(actor: EventActor, eventId: string): Promise<EventRow> {
+    return this.publishHeld(actor, eventId);
+  }
+
+  /** The held publish's `event.published`, once the send it waited for succeeded. */
+  async announceHeldPublish(actorId: string, event: EventRow): Promise<void> {
+    await this.events.published({ eventId: event.id, actorId, groupId: event.groupId });
+  }
+
+  /**
+   * Undo `publishForSend` after the send was refused: back to `draft` under the
+   * row lock, but **only** if the row is still exactly what that publish wrote
+   * — published at that instant, the negotiation still `Draft` — so a revert
+   * that arrives late can never take down an event something else has since
+   * moved. Audited like the publish it undoes. Answers whether it reverted.
+   */
+  async revertHeldPublish(actorId: string, eventId: string, publishedAt: Date): Promise<boolean> {
+    return this.dataSource.transaction(async (manager) => {
+      const current = await this.store.findForUpdate(eventId, manager);
+      if (
+        current === undefined ||
+        current.status !== 'published' ||
+        current.publishedAt?.getTime() !== publishedAt.getTime() ||
+        current.state !== 'Draft'
+      ) {
+        return false;
+      }
+      const saved = await this.store.update(
+        eventId,
+        { status: 'draft', publishedAt: null },
+        manager,
+      );
+      if (saved === undefined) return false;
+      await this.record(manager, actorId, EVENT_AUDIT_ACTIONS.publishRevert, saved, current);
+      return true;
+    });
+  }
+
+  /** `publish` up to its commit: the checks, the row and its audit, no announcement. */
+  private async publishHeld(actor: EventActor, eventId: string): Promise<EventRow> {
     const existing = await this.access.loadEditable(actor.userId, eventId);
     const official = existing.type === OFFICIAL_EVENT_TYPE;
     if (official !== (actor.staff === true)) throw wrongDoor(official);
@@ -613,7 +666,7 @@ export class EventService {
       await this.assertGroupPublishable(actor.userId, existing.groupId);
     }
 
-    const published = await this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction(async (manager) => {
       const saved = await this.store.update(
         eventId,
         { status: 'published', publishedAt: new Date() },
@@ -623,10 +676,6 @@ export class EventService {
       await this.record(manager, actor.userId, EVENT_AUDIT_ACTIONS.publish, saved, existing);
       return saved;
     });
-
-    await this.events.published({ eventId, actorId: actor.userId, groupId: published.groupId });
-    if (announce && published.groupId !== null) await this.announce(published);
-    return published;
   }
 
   /*

@@ -58,6 +58,7 @@ import {
   CostShareViewResponse,
   CostShareWriteDto,
 } from './dto/cost-share.dto.js';
+import { PublishAndSendService } from './invitations/publish-and-send.service.js';
 import { NegotiationService, type NegotiationActor } from './negotiation/negotiation.service.js';
 
 type ActorRequest = RequestWithPrincipal & EntitlementRequest;
@@ -87,7 +88,10 @@ export const COST_SHARE_SEND_GATE = {
 @ApiBearerAuth()
 @Controller({ path: 'events/:eventId', version: '1' })
 export class CostShareController {
-  constructor(private readonly negotiation: NegotiationService) {}
+  constructor(
+    private readonly negotiation: NegotiationService,
+    private readonly publishAndSendService: PublishAndSendService,
+  ) {}
 
   @Get('cost-share')
   @ApiOperation({
@@ -171,6 +175,41 @@ export class CostShareController {
   ): Promise<CostShareViewResponse> {
     return translateCostShareError(async () =>
       this.negotiation.send(actorOf(principal, request), params.eventId, {
+        eventType: body.eventType,
+      }),
+    );
+  }
+  /**
+   * TASK-170 · `EVT-12` (PRD §12 q1263): a draft published **only if** its
+   * invitations go out. The quota is the publish route's (q224), spent by the
+   * guard and handed back by `EntitlementInterceptor` when the send is refused —
+   * which is why every refusal here is thrown. An event already published keeps
+   * `POST …/participants/send`, which spends nothing.
+   */
+  @Post('participants/publish-and-send')
+  @HttpCode(HttpStatus.OK)
+  @Requires('events.per_month')
+  @RequiresIdempotencyKey()
+  @InvitationThrottle()
+  @ApiOperation({
+    summary: 'Publish a draft and send its invitations, or neither (EVT-12, CS-4, CS-7).',
+    description:
+      'Spends one of this month’s `events.per_month` — and gives it back if the send is ' +
+      'refused, when the event is put back to draft. The send’s own capability ' +
+      '(`event.create.<eventType>`) is asked too. Answers what `POST …/participants/send` answers.',
+  })
+  @ApiOkResponse({ type: CostShareViewResponse })
+  @ApiBadRequestResponse({ description: '`errors`: what would have to change first.' })
+  @ApiConflictResponse({ description: 'Not a draft, or not a Draft negotiation.' })
+  @ApiNotFoundResponse({ description: 'No such event, or not yours to send.' })
+  async publishAndSend(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: CostShareEventParamDto,
+    @Body() body: CostShareSendDto,
+  ): Promise<CostShareViewResponse> {
+    return translateCostShareError(async () =>
+      this.publishAndSendService.publishAndSend(actorOf(principal, request), params.eventId, {
         eventType: body.eventType,
       }),
     );

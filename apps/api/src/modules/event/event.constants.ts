@@ -15,6 +15,8 @@ export const EVENT_AUDIT_ACTIONS = {
   create: 'event.create',
   update: 'event.update',
   publish: 'event.publish',
+  // TASK-170 · `EVT-12`: a publish undone because the send it was for was refused.
+  publishRevert: 'event.publish_revert',
   cancel: 'event.cancel',
   archive: 'event.archive',
   restore: 'event.restore',

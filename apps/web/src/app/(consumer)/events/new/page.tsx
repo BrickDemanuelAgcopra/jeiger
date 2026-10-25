@@ -93,9 +93,13 @@ export default async function NewEventPage({
   const requestedType = first(query['type']);
 
   if (!signedIn) {
+    // TASK-170 · `EVT-11`: every way in comes back as it came — the card's
+    // draft, the listing's venue and a link's kind (`?type=meetup`).
     const back = new URLSearchParams();
     if (draftId !== undefined) back.set('draft', draftId);
     if (venueId !== undefined) back.set('venue', venueId);
+    const kind = KINDS.find((candidate) => candidate === requestedType);
+    if (kind !== undefined) back.set('type', kind);
     const next = `/events/new${back.size === 0 ? '' : `?${back.toString()}`}`;
     redirect(`/login?next=${encodeURIComponent(next)}`);
   }

@@ -4,20 +4,27 @@
  * > "Participant list with names, emails, phone numbers; non-members invitable;
  * > admin max participants and anti-spam"
  *
- * ## Five rules, in the order an add meets them
+ * ## Six rules, in the order an add meets them
  *
  * 1. **Only somebody who may change the event may add to it**, and only while
  *    the event is a draft or published. A cancelled event has nobody to invite.
  * 2. **The daily throttle is consumed first** (`event.participant_invites_per_day`,
  *    per organizer, failing closed). First, so that a scripted run of refused
  *    adds is still counted.
- * 3. **A Date Event invitee must be a match** while `date_event.require_match`
+ * 3. **An invitee named by account must be somebody who may be invited**
+ *    (TASK-170, the #146 review): a live account (`ACCOUNT_STANDING`), not the
+ *    organizer or the person adding, and not blocked either way with either of
+ *    them (`SOCIAL_GRAPH`). An answer nobody can give is a refusal. Every case
+ *    is the one `invitee_not_eligible` with one message, so a refusal says
+ *    nothing about the account — a block above all must not be detectable by
+ *    trying to invite somebody.
+ * 4. **A Date Event invitee must be a match** while `date_event.require_match`
  *    is on (P61, `DateEventMatchRegistry`) — refused before anything is sealed,
  *    and asked again at send, because a match can end in between.
- * 4. **The cap is counted inside the transaction, with the event row locked**
+ * 5. **The cap is counted inside the transaction, with the event row locked**
  *    (`event.max_participants`, PDD §21). Counting outside it lets two concurrent
  *    adds both see forty-nine.
- * 5. **The contact is sealed before it touches the store.** `CONTACT_VAULT`
+ * 6. **The contact is sealed before it touches the store.** `CONTACT_VAULT`
  *    returns an envelope and a blind index, and the unique indexes on the index
  *    refuse the same address or number twice on one event — a 409, because the
  *    organizer already has that person.
@@ -36,7 +43,7 @@
  * named what, and whether they came with an account, an email, a phone.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError } from 'typeorm';
 import {
@@ -48,7 +55,12 @@ import {
 
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import {
+  ACCOUNT_STANDING,
+  type AccountStandingPort,
+} from '../../identity/account/account-standing.port.js';
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
+import { SOCIAL_GRAPH, type SocialGraph } from '../../social/blocks/social-graph.port.js';
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventParticipantRow } from '../entities/event-children.entity.js';
 import { EventRejectedError } from '../event-errors.js';
@@ -69,11 +81,16 @@ export interface ParticipantView {
   readonly createdAt: Date;
 }
 
+/** The one message every ineligible account gets — see rule 3. */
+const NOT_ELIGIBLE_MESSAGE = 'That person can’t be invited to this event.';
+
 /** PostgreSQL's unique-violation code. */
 const UNIQUE_VIOLATION = '23505';
 
 @Injectable()
 export class EventParticipantService {
+  private readonly logger = new Logger(EventParticipantService.name);
+
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly store: EventStore,
@@ -84,6 +101,9 @@ export class EventParticipantService {
     private readonly events: EventEvents,
     @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
     private readonly matches: DateEventMatchRegistry,
+    @Inject(ACCOUNT_STANDING) private readonly accounts: AccountStandingPort,
+    // Social is absent from `indexer`; without it no add by account is accepted.
+    @Optional() @Inject(SOCIAL_GRAPH) private readonly graph?: SocialGraph,
   ) {}
 
   async add(
@@ -112,6 +132,10 @@ export class EventParticipantService {
         retryAfterSeconds: decision.retryAfterSeconds,
         limit: perDay,
       });
+    }
+
+    if (input.userId !== undefined) {
+      await this.assertInvitable(input.userId, [userId, event.organizerUserId]);
     }
 
     if (event.type === 'date') {
@@ -244,6 +268,41 @@ export class EventParticipantService {
         change: 'participants',
       });
     }
+  }
+
+  /**
+   * Rule 3. `hosts` are the person adding and the organizer (`null` for an
+   * official event's). Every refusal is the same error; the log line, which
+   * only operators read, says which check refused.
+   */
+  private async assertInvitable(
+    inviteeUserId: string,
+    hosts: readonly (string | null)[],
+  ): Promise<void> {
+    const others = [...new Set(hosts.filter((id): id is string => id !== null))];
+    const refuse = (why: string): never => {
+      this.logger.warn(`add by account refused (${why})`);
+      throw new EventRejectedError('invitee_not_eligible', NOT_ELIGIBLE_MESSAGE);
+    };
+
+    if (others.includes(inviteeUserId)) return refuse('a host');
+    const { graph } = this;
+    if (graph === undefined) return refuse('no social graph');
+
+    let active: boolean;
+    let blocked: boolean[];
+    try {
+      [active, blocked] = await Promise.all([
+        this.accounts.isActive(inviteeUserId),
+        Promise.all(others.map((id) => graph.isBlockedEitherWay(id, inviteeUserId))),
+      ]);
+    } catch (error) {
+      return refuse(
+        `could not be checked: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!active) return refuse('not an active account');
+    if (blocked.some(Boolean)) return refuse('a block');
   }
 
   private present(row: EventParticipantRow): ParticipantView {

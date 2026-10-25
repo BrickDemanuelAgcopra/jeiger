@@ -431,6 +431,53 @@ export class EventStore {
    * ------------------------------------------------------------- participants
    */
 
+  /**
+   * TASK-170 · `EVT-11`: this organizer's other events, newest first — what the
+   * invitee picker hands a source keyed on events (RSVPs) so it never asks who
+   * organised what.
+   */
+  async organizedEventIds(
+    organizerUserId: string,
+    exceptEventId: string,
+    limit: number,
+  ): Promise<string[]> {
+    const rows = await this.manager().query<{ id: string }[]>(
+      `SELECT id FROM events
+        WHERE organizer_user_id = $1 AND id <> $2
+        ORDER BY created_at DESC
+        LIMIT $3`,
+      [organizerUserId, exceptEventId, limit],
+    );
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * TASK-170 · `EVT-11`: the accounts that were participants of this organizer's
+   * other events, most recently added first — the picker's "past guests" from
+   * this module's own rows. A participant typed in by name and address has no
+   * account and is never here.
+   */
+  async pastParticipantUserIds(
+    organizerUserId: string,
+    exceptEventId: string,
+    limit: number,
+  ): Promise<string[]> {
+    const rows = await this.manager().query<{ user_id: string }[]>(
+      `SELECT p.user_id
+         FROM event_participants p
+         JOIN events e ON e.id = p.event_id
+        WHERE e.organizer_user_id = $1
+          AND e.id <> $2
+          AND p.user_id IS NOT NULL
+          AND p.user_id <> $1
+        GROUP BY p.user_id
+        ORDER BY max(p.created_at) DESC
+        LIMIT $3`,
+      [organizerUserId, exceptEventId, limit],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
   async participantsFor(eventId: string, manager?: EntityManager): Promise<EventParticipantRow[]> {
     return this.manager(manager)
       .getRepository(EventParticipantRow)

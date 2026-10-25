@@ -5,8 +5,9 @@
  * - `setCostShare` sends only what the scheme takes — percentages under CUSTOM,
  *   no override under the RPS Challenge — and turns PDD §8.3's structured 400
  *   into field errors keyed by the row they name.
- * - `sendInvitations` publishes a draft first and sends with the form's
- *   `Idempotency-Key`; a published event is not published again.
+ * - `sendInvitations` sends a draft through `publish-and-send` — one call that
+ *   publishes only if the invitations go out (TASK-170 · `EVT-12`) — and a
+ *   published event through `send`, both with the form's `Idempotency-Key`.
  * - Every action refuses without the CSRF check passing.
  * - `addParticipant` reads a phone the way people type one and words each
  *   refused box itself, sending nothing (TASK-130).
@@ -254,7 +255,7 @@ describe('setCostShare', () => {
 });
 
 describe('sendInvitations', () => {
-  it('carries a spent quota’s resetsAt when publishing is refused (TASK-130b)', async () => {
+  it('carries a spent quota’s resetsAt when the publish half is refused (TASK-130b)', async () => {
     apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockRejectedValueOnce(
       new ApiError(403, {
         code: 'forbidden',
@@ -272,15 +273,12 @@ describe('sendInvitations', () => {
       code: 'denied:quota',
       details: { resetsAt: '2026-11-01T00:00:00.000Z' },
     });
-    // Nothing is sent once publishing is refused.
+    // One read, one send: there is no second request a refusal could leave half done.
     expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 
-  it('publishes a draft, then sends with the form’s Idempotency-Key', async () => {
-    apiFetch
-      .mockResolvedValueOnce(organizerEvent('draft'))
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({});
+  it('sends a draft in one call that publishes it only if the send goes out (EVT-12)', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValueOnce({});
     await expect(
       sendInvitations(
         undefined,
@@ -294,16 +292,43 @@ describe('sendInvitations', () => {
       ]),
     ).toEqual([
       ['GET', `/events/${EVENT}`],
-      ['POST', `/events/${EVENT}/publish`],
-      ['POST', `/events/${EVENT}/participants/send`],
+      ['POST', `/events/${EVENT}/participants/publish-and-send`],
     ]);
-    expect(apiFetch.mock.calls[2]?.[0]).toMatchObject({
+    expect(apiFetch.mock.calls[1]?.[0]).toMatchObject({
       body: { eventType: 'date' },
       idempotencyKey: `event-send:${EVENT}:abc12345`,
     });
   });
 
-  it('does not publish an event that is already published', async () => {
+  it('keeps a field-error refusal of the send on the form, and never publishes alone', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockRejectedValueOnce(
+      new ApiError(400, {
+        code: 'validation_failed',
+        message: 'The terms no longer add up.',
+        fieldErrors: [],
+        details: {
+          errors: [
+            {
+              field: 'scheme',
+              code: 'scheme_unavailable',
+              message: 'Choose how the cost is shared.',
+            },
+          ],
+        },
+      }),
+    );
+    const result = await sendInvitations(
+      undefined,
+      form({ eventType: 'meetup', idempotencyKey: `event-send:${EVENT}:abc12345` }),
+    );
+    expect(result).toMatchObject({ ok: false, code: 'cost_share_invalid' });
+    expect(apiFetch.mock.calls.map(([request]) => (request as { path: string }).path)).toEqual([
+      `/events/${EVENT}`,
+      `/events/${EVENT}/participants/publish-and-send`,
+    ]);
+  });
+
+  it('sends an event that is already published without publishing it again', async () => {
     apiFetch.mockResolvedValueOnce(organizerEvent('published')).mockResolvedValueOnce({});
     await expect(
       sendInvitations(
@@ -423,6 +448,29 @@ describe('addParticipant (TASK-130)', () => {
       'email',
       'name',
     ]);
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('addParticipant from the invitee picker (TASK-170 · EVT-11)', () => {
+  it('invites a JEIGER account by its id and display name, with no address', async () => {
+    apiFetch.mockResolvedValue({});
+    const result = await addParticipant(undefined, form({ userId: SAM, name: 'Sam Rivera' }));
+    expect(result.ok).toBe(true);
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({
+      method: 'POST',
+      path: `/events/${EVENT}/participants`,
+      body: { userId: SAM, name: 'Sam Rivera' },
+    });
+    // No address travels: the body is serialised, and an absent box is `undefined`.
+    expect(
+      (apiFetch.mock.calls[0]?.[0] as { body: { email?: unknown } }).body.email,
+    ).toBeUndefined();
+  });
+
+  it('refuses an id that is not one, sending nothing', async () => {
+    const result = await addParticipant(undefined, form({ userId: 'not-an-id', name: 'Sam' }));
+    expect(result.ok).toBe(false);
     expect(apiFetch).not.toHaveBeenCalled();
   });
 });

@@ -63,6 +63,7 @@ cleanup() {
 trap cleanup EXIT
 
 printf '==> port-forwarding api-core in %s\n' "$NS"
+: >"${TMP}/pf.log" # exists before the forward writes it (TASK-169, as lib.sh's open_api)
 kubectl port-forward -n "$NS" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
 FORWARD_PID=$!
 
