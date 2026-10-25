@@ -104,31 +104,41 @@ build step), API unit 30, the rest under 16 each. Over 24 h (2026-10-24/25) the 
   no job can read it. Probed on jeiger-ci before it was written: a throwaway docker 29.9.2 dind with the
   flag listed the mirror, pulled `alpine:3.22` through it, and the mirror's catalog listed
   `library/alpine`.
-- **One Turborepo remote cache for all eight runners**: `ci-turbo-cache` (`TURBO_CACHE_IMAGE`) on the box
-  that holds `/etc/ci-runner/turbo-cache.env` (root, 0600: `TURBO_TOKEN=<token>`,
-  `TURBO_CACHE_PEERS=<the other boxes' addresses>`), host networking on port 3300, data in
-  `/srv/turbo-cache`, entries unread for 7 days removed daily. Host networking because a port Docker
-  publishes bypasses UFW; `ufw_setup` admits 3300 from ci-net (the box's own runners) and from each peer,
-  nothing else. ci.yml already reads `vars.TURBO_API` (`http://109.199.124.54:3300`), `vars.TURBO_TEAM`
-  and `secrets.TURBO_TOKEN`, on a pull request only (`TURBO_CACHE`); push, nightly and dispatched runs stay
-  cold. The traffic between the boxes is plain HTTP over the public network: the token and the artifacts
-  can be read on the path between the two Contabo boxes. A WireGuard link between the boxes would close
-  that; until then the worst a stolen token does is what a planted local entry could already do (turn a
-  pull request green that the next cold run then checks).
+- **One Turborepo remote cache for all eight runners, over a WireGuard link**: `ci-turbo-cache`
+  (`TURBO_CACHE_IMAGE`) on jeiger-ci, host networking, listening on jeiger-ci's **wg0 address only**
+  (`10.251.0.1:3300`), data in `/srv/turbo-cache`, entries unread for 7 days removed daily. jeiger-ci-b's
+  runners reach it through the tunnel; nothing on the public network reaches it (operator, 2026-10-25: no
+  plain HTTP between the boxes). ci.yml already reads `vars.TURBO_API` (`http://10.251.0.1:3300`),
+  `vars.TURBO_TEAM` and `secrets.TURBO_TOKEN`, on a pull request only (`TURBO_CACHE`); push, nightly and
+  dispatched runs stay cold.
+  - **The link**: `wg0`, `10.251.0.0/24` — jeiger-ci `.1`, jeiger-ci-b `.2` — on UDP 51820, which UFW admits
+    from the other box's public address only. Each box generates its own private key
+    (`/etc/wireguard/wg0.key`, 0600) the first time `host` runs and never sends it anywhere; `wg0.conf` loads
+    it with `PostUp`. Only the public keys are exchanged, through `/etc/ci-runner/wireguard.env` (root, 0600):
+    `WG_ADDRESS`, `WG_PEER_PUBLIC_KEY`, `WG_PEER_ENDPOINT`, `WG_PEER_ADDRESS`. No key is in the repository.
+  - **UFW on jeiger-ci** admits 3300 from ci-net (its own runners) and `in on wg0` (jeiger-ci-b's), and
+    nothing else.
 
-  On jeiger-ci, once (as root, from this directory), then the repository's settings:
+  Once, as root, from this directory — the public keys go across by hand (they are not secrets):
 
   ```sh
-  printf 'TURBO_TOKEN=%s\nTURBO_CACHE_PEERS=173.212.240.35\n' "$(openssl rand -hex 32)" |
-    install -m 0600 /dev/stdin /etc/ci-runner/turbo-cache.env
-  ./ci-runner.sh host
+  # jeiger-ci
+  printf 'WG_ADDRESS=10.251.0.1/24\nWG_PEER_PUBLIC_KEY=\nWG_PEER_ENDPOINT=173.212.240.35\nWG_PEER_ADDRESS=10.251.0.2/32\n' |
+    install -m 0600 /dev/stdin /etc/ci-runner/wireguard.env
+  printf 'TURBO_TOKEN=%s\n' "$(openssl rand -hex 32)" | install -m 0600 /dev/stdin /etc/ci-runner/turbo-cache.env
+  ./ci-runner.sh host        # prints jeiger-ci's public key; the link waits for the peer's
+  # jeiger-ci-b
+  printf 'WG_ADDRESS=10.251.0.2/24\nWG_PEER_PUBLIC_KEY=<jeiger-ci public key>\nWG_PEER_ENDPOINT=109.199.124.54\nWG_PEER_ADDRESS=10.251.0.1/32\n' |
+    install -m 0600 /dev/stdin /etc/ci-runner/wireguard.env
+  CI_HOSTNAME=jeiger-ci-b ./ci-runner.sh host   # prints jeiger-ci-b's public key
+  # jeiger-ci: WG_PEER_PUBLIC_KEY=<jeiger-ci-b public key> in wireguard.env, then
+  ./ci-runner.sh host        # wg0 up, the cache started on 10.251.0.1:3300
+  # check, on jeiger-ci-b: wg show wg0 latest-handshakes; curl -s http://10.251.0.1:3300/v8/artifacts/status
   # then, from a workstation: the same token, and where the cache is
   gh secret set TURBO_TOKEN # paste the TURBO_TOKEN value
-  gh variable set TURBO_API --body http://109.199.124.54:3300
+  gh variable set TURBO_API --body http://10.251.0.1:3300
   gh variable set TURBO_TEAM --body jeiger
   ```
-
-  On jeiger-ci-b, `CI_HOSTNAME=jeiger-ci-b ./ci-runner.sh host` (the mirror; no cache).
 
 ### A third box
 
@@ -144,7 +154,8 @@ CI_HOSTNAME=jeiger-ci-c ADMIN_SSH_KEYS="$(cat keys.pub)" ./ci-runner.sh host
 CI_HOSTNAME=jeiger-ci-c ./ci-runner.sh register <<<"$TOKEN"   # a fresh registration token
 CI_HOSTNAME=jeiger-ci-c ./ci-runner.sh lock-ssh               # once a key login works
 # on jeiger-ci: admit it to the turbo cache
-sed -i 's/^TURBO_CACHE_PEERS=.*/& <its address>/' /etc/ci-runner/turbo-cache.env && ./ci-runner.sh host
+# a third box joins the cache with its own wg0 peer: add a [Peer] for it on jeiger-ci (TASK-166 follow-up:
+# wireguard_setup takes one peer today) and its tunnel address to nothing else — UFW admits wg0 as a whole
 ```
 
 ## What the box is not

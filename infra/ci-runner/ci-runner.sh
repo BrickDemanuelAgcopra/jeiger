@@ -52,6 +52,7 @@ readonly RUNNER_IMAGE="jeiger-ci-runner:${RUNNER_VERSION}"
 readonly CONF_DIR=/etc/ci-runner
 readonly REGISTRY_MIRROR_ENV=/etc/ci-runner/registry-mirror.env
 readonly TURBO_CACHE_ENV=/etc/ci-runner/turbo-cache.env TURBO_CACHE_PORT=3300
+readonly WG_ENV=/etc/ci-runner/wireguard.env WG_PORT=51820
 readonly TURBO_CACHE_DIR=/srv/turbo-cache
 readonly LIBEXEC=/usr/local/libexec/ci-runner
 readonly STATE=/srv/ci-runner
@@ -234,16 +235,20 @@ EOF
 }
 
 ufw_setup() {
-  # 22/tcp from anywhere; on the box that serves the Turborepo cache
-  # (turbo_cache), its port from ci-net (this box's own runners, which reach it
-  # at the box's public address) and from each box in TURBO_CACHE_PEERS. The
-  # whole rule set is these rules; anything else on the box is drift.
-  local rules=("22/tcp comment 'ssh (anywhere, keys only)'") peer want rule
+  # 22/tcp from anywhere. With a WireGuard link (wireguard_setup), its UDP port
+  # from the other box's public address only. On the box that serves the
+  # Turborepo cache (turbo_cache), the cache port from ci-net (this box's own
+  # runners) and from wg0 (the other box's runners, through the tunnel), and
+  # from nowhere on the public network. The whole rule set is these rules;
+  # anything else on the box is drift.
+  local rules=("22/tcp comment 'ssh (anywhere, keys only)'") want rule peer
+  if [[ -f $WG_ENV ]]; then
+    peer="$(sed -n 's/^WG_PEER_ENDPOINT=//p' "$WG_ENV")"
+    rules+=("from ${peer} to any port ${WG_PORT} proto udp comment 'wireguard (peer CI box)'")
+  fi
   if [[ -f $TURBO_CACHE_ENV ]]; then
     rules+=("from 10.250.0.0/24 to any port ${TURBO_CACHE_PORT} proto tcp comment 'turbo cache (ci-net)'")
-    for peer in $(sed -n 's/^TURBO_CACHE_PEERS=//p' "$TURBO_CACHE_ENV"); do
-      rules+=("from ${peer} to any port ${TURBO_CACHE_PORT} proto tcp comment 'turbo cache (peer CI box)'")
-    done
+    rules+=("in on wg0 to any port ${TURBO_CACHE_PORT} proto tcp comment 'turbo cache (peer, wg0)'")
   fi
   log "ufw: ${#rules[@]} inbound rule(s)"
   want="$(printf 'ufw allow %s\n' "${rules[@]}")"
@@ -459,19 +464,82 @@ registry_mirror() {
   docker run -d --name ci-registry-mirror --restart unless-stopped     --network ci-net     --env REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io     "${env_args[@]}"     --volume ci-registry-mirror-data:/var/lib/registry     --log-opt max-size=20m --log-opt max-file=3     "$REGISTRY_IMAGE" >/dev/null
 }
 
+# The WireGuard link between the CI boxes (TASK-166), on a box holding WG_ENV
+# (root, 0600): WG_ADDRESS (this box's tunnel address, e.g. 10.251.0.1/24),
+# WG_PEER_PUBLIC_KEY, WG_PEER_ENDPOINT (the other box's public address) and
+# WG_PEER_ADDRESS (its tunnel address, /32). The private key is generated here,
+# into /etc/wireguard/wg0.key (0600), the first time and never leaves the box:
+# wg0.conf loads it with PostUp, so it is in no file this script writes from
+# the repository. The public key it prints is what the other box's
+# WG_PEER_PUBLIC_KEY takes. UFW admits WG_PORT/udp from WG_PEER_ENDPOINT only.
+wireguard_setup() {
+  if [[ ! -f $WG_ENV ]]; then
+    skip 'wireguard: no link on this box (no wireguard.env)'
+    return
+  fi
+  local address peer_key endpoint peer_address
+  address="$(sed -n 's/^WG_ADDRESS=//p' "$WG_ENV")"
+  peer_key="$(sed -n 's/^WG_PEER_PUBLIC_KEY=//p' "$WG_ENV")"
+  endpoint="$(sed -n 's/^WG_PEER_ENDPOINT=//p' "$WG_ENV")"
+  peer_address="$(sed -n 's/^WG_PEER_ADDRESS=//p' "$WG_ENV")"
+  [[ -n $address && -n $endpoint && -n $peer_address ]] ||
+    die "wireguard: ${WG_ENV} needs WG_ADDRESS, WG_PEER_ENDPOINT and WG_PEER_ADDRESS"
+  command -v wg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq wireguard-tools >/dev/null
+  install -d -m 0700 /etc/wireguard
+  if [[ ! -f /etc/wireguard/wg0.key ]]; then
+    (umask 077 && wg genkey >/etc/wireguard/wg0.key)
+    log 'wireguard: generated this box'"'"'s private key'
+  fi
+  log "wireguard: this box's public key is $(wg pubkey </etc/wireguard/wg0.key) (the other box's WG_PEER_PUBLIC_KEY)"
+  if [[ -z $peer_key ]]; then
+    skip 'wireguard: WG_PEER_PUBLIC_KEY is empty; set it from the other box and run host again'
+    return
+  fi
+  if write_if_changed /etc/wireguard/wg0.conf 0600 <<WG; then
+# Managed by infra/ci-runner/ci-runner.sh. The private key is /etc/wireguard/wg0.key.
+[Interface]
+Address = ${address}
+ListenPort = ${WG_PORT}
+PostUp = wg set %i private-key /etc/wireguard/wg0.key
+
+[Peer]
+PublicKey = ${peer_key}
+Endpoint = ${endpoint}:${WG_PORT}
+AllowedIPs = ${peer_address}
+PersistentKeepalive = 25
+WG
+    systemctl enable --quiet wg-quick@wg0
+    systemctl restart wg-quick@wg0
+    log 'wireguard: wg0 (re)started'
+  else
+    systemctl enable --quiet --now wg-quick@wg0
+    skip 'wireguard: wg0 unchanged'
+  fi
+}
+
 # The shared Turborepo remote cache (TASK-166), on the box holding
-# TURBO_CACHE_ENV (root, 0600): TURBO_TOKEN=<token> and TURBO_CACHE_PEERS=<the
-# other boxes' addresses, space-separated>. The same token is the repository
-# secret TURBO_TOKEN, and vars.TURBO_API is http://<this box's public
-# address>:TURBO_CACHE_PORT. ci.yml reads and writes it on a pull request only
-# (TURBO_CACHE). Host networking, so UFW (ufw_setup) is what admits a client: a
-# port Docker publishes would bypass it. Entries unread for 7 days go (cron).
+# TURBO_CACHE_ENV (root, 0600: TURBO_TOKEN=<token>) and a WireGuard link
+# (wireguard_setup). It listens on this box's wg0 address only, so the other
+# box's runners reach it through the tunnel and nothing on the public network
+# reaches it at all (operator, 2026-10-25: no plain HTTP between the boxes).
+# The same token is the repository secret TURBO_TOKEN, and vars.TURBO_API is
+# http://<this box's wg0 address>:TURBO_CACHE_PORT. ci.yml reads and writes it
+# on a pull request only (TURBO_CACHE). Host networking, so UFW (ufw_setup)
+# admits a client; a port Docker publishes would bypass it. Entries unread for
+# 7 days go (cron).
 turbo_cache() {
   if [[ ! -f $TURBO_CACHE_ENV ]]; then
     skip 'turbo cache: not this box (no turbo-cache.env)'
     return
   fi
-  local current
+  [[ -f $WG_ENV ]] || die "turbo cache: ${TURBO_CACHE_ENV} needs the WireGuard link (${WG_ENV})"
+  local current address
+  address="$(sed -n 's/^WG_ADDRESS=//p' "$WG_ENV")"
+  address="${address%/*}"
+  if ! ip -4 -o addr show dev wg0 2>/dev/null | grep -q " ${address}/"; then
+    skip "turbo cache: wg0 does not carry ${address} yet (the peer's public key?); not starting it"
+    return
+  fi
   install -d -m 0700 -o 1000 -g 1000 "$TURBO_CACHE_DIR"
   write_if_changed /etc/cron.daily/turbo-cache-evict 0755 <<CRON || true
 #!/bin/sh
@@ -481,6 +549,11 @@ CRON
   current="$(docker inspect --format '{{.Config.Image}}' ci-turbo-cache 2>/dev/null || true)"
   if [[ -n $current && $current != "$TURBO_CACHE_IMAGE" ]]; then
     log "turbo cache: image pin moved (${current} -> ${TURBO_CACHE_IMAGE}); recreating, data kept"
+    docker rm -f ci-turbo-cache >/dev/null
+    current=''
+  elif [[ -n $current ]] &&
+    ! docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' ci-turbo-cache | grep -qx "HOST=${address}"; then
+    log "turbo cache: bind address is now ${address}; recreating, data kept"
     docker rm -f ci-turbo-cache >/dev/null
     current=''
   fi
@@ -494,6 +567,7 @@ CRON
   docker run -d --name ci-turbo-cache --restart unless-stopped \
     --network host \
     --env-file "$TURBO_CACHE_ENV" \
+    --env HOST="$address" \
     --env PORT="$TURBO_CACHE_PORT" \
     --env STORAGE_PROVIDER=local \
     --env STORAGE_PATH=/data \
@@ -622,6 +696,7 @@ host)
   fail2ban_setup
   unattended_setup
   ufw_setup
+  wireguard_setup
   docker_setup
   runner_user
   runner_image
