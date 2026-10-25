@@ -1081,7 +1081,8 @@
         "send": "Send invitations",
         "rsvps": "RSVPs",
         "registration-form": "Registration form",
-        "cohosts": "Co-hosts"
+        "cohosts": "Co-hosts",
+        "style": "Invitation Style"
       },
       "unnamed": "A friend",
       "notEditable": "This event can no longer be edited."
@@ -1996,6 +1997,78 @@
       "invitationHint": "As a co-host you can change the details, invite guests and send updates.",
       "accept": "Accept",
       "decline": "Decline"
+    },
+    "style": {
+      "sectionTitle": "Invitation Style",
+      "sectionHint": "A poster, a colour, a font and an effect — on your event page, its invitations, its link preview and its emails.",
+      "previewLabel": "Preview",
+      "previewHeading": "Preview",
+      "previewLine": "This is how your invitation looks.",
+      "posterAlt": "Poster for {title}",
+      "formLabel": "Invitation Style",
+      "templatesHeading": "Start from a template",
+      "occasionLabel": "Occasion",
+      "moodLabel": "Mood",
+      "any": "Any",
+      "noTemplates": "No template matches. Try another occasion or mood.",
+      "occasion": {
+        "birthday": "Birthday",
+        "dinner": "Dinner",
+        "picnic": "Picnic",
+        "game_night": "Game night",
+        "happy_hour": "Happy hour",
+        "product_launch": "Product launch"
+      },
+      "mood": {
+        "festive": "Festive",
+        "cozy": "Cozy",
+        "elegant": "Elegant",
+        "playful": "Playful",
+        "calm": "Calm",
+        "bold": "Bold"
+      },
+      "colourHeading": "Colour",
+      "palette": {
+        "ember": "Ember",
+        "sunset": "Sunset",
+        "blush": "Blush",
+        "cherry": "Cherry",
+        "lilac": "Lilac",
+        "midnight": "Midnight",
+        "ocean": "Ocean",
+        "mint": "Mint",
+        "forest": "Forest",
+        "sand": "Sand",
+        "gold": "Gold",
+        "slate": "Slate"
+      },
+      "customHueLabel": "Custom colour",
+      "fontHeading": "Font",
+      "font": {
+        "classic": "Classic",
+        "modern": "Modern",
+        "friendly": "Friendly",
+        "script": "Script",
+        "typewriter": "Typewriter"
+      },
+      "effectHeading": "Effect",
+      "effectHint": "Effects stay off for anyone who has asked their device for less motion.",
+      "effect": {
+        "none": "None",
+        "confetti": "Confetti",
+        "sparkles": "Sparkles",
+        "bubbles": "Bubbles",
+        "snow": "Snow"
+      },
+      "posterHeading": "Your own poster",
+      "posterHint": "A square picture, or an animated GIF. It is checked before anyone sees it.",
+      "posterLabel": "Upload a poster",
+      "posterRemove": "Use the template’s artwork",
+      "uploading": "Uploading…",
+      "uploadFailed": "The poster could not be uploaded. Try another picture.",
+      "customLocked": "A custom colour or poster isn’t included in your plan.",
+      "save": "Save style",
+      "saved": "Style saved."
     }
   },
   "messages": {
@@ -2603,7 +2676,9 @@
         "rejected_final": "Counter-proposal rejected. That was the last round, so they are out."
       },
       "toEvent": "Back to the event"
-    }
+    },
+    "styleInvited": "You’re invited",
+    "stylePosterAlt": "The event’s poster"
   },
   "play": {
     "heading": "Rock, paper, scissors",

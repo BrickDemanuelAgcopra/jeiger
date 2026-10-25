@@ -44,6 +44,8 @@ export const EVENT_AUDIT_ACTIONS = {
   cohostRemove: 'event.cohost.remove',
   cohostLeave: 'event.cohost.leave',
   creatorHandover: 'event.creator.handover',
+  // TASK-172 · `EVT-15`: how the event looks to everyone it is sent to.
+  styleSet: 'event.style.set',
 } as const;
 
 export const EVENT_ENTITY_TYPES = {

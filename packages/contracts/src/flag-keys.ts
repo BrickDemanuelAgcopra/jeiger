@@ -668,6 +668,16 @@ const sectionGatedKeys = [
     gates: ['event.cohosts'],
   }),
   define({
+    key: 'invitation_style',
+    description:
+      'A Meetup Event has an Invitation Style — a poster, a colour, a font and an effect — drawn on ' +
+      'its page, its invitations, its link preview and its emails (TASK-172). Off: the site’s own look.',
+    source:
+      'PRD EVT-15; PRD §12 q1261, q1272, q1273; ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['event.invitation_style.custom'],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +

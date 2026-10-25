@@ -67,7 +67,8 @@ const INVITEE_FOOTER =
   'You are receiving this because {{organizerName}} invited you to an event on {{siteName}}.';
 const ORGANIZER_FOOTER = 'You are receiving this because you organized an event on {{siteName}}.';
 
-const INVITATION_EMAIL = `        <mj-text><strong>{{organizerName}}</strong> invited you to <strong>{{eventTitle}}</strong>.</mj-text>
+const INVITATION_EMAIL = `{{#if styleBackground}}        <mj-text container-background-color="{{styleBackground}}" color="{{styleForeground}}" align="center" font-size="22px" font-weight="700" padding="20px">{{eventTitle}}</mj-text>{{/if}}
+        <mj-text><strong>{{organizerName}}</strong> invited you to <strong>{{eventTitle}}</strong>.</mj-text>
         <mj-text>Starts: {{startsAt}}{{#if venueName}}<br />Venue: {{venueName}}{{/if}}<br />{{estimateText}}</mj-text>
 {{#each products}}
         {{#if imageUrl}}<mj-image src="{{imageUrl}}" alt="{{name}}" width="280px" border-radius="8px" />{{/if}}

@@ -76,6 +76,7 @@ import { business, gallery } from '@/lib/server/business';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
 import { cachedPublicFlags } from '@/lib/server/cached';
 import { CohostInvitationPrompt } from '@/components/events/cohost-invitation-prompt';
+import { InvitationStyleFrame } from '@/components/events/style/invitation-style-frame';
 import { csrfToken } from '@/lib/server/csrf';
 import { dateShare, isRefused } from '@/lib/server/dating';
 import {
@@ -85,6 +86,7 @@ import {
   eventParticipants,
   eventRpsPayment,
   eventVenueBooking,
+  eventInvitationStyle,
   eventView,
   myCohostInvitations,
   myRsvp,
@@ -320,6 +322,9 @@ export default async function EventPage({
     photoList.map((photo) => ({ key: photo.id, mediaId: photo.id, sensitive: photo.sensitive })),
   );
 
+  // TASK-172 · `EVT-15`: a Meetup's Invitation Style, when it has one.
+  const look = event.type === 'meetup' ? (await eventInvitationStyle(event.id)).style : null;
+
   // TASK-171 · `EVT-14`: somebody asked to co-host answers here.
   const cohostInvitation =
     signedIn && event.type === 'meetup'
@@ -331,7 +336,7 @@ export default async function EventPage({
     // panel (`shadow-float`); every section below it is a floating glass panel.
     <article className="mx-auto flex w-full max-w-3xl flex-col gap-6" aria-labelledby="event-title">
       <header className={glassPanel({ hero: true })}>
-        {cover === undefined ? null : (
+        {look !== null || cover === undefined ? null : (
           <img
             src={cover.url}
             srcSet={cover.srcSet}
@@ -358,9 +363,20 @@ export default async function EventPage({
             </Badge>
           )}
         </div>
-        <h1 id="event-title" className="type-h1">
-          {event.title ?? t('page.untitled')}
-        </h1>
+        {look === null ? (
+          <h1 id="event-title" className="type-h1">
+            {event.title ?? t('page.untitled')}
+          </h1>
+        ) : (
+          <InvitationStyleFrame
+            look={look}
+            posterLabel={t('style.posterAlt', { title: event.title ?? t('page.untitled') })}
+          >
+            <h1 id="event-title" className="type-h1">
+              {event.title ?? t('page.untitled')}
+            </h1>
+          </InvitationStyleFrame>
+        )}
         {/*
           P88f · PRD §12 q703: an official event is the platform's, so it is
           presented as run by JEIGER Community. `organizerUserId` names

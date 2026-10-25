@@ -91,6 +91,7 @@ readonly EARLIER=(
   ads_syndication email_ads white_label sdk_licensing product_comments
   event_invitee_picker event_link_previews gift_payable_shops canva meetup_cohosts
   business_plan_holder organizer_plan_holder
+  invitation_style
 )
 
 readonly HELD_WHY='PRD §12 q864'

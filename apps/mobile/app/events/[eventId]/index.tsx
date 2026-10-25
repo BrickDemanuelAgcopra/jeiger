@@ -49,6 +49,7 @@ import {
   type DateShare,
   type EventState,
   type EventView,
+  type InvitationStyleView,
   type EventWaitlistEntryView,
   type InvitationView,
   type RsvpResponse,
@@ -56,7 +57,14 @@ import {
   type RpsPaymentView,
   type RsvpView,
 } from '@jeiger/contracts';
-import { Badge, Button, CostShareTable, GlassSurface, useTheme } from '@jeiger/ui-native';
+import {
+  Badge,
+  Button,
+  CostShareTable,
+  GlassSurface,
+  InvitationStyleBanner,
+  useTheme,
+} from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { RegistrationQuestions } from '@/components/events/RegistrationQuestions';
@@ -89,6 +97,8 @@ export default function EventScreen() {
   const [onSale, setOnSale] = useState(false);
   const [liveShare, setLiveShare] = useState<DateShare | null>(null);
   const [payment, setPayment] = useState<RpsPaymentView | null>(null);
+  /* TASK-172 · `EVT-15`: a Meetup's Invitation Style, when it has one. */
+  const [look, setLook] = useState<InvitationStyleView | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   /*
    * P100j · the registration form's answers, by question: Going, Maybe and a
@@ -108,15 +118,17 @@ export default function EventScreen() {
        * degrades to "this section is not for you", which is what a `null`
        * already means here.
        */
-      const [next, terms, mine, open, answer, queued] = await Promise.all([
+      const [next, terms, mine, open, answer, queued, style] = await Promise.all([
         events.event(eventId),
         events.costShare(eventId).catch(() => null),
         myInvitation(eventId).catch(() => null),
         events.rsvpSettings(eventId).catch(() => null),
         events.myRsvp(eventId).catch(() => null),
         myWaitlistEntry(eventId).catch(() => null),
+        events.invitationStyle(eventId),
       ]);
       setEvent(next);
+      setLook(style.style);
       setShare(terms);
       setInvitation(mine);
       setSettings(open);
@@ -240,6 +252,13 @@ export default function EventScreen() {
       />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+        {look === null || event.type !== 'meetup' ? null : (
+          <InvitationStyleBanner
+            look={look}
+            title={event.title ?? 'Untitled event'}
+            posterLabel={`Poster for ${event.title ?? 'this event'}`}
+          />
+        )}
         {failure === null ? null : (
           <Text
             accessibilityLiveRegion="polite"

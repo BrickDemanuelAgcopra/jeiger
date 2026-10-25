@@ -38,6 +38,8 @@ export const FEATURE_KEYS = [
   'canva.design',
   // TASK-171 · `EVT-14`: inviting, removing and handing over to co-hosts; behind `meetup_cohosts`.
   'event.cohosts',
+  // TASK-172 · `EVT-15`: a custom poster or hue (a template is free); behind `invitation_style`.
+  'event.invitation_style.custom',
   'rps.challenge',
   // P102a · `RPS-8`: buy, gift and equip cosmetics; behind `virtual_goods`.
   'rps.cosmetics',
@@ -179,6 +181,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.create.elite_only': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'canva.design': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.cohosts': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.invitation_style.custom': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
   'rps.cosmetics': { kind: 'boolean', audience: ['consumer'] },
   'gift.send': { kind: 'boolean', audience: ['consumer'] },

@@ -161,6 +161,16 @@ import { CohostService } from './cohosts/cohost.service.js';
 import { CohostsController, MeCohostInvitationsController } from './cohosts/cohosts.controller.js';
 import { EventCohostRow } from './cohosts/event-cohost.entity.js';
 import { EventCohostStore } from './cohosts/event-cohost.store.js';
+import {
+  EventInvitationStyleController,
+  InvitationStyleTemplatesController,
+} from './style/invitation-style.controller.js';
+import {
+  EventInvitationStyleRow,
+  InvitationStyleTemplateRow,
+} from './style/invitation-style.entity.js';
+import { InvitationStyleService } from './style/invitation-style.service.js';
+import { InvitationStyleStore } from './style/invitation-style.store.js';
 import { EventPreviewImageController } from './preview/event-preview-image.controller.js';
 import { EventPreviewImageService } from './preview/event-preview-image.service.js';
 import { InviteeSourceRegistry } from './invitees/invitee-source.registry.js';
@@ -169,6 +179,8 @@ import { InviteeSuggestionsService } from './invitees/invitee-suggestions.servic
 import { EVENT_SEND_PUBLICATION } from './negotiation/event-send-publication.port.js';
 import { EVENT_GAME_CANCEL } from './negotiation/event-game-cancel.port.js';
 import { EventGameCancelProvider } from './negotiation/event-game-cancel.provider.js';
+import { EVENT_INVITATION_STYLE } from './style/event-invitation-style.port.js';
+import { EventInvitationStyleProvider } from './style/event-invitation-style.provider.js';
 import { EventSendPublicationProvider } from './negotiation/event-send-publication.provider.js';
 import { EventNegotiationProvider } from './negotiation/event-negotiation.provider.js';
 import { EventParticipantService } from './participants/event-participant.service.js';
@@ -195,6 +207,8 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
       EventParticipantRow,
       EventHostRow,
       EventCohostRow,
+      InvitationStyleTemplateRow,
+      EventInvitationStyleRow,
       EventTypeRuleRow,
       EventSeriesRow,
       SavedEventRow,
@@ -228,6 +242,9 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     // TASK-171 · `EVT-14`: co-hosts, their own segment under `/events/:eventId`, and `/me`'s list.
     CohostsController,
     MeCohostInvitationsController,
+    // TASK-172 · `EVT-15`: its own segment under `/events/:eventId`, and the library.
+    EventInvitationStyleController,
+    InvitationStyleTemplatesController,
     // P87b · `EVT-10`. Under `/me`, so no literal competes with `GET /events/:eventId`.
     MeEventTemplatesController,
     MeEventsController,
@@ -275,6 +292,9 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     CohostService,
     CohostAnnouncer,
     CohostCancelListener,
+    // TASK-172 · `EVT-15`.
+    InvitationStyleStore,
+    InvitationStyleService,
     // P87b · `EVT-10`.
     EventTemplateStore,
     EventTemplateService,
@@ -300,6 +320,9 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     // TASK-211 · `RPS-5`. The RPS loser's "Cancel the date" (PRD §12 q1338).
     EventGameCancelProvider,
     { provide: EVENT_GAME_CANCEL, useExisting: EventGameCancelProvider },
+    // TASK-172 · `EVT-15`. The style's colours, for the invitation email.
+    EventInvitationStyleProvider,
+    { provide: EVENT_INVITATION_STYLE, useExisting: EventInvitationStyleProvider },
     // P48. What an RSVP needs to know about its event.
     EventRsvpsProvider,
     { provide: EVENT_RSVPS, useExisting: EventRsvpsProvider },
@@ -355,6 +378,7 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     EVENT_NEGOTIATION,
     EVENT_SEND_PUBLICATION,
     EVENT_GAME_CANCEL,
+    EVENT_INVITATION_STYLE,
     EVENT_RSVPS,
     EventAttendanceRegistry,
     // TASK-170: where social, group and rsvp register who the invitee picker may suggest.

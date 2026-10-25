@@ -586,6 +586,22 @@ const eventKeys = [
     source: 'PRD EVT-14; PRD §12 q1265 — prod operator working default (2026-10-24)',
     description: 'How many co-hosts, pending and accepted together, one Meetup Event may have.',
   }),
+  define({
+    key: 'media.max_animated_frames',
+    schema: z.int().min(2).max(1000),
+    default: 120,
+    scope: 'global',
+    source: 'PRD EVT-15, MED-1; PRD §12 q1273 — TASK-172 working default',
+    description: 'The most frames an animated poster may have; more is refused, never flattened.',
+  }),
+  define({
+    key: 'media.max_animated_pixels',
+    schema: z.int().min(1_000_000).max(500_000_000),
+    default: 50_000_000,
+    scope: 'global',
+    source: 'PRD EVT-15, MED-1; PRD §12 q1273 — TASK-172 working default',
+    description: 'The most decoded pixels (frames × width × height) an animated poster may have.',
+  }),
   /*
    * P49 · `EVT-8`, `EVT-9`. Feature map §11's Super Admin column: "Recurrence
    * engine, limits", "Allowed providers, Zoom OAuth, privacy rule", "Calendar

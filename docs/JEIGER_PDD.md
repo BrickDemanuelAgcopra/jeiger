@@ -1105,7 +1105,21 @@ GET    /me/cohost-invitations                       the caller's pending invitat
 ```
 
 Creator-only whatever `canEdit` says: inviting and removing co-hosts, the hand-over, and deleting a draft. A cancel by a co-host tells the creator. Audit actions `event.cohost.invite`, `.accept`, `.decline`, `.remove`, `.leave`, `event.creator.handover`. Notifications (after commit, best-effort, keyed): `events.cohost_invited` to the invitee, `events.cohost_answered` and `events.cancelled_by_cohost` to the creator. Somebody asked to co-host may **see** the draft they are deciding about (`EventAccess.canView`), not edit it. Erasure deletes the account's own `event_cohosts` rows and nulls `invited_by` where it asked somebody, so the people it asked keep co-hosting; export lists the account's rows. The web asks people through the invitee picker's route, so `meetup_cohosts` goes on with `event_invitee_picker`.
-- `event_invitation_styles(event_id PK, poster_media_id, template_id, palette, custom_hue, font, effect, updated_by, updated_at)` with `palette`, `font` and `effect` CHECKed against contracts catalogues written literally (TASK-172); `invitation_style_templates(id, occasion, moods[], poster_media_id, palette, font, effect, status)` seeded from CMS/config.
+- `event_invitation_styles(event_id PK → events, template_id NULL → invitation_style_templates, poster_media_id NULL, palette NULL, custom_hue NULL, font, effect, updated_by, updated_at)` — exactly one of `palette`/`custom_hue` (a CHECK), `palette`, `font`, `effect` CHECKed against the contracts catalogues (`${list(X)}`), `custom_hue` 0–359; `invitation_style_templates(id, occasion, category_id NULL, moods text[], art, palette, font, effect, status active|hidden, position)` — six occasions seeded in the migration, an administrator's rows for categories (q1272) (TASK-172, migration `1789012510000`).
+
+**Invitation Style (`EVT-15`, TASK-172, q1261, q1272, q1273).** Event module, `style/`:
+
+```
+GET /invitation-style-templates?occasion=&mood=&q=   signed in: the active templates, by occasion and mood
+GET /events/:eventId/invitation-style                whoever may view the event: the resolved style (colours computed)
+PUT /events/:eventId/invitation-style                an editor · @Requires('event.create.meetup') · flag invitation_style
+                                                     in the service · a custom poster or hue also asks
+                                                     can('event.invitation_style.custom') there (a template is free)
+```
+
+The resolved style names the poster (the template's artwork key, or an approved `poster` upload owned by an editor — never somebody else's media), `background`, `accent`, the **computed** `foreground` (`foregroundFor`: black or white, whichever contrasts more, ≥ 4.58:1), `font` and `effect`. It is drawn on `/events/:id`, the `/i/*` invitation page, the link-preview image (`event_link_previews`) and the invitation email's header colours. Effects are CSS and are none under `prefers-reduced-motion` or `prefers-reduced-transparency`.
+
+**The `poster` upload purpose (q1273).** `POST /media` with `purpose=poster`: the still ladder as for any image, centre-cropped square from the first frame, and, when the source is animated, an `animated` variant — animated WebP, square, at most `media.max_animated_frames` frames and `media.max_animated_pixels` decoded pixels (frames × width × height), refused (`too_many_frames` / `too_many_pixels`) rather than flattened. Every other purpose still keeps the first frame only.
 - `event_guests(id, event_id, user_id NULL, name, email_encrypted, email_index, phone_encrypted, phone_index, source invitee|share_link|in_app|import, status, plus_ones, first_rsvp_at, approved_by, …)` — one row per guest, the cost-share participants included by reference (`participant_id`), so "who is coming" has one table (TASK-173); a share-link visitor's email code is an identity-module challenge, not a column here.
 - `event_guest_deliveries(guest_id, channel, status sent|send_error|delivery_error|unsubscribed, provider_message_id, at)` and the SES SNS webhook's idempotency key (TASK-174).
 - `greeting_cards(id, owner_user_id, style …, message, share_token_hash, status)` (TASK-176).
@@ -2217,6 +2231,8 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 | `broadcast.event_blasts_max` | 10 | Text blasts one Meetup may send — TASK-174 (q1265) |
 | `broadcast.event_blast_unanswered_max` | 100 | A blast is refused while more invitees than this have not answered — TASK-174 (q1265) |
 | `event.invitee_suggestions_max` | 20 | The most suggestions one picker read answers — TASK-170 (q1266, working default) |
+| `media.max_animated_frames` | 120 | The most frames an animated poster keeps; more is refused — TASK-172 (q1273, working default) |
+| `media.max_animated_pixels` | 50000000 | The most decoded pixels (frames × width × height) an animated poster may have — TASK-172 (q1273, working default) |
 | `gift.suggest_prompt_key` | `gift.suggest` | The `ai_prompts` key that suggests gifts; must answer `{"suggestions":[{"product":"<tag>","why"}]}` naming only offered tags. Ships unregistered — P84a, ADR-096 |
 | `gift.suggest_timeout_ms` | 8000 | How long a gift suggestion waits for the model before answering `available: false` — P84a (working default) |
 | `gift.suggest_candidates` (region) | 24 | How many candidate products a gift suggestion shows the model, of which at most ten come back — P84a (working default) |

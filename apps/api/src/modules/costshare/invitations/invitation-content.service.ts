@@ -24,7 +24,7 @@
  * summary and the table (PRD §12 q246).
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   MEDIA_VARIANT_NAMES,
   type ApportionmentRow,
@@ -47,6 +47,11 @@ import {
   type NegotiationSnapshot,
 } from '../../event/negotiation/event-negotiation.port.js';
 import {
+  EVENT_INVITATION_STYLE,
+  type EventInvitationStylePort,
+  type InvitationStyleColours,
+} from '../../event/style/event-invitation-style.port.js';
+import {
   PROFILE_NAMES,
   type ProfileNameLookup,
 } from '../../profile/directory/profile-names.port.js';
@@ -64,6 +69,8 @@ const NO_FACTS: InvitationFacts = {
 
 export interface InvitationContent {
   readonly facts: InvitationFacts;
+  /** TASK-172 · `EVT-15`: the event's Invitation Style colours, or null for the site's own. */
+  readonly style: InvitationStyleColours | null;
   readonly organizerName: string;
   readonly venue: { readonly id: string; readonly name: string } | null;
   readonly products: readonly InvitationProduct[];
@@ -79,16 +86,20 @@ export class InvitationContentService {
     @Inject(MEDIA_CARDS) private readonly media: MediaCardsPort,
     private readonly products: ProductService,
     private readonly venues: VenueService,
+    @Optional()
+    @Inject(EVENT_INVITATION_STYLE)
+    private readonly styles?: EventInvitationStylePort,
   ) {}
 
   async gather(event: NegotiationSnapshot): Promise<InvitationContent> {
-    const [facts, organizerName, venue, products] = await Promise.all([
+    const [facts, organizerName, venue, products, style] = await Promise.all([
       this.events.invitationFacts(event.eventId),
       this.nameOf(event.organizerUserId, 'The organizer'),
       this.venueOf(event.venueBusinessId),
       event.type === 'date' ? this.productsOf(event.themeProductIds) : Promise.resolve([]),
+      this.styles?.coloursFor(event.eventId) ?? Promise.resolve(null),
     ]);
-    return { facts: facts ?? NO_FACTS, organizerName, venue, products };
+    return { facts: facts ?? NO_FACTS, organizerName, venue, products, style };
   }
 
   /** A display name, or the fallback when the account has none (or is gone). */

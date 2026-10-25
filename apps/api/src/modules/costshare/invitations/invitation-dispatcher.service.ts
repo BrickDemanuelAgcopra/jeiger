@@ -104,7 +104,14 @@ export class InvitationDispatcher {
 
       const challenge = view.scheme === 'RPS_CHALLENGE';
       const templateKey = challenge ? CHALLENGE_TEMPLATE : INVITATION_TEMPLATE;
-      const extra = challenge ? { challengerName: content.organizerName } : {};
+      // TASK-172 · `EVT-15`: the invitation's banner in the event's style, or
+      // none — always present, empty when unstyled, for the strict renderer.
+      const extra = challenge
+        ? { challengerName: content.organizerName }
+        : {
+            styleBackground: content.style?.background ?? '',
+            styleForeground: content.style?.foreground ?? '',
+          };
 
       let sent = 0;
       for (const invitation of issued) {

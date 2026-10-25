@@ -73,8 +73,9 @@ describe('the closed sets', () => {
     ]);
   });
 
-  it('splits the variant names into the image ladder and the video pair', () => {
-    expect([...IMAGE_VARIANT_NAMES, ...VIDEO_VARIANT_NAMES].toSorted()).toEqual(
+  it('splits the variant names into the image ladder, the video pair and the animated poster', () => {
+    // TASK-172 · q1273: `animated` is a `poster` upload's animated WebP.
+    expect([...IMAGE_VARIANT_NAMES, ...VIDEO_VARIANT_NAMES, 'animated'].toSorted()).toEqual(
       [...MEDIA_VARIANT_NAMES].toSorted(),
     );
   });

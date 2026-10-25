@@ -5020,3 +5020,62 @@ export async function sessionRevocations(userId: string): Promise<readonly (stri
     await client.end();
   }
 }
+
+/**
+ * TASK-172 · `EVT-15`: what the pipeline kept for one upload — its status and
+ * the names of its variants (`animated` for a `poster` that moved).
+ */
+export async function mediaVariantNames(
+  mediaId: string,
+): Promise<{ status: string; variants: string[] } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ status: string; variants: string[] }>(
+      `SELECT status, ARRAY(SELECT jsonb_object_keys(variants_json)) AS variants
+         FROM media WHERE id = $1`,
+      [mediaId],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** TASK-172: the saved Invitation Style row of one event, as the database holds it. */
+export async function invitationStyleRow(eventId: string): Promise<
+  | {
+      template_id: string | null;
+      poster_media_id: string | null;
+      palette: string | null;
+      custom_hue: number | null;
+      font: string;
+      effect: string;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query(
+      `SELECT template_id, poster_media_id, palette, custom_hue, font, effect
+         FROM event_invitation_styles WHERE event_id = $1`,
+      [eventId],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** A global config row's stored value, or `undefined` when the catalogued default applies. */
+export async function configValue(key: string): Promise<unknown> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ value_json: unknown }>(
+      `SELECT value_json FROM config WHERE key = $1 AND scope = 'global'`,
+      [key],
+    );
+    return rows[0]?.value_json;
+  } finally {
+    await client.end();
+  }
+}

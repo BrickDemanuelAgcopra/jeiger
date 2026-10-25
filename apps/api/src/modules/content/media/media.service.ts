@@ -61,8 +61,10 @@ import {
   ImageDecodeError,
   perceptualHash,
   renderImage,
+  renderPoster,
   variantsRecord,
   type ImageFormat,
+  type PosterLimits,
   type RenderedVariant,
   type VariantSpec,
 } from './image-pipeline.js';
@@ -73,6 +75,7 @@ import {
   readMagicBytes,
   sniffAllowedAudio,
   sniffAllowedType,
+  UploadRejectedError,
 } from './media-file.js';
 import { MediaStore } from './media.store.js';
 import { MODERATION_PIPELINE } from './moderation/moderation.tokens.js';
@@ -185,6 +188,10 @@ export class MediaService {
     const mediaId = randomUUID();
 
     const context = { principal, request, file, sniffed, contentHash, mediaId };
+    // TASK-172: a poster is a picture, still or animated — never a video.
+    if (request.purpose === 'poster' && sniffed.kind !== 'image') {
+      throw new UploadRejectedError({ reason: 'type_not_allowed', mime: sniffed.mime });
+    }
     switch (sniffed.kind) {
       case 'image':
         return this.ingestImage(context);
@@ -228,7 +235,10 @@ export class MediaService {
 
     let rendered;
     try {
-      rendered = await renderImage(source, options);
+      rendered =
+        input.request.purpose === 'poster'
+          ? await renderPoster(source, options, await this.posterLimits(options.variants))
+          : await renderImage(source, options);
     } catch (error) {
       // Nothing is in a bucket yet: an image's bytes are stored only once
       // they have been re-encoded.
@@ -661,6 +671,19 @@ export class MediaService {
       throw new MediaForbiddenError(row.ownerType);
     }
     return row;
+  }
+
+  /**
+   * TASK-172 · q1273: the animated poster's caps, and its side — the ladder's
+   * `medium` rung, which is what an event page draws a poster at.
+   */
+  private async posterLimits(variants: readonly VariantSpec[]): Promise<PosterLimits> {
+    const [maxFrames, maxAnimatedPixels] = await Promise.all([
+      this.config.get('media.max_animated_frames'),
+      this.config.get('media.max_animated_pixels'),
+    ]);
+    const medium = variants.find((spec) => spec.name === 'medium') ?? variants.at(-1);
+    return { maxFrames, maxAnimatedPixels, animatedSide: medium?.width ?? 640 };
   }
 
   async imagePipelineOptions(): Promise<{

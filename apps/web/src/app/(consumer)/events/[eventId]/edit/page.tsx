@@ -51,6 +51,7 @@ import { RsvpSettingsForm } from '@/components/events/rsvp-settings-form';
 import { eventAnswersExportHref } from '@/lib/registration-answers';
 import { OrganizerActions, SendPanel } from '@/components/events/organizer-actions';
 import { CohostsForm } from '@/components/events/cohosts-form';
+import { InvitationStyleForm } from '@/components/events/style/invitation-style-form';
 import { ParticipantsForm } from '@/components/events/participants-form';
 import { ThemePicker } from '@/components/events/theme-picker';
 import { VenuePicker } from '@/components/events/venue-picker';
@@ -66,6 +67,8 @@ import {
   eventSchemes,
   eventView,
   eventCohosts,
+  eventInvitationStyle,
+  invitationStyleTemplates,
   inviteeSuggestions,
   rsvpFormRules,
   rsvpSettings,
@@ -154,6 +157,11 @@ export default async function EditEventPage({
   ]);
 
   const negotiating = event.state !== 'Draft';
+  // TASK-172 · `EVT-15`: the same — a Meetup with `invitation_style` on.
+  const style =
+    event.type === 'meetup'
+      ? await eventInvitationStyle(event.id)
+      : { open: false, custom: false, style: null };
   // TASK-171 · `EVT-14`: closed (and so not drawn) unless a Meetup with co-hosts on.
   const cohosts =
     event.type === 'meetup'
@@ -364,6 +372,18 @@ export default async function EditEventPage({
           }
         />
       </Section>
+
+      {style.open && editable ? (
+        <Section id="style" title={t('edit.sections.style')} description={t('style.sectionHint')}>
+          <InvitationStyleForm
+            csrf={csrf}
+            eventId={event.id}
+            title={event.title ?? t('page.untitled')}
+            current={style}
+            templates={(await invitationStyleTemplates()).items}
+          />
+        </Section>
+      ) : null}
 
       {cohosts.open ? (
         <Section

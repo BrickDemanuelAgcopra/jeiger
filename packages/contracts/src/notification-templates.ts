@@ -1435,6 +1435,9 @@ const newFamilyTemplates = [
       'products',
       'inviteUrl',
       'expiresAt',
+      // TASK-172 · `EVT-15`: the Invitation Style banner; empty strings when unstyled.
+      'styleBackground',
+      'styleForeground',
     ],
     transactional: false,
     placeholder: false,

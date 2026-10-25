@@ -73,3 +73,102 @@
     }
   }
 }
+
+/*
+ * Invitation Style effects (TASK-172 · `EVT-15`; PRD §12 q1272).
+ *
+ * Decoration behind an event's title: a few particles in the style's accent,
+ * drawn with CSS so the page ships no script for them. **None at all** under
+ * `prefers-reduced-motion: reduce` or `prefers-reduced-transparency: reduce` —
+ * hidden, not merely slowed, because a frozen field of confetti over a title is
+ * clutter, not calm (2.3.3 Animation from Interactions).
+ */
+@layer components {
+  .invite-effect {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .invite-effect span {
+    position: absolute;
+    top: -10%;
+    left: calc(var(--i) * 7.1%);
+    width: 0.5rem;
+    height: 0.5rem;
+    background: var(--invite-accent);
+    opacity: 0.7;
+    animation: invite-fall calc(5s + var(--i) * 0.37s) linear calc(var(--i) * -0.83s) infinite;
+  }
+
+  .invite-effect-confetti span {
+    width: 0.4rem;
+    height: 0.8rem;
+    border-radius: 1px;
+    rotate: calc(var(--i) * 37deg);
+  }
+
+  .invite-effect-sparkles span {
+    width: 0.35rem;
+    height: 0.35rem;
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+    animation-name: invite-twinkle;
+    top: calc(10% + var(--i) * 5.5%);
+  }
+
+  .invite-effect-bubbles span {
+    top: auto;
+    bottom: -10%;
+    border-radius: 9999px;
+    background: transparent;
+    border: 1.5px solid var(--invite-accent);
+    width: calc(0.5rem + var(--i) * 0.08rem);
+    height: calc(0.5rem + var(--i) * 0.08rem);
+    animation-name: invite-rise;
+  }
+
+  .invite-effect-snow span {
+    border-radius: 9999px;
+    width: 0.3rem;
+    height: 0.3rem;
+    background: var(--invite-fg);
+    opacity: 0.45;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .invite-effect {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .invite-effect {
+      display: none;
+    }
+  }
+}
+
+@keyframes invite-fall {
+  to {
+    transform: translateY(24rem);
+  }
+}
+
+@keyframes invite-rise {
+  to {
+    transform: translateY(-18rem);
+  }
+}
+
+@keyframes invite-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    scale: 0.6;
+  }
+  50% {
+    opacity: 0.9;
+    scale: 1.2;
+  }
+}

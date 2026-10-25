@@ -46,6 +46,10 @@ import {
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { EventCohostRow } from '../../modules/event/cohosts/event-cohost.entity.js';
+import {
+  EventInvitationStyleRow,
+  InvitationStyleTemplateRow,
+} from '../../modules/event/style/invitation-style.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
 import {
   EventHostRow,
@@ -377,6 +381,9 @@ export const ENTITIES = [
   EventHostRow,
   // TASK-171 · `EVT-14`.
   EventCohostRow,
+  // TASK-172 · `EVT-15`.
+  InvitationStyleTemplateRow,
+  EventInvitationStyleRow,
   EventTypeRuleRow,
   // P87b · `EVT-10`: the reusable blueprint and its versions.
   EventTemplateRow,

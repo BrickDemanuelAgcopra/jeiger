@@ -28,6 +28,7 @@ import {
   CostShareViewSchema,
   EventDraftSchema,
   EventFormRulesSchema,
+  EventInvitationStyleSchema,
   EventPageSchema,
   EventParticipantListSchema,
   EventViewSchema,
@@ -40,6 +41,7 @@ import {
   type EventCalendarList,
   type EventDraft,
   type EventFormRules,
+  type EventInvitationStyle,
   type EventPage,
   type EventParticipant,
   type EventType,
@@ -81,6 +83,23 @@ async function optional<T>(read: () => Promise<T>): Promise<T | null> {
  */
 export async function event(eventId: string): Promise<EventView | null> {
   return optional(async () => api({ path: eventPath(eventId) }, EventViewSchema));
+}
+
+/**
+ * `GET /events/:eventId/invitation-style` — the Meetup's Invitation Style,
+ * resolved (TASK-172 · `EVT-15`). Closed for any other kind, while the flag is
+ * off, and when the read fails: the screen then looks as it always did.
+ */
+export async function invitationStyle(eventId: string): Promise<EventInvitationStyle> {
+  try {
+    return (
+      (await optional(async () =>
+        api({ path: `${eventPath(eventId)}/invitation-style` }, EventInvitationStyleSchema),
+      )) ?? { open: false, custom: false, style: null }
+    );
+  } catch {
+    return { open: false, custom: false, style: null };
+  }
 }
 
 /** `GET /events/form-rules` — the limits the form states, resolved from `config`. */

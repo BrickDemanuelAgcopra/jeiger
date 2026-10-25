@@ -330,11 +330,14 @@ export function toHttp(error: unknown): unknown {
     }
   }
   if (error instanceof ImageDecodeError) {
-    return error.kind === 'too_many_pixels'
-      ? new UnprocessableEntityException(
-          'The image decodes to more pixels than `upload.max_image_pixels` allows.',
-        )
-      : new UnsupportedMediaTypeException('The image could not be decoded.');
+    if (error.kind === 'too_many_pixels') {
+      return new UnprocessableEntityException(
+        'The image decodes to more pixels than `upload.max_image_pixels` allows.',
+      );
+    }
+    // TASK-172 · q1273: an animated poster with more frames than are kept.
+    if (error.kind === 'too_many_frames') return new UnprocessableEntityException(error.message);
+    return new UnsupportedMediaTypeException('The image could not be decoded.');
   }
   if (error instanceof MediaLimitReachedError) {
     return new UnprocessableEntityException(error.message);

@@ -38,6 +38,8 @@ import {
   EventViewSchema,
   IntegrationConnectionSchema,
   CohostInvitationListSchema,
+  EventInvitationStyleSchema,
+  InvitationTemplateListSchema,
   EventCohostListSchema,
   InviteeSuggestionListSchema,
   ProductSchema,
@@ -68,6 +70,8 @@ import {
   type RsvpView,
   type VenueBooking,
   type CohostInvitationList,
+  type EventInvitationStyle,
+  type InvitationTemplateList,
   type EventCohostList,
   type InviteeSuggestionList,
 } from '@jeiger/contracts';
@@ -246,6 +250,28 @@ export const myCohostInvitations = cache(
   async (): Promise<CohostInvitationList> =>
     (await readSignedIn('/me/cohost-invitations', CohostInvitationListSchema)) ?? { items: [] },
 );
+
+/** TASK-172 · `EVT-15`: closed — the site's own look. */
+const NO_STYLE: EventInvitationStyle = { open: false, custom: false, style: null };
+
+/**
+ * How this event looks — its Invitation Style, resolved, for whoever may see
+ * it (signed in or not). Closed while `invitation_style` is off and for any
+ * kind but a Meetup.
+ */
+export const eventInvitationStyle = cache(
+  async (eventId: string): Promise<EventInvitationStyle> =>
+    (await read(`${eventPath(eventId)}/invitation-style`, EventInvitationStyleSchema)) ?? NO_STYLE,
+);
+
+/** The Invitation Style library (TASK-172). Empty while the flag is off or signed out. */
+export async function invitationStyleTemplates(): Promise<InvitationTemplateList> {
+  return (
+    (await readSignedIn('/invitation-style-templates', InvitationTemplateListSchema)) ?? {
+      items: [],
+    }
+  );
+}
 
 /**
  * The apportionment table (`CS-3`). For the organizer and for somebody on the

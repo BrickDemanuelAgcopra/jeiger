@@ -81,6 +81,35 @@ const jetbrainsMono = localFont({
   weight: '400 500',
 });
 
+/*
+ * TASK-172 · `EVT-15`: the Invitation Style's own faces (OFL, latin, vendored
+ * in `packages/ui/fonts` beside their licences; PRD §12 q1272). Not preloaded:
+ * a page fetches one only when an event's style asks for it.
+ */
+const playfair = localFont({
+  src: '../../../../packages/ui/fonts/playfair-display-latin.woff2',
+  display: 'swap',
+  variable: '--font-playfair',
+  weight: '400 900',
+  preload: false,
+});
+
+const fredoka = localFont({
+  src: '../../../../packages/ui/fonts/fredoka-latin.woff2',
+  display: 'swap',
+  variable: '--font-fredoka',
+  weight: '300 700',
+  preload: false,
+});
+
+const pacifico = localFont({
+  src: '../../../../packages/ui/fonts/pacifico-latin.woff2',
+  display: 'swap',
+  variable: '--font-pacifico',
+  weight: '400',
+  preload: false,
+});
+
 /**
  * The title, application name and icon are the **storefront's** (TASK-107g):
  * `site.name` and `site.favicon_url` as `GET /brand` answered for this
@@ -151,7 +180,7 @@ export default async function RootLayout({
       lang={locale}
       dir="ltr"
       suppressHydrationWarning
-      className={`${sora.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
+      className={`${sora.variable} ${manrope.variable} ${jetbrainsMono.variable} ${playfair.variable} ${fredoka.variable} ${pacifico.variable}`}
       // `data-scroll-behavior` rather than a CSS rule: Next 16 stopped applying
       // `scroll-behavior: smooth` automatically, and this is the documented
       // opt-in. The reduced-motion query in `globals.css` still overrides it.

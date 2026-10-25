@@ -17058,6 +17058,37 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/invitation-style": {
+    "get": {
+      "operationId": "EventInvitationStyleController_read_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "EventInvitationStyleController_save_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:InvitationStyleDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/invitation/respond": {
     "post": {
       "operationId": "MyInvitationController_respond_v1",
@@ -20222,6 +20253,23 @@
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto",
         "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/invitation-style-templates": {
+    "get": {
+      "operationId": "InvitationStyleTemplatesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:mood?:string",
+        "query:occasion?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

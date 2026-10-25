@@ -25,13 +25,17 @@ import { describe, expect, it } from 'vitest';
 
 const MIGRATIONS = join(import.meta.dirname, '../../src/migrations');
 
-/** Every `CHECK (col IN (${list(CATALOGUE)}))` a migration writes, by catalogue. */
+/**
+ * Every `CHECK (col IN (${list(CATALOGUE)}))` a migration writes, by catalogue —
+ * and (TASK-172) the array form, `CHECK (col <@ ARRAY[${list(CATALOGUE)}]::text[])`,
+ * so a `text[]` column's catalogue is watched as closely as a `text` one's.
+ */
 function catalogueChecks(): Map<string, Set<string>> {
   const byCatalogue = new Map<string, Set<string>>();
   for (const file of readdirSync(MIGRATIONS).filter((name) => name.endsWith('.ts'))) {
     const source = readFileSync(join(MIGRATIONS, file), 'utf8');
     for (const match of source.matchAll(
-      /CONSTRAINT (\w+)\s+CHECK \(\s*\w+ IN \(\$\{list\((\w+)\)\}\)\)/gu,
+      /CONSTRAINT (\w+)\s+CHECK \(\s*\w+ (?:IN \(|<@ ARRAY\[)\$\{list\((\w+)\)\}(?:\)|\]::text\[\])\)/gu,
     )) {
       const [, constraint, catalogue] = match;
       if (constraint === undefined || catalogue === undefined) continue;

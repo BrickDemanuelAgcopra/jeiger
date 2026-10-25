@@ -136,6 +136,12 @@ export {
   type CostShareScheme,
   type CostShareTableProps,
 } from './commerce/CostShareTable';
+export {
+  InvitationStyleBanner,
+  NATIVE_INVITATION_FONTS,
+  type InvitationStyleBannerProps,
+  type InvitationStyleLook,
+} from './commerce/InvitationStyleBanner';
 
 /* --- Game — Rock-Paper-Scissors (PDD §9, feature map §13) ----------------- */
 

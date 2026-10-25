@@ -49,7 +49,9 @@ import { glassPanel } from '@/components/events/panels';
 import { InvitationDetails } from '@/components/invitations/invitation-details';
 import { isTimeZone } from '@/lib/event-form';
 import { myInvitationHref } from '@/lib/invitation-form';
+import { InvitationStyleFrame } from '@/components/events/style/invitation-style-frame';
 import { csrfToken } from '@/lib/server/csrf';
+import { eventInvitationStyle } from '@/lib/server/events';
 import { invitationByLink, myInvitation } from '@/lib/server/invitations';
 import { hasSessionCookie } from '@/lib/server/session';
 
@@ -119,7 +121,11 @@ export default async function InvitationLinkPage({
   }
 
   const { view } = found;
-  const csrf = await csrfToken();
+  // TASK-172 · `EVT-15`: the event's Invitation Style, when it has one.
+  const [csrf, look] = await Promise.all([
+    csrfToken(),
+    eventInvitationStyle(view.eventId).then((style) => style.style),
+  ]);
   const now = new Date().getTime();
   const zone = view.timezone !== null && isTimeZone(view.timezone) ? view.timezone : 'UTC';
 
@@ -128,6 +134,11 @@ export default async function InvitationLinkPage({
       className="mx-auto flex w-full max-w-3xl flex-col gap-6"
       aria-labelledby="invitation-title"
     >
+      {look === null ? null : (
+        <InvitationStyleFrame look={look} posterLabel={t('stylePosterAlt')}>
+          <p className="type-h2 [font-family:var(--invite-font)]">{t('styleInvited')}</p>
+        </InvitationStyleFrame>
+      )}
       <InvitationDetails view={view} locale={locale} now={now} />
       <section aria-labelledby="invitation-answer-heading" className={glassPanel()}>
         <h2 id="invitation-answer-heading" className="type-h3">

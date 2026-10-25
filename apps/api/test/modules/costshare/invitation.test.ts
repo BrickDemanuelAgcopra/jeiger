@@ -428,6 +428,68 @@ describe('InvitationDispatcher (CS-4, NOT-2)', () => {
     expect(w.media.cardsFor).not.toHaveBeenCalled();
   });
 
+  // TASK-172 · `EVT-15`: the event's style colours reach the invitation's banner.
+  it('passes the event’s Invitation Style colours to the invitation, and empties when none', async () => {
+    const view = {
+      scheme: 'EQUAL',
+      estimate: { currency: 'EUR', effectiveMinor: 4000 },
+      rows: [],
+      inviteExpiresAt: null,
+    } as never;
+    const styled = (colours: unknown) =>
+      new InvitationDispatcher(
+        w.h.port,
+        new InvitationContentService(
+          w.h.port,
+          { displayNamesOf: async () => new Map() } as never,
+          w.media as never,
+          {} as never,
+          { bookingProfile: async () => undefined } as never,
+          { coloursFor: async () => colours } as never,
+        ),
+        { get: async () => WEB } as never,
+        w.notifications as never,
+      );
+    w.h.port.seed(snapshot({ type: 'meetup', state: 'Sent' }));
+
+    await styled({ background: '#1e1b4b', foreground: '#ffffff', accent: '#a5b4fc' }).dispatch(
+      w.h.port.get(),
+      view,
+      [{ participantId: PARTICIPANT_A, ...mintInvitationToken() }],
+    );
+    expect(w.notifications.trigger.mock.calls.at(-1)?.[0].variables).toMatchObject({
+      styleBackground: '#1e1b4b',
+      styleForeground: '#ffffff',
+    });
+
+    const before = w.notifications.trigger.mock.calls.length;
+    await styled(null).dispatch(w.h.port.get(), view, [
+      { participantId: PARTICIPANT_A, ...mintInvitationToken() },
+    ]);
+    expect(w.notifications.trigger.mock.calls.length).toBe(before + 1);
+    expect(w.notifications.trigger.mock.calls.at(-1)?.[0].variables).toMatchObject({
+      styleBackground: '',
+      styleForeground: '',
+    });
+  });
+
+  it('gives the RPS challenge no style variables (its own template)', async () => {
+    w.h.port.seed(snapshot({ type: 'meetup', state: 'Sent' }));
+    await w.dispatcher.dispatch(
+      w.h.port.get(),
+      {
+        scheme: 'RPS_CHALLENGE',
+        estimate: { currency: 'EUR', effectiveMinor: 0 },
+        rows: [],
+        inviteExpiresAt: null,
+      } as never,
+      [{ participantId: PARTICIPANT_A, ...mintInvitationToken() }],
+    );
+    expect(w.notifications.trigger.mock.calls[0]?.[0].variables).not.toHaveProperty(
+      'styleBackground',
+    );
+  });
+
   it('logs and carries on when one enqueue fails, and never throws', async () => {
     w.h.port.seed(
       snapshot({
@@ -570,6 +632,29 @@ describe('the invitation copy renders (NOT-2)', () => {
     expect(email.body).toContain('€20.00');
     expect(email.body).toContain(`href="${inviteUrl}"`);
     expect(email.body).not.toContain('{{');
+  });
+
+  // TASK-172 · `EVT-15`: the Invitation Style banner (q1272).
+  it('opens the email with a banner in the event’s style, and only when it has one', async () => {
+    const styled = await render('new.event_invitation', 'email', {
+      ...variables,
+      styleBackground: '#1e1b4b',
+      styleForeground: '#ffffff',
+    });
+    expect(styled.body).toMatch(/background(?:-color)?:\s*#1e1b4b/u);
+    expect(styled.body).toMatch(/color:\s*#ffffff/u);
+    expect(styled.body).not.toContain('{{');
+
+    const unstyled = await render('new.event_invitation', 'email', {
+      ...variables,
+      styleBackground: '',
+      styleForeground: '',
+    });
+    expect(unstyled.body).not.toContain('#1e1b4b');
+    expect(unstyled.body).not.toMatch(/font-size:\s*22px/u);
+    // The release before this one sends neither variable; the guard renders without them.
+    const previous = await render('new.event_invitation', 'email', variables);
+    expect(previous.body).not.toMatch(/font-size:\s*22px/u);
   });
 
   it('carries the link unescaped in the SMS, and no token in push or inbox', async () => {

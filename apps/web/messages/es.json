@@ -1081,7 +1081,8 @@
         "send": "Enviar invitaciones",
         "rsvps": "Asistencia",
         "registration-form": "Formulario de registro",
-        "cohosts": "Coanfitriones"
+        "cohosts": "Coanfitriones",
+        "style": "Estilo de invitación"
       },
       "unnamed": "Un amigo",
       "notEditable": "Este evento ya no se puede editar."
@@ -1996,6 +1997,78 @@
       "invitationHint": "Como coanfitrión puedes cambiar los detalles, invitar y enviar novedades.",
       "accept": "Aceptar",
       "decline": "Rechazar"
+    },
+    "style": {
+      "sectionTitle": "Estilo de invitación",
+      "sectionHint": "Un póster, un color, una tipografía y un efecto: en la página del evento, sus invitaciones, su vista previa y sus correos.",
+      "previewLabel": "Vista previa",
+      "previewHeading": "Vista previa",
+      "previewLine": "Así se ve tu invitación.",
+      "posterAlt": "Póster de {title}",
+      "formLabel": "Estilo de invitación",
+      "templatesHeading": "Empieza con una plantilla",
+      "occasionLabel": "Ocasión",
+      "moodLabel": "Ambiente",
+      "any": "Cualquiera",
+      "noTemplates": "Ninguna plantilla coincide. Prueba otra ocasión o ambiente.",
+      "occasion": {
+        "birthday": "Cumpleaños",
+        "dinner": "Cena",
+        "picnic": "Pícnic",
+        "game_night": "Noche de juegos",
+        "happy_hour": "Happy hour",
+        "product_launch": "Lanzamiento"
+      },
+      "mood": {
+        "festive": "Festivo",
+        "cozy": "Acogedor",
+        "elegant": "Elegante",
+        "playful": "Divertido",
+        "calm": "Tranquilo",
+        "bold": "Atrevido"
+      },
+      "colourHeading": "Color",
+      "palette": {
+        "ember": "Brasa",
+        "sunset": "Atardecer",
+        "blush": "Rubor",
+        "cherry": "Cereza",
+        "lilac": "Lila",
+        "midnight": "Medianoche",
+        "ocean": "Océano",
+        "mint": "Menta",
+        "forest": "Bosque",
+        "sand": "Arena",
+        "gold": "Oro",
+        "slate": "Pizarra"
+      },
+      "customHueLabel": "Color personalizado",
+      "fontHeading": "Tipografía",
+      "font": {
+        "classic": "Clásica",
+        "modern": "Moderna",
+        "friendly": "Amable",
+        "script": "Manuscrita",
+        "typewriter": "Máquina de escribir"
+      },
+      "effectHeading": "Efecto",
+      "effectHint": "Los efectos no se muestran a quien haya pedido menos movimiento en su dispositivo.",
+      "effect": {
+        "none": "Ninguno",
+        "confetti": "Confeti",
+        "sparkles": "Destellos",
+        "bubbles": "Burbujas",
+        "snow": "Nieve"
+      },
+      "posterHeading": "Tu propio póster",
+      "posterHint": "Una imagen cuadrada o un GIF animado. Se revisa antes de que alguien lo vea.",
+      "posterLabel": "Sube un póster",
+      "posterRemove": "Usar el dibujo de la plantilla",
+      "uploading": "Subiendo…",
+      "uploadFailed": "No se pudo subir el póster. Prueba con otra imagen.",
+      "customLocked": "Un color o póster personalizado no está incluido en tu plan.",
+      "save": "Guardar estilo",
+      "saved": "Estilo guardado."
     }
   },
   "messages": {
@@ -2603,7 +2676,9 @@
         "rejected_final": "Contrapropuesta rechazada. Era la última ronda, así que queda fuera."
       },
       "toEvent": "Volver al evento"
-    }
+    },
+    "styleInvited": "Estás invitado",
+    "stylePosterAlt": "El póster del evento"
   },
   "play": {
     "heading": "Piedra, papel o tijera",

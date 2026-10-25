@@ -26,6 +26,7 @@ export * from './event-wire.js';
 export * from './event-cohosts.js';
 export * from './event-invitees.js';
 export * from './canva.js';
+export * from './invitation-style.js';
 /* P87b · `EVT-10`: after `event-wire.js`, whose `EventHostSchema` a template's
    content embeds. */
 export * from './event-templates.js';

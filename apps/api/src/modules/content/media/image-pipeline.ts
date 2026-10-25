@@ -80,7 +80,7 @@ export interface RenderedImage {
 export class ImageDecodeError extends Error {
   constructor(
     message: string,
-    readonly kind: 'too_many_pixels' | 'undecodable',
+    readonly kind: 'too_many_pixels' | 'too_many_frames' | 'undecodable',
   ) {
     super(message);
     this.name = 'ImageDecodeError';
@@ -198,6 +198,122 @@ export async function perceptualHash(
   } catch {
     return null;
   }
+}
+
+/** TASK-172 · q1273: what an animated poster may cost. */
+export interface PosterLimits {
+  /** `media.max_animated_frames`. */
+  readonly maxFrames: number;
+  /** `media.max_animated_pixels` — frames × width × height, decoded. */
+  readonly maxAnimatedPixels: number;
+  /** The side of the animated variant; the stills follow the ladder. */
+  readonly animatedSide: number;
+}
+
+/**
+ * A `poster` upload (TASK-172 · `EVT-15`; PRD §12 q1273): **square**, and an
+ * animation **kept** rather than flattened.
+ *
+ * - The still ladder as for any image, centre-cropped square from the first
+ *   frame — what every surface shows, and the static first frame an animation
+ *   falls back to under reduced motion.
+ * - When the source has more than one frame, an `animated` variant: animated
+ *   WebP, square, every frame and its delay, at `animatedSide`. sharp crops
+ *   each frame (`fit: 'cover'` on an animated input works page by page).
+ * - Over `maxFrames`, or over `maxAnimatedPixels` decoded, it is refused —
+ *   `too_many_frames` / `too_many_pixels` — never silently shortened: a poster
+ *   that quietly lost its second half is the bug q1273 records.
+ *
+ * The decode ceiling for the animated read is the animation cap, not
+ * `maxInputPixels`: an animation's `height` is every frame stacked, so the
+ * single-image ceiling would refuse ordinary GIFs, and `maxAnimatedPixels` is
+ * exactly the budget meant for them.
+ */
+export async function renderPoster(
+  source: Buffer,
+  options: ImagePipelineOptions,
+  limits: PosterLimits,
+): Promise<RenderedImage> {
+  const facts = await inspectImage(source, options.maxInputPixels);
+  let frames = 1;
+  try {
+    const animated = await sharp(source, { animated: true, limitInputPixels: false }).metadata();
+    frames = animated.pages ?? 1;
+    if (frames > 1) {
+      if (frames > limits.maxFrames) {
+        throw new ImageDecodeError(
+          `The animation has ${frames} frames; at most ${limits.maxFrames} are kept.`,
+          'too_many_frames',
+        );
+      }
+      const frameHeight = animated.pageHeight ?? facts.height;
+      if ((animated.width ?? facts.width) * frameHeight * frames > limits.maxAnimatedPixels) {
+        throw new ImageDecodeError('Input image exceeds pixel limit', 'too_many_pixels');
+      }
+    }
+  } catch (error) {
+    if (error instanceof ImageDecodeError) throw error;
+    throw new ImageDecodeError(
+      error instanceof Error ? error.message : String(error),
+      'undecodable',
+    );
+  }
+
+  const side = Math.min(facts.width, facts.height, options.maxDimension);
+  const rendered: RenderedVariant[] = [];
+  const sidesProduced = new Set<number>();
+  for (const spec of options.variants.toSorted((a, b) => a.width - b.width)) {
+    const width = Math.min(spec.width, side);
+    if (sidesProduced.has(width)) continue;
+    sidesProduced.add(width);
+    for (const format of options.formats) {
+      rendered.push(await encodeSquare(source, options, spec.name, format, width));
+    }
+  }
+
+  if (frames > 1) {
+    const animatedSide = Math.min(limits.animatedSide, side);
+    const { data, info } = await sharp(source, {
+      animated: true,
+      limitInputPixels: limits.maxAnimatedPixels,
+    })
+      .resize(animatedSide, animatedSide, { fit: 'cover' })
+      .webp({ quality: options.quality })
+      .toBuffer({ resolveWithObject: true });
+    rendered.push({
+      name: 'animated',
+      format: 'webp',
+      contentType: CONTENT_TYPES.webp,
+      body: data,
+      width: info.width,
+      height: info.pageHeight ?? info.height,
+    });
+  }
+
+  return { facts, variants: rendered };
+}
+
+/** One square still, from the first frame. */
+async function encodeSquare(
+  source: Buffer,
+  options: ImagePipelineOptions,
+  name: VariantSpec['name'],
+  format: ImageFormat,
+  side: number,
+): Promise<RenderedVariant> {
+  const { data, info } = await sharp(source, { limitInputPixels: options.maxInputPixels })
+    .rotate()
+    .resize(side, side, { fit: 'cover', withoutEnlargement: true })
+    .toFormat(format, { quality: options.quality })
+    .toBuffer({ resolveWithObject: true });
+  return {
+    name,
+    format,
+    contentType: CONTENT_TYPES[format],
+    body: data,
+    width: info.width,
+    height: info.height,
+  };
 }
 
 async function encodeOne(

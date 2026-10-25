@@ -148,7 +148,16 @@ export type BeforeAfterRole = z.infer<typeof BeforeAfterRoleSchema>;
  * is config — a deployment may drop `large` or change every width, and a client
  * that asked for "the 640px one" would break the first time it did.
  */
-export const MEDIA_VARIANT_NAMES = ['thumb', 'small', 'medium', 'large', 'poster', 'mp4'] as const;
+export const MEDIA_VARIANT_NAMES = [
+  'thumb',
+  'small',
+  'medium',
+  'large',
+  'poster',
+  'mp4',
+  // TASK-172 · q1273: an animated `poster` upload's animated WebP, square.
+  'animated',
+] as const;
 export const MediaVariantNameSchema = z.enum(MEDIA_VARIANT_NAMES);
 export type MediaVariantName = z.infer<typeof MediaVariantNameSchema>;
 
@@ -215,14 +224,18 @@ export const MediaVariantsSchema = z
     large: MediaVariantSchema.optional(),
     poster: MediaVariantSchema.optional(),
     mp4: MediaVariantSchema.optional(),
+    animated: MediaVariantSchema.optional(),
     /** P71: a voice note's one file. Audio has no dimensions, so it is its own shape. */
     audio: AudioVariantSchema.optional(),
   })
   .strict();
 export type MediaVariants = z.infer<typeof MediaVariantsSchema>;
 
-/** The upload purposes a client may name. `voice` selects the audio allow-list. */
-export const MEDIA_UPLOAD_PURPOSES = ['voice'] as const;
+/**
+ * The upload purposes a client may name. `voice` selects the audio allow-list;
+ * `poster` (TASK-172 · q1273) crops square and keeps an animation.
+ */
+export const MEDIA_UPLOAD_PURPOSES = ['voice', 'poster'] as const;
 export const MediaUploadPurposeSchema = z.enum(MEDIA_UPLOAD_PURPOSES);
 export type MediaUploadPurpose = z.infer<typeof MediaUploadPurposeSchema>;
 
@@ -544,6 +557,8 @@ export const MediaViewSchema = MediaSchema.extend({
       large: MediaVariantLinkSchema.optional(),
       poster: MediaVariantLinkSchema.optional(),
       mp4: MediaVariantLinkSchema.optional(),
+      // TASK-172: an animated poster's animated WebP; strict, so it must be listed here too.
+      animated: MediaVariantLinkSchema.optional(),
       audio: AudioVariantLinkSchema.optional(),
     })
     .strict(),

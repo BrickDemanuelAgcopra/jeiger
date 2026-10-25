@@ -19,7 +19,7 @@ import { ImageResponse } from 'next/og';
 import { NextResponse } from 'next/server';
 import { createElement } from 'react';
 import { jeigerTokens, oklchToHex } from '@jeiger/config';
-import { IdSchema } from '@jeiger/contracts';
+import { EventInvitationStyleSchema, IdSchema, type InvitationStyleView } from '@jeiger/contracts';
 
 import { PREVIEW_IMAGE_SIZE } from '@/lib/event-preview';
 import { rawApiFetch } from '@/lib/server/api-client';
@@ -73,6 +73,10 @@ export async function GET(
     }
   }
 
+  // TASK-172 · `EVT-15`: a styled Meetup's card is in its own colours, the
+  // text colour the style computed (AA). Read anonymously, as the rest here.
+  const look = await anonymousStyle(eventId, forward);
+
   return new ImageResponse(
     createElement(
       'div',
@@ -83,8 +87,11 @@ export async function GET(
           display: 'flex',
           alignItems: 'flex-end',
           padding: 72,
-          background: FILL,
-          color: INK,
+          background:
+            look === null
+              ? FILL
+              : `linear-gradient(135deg, ${look.background} 0%, ${look.background} 60%, ${look.accent} 100%)`,
+          color: look === null ? INK : look.foreground,
           fontSize: 64,
           fontWeight: 700,
           lineHeight: 1.1,
@@ -94,4 +101,22 @@ export async function GET(
     ),
     { ...PREVIEW_IMAGE_SIZE, headers: { 'Cache-Control': CACHE } },
   );
+}
+
+/** The event's resolved style, as a stranger may read it; `null` for none or any refusal. */
+async function anonymousStyle(
+  eventId: string,
+  forward: ReturnType<typeof forwardedFrom>,
+): Promise<InvitationStyleView | null> {
+  try {
+    const response = await rawApiFetch({
+      path: `/events/${encodeURIComponent(eventId)}/invitation-style`,
+      forward,
+    });
+    if (!response.ok) return null;
+    const parsed = EventInvitationStyleSchema.safeParse(await response.json());
+    return parsed.success ? parsed.data.style : null;
+  } catch {
+    return null;
+  }
 }
