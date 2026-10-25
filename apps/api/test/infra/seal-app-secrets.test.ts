@@ -47,6 +47,14 @@ function smtpUrlMode(): string[] {
   return logicalLines.slice(start + 1, end).map((line) => line.trim());
 }
 
+/** The `--canva-secret` mode's block (TASK-177). */
+function canvaSecretMode(): string[] {
+  const start = logicalLines.findIndex((line) => line === 'if [[ $MODE == --canva-secret ]]; then');
+  const end = logicalLines.findIndex((line, index) => index > start && line === 'fi');
+  expect(start, 'seal-app-secrets.sh has no --canva-secret mode').toBeGreaterThan(-1);
+  return logicalLines.slice(start + 1, end).map((line) => line.trim());
+}
+
 /** Each `seal "$NS" jeiger-<name> …` call, with the keys it writes. */
 function sealedSecrets(): Map<string, string[]> {
   const sealed = new Map<string, string[]>();
@@ -134,6 +142,48 @@ describe('seal-app-secrets.sh', () => {
     // Both credentials reach python3 as file paths, never as argv values.
     expect(encode).toContain('"${WORK}/smtp-user" "${WORK}/smtp-password"');
     expect(encode).not.toMatch(/\$smtp_password|\$\{smtp_password\}/u);
+  });
+
+  // TASK-177 (q1286): Canva's client secret goes to api-core alone, the way
+  // SMTP_URL goes to the notification-worker — merged, strict scope — but from
+  // the pipe rather than a file: the plaintext is never on disk.
+  it('merges CANVA_CLIENT_SECRET, and nothing else, into the api-core Secret', () => {
+    const mode = canvaSecretMode();
+    const create = mode.filter((line) => line.startsWith('kubectl create secret generic '));
+    expect(create).toHaveLength(1);
+    expect(create[0]).toMatch(/^kubectl create secret generic jeiger-api-core /u);
+    expect(
+      [...create[0]!.matchAll(/--from-(\w+)=([A-Za-z0-9_.]+)=(\S+)/gu)].map((m) => m.slice(1)),
+    ).toEqual([['file', 'CANVA_CLIENT_SECRET', '/dev/stdin']]);
+    expect(create[0]).toContain('--dry-run=client');
+
+    const seal = mode[mode.indexOf(create[0]!) + 1] ?? '';
+    expect(seal).toMatch(/^kubeseal /u);
+    expect(seal).toContain('--scope strict');
+    expect(seal).toContain('--merge-into "${WORK}/merged.yaml"');
+
+    const write = mode.indexOf('cat -- "${WORK}/spliced.yaml" >"$file"');
+    expect(mode.filter((line) => line.includes('>"$file"'))).toHaveLength(1);
+    const refusals = mode
+      .map((line, index) => ({ line, index }))
+      .filter(({ line }) => line.includes('the committed file is unchanged.'));
+    expect(refusals).toHaveLength(3);
+    for (const { index } of refusals) expect(index).toBeLessThan(write);
+  });
+
+  it('reads the Canva secret twice at hidden prompts, never in argv, never on disk', () => {
+    const mode = canvaSecretMode();
+    const prompts = mode.filter((line) => line.startsWith('read '));
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) expect(prompt).toMatch(/^read -rsp /u);
+    // Past its checks, the value is named once: by the builtin piping it to kubectl.
+    const uses = mode.filter(
+      (line) => /\$canva_secret|\$\{canva_secret\}/u.test(line) && !line.startsWith('[['),
+    );
+    expect(uses).toEqual([`printf '%s' "$canva_secret" |`]);
+    expect(mode).toContain('unset canva_secret');
+    expect(mode).toContain('unset canva_again');
+    expect(mode.join(' ')).not.toMatch(/\bput "|canva-secret"/u);
   });
 
   // Review of PR #23: an unanswered STRIPE_WEBHOOK_SECRET sealed as the literal
