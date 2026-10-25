@@ -173,6 +173,8 @@ const digestOf = (document: OpenAPIObject): SurfaceDigest =>
  */
 const EXCLUDED = new Set([
   'StripeWebhookController.stripe',
+  // TASK-191: the Connected-accounts destination's route (PRD §12 q1303). Same reason.
+  'StripeWebhookController.stripeConnect',
   // P70: the ID provider's signed decision. No client calls it; publishing it helps a prober.
   'VeriffWebhookController.veriff',
   // P78: Apple's Server Notifications v2 and Play's RTDN push. Same reason.

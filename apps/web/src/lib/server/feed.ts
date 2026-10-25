@@ -142,9 +142,13 @@ export function cardQuotaResets(
  * visitor and them is an account, and choosing one goes to sign-in and back
  * (TASK-117n; before it, all six were hidden and the card's menu opened
  * empty). The card draws them with no mark (`upgradeLabel={null}`, owner,
- * TASK-144): the press already says it. Gift this and Create Event stay
- * hidden: each is behind a flag this page does not read for a visitor (`gift_this`,
- * `date_events`), and offering them would promise what may be switched off. This is not a duplicate of the `can()` pipeline — an anonymous caller
+ * TASK-144): the press already says it. Gift this joins them (PRD §12 q1301,
+ * TASK-191): `gift_this` is on for everyone in production (q1300), so the
+ * entry a visitor would see signed in is offered the same way, unmarked, and
+ * leads to sign-in. Create Meetup and Set Up a Date stay hidden: each is
+ * gated by geo, mode or a targeted flag (`date_events`) this page cannot
+ * resolve for a visitor, and offering them would promise what may be refused.
+ * This is not a duplicate of the `can()` pipeline — an anonymous caller
  * resolves every gated key to denied there too — it is what the page uses when
  * there is no session to ask about, so a logged-out home feed makes no request
  * at all before it can render.
@@ -156,7 +160,7 @@ export const SIGNED_OUT_AVAILABILITY: ProductCardAvailability = {
   like: 'upgrade',
   wishlist: 'upgrade',
   rate: 'upgrade',
-  gift: 'hide',
+  gift: 'upgrade',
   'create-meetup-event': 'hide',
   'create-date-event': 'hide',
 };

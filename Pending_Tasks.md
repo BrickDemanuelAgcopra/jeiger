@@ -55,3 +55,5 @@ kebab to a creator filling in every detail, with working forms, a Partiful-style
 Partiful feature list." One PR per task, in this order; each cites its PRD IDs and carries unit + integration +
 one Playwright spec and `docs/tasks/completed/TASK-17x.md`. Every capability ships behind a flag that is off.
 Decisions and working defaults: PRD §12 q1260–q1270; design: PDD §8.13.
+
+## Part I — Gift this live, end to end (owner, 2026-10-25; local window 3)

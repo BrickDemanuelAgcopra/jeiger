@@ -1,6 +1,19 @@
 /**
- * `POST /api/v1/webhooks/stripe` — the one unauthenticated route in this module
- * (`PAY-1`; PDD §14 "Webhooks signature-verified and idempotent").
+ * `POST /api/v1/webhooks/stripe` and `POST /api/v1/webhooks/stripe/connect` —
+ * the unauthenticated routes in this module (`PAY-1`; PDD §14 "Webhooks
+ * signature-verified and idempotent").
+ *
+ * ## Two destinations, two secrets (TASK-191)
+ *
+ * Stripe delivers an Express account's `account.updated` and `payout.*` only
+ * to an event destination scoped to *Connected accounts*; one scoped to *Your
+ * account* never sees them (docs.stripe.com/connect/webhooks). Each
+ * destination signs with its own `whsec_`. So each has its own route and its
+ * own secret — `STRIPE_WEBHOOK_SECRET` for the platform's events,
+ * `STRIPE_CONNECT_WEBHOOK_SECRET` for connected accounts' — rather than one
+ * route trying both: a delivery verifies against exactly one secret, and a
+ * leaked secret signs for one destination only. Both feed the same
+ * dispatcher, whose claim on the event id keeps either idempotent.
  *
  * ## The signature is verified here, against the real library, in every environment
  *
@@ -97,7 +110,29 @@ export class StripeWebhookController {
     @Req() request: RawBodyRequest,
     @Headers('stripe-signature') signature: string | undefined,
   ): Promise<{ received: true; status: string }> {
-    const secret = this.env.get('STRIPE_WEBHOOK_SECRET');
+    return this.receive(request, signature, this.env.get('STRIPE_WEBHOOK_SECRET'));
+  }
+
+  @Post('stripe/connect')
+  @Public()
+  @ApiOperation({
+    summary: 'Stripe event delivery from connected accounts.',
+    description:
+      'The Connected-accounts destination (account.updated, payout.*), verified with its own secret; otherwise as POST /webhooks/stripe.',
+  })
+  @ApiExcludeEndpoint()
+  async stripeConnect(
+    @Req() request: RawBodyRequest,
+    @Headers('stripe-signature') signature: string | undefined,
+  ): Promise<{ received: true; status: string }> {
+    return this.receive(request, signature, this.env.get('STRIPE_CONNECT_WEBHOOK_SECRET') ?? '');
+  }
+
+  private async receive(
+    request: RawBodyRequest,
+    signature: string | undefined,
+    secret: string,
+  ): Promise<{ received: true; status: string }> {
     if (secret.length === 0 || secret === PLACEHOLDER_SECRET) {
       // 503 rather than 400: the request may be perfectly valid; this
       // deployment simply has no endpoint secret to check it against.
