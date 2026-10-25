@@ -18,12 +18,25 @@
  *   published, and not a Date Event;
  * - a cover `MEDIA_CARDS` answers — approved — that is **public** (a variant
  *   with a CDN `url`, never only a signed one) and not sensitive.
+ *
+ * ## The render is cached (TASK-179)
+ *
+ * The route is `@Public()`, and a render decodes a cover of up to 15 MB twice.
+ * So the PNG is kept in Redis under the event **and its cover's id**
+ * (`event:preview:v1:<eventId>:<coverMediaId>`, a day): a new cover is a new
+ * key, which is the invalidation, and the old key expires on its own. Every
+ * gate above is still asked on every request, before the cache — a cached
+ * picture is never served for an event or a cover that has stopped being
+ * public. Concurrent misses for one key in one process share one render. A
+ * Redis error is a miss, never a refusal: the picture is drawn and not kept.
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import sharp from 'sharp';
 import type { MediaView } from '@jeiger/contracts';
 
+import { InjectRedis } from '../../../infra/redis/redis.decorators.js';
+import type { RedisKeyValue } from '../../../infra/redis/redis.types.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import {
   MEDIA_CARDS,
@@ -34,6 +47,7 @@ import { MEDIA_PIXELS, type MediaPixelsPort } from '../../content/media/media-pi
 import { FlagsService } from '../../flags/flags.service.js';
 import { EventAccess } from '../access/event-access.service.js';
 import { EventRejectedError } from '../event-errors.js';
+import { PREVIEW_IMAGE_CACHE_PREFIX, PREVIEW_IMAGE_CACHE_SECONDS } from '../event.constants.js';
 
 /** The Open Graph / `summary_large_image` frame. */
 export const PREVIEW_WIDTH = 1200;
@@ -45,11 +59,14 @@ export const PREVIEW_SOURCE_MAX_BYTES = 15 * 1024 * 1024;
 @Injectable()
 export class EventPreviewImageService {
   private readonly logger = new Logger(EventPreviewImageService.name);
+  /** Renders in flight in this process, by cache key. */
+  private readonly drawing = new Map<string, Promise<Buffer | undefined>>();
 
   constructor(
     private readonly access: EventAccess,
     private readonly flags: FlagsService,
     private readonly config: ConfigStore,
+    @InjectRedis('cache') private readonly redis: RedisKeyValue,
     @Optional() @Inject(MEDIA_CARDS) private readonly cards?: MediaCardsPort,
     @Optional() @Inject(MEDIA_PIXELS) private readonly pixels?: MediaPixelsPort,
   ) {}
@@ -74,6 +91,39 @@ export class EventPreviewImageService {
     const view = drawableUnasked((await this.cards.cardsFor([coverMediaId])).get(coverMediaId));
     if (view === undefined || !isPublic(view)) return undefined;
 
+    const key = `${PREVIEW_IMAGE_CACHE_PREFIX}:${eventId}:${coverMediaId}`;
+    const cached = await this.cached(key);
+    if (cached !== undefined) return cached;
+
+    const inFlight = this.drawing.get(key);
+    if (inFlight !== undefined) return inFlight;
+    const drawn = this.draw(eventId, coverMediaId).finally(() => this.drawing.delete(key));
+    this.drawing.set(key, drawn);
+    const png = await drawn;
+    if (png !== undefined) await this.keep(key, png);
+    return png;
+  }
+
+  private async cached(key: string): Promise<Buffer | undefined> {
+    try {
+      const value = await this.redis.get(key);
+      return value === null ? undefined : Buffer.from(value, 'base64');
+    } catch (error) {
+      this.logger.warn(`preview cache read failed; drawing: ${messageOf(error)}`);
+      return undefined;
+    }
+  }
+
+  private async keep(key: string, png: Buffer): Promise<void> {
+    try {
+      await this.redis.set(key, png.toString('base64'), 'EX', PREVIEW_IMAGE_CACHE_SECONDS);
+    } catch (error) {
+      this.logger.warn(`preview cache write failed: ${messageOf(error)}`);
+    }
+  }
+
+  private async draw(eventId: string, coverMediaId: string): Promise<Buffer | undefined> {
+    if (this.pixels === undefined) return undefined;
     const found = await this.pixels.bytesFor('event', eventId, [coverMediaId], {
       maxWidth: PREVIEW_WIDTH,
       maxBytes: PREVIEW_SOURCE_MAX_BYTES,
@@ -103,12 +153,14 @@ export class EventPreviewImageService {
         .png()
         .toBuffer();
     } catch (error) {
-      this.logger.warn(
-        `the preview of ${eventId} could not be drawn: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.warn(`the preview of ${eventId} could not be drawn: ${messageOf(error)}`);
       return undefined;
     }
   }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** A cover a crawler may fetch: at least one variant on the public CDN (`url`, not `signedUrl`). */
