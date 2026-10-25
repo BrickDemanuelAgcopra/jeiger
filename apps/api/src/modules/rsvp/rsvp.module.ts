@@ -53,6 +53,7 @@ import {
   RsvpGroupSignalContributor,
   RsvpProfileStatContributor,
 } from './contributors/rsvp-registrations.js';
+import { RsvpInviteeSource } from './contributors/rsvp-invitee.source.js';
 import { EventBroadcastAudience } from './contributors/event-broadcast-audience.js';
 import { RsvpSegmentRules } from './contributors/rsvp-segment-rules.js';
 import { AttendanceService } from './attendance/attendance.service.js';
@@ -308,6 +309,8 @@ export class RsvpModule {
         // P86a · `RSVP-3`: `events_attended`, beside P48's `rsvp_count`.
         RsvpAttendedStatContributor,
         RsvpAttendanceContributor,
+        // TASK-170 · `EVT-11`: Yes answers on the organizer's events, for the invitee picker.
+        RsvpInviteeSource,
         // P50 · a group's attendance for its statistics.
         RsvpGroupSignalContributor,
         // P86a · `RSVP-2`, `RSVP-3`.

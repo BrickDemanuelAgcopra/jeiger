@@ -569,6 +569,33 @@ const sectionGatedKeys = [
      */
     gates: [],
   }),
+  /*
+   * TASK-170 · `EVT-11`, `EVT-13` (owner, 2026-10-24; PRD §12 q1266, q1267).
+   * No gated keys, `product_comments`' posture: §29 sells no tier of either, so
+   * each read asks its flag in the service (the picker) or on the page (the
+   * preview).
+   */
+  define({
+    key: 'event_invitee_picker',
+    description:
+      'The participants form offers JEIGER people — accepted friends, past guests of your events ' +
+      'and members of your groups — and invites them by account, so they answer in the app ' +
+      '(TASK-170). Off: the suggestions read answers nothing and the form keeps typed entry only.',
+    source:
+      'PRD EVT-11, EVT-6; PRD §12 q1266; ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
+    key: 'event_link_previews',
+    description:
+      'A shared `/events/:id` link unfurls with an Open Graph / Twitter card and a 1200×630 image ' +
+      'drawn from the public cover (TASK-170). Off: the page declares no preview.',
+    source:
+      'PRD EVT-13; PRD §12 q1267; ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
   define({
     key: 'page_upgrades',
     description:

@@ -100,6 +100,8 @@ import { HOME_BRANDS } from './account/home-brands.port.js';
 import { HomeBrandsProvider } from './account/home-brands.provider.js';
 import { AccountContactsProvider } from './account/account-contacts.provider.js';
 import { ACCOUNT_SIGNALS } from './account/account-signals.port.js';
+import { ACCOUNT_STANDING } from './account/account-standing.port.js';
+import { AccountStandingProvider } from './account/account-standing.provider.js';
 import { AccountSignalsProvider } from './account/account-signals.provider.js';
 import { RoomTokenService } from './tokens/room-token.service.js';
 import { CredentialVaultService } from './crypto/credential-vault.service.js';
@@ -246,6 +248,9 @@ export class IdentityModule {
         // P90d · verified addresses for the marketing fan-out only (q731, q247).
         AccountContactsProvider,
         { provide: ACCOUNT_CONTACTS, useExisting: AccountContactsProvider },
+        // TASK-170 · whether an account id is a live account, for an add by account (#146 review).
+        AccountStandingProvider,
+        { provide: ACCOUNT_STANDING, useExisting: AccountStandingProvider },
         // TASK-107b · an account's home brand, for the ledger's brand attribution (ADR-170 §4).
         HomeBrandsProvider,
         { provide: HOME_BRANDS, useExisting: HomeBrandsProvider },
@@ -343,6 +348,7 @@ export class IdentityModule {
         ROOM_TOKENS,
         ACCOUNT_SIGNALS,
         ACCOUNT_CONTACTS,
+        ACCOUNT_STANDING,
         HOME_BRANDS,
       ],
     };

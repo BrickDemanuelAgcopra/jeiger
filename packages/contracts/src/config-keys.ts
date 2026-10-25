@@ -566,6 +566,19 @@ const eventKeys = [
     description: 'How many participants one organizer may add across all events in a day.',
   }),
   /*
+   * TASK-170 · `EVT-11` (PRD §12 q1266). The picker answers names to choose
+   * from, never a directory: twenty is a screenful, and the sources are each
+   * bounded before they are merged.
+   */
+  define({
+    key: 'event.invitee_suggestions_max',
+    schema: z.int().min(1).max(50),
+    default: 20,
+    scope: 'global',
+    source: 'PRD EVT-11; PRD §12 q1266 — TASK-170 working default',
+    description: 'The most people one invitee-picker read suggests.',
+  }),
+  /*
    * P49 · `EVT-8`, `EVT-9`. Feature map §11's Super Admin column: "Recurrence
    * engine, limits", "Allowed providers, Zoom OAuth, privacy rule", "Calendar
    * config, integration mgmt". No document gives a number; each default is an

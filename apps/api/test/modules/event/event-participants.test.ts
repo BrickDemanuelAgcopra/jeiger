@@ -10,6 +10,9 @@
  * - **Only somebody who may change the event** may add, list or remove.
  * - **A Date Event invitee must be a match** while `date_event.require_match` is
  *   on (P61) — and with nothing registered to check, nobody is.
+ * - **An invitee named by account must be invitable** (TASK-170, the #146
+ *   review): a live account, not a host, not blocked either way — one refusal
+ *   for every case, and a refusal whenever the answer cannot be had.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -56,10 +59,29 @@ class FakeRedis {
   }
 }
 
+/** Who is a live account and who has blocked whom, for the add-by-account rule. */
+function fakePeople() {
+  const inactive = new Set<string>();
+  const blocks: [string, string][] = [];
+  return {
+    inactive,
+    blocks,
+    accounts: { isActive: vi.fn(async (id: string) => !inactive.has(id)) },
+    graph: {
+      isBlockedEitherWay: vi.fn(async (a: string, b: string) =>
+        blocks.some(([x, y]) => (x === a && y === b) || (x === b && y === a)),
+      ),
+      blockedIdsFor: vi.fn(async () => []),
+      areFriends: vi.fn(async () => false),
+    },
+  };
+}
+
 function build(
   store: FakeEventStore,
   config: Record<string, unknown> = {},
   redis = new FakeRedis(),
+  people: ReturnType<typeof fakePeople> | { accounts: unknown; graph?: unknown } = fakePeople(),
 ) {
   const audit = fakeAudit();
   const events = fakeEvents();
@@ -86,6 +108,8 @@ function build(
     events as never,
     vault as never,
     matches,
+    people.accounts as never,
+    people.graph as never,
   );
   return { service, audit, events, vault, redis, throttle, matches };
 }
@@ -398,5 +422,126 @@ describe('a Date Event invitee (P61, date_event.require_match)', () => {
 
     await service.add(ORGANIZER, EVENT, guest(1));
     expect(await store.participantsFor(EVENT)).toHaveLength(1);
+  });
+});
+
+const byAccount = (userId: string) => ({ name: 'Friend', userId });
+
+describe('an invitee named by account (TASK-170, the #146 review)', () => {
+  const FRIEND = 'aaaaaaaa-0000-4000-8000-0000000000f2';
+  const NOT_ELIGIBLE = { reason: 'invitee_not_eligible', details: undefined };
+
+  /** The refusal as a client sees it: the reason, the message, nothing else. */
+  async function refusalSeen(run: () => Promise<unknown>) {
+    const error = await refusalOf(run);
+    return { reason: error.reason, message: error.message, details: error.details };
+  }
+
+  function meetup(people = fakePeople()) {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'meetup' }));
+    return { store, people, ...build(store, {}, new FakeRedis(), people) };
+  }
+
+  it('adds a live, unblocked account, and asks about the organizer and the invitee', async () => {
+    const { service, store, people } = meetup();
+
+    await service.add(ORGANIZER, EVENT, byAccount(FRIEND));
+    expect(people.accounts.isActive).toHaveBeenCalledWith(FRIEND);
+    expect(people.graph.isBlockedEitherWay).toHaveBeenCalledWith(ORGANIZER, FRIEND);
+    expect((await store.participantsFor(EVENT)).map((row) => row.userId)).toEqual([FRIEND]);
+  });
+
+  it('refuses somebody the organizer has blocked', async () => {
+    const { service, store, people, audit } = meetup();
+    people.blocks.push([ORGANIZER, FRIEND]);
+
+    expect(await refusalSeen(() => service.add(ORGANIZER, EVENT, byAccount(FRIEND)))).toMatchObject(
+      NOT_ELIGIBLE,
+    );
+    expect(await store.participantsFor(EVENT)).toHaveLength(0);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('refuses somebody who has blocked the organizer, with the very same refusal', async () => {
+    const one = meetup();
+    one.people.blocks.push([ORGANIZER, FRIEND]);
+    const other = meetup();
+    other.people.blocks.push([FRIEND, ORGANIZER]);
+
+    const blocking = await refusalSeen(() => one.service.add(ORGANIZER, EVENT, byAccount(FRIEND)));
+    const blockedBy = await refusalSeen(() =>
+      other.service.add(ORGANIZER, EVENT, byAccount(FRIEND)),
+    );
+    expect(blockedBy).toEqual(blocking);
+    expect(await other.store.participantsFor(EVENT)).toHaveLength(0);
+  });
+
+  it('refuses when the blocks cannot be read (fail closed)', async () => {
+    const { service, store, people } = meetup();
+    people.graph.isBlockedEitherWay.mockRejectedValueOnce(new Error('postgres unavailable'));
+
+    expect(await refusalSeen(() => service.add(ORGANIZER, EVENT, byAccount(FRIEND)))).toMatchObject(
+      NOT_ELIGIBLE,
+    );
+    expect(await store.participantsFor(EVENT)).toHaveLength(0);
+  });
+
+  it('refuses every add by account in a process with no social graph', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'meetup' }));
+    const { service } = build(store, {}, new FakeRedis(), {
+      accounts: { isActive: async () => true },
+    });
+
+    expect(await refusalSeen(() => service.add(ORGANIZER, EVENT, byAccount(FRIEND)))).toMatchObject(
+      NOT_ELIGIBLE,
+    );
+    // A name with an address needs no graph.
+    await service.add(ORGANIZER, EVENT, guest(1));
+    expect(await store.participantsFor(EVENT)).toHaveLength(1);
+  });
+
+  it('refuses an account that does not exist or is not active, with the same refusal', async () => {
+    const blocked = meetup();
+    blocked.people.blocks.push([FRIEND, ORGANIZER]);
+    const reference = await refusalSeen(() =>
+      blocked.service.add(ORGANIZER, EVENT, byAccount(FRIEND)),
+    );
+
+    const { service, store, people } = meetup();
+    people.inactive.add(FRIEND);
+    expect(await refusalSeen(() => service.add(ORGANIZER, EVENT, byAccount(FRIEND)))).toEqual(
+      reference,
+    );
+    expect(await store.participantsFor(EVENT)).toHaveLength(0);
+  });
+
+  it('refuses when the account cannot be looked up (fail closed)', async () => {
+    const { service, store, people } = meetup();
+    people.accounts.isActive.mockRejectedValueOnce(new Error('postgres unavailable'));
+
+    expect(await refusalSeen(() => service.add(ORGANIZER, EVENT, byAccount(FRIEND)))).toMatchObject(
+      NOT_ELIGIBLE,
+    );
+    expect(await store.participantsFor(EVENT)).toHaveLength(0);
+  });
+
+  it('refuses the organizer’s own account', async () => {
+    const { service, store, people } = meetup();
+
+    expect(
+      await refusalSeen(() => service.add(ORGANIZER, EVENT, byAccount(ORGANIZER))),
+    ).toMatchObject(NOT_ELIGIBLE);
+    expect(people.accounts.isActive).not.toHaveBeenCalled();
+    expect(await store.participantsFor(EVENT)).toHaveLength(0);
+  });
+
+  it('still counts a refused add against the daily throttle', async () => {
+    const { service, people, redis } = meetup();
+    people.blocks.push([FRIEND, ORGANIZER]);
+
+    await refusalOf(() => service.add(ORGANIZER, EVENT, byAccount(FRIEND)));
+    expect([...redis.counts.values()]).toEqual([1]);
   });
 });
