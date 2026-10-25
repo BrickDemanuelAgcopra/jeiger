@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-190 · HOME-3, HOME-5, COL-2, PAY-3, FLAG-1 · PRD §12 q1300 (owner, 2026-10-25, relayed by the
+# prod operator): Gift this goes straight to LIVE on prod — `gift_this` State = enabled, Targeting
+# {} (everyone), and the Free plan's `gift.send` = true. No tester cohort: prod runs the Stripe
+# SANDBOX account "Jeiger sandbox" (test-mode keys), so no real money moves; live keys later replace
+# them with no code change. Supersedes TASK-145's block (ops/task-145-card-menu-flags-prod,
+# f6fa25a1, never acked) for Gift; its Date lines belong to window 1's q1252 block
+# (ops/task-153-date-flags-prod) and are NOT in this file.
+#
+# WAITS FOR, in this order (operator's ORDER, 2026-10-25):
+#   1. v0.7.8 on prod (carries TASK-191: the Stripe SDK at 2026-09-30.endive, `--stripe` sealing,
+#      the publishable key in the web images, Gift this drawn signed out — q1301).
+#   2. TASK-191's block (ops/task-191-stripe-sandbox-prod) run and verified: real sandbox keys
+#      sealed, api-core restarted. Before that a gift answers 503 `payments_unavailable` (q1238).
+# V0 prints the api-core image so the operator can see (1) before F1.
+#
+# State read 2026-10-25 (operator, read-only, origin/main e2c4b385): anonymous GET
+#   https://api.jeiger.com/api/v1/flags/evaluate → "gift_this": false. The Free plan's gift.send
+#   cell is UNREAD from here (the local Claude's prod psql read needs the owner); V0 reads it.
+#
+# ---- V0 · before (read-only; operator or local) ----------------------------------------------
+#   bash gift-flag-prod.sh before     prints the gift_this row, Free's WHOLE matrix and the api-core
+#                                     image, and keeps them in ./gift-flag-prod.before.txt (verify and
+#                                     rolledback compare against that file — run all three from the
+#                                     same directory). Asserts nothing.
+#
+# ---- F1 · the flag (owner, admin console, signed in with TOTP) -------------------------------
+#   https://admin.jeiger.com → System ▸ Feature flags → gift_this:
+#     State = enabled, Targeting = {} (empty = everyone), Rollout % as is. Save.
+#   (`enabled`, not `rollout`: rollout buckets by user id.) The API answers at once.
+#
+# ---- F2 · the Free plan cell (owner, same console) -------------------------------------------
+#   Subscriptions ▸ Entitlements → Free. Save matrix REPLACES the whole matrix, so re-enter EVERY
+#   row V0 printed exactly as printed, then add:
+#     gift.send            true
+#   → Save matrix. Cached matrices lapse within entitlement.cache_ttl_seconds (≤ 60 s).
+#
+# ---- V1–V2 · the verify (read-only; this script) ---------------------------------------------
+#   bash gift-flag-prod.sh verify       after F1 + F2
+#     V1: anonymous /flags/evaluate answers gift_this True (polled ≤ 2 min).
+#     V2: the row is enabled with {}, Free has gift.send = true, and every other cell V0 printed is
+#         still there with the same value (F2 dropped nothing).
+#   Then the owner, signed in as a consumer on https://jeiger.com: a card's ⋯ shows Gift this,
+#   unmarked. (Signed out it shows too and leads to sign-in — q1301, from v0.7.8.)
+#
+# ---- R1–R2 · the rollback ---------------------------------------------------------------------
+#   R1 (owner): gift_this State = disabled, Save.
+#   R2 (owner): Free's matrix back to exactly what V0 printed — i.e. without gift.send unless V0
+#   had it — Save matrix.
+#   bash gift-flag-prod.sh rolledback   V1 answers False; the row is disabled; Free's cells equal V0's.
+#   A gift already paid stays valid and redeemable after R1/R2: the flag gates sending, not redeeming.
+set -euo pipefail
+export LC_ALL=C
+API=https://api.jeiger.com/api/v1
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+BEFORE=./gift-flag-prod.before.txt
+mode="${1:?usage: bash gift-flag-prod.sh before|verify|rolledback}"
+stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+case "$mode" in before) want="" ;; verify) want=True ;; rolledback) want=False ;; *) stop "unknown mode: $mode" ;; esac
+[ "$mode" = before ] || [ -s "$BEFORE" ] || stop "no $BEFORE here: run 'before' first, from this directory"
+echo "== gift flag $mode, $(date -u +%FT%TZ)"
+
+if [ "$mode" != before ]; then
+# V1 · the API's anonymous answer (polled: Targeting {} makes it the same for everybody).
+for i in $(seq 1 8); do
+  got=$(curl -s -m 20 "$API/flags/evaluate" | python -I -c '
+import json, sys
+print(json.load(sys.stdin)["flags"].get("gift_this"))' | tr -d '\015')
+  echo "   V1 attempt $i: gift_this = $got"
+  [ "$got" = "$want" ] && break
+  [ "$i" = 8 ] && stop "V1: /flags/evaluate still answers gift_this '$got', expected '$want'"
+  sleep 15
+done
+fi
+
+# V0 / V2 · the image, the row and Free's whole matrix (read-only transaction).
+out="$("$SSH" -o BatchMode=yes -o ConnectTimeout=15 brick@84.247.158.100 'bash -s' <<'REMOTE'
+sudo -n k3s kubectl -n prod get deploy api-core -o jsonpath='image|{.spec.template.spec.containers[0].image}{"\n"}'
+sudo -n k3s kubectl -n prod-data exec -i pg-jeiger-2 -c postgres -- psql -X -q -d jeiger -At -F "|" <<'SQL'
+BEGIN READ ONLY;
+SELECT 'cell', e.feature_key, e.value_json::text
+  FROM plans p JOIN entitlements e ON e.plan_id = p.id
+ WHERE p.slug = 'free' AND p.audience = 'consumer'
+ ORDER BY e.feature_key;
+SELECT 'flag', key, state, targeting_json::text FROM feature_flags WHERE key = 'gift_this';
+ROLLBACK;
+SQL
+REMOTE
+)"
+out="$(tr -d '\015' <<<"$out")"
+printf '%s\n' "$out"
+grep -q '^flag|gift_this|' <<<"$out" || stop "no gift_this row read (the read failed?)"
+grep -q '^cell|' <<<"$out" || stop "no Free cell read (no Free plan, or the read failed?)"
+
+cells() { grep '^cell|' "$@" | LC_ALL=C sort; }
+case "$mode" in
+before)
+  printf '%s\n' "$out" >"$BEFORE"
+  echo "== BEFORE snapshot kept in $BEFORE ($(cells "$BEFORE" | wc -l) Free cells; nothing asserted)"
+  ;;
+verify)
+  grep -q '^flag|gift_this|enabled|{}$' <<<"$out" || stop 'V2: gift_this is not enabled with targeting {}'
+  grep -q '^cell|gift.send|true$' <<<"$out" || stop 'V2: Free has no gift.send = true'
+  while IFS= read -r line; do
+    case "$line" in cell\|gift.send\|*) continue ;; esac
+    grep -qxF -- "$line" <<<"$out" || stop "V2: F2 dropped or changed a Free cell V0 printed: $line"
+  done < <(cells "$BEFORE")
+  extra="$(comm -13 <(cells "$BEFORE" | grep -v '^cell|gift\.send|') <(cells <<<"$out" | grep -v '^cell|gift\.send|'))"
+  [ -z "$extra" ] || stop "V2: Free has cells V0 did not print (F2 added more than gift.send): $extra"
+  echo '== VERIFY PASSED (now the owner checks a card'"'"'s ⋯ signed in on jeiger.com)'
+  ;;
+rolledback)
+  grep -q '^flag|gift_this|disabled|' <<<"$out" || stop 'R1: gift_this is not disabled'
+  [ "$(cells "$BEFORE")" = "$(cells <<<"$out")" ] ||
+    stop "R2: Free's cells differ from V0's:
+$(diff <(cells "$BEFORE") <(cells <<<"$out") || true)"
+  echo '== ROLLBACK VERIFIED'
+  ;;
+esac
