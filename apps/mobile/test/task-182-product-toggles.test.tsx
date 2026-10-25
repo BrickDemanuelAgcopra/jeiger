@@ -46,7 +46,7 @@ const mockFeed = {
   setProductLike: jest.fn(),
   setProductWishlist: jest.fn(),
   rateProduct: jest.fn(),
-  recordProductAction: jest.fn(async () => undefined),
+  recordProductAction: jest.fn(async (..._args: unknown[]) => undefined),
   createEventDraft: jest.fn(),
 };
 jest.mock('@/lib/api/feed', () => ({
