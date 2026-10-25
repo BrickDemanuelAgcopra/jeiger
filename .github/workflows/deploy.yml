@@ -3,13 +3,16 @@
 #
 # A tag goes in, a running environment comes out:
 #
-#   git tag -s v0.1.0-rc.1 && git push origin v0.1.0-rc.1
+#   git tag -s v0.1.0 && git push origin v0.1.0
 #     → images built and pushed to GHCR with an SBOM and a signed provenance
 #       attestation
-#     → helm upgrade --install into `staging`
-#     → smoke; a failure rolls the release back and the tag is not released
 #     → for a FULL release only (`v0.1.0`, no prerelease suffix), a production
-#       job that waits for a required reviewer, then the same again in `prod`
+#       job that waits for a required reviewer, then helm upgrade --install
+#       into `prod`
+#     → smoke; a failure rolls the release back and the tag is not released
+#   Staging is not on that path (owner, 2026-10-25; ADR-046): it is a
+#   `workflow_dispatch` with environment=staging, and a prerelease tag push
+#   stops at `release` with that instruction.
 #
 # `docs/RELEASE.md` is the procedure — tagging, approving, rolling back, and
 # what to do when a hotfix cannot wait. This file is the mechanism.
@@ -142,8 +145,15 @@ jobs:
               *) die "unknown environment '$DISPATCH_ENVIRONMENT'." ;;
             esac
           else
-            staging=true
-            prod=$( [ "$prerelease" = 'false' ] && echo true || echo false )
+            # A TAG PUSH GOES STRAIGHT TO PRODUCTION (owner, 2026-10-25; ADR-046
+            # note): no staging install first. Staging stays one dispatch away
+            # (environment=staging). The full-run.sh gate, the prod reviewer,
+            # the prod smoke and its rollback all still apply. A prerelease has
+            # nowhere to go on a push any more, so it says so and stops.
+            [ "$prerelease" = 'false' ] ||
+              die "$tag is a prerelease: a tag push deploys production only. Dispatch deploy.yml with environment=staging to install it on staging."
+            staging=false
+            prod=true
           fi
 
           {
@@ -341,9 +351,9 @@ jobs:
   # file: `infra/release/environments.sh` configures the reviewers, the wait
   # timer and the tag policy, and a change to them is a change an
   # administrator makes deliberately rather than one that arrives in a pull
-  # request. `needs: deploy-staging` is what makes the approval meaningful —
-  # by the time a human is asked, the same tag has already been installed and
-  # smoke-tested somewhere real.
+  # request. `needs: deploy-staging` stays so that a dispatched staging deploy
+  # still precedes nothing by accident; on a tag push staging is `skipped`
+  # (owner, 2026-10-25) and production runs without waiting for it.
   # -------------------------------------------------------------------------
   deploy-prod:
     name: Deploy to production

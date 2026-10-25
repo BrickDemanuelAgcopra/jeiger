@@ -246,3 +246,18 @@ be refused by it. The prod operator additionally declines to tag without one.
 - `ci.yml` gained `build-args`, which it had never passed: `web-business` and
   `web-admin` were both being built as `apps/web`, and three green builds of
   the same image looked exactly like three green builds.
+
+## Staging off the release path (owner, 2026-10-25)
+
+**Staging removed from the release path by the owner, 2026-10-25.** A tag push
+now deploys production only: `release` resolves `deploy_staging=false` and
+`deploy_prod=true` for a full release, the image matrix builds `--prod` only,
+`deploy-staging` is `skipped`, and `deploy-prod` (which still lists it in
+`needs`, accepting `skipped`) waits for its required reviewer alone. A
+prerelease tag push stops in `release`, since it has nowhere to go. Unchanged:
+the full-run.sh gate (a green full `ci.yml` run on the exact commit), the `prod`
+reviewer, the production smoke and its automatic `helm rollback`, and staging
+as a `workflow_dispatch` with `environment=staging`. What this gives up is the
+same tag having been installed and smoke-tested on staging before the reviewer
+is asked; the reviewer now approves a tag whose only proof is CI and, after the
+click, the production smoke.
