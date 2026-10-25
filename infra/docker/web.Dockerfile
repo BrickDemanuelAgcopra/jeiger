@@ -103,11 +103,15 @@ ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_COLYSEUS_URL
 ARG NEXT_PUBLIC_CDN_URL
 ARG NEXT_PUBLIC_MAPS_PUBLIC_KEY
+# TASK-191: web-consumer and web-business only; web-build-args.sh omits it
+# elsewhere and when unset, and an empty value is "payments not available".
+ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} \
     NEXT_PUBLIC_COLYSEUS_URL=${NEXT_PUBLIC_COLYSEUS_URL} \
     NEXT_PUBLIC_CDN_URL=${NEXT_PUBLIC_CDN_URL} \
-    NEXT_PUBLIC_MAPS_PUBLIC_KEY=${NEXT_PUBLIC_MAPS_PUBLIC_KEY}
+    NEXT_PUBLIC_MAPS_PUBLIC_KEY=${NEXT_PUBLIC_MAPS_PUBLIC_KEY} \
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}
 
 RUN pnpm --filter "@jeiger/${APP}..." run build
 
@@ -124,6 +128,13 @@ FROM ${NODE_IMAGE} AS runtime
 
 ARG APP
 ARG PORT
+# TASK-191: the server half reads the publishable key at request time
+# (`stripePublishableKey()`, `proxy.ts`'s CSP), and the chart's ConfigMap
+# carries only the four hostname-derived NEXT_PUBLIC_* values. So the build
+# argument is frozen into the runtime environment too; unset, it is empty, and
+# empty is "payments not available".
+ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+ENV NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}
 
 # HOSTNAME is set because the standalone server binds localhost by default,
 # which in a container means nothing outside it can connect. SERVER_ENTRY exists

@@ -172,6 +172,15 @@ jobs:
           BUILD_STAGING: ${{ steps.resolve.outputs.deploy_staging }}
           BUILD_PROD: ${{ steps.resolve.outputs.deploy_prod }}
           SHA: ${{ github.sha }}
+          # TASK-191 (PRD §12 q475): Stripe's publishable keys, baked into
+          # web-consumer and web-business by web-build-args.sh. Repository
+          # variables, not `prod`/`staging` environment ones: this job declares
+          # no environment (it builds both), and an environment's variables
+          # reach only a job that does — which for `prod` means waiting on its
+          # required reviewer. Public by definition; unset keeps "payments are
+          # not available".
+          STRIPE_PUBLISHABLE_KEY_STAGING: ${{ vars.STRIPE_PUBLISHABLE_KEY_STAGING }}
+          STRIPE_PUBLISHABLE_KEY_PROD: ${{ vars.STRIPE_PUBLISHABLE_KEY_PROD }}
         run: |
           set -euo pipefail
           args=(--tag "$TAG" --sha "$SHA")
