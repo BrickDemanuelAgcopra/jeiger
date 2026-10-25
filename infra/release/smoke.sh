@@ -304,6 +304,10 @@ FORWARD_PORT=''
 forward() {
   local service="$1" port="$2" out="${TMP}/pf-${1}.log" pid
   FORWARD_PORT=''
+  # The log exists before the forward starts: the background job's own redirect
+  # can land after the first read below, and a sed on a missing file would end
+  # the run under `set -e` — failing the smoke, and so rolling back (TASK-169).
+  : >"$out"
   kubectl port-forward -n "$NAMESPACE" "svc/${service}" "0:${port}" >"$out" 2>&1 &
   pid=$!
   FORWARD_PIDS+=("$pid")

@@ -155,6 +155,7 @@ trap cleanup EXIT
 # ---------------------------------------------------------------------------
 
 log "api-core in ${NAMESPACE}"
+: >"${TMP}/pf.log" # exists before the forward writes it (TASK-169, as lib.sh's open_api)
 kubectl port-forward -n "$NAMESPACE" svc/api-core '0:3001' >"${TMP}/pf.log" 2>&1 &
 FORWARD_PID=$!
 
