@@ -197,4 +197,14 @@ export class MasonryPageResponse {
 
   @ApiProperty({ description: 'The region whose seed ordered this page.' })
   region!: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    description:
+      'TASK-193 (PRD §12 q1302, q1304): which of this page’s businesses can be paid for a gift. ' +
+      'Absent means unknown, and Gift this is drawn as before; a present list that leaves a ' +
+      'business out draws its Gift this disabled. Sent only while `gift_payable_shops` is on.',
+  })
+  payableBusinessIds?: string[];
 }
