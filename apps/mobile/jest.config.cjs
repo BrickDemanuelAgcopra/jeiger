@@ -68,6 +68,8 @@ module.exports = {
   // which leaves an unmount in flight when the next test starts. Disabled here
   // and awaited in `test/setup.ts`, exactly as in `packages/ui-native`.
   setupFiles: [
+    // TASK-165: JEIGER_CLOCK_SHIFT_DAYS / JEIGER_CLOCK_AT; nothing when unset.
+    '<rootDir>/../../packages/config/testing/clock-shift.js',
     '@testing-library/react-native/dont-cleanup-after-each',
     // `src/lib/env.ts` reads `process.env` at module scope, so the values have
     // to exist before a test module is evaluated. See the file's own header.

@@ -159,6 +159,8 @@ const P107A_FLAG_KEYS = ['white_label'];
 const P107C_FLAG_KEYS = ['sdk_licensing'];
 /** TASK-132 · `HOME-9`: product comments, asked in the service. */
 const TASK131_FLAG_KEYS = ['product_comments'];
+/** TASK-170 · `EVT-11`, `EVT-13`: the invitee picker and link previews (PRD §12 q1266, q1267). */
+const TASK170_FLAG_KEYS = ['event_invitee_picker', 'event_link_previews'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -213,6 +215,7 @@ describe('FLAG_KEYS', () => {
         ...P107A_FLAG_KEYS,
         ...P107C_FLAG_KEYS,
         ...TASK131_FLAG_KEYS,
+        ...TASK170_FLAG_KEYS,
       ].toSorted(),
     );
   });

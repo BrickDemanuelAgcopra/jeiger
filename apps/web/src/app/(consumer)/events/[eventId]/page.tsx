@@ -69,9 +69,11 @@ import { ReviewComposer } from '@/components/reviews/review-composer';
 import { ReviewList } from '@/components/reviews/review-list';
 import { eventDoorHref, eventWaitlistHref, myTicketHref } from '@/lib/attendance-view';
 import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-form';
+import { eventPreviewMetadata } from '@/lib/event-preview';
 import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
+import { cachedPublicFlags } from '@/lib/server/cached';
 import { csrfToken } from '@/lib/server/csrf';
 import { dateShare, isRefused } from '@/lib/server/dating';
 import {
@@ -83,6 +85,7 @@ import {
   eventView,
   myRsvp,
   myWaitlistEntry,
+  publicEventView,
   rsvpSettings,
   themeProducts,
 } from '@/lib/server/events';
@@ -121,7 +124,24 @@ export async function generateMetadata({
   return {
     title: event.title ?? t('untitled'),
     robots: indexable ? undefined : { index: false, follow: false },
+    ...(await previewOf(eventId, t('untitled'))),
   };
+}
+
+/**
+ * TASK-170 · `EVT-13` (PRD §12 q1267): the link preview, from what a
+ * signed-out visitor may see — never from the viewer's own organizer view —
+ * and only while `event_link_previews` is on. A Date Event never unfurls.
+ */
+async function previewOf(
+  eventId: string,
+  untitled: string,
+): Promise<ReturnType<typeof eventPreviewMetadata> | Record<string, never>> {
+  const flags = await cachedPublicFlags();
+  if (flags['event_link_previews'] !== true) return {};
+  const visible = await publicEventView(eventId);
+  if (visible === null || visible.type === 'date' || visible.status !== 'published') return {};
+  return eventPreviewMetadata(visible, untitled, absoluteUrl);
 }
 
 const REVIEW_PAGE_SIZE = 10;

@@ -12,7 +12,7 @@
  * | `saveEventDetails`, `setEventVenue`, `setEventThemes`, `setEventCover` | `PATCH /events/:id` | editor; online/hybrid asked in the service |
  * | `setRecurrence` | `PUT /events/:id/recurrence` | `@Requires('event.recurring')` |
  * | `setCostShare` | `PUT /events/:id/cost-share` | `@Requires` `rps.challenge` or `event.create.<type>` |
- * | `sendInvitations` | `POST …/publish` then `POST …/participants/send` | `events.per_month`; `event.create.<type>` + `Idempotency-Key` |
+ * | `sendInvitations` | `POST …/participants/publish-and-send` (a draft) or `POST …/participants/send` | `events.per_month` + `event.create.<type>`, or the kind alone; `Idempotency-Key` |
  * | `generateDescription` | `POST /events/ai-generate` | `@Requires('event.ai_generate')` |
  *
  * The form hides what `can()` denies — the same decision the guard makes — but
@@ -558,7 +558,12 @@ export async function suggestEventPlan(
 
 /* ------------------------------------------------------------ participants */
 
-/** `POST /events/:id/participants` — `EVT-6`. Nothing is sent until the send. */
+/**
+ * `POST /events/:id/participants` — `EVT-6`. Nothing is sent until the send.
+ * A row typed for somebody outside JEIGER carries a name and an address or a
+ * number; a row picked from JEIGER people carries the account's `userId` and
+ * its display name (TASK-170).
+ */
 export async function addParticipant(
   _previous: ActionResult<null> | undefined,
   form: FormData,
@@ -571,6 +576,9 @@ export async function addParticipant(
   // TASK-133: the host's pick starts the next row's picker, kept or refused.
   await rememberPhoneCountry(field(form, 'phoneCountry'));
   const parsed = EventParticipantWriteSchema.safeParse({
+    // TASK-170 · `EVT-11`: somebody picked from JEIGER people is invited by
+    // account, so the in-app invitation finds them (PRD §12 q1266).
+    userId: field(form, 'userId'),
     name: field(form, 'name') ?? '',
     email: field(form, 'email'),
     // TASK-133: read for the country picked beside the box.
@@ -748,13 +756,19 @@ export async function setCostShare(
 /* -------------------------------------------------------------------- send */
 
 /**
- * Publish if still a draft, then `POST …/participants/send` — Draft → Sent
- * (`CS-4`, `CS-7`, PDD §8.1 "submit").
+ * Send the invitations — Draft → Sent (`CS-4`, `CS-7`, PDD §8.1 "submit").
  *
- * `Idempotency-Key` is required on the send (it mints single-use links and
- * emails them). The key is minted when the page renders and travels in the
- * form, so a double submit of the same form replays one send instead of
- * making two; a later visit to the page is a new decision and a new key.
+ * A **draft** goes through `POST …/participants/publish-and-send`, which
+ * publishes it only if the invitations go out (TASK-170 · `EVT-12`, PRD §12
+ * q1263): a refused send leaves it a draft and spends no `events.per_month`.
+ * An event that is already published keeps `POST …/participants/send`, which
+ * spends nothing. One request either way, so no failure can leave the half
+ * state the old publish-then-send pair did.
+ *
+ * `Idempotency-Key` is required on both (they mint single-use links and email
+ * them). The key is minted when the page renders and travels in the form, so
+ * a double submit of the same form replays one send instead of making two; a
+ * later visit to the page is a new decision and a new key.
  */
 export async function sendInvitations(
   _previous: ActionResult<null> | undefined,
@@ -772,6 +786,7 @@ export async function sendInvitations(
     .safeParse(field(form, 'idempotencyKey'));
   if (!eventType.success || !key.success) return failure('That send could not be read.');
 
+  let draft: boolean;
   try {
     const event = OrganizerEventSchema.parse(
       await apiFetch<unknown>({
@@ -780,26 +795,18 @@ export async function sendInvitations(
         accessToken: guarded.token,
       }),
     );
-    if (event.status === 'draft') {
-      await apiFetch<unknown>({
-        forward: await forwardedFromHeaders(),
-        method: 'POST',
-        path: `${eventPath(eventId)}/publish`,
-        body: {},
-        accessToken: guarded.token,
-      });
-    }
+    draft = event.status === 'draft';
   } catch (error) {
     if (error instanceof ApiError && error.status === 404)
       return failure('That event could not be found.');
-    return fromApi(error, 'The event could not be published.');
+    return fromApi(error, 'The invitations could not be sent.');
   }
 
   try {
     await apiFetch<unknown>({
       forward: await forwardedFromHeaders(),
       method: 'POST',
-      path: `${eventPath(eventId)}/participants/send`,
+      path: `${eventPath(eventId)}/participants/${draft ? 'publish-and-send' : 'send'}`,
       body: { eventType: eventType.data },
       accessToken: guarded.token,
       idempotencyKey: key.data,

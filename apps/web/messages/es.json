@@ -1206,7 +1206,23 @@
       "phoneCountryLabel": "País del teléfono",
       "phoneCountryNone": "Ninguno: el número empieza por +",
       "phoneLabel": "Teléfono",
-      "add": "Añadir participante"
+      "add": "Añadir participante",
+      "pickerHeading": "Personas en JEIGER",
+      "pickerHint": "Amistades, personas de tus eventos anteriores y miembros de tus grupos. Se les invita en la app.",
+      "pickerSearchLabel": "Buscar personas en JEIGER",
+      "pickerSearching": "Buscando…",
+      "pickerEmpty": "No hay a quién sugerir. Escribe sus datos abajo.",
+      "pickerNoMatch": "Nadie con ese nombre. Escribe sus datos abajo.",
+      "pickerListLabel": "Personas que puedes invitar",
+      "pickerInvite": "Invitar a {name}",
+      "pickerInviteShort": "Invitar",
+      "source": {
+        "friends": "Amistad",
+        "past_guests": "Invitado anterior",
+        "group_members": "En tu grupo"
+      },
+      "typedHeading": "Alguien que no está en JEIGER",
+      "typedHint": "Su nombre, y un correo o un teléfono para la invitación."
     },
     "costShare": {
       "headcountLabel": "Personas que esperas, contándote a ti",

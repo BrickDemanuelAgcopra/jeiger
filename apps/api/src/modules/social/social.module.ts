@@ -103,6 +103,7 @@ import { ForumController } from './forum/forum.controller.js';
 import { ForumService } from './forum/forum.service.js';
 import { ForumStore } from './forum/forum.store.js';
 import { FriendActivityRegistry } from './friends/friend-activity.registry.js';
+import { FriendInviteeSource } from './friends/friend-invitee.source.js';
 import { FriendService } from './friends/friend.service.js';
 import { FriendStore } from './friends/friend.store.js';
 import { FriendsController } from './friends/friends.controller.js';
@@ -255,6 +256,8 @@ export class SocialModule {
         SpamLimiterService,
         SocialEvents,
         FriendService,
+        // TASK-170 · `EVT-11`: accepted friends for the event invitee picker.
+        FriendInviteeSource,
         FollowService,
         BlockService,
         SocialGraphService,
