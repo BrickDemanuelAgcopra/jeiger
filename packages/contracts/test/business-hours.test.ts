@@ -68,6 +68,16 @@ function dated(date: string, intervals: DatedHours['intervals'], label: string |
   return { date, closed: intervals.length === 0, intervals, label };
 }
 
+/** London's wall clock on a day of October 2026, as the instant it names. */
+const london = (day: number, hour: number) =>
+  instantOfZoned('Europe/London', {
+    year: 2026,
+    month: 10,
+    day,
+    hour,
+    minute: 0,
+  }).toISOString();
+
 describe('time-zone conversion', () => {
   it('round-trips a wall clock through an instant in a zone with no DST', () => {
     const instant = instantOfZoned(TOKYO, { year: 2026, month: 6, day: 1, hour: 9, minute: 30 });
@@ -93,6 +103,51 @@ describe('time-zone conversion', () => {
     // (EST). A bar closing at 01:30 closes on the first pass.
     const instant = instantOfZoned(NY, { year: 2026, month: 11, day: 1, hour: 1, minute: 30 });
     expect(instant.toISOString()).toBe('2026-11-01T05:30:00.000Z');
+  });
+
+  // East of Greenwich the wall time read as UTC is already past the change, so a
+  // solver that starts there settles on the later pass (TASK-168: London's
+  // business-page post was scheduled an hour late on 2026-10-25).
+  it.each([
+    [
+      'Europe/London',
+      { year: 2026, month: 10, day: 25, hour: 1, minute: 30 },
+      '2026-10-25T00:30:00.000Z',
+    ],
+    [
+      'Australia/Sydney',
+      { year: 2026, month: 4, day: 5, hour: 2, minute: 30 },
+      '2026-04-04T15:30:00.000Z',
+    ],
+  ])(
+    'resolves a fall-back repeat east of Greenwich to the earlier pass too (%s)',
+    (zone, wall, want) => {
+      expect(instantOfZoned(zone, wall).toISOString()).toBe(want);
+    },
+  );
+
+  it.each([
+    // 01:30 on 2026-03-29 in London does not exist (01:00 GMT -> 02:00 BST).
+    [
+      'Europe/London',
+      { year: 2026, month: 3, day: 29, hour: 1, minute: 30 },
+      '2026-03-29T01:30:00.000Z',
+    ],
+    // 02:30 on 2026-10-04 in Sydney does not exist (02:00 AEST -> 03:00 AEDT).
+    [
+      'Australia/Sydney',
+      { year: 2026, month: 10, day: 4, hour: 2, minute: 30 },
+      '2026-10-03T16:30:00.000Z',
+    ],
+  ])('resolves a spring-forward gap east of Greenwich forward too (%s)', (zone, wall, want) => {
+    expect(instantOfZoned(zone, wall).toISOString()).toBe(want);
+  });
+
+  it("converts the hours either side of a change with that side's offset", () => {
+    expect(london(25, 0)).toBe('2026-10-24T23:00:00.000Z');
+    expect(london(25, 2)).toBe('2026-10-25T02:00:00.000Z');
+    expect(london(24, 12)).toBe('2026-10-24T11:00:00.000Z');
+    expect(london(26, 12)).toBe('2026-10-26T12:00:00.000Z');
   });
 
   it('knows which zones exist', () => {
