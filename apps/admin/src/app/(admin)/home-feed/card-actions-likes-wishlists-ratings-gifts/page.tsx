@@ -46,10 +46,13 @@ import { cardActions } from '@/lib/server/feed';
 
 export const metadata: Metadata = { title: 'Card Actions' };
 
-/** The counter labels, in `HOME-2`'s own order. */
+/**
+ * The counter labels, in `HOME-2`'s own order. Like and Wishlist are toggles, so
+ * these two are taps, not the people who like or wish a product now (q1292).
+ */
 const LABELS: Readonly<Record<CardActionColumn, string>> = {
-  likes: 'Likes',
-  wishlists: 'Wishlists',
+  likes: 'Like taps',
+  wishlists: 'Wishlist taps',
   rates: 'Ratings',
   gifts: 'Gifts',
   createEvents: 'Events created',

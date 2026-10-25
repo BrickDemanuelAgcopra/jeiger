@@ -313,6 +313,39 @@ export class CollectionStore {
     return rows;
   }
 
+  /**
+   * Of these entities, the ones this collection holds — the viewer-state page's
+   * Wishlist column (TASK-181 · q1292), one query for a feed page.
+   */
+  async entityIdsIn(
+    collectionId: string,
+    entityType: CollectionEntityType,
+    entityIds: readonly string[],
+  ): Promise<Set<string>> {
+    if (entityIds.length === 0) return new Set();
+    const rows = await this.repository(CollectionItemRow).find({
+      select: { entityId: true },
+      where: { collectionId, entityType, entityId: In([...entityIds]) },
+    });
+    return new Set(rows.map((row) => row.entityId));
+  }
+
+  /**
+   * How many **people** hold this entity in their Wishlist (q1292): the
+   * distinct owners of a `wishlist` collection with it, not the taps
+   * `product_stats.wishlists` counts.
+   */
+  async wishlistOwnerCount(entityType: CollectionEntityType, entityId: string): Promise<number> {
+    const row = await this.repository(CollectionItemRow)
+      .createQueryBuilder('i')
+      .innerJoin(CollectionRow, 'c', 'c.id = i.collection_id')
+      .select('count(DISTINCT c.owner_id)::int', 'count')
+      .where("c.kind = 'wishlist'")
+      .andWhere('i.entity_type = :entityType AND i.entity_id = :entityId', { entityType, entityId })
+      .getRawOne<{ count: number }>();
+    return row?.count ?? 0;
+  }
+
   /* ---------------------------------------------------------- collaborators */
 
   async findCollaborator(

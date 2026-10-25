@@ -39,6 +39,7 @@ import {
   HolidayTemplateRow,
 } from '../../modules/business/entities/holiday-template.entity.js';
 import { VerificationRow } from '../../modules/business/entities/verification.entity.js';
+import { ProductLikeRow } from '../../modules/business/products/entities/product-like.entity.js';
 import {
   ProductStatsDailyRow,
   ProductStatsRow,
@@ -349,6 +350,8 @@ export const ENTITIES = [
   ProductRow,
   ProductStatsRow,
   ProductStatsDailyRow,
+  // TASK-181 · q1292: a like is a row.
+  ProductLikeRow,
   // P82 · `PAGE-1`: business posts, the portfolio and sponsors.
   BusinessPostRow,
   BusinessDigestRow,

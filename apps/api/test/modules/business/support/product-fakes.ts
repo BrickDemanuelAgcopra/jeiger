@@ -53,10 +53,47 @@ export class FakeQuickActions {
   readonly saved: { entityType: string; entityId: string; userId: string }[] = [];
   readonly rated: { entityType: string; entityId: string; userId: string; rating: number }[] = [];
   refuse: Error | undefined;
+  /** What each person's Wishlist holds now — `userId:entityId` (TASK-181). */
+  readonly wishlist = new Set<string>();
 
-  async save(principal: { id: string }, entityType: string, entityId: string): Promise<void> {
+  async save(principal: { id: string }, entityType: string, entityId: string): Promise<boolean> {
     if (this.refuse) throw this.refuse;
     this.saved.push({ entityType, entityId, userId: principal.id });
+    const key = `${principal.id}:${entityId}`;
+    if (this.wishlist.has(key)) return false;
+    this.wishlist.add(key);
+    return true;
+  }
+
+  async unsave(principal: { id: string }, _entityType: string, entityId: string): Promise<boolean> {
+    if (this.refuse) throw this.refuse;
+    return this.wishlist.delete(`${principal.id}:${entityId}`);
+  }
+
+  async wishedAmong(
+    principal: { id: string },
+    _entityType: string,
+    entityIds: readonly string[],
+  ): Promise<Set<string>> {
+    return new Set(entityIds.filter((id) => this.wishlist.has(`${principal.id}:${id}`)));
+  }
+
+  async wishlistCount(_entityType: string, entityId: string): Promise<number> {
+    return [...this.wishlist].filter((key) => key.endsWith(`:${entityId}`)).length;
+  }
+
+  async ratingsAmong(
+    principal: { id: string },
+    _entityType: string,
+    entityIds: readonly string[],
+  ): Promise<Map<string, number>> {
+    const mine = new Map<string, number>();
+    for (const entry of this.rated) {
+      if (entry.userId === principal.id && entityIds.includes(entry.entityId)) {
+        mine.set(entry.entityId, entry.rating);
+      }
+    }
+    return mine;
   }
 
   async rate(
@@ -67,6 +104,63 @@ export class FakeQuickActions {
   ): Promise<void> {
     if (this.refuse) throw this.refuse;
     this.rated.push({ entityType, entityId, userId: principal.id, rating });
+  }
+}
+
+/**
+ * `ProductLikeStore` over a set of `productId:userId`, with a transaction that
+ * **rolls back** — so "a refused charge leaves no like behind" is a rule these
+ * tests can see, as Postgres would enforce it.
+ */
+export class FakeLikeStore {
+  readonly rows = new Map<string, Date>();
+
+  async transaction<T>(work: (manager: never) => Promise<T>): Promise<T> {
+    const before = new Map(this.rows);
+    try {
+      return await work(undefined as never);
+    } catch (error) {
+      this.rows.clear();
+      for (const [key, at] of before) this.rows.set(key, at);
+      throw error;
+    }
+  }
+
+  async like(productId: string, userId: string): Promise<boolean> {
+    const key = `${productId}:${userId}`;
+    if (this.rows.has(key)) return false;
+    this.rows.set(key, new Date('2026-06-02T00:00:00Z'));
+    return true;
+  }
+
+  async unlike(productId: string, userId: string): Promise<boolean> {
+    return this.rows.delete(`${productId}:${userId}`);
+  }
+
+  async count(productId: string): Promise<number> {
+    return [...this.rows.keys()].filter((key) => key.startsWith(`${productId}:`)).length;
+  }
+
+  async likedAmong(userId: string, productIds: readonly string[]): Promise<Set<string>> {
+    return new Set(productIds.filter((id) => this.rows.has(`${id}:${userId}`)));
+  }
+
+  async likesBy(userId: string) {
+    return [...this.rows]
+      .filter(([key]) => key.endsWith(`:${userId}`))
+      .map(([key, createdAt]) => ({ productId: key.split(':')[0] ?? '', userId, createdAt }));
+  }
+
+  async deleteLikesBy(userId: string): Promise<number> {
+    let removed = 0;
+    // Deleting the entry being visited is safe in a Map's iteration.
+    for (const key of this.rows.keys()) {
+      if (key.endsWith(`:${userId}`)) {
+        this.rows.delete(key);
+        removed += 1;
+      }
+    }
+    return removed;
   }
 }
 

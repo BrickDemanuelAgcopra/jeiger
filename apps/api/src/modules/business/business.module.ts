@@ -170,9 +170,11 @@ import { SubmissionService } from './submissions/submission.service.js';
 import { BusinessQueueContributor } from './submissions/business-queue.contributor.js';
 import { AdminProductsController } from './products/admin-products.controller.js';
 import { BusinessProductsController } from './products/business-products.controller.js';
+import { ProductLikeRow } from './products/entities/product-like.entity.js';
 import { ProductStatsDailyRow, ProductStatsRow } from './products/entities/product-stats.entity.js';
 import { ProductRow } from './products/entities/product.entity.js';
 import { ProductActionService } from './products/product-action.service.js';
+import { ProductLikeStore } from './products/product-like.store.js';
 import { ProductGiftListener } from './products/product-gift.listener.js';
 import { ProductDataRightsContributor } from './products/product-data-rights.contributor.js';
 import { ProductMediaOwnerContributor } from './products/product-media-owner.contributor.js';
@@ -253,6 +255,7 @@ export class BusinessModule {
           ProductRow,
           ProductStatsRow,
           ProductStatsDailyRow,
+          ProductLikeRow,
           // P82 · `PAGE-1`.
           BusinessPostRow,
           PortfolioAlbumRow,
@@ -341,6 +344,7 @@ export class BusinessModule {
         VenueService,
         BusinessActivityService,
         ProductStore,
+        ProductLikeStore,
         ProductEvents,
         ProductService,
         ProductSearchService,

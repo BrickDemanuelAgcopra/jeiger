@@ -63,10 +63,37 @@
  * - The **like ceiling** fails **closed**, as `QuotaService` does. It is an
  *   anti-spam control, and a control that opens when its store is unreachable
  *   is a control an attacker can arrange to be absent.
+ *
+ * ## Like and Wishlist are toggles (TASK-181 · PRD §12 q1292)
+ *
+ * `PUT|DELETE /products/:id/like` and `…/wishlist` set the viewer's state, and
+ * both are idempotent in their side effects, not only in their end state: a
+ * like is a `product_likes` row, and the ceiling is spent, and a log row
+ * written, only when the row is **new**. The insert, the charge and the log
+ * share one Postgres transaction, so a refused charge or a failed log write
+ * leaves no like behind and a retry starts clean. Taking one back writes an
+ * `unlike` / `unwishlist` log row (`PRODUCT_REVERSAL_LOG_TYPES`), which the
+ * roll-up skips: `product_stats` stays the tap totals `HOME-6` charts, and the
+ * counts a card shows are people — {@link ProductActionService.viewFor}.
+ *
+ * `POST /products/:id/actions` keeps working for old clients (`v0.7.6`'s
+ * phone): its `like` and `wishlist` are the idempotent add.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { PRODUCT_STAT_FIELDS, type ProductAction, type ProductActionType } from '@jeiger/contracts';
+import {
+  PRODUCT_REVERSAL_LOG_TYPES,
+  PRODUCT_STAT_FIELDS,
+  type ProductAction,
+  type ProductActionType,
+  type ProductLikeResult,
+  type ProductRatingResult,
+  type ProductReversalLogType,
+  type ProductViewerState,
+  type ProductViewerStatePage,
+  type ProductViewFields,
+  type ProductWishlistResult,
+} from '@jeiger/contracts';
 
 import { CassandraService } from '../../../infra/cassandra/cassandra.service.js';
 import {
@@ -83,6 +110,7 @@ import {
   likeCounterKey,
   PRODUCT_STATS_DEBOUNCE_MS,
 } from './product.constants.js';
+import { ProductLikeStore } from './product-like.store.js';
 import { ProductService } from './product.service.js';
 import type { Principal } from '../../identity/identity.types.js';
 import type { ProductRow } from './entities/product.entity.js';
@@ -127,6 +155,7 @@ export class ProductActionService {
     private readonly products: ProductService,
     private readonly businesses: BusinessService,
     @Inject(CONTENT_QUICK_ACTIONS) private readonly content: ContentQuickActions,
+    private readonly likes: ProductLikeStore,
   ) {}
 
   /**
@@ -146,9 +175,17 @@ export class ProductActionService {
     const deferred = DEFERRED[action.type];
     if (deferred !== undefined) throw new ProductActionRejectedError('not_yet', deferred);
 
-    const product = await this.products.getPublic(productId);
+    // Old clients' like and wishlist are the idempotent add (q1292).
+    if (action.type === 'like') {
+      await this.setLike(productId, principal, country, true);
+      return { recorded: true, type: action.type };
+    }
+    if (action.type === 'wishlist') {
+      await this.setWishlist(productId, principal, country, true);
+      return { recorded: true, type: action.type };
+    }
 
-    if (action.type === 'like') await this.chargeLike(principal.id);
+    const product = await this.products.getPublic(productId);
 
     // Before the log — see the header. A refusal from `modules/content` (a full
     // collection, a rating outside the scale, a listing this person manages)
@@ -158,7 +195,7 @@ export class ProductActionService {
     const now = new Date();
     const day = utcDay(now);
 
-    await this.write(product, action, principal.id, country, now, day);
+    await this.write(product, action.type, action.rating ?? null, principal.id, country, now);
     await this.scheduleRollup(productId, day);
 
     const url = action.type === 'visit' ? await this.visitUrl(product) : undefined;
@@ -177,26 +214,199 @@ export class ProductActionService {
   async recordGift(productId: string, senderId: string, at = new Date()): Promise<void> {
     const product = await this.products.get(productId).catch(() => null);
     if (product === null) return;
-    const day = utcDay(at);
-    await this.write(product, { type: 'gift' }, senderId, null, at, day);
-    await this.scheduleRollup(productId, day);
+    await this.write(product, 'gift', null, senderId, null, at);
+    await this.scheduleRollup(productId, utcDay(at));
   }
 
   /**
-   * The two actions that do something, through `modules/content`.
+   * `PUT|DELETE /products/:id/like` — set the viewer's like (q1292).
    *
-   * Every other type falls through: `like`, `share` and `visit` are the log and
-   * the counters and nothing more, which is what `HOME-6` asks of them.
+   * Liking needs a live product. Un-liking does not: a like on a product that
+   * has since been archived must still be removable, so the row is deleted
+   * first and the product is looked up only for the log — and when there was no
+   * row, through `getPublic`, so the answer about a product nobody may see is
+   * still a 404.
+   */
+  async setLike(
+    productId: string,
+    principal: Principal,
+    country: string | null,
+    on: boolean,
+  ): Promise<ProductLikeResult> {
+    const now = new Date();
+    if (on) {
+      const product = await this.products.getPublic(productId);
+      const added = await this.likes.transaction(async (manager) => {
+        if (!(await this.likes.like(product.id, principal.id, manager))) return false;
+        // Inside the transaction: a refusal, or a log write that fails, rolls the
+        // row back — so the like is not kept and a retry charges afresh.
+        await this.chargeLike(principal.id);
+        await this.write(product, 'like', null, principal.id, country, now);
+        return true;
+      });
+      if (added) await this.scheduleRollup(product.id, utcDay(now));
+      return { liked: true, likeCount: await this.likes.count(product.id) };
+    }
+
+    const removed = await this.likes.transaction(async (manager) => {
+      if (!(await this.likes.unlike(productId, principal.id, manager))) return false;
+      await this.logReversal(
+        productId,
+        PRODUCT_REVERSAL_LOG_TYPES.like,
+        principal.id,
+        country,
+        now,
+      );
+      return true;
+    });
+    if (!removed) await this.products.getPublic(productId);
+    return { liked: false, likeCount: await this.likes.count(productId) };
+  }
+
+  /**
+   * `PUT|DELETE /products/:id/wishlist` — the viewer's default Wishlist
+   * (q1292), through `modules/content` so a full collection still refuses and
+   * the collection page shows the change.
+   */
+  async setWishlist(
+    productId: string,
+    principal: Principal,
+    country: string | null,
+    on: boolean,
+  ): Promise<ProductWishlistResult> {
+    const now = new Date();
+    if (on) {
+      const product = await this.products.getPublic(productId);
+      if (await this.content.save(principal, 'product', product.id)) {
+        await this.write(product, 'wishlist', null, principal.id, country, now);
+        await this.scheduleRollup(product.id, utcDay(now));
+      }
+      return {
+        wished: true,
+        wishlistCount: await this.content.wishlistCount('product', product.id),
+      };
+    }
+
+    if (await this.content.unsave(principal, 'product', productId)) {
+      await this.logReversal(
+        productId,
+        PRODUCT_REVERSAL_LOG_TYPES.wishlist,
+        principal.id,
+        country,
+        now,
+      );
+    } else {
+      await this.products.getPublic(productId);
+    }
+    return {
+      wished: false,
+      wishlistCount: await this.content.wishlistCount('product', productId),
+    };
+  }
+
+  /**
+   * `PUT /products/:id/rating` — the caller's one rating, an upsert of their
+   * review as the card's Rate always was. The scale is `review.rating_scale_max`,
+   * which `modules/content` checks.
+   */
+  async rate(
+    productId: string,
+    principal: Principal,
+    country: string | null,
+    rating: number,
+  ): Promise<ProductRatingResult> {
+    await this.record(productId, { type: 'rate', rating }, principal, country);
+    return { myRating: rating };
+  }
+
+  /**
+   * `GET /products/viewer-state` — the viewer's like, Wishlist and rating for a
+   * page of cards, three queries whatever the page size. Ids are answered in the
+   * order asked, once each. An id that is not a live product answers what this
+   * person did to it, which is theirs to know, and nothing about anybody else.
+   */
+  async viewerState(
+    principal: Principal,
+    productIds: readonly string[],
+  ): Promise<ProductViewerStatePage> {
+    const ids = [...new Set(productIds)];
+    const [items, ratingScaleMax] = await Promise.all([
+      this.stateOf(principal, ids),
+      this.config.get('review.rating_scale_max'),
+    ]);
+    return { items, ratingScaleMax };
+  }
+
+  /**
+   * What `GET /products/:id` adds: the people counts, the scale, and — signed in
+   * — the viewer's own state. A visitor gets no viewer fields at all.
+   */
+  async viewFor(productId: string, principal: Principal | null): Promise<ProductViewFields> {
+    const [likeCount, wishlistCount, ratingScaleMax, mine] = await Promise.all([
+      this.likes.count(productId),
+      this.content.wishlistCount('product', productId),
+      this.config.get('review.rating_scale_max'),
+      principal === null ? Promise.resolve([]) : this.stateOf(principal, [productId]),
+    ]);
+    const [state] = mine;
+    return {
+      likeCount,
+      wishlistCount,
+      ratingScaleMax,
+      ...(state === undefined
+        ? {}
+        : { liked: state.liked, wished: state.wished, myRating: state.myRating }),
+    };
+  }
+
+  private async stateOf(
+    principal: Principal,
+    ids: readonly string[],
+  ): Promise<ProductViewerState[]> {
+    if (ids.length === 0) return [];
+    const [liked, wished, ratings] = await Promise.all([
+      this.likes.likedAmong(principal.id, ids),
+      this.content.wishedAmong(principal, 'product', ids),
+      this.content.ratingsAmong(principal, 'product', ids),
+    ]);
+    return ids.map((productId) => ({
+      productId,
+      liked: liked.has(productId),
+      wished: wished.has(productId),
+      myRating: ratings.get(productId) ?? null,
+    }));
+  }
+
+  /**
+   * The log row for a like or a save taken back.
+   *
+   * `products.get` rather than `getPublic` for the row's business and category:
+   * the product may have been archived since, and the change still happened.
+   */
+  private async logReversal(
+    productId: string,
+    type: ProductReversalLogType,
+    userId: string,
+    country: string | null,
+    at: Date,
+  ): Promise<void> {
+    const product = await this.products.get(productId).catch(() => null);
+    /* c8 ignore next -- a row named a product that no longer exists at all. */
+    if (product === null) return;
+    await this.write(product, type, null, userId, country, at);
+  }
+
+  /**
+   * The rating's effect, through `modules/content`. `like` and `wishlist` never
+   * reach here — {@link ProductActionService.record} hands them to the toggles —
+   * and `share`, `visit` and `create_event` are the log and the counters and
+   * nothing more, which is what `HOME-6` asks of them.
    */
   private async perform(
     product: ProductRow,
     action: ProductAction,
     principal: Principal,
   ): Promise<void> {
-    if (action.type === 'wishlist') {
-      await this.content.save(principal, 'product', product.id);
-      return;
-    }
     if (action.type === 'rate') {
       // `ProductActionSchema` has already refused a `rate` with no rating, and
       // the controller applies it — this is the type narrowing, not a check.
@@ -220,13 +430,13 @@ export class ProductActionService {
    */
   private async write(
     product: ProductRow,
-    action: ProductAction,
+    type: ProductActionType | ProductReversalLogType,
+    rating: number | null,
     userId: string,
     country: string | null,
     at: Date,
-    day: string,
   ): Promise<void> {
-    const rating = action.rating ?? null;
+    const day = utcDay(at);
 
     await this.cassandra.for('core').batch([
       {
@@ -239,7 +449,7 @@ export class ProductActionService {
           day,
           at,
           userId,
-          action.type,
+          type,
           rating,
           product.businessId,
           product.categoryId,
@@ -250,7 +460,7 @@ export class ProductActionService {
         query: `INSERT INTO product_actions_by_user (
                   user_id, ts, action_id, day, product_id, type, rating, business_id
                 ) VALUES (?, ?, now(), ?, ?, ?, ?, ?)`,
-        params: [userId, at, day, product.id, action.type, rating, product.businessId],
+        params: [userId, at, day, product.id, type, rating, product.businessId],
       },
     ]);
   }

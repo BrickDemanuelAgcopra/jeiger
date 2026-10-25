@@ -257,7 +257,12 @@ function buildQuickActions(configOverrides: Record<string, unknown> = {}) {
     undefined,
   );
 
-  const actions = new QuickActionsService(collections, collectionStore as never, reviews);
+  const actions = new QuickActionsService(
+    collections,
+    collectionStore as never,
+    reviews,
+    reviewStore as never,
+  );
   return { actions, collectionStore, reviewStore, product, collections };
 }
 
@@ -333,6 +338,54 @@ describe('CONTENT_QUICK_ACTIONS', () => {
 
     const wishlist = await collectionStore.findDefault(OWNER, 'wishlist');
     expect(await collectionStore.countItems(wishlist?.id ?? '')).toBe(1);
+  });
+
+  it('answers whether the save added it, so only a change is logged (TASK-181)', async () => {
+    const { actions } = buildQuickActions();
+    expect(await actions.save(author, 'product', PRODUCT)).toBe(true);
+    expect(await actions.save(author, 'product', PRODUCT)).toBe(false);
+  });
+
+  it('takes a save back, idempotently, and reports the Wishlist state after', async () => {
+    const { actions, collectionStore } = buildQuickActions();
+    await actions.save(author, 'product', PRODUCT);
+    expect(await actions.wishedAmong(author, 'product', [PRODUCT, 'other'])).toEqual(
+      new Set([PRODUCT]),
+    );
+
+    expect(await actions.unsave(author, 'product', PRODUCT)).toBe(true);
+    expect(await actions.unsave(author, 'product', PRODUCT)).toBe(false);
+
+    const wishlist = await collectionStore.findDefault(OWNER, 'wishlist');
+    expect(await collectionStore.countItems(wishlist?.id ?? '')).toBe(0);
+    expect(await actions.wishedAmong(author, 'product', [PRODUCT])).toEqual(new Set());
+  });
+
+  it('does not create a Wishlist to take something out of', async () => {
+    const { actions, collectionStore } = buildQuickActions();
+    expect(await actions.unsave(author, 'product', PRODUCT)).toBe(false);
+    expect(await collectionStore.findDefault(OWNER, 'wishlist')).toBeNull();
+    expect(await actions.wishedAmong(author, 'product', [PRODUCT])).toEqual(new Set());
+  });
+
+  it('counts people with it in a Wishlist, not saves', async () => {
+    const { actions } = buildQuickActions();
+    await actions.save(author, 'product', PRODUCT);
+    await actions.save(author, 'product', PRODUCT);
+    expect(await actions.wishlistCount('product', PRODUCT)).toBe(1);
+    await actions.unsave(author, 'product', PRODUCT);
+    expect(await actions.wishlistCount('product', PRODUCT)).toBe(0);
+  });
+
+  it('reads the caller’s own ratings for a page of entities', async () => {
+    const { actions } = buildQuickActions();
+    await actions.rate(author, 'product', PRODUCT, 4);
+    expect(await actions.ratingsAmong(author, 'product', [PRODUCT, 'other'])).toEqual(
+      new Map([[PRODUCT, 4]]),
+    );
+    expect(await actions.ratingsAmong(principal(STRANGER), 'product', [PRODUCT])).toEqual(
+      new Map(),
+    );
   });
 
   it('lets a refusal out, so the client can say what happened', async () => {

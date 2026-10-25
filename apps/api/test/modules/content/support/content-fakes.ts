@@ -327,6 +327,38 @@ export class FakeCollectionStore {
       .toSorted((left, right) => left.position - right.position);
   }
 
+  async entityIdsIn(
+    collectionId: string,
+    entityType: CollectionEntityType,
+    entityIds: readonly string[],
+  ): Promise<Set<string>> {
+    return new Set(
+      [...this.items.values()]
+        .filter(
+          (item) =>
+            item.collectionId === collectionId &&
+            item.entityType === entityType &&
+            entityIds.includes(item.entityId),
+        )
+        .map((item) => item.entityId),
+    );
+  }
+
+  async wishlistOwnerCount(entityType: CollectionEntityType, entityId: string): Promise<number> {
+    const owners = new Set<string>();
+    for (const item of this.items.values()) {
+      const collection = this.collections.get(item.collectionId);
+      if (
+        collection?.kind === 'wishlist' &&
+        item.entityType === entityType &&
+        item.entityId === entityId
+      ) {
+        owners.add(collection.ownerId);
+      }
+    }
+    return owners.size;
+  }
+
   async findItem(
     collectionId: string,
     entityType: CollectionEntityType,
@@ -729,6 +761,23 @@ export class FakeReviewStore {
     const row = await this.findById(id);
     if (row === null) throw new ReviewNotFoundError(id);
     return row;
+  }
+
+  async ratingsByAuthor(
+    entityType: ReviewEntityType,
+    entityIds: readonly string[],
+    userId: string,
+  ): Promise<Map<string, number>> {
+    return new Map(
+      [...this.reviews.values()]
+        .filter(
+          (row) =>
+            row.entityType === entityType &&
+            row.userId === userId &&
+            entityIds.includes(row.entityId),
+        )
+        .map((row) => [row.entityId, row.rating]),
+    );
   }
 
   async findByAuthor(
