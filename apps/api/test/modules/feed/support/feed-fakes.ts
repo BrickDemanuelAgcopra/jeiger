@@ -356,14 +356,22 @@ export class FakeOrderCacheRedis implements RedisMultiKeyValue {
 
 /** A `FlagsService` that answers one flag. `masonry_home_v2` is the only one asked. */
 export class FakeFlags {
+  /** Keys switched off on their own while `on` holds (TASK-193). */
+  private readonly off = new Set<string>();
+
   constructor(private on = true) {}
 
   setOn(on: boolean): void {
     this.on = on;
   }
 
-  async isOn(): Promise<boolean> {
-    return this.on;
+  /** Switch one key off, leaving every other key as `on` says. */
+  turnOff(key: string): void {
+    this.off.add(key);
+  }
+
+  async isOn(key?: string): Promise<boolean> {
+    return this.on && (key === undefined || !this.off.has(key));
   }
 }
 

@@ -73,6 +73,14 @@ export interface ProductCardProps {
    * goes to sign-in; TASK-144).
    */
   upgradeLabel?: string | null;
+  /**
+   * TASK-193 (PRD §12 q1302): why Gift this cannot be used on this card — e.g.
+   * "This shop isn't set up for gifts yet" for a business that cannot be paid
+   * out. Given, the entry is drawn `aria-disabled` with the sentence inside it,
+   * still focusable so a keyboard or screen-reader user reaches the reason, and
+   * a press fires nothing. Ignored while `available.gift` is `hide`.
+   */
+  giftUnavailable?: string;
   /** Reflected on the Like item, so the card can show server state. */
   liked?: boolean;
   /** Reflected on the Wishlist item. */
@@ -133,6 +141,7 @@ export function ProductCard({
   linkComponent,
   available,
   upgradeLabel = 'Upgrade',
+  giftUnavailable,
   liked,
   wishlisted,
   revealed,
@@ -349,7 +358,22 @@ export function ProductCard({
                     {/* `HOME-5`'s Gift this. Gated twice — the `gift_this` flag
                       and `can('gift.send')` — and both arrive here already
                       resolved, as one `hide` or `upgrade`. */}
-                    {shows('gift') ? (
+                    {shows('gift') && giftUnavailable !== undefined ? (
+                      // q1302: drawn and explained, but inert. `aria-disabled`
+                      // rather than Radix's `disabled`, which would also take
+                      // it out of keyboard reach — and with it the reason.
+                      <DropdownMenu.Item
+                        aria-disabled="true"
+                        onSelect={(event) => event.preventDefault()}
+                        className="jg-menu-item"
+                      >
+                        <Icon name="gift" className="size-4" />
+                        <span className="flex flex-col">
+                          <span>Gift this</span>
+                          <span className="type-caption">{giftUnavailable}</span>
+                        </span>
+                      </DropdownMenu.Item>
+                    ) : shows('gift') ? (
                       <DropdownMenu.Item onSelect={fire('gift')} className="jg-menu-item">
                         <Icon name="gift" className="size-4" />
                         Gift this

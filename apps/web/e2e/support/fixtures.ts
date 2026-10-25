@@ -4373,6 +4373,45 @@ export async function restoreFlagRow(key: string, row: FlagRow): Promise<void> {
   await setFlag(key, row.state as 'enabled' | 'disabled' | 'beta', row.targeting);
 }
 
+/**
+ * TASK-193 (PRD §12 q1302): a business's Connect account with payouts enabled,
+ * as Stripe's onboarding would leave it — written directly, since a test has no
+ * Express account to finish. `stripe_account_id` is per business, so a re-run
+ * replaces rather than collides.
+ */
+export async function seedPayableBusiness(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM payout_accounts WHERE owner_type = 'business' AND owner_id = $1`,
+      [businessId],
+    );
+    await client.query(
+      `INSERT INTO payout_accounts
+         (owner_type, owner_id, stripe_account_id, country, default_currency, status,
+          charges_enabled, payouts_enabled, details_submitted)
+       VALUES ('business', $1, $2, 'GB', 'GBP', 'enabled', true, true, true)`,
+      [businessId, `acct_e2e_${businessId.replaceAll('-', '').slice(0, 16)}`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Take the accounts `seedPayableBusiness` wrote away again. */
+export async function cleanUpPayableBusinesses(businessIds: readonly string[]): Promise<void> {
+  if (businessIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM payout_accounts WHERE owner_type = 'business' AND owner_id = ANY($1::uuid[])`,
+      [[...businessIds]],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 /** Turn a flag on, untargeted — `enableFlag`, but leaving no targeting another spec wrote. */
 export async function enableFlagUntargeted(key: string): Promise<void> {
   await setFlag(key, 'enabled', {});

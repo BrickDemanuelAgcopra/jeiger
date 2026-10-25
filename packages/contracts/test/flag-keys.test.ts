@@ -161,6 +161,8 @@ const P107C_FLAG_KEYS = ['sdk_licensing'];
 const TASK131_FLAG_KEYS = ['product_comments'];
 /** TASK-170 · `EVT-11`, `EVT-13`: the invitee picker and link previews (PRD §12 q1266, q1267). */
 const TASK170_FLAG_KEYS = ['event_invitee_picker', 'event_link_previews'];
+/** TASK-193 · `HOME-3`: the masonry page's payable-business set (PRD §12 q1302, q1304). */
+const TASK193_FLAG_KEYS = ['gift_payable_shops'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -216,6 +218,7 @@ describe('FLAG_KEYS', () => {
         ...P107C_FLAG_KEYS,
         ...TASK131_FLAG_KEYS,
         ...TASK170_FLAG_KEYS,
+        ...TASK193_FLAG_KEYS,
       ].toSorted(),
     );
   });

@@ -37,6 +37,17 @@ export interface PayoutAccountsPort {
    * alike, because a seller cannot act on the difference.
    */
   payableAccount(ownerType: PayoutAccountOwner, ownerId: string): Promise<PayableAccount | null>;
+
+  /**
+   * TASK-193 (PRD §12 q1302): the subset of `ownerIds` that `payableAccount`
+   * would answer non-null for, in one read — for a page of masonry cards, which
+   * must not ask once per card. Never throws for an unknown id; it is simply
+   * not in the set.
+   */
+  payableOwners(
+    ownerType: PayoutAccountOwner,
+    ownerIds: readonly string[],
+  ): Promise<ReadonlySet<string>>;
 }
 
 export const PAYOUT_ACCOUNTS = Symbol.for('jeiger:commerce:payout-accounts');

@@ -37,6 +37,7 @@ import {
   MasonryCursorSchema,
   MasonryWeightsSchema,
   arrangeMasonry,
+  giftPayable,
   masonrySeedKey,
   masonryTerms,
   rankMasonryCandidates,
@@ -45,6 +46,7 @@ import {
   shuffleRank,
   type MasonryCandidate,
   type MasonryRankingPlan,
+  unpayableBusinessIds,
 } from '../src/feed.js';
 import { decodeCursor, encodeCursor } from '../src/pagination.js';
 
@@ -706,5 +708,31 @@ describe('CardActionReportSchema', () => {
       'shares',
       'visits',
     ]);
+  });
+});
+
+/*
+ * TASK-193 (PRD §12 q1302, q1304): absent means unknown, never "none" — a page
+ * from an API that does not answer must leave every Gift this as it was.
+ */
+describe('giftPayable and unpayableBusinessIds', () => {
+  const A = '0a000000-0000-4000-8000-00000000000a';
+  const B = '0b000000-0000-4000-8000-00000000000b';
+  const items = [{ businessId: A }, { businessId: B }, { businessId: A }];
+
+  it('treats an absent set as payable for everyone', () => {
+    expect(giftPayable({}, A)).toBe(true);
+    expect(unpayableBusinessIds({ items } as never)).toEqual([]);
+  });
+
+  it('names each business the page answered for and left out, once', () => {
+    const page = { items, payableBusinessIds: [B] } as never;
+    expect(giftPayable(page, A)).toBe(false);
+    expect(giftPayable(page, B)).toBe(true);
+    expect(unpayableBusinessIds(page)).toEqual([A]);
+  });
+
+  it('treats an empty set as nobody payable', () => {
+    expect(unpayableBusinessIds({ items, payableBusinessIds: [] } as never)).toEqual([A, B]);
   });
 });

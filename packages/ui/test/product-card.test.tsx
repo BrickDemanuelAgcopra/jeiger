@@ -110,6 +110,31 @@ describe('the meatball menu', () => {
     expect(screen.queryByRole('menuitem', { name: /gift this/iu })).not.toBeInTheDocument();
   });
 
+  // TASK-193 (PRD §12 q1302): a shop that cannot be paid out.
+  it('draws Gift this disabled with its reason, focusable, and fires nothing', async () => {
+    const onAction = vi.fn();
+    renderCard({ giftUnavailable: 'This shop isn’t set up for gifts yet', onAction });
+    await openMenu();
+
+    const entry = screen.getByRole('menuitem', { name: /gift this/iu });
+    expect(entry).toHaveAttribute('aria-disabled', 'true');
+    expect(entry).toHaveAccessibleName(/This shop isn’t set up for gifts yet/u);
+    expect(entry).not.toHaveAttribute('data-disabled');
+
+    await userEvent.setup().click(entry);
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it('still omits Gift this when hidden, whatever the reason given', async () => {
+    renderCard({
+      available: { gift: 'hide' },
+      giftUnavailable: 'This shop isn’t set up for gifts yet',
+    });
+    await openMenu();
+
+    expect(screen.queryByRole('menuitem', { name: /gift this/iu })).not.toBeInTheDocument();
+  });
+
   it('keeps an upgrade entry selectable and marks it', async () => {
     const onAction = vi.fn();
     renderCard({ available: { gift: 'upgrade' }, upgradeLabel: 'Upgrade', onAction });
