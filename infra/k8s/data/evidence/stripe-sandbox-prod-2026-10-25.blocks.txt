@@ -1,0 +1,166 @@
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-191 · HOME-5, PAY-1, PAY-3 · PRD §12 q1300, q1303, q475. Prod's Stripe credentials go from the
+# placeholders (`sk_test_replace_me`, `whsec_replace_me`, `not-configured`) to the SANDBOX account
+# "Jeiger sandbox" (test-mode keys; owner, 2026-10-25). No value is ever printed, stored outside the
+# 0700 tempdir, passed as an argument or pasted into a chat: each is revealed in the Stripe
+# dashboard and typed at seal-app-secrets.sh's hidden prompt.
+#
+# WAITS FOR, in order:
+#   P1  (owner, BEFORE window 1 tags v0.7.8 — the web images bake it at build time):
+#         gh variable set STRIPE_PUBLISHABLE_KEY_PROD      # paste the sandbox pk_test_… at the prompt
+#       A repository variable, not `--env prod`: the build-matrix job declares no environment, and
+#       an environment's variables reach only jobs that do (docs.github.com, "Deployments and
+#       environments"). Public by definition. Anything not shaped pk_test_/pk_live_ fails the build.
+#   P2  v0.7.8 live on prod (TASK-191's merge; the tag deploys prod directly since #148).
+#   P3  (owner, Stripe dashboard, sandbox) the SECOND event destination (q1303):
+#         where jeiger-prod-sandbox was created: Add destination → Events from: Connected accounts →
+#         API version 2026-09-30.endive → events account.updated and payout.* (all payout events) →
+#         endpoint https://api.jeiger.com/api/v1/webhooks/stripe/connect → name
+#         jeiger-prod-sandbox-connect. Do not reveal its signing secret until S2's prompt asks.
+#       The existing destination jeiger-prod-sandbox (Your account, endive) stays as it is: its
+#       event families match the dispatcher's (payment_intent., charge.dispute., invoice.,
+#       customer.subscription. handled; radar.early_fraud_warning. and review. stored); account.
+#       and payout. come only from the new one.
+#
+# Shape: V0 read-only → S1–S3 seal on jeiger-1 from the merge-commit bundle (writes three repo files
+# only) → a 3-file sealed-manifest PR (local Claude) → your review → merge → A1 apply + restart →
+# V1 verify. R1 rolls back. TASK-112 (SMTP_URL, #89 → #94) is the precedent for every step.
+#
+# ============================================================================================
+# V0 · before (read-only; local Claude or operator, Git Bash on the PC) — names, never values
+# ============================================================================================
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+"$SSH" -o BatchMode=yes -o ConnectTimeout=15 brick@84.247.158.100 'bash -s' <<'REMOTE'
+set -u
+k() { sudo -n k3s kubectl -n prod "$@"; }
+for d in api-core api-worker notification-worker web-consumer web-business; do
+  k get deploy "$d" -o jsonpath="image|$d|{.spec.template.spec.containers[0].image}{\"\n\"}"
+done
+for s in jeiger-api-core jeiger-api-worker jeiger-notification-worker; do
+  printf 'keys|%s|' "$s"
+  k get secret "$s" -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}' | tr ' ' '\n' | grep '^STRIPE_' | tr '\n' ' '
+  echo
+done
+# Whether api-core thinks Stripe is configured — the start-up line, not a value.
+k logs deploy/api-core --since=168h 2>/dev/null |
+  grep -c -e 'STRIPE_SECRET_KEY is unset or is the .env.example placeholder' -e 'STRIPE_SECRET_KEY is not shaped like' |
+  sed 's/^/not-configured-lines|/'
+REMOTE
+# The two routes, anonymously: before the seal both answer 503 (no secret to verify with).
+for r in stripe stripe/connect; do
+  printf 'route|%s|%s\n' "$r" "$(curl -s -o /dev/null -w '%{http_code}' -m 20 -X POST -H 'content-type: application/json' --data '{}' "https://api.jeiger.com/api/v1/webhooks/$r")"
+done
+# EXPECT: every image the v0.7.8 tag (web-consumer/web-business ending -prod); keys|… lists
+# STRIPE_CONNECT_CLIENT_ID STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET in all three (no
+# STRIPE_CONNECT_WEBHOOK_SECRET yet); not-configured-lines ≥ 1; route|stripe|503 and
+# route|stripe/connect|503. A 404 on stripe/connect means v0.7.8 is not live: STOP.
+#
+# ============================================================================================
+# S1 · the bundle (local Claude builds it from TASK-191's MERGE commit; owner copies it)
+# ============================================================================================
+# Local Claude, Git Bash, after the merge — prints the four values S1 checks:
+#   sha=<TASK-191 merge sha, full, from git rev-parse>; s=<scratchpad>
+#   git -c core.autocrlf=false archive --format=tar -o "$s/jeiger-$sha.tar" "$sha" infra/k8s
+#   rm -rf "$s/x" && mkdir "$s/x" && tar -xf "$s/jeiger-$sha.tar" -C "$s/x" &&
+#     (cd "$s/x" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >"$s/jeiger-$sha.manifest"
+#   sha256sum "$s/jeiger-$sha.manifest"; cat "$s/x/infra/k8s/data/SOURCE_COMMIT"
+#   (cd "$s/x" && sha256sum infra/k8s/secrets/prod/jeiger-{api-core,api-worker,notification-worker}.sealedsecret.yaml)
+# The three files are not touched by TASK-191's PR, so at the merge they are still main's:
+#   85965e87a24c5c178ee7c925ef49e66c977f3a4cf62ff122b0fef3639c0bd522  jeiger-api-core            (14 keys)
+#   076c7713690c1477d4953ea99211a8566f200acced249635aa8f6f0ea5e79402  jeiger-api-worker          (14 keys)
+#   88bee4958de62ba2b2e75b1dc206848be82dad345095b2161245f33b5b010abd  jeiger-notification-worker  (13 keys)
+#
+# Owner, PowerShell on the PC ($sha and $s as local Claude prints them):
+#   (Get-FileHash "$s\jeiger-$sha.manifest" -Algorithm SHA256).Hash.ToLower()
+#   scp "$s\jeiger-$sha.tar" "$s\jeiger-$sha.manifest" brick@84.247.158.100:
+#   ssh brick@84.247.158.100 "rm -rf ~/jeiger-$sha && mkdir ~/jeiger-$sha && tar -xf ~/jeiger-$sha.tar -C ~/jeiger-$sha && rm ~/jeiger-$sha.tar && cd ~/jeiger-$sha && sha256sum -c --quiet ~/jeiger-$sha.manifest && echo MANIFEST-OK && cat infra/k8s/data/SOURCE_COMMIT && sha256sum infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml infra/k8s/secrets/prod/jeiger-api-worker.sealedsecret.yaml infra/k8s/secrets/prod/jeiger-notification-worker.sealedsecret.yaml"
+# STOP unless: the manifest hash is the one local Claude printed; MANIFEST-OK; SOURCE_COMMIT is
+# the full merge sha; the three file hashes are the three above.
+#
+# ============================================================================================
+# S2 · seal (owner: ssh -t brick@84.247.158.100) — writes three repo files in the bundle, nothing else
+# ============================================================================================
+#   cd ~/jeiger-<sha>
+#   d=infra/k8s/secrets/prod; mkdir -p ~/stripe-orig && cp $d/jeiger-{api-core,api-worker,notification-worker}.sealedsecret.yaml ~/stripe-orig/
+#   sudo infra/k8s/bootstrap/seal-app-secrets.sh prod --stripe
+#     # four hidden prompts, in this order, each revealed in the SANDBOX dashboard as it is asked:
+#     #   STRIPE_SECRET_KEY              Developers ▸ API keys ▸ Secret key (sk_test_…)
+#     #   STRIPE_WEBHOOK_SECRET          destination jeiger-prod-sandbox ▸ Signing secret (whsec_…)
+#     #   STRIPE_CONNECT_CLIENT_ID       Settings ▸ Connect ▸ Onboarding options ▸ OAuth ▸ client ID (ca_…)
+#     #   STRIPE_CONNECT_WEBHOOK_SECRET  destination jeiger-prod-sandbox-connect ▸ Signing secret (whsec_…)
+#     # It first checks every key of the three files against the LIVE SealedSecrets and refuses if
+#     # one differs; it refuses an answer not shaped like its key and the same whsec twice; on any
+#     # refusal the files are unchanged. It must end "sealed Stripe test-mode credentials".
+#   for f in jeiger-api-core jeiger-api-worker jeiger-notification-worker; do
+#     printf '%s removed=%s added=%s stripe-lines=%s\n' "$f" \
+#       "$(diff ~/stripe-orig/$f.sealedsecret.yaml $d/$f.sealedsecret.yaml | grep -c '^<')" \
+#       "$(diff ~/stripe-orig/$f.sealedsecret.yaml $d/$f.sealedsecret.yaml | grep -c '^>')" \
+#       "$(grep -c '^    STRIPE_[A-Z_]*: Ag' $d/$f.sealedsecret.yaml)"
+#   done
+#   diff ~/stripe-orig/jeiger-api-core.sealedsecret.yaml $d/jeiger-api-core.sealedsecret.yaml | grep '^[<>]' | cut -c1-40
+#   rm -rf ~/stripe-orig
+# EXPECT exactly:
+#   jeiger-api-core removed=3 added=4 stripe-lines=4
+#   jeiger-api-worker removed=3 added=3 stripe-lines=3
+#   jeiger-notification-worker removed=3 added=3 stripe-lines=3
+#   and the cut lines are only STRIPE_CONNECT_CLIENT_ID / STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET
+#   (< and >) and one > STRIPE_CONNECT_WEBHOOK_SECRET, each "Ag…" ciphertext (40 characters shown
+#   is ciphertext, not a value). Anything else: STOP, paste the output, re-run S1 for a clean copy.
+#
+# ============================================================================================
+# S3 · copy back (owner, PowerShell) and clean up
+# ============================================================================================
+#   foreach ($f in 'jeiger-api-core','jeiger-api-worker','jeiger-notification-worker') {
+#     scp "brick@84.247.158.100:jeiger-$sha/infra/k8s/secrets/prod/$f.sealedsecret.yaml" "$s\$f.sealed.yaml" }
+#   ssh brick@84.247.158.100 "rm -rf ~/jeiger-$sha ~/jeiger-$sha.manifest; ls ~ | grep -c -e jeiger-$sha -e stripe-orig"   # must print 0
+#
+# Then local Claude: checks each copy against main (only the Stripe lines differ; no `sk_`, `rk_`,
+# `whsec_`, `ca_` substring anywhere), opens the 3-file sealed-manifest PR from main with the
+# counts, the ciphertext lengths and S1–S3's raw output. You review the blobs; it merges after your
+# VERDICT: approve.
+#
+# ============================================================================================
+# A1 · apply + restart (after that PR merges; owner as brick, or you through the claude-ops clone)
+# ============================================================================================
+#   From an export of the sealed-manifest PR's MERGE commit (the runbook-export-by-merge-sha rule):
+#   sudo k3s kubectl apply -f infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml \
+#     -f infra/k8s/secrets/prod/jeiger-api-worker.sealedsecret.yaml \
+#     -f infra/k8s/secrets/prod/jeiger-notification-worker.sealedsecret.yaml
+#   for s in jeiger-api-core jeiger-api-worker jeiger-notification-worker; do
+#     sudo k3s kubectl -n prod get sealedsecret "$s" -o jsonpath='{.metadata.generation} {.status.conditions[?(@.type=="Synced")].status}{"\n"}'
+#   done                                   # each generation +1, Synced True — before any restart
+#   sudo k3s kubectl -n prod rollout restart deployment/api-core deployment/api-worker deployment/notification-worker
+#   for d in api-core api-worker notification-worker; do sudo k3s kubectl -n prod rollout status deployment/$d --timeout=10m; done
+#   date -u +%FT%TZ                        # the restart time V1 reads from
+#
+# ============================================================================================
+# V1 · verify (read-only; local Claude or operator)
+# ============================================================================================
+#   Re-run V0. EXPECT: same images; keys|jeiger-api-core| also lists STRIPE_CONNECT_WEBHOOK_SECRET;
+#   route|stripe|400 and route|stripe/connect|400 (a secret now exists, and '{}' carries no
+#   signature) — a 503 on either means that secret did not land.
+#   Then, logs since the restart (no "not configured" line, no refused credentials):
+#   "$SSH" -o BatchMode=yes brick@84.247.158.100 "sudo -n k3s kubectl -n prod logs deploy/api-core --since=30m | grep -c -e 'STRIPE_SECRET_KEY is' -e \"refused this deployment's credentials\""   # must print 0
+#   Owner, Stripe dashboard (sandbox): each destination ▸ Send test event — payment_intent.succeeded
+#   on jeiger-prod-sandbox, account.updated on jeiger-prod-sandbox-connect — and each shows 200.
+#   Read-only, the two deliveries recorded (a test event matches no row, so `processed` with no effect):
+#   "$SSH" -o BatchMode=yes brick@84.247.158.100 'sudo -n k3s kubectl -n prod-data exec -i pg-jeiger-2 -c postgres -- psql -X -q -d jeiger -At -F "|"' <<'SQL'
+#   BEGIN READ ONLY;
+#   SELECT type, status, received_at FROM webhook_events WHERE provider = 'stripe'
+#    AND received_at > now() - interval '30 minutes' ORDER BY received_at DESC LIMIT 10;
+#   ROLLBACK;
+#   SQL
+#   (columns per CreateCommerceTables 1789001900000: type, status, received_at.) Stripe's earlier
+#   retries of real deliveries (q1300: "Stripe retries them, and that is expected") now verify too.
+#   Then TASK-190's block, then the owner's live test (TASK-191's acceptance in Pending_Tasks.md).
+#
+# ============================================================================================
+# R1 · rollback — back to the placeholders, no re-seal needed
+# ============================================================================================
+#   The placeholder ciphertexts are the files at the sealed-manifest PR's PARENT commit, and the
+#   controller's key still decrypts them. From an export of that parent:
+#   sudo k3s kubectl apply -f <the same three files>; then the same rollout restart + status as A1.
+#   Verify: V0's EXPECT again (route 503 ×2, not-configured line back), and a revert PR so main
+#   matches the cluster. Gifts already paid in the sandbox stay valid; new ones answer 503
+#   payments_unavailable (q1238). Turn gift_this off first (TASK-190 R1) if the rollback is for a fault.
