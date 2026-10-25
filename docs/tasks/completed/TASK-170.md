@@ -31,6 +31,14 @@ No migration.
 - Merging main (`3428241d`, 2026-10-24) found a date time bomb outside this task: `profile-recommendation.service.test.ts` minted rows at a fixed 2026-09-24 while `insights()` counted 30 days back from the real clock, red on main from 2026-10-24. This PR carried a fake-clock fix until window 1 fixed it at the source in #147 (`insights` takes a clock, TASK-164); merging `7f1b870d` took main's file and this PR no longer touches it.
 - Not proven locally: the API's cover-composition branch end to end (no `api-worker` ran, so the upload stayed pending and the web drew the title card); it is proven by `event-preview-image.test.ts` with real sharp and a real WebP.
 
+## Review fix (#146, VERDICT changes requested at 41288ea3, 2026-10-25)
+
+`EventParticipantService.add` accepted any `userId` on a non-date event: the picker hid people blocked either way, but the write did not, so one crafted request could invite by account somebody who had blocked the organizer. Now, when `input.userId` is set (any event type), after the throttle and before the Date Event match rule: the id must not be the person adding or the organizer; the account must exist, be `active` and not be pending deletion (new identity port `ACCOUNT_STANDING`, a boolean only — `account/account-standing.{port,provider}.ts`, exported by `IdentityModule`); and `SOCIAL_GRAPH.isBlockedEitherWay` must say no for the organizer and the person adding. A lookup that throws, or a process with no social graph, refuses. Every case is `invitee_not_eligible` (403) with one message and no `details`; only the operator log line says which check refused, without ids.
+
+- Unit `event-participants.test.ts` +9 (35/35): a live unblocked account added; blocked by the organizer; blocking the organizer, with an identical refusal; blocks unreadable; no graph (and a typed guest still added); not an active account, identical refusal; account lookup throws; the organizer's own id; a refused add still counts against the daily throttle. **Mutation-checked:** the block refusal removed → 4 red; the active-account refusal removed → 1 red.
+- Integration `event-invitee-eligibility.integration.test.ts` 3/3 on PostgreSQL + Redis with the real `SocialGraphService`/`BlockStore`, `AccountStandingProvider`, `EventStore` and `EventAccess`: a block either way refuses alike and writes nothing; the same account unblocked is added; an id naming no account is refused. **Mutation-checked:** the block refusal removed → 1 red.
+- Event + identity unit 73 files / 1,222; boot and composition roots 4 files / 36; turbo lint + typecheck 23/23; format clean.
+
 ## Follow-ups (for the operator's review; TASK-179 is reserved)
 
 - The details form's schedule refusal ("A duration must be between 1 and 10080 minutes.") is a form-level sentence: the API's `EventRejectedError('invalid')` names no field, so it cannot sit beside the Duration box. Binding it needs a `field` on the event module's schedule refusals.
