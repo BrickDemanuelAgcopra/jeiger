@@ -1,0 +1,3 @@
+- [ ] TASK-148b · CLAUDE.md (GitHub Actions) · **A PR's CI run shorter on the 8 jeiger-ci runners (owner, 2026-10-23: "it took several hours").** Turbo's cache on each instance (`_work/.turbo-cache`), read and written by pull requests only; `quality` split into `quality`/`unit`/`build`; Playwright and the images no longer wait for it; a PR builds only the images its paths feed (any package: all). Acceptance: one measured PR run against run 39999297880 (97.4 min wall, 490.3 job-min, critical path `quality` 48.5 → e2e admin 2/2 36.8), the runner image rolled to both boxes by the owner, and a full dispatched run green.
+
+Part: Part G
