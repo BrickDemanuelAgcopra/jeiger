@@ -57,7 +57,7 @@ import {
   userIdByDisplayName,
   type SeededListing,
 } from './support/fixtures';
-import { pickCreateEvent } from './support/card-menu';
+import { pickFromCardOnceDecided } from './support/card-menu';
 
 const PREFIX = 'p52events';
 
@@ -92,10 +92,8 @@ async function createFromCard(
   page: Page,
   kind: 'Create Meetup Event' | 'Set Up a Date',
 ): Promise<void> {
-  await page.goto('/');
-  const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
-  await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-  await pickCreateEvent(page, kind);
+  // TASK-180: the grants were just written; wait for them to be decided.
+  await pickFromCardOnceDecided(page, listing.productName, kind);
   await page.waitForURL(/\/events\/new\?draft=/u);
 }
 
@@ -158,6 +156,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     page,
     browser,
   }) => {
+    test.slow();
     test.setTimeout(180_000);
     await signUp(page, true);
     // P61: a challenge is played by two accounts, so the invitee has one.

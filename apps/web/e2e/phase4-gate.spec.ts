@@ -72,7 +72,7 @@ import {
   type SeededListing,
 } from './support/fixtures';
 import { PHASE4_ROUTES, type Phase4World } from './support/phase4-routes';
-import { pickCreateEvent } from './support/card-menu';
+import { pickFromCardOnceDecided } from './support/card-menu';
 
 const PREFIX = 'p94jgate';
 /** Daters' homes get their own prefix, or they inherit the listing's centroid-less city. */
@@ -273,19 +273,13 @@ test.describe('the Phase-4 consumer gate (P94j)', () => {
   });
 
   test('one person across the phase, with every default on', async () => {
+    test.slow(); // TASK-180: waits for the grants to be decided (`untilDecided`).
     test.setTimeout(420_000);
     const { page } = alice;
 
     /* --- q450 · §7.1 steps 1–2: the card's Date Event names the match ---- */
-    await expect(async () => {
-      await page.goto('/');
-      await expect(
-        page.getByRole('article').filter({ hasText: listing.productName }).first(),
-      ).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: 60_000 });
-    const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
-    await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-    await pickCreateEvent(page, 'Set Up a Date');
+    // TASK-180: the card (and its Date entry) once the grants are decided.
+    await pickFromCardOnceDecided(page, listing.productName, 'Set Up a Date');
 
     const chooser = page.getByRole('dialog', { name: `A date around ${listing.productName}` });
     await expect(chooser).toBeVisible();
