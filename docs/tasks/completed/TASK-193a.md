@@ -23,7 +23,16 @@
     - it is absent with the flag off (no read), absent without commerce, and absent on a failed read (page served, one warning).
   - api `commerce.integration.test.ts`: `payableOwnerIds` keeps the payable owner, drops an unpaid or unknown one, an empty list, and a user with the same id.
   - ui `product-card.test.tsx`: disabled, focusable, named with its reason, inert; still hidden when `gift: 'hide'`.
+  - web `test/unit/gift-payability.test.tsx`, q1304's rule rendered through `MasonryFeed`:
+    - absent → enabled, as before;
+    - present and listing the shop → enabled;
+    - present and leaving it out → `aria-disabled` with the sentence;
+    - present and empty → disabled.
   - web `e2e/gift-payability.spec.ts`: two shops, one seeded payable. The payable card's Gift this is ordinary; the other is `aria-disabled` with the sentence, focusable, and inert. Flags and the cell are restored.
+
+  ### When `gift_payable_shops` can go on
+
+  After the release carrying this is live AND no phone build that parses `.strict()` without the field is in use. No phone build has been published as far as the repository shows (TASK-110 pending), so it can go on at release, once the owner confirms none went out by hand.
 
   ### Evidence
 
