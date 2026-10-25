@@ -28,8 +28,9 @@ const logicalLines = script.replace(/\r\n/gu, '\n').replace(/\\\n/gu, ' ').split
 
 /** The third-party keys `"${providers[@]}"` expands to: the `for key in …; do ask` list. */
 function providerKeys(): string[] {
-  const loop = logicalLines.find((line) => /^for key in .*; do$/u.test(line.trim()));
-  const keys = /^for key in (.*); do$/u.exec(loop?.trim() ?? '')?.[1] ?? '';
+  // The bare-word list, not --stripe's loop over its arrays (TASK-191).
+  const loop = logicalLines.find((line) => /^for key in [A-Z_ ]+; do$/u.test(line.trim()));
+  const keys = /^for key in ([A-Z_ ]+); do$/u.exec(loop?.trim() ?? '')?.[1] ?? '';
   return keys.split(/\s+/u).filter((key) => key.length > 0);
 }
 
@@ -37,7 +38,12 @@ function providerKeys(): string[] {
  * Keys a deployable's `secretKeys` names that the secrets mode does not seal,
  * because a later mode merges them into the Secret it wrote (TASK-112).
  */
-const MERGED_LATER: Record<string, readonly string[]> = { 'notification-worker': ['SMTP_URL'] };
+const MERGED_LATER: Record<string, readonly string[]> = {
+  'notification-worker': ['SMTP_URL'],
+  // TASK-191: the Connected-accounts destination's secret exists only once the
+  // destination does, so `--stripe` adds it.
+  'api-core': ['STRIPE_CONNECT_WEBHOOK_SECRET'],
+};
 
 /** The `--smtp-url` mode's block: from its `if` to the `fi` that closes it. */
 function smtpUrlMode(): string[] {
@@ -47,12 +53,18 @@ function smtpUrlMode(): string[] {
   return logicalLines.slice(start + 1, end).map((line) => line.trim());
 }
 
-/** The `--canva-secret` mode's block (TASK-177). */
-function canvaSecretMode(): string[] {
-  const start = logicalLines.findIndex((line) => line === 'if [[ $MODE == --canva-secret ]]; then');
+/** A mode's block: from its `if [[ $MODE == <flag> ]]; then` to the `fi` that closes it. */
+function modeBlock(flag: string): string[] {
+  const start = logicalLines.findIndex((line) => line === `if [[ $MODE == ${flag} ]]; then`);
   const end = logicalLines.findIndex((line, index) => index > start && line === 'fi');
-  expect(start, 'seal-app-secrets.sh has no --canva-secret mode').toBeGreaterThan(-1);
+  expect(start, `seal-app-secrets.sh has no ${flag} mode`).toBeGreaterThan(-1);
   return logicalLines.slice(start + 1, end).map((line) => line.trim());
+}
+
+/** A `readonly NAME=(…)` array in a block, as its words. */
+function arrayIn(block: readonly string[], name: string): string[] {
+  const line = block.find((entry) => entry.startsWith(`readonly ${name}=(`)) ?? '';
+  return (/=\((.*)\)$/u.exec(line)?.[1] ?? '').split(/\s+/u).filter((word) => word.length > 0);
 }
 
 /** Each `seal "$NS" jeiger-<name> …` call, with the keys it writes. */
@@ -148,7 +160,7 @@ describe('seal-app-secrets.sh', () => {
   // SMTP_URL goes to the notification-worker — merged, strict scope — but from
   // the pipe rather than a file: the plaintext is never on disk.
   it('merges CANVA_CLIENT_SECRET, and nothing else, into the api-core Secret', () => {
-    const mode = canvaSecretMode();
+    const mode = modeBlock('--canva-secret');
     const create = mode.filter((line) => line.startsWith('kubectl create secret generic '));
     expect(create).toHaveLength(1);
     expect(create[0]).toMatch(/^kubectl create secret generic jeiger-api-core /u);
@@ -172,7 +184,7 @@ describe('seal-app-secrets.sh', () => {
   });
 
   it('reads the Canva secret twice at hidden prompts, never in argv, never on disk', () => {
-    const mode = canvaSecretMode();
+    const mode = modeBlock('--canva-secret');
     const prompts = mode.filter((line) => line.startsWith('read '));
     expect(prompts).toHaveLength(2);
     for (const prompt of prompts) expect(prompt).toMatch(/^read -rsp /u);
@@ -251,6 +263,79 @@ describe('seal-app-secrets.sh', () => {
       expect(refused[key], `${key} has no reader known to refuse a placeholder`).toBeDefined();
       expect(refused[key]).toContain(value);
     }
+  });
+
+  // TASK-191: the real Stripe keys, merged into the three Secrets whose
+  // deployables read them — and nothing generated, so no other key can move.
+  describe('--stripe', () => {
+    const mode = modeBlock('--stripe');
+    const targets = arrayIn(mode, 'STRIPE_TARGETS');
+    const shared = arrayIn(mode, 'STRIPE_SHARED');
+    const coreOnly = arrayIn(mode, 'STRIPE_CORE_ONLY');
+
+    it('merges into exactly the Secrets whose secretKeys name Stripe, each its own keys', () => {
+      const stripeKeys = new Set([...shared, ...coreOnly]);
+      const readers = Object.entries(values.deployables)
+        .filter(([, d]) => (d.secretKeys ?? []).some((key) => stripeKeys.has(key)))
+        .map(([name]) => `jeiger-${name}`)
+        .toSorted();
+      expect(targets.toSorted()).toEqual(readers);
+
+      for (const name of targets) {
+        const declared = values.deployables[name.replace(/^jeiger-/u, '')]?.secretKeys ?? [];
+        const merged = name === 'jeiger-api-core' ? [...shared, ...coreOnly] : shared;
+        expect(
+          declared.filter((key) => key.startsWith('STRIPE_')).toSorted(),
+          `${name} reads other Stripe keys than --stripe merges`,
+        ).toEqual(merged.toSorted());
+      }
+      expect(mode).toContain('[[ $name == jeiger-api-core ]] && keys+=("${STRIPE_CORE_ONLY[@]}")');
+    });
+
+    it('asks at hidden prompts, checks each shape, and generates nothing', () => {
+      expect(mode).toContain('read -rsp "${key}, ${STRIPE_PROMPT[$key]}: " value');
+      expect(mode).toContain('unset value');
+      for (const key of [...shared, ...coreOnly]) {
+        expect(
+          mode.some((line) => line.startsWith(`[${key}]='^`)),
+          `${key} has no shape`,
+        ).toBe(true);
+      }
+      // A publishable key is never a secret key.
+      expect(mode).toContain("[STRIPE_SECRET_KEY]='^(sk|rk)_(test|live)_[0-9A-Za-z]{16,}$'");
+      expect(mode.join(' ')).not.toMatch(/(hex32|openssl|genpkey) /u);
+    });
+
+    it('seals from files, strict, into copies, and writes the committed files last', () => {
+      const create = mode.filter((line) => line.startsWith('kubectl create secret generic '));
+      expect(create).toEqual([
+        'kubectl create secret generic "$name" --namespace "$NS" --dry-run=client -o yaml "${from[@]}" |',
+      ]);
+      expect(mode).toContain(
+        'for key in "${keys[@]}"; do from+=("--from-file=${key}=${WORK}/${key}"); done',
+      );
+      expect(mode.join(' ')).not.toContain('--from-literal');
+      const seal = mode[mode.indexOf(create[0]!) + 1] ?? '';
+      expect(seal).toMatch(/^kubeseal /u);
+      expect(seal).toContain('--scope strict');
+      expect(seal).toContain('--merge-into "${WORK}/${name}.merged.yaml"');
+
+      // The cluster check, then every refusal, all before the one write.
+      const write = mode.indexOf(
+        'cat -- "${WORK}/${name}.spliced.yaml" >"$(sealed_path "$NS" "$name")"',
+      );
+      expect(write).toBeGreaterThan(-1);
+      expect(mode.filter((line) => /(^|[^2])>"\$\(sealed_path/u.test(line))).toHaveLength(1);
+      const lastRefusal = Math.max(
+        ...mode
+          .map((line, index) => (line.includes('die ') ? index : -1))
+          .filter((index) => index >= 0),
+      );
+      expect(lastRefusal).toBeLessThan(write);
+      expect(mode).toContain(
+        'live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||',
+      );
+    });
   });
 
   it('seals the key material the chart mounts', () => {

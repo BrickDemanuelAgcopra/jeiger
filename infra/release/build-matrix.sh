@@ -80,8 +80,11 @@ for environment in "${ENVIRONMENTS[@]}"; do
       '.[] | select(.name == $n) | [.buildArgs | to_entries[] | "\(.key)=\(.value)"] | join("\n")' \
       "$MANIFEST")"
     if [[ $per_env == 'true' ]]; then
-      build_args="$(printf '%s\n%s' "$build_args" \
-        "$("${REPO_ROOT}/infra/release/web-build-args.sh" "$environment" "$name")")"
+      # Assigned on its own line so a refusal (TASK-191: a publishable key that
+      # is not one) stops the matrix: inside printf's arguments its exit status
+      # would be printf's, and the image would build without the key.
+      web_args="$("${REPO_ROOT}/infra/release/web-build-args.sh" "$environment" "$name")"
+      build_args="$(printf '%s\n%s' "$build_args" "$web_args")"
     fi
 
     # A second, immutable tag naming the commit. The version tag is what the

@@ -210,6 +210,32 @@ sealed-manifest PR, `kubectl apply` from the merge commit, and
 `kubectl -n "$NS" rollout restart deployment/notification-worker`. Give staging
 and production separate SMTP credentials, so either can be revoked alone.
 
+The real Stripe credentials (TASK-191, PRD §12 q1300, q1303) are merged in the
+same way:
+
+```sh
+sudo infra/k8s/bootstrap/seal-app-secrets.sh "$NS" --stripe   # ssh -t: it asks for four
+```
+
+It asks for `STRIPE_SECRET_KEY` (`sk_`/`rk_`, test or live), `STRIPE_WEBHOOK_SECRET`
+(the _Your account_ destination's `whsec_`), `STRIPE_CONNECT_CLIENT_ID` (`ca_`)
+and `STRIPE_CONNECT_WEBHOOK_SECRET` (the _Connected accounts_ destination's own
+`whsec_`) at hidden prompts, and refuses any answer not shaped like its key.
+The first three go into `api-core`, `api-worker` and `notification-worker`; the
+Connect secret goes into `api-core` only, where both webhook routes live. Before
+it merges anything it checks that every key of each committed file is the
+ciphertext the live SealedSecret holds, so a stale checkout cannot roll another
+key back. Nothing is generated, so `GAME_SERVICE_TOKEN`,
+`NOTIFICATION_UNSUBSCRIBE_SECRET` and `pii.key` cannot move. Then come a
+sealed-manifest PR, `kubectl apply` of the three files from the merge commit,
+and `kubectl -n "$NS" rollout restart deployment/api-core deployment/api-worker
+deployment/notification-worker`. Live keys later replace the sandbox's the
+same way.
+
+The _publishable_ key is not a Secret. It is public by definition and baked
+into the web bundle at build time: see `docs/RELEASE.md`, "Three repository
+variables".
+
 `CANVA_CLIENT_SECRET` (TASK-177, PRD §12 q1269, q1286) is the Canva Connect app's
 client secret and lives in `api-core` only — it does every token call, and the
 web's `/api/canva/callback` only forwards the code and state. It is optional and

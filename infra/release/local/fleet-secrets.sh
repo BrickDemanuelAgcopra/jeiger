@@ -128,6 +128,7 @@ value_for() {
     CMS_REVALIDATE_SECRET) printf 'rehearsal-CMS_REVALIDATE_SECRET' | sha256sum | cut -c1-64 ;;
     STRIPE_SECRET_KEY) printf 'sk_test_rehearsal_not_a_real_key' ;;
     STRIPE_WEBHOOK_SECRET) printf 'whsec_rehearsal_not_a_real_key' ;;
+    STRIPE_CONNECT_WEBHOOK_SECRET) printf 'whsec_rehearsal_connect_not_a_real_key' ;;
     STRIPE_CONNECT_CLIENT_ID) printf 'ca_rehearsal_not_a_real_id' ;;
     TWILIO_ACCOUNT_SID) printf 'ACrehearsal00000000000000000000000' ;;
     TWILIO_AUTH_TOKEN) printf 'rehearsal_not_a_real_token' ;;

@@ -256,6 +256,15 @@ export const authEnv = {
 export const paymentsEnv = {
   STRIPE_SECRET_KEY: secret(),
   STRIPE_WEBHOOK_SECRET: secret(),
+  /*
+   * TASK-191 · the signing secret of the dashboard's *Connected accounts*
+   * event destination. Express accounts' `account.updated` and `payout.*`
+   * reach only a destination of that scope, which has its own `whsec_`
+   * (docs.stripe.com/connect/webhooks), delivered to
+   * `POST /webhooks/stripe/connect`. Optional: unset, that route answers 503
+   * and payouts are refreshed only by the dashboard's "Check again".
+   */
+  STRIPE_CONNECT_WEBHOOK_SECRET: secret().optional(),
   STRIPE_CONNECT_CLIENT_ID: z.string().min(1),
   /** Store billing: receipts are validated server-side. */
   APPLE_IAP_SHARED_SECRET: secret().optional(),

@@ -6,6 +6,7 @@
 #   sudo ./seal-app-secrets.sh staging --ghcr-pull     # the registry credential (asks)
 #   sudo ./seal-app-secrets.sh staging --print-smoke   # the deploy gate's two passwords
 #   sudo ./seal-app-secrets.sh staging --smtp-url      # the SES relay, merged in (asks)
+#   sudo ./seal-app-secrets.sh staging --stripe        # real Stripe keys, merged in (asks)
 #   sudo ./seal-app-secrets.sh staging --canva-secret  # Canva's client secret, merged in (asks)
 #
 # The application-plane twin of infra/k8s/data/seal-secrets.sh, and it runs
@@ -62,9 +63,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 ENV_NAME="${1-}"
 MODE="${2-secrets}"
 [[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
-  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --canva-secret]'
+  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --stripe | --canva-secret]'
 case "$MODE" in
-  secrets | --ghcr-pull | --print-smoke | --smtp-url | --canva-secret) ;;
+  secrets | --ghcr-pull | --print-smoke | --smtp-url | --stripe | --canva-secret) ;;
   *) die "unknown argument: ${MODE}" ;;
 esac
 
@@ -246,6 +247,145 @@ open(sys.argv[4], "w", encoding="utf-8").write(url)
   a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
   kubectl apply -f ${file}
   kubectl -n ${NS} rollout restart deployment/notification-worker"
+  exit 0
+fi
+
+# --- --stripe -----------------------------------------------------------------
+# TASK-191 (PRD §12 q1300): the real Stripe credentials — the secret key, both
+# event destinations' signing secrets and the Connect client ID — MERGED into
+# the Secrets the secrets mode sealed with placeholders. Every other key stays
+# byte-identical: nothing is generated here, so GAME_SERVICE_TOKEN,
+# NOTIFICATION_UNSUBSCRIBE_SECRET and `pii.key` cannot move.
+#
+#   jeiger-api-core              all four (the webhook routes live there)
+#   jeiger-api-worker            the three STRIPE_SHARED (its schema requires them)
+#   jeiger-notification-worker   the three STRIPE_SHARED (likewise)
+#
+# Each value is read at a hidden prompt, checked for its shape (a publishable
+# `pk_` key, or a value pasted into the wrong prompt, is refused), written to
+# the 0700 directory and sealed `--from-file`. Each committed file is first held
+# to the cluster: every key it seals must have the ciphertext the live
+# SealedSecret has, so a merge never lands a stale file over a newer Secret.
+# Then the same merge-and-splice as --smtp-url, on copies; the committed files
+# are written only once all three have passed every check. A rerun rotates
+# exactly these keys.
+if [[ $MODE == --stripe ]]; then
+  [[ -t 0 ]] || die '--stripe reads the credentials from a terminal: run it with ssh -t.'
+  require_cmd awk cmp
+  readonly STRIPE_TARGETS=(jeiger-api-core jeiger-api-worker jeiger-notification-worker)
+  readonly STRIPE_SHARED=(STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID)
+  readonly STRIPE_CORE_ONLY=(STRIPE_CONNECT_WEBHOOK_SECRET)
+  # What each answer must look like: secret and restricted keys only, as
+  # stripe.client.ts's SECRET_KEY_SHAPE. The two `whsec_` are told apart only
+  # by the dashboard, so the prompts name the destination.
+  declare -A STRIPE_SHAPE=(
+    [STRIPE_SECRET_KEY]='^(sk|rk)_(test|live)_[0-9A-Za-z]{16,}$'
+    [STRIPE_WEBHOOK_SECRET]='^whsec_[0-9A-Za-z]{16,}$'
+    [STRIPE_CONNECT_WEBHOOK_SECRET]='^whsec_[0-9A-Za-z]{16,}$'
+    [STRIPE_CONNECT_CLIENT_ID]='^ca_[0-9A-Za-z]{16,}$'
+  )
+  declare -A STRIPE_PROMPT=(
+    [STRIPE_SECRET_KEY]='Developers > API keys > Secret key (sk_... or rk_...)'
+    [STRIPE_WEBHOOK_SECRET]='the "Your account" destination'"'"'s signing secret (whsec_...)'
+    [STRIPE_CONNECT_WEBHOOK_SECRET]='the "Connected accounts" destination'"'"'s signing secret (whsec_...)'
+    [STRIPE_CONNECT_CLIENT_ID]='Settings > Connect > Onboarding options > OAuth client ID (ca_...)'
+  )
+  for name in "${STRIPE_TARGETS[@]}"; do
+    [[ -s $(sealed_path "$NS" "$name") ]] ||
+      die "$(sealed_path "$NS" "$name") does not exist; this mode adds to the Secrets the secrets mode sealed."
+  done
+
+  # The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
+  stripe_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
+
+  # 1. The committed files are what the cluster runs.
+  for name in "${STRIPE_TARGETS[@]}"; do
+    file="$(sealed_path "$NS" "$name")"
+    while IFS= read -r line; do
+      key="${line#    }"
+      key="${key%%:*}"
+      live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
+        die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
+      [[ "    ${key}: ${live}" == "$line" ]] ||
+        die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
+    done < <(stripe_entries "$file")
+  done
+
+  # 2. The values, at hidden prompts.
+  log "Stripe credentials for ${ENV_NAME}: reveal each in the dashboard and paste it; nothing is echoed"
+  for key in "${STRIPE_SHARED[@]}" "${STRIPE_CORE_ONLY[@]}"; do
+    read -rsp "${key}, ${STRIPE_PROMPT[$key]}: " value
+    printf '\n'
+    [[ $value =~ ${STRIPE_SHAPE[$key]} ]] ||
+      die "that is not shaped like ${key} (${STRIPE_SHAPE[$key]}); nothing was sealed."
+    put "${WORK}/${key}" "$value"
+  done
+  unset value
+  # The two destinations' secrets are different objects in Stripe; the same
+  # value twice is one destination pasted twice.
+  ! cmp -s "${WORK}/STRIPE_WEBHOOK_SECRET" "${WORK}/STRIPE_CONNECT_WEBHOOK_SECRET" ||
+    die 'the two signing secrets are identical, and each destination has its own; nothing was sealed.'
+
+  # 3. Merge, check and splice each Secret, on copies.
+  for name in "${STRIPE_TARGETS[@]}"; do
+    file="$(sealed_path "$NS" "$name")"
+    keys=("${STRIPE_SHARED[@]}")
+    [[ $name == jeiger-api-core ]] && keys+=("${STRIPE_CORE_ONLY[@]}")
+    from=()
+    for key in "${keys[@]}"; do from+=("--from-file=${key}=${WORK}/${key}"); done
+
+    cp -- "$file" "${WORK}/${name}.merged.yaml"
+    set +o pipefail # so a kubeseal failure is reported, not masked by kubectl's exit
+    kubectl create secret generic "$name" --namespace "$NS" --dry-run=client -o yaml "${from[@]}" |
+      kubeseal --controller-namespace "$SEALED_SECRETS_NAMESPACE" --controller-name sealed-secrets-controller --namespace "$NS" --scope strict --format yaml --merge-into "${WORK}/${name}.merged.yaml"
+    set -o pipefail
+
+    pattern="^    ($(IFS='|' && printf '%s' "${keys[*]}")): "
+    stripe_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
+    for key in "${keys[@]}"; do
+      [[ $(grep -cE "^    ${key}: Ag[A-Za-z0-9+/=]+$" "${WORK}/${name}.new") == 1 ]] ||
+        die "the merged ${name} has no single sealed ${key}; the committed files are unchanged."
+    done
+    [[ $(grep -c . "${WORK}/${name}.new") == "${#keys[@]}" ]] ||
+      die "the merged ${name} has more Stripe lines than keys; the committed files are unchanged."
+    [[ "$(stripe_entries "$file" | grep -Ev "$pattern")" == "$(stripe_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
+      die "the merge changed another key of ${name}; the committed files are unchanged."
+
+    # Splice: drop the old lines of these keys and put each new one where
+    # kubeseal's sorted order would, before the first key that sorts after it.
+    LC_ALL=C awk -v newfile="${WORK}/${name}.new" '
+      BEGIN {
+        while ((getline line < newfile) > 0) {
+          n++; add[n] = line; k = line; sub(/^ +/, "", k); sub(/:.*/, "", k); key[n] = k; drop[k] = 1
+        }
+        i = 1
+      }
+      /^  encryptedData:$/ { inside = 1; print; next }
+      inside && /^  [^ ]/ { while (i <= n) print add[i++]; inside = 0 }
+      inside && /^    [A-Za-z0-9_.-]+: / {
+        k = $1; sub(/:$/, "", k)
+        if (k in drop) next
+        while (i <= n && key[i] < k) print add[i++]
+      }
+      { print }
+      END { if (inside) while (i <= n) print add[i++] }
+    ' "$file" >"${WORK}/${name}.spliced.yaml"
+    [[ "$(stripe_entries "${WORK}/${name}.spliced.yaml")" == "$(stripe_entries "${WORK}/${name}.merged.yaml")" ]] ||
+      die "the spliced ${name} does not match the merged one; the committed files are unchanged."
+  done
+
+  # 4. Only now, all three committed files (`cat >` keeps each inode and owner).
+  for name in "${STRIPE_TARGETS[@]}"; do
+    cat -- "${WORK}/${name}.spliced.yaml" >"$(sealed_path "$NS" "$name")"
+  done
+
+  mode_word='test'
+  grep -qE '^(sk|rk)_live_' "${WORK}/STRIPE_SECRET_KEY" && mode_word='LIVE'
+  log "sealed Stripe ${mode_word}-mode credentials into ${STRIPE_TARGETS[*]} (${NS}). Next:
+  git diff -- ${OUT_DIR}/${NS}/   # api-core 4 Stripe lines (the first run adds STRIPE_CONNECT_WEBHOOK_SECRET), each worker 3, nothing else
+  a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
+  kubectl apply -f <each of the three files>
+  kubectl -n ${NS} rollout restart deployment/api-core deployment/api-worker deployment/notification-worker"
   exit 0
 fi
 
