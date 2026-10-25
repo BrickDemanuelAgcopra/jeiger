@@ -236,6 +236,8 @@ describe('Like, Wishlist and Rate as state, on PostgreSQL and Redis (TASK-181)',
     });
 
     expect(await likeRows()).toBe(1);
+    // The refused press handed its unit back (TASK-183): Redis says one.
+    expect(await spent()).toBe(1);
     // A repeat of the like that landed is not a new like, so it is not refused.
     await expect(actions.setLike(LIKED, ACTOR_PRINCIPAL, null, true)).resolves.toEqual({
       liked: true,

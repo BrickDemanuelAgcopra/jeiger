@@ -553,6 +553,33 @@ describe('the toggles', () => {
     expect(cassandra.batches).toHaveLength(1);
   });
 
+  it('hands back the unit when the log write fails and the like is not kept (TASK-183)', async () => {
+    const { actions, store, redis, cassandra } = build();
+    const product = liveProduct(store);
+    cassandra.failing = true;
+
+    await expect(actions.setLike(product.id, ACTOR_PRINCIPAL, null, true)).rejects.toThrow();
+
+    expect(spent(redis)).toBe(0);
+  });
+
+  it('hands back the unit a refusal over the ceiling took (TASK-183)', async () => {
+    const { actions, store, redis } = build({ 'product.likes_per_user_per_day': 1 });
+    const first = liveProduct(store, { id: 'first' });
+    const second = liveProduct(store, { id: 'second', slug: 'second' });
+
+    await actions.setLike(first.id, ACTOR_PRINCIPAL, null, true);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each refusal is checked in turn
+      await expect(actions.setLike(second.id, ACTOR_PRINCIPAL, null, true)).rejects.toMatchObject({
+        reason: 'rate_limited',
+      });
+    }
+
+    // The counter is the likes kept, not the presses refused.
+    expect(spent(redis)).toBe(1);
+  });
+
   it('counts people, not presses', async () => {
     const { actions, store } = build();
     const product = liveProduct(store);

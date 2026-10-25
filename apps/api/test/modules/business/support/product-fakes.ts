@@ -449,4 +449,12 @@ export class FakeRedisCounter {
   async pttl(): Promise<number> {
     return -1;
   }
+
+  /** TASK-183: a unit handed back. */
+  async decr(key: string): Promise<number> {
+    if (this.failing) throw new Error('redis is away');
+    const next = (this.counts.get(key) ?? 0) - 1;
+    this.counts.set(key, next);
+    return next;
+  }
 }

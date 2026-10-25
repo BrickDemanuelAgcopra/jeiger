@@ -69,12 +69,14 @@
  * `PUT|DELETE /products/:id/like` and `…/wishlist` set the viewer's state, and
  * both are idempotent in their side effects, not only in their end state: a
  * like is a `product_likes` row, and the ceiling is spent, and a log row
- * written, only when the row is **new**. Only the insert is in the Postgres
- * transaction: the charge (Redis) and the log row (Cassandra) run inside its
- * callback but take no part in it. So a refused charge or a failed log write
- * rolls the row back and leaves no like behind, but a unit already charged
- * stays spent and a log row already written stays (TASK-183 hands the unit
- * back). Taking one back writes an
+ * written, only when the row is **new**. Only the insert is transactional:
+ * the charge (Redis) and the log row (Cassandra) run inside its callback, so
+ * a refusal or a failed log write rolls the row back and a retry starts
+ * clean — but neither store takes part in the transaction. So a unit charged
+ * for a like that is then not kept is handed back (`decr`), and a refusal
+ * over the ceiling hands back the unit its own `incr` took (TASK-183). One
+ * gap is accepted: a log row written just before a failed commit stays, an
+ * engagement miscount rather than a lost or double-spent unit. Taking one back writes an
  * `unlike` / `unwishlist` log row (`PRODUCT_REVERSAL_LOG_TYPES`), which the
  * roll-up skips: `product_stats` stays the tap totals `HOME-6` charts, and the
  * counts a card shows are people — {@link ProductActionService.viewFor}.
@@ -105,7 +107,7 @@ import {
 } from '../../content/quick-actions.port.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { InjectRedis } from '../../../infra/redis/redis.decorators.js';
-import type { RedisCounter } from '../../../infra/redis/redis.types.js';
+import type { RedisCounter, RedisQuotaCounter } from '../../../infra/redis/redis.types.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { BusinessService } from '../listing/business.service.js';
 import {
@@ -153,7 +155,8 @@ export class ProductActionService {
   constructor(
     private readonly cassandra: CassandraService,
     private readonly queues: QueueService,
-    @InjectRedis('cache') private readonly redis: RedisCounter,
+    // `decr` too, to hand a unit back (TASK-183): the cache client is ioredis.
+    @InjectRedis('cache') private readonly redis: RedisCounter & Pick<RedisQuotaCounter, 'decr'>,
     private readonly config: ConfigStore,
     private readonly products: ProductService,
     private readonly businesses: BusinessService,
@@ -239,15 +242,22 @@ export class ProductActionService {
     const now = new Date();
     if (on) {
       const product = await this.products.getPublic(productId);
-      const added = await this.likes.transaction(async (manager) => {
-        if (!(await this.likes.like(product.id, principal.id, manager))) return false;
-        // Inside the callback: a refusal, or a log write that fails, rolls the
-        // row back — so the like is not kept. Redis and Cassandra are not part
-        // of the transaction: the unit charged here stays spent (TASK-183).
-        await this.chargeLike(principal.id);
-        await this.write(product, 'like', null, principal.id, country, now);
-        return true;
-      });
+      let charged: string | null = null;
+      let added: boolean;
+      try {
+        added = await this.likes.transaction(async (manager) => {
+          if (!(await this.likes.like(product.id, principal.id, manager))) return false;
+          // Inside the callback: a refusal, or a log write that fails, rolls the
+          // row back — so the like is not kept and a retry starts clean.
+          charged = await this.chargeLike(principal.id);
+          await this.write(product, 'like', null, principal.id, country, now);
+          return true;
+        });
+      } catch (error) {
+        // The like was not kept, so the unit it was charged is handed back.
+        if (charged !== null) await this.refundLike(charged);
+        throw error;
+      }
       if (added) await this.scheduleRollup(product.id, utcDay(now));
       return { liked: true, likeCount: await this.likes.count(product.id) };
     }
@@ -504,9 +514,13 @@ export class ProductActionService {
    * interleaving that matters is two callers racing the first increment of a
    * window, and both setting the same TTL is harmless.
    *
-   * **Fails closed.** A throw here is a refusal, not a pass.
+   * **Fails closed.** A throw here is a refusal, not a pass. A refusal over the
+   * ceiling hands back the unit its `incr` took, so the counter stays the
+   * number of likes kept (TASK-183).
+   *
+   * @returns the key charged, for {@link ProductActionService.refundLike}.
    */
-  private async chargeLike(userId: string): Promise<void> {
+  private async chargeLike(userId: string): Promise<string> {
     const ceiling = await this.config.get('product.likes_per_user_per_day');
     const key = likeCounterKey(userId, utcDay(new Date()));
 
@@ -526,9 +540,27 @@ export class ProductActionService {
     }
 
     if (used > ceiling) {
+      await this.refundLike(key);
       throw new ProductActionRejectedError(
         'rate_limited',
         `That is every like for today. The daily limit is ${ceiling}.`,
+      );
+    }
+    return key;
+  }
+
+  /**
+   * Hand back one unit of the daily like ceiling. Best-effort: a refund that
+   * fails costs the person one like for the rest of the UTC day, which is the
+   * cheaper error than failing the request that is already failing.
+   */
+  private async refundLike(key: string): Promise<void> {
+    try {
+      await this.redis.decr(key);
+    } catch (error) {
+      this.logger.warn(
+        `could not hand back a like on ${key}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
       );
     }
   }
