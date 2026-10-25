@@ -86,12 +86,11 @@ async function signUp(page: Page, dateMode: boolean): Promise<string> {
   return userId;
 }
 
-/** Create Event ▸ `kind` from the seeded product's card, landing on the first step. */
-async function createFromCard(page: Page, kind: 'Meetup Event' | 'Date Event'): Promise<void> {
+/** The card's `kind` entry (q1250) on the seeded product, landing on the first step. */
+async function createFromCard(page: Page, kind: 'Create Meetup' | 'Set Up a Date'): Promise<void> {
   await page.goto('/');
   const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
   await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-  await page.getByRole('menuitem', { name: /^Create Event/u }).click();
   await page.getByRole('menuitem', { name: new RegExp(`^${kind}`, 'u') }).click();
   await page.waitForURL(/\/events\/new\?draft=/u);
 }
@@ -166,7 +165,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await inviteeContext.close();
 
     /* --- HOME-4: the card opens the form with the product as the Theme --- */
-    await createFromCard(page, 'Date Event');
+    await createFromCard(page, 'Set Up a Date');
     await expect(shown(page, 'draft-theme')).toContainText(listing.productName);
     await expect(shown(page, 'event-kind')).toHaveText('Date Event');
     const eventId = await continueToForm(page, `${PREFIX} dinner`);
@@ -234,7 +233,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     test.setTimeout(180_000);
     await signUp(page, false);
 
-    await createFromCard(page, 'Meetup Event');
+    await createFromCard(page, 'Create Meetup');
     await continueToForm(page, `${PREFIX} supper club`);
 
     await addParticipant(page, 'Sam', `p52-sam-${Date.now()}@example.test`);
@@ -272,7 +271,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     test.setTimeout(180_000);
     await signUp(page, false);
 
-    await createFromCard(page, 'Meetup Event');
+    await createFromCard(page, 'Create Meetup');
     await continueToForm(page, `${PREFIX} refused row`);
 
     const add = page.getByRole('form', { name: 'Add a participant' });
@@ -328,7 +327,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
       test.setTimeout(180_000);
       await signUp(page, false);
 
-      await createFromCard(page, 'Meetup Event');
+      await createFromCard(page, 'Create Meetup');
       await continueToForm(page, `${PREFIX} phone country`);
 
       const add = page.getByRole('form', { name: 'Add a participant' });
@@ -386,7 +385,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     test.setTimeout(180_000);
     await signUp(page, false);
 
-    await createFromCard(page, 'Meetup Event');
+    await createFromCard(page, 'Create Meetup');
     await continueToForm(page, `${PREFIX} time zone`);
 
     const details = page.getByRole('form', { name: 'Event details' });
@@ -416,7 +415,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
     test.setTimeout(180_000);
     await signUp(page, false);
 
-    await createFromCard(page, 'Meetup Event');
+    await createFromCard(page, 'Create Meetup');
     const eventId = await continueToForm(page, `${PREFIX} calendar check`);
     await saveDetails(page);
 
@@ -460,7 +459,7 @@ test.describe('event creation, the event page and my events (P52)', () => {
   }) => {
     test.setTimeout(180_000);
     await signUp(page, false);
-    await createFromCard(page, 'Meetup Event');
+    await createFromCard(page, 'Create Meetup');
     const eventId = await continueToForm(page, `${PREFIX} open house`);
     await saveDetails(page);
 

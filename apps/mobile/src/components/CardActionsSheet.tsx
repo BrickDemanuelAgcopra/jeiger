@@ -12,8 +12,9 @@
  * The Claude Design React Native kit (`docs/design/Jeiger.zip`,
  * `ExampleApp.tsx`) draws the sheet as a row of four icon buttons — Like,
  * Wishlist, Rate, Gift this — and under a "Create event" label two buttons,
- * Meetup Event and Date Event (the UV one, Date Mode's colour). Tapping the
- * card already opens the product, so "View product" is not a row of its own.
+ * Create Meetup and Set Up a Date (the UV one, Date Mode's colour; the names
+ * are PRD §12 q1250's, TASK-155). Tapping the card already opens the product,
+ * so "View product" is not a row of its own.
  *
  * ## Every action has a place, and a new one is a type error
  *
@@ -61,13 +62,13 @@ export const PLACEMENT = {
   gift: { where: 'quick', label: 'Gift this', icon: 'gift' },
   'create-meetup-event': {
     where: 'create',
-    label: 'Meetup Event',
+    label: 'Create Meetup',
     icon: 'users',
     variant: 'secondary',
   },
   'create-date-event': {
     where: 'create',
-    label: 'Date Event',
+    label: 'Set Up a Date',
     icon: 'calendar-heart',
     variant: 'uv',
   },

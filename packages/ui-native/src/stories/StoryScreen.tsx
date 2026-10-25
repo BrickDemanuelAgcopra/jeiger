@@ -452,14 +452,14 @@ export function StoryScreen({ only, testID }: StoryScreenProps) {
             iconLeft={<Icon name="users" color={theme.colors.foreground} />}
             onPress={() => undefined}
           >
-            Meetup Event
+            Create Meetup
           </Button>
           <Button
             variant="uv"
             iconLeft={<Icon name="calendar-heart" color={theme.colors.uvForeground} />}
             onPress={() => undefined}
           >
-            Date Event
+            Set Up a Date
           </Button>
         </Row>
       </Sheet>

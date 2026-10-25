@@ -91,8 +91,8 @@ test.describe('the masonry home feed', () => {
     page,
   }) => {
     // `SIGNED_OUT_AVAILABILITY` (TASK-117n): Like, Wishlist and Rate are drawn,
-    // with no "Sign in" mark (TASK-144, the press says it); Gift this and
-    // Create Event stay absent (flag-gated).
+    // with no "Sign in" mark (TASK-144, the press says it); Gift this, Create
+    // Meetup and Set Up a Date stay absent (flag- or geo-gated).
     await page.goto('/');
 
     const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
@@ -102,7 +102,8 @@ test.describe('the masonry home feed', () => {
     await expect(page.getByRole('menuitemcheckbox', { name: /^Wishlist$/u })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /^Rate$/u })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /^Gift this/u })).toHaveCount(0);
-    await expect(page.getByRole('menuitem', { name: /^Create Event$/u })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: /^Create Meetup$/u })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: /^Set Up a Date$/u })).toHaveCount(0);
 
     await page.getByRole('menuitemcheckbox', { name: /^Like$/u }).click();
     await expect(page).toHaveURL(/\/login\?next=%2F$/u);

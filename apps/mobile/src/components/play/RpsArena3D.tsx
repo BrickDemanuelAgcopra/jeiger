@@ -42,14 +42,11 @@ import {
 } from '@jeiger/ui-native';
 
 import type { ArenaPalette } from '@/lib/game/cosmetics';
+import { FaceOff } from '@/components/play/FaceOff';
 
 interface SceneModules {
   readonly Canvas: ComponentType<Record<string, unknown>>;
-  readonly RpsScene: ComponentType<{
-    pose: ScenePose;
-    palette: ArenaPalette;
-    reducedMotion: boolean;
-  }>;
+  readonly RpsScene: ComponentType<{ pose: ScenePose; palette: ArenaPalette }>;
 }
 
 let loaded: SceneModules | Error | undefined;
@@ -75,26 +72,20 @@ function sceneModules(): SceneModules {
 }
 
 /** The canvas and scene, drawn from the deferred modules (throws into `SceneBoundary`). */
-function Scene({
-  pose,
-  palette,
-  reducedMotion,
-}: {
-  pose: ScenePose;
-  palette: ArenaPalette;
-  reducedMotion: boolean;
-}) {
+function Scene({ pose, palette }: { pose: ScenePose; palette: ArenaPalette }) {
   const { Canvas, RpsScene } = sceneModules();
   return (
     <Canvas
       style={{ flex: 1 }}
-      frameloop={reducedMotion ? 'demand' : 'always'}
+      // Nothing in the scene moves between poses (the hands are `FaceOff`), so
+      // it renders on demand: one frame per pose (TASK-155).
+      frameloop="demand"
       camera={CAMERA}
       onCreated={({ camera }: { camera: { lookAt: (x: number, y: number, z: number) => void } }) =>
         camera.lookAt(0, 0.8, 0)
       }
     >
-      <RpsScene pose={pose} palette={palette} reducedMotion={reducedMotion} />
+      <RpsScene pose={pose} palette={palette} />
     </Canvas>
   );
 }
@@ -175,8 +166,18 @@ export function RpsArena3D({
         importantForAccessibility="no-hide-descendants"
       >
         <SceneBoundary onUnavailable={onUnavailable}>
-          <Scene pose={pose} palette={palette} reducedMotion={reducedMotion} />
+          <Scene pose={pose} palette={palette} />
         </SceneBoundary>
+
+        {/* The hands (TASK-155): two characters over the scene, keyed to the
+            newest decided cycle — `cycles` keeps the one that ended the match. */}
+        <FaceOff
+          pose={pose}
+          palette={palette}
+          result={state.cycles?.at(-1) ?? state.lastCycleResult}
+          reducedMotion={reducedMotion}
+          testID={`${testID ?? 'rps'}-face-off`}
+        />
 
         {state.phase === 'commit' && remaining !== null ? (
           <CountdownRing

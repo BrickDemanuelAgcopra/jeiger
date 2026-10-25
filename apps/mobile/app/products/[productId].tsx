@@ -204,7 +204,7 @@ export default function ProductScreen() {
               onPress={() => void draft('meetup')}
               testID="product-meetup"
             >
-              Create a Meetup Event
+              Create Meetup
             </Button>
           </Gate>
 
@@ -219,7 +219,7 @@ export default function ProductScreen() {
               onPress={() => void draft('date')}
               testID="product-date"
             >
-              Create a Date Event
+              Set Up a Date
             </Button>
           </Gate>
 

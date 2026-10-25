@@ -2543,6 +2543,8 @@
     "signIn": "Sign in to play",
     "notYours": "This game is not yours to play, or it does not exist.",
     "backToFeed": "Back to the feed",
+    "unavailable": "The game can't be reached right now. Your picks are safe; try again in a moment.",
+    "tryAgain": "Try again",
     "you": "Player",
     "opponent": "Your opponent",
     "untitledEvent": "Date Event",
@@ -4762,8 +4764,8 @@
       "wishlisted": "Wishlisted",
       "rate": "Rate",
       "gift": "Gift this",
-      "meetup": "Create a Meetup Event",
-      "date": "Create a Date Event"
+      "meetup": "Create Meetup",
+      "date": "Set Up a Date"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comments} one {# comment} other {# comments}}",

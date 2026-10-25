@@ -113,6 +113,7 @@ export function RpsPickPanel({
               size={tileSize}
               selected={pick === hand}
               locked={committed}
+              dozing={pick !== null && pick !== hand}
               onSelect={choose}
               testID={id(`tile-${hand}`)}
             />

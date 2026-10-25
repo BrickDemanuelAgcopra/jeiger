@@ -136,4 +136,24 @@ describe('openSharePayment', () => {
     );
     expect(result).toMatchObject({ ok: false, code: 'already_paid' });
   });
+
+  it('words a 503 as payments not available, not as an unexpected error (TASK-156)', async () => {
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(503, {
+        // What the exception filter leaves of a 5xx: no reason, a generic message.
+        code: 'service_unavailable',
+        message: 'An unexpected error occurred.',
+        fieldErrors: [],
+      } as never),
+    );
+    const result = await openSharePayment(
+      undefined,
+      form({ mode: 'link', chargeId: CHARGE, token: TOKEN, idempotencyKey: KEY }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'not_configured',
+      message: 'Card payments are not available on this site yet.',
+    });
+  });
 });

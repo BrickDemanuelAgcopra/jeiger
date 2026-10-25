@@ -100,3 +100,21 @@ export interface RpsBindingPort {
 }
 
 export const RPS_BINDING = Symbol.for('jeiger:costshare:rps-binding');
+
+/**
+ * The scheme a result binds to is missing from the cost-share catalogue
+ * (TASK-156). `db:seed` writes CUSTOM and FIFTY_FIFTY for every cost-share
+ * event type, so this is an unseeded deployment — an operator's problem, not
+ * the player's. It is typed so the game module answers 503 rather than a bare
+ * 500, and the reveal that met it rolls back and can be sent again once the
+ * catalogue is seeded.
+ */
+export class SchemeCatalogueMissingError extends Error {
+  constructor(
+    readonly eventType: string,
+    readonly schemeCode: 'CUSTOM' | 'FIFTY_FIFTY',
+  ) {
+    super(`${schemeCode} is not in the ${eventType} scheme catalogue`);
+    this.name = 'SchemeCatalogueMissingError';
+  }
+}

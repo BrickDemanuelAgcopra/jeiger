@@ -34,6 +34,7 @@ import { Button } from '@jeiger/ui';
 import type { GameView, RpsPlayer, RpsViewState } from '@jeiger/contracts';
 
 import { PlayArena } from '@/components/play/play-arena';
+import { isGameUnavailable } from '@/lib/server/game-read';
 import type { ArenaPresentation } from '@/lib/game/view-state';
 import { publicEnv } from '@/lib/server/env';
 import { eventCostShare, eventParticipants, eventView } from '@/lib/server/events';
@@ -73,7 +74,26 @@ export default async function PlayPage({
     );
   }
 
-  const game = await gameView(gameId);
+  /*
+   * TASK-156: a game read the API refuses for load (429) or cannot answer
+   * (5xx, unreachable) is a sentence and a retry, not the error boundary. The
+   * game is decided on the server either way; this page is only its view.
+   */
+  let game: GameView | null;
+  try {
+    game = await gameView(gameId);
+  } catch (error) {
+    if (!isGameUnavailable(error)) throw error;
+    return (
+      <div className="flex max-w-xl flex-col gap-4" data-testid="play-unavailable">
+        <h1 className="type-h1">{t('heading')}</h1>
+        <p className="type-body-sm text-foreground-muted">{t('unavailable')}</p>
+        <Button asChild variant="secondary" className="self-start">
+          <Link href={playHref(gameId)}>{t('tryAgain')}</Link>
+        </Button>
+      </div>
+    );
+  }
   if (game === null) {
     return (
       <div className="flex max-w-xl flex-col gap-4" data-testid="play-not-found">
@@ -87,7 +107,8 @@ export default async function PlayPage({
   }
 
   const [token, presentation, economy] = await Promise.all([
-    roomToken(gameId),
+    // No token is not fatal: the arena asks for its own when it joins.
+    roomToken(gameId).catch(() => null),
     presentationFor(game, t('you'), t('untitledEvent'), t('opponent')),
     arenaCatalogue(),
   ]);
@@ -123,7 +144,9 @@ export default async function PlayPage({
  *
  * Every read here is one that already exists for its own page; a failure in
  * any of them leaves a placeholder name rather than a broken arena, because
- * none of it is something the game decides by.
+ * none of it is something the game decides by. Each read catches its own
+ * failure (TASK-156): before, they rethrew anything but 401/403/404, and a
+ * throttled reload landed on the error page.
  */
 async function presentationFor(
   game: GameView,
@@ -131,13 +154,13 @@ async function presentationFor(
   untitled: string,
   opponentLabel: string,
 ): Promise<ArenaPresentation> {
-  const profile = await myProfile();
+  const profile = await myProfile().catch(() => null);
   const me: RpsPlayer = { name: profile?.displayName?.trim() || youLabel };
 
   if (game.seat === 'challenger') {
     const [event, costShare, participants] = await Promise.all([
-      eventView(game.eventId),
-      eventCostShare(game.eventId),
+      eventView(game.eventId).catch(() => null),
+      eventCostShare(game.eventId).catch(() => null),
       eventParticipants(game.eventId).catch(() => []),
     ]);
     const invitee =
@@ -153,7 +176,7 @@ async function presentationFor(
     };
   }
 
-  const invitation = await myInvitation(game.eventId);
+  const invitation = await myInvitation(game.eventId).catch(() => null);
   return {
     seat: game.seat,
     me,
