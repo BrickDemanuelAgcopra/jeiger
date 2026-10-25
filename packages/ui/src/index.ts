@@ -234,6 +234,12 @@ export { InvitationOutcome, type InvitationOutcomeProps } from './components/inv
 export { CountdownRing, type CountdownRingProps } from './game/countdown-ring.js';
 export { RpsHand, type RpsHandProps } from './game/rps-hand.js';
 export { MechGlyph, type MechGlyphProps } from './game/mech-glyph.js';
+export {
+  RpsBurst,
+  RpsCharacter,
+  type RpsCharacterMood,
+  type RpsCharacterProps,
+} from './game/rps-character.js';
 export { ArenaFloor, type ArenaFloorProps, type ArenaTone } from './game/arena-floor.js';
 export { RpsHud, type RpsHudProps } from './game/rps-hud.js';
 export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/rps-arena-2d.js';

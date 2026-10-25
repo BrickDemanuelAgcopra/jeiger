@@ -113,10 +113,11 @@ export function RpsPickPanel({
         <>
           <fieldset className="m-0 flex gap-3 border-0 p-0">
             <legend className="sr-only">Pick your signal</legend>
-            {RPS_HANDS.map((hand) => (
+            {RPS_HANDS.map((hand, index) => (
               <RpsHand
                 key={hand}
                 kind={hand}
+                order={index}
                 size={tileSize}
                 selected={pick === hand}
                 locked={committed}

@@ -137,3 +137,40 @@ describe('RpsPickPanel', () => {
     expect(messages).toStrictEqual([{ type: 'emote', emote: 'wave' }]);
   });
 });
+
+describe('the pick tiles are characters (TASK-155, PRD §12 q1251)', () => {
+  const HIDDEN = { includeHiddenElements: true };
+  /** `<kind>-<mood>-<act>` for a tile's character. */
+  const state = (hand: string, mood: string, act: string) =>
+    screen.queryByTestId(`rps-tile-${hand}-character-${hand}-${mood}-${act}`, HIDDEN);
+
+  it('draws three smiling characters at rest, and no burst', async () => {
+    await renderThemed(
+      <RpsPickPanel state={cycleOpen} compose={composer()} onMessage={() => undefined} />,
+    );
+    for (const hand of ['rock', 'paper', 'scissors']) {
+      expect(state(hand, 'idle', 'rest')).not.toBeNull();
+    }
+    expect(screen.queryByTestId('rps-tile-paper-burst', HIDDEN)).toBeNull();
+  });
+
+  it('pops and bursts the chosen one while the other two doze off', async () => {
+    await renderThemed(
+      <RpsPickPanel state={cycleOpen} compose={composer()} onMessage={() => undefined} />,
+    );
+    await fireEvent.press(screen.getByTestId('rps-tile-paper'));
+    expect(state('paper', 'happy', 'pop')).not.toBeNull();
+    expect(state('rock', 'asleep', 'doze')).not.toBeNull();
+    expect(state('scissors', 'asleep', 'doze')).not.toBeNull();
+    expect(screen.queryByTestId('rps-tile-paper-burst', HIDDEN)).not.toBeNull();
+    expect(screen.queryByTestId('rps-tile-rock-burst', HIDDEN)).toBeNull();
+  });
+
+  it('hops and laughs while pressed', async () => {
+    await renderThemed(
+      <RpsPickPanel state={cycleOpen} compose={composer()} onMessage={() => undefined} />,
+    );
+    await fireEvent(screen.getByTestId('rps-tile-scissors'), 'pressIn');
+    expect(state('scissors', 'happy', 'hop')).not.toBeNull();
+  });
+});

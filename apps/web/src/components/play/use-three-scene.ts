@@ -16,40 +16,34 @@
  *
  * ## What the scene is
  *
- * A floor and grid in the skin's colours, a glow ring that is the pick window
- * (its arc bound to the server's `closesAt`, never to a local start time), and
- * two hands built from primitives — no model file, no loader, nothing to fetch
- * — one per seat. A sealed pick is a translucent cube around the hand; a
- * resolved cycle lights the winning hand and raises it. Under reduced motion
- * nothing tweens or idles: poses snap, and the loop renders only when a pose
- * changes.
+ * A floor and grid in the skin's colours, and a glow ring that is the pick
+ * window (its arc bound to the server's `closesAt`, never to a local start
+ * time). The hands are not in the scene: since TASK-154 (PRD §12 q1251) they
+ * are the cartoon characters of `face-off.tsx`, drawn over this canvas, and
+ * this file is the stage they stand on. Under reduced motion nothing idles,
+ * and the loop renders only when a pose changes.
  *
- * The scene draws; it never decides. Every colour and every raise comes from
- * a `ScenePose`, and the pose comes from the server's outcome.
+ * The scene draws; it never decides. Every colour comes from a `ScenePose`,
+ * and the pose comes from the server's outcome.
  */
 
 import {
   AmbientLight,
-  BoxGeometry,
   Color,
   DirectionalLight,
   GridHelper,
-  Group,
-  IcosahedronGeometry,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
   PlaneGeometry,
   RingGeometry,
   Scene,
-  SphereGeometry,
   WebGLRenderer,
   type Material,
   type Object3D,
 } from 'three';
-import type { RpsHandKind } from '@jeiger/contracts';
 
-import type { HandPose, ScenePose } from '@/lib/game/scene-pose';
+import type { ScenePose } from '@/lib/game/scene-pose';
 
 export interface SceneHandle {
   apply(pose: ScenePose, reducedMotion: boolean): void;
@@ -57,94 +51,9 @@ export interface SceneHandle {
 }
 
 const DANGER = '#ef4444';
-const DIM = '#3f3f46';
-const IDLE_COLOR = '#e4e4e7';
-const HAND_Y = 1;
-const RAISED_Y = 1.7;
-const SEAL_OPACITY = 0.35;
-
-interface Hand {
-  readonly group: Group;
-  readonly shapes: Record<RpsHandKind | 'fist', Object3D>;
-  readonly seal: Mesh;
-  readonly materials: readonly MeshStandardMaterial[];
-  targetY: number;
-  targetScale: number;
-}
 
 function material(color: string): MeshStandardMaterial {
   return new MeshStandardMaterial({ color: new Color(color), roughness: 0.45, metalness: 0.2 });
-}
-
-function buildHand(x: number): Hand {
-  const group = new Group();
-  group.position.set(x, HAND_Y, 0);
-
-  const skin = material(IDLE_COLOR);
-  const fist = new Mesh(new SphereGeometry(0.42, 24, 16), skin);
-  const rock = new Mesh(new IcosahedronGeometry(0.55, 1), skin);
-  const paper = new Mesh(new BoxGeometry(1.1, 0.08, 1.3), skin);
-  const scissors = new Group();
-  const bladeA = new Mesh(new BoxGeometry(0.18, 1, 0.18), skin);
-  const bladeB = new Mesh(new BoxGeometry(0.18, 1, 0.18), skin);
-  bladeA.rotation.z = 0.45;
-  bladeB.rotation.z = -0.45;
-  bladeA.position.x = -0.22;
-  bladeB.position.x = 0.22;
-  scissors.add(bladeA, bladeB);
-
-  const sealMaterial = new MeshStandardMaterial({
-    color: new Color('#ffffff'),
-    transparent: true,
-    opacity: SEAL_OPACITY,
-    roughness: 0.1,
-  });
-  const seal = new Mesh(new BoxGeometry(1.5, 1.5, 1.5), sealMaterial);
-  seal.visible = false;
-
-  group.add(fist, rock, paper, scissors, seal);
-  return {
-    group,
-    shapes: { fist, rock, paper, scissors },
-    seal,
-    materials: [skin, sealMaterial],
-    targetY: HAND_Y,
-    targetScale: 1,
-  };
-}
-
-function showShape(hand: Hand, kind: RpsHandKind | 'fist'): void {
-  for (const [name, object] of Object.entries(hand.shapes)) object.visible = name === kind;
-}
-
-function applyHand(hand: Hand, pose: HandPose, glow: string): void {
-  const kind = pose.shown || (pose.kind !== null && !pose.sealed) ? pose.kind : null;
-  showShape(hand, kind ?? 'fist');
-  hand.seal.visible = pose.sealed && !pose.shown;
-
-  const skin = hand.materials[0]!;
-  switch (pose.lit) {
-    case 'win':
-      skin.color.set(glow);
-      skin.emissive.set(glow);
-      skin.emissiveIntensity = 0.6;
-      hand.targetY = RAISED_Y;
-      hand.targetScale = 1.15;
-      break;
-    case 'loss':
-      skin.color.set(DIM);
-      skin.emissive.set('#000000');
-      skin.emissiveIntensity = 0;
-      hand.targetY = HAND_Y - 0.2;
-      hand.targetScale = 0.9;
-      break;
-    default:
-      skin.color.set(IDLE_COLOR);
-      skin.emissive.set('#000000');
-      skin.emissiveIntensity = 0;
-      hand.targetY = HAND_Y;
-      hand.targetScale = 1;
-  }
 }
 
 function disposeObject(object: Object3D): void {
@@ -190,25 +99,16 @@ export function createScene(canvas: HTMLCanvasElement): SceneHandle | null {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02;
 
-  const me = buildHand(-1.7);
-  const opponent = buildHand(1.7);
-  opponent.group.rotation.y = Math.PI;
-
   scene.add(
     new AmbientLight('#ffffff', 0.7),
     new DirectionalLight('#ffffff', 1.4).translateY(6).translateZ(4),
     floor,
     grid,
     ring,
-    me.group,
-    opponent.group,
   );
 
-  let reduced = false;
   let frame: number | undefined;
   let running = false;
-  let dirty = true;
-  let start = performance.now();
 
   const resize = (): void => {
     const width = Math.max(1, canvas.clientWidth);
@@ -216,60 +116,33 @@ export function createScene(canvas: HTMLCanvasElement): SceneHandle | null {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    dirty = true;
+    wake();
   };
   const observer =
     typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => resize());
   observer?.observe(canvas);
   resize();
 
-  const step = (hand: Hand, t: number): void => {
-    const bob = reduced ? 0 : Math.sin(t * 1.6) * 0.06;
-    const y = hand.targetY + bob;
-    if (reduced) {
-      hand.group.position.y = y;
-      hand.group.scale.setScalar(hand.targetScale);
-      return;
-    }
-    hand.group.position.y += (y - hand.group.position.y) * 0.12;
-    const scale = hand.group.scale.x + (hand.targetScale - hand.group.scale.x) * 0.12;
-    hand.group.scale.setScalar(scale);
-  };
-
-  const render = (): void => {
+  // Nothing in the scene moves between poses (the characters are DOM), so it
+  // renders once per change — a pose, a resize, the tab coming back.
+  function render(): void {
     frame = undefined;
-    if (!running) return;
-    const t = (performance.now() - start) / 1000;
-    step(me, t);
-    step(opponent, t);
-    if (!reduced) {
-      me.seal.rotation.y = t * 0.6;
-      opponent.seal.rotation.y = -t * 0.6;
-    }
-    renderer.render(scene, camera);
-    dirty = false;
-    // Under reduced motion the loop stops after each change; otherwise it idles.
-    if (!reduced || dirty) frame = requestAnimationFrame(render);
-  };
+    if (running) renderer.render(scene, camera);
+  }
 
-  const wake = (): void => {
-    dirty = true;
+  function wake(): void {
     if (running && frame === undefined) frame = requestAnimationFrame(render);
-  };
+  }
 
   const onVisibility = (): void => {
     running = !document.hidden;
-    if (running) {
-      start = performance.now();
-      wake();
-    }
+    wake();
   };
   document.addEventListener('visibilitychange', onVisibility);
   onVisibility();
 
   return {
-    apply(pose, reducedMotion) {
-      reduced = reducedMotion;
+    apply(pose) {
       const { skin } = pose;
       scene.background = new Color(skin.floor);
       floorMaterial.color.set(skin.floor);
@@ -295,9 +168,6 @@ export function createScene(canvas: HTMLCanvasElement): SceneHandle | null {
       ringMaterial.emissive.set(ringColor);
       ring.visible = fraction > 0;
 
-      // Each hand is lit by its own seat's skin (P102c); the ring by the viewer's.
-      applyHand(me, pose.me, pose.hands.me);
-      applyHand(opponent, pose.opponent, pose.hands.opponent);
       wake();
     },
     dispose() {

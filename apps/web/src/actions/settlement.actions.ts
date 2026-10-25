@@ -49,6 +49,18 @@ async function checked(form: FormData): Promise<ActionFailure | undefined> {
 
 /** The API's refusal, keeping its reason (`already_paid`, `closed`, `not_payable_yet`…). */
 function fromApi(error: unknown): ActionFailure {
+  /*
+   * TASK-156: a 503 is the API saying card payments cannot be taken (Stripe
+   * not configured, or Stripe failing) — `mapSettlementError`. The exception
+   * filter drops a 5xx's reason before it leaves the API, so the status is
+   * what is left to read, and the pay form words `not_configured` itself
+   * instead of showing "An unexpected error occurred."
+   */
+  if (error instanceof ApiError && error.status === 503) {
+    return failure('Card payments are not available on this site yet.', {
+      code: 'not_configured',
+    });
+  }
   if (error instanceof ApiError) {
     return failure(error.envelope.message || 'This payment could not be started.', {
       code: error.denyReason ?? error.code,
