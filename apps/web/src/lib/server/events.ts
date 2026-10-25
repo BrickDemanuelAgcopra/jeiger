@@ -38,6 +38,7 @@ import {
   EventViewSchema,
   IntegrationConnectionSchema,
   ProductSchema,
+  ProductViewFieldsSchema,
   RegistrationFormRulesViewSchema,
   RsvpSettingsViewSchema,
   RsvpViewSchema,
@@ -76,10 +77,13 @@ export const COMMENT_PAGE_SIZE = 50;
 /**
  * A product as a Theme renders it. `ProductResponse` carries `moderationNote`
  * beside the contract's fields; it is always `null` on the public read and the
- * page has no use for it.
+ * page has no use for it. Since TASK-181 (q1292) the read also carries the
+ * people counts and, signed in, the viewer's own state — named here, so the
+ * parse stays strict about everything else and an event page keeps its Theme.
  */
-const ThemeProductSchema = ProductSchema.extend({
+export const ThemeProductSchema = ProductSchema.extend({
   moderationNote: z.string().nullable().optional(),
+  ...ProductViewFieldsSchema.partial().shape,
 });
 export type ThemeProduct = z.infer<typeof ThemeProductSchema>;
 
