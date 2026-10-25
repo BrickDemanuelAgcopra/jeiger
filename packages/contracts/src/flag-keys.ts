@@ -597,6 +597,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'meetup_cohosts',
+    description:
+      'The creator of a Meetup Event invites co-hosts from friends and past guests; an accepted ' +
+      'co-host edits the event (TASK-171). Off: no co-host list, and nobody edits as a co-host.',
+    source:
+      'PRD EVT-14; PRD §12 q1268, q1271; ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['event.cohosts'],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +

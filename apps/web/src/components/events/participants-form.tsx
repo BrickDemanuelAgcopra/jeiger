@@ -31,12 +31,11 @@
  * JEIGER.
  */
 
-import { useActionState, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useActionState, useEffect, useId, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Badge, Button, Input, Select } from '@jeiger/ui';
 import {
-  InviteeSuggestionListSchema,
   type EventParticipant,
   type InviteeSuggestion,
   type InviteeSuggestionList,
@@ -44,6 +43,7 @@ import {
 
 import { addParticipant, removeParticipant } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
+import { useInviteeSearch } from '@/components/events/use-invitee-search';
 import { errorFor, FormError } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 import type { PhoneCountryDefault } from '@/lib/participant-form';
@@ -195,11 +195,6 @@ export function ParticipantsForm({
   );
 }
 
-/** Characters before typing searches on its own (the Theme box's rule, TASK-135). */
-const MIN_QUERY_LENGTH = 2;
-/** How long typing pauses before it searches. */
-const TYPING_PAUSE_MS = 300;
-
 /**
  * JEIGER people to invite by account (TASK-170 · `EVT-11`). The first page is
  * the server's; typing searches by display name, an older answer is dropped,
@@ -217,55 +212,14 @@ function InviteePicker({
   const t = useTranslations('events.participants');
   const router = useRouter();
   const searchId = useId();
-  const [query, setQuery] = useState('');
-  const [found, setFound] = useState<readonly InviteeSuggestion[] | undefined>(undefined);
-  const [searching, setSearching] = useState(false);
+  const { query, type, people, searched, searching } = useInviteeSearch(eventId, initial);
   const [invited, inviteAction, inviting] = useActionState(addParticipant, undefined);
-  const latest = useRef('');
 
   useEffect(() => {
     if (invited?.ok === true) router.refresh();
   }, [invited, router]);
 
-  const search = useCallback(
-    async (text: string): Promise<void> => {
-      const q = text.trim();
-      latest.current = q;
-      setSearching(true);
-      try {
-        const params = new URLSearchParams({ q });
-        const response = await fetch(
-          `/api/events/${encodeURIComponent(eventId)}/invitee-suggestions?${params.toString()}`,
-        );
-        const parsed = response.ok
-          ? InviteeSuggestionListSchema.safeParse(await response.json())
-          : undefined;
-        if (latest.current === q) setFound(parsed?.success === true ? parsed.data.items : []);
-      } catch {
-        if (latest.current === q) setFound([]);
-      } finally {
-        if (latest.current === q) setSearching(false);
-      }
-    },
-    [eventId],
-  );
-
-  const type = (text: string): void => {
-    setQuery(text);
-    if (text.trim().length >= MIN_QUERY_LENGTH) return;
-    latest.current = '';
-    setFound(undefined);
-    setSearching(false);
-  };
-
-  useEffect(() => {
-    if (query.trim().length < MIN_QUERY_LENGTH) return;
-    const pause = setTimeout(() => void search(query), TYPING_PAUSE_MS);
-    return () => clearTimeout(pause);
-  }, [query, search]);
-
-  const people = found ?? initial;
-  const emptySentence = found === undefined ? t('pickerEmpty') : t('pickerNoMatch');
+  const emptySentence = searched ? t('pickerNoMatch') : t('pickerEmpty');
 
   return (
     <section

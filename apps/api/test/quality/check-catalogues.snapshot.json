@@ -217,6 +217,7 @@
     "won",
     "lost"
   ],
+  "EVENT_COHOST_STATUSES": ["pending", "accepted", "declined", "removed"],
   "EVENT_DRAFT_TYPES": ["meetup", "date"],
   "EVENT_FORMATS": ["online", "in_person", "hybrid"],
   "EVENT_HOST_ROLES": ["host", "speaker"],

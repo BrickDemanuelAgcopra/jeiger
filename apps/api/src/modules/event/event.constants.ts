@@ -37,6 +37,13 @@ export const EVENT_AUDIT_ACTIONS = {
   // organizer's own bookkeeping; turning one into an event other people are
   // invited to is the act worth a record — `copy`'s posture exactly.
   templateApply: 'event.template.apply',
+  // TASK-171 · `EVT-14`. Who may edit an event is what other people see change.
+  cohostInvite: 'event.cohost.invite',
+  cohostAccept: 'event.cohost.accept',
+  cohostDecline: 'event.cohost.decline',
+  cohostRemove: 'event.cohost.remove',
+  cohostLeave: 'event.cohost.leave',
+  creatorHandover: 'event.creator.handover',
 } as const;
 
 export const EVENT_ENTITY_TYPES = {

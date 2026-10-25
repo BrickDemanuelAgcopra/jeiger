@@ -132,6 +132,38 @@ export class InviteeSuggestionsService {
     return { open: true, items: items.slice(0, max) };
   }
 
+  /**
+   * TASK-171 · `EVT-14`: would the picker's sources offer `targetId` to this
+   * organizer — a friend, a past guest or a fellow group member, and not
+   * blocked either way? The co-host invitation's "people you know" rule, with
+   * the sources' own caps, so it agrees with what the picker can show. Being
+   * on this event's guest list does not disqualify anybody here, and an
+   * unreadable block list answers no. Asks no flag: the caller's feature does.
+   */
+  async knows(
+    userId: string,
+    eventId: string,
+    targetId: string,
+    entitlement: EntitlementContext,
+  ): Promise<boolean> {
+    if (targetId === userId) return false;
+    const organizedEventIds = await this.store.organizedEventIds(
+      userId,
+      eventId,
+      ORGANIZED_EVENTS_LOOKBACK,
+    );
+    const answers = await this.registry.collect({
+      userId,
+      eventId,
+      organizedEventIds,
+      flags: flagContextOf(userId, entitlement),
+      limit: PER_SOURCE_LIMIT,
+    });
+    if (!answers.some((answer) => answer.ids.includes(targetId))) return false;
+    const blocked = await this.blockedIdsOf(userId);
+    return blocked !== undefined && !blocked.includes(targetId);
+  }
+
   /** `undefined` when the block list cannot be read — the caller then suggests nobody. */
   private async blockedIdsOf(userId: string): Promise<readonly string[] | undefined> {
     if (this.graph === undefined) return [];

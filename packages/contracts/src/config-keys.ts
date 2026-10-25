@@ -578,6 +578,14 @@ const eventKeys = [
     source: 'PRD EVT-11; PRD §12 q1266 — TASK-170 working default',
     description: 'The most people one invitee-picker read suggests.',
   }),
+  define({
+    key: 'event.max_cohosts',
+    schema: z.int().min(1).max(50),
+    default: 10,
+    scope: 'global',
+    source: 'PRD EVT-14; PRD §12 q1265 — prod operator working default (2026-10-24)',
+    description: 'How many co-hosts, pending and accepted together, one Meetup Event may have.',
+  }),
   /*
    * P49 · `EVT-8`, `EVT-9`. Feature map §11's Super Admin column: "Recurrence
    * engine, limits", "Allowed providers, Zoom OAuth, privacy rule", "Calendar
