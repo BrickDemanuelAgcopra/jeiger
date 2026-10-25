@@ -248,10 +248,13 @@ never echoed, never written to disk:
 sudo infra/k8s/bootstrap/seal-app-secrets.sh "$NS" --canva-secret   # ssh -t: it asks
 ```
 
-The merge is `--smtp-url`'s (a copy, the one line spliced in, every other key's
-ciphertext checked unchanged). Then a sealed-manifest PR, `kubectl apply` from the
-merge commit, and `kubectl -n "$NS" rollout restart deployment/api-core`. The
-client id is configuration (`canva.client_id`), not a secret.
+First the committed `jeiger-api-core` is held to the live SealedSecret key by key,
+as `--stripe` does (one shared `held_to_cluster`): any key that differs refuses,
+and nothing is sealed. The merge is `--smtp-url`'s (a copy, the one line spliced
+in, every other key's ciphertext checked unchanged). Then a sealed-manifest PR,
+`kubectl apply` from the merge commit, and
+`kubectl -n "$NS" rollout restart deployment/api-core`. The client id is
+configuration (`canva.client_id`), not a secret.
 
 Store billing (P78, ADR-086) is optional per store and `api-core` only. The
 identifiers (`APPLE_BUNDLE_ID`, `APPLE_APP_APPLE_ID`, `APPLE_API_ISSUER_ID`,

@@ -99,6 +99,26 @@ seal() {
 put() { printf '%s' "$2" >"$1"; }
 hex32() { openssl rand -hex 32 | tr -d '\n' >"$1"; }
 
+# The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
+sealed_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
+
+# held_to_cluster <name> — the committed ${NS}/<name> is what the cluster runs:
+# every key it seals has the ciphertext the live SealedSecret has, so a merge
+# never lands a stale file over a newer Secret. Refuses, sealing nothing, on
+# the first key that differs (TASK-191's --stripe check; --canva-secret too).
+held_to_cluster() {
+  local name="$1" file line key live
+  file="$(sealed_path "$NS" "$name")"
+  while IFS= read -r line; do
+    key="${line#    }"
+    key="${key%%:*}"
+    live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
+      die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
+    [[ "    ${key}: ${live}" == "$line" ]] ||
+      die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
+  done < <(sealed_entries "$file")
+}
+
 # --- --print-smoke ------------------------------------------------------------
 # STAGING_ACCOUNTS' two gate accounts (packages/contracts: consumer-primary,
 # role-super_admin), derived exactly as `stagingPasswordFor` derives them:
@@ -295,20 +315,9 @@ if [[ $MODE == --stripe ]]; then
       die "$(sealed_path "$NS" "$name") does not exist; this mode adds to the Secrets the secrets mode sealed."
   done
 
-  # The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
-  stripe_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
-
   # 1. The committed files are what the cluster runs.
   for name in "${STRIPE_TARGETS[@]}"; do
-    file="$(sealed_path "$NS" "$name")"
-    while IFS= read -r line; do
-      key="${line#    }"
-      key="${key%%:*}"
-      live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
-        die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
-      [[ "    ${key}: ${live}" == "$line" ]] ||
-        die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
-    done < <(stripe_entries "$file")
+    held_to_cluster "$name"
   done
 
   # 2. The values, at hidden prompts.
@@ -341,14 +350,14 @@ if [[ $MODE == --stripe ]]; then
     set -o pipefail
 
     pattern="^    ($(IFS='|' && printf '%s' "${keys[*]}")): "
-    stripe_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
+    sealed_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
     for key in "${keys[@]}"; do
       [[ $(grep -cE "^    ${key}: Ag[A-Za-z0-9+/=]+$" "${WORK}/${name}.new") == 1 ]] ||
         die "the merged ${name} has no single sealed ${key}; the committed files are unchanged."
     done
     [[ $(grep -c . "${WORK}/${name}.new") == "${#keys[@]}" ]] ||
       die "the merged ${name} has more Stripe lines than keys; the committed files are unchanged."
-    [[ "$(stripe_entries "$file" | grep -Ev "$pattern")" == "$(stripe_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
+    [[ "$(sealed_entries "$file" | grep -Ev "$pattern")" == "$(sealed_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
       die "the merge changed another key of ${name}; the committed files are unchanged."
 
     # Splice: drop the old lines of these keys and put each new one where
@@ -370,7 +379,7 @@ if [[ $MODE == --stripe ]]; then
       { print }
       END { if (inside) while (i <= n) print add[i++] }
     ' "$file" >"${WORK}/${name}.spliced.yaml"
-    [[ "$(stripe_entries "${WORK}/${name}.spliced.yaml")" == "$(stripe_entries "${WORK}/${name}.merged.yaml")" ]] ||
+    [[ "$(sealed_entries "${WORK}/${name}.spliced.yaml")" == "$(sealed_entries "${WORK}/${name}.merged.yaml")" ]] ||
       die "the spliced ${name} does not match the merged one; the committed files are unchanged."
   done
 
@@ -399,14 +408,19 @@ fi
 # see would only show as a refused connection), and reaches kubectl through
 # a pipe (`printf` is a builtin, so it is in no process's argv) — never an
 # argument, never echoed, never in history, never written to disk: only its
-# sealed ciphertext is. The merge is the --smtp-url mode's: on a copy, only
-# the new line spliced in, every other key's ciphertext checked byte-identical
-# first.
+# sealed ciphertext is. First the committed file is held to the cluster
+# (held_to_cluster, --stripe's check): a key whose ciphertext differs from the
+# live SealedSecret's refuses, and nothing is sealed. Then the merge is the
+# --smtp-url mode's: on a copy, only the new line spliced in, every other key's
+# ciphertext checked byte-identical first.
 if [[ $MODE == --canva-secret ]]; then
   [[ -t 0 ]] || die '--canva-secret reads the secret from a terminal: run it with ssh -t.'
   require_cmd awk
   file="$(sealed_path "$NS" jeiger-api-core)"
   [[ -s $file ]] || die "${file} does not exist; this mode adds to the Secret the secrets mode sealed."
+  # The committed file is what the cluster runs, key by key, before anything is
+  # asked: a stale checkout would otherwise roll another key back (--stripe's check).
+  held_to_cluster jeiger-api-core
 
   read -rsp "Canva client secret for ${ENV_NAME} (the developer portal's; not echoed): " canva_secret
   printf '\n'
@@ -436,12 +450,10 @@ if [[ $MODE == --canva-secret ]]; then
   set -o pipefail
   unset canva_secret
 
-  # The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
-  entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
-  new_line="$(entries "${WORK}/merged.yaml" | grep '^    CANVA_CLIENT_SECRET: ' || true)"
+  new_line="$(sealed_entries "${WORK}/merged.yaml" | grep '^    CANVA_CLIENT_SECRET: ' || true)"
   [[ $(grep -c . <<<"$new_line") == 1 && $new_line =~ ^\ {4}CANVA_CLIENT_SECRET:\ Ag[A-Za-z0-9+/=]+$ ]] ||
     die 'the merged manifest has no single sealed CANVA_CLIENT_SECRET; the committed file is unchanged.'
-  [[ "$(entries "$file" | grep -v '^    CANVA_CLIENT_SECRET: ')" == "$(entries "${WORK}/merged.yaml" | grep -v '^    CANVA_CLIENT_SECRET: ')" ]] ||
+  [[ "$(sealed_entries "$file" | grep -v '^    CANVA_CLIENT_SECRET: ')" == "$(sealed_entries "${WORK}/merged.yaml" | grep -v '^    CANVA_CLIENT_SECRET: ')" ]] ||
     die 'the merge changed another key; the committed file is unchanged.'
 
   # Splice: drop any previous CANVA_CLIENT_SECRET line and put the new one where
@@ -456,7 +468,7 @@ if [[ $MODE == --canva-secret ]]; then
     }
     { print }
   ' "$file" >"${WORK}/spliced.yaml"
-  [[ "$(entries "${WORK}/spliced.yaml")" == "$(entries "${WORK}/merged.yaml")" ]] ||
+  [[ "$(sealed_entries "${WORK}/spliced.yaml")" == "$(sealed_entries "${WORK}/merged.yaml")" ]] ||
     die 'the spliced manifest does not match the merged one; the committed file is unchanged.'
   cat -- "${WORK}/spliced.yaml" >"$file"
 
