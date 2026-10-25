@@ -50,6 +50,9 @@ readonly HOST_RESERVE_GIB="${HOST_RESERVE_GIB:-6}"
 readonly RUNNER_UID=2000
 readonly RUNNER_IMAGE="jeiger-ci-runner:${RUNNER_VERSION}"
 readonly CONF_DIR=/etc/ci-runner
+readonly REGISTRY_MIRROR_ENV=/etc/ci-runner/registry-mirror.env
+readonly TURBO_CACHE_ENV=/etc/ci-runner/turbo-cache.env TURBO_CACHE_PORT=3300
+readonly TURBO_CACHE_DIR=/srv/turbo-cache
 readonly LIBEXEC=/usr/local/libexec/ci-runner
 readonly STATE=/srv/ci-runner
 
@@ -231,9 +234,19 @@ EOF
 }
 
 ufw_setup() {
-  log 'ufw: inbound 22/tcp only'
-  # The whole rule set is one rule; anything else on the box is drift.
-  local want='ufw allow 22/tcp comment '"'"'ssh (anywhere, keys only)'"'"''
+  # 22/tcp from anywhere; on the box that serves the Turborepo cache
+  # (turbo_cache), its port from ci-net (this box's own runners, which reach it
+  # at the box's public address) and from each box in TURBO_CACHE_PEERS. The
+  # whole rule set is these rules; anything else on the box is drift.
+  local rules=("22/tcp comment 'ssh (anywhere, keys only)'") peer want rule
+  if [[ -f $TURBO_CACHE_ENV ]]; then
+    rules+=("from 10.250.0.0/24 to any port ${TURBO_CACHE_PORT} proto tcp comment 'turbo cache (ci-net)'")
+    for peer in $(sed -n 's/^TURBO_CACHE_PEERS=//p' "$TURBO_CACHE_ENV"); do
+      rules+=("from ${peer} to any port ${TURBO_CACHE_PORT} proto tcp comment 'turbo cache (peer CI box)'")
+    done
+  fi
+  log "ufw: ${#rules[@]} inbound rule(s)"
+  want="$(printf 'ufw allow %s\n' "${rules[@]}")"
   if ufw status | grep -q '^Status: active' &&
     [[ $(ufw show added | tail -n +2) == "$want" ]] &&
     ufw status verbose | grep -q 'Default: deny (incoming), allow (outgoing), deny (routed)'; then
@@ -243,7 +256,7 @@ ufw_setup() {
     ufw default deny incoming >/dev/null
     ufw default allow outgoing >/dev/null
     ufw default deny routed >/dev/null
-    ufw allow 22/tcp comment 'ssh (anywhere, keys only)' >/dev/null
+    for rule in "${rules[@]}"; do eval "ufw allow ${rule}" >/dev/null; done
     ufw logging low >/dev/null
     ufw --force enable >/dev/null
     log 'rules applied'
@@ -338,6 +351,7 @@ EOF
 
   docker network inspect ci-net >/dev/null 2>&1 ||
     docker network create --driver bridge --subnet 10.250.0.0/24 ci-net >/dev/null
+  registry_mirror
 
   write_if_changed /etc/systemd/system/ci-runner@.service 0644 <<EOF && changed=1
 # Managed by infra/ci-runner/ci-runner.sh.
@@ -415,6 +429,79 @@ EOF
       skip "instance ${i}: not registered yet (ci-runner.sh register)"
     fi
   done
+}
+
+# The pull-through Docker Hub mirror (TASK-166): every instance's daemon pulls
+# through it (instance.sh, --registry-mirror), so an image the box has fetched
+# once is a LAN copy for the other instances and for an instance whose image
+# store was just emptied by its cap. Docker Hub credentials, if any, live only
+# in REGISTRY_MIRROR_ENV (root, 0600: REGISTRY_PROXY_USERNAME and
+# REGISTRY_PROXY_PASSWORD), which the mirror reads and no job can: the runner
+# and its daemon see the mirror only over HTTP on ci-net. Unauthenticated
+# without the file. The registry evicts what it has not served for
+# REGISTRY_PROXY_TTL (7 days by default).
+registry_mirror() {
+  local current env_args=()
+  current="$(docker inspect --format '{{.Config.Image}}' ci-registry-mirror 2>/dev/null || true)"
+  if [[ -n $current && $current != "$REGISTRY_IMAGE" ]]; then
+    log "registry mirror: image pin moved (${current} -> ${REGISTRY_IMAGE}); recreating, data kept"
+    docker rm -f ci-registry-mirror >/dev/null
+    current=''
+  fi
+  if [[ -n $current ]]; then
+    [[ $(docker inspect --format '{{.State.Running}}' ci-registry-mirror) == true ]] ||
+      docker start ci-registry-mirror >/dev/null
+    skip 'registry mirror: running'
+    return
+  fi
+  [[ -f $REGISTRY_MIRROR_ENV ]] && env_args=(--env-file "$REGISTRY_MIRROR_ENV")
+  log "registry mirror: starting ${REGISTRY_IMAGE}"
+  docker run -d --name ci-registry-mirror --restart unless-stopped     --network ci-net     --env REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io     "${env_args[@]}"     --volume ci-registry-mirror-data:/var/lib/registry     --log-opt max-size=20m --log-opt max-file=3     "$REGISTRY_IMAGE" >/dev/null
+}
+
+# The shared Turborepo remote cache (TASK-166), on the box holding
+# TURBO_CACHE_ENV (root, 0600): TURBO_TOKEN=<token> and TURBO_CACHE_PEERS=<the
+# other boxes' addresses, space-separated>. The same token is the repository
+# secret TURBO_TOKEN, and vars.TURBO_API is http://<this box's public
+# address>:TURBO_CACHE_PORT. ci.yml reads and writes it on a pull request only
+# (TURBO_CACHE). Host networking, so UFW (ufw_setup) is what admits a client: a
+# port Docker publishes would bypass it. Entries unread for 7 days go (cron).
+turbo_cache() {
+  if [[ ! -f $TURBO_CACHE_ENV ]]; then
+    skip 'turbo cache: not this box (no turbo-cache.env)'
+    return
+  fi
+  local current
+  install -d -m 0700 -o 1000 -g 1000 "$TURBO_CACHE_DIR"
+  write_if_changed /etc/cron.daily/turbo-cache-evict 0755 <<CRON || true
+#!/bin/sh
+# Managed by infra/ci-runner/ci-runner.sh: turbo cache entries unread for 7 days.
+find ${TURBO_CACHE_DIR} -type f -atime +7 -delete
+CRON
+  current="$(docker inspect --format '{{.Config.Image}}' ci-turbo-cache 2>/dev/null || true)"
+  if [[ -n $current && $current != "$TURBO_CACHE_IMAGE" ]]; then
+    log "turbo cache: image pin moved (${current} -> ${TURBO_CACHE_IMAGE}); recreating, data kept"
+    docker rm -f ci-turbo-cache >/dev/null
+    current=''
+  fi
+  if [[ -n $current ]]; then
+    [[ $(docker inspect --format '{{.State.Running}}' ci-turbo-cache) == true ]] ||
+      docker start ci-turbo-cache >/dev/null
+    skip 'turbo cache: running'
+    return
+  fi
+  log "turbo cache: starting ${TURBO_CACHE_IMAGE} on :${TURBO_CACHE_PORT}"
+  docker run -d --name ci-turbo-cache --restart unless-stopped \
+    --network host \
+    --env-file "$TURBO_CACHE_ENV" \
+    --env PORT="$TURBO_CACHE_PORT" \
+    --env STORAGE_PROVIDER=local \
+    --env STORAGE_PATH=/data \
+    --env STORAGE_PATH_USE_TMP_FOLDER=false \
+    --volume "${TURBO_CACHE_DIR}:/data" \
+    --memory 1g \
+    --log-opt max-size=20m --log-opt max-file=3 \
+    "$TURBO_CACHE_IMAGE" >/dev/null
 }
 
 # ---------------------------------------------------------------------------
@@ -539,6 +626,7 @@ host)
   runner_user
   runner_image
   units "$(instance_count)"
+  turbo_cache
   log 'done. Next: register (token on stdin), then lock-ssh once every admin key logs in.'
   ;;
 keys) admin_user ;;
