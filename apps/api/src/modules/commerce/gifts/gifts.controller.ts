@@ -4,6 +4,7 @@
  * | Route | Gate | Why |
  * |---|---|---|
  * | `GET /gifts/quote` | authenticated | a read; the sheet's "see fee" |
+ * | `GET /gifts/payable-businesses` | authenticated | TASK-193 (q1302): whether a shop can be paid for a gift, before one is tried; `null` while `gift_payable_shops` is off |
  * | `POST /gifts` | `@Requires('gift.send')` + `Idempotency-Key` | the capability: `gift_this` flag → geo → mode → plan → role → quota |
  * | `GET /me/gifts/sent`, `/received`, `/received/:id` | authenticated | your own gifts |
  * | `POST /me/gifts/:id/code` | none — **self-service** | the recipient's own gift; a plan that could withhold it would be selling the thing somebody else paid for |
@@ -62,7 +63,9 @@ import { idempotencyKeyOf, regionOf, type CommerceRequestContext } from '../comm
 import { StripeCallError, StripeNotConfiguredError } from '../stripe/stripe.gateway.js';
 import { mapPurchaseError } from '../wallet/me-wallet.controller.js';
 import { AiThrottle } from '../../../security/throttle-buckets.js';
+import { buildFlagContext } from '../../flags/flag-context.js';
 import { GiftCheckoutService } from './gift-checkout.service.js';
+import { GiftPayabilityService } from './gift-payability.service.js';
 import { GiftSuggestionsService } from './gift-suggestions.service.js';
 import {
   AdminGiftListQueryDto,
@@ -74,6 +77,8 @@ import {
   GiftCreateDto,
   GiftListQueryDto,
   GiftPurchaseResponse,
+  GiftPayableBusinessesResponse,
+  GiftPayableQueryDto,
   GiftQuoteQueryDto,
   GiftQuoteResponse,
   GiftRedeemDto,
@@ -156,6 +161,7 @@ export class GiftsController {
   constructor(
     private readonly checkout: GiftCheckoutService,
     private readonly suggestions: GiftSuggestionsService,
+    private readonly payability: GiftPayabilityService,
   ) {}
 
   /**
@@ -205,6 +211,32 @@ export class GiftsController {
     @Req() request: GiftRequest,
   ): Promise<GiftQuoteResponse> {
     return answer(() => this.checkout.quote(query.productId, regionOf(request)));
+  }
+
+  /**
+   * TASK-193 (PRD §12 q1302, q1304): the product page's and the phone's
+   * question, "can this shop be paid for a gift?", before Gift this is drawn.
+   * A read, so no `@Requires()`: refusing it would hide the answer, not the
+   * capability, and `POST /gifts` still refuses an unpayable shop with 409.
+   */
+  @Get('payable-businesses')
+  @ApiOperation({
+    summary: 'Which of these businesses can be paid for a gift (HOME-5, q1302).',
+    description:
+      '`payableBusinessIds` is `null` while `gift_payable_shops` is off: unknown, so draw Gift ' +
+      'this as before. A list that leaves a business out means its Gift this is drawn disabled.',
+  })
+  @ApiOkResponse({ type: GiftPayableBusinessesResponse })
+  async payableBusinesses(
+    @Query() query: GiftPayableQueryDto,
+    @Req() request: GiftRequest,
+  ): Promise<GiftPayableBusinessesResponse> {
+    return {
+      payableBusinessIds: await this.payability.payableBusinesses(
+        query.businessId,
+        buildFlagContext(request),
+      ),
+    };
   }
 
   @Post()
