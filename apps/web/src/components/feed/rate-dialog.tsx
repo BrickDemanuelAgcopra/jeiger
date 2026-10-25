@@ -4,13 +4,14 @@
  * `HOME-3`'s **Rate** (feature map §6: "Rate/review product (1–5 + text +
  * media)").
  *
- * ## One star, posted as a card action rather than as a review
+ * ## The viewer's one rating, set rather than posted
  *
- * `POST /products/:id/actions { type: 'rate', rating }` is the whole of it.
- * `apps/api` turns that into a `REV-1` review through `modules/content` — the
- * effect belongs to the module that owns the table — so this dialog does **not**
- * also call the review endpoint. Doing both would be the same write twice, and
- * the second would fail on the API's one-review-per-person rule.
+ * `PUT /products/:id/rating { rating }` (TASK-182, PRD §12 q1292) is the whole
+ * of it. `apps/api` upserts the caller's `REV-1` review through
+ * `modules/content` — the effect belongs to the module that owns the table — so
+ * this dialog does **not** also call the review endpoint. The dialog opens on
+ * the stars the viewer already gave (`initialRating`), and draws as many stars
+ * as `review.rating_scale_max` says (`scaleMax`), not a fixed five.
  *
  * The prose-and-photos composer is a different surface with a different shape,
  * and it lives where the reviews are: `components/reviews/review-composer.tsx`
@@ -38,9 +39,9 @@ import {
   Icon,
   cn,
 } from '@jeiger/ui';
-import { DEFAULT_RATING_SCALE_MAX, RATING_FLOOR } from '@jeiger/contracts';
+import { RATING_FLOOR, type ProductRatingResult } from '@jeiger/contracts';
 
-import { recordProductAction, type ProductActionOutcome } from '@/actions/product.actions';
+import { rateProduct } from '@/actions/product.actions';
 import type { ActionResult } from '@/actions/action-result';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 
@@ -48,13 +49,19 @@ export interface RateDialogProps {
   readonly csrf: string;
   /** The product being rated, or `null` when the dialog is closed. */
   readonly product: { readonly id: string; readonly name: string } | null;
+  /** `review.rating_scale_max`, as the API serves it. */
+  readonly scaleMax: number;
+  /** The stars this viewer already gave, or `null` until they rate it. */
+  readonly initialRating?: number | null;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onRated?: (productId: string) => void;
+  readonly onRated?: (productId: string, rating: number) => void;
 }
 
 export function RateDialog({
   csrf,
   product,
+  scaleMax,
+  initialRating = null,
   onOpenChange,
   onRated,
 }: RateDialogProps): React.JSX.Element {
@@ -62,12 +69,12 @@ export function RateDialog({
   const groupId = useId();
 
   const [result, formAction, pending] = useActionState<
-    ActionResult<ProductActionOutcome> | undefined,
+    ActionResult<ProductRatingResult> | undefined,
     FormData
   >(async (previous, form) => {
-    const outcome = await recordProductAction(previous, form);
+    const outcome = await rateProduct(previous, form);
     if (outcome.ok) {
-      onRated?.(product?.id ?? '');
+      onRated?.(product?.id ?? '', outcome.data.myRating);
       onOpenChange(false);
     }
     return outcome;
@@ -78,15 +85,17 @@ export function RateDialog({
       <DialogContent aria-describedby={`${groupId}-description`}>
         <DialogHeader>
           <DialogTitle>{t('title', { name: product?.name ?? '' })}</DialogTitle>
-          <DialogDescription id={`${groupId}-description`}>{t('description')}</DialogDescription>
+          <DialogDescription id={`${groupId}-description`}>
+            {t('description', { max: scaleMax })}
+          </DialogDescription>
         </DialogHeader>
 
         <FormError result={result} />
 
-        <form action={formAction} className="flex flex-col gap-4">
+        {/* Keyed by product, so each opening starts from that product's own rating. */}
+        <form key={product?.id ?? 'none'} action={formAction} className="flex flex-col gap-4">
           <CsrfField token={csrf} />
           <input type="hidden" name="productId" value={product?.id ?? ''} />
-          <input type="hidden" name="type" value="rate" />
 
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-medium">{t('legend')}</legend>
@@ -104,10 +113,15 @@ export function RateDialog({
 
               A flat sibling list, not one wrapper per star: a wrapper would put
               the labels in different subtrees and `~` would stop reaching them.
+
+              Each star is an outline with a filled copy over it (`.jg-star-fill`
+              in `@jeiger/ui`): the fill fades and scales in — transform and
+              opacity only — 30 ms after the star to its left, so a rating
+              fills left to right; none of it under Reduce Motion (TASK-182).
             */}
             <div className="flex flex-row-reverse justify-end gap-1">
-              {Array.from({ length: DEFAULT_RATING_SCALE_MAX }, (_, index) => {
-                const value = DEFAULT_RATING_SCALE_MAX - index;
+              {Array.from({ length: scaleMax }, (_, index) => {
+                const value = scaleMax - index;
                 const id = `${groupId}-${value}`;
 
                 return (
@@ -119,21 +133,31 @@ export function RateDialog({
                       value={value}
                       required
                       min={RATING_FLOOR}
-                      max={DEFAULT_RATING_SCALE_MAX}
+                      max={scaleMax}
+                      defaultChecked={value === initialRating}
                       className="peer sr-only"
                     />
                     <label
                       htmlFor={id}
+                      style={{ '--jg-star-index': value - 1 } as React.CSSProperties}
                       className={cn(
-                        'jg-star cursor-pointer rounded-sm p-1 text-border transition-colors',
-                        'peer-checked:text-brand',
-                        // The hover preview: this star and every lower one.
-                        'hover:text-brand [&:hover~.jg-star]:text-brand',
+                        'jg-star relative cursor-pointer rounded-sm p-1 text-border',
+                        // Filled: the checked star and every lower one…
+                        'peer-checked:[&_.jg-star-fill]:scale-100 peer-checked:[&_.jg-star-fill]:opacity-100',
+                        // …and the hover preview: this star and every lower one.
+                        'hover:[&_.jg-star-fill]:scale-100 hover:[&_.jg-star-fill]:opacity-100',
+                        '[&:hover~.jg-star_.jg-star-fill]:scale-100 [&:hover~.jg-star_.jg-star-fill]:opacity-100',
                         'peer-focus-visible:ring-2 peer-focus-visible:ring-ring',
-                        'motion-reduce:transition-none',
                       )}
                     >
-                      <Icon name="star" className="size-7" fill="currentColor" />
+                      <span className="relative block size-7">
+                        <Icon name="star" className="size-7" />
+                        <Icon
+                          name="star"
+                          className="jg-star-fill size-7 text-brand"
+                          fill="currentColor"
+                        />
+                      </span>
                       {/* The only accessible name this control has. */}
                       <span className="sr-only">{t('star', { value })}</span>
                     </label>

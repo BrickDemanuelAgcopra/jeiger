@@ -65,16 +65,23 @@ import {
   websiteWithAdUnit,
   withAdUnit,
   withTrafficSource,
+  DEFAULT_RATING_SCALE_MAX,
   type FeedProduct,
   type HiddenReason,
   type MasonryCard,
   type MasonryColumnLadder,
+  type ProductViewerStatePage,
 } from '@jeiger/contracts';
 
 import { reportAdClick } from '@/lib/client/ad-click';
 import { createEventReasons, createSignInHref } from '@/lib/create-event-view';
 import { CSRF_FIELD } from '@/lib/csrf-field';
-import { createEventDraft, dateInvitees, recordProductAction } from '@/actions/product.actions';
+import {
+  createEventDraft,
+  dateInvitees,
+  recordProductAction,
+  setProductToggle,
+} from '@/actions/product.actions';
 import { DateInviteeDialog, type DateInviteeChoice } from '@/components/feed/date-invitee-dialog';
 import { FeedStatus } from '@/components/feed/feed-status';
 import { RateDialog } from '@/components/feed/rate-dialog';
@@ -108,6 +115,40 @@ export interface MasonryFeedProps {
    * Every card draws them disabled with a sentence rather than dropping them.
    */
   readonly createDenials?: Partial<Record<CreateEventAction, HiddenReason>>;
+  /**
+   * The signed-in viewer's own like, Wishlist and rating for the first page,
+   * read on the server in one `viewer-state` call (TASK-182, q1292); `null`
+   * signed out or when it could not be read. Later pages bring their own.
+   */
+  readonly initialViewer?: ProductViewerStatePage | null;
+}
+
+/** The ids a viewer-state page says are liked, wished, and rated. */
+function viewerSets(page: ProductViewerStatePage | null | undefined): {
+  liked: Set<string>;
+  wished: Set<string>;
+  ratings: Map<string, number>;
+} {
+  const liked = new Set<string>();
+  const wished = new Set<string>();
+  const ratings = new Map<string, number>();
+  for (const row of page?.items ?? []) {
+    if (row.liked) liked.add(row.productId);
+    if (row.wished) wished.add(row.productId);
+    if (row.myRating !== null) ratings.set(row.productId, row.myRating);
+  }
+  return { liked, wished, ratings };
+}
+
+/** `current` plus every asked id the page says is set — a later page only adds. */
+function withAsked(
+  current: ReadonlySet<string>,
+  fresh: ReadonlySet<string>,
+  asked: readonly string[],
+): ReadonlySet<string> {
+  const next = new Set(current);
+  for (const id of asked) if (fresh.has(id)) next.add(id);
+  return next;
 }
 
 /** No action refused for a spent allowance: one object, so the default is stable. */
@@ -140,6 +181,7 @@ export function MasonryFeed({
   categoryId,
   initialUnpayable = NO_BUSINESSES,
   createDenials = NO_DENIALS,
+  initialViewer = null,
 }: MasonryFeedProps): React.JSX.Element {
   const t = useTranslations('feed');
   const tAds = useTranslations('ads.slot');
@@ -155,8 +197,17 @@ export function MasonryFeed({
   });
 
   const [unpayable, setUnpayable] = useState<ReadonlySet<string>>(() => new Set(initialUnpayable));
-  const [liked, setLiked] = useState<ReadonlySet<string>>(new Set());
-  const [wishlisted, setWishlisted] = useState<ReadonlySet<string>>(new Set());
+  const [liked, setLiked] = useState<ReadonlySet<string>>(() => viewerSets(initialViewer).liked);
+  const [wishlisted, setWishlisted] = useState<ReadonlySet<string>>(
+    () => viewerSets(initialViewer).wished,
+  );
+  /** The viewer's own ratings, so Rate opens on the stars they gave (q1292). */
+  const [ratings, setRatings] = useState<ReadonlyMap<string, number>>(
+    () => viewerSets(initialViewer).ratings,
+  );
+  const [ratingScaleMax, setRatingScaleMax] = useState(
+    initialViewer?.ratingScaleMax ?? DEFAULT_RATING_SCALE_MAX,
+  );
 
   const [rating, setRating] = useState<{ id: string; name: string } | null>(null);
   const [sharing, setSharing] = useState<ShareTarget | null>(null);
@@ -192,7 +243,19 @@ export function MasonryFeed({
         nextCursor?: string | null;
         hasMore?: boolean;
         payableBusinessIds?: string[];
+        viewer?: ProductViewerStatePage | null;
       };
+
+      // The page's own viewer state, read by the route with this session. A
+      // press made while the page was in flight wins over what it says.
+      if (page.viewer !== undefined && page.viewer !== null) {
+        const fresh = viewerSets(page.viewer);
+        const asked = page.viewer.items.map((row) => row.productId);
+        setLiked((current) => withAsked(current, fresh.liked, asked));
+        setWishlisted((current) => withAsked(current, fresh.wished, asked));
+        setRatings((current) => new Map([...fresh.ratings, ...current]));
+        setRatingScaleMax(page.viewer.ratingScaleMax);
+      }
 
       setItems((current) => [...current, ...(page.items ?? [])]);
       // q1302: a page that answered says, for each of its businesses, whether
@@ -276,8 +339,9 @@ export function MasonryFeed({
     ): void => {
       const willAdd = !(type === 'like' ? liked : wishlisted).has(productId);
 
-      // Optimistic, then reverted by the failure branch of `record`. A feed
-      // where a like takes a round trip to appear feels broken.
+      // Optimistic, then reverted on failure. A feed where a like takes a round
+      // trip to appear feels broken. The API is idempotent (q1292), so a second
+      // press while the first is in flight lands on the state it shows.
       set((current) => {
         const next = new Set(current);
         if (willAdd) next.add(productId);
@@ -288,15 +352,21 @@ export function MasonryFeed({
       const form = new FormData();
       form.set(CSRF_FIELD, csrf);
       form.set('productId', productId);
-      form.set('type', type);
+      form.set('kind', type);
+      form.set('on', String(willAdd));
 
       startTransition(async () => {
-        const outcome = await recordProductAction(undefined, form);
+        const outcome = await setProductToggle(undefined, form);
         if (outcome.ok) {
-          setStatus({
-            text: type === 'like' ? t('liked') : t('wishlisted'),
-            tone: 'info',
-          });
+          const text =
+            type === 'like'
+              ? willAdd
+                ? t('liked')
+                : t('unliked')
+              : willAdd
+                ? t('wishlisted')
+                : t('unwishlisted');
+          setStatus({ text, tone: 'info' });
           return;
         }
 
@@ -578,8 +648,8 @@ export function MasonryFeed({
         open, and the reason a logged-out home feed is worth having.
 
         Rating does need one, and the dialog is not mounted without a session:
-        `rate` is already hidden on every card, so this is the second half of
-        the same decision rather than a duplicate check.
+        signed out, Rate is shown but leads to sign-in (TASK-117n), so the
+        dialog is never asked for.
       */}
       <ShareDialog
         csrf={csrf}
@@ -604,10 +674,15 @@ export function MasonryFeed({
         <RateDialog
           csrf={csrf}
           product={rating}
+          scaleMax={ratingScaleMax}
+          initialRating={rating === null ? null : (ratings.get(rating.id) ?? null)}
           onOpenChange={(open) => {
             if (!open) setRating(null);
           }}
-          onRated={() => setStatus({ text: t('rated'), tone: 'info' })}
+          onRated={(productId, value) => {
+            setRatings((current) => new Map(current).set(productId, value));
+            setStatus({ text: t('rated'), tone: 'info' });
+          }}
         />
       ) : null}
     </div>

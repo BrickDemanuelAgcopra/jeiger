@@ -116,40 +116,85 @@ test.describe('the masonry home feed', () => {
     await expect(page).toHaveURL(/\/login\?next=%2F$/u);
   });
 
-  test('browse → like → wishlist → the product is in the collection', async ({ page }) => {
+  test('like, wishlist and rate are the viewer’s own state, across reloads (q1292)', async ({
+    page,
+  }) => {
     // Registered through the form, because every mutating BFF route checks
     // CSRF and the form is what carries the hidden field. `auth.spec.ts` covers
     // the registration UI itself; this only needs to end up signed in.
     await registerThroughForm(page, freshAccount());
 
+    const card = () => page.getByRole('article').filter({ hasText: listing.productName }).first();
+    const openMenu = async (): Promise<void> => {
+      await card().getByRole('button', { name: /more actions for/iu }).click();
+    };
+    const toggle = (name: RegExp) => page.getByRole('menuitemcheckbox', { name });
+
+    /* --- Like → reload → still liked → unlike → reload → not liked ------- */
     await page.goto('/');
-
-    const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
-    const menu = card.getByRole('button', { name: /more actions for/iu });
-
-    /* --- Like ---------------------------------------------------------- */
-    await menu.click();
-    await page.getByRole('menuitemcheckbox', { name: /^Like$/u }).click();
+    await openMenu();
+    await toggle(/^Like$/u).click();
     // The live region, which is also how a screen reader learns it worked.
     await expect(page.getByText('Liked.')).toBeVisible();
+    // A toggle keeps the menu open, so the new state shows where it was pressed.
+    await expect(toggle(/^Liked$/u)).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
 
-    /* --- Wishlist ------------------------------------------------------ */
-    await menu.click();
-    await page.getByRole('menuitemcheckbox', { name: /^Wishlist$/u }).click();
+    await page.reload();
+    await openMenu();
+    await expect(toggle(/^Liked$/u)).toHaveAttribute('aria-checked', 'true');
+    await toggle(/^Liked$/u).click();
+    await expect(page.getByText('Like removed.')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    await openMenu();
+    await expect(toggle(/^Like$/u)).toHaveAttribute('aria-checked', 'false');
+
+    /* --- Wishlist add shows in the collection; remove takes it out ------- */
+    await toggle(/^Wishlist$/u).click();
     await expect(page.getByText('Added to your Wishlist.')).toBeVisible();
+    await page.keyboard.press('Escape');
 
-    /* --- The collection ------------------------------------------------ */
-    await page.goto('/collections');
-
-    const wishlist = page.getByRole('link', { name: 'Wishlist' });
-    await expect(wishlist).toBeVisible();
-    await wishlist.click();
-
+    const wishlistEntries = async (): Promise<void> => {
+      await page.goto('/collections');
+      const wishlist = page.getByRole('link', { name: 'Wishlist' });
+      await expect(wishlist).toBeVisible();
+      await wishlist.click();
+      await expect(page.getByRole('heading', { name: 'Wishlist' })).toBeVisible();
+    };
+    await wishlistEntries();
     // The entry is a *reference* on the wire; the page resolved it back to the
     // product and its shop. That resolution is the last link in the chain.
-    await expect(page.getByRole('heading', { name: 'Wishlist' })).toBeVisible();
     await expect(page.getByText(listing.productName)).toBeVisible();
     await expect(page.getByText(listing.name)).toBeVisible();
+
+    await page.goto('/');
+    await openMenu();
+    await toggle(/^Wishlisted$/u).click();
+    await expect(page.getByText('Removed from your Wishlist.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await wishlistEntries();
+    await expect(page.getByText(listing.productName)).toHaveCount(0);
+
+    /* --- Rate 4 → reopen shows 4 ------------------------------------------ */
+    await page.goto('/');
+    await openMenu();
+    await page.getByRole('menuitem', { name: /^Rate$/u }).click();
+    const dialog = page.getByRole('dialog', { name: `Rate ${listing.productName}` });
+    // The radios are visually hidden behind their star labels.
+    await dialog.getByRole('radio', { name: '4 stars' }).check({ force: true });
+    await dialog.getByRole('button', { name: 'Save rating' }).click();
+    await expect(page.getByText('Thanks — your rating was saved.')).toBeVisible();
+
+    await page.reload();
+    await openMenu();
+    await page.getByRole('menuitem', { name: /^Rate$/u }).click();
+    await expect(
+      page.getByRole('dialog', { name: `Rate ${listing.productName}` }).getByRole('radio', {
+        name: '4 stars',
+      }),
+    ).toBeChecked();
   });
 
   test('the feed pages through the BFF, carrying the session', async ({ page }) => {

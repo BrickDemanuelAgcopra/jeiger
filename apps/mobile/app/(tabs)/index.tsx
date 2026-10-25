@@ -40,6 +40,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import {
   handoffUnitOf,
@@ -71,9 +72,13 @@ import {
   createEventDraft,
   type CreateEventAction,
   masonryPage,
+  productViewerState,
   recordProductAction,
+  setProductLike,
+  setProductWishlist,
   toFeedProduct,
 } from '@/lib/api/feed';
+import { myUserId } from '@/lib/session/me';
 import { shareUrlFor } from '@/lib/deep-links';
 import { columnWidthFor, columnsFor } from '@/lib/masonry';
 
@@ -99,6 +104,20 @@ const INITIAL: FeedState = {
   phase: 'loading',
 };
 
+/** `current` plus the ids a viewer-state page marks — a later page only adds. */
+function withIds(
+  current: ReadonlySet<string>,
+  rows: readonly {
+    readonly productId: string;
+    readonly liked: boolean;
+    readonly wished: boolean;
+  }[],
+  field: 'liked' | 'wished',
+): ReadonlySet<string> {
+  const ids = rows.filter((row) => row[field]).map((row) => row.productId);
+  return ids.length === 0 ? current : new Set([...current, ...ids]);
+}
+
 export default function HomeScreen() {
   const theme = useTheme();
   const storefront = useStorefront();
@@ -107,6 +126,10 @@ export default function HomeScreen() {
   const [feed, setFeed] = useState<FeedState>(INITIAL);
   const [notice, setNotice] = useState<string | null>(null);
   const [sheetFor, setSheetFor] = useState<FeedProduct | null>(null);
+  // The viewer's own Like and Wishlist (TASK-182, q1292), per page from
+  // `viewer-state`, then by their own presses.
+  const [liked, setLiked] = useState<ReadonlySet<string>>(new Set());
+  const [wished, setWished] = useState<ReadonlySet<string>>(new Set());
 
   /**
    * Load a page.
@@ -116,25 +139,39 @@ export default function HomeScreen() {
    * has. A `useCallback` closing over state would either go stale or re-run the
    * initial fetch on every page.
    */
-  const load = useCallback(async (cursor?: string): Promise<void> => {
-    const page = await masonryPage(cursor === undefined ? {} : { cursor });
-
-    if (page === FEED_DISABLED) {
-      setFeed((previous) => ({ ...previous, phase: 'disabled' }));
-      return;
-    }
-
-    setFeed((previous) => ({
-      cards: cursor === undefined ? page.items : [...previous.cards, ...page.items],
-      // Every page repeats them; the latest answer is the one to draw.
-      sections: page.sections,
-      ladder: page.columns,
-      actions: cardAvailability(page.actions),
-      createUnavailable: cardCreateEventReasons(page.actions),
-      cursor: page.hasMore ? page.nextCursor : null,
-      phase: 'ready',
-    }));
+  /** Add a page's `viewer-state` to what the viewer has pressed (TASK-182). */
+  const adoptViewerState = useCallback(async (ids: readonly string[]): Promise<void> => {
+    const state = await productViewerState(ids);
+    if (state === null) return;
+    setLiked((current) => withIds(current, state.items, 'liked'));
+    setWished((current) => withIds(current, state.items, 'wished'));
   }, []);
+
+  const load = useCallback(
+    async (cursor?: string): Promise<void> => {
+      const page = await masonryPage(cursor === undefined ? {} : { cursor });
+
+      if (page === FEED_DISABLED) {
+        setFeed((previous) => ({ ...previous, phase: 'disabled' }));
+        return;
+      }
+
+      // One call for the page's state; a failure draws the cards as not liked.
+      void adoptViewerState(page.items.map((item) => item.productId));
+
+      setFeed((previous) => ({
+        cards: cursor === undefined ? page.items : [...previous.cards, ...page.items],
+        // Every page repeats them; the latest answer is the one to draw.
+        sections: page.sections,
+        ladder: page.columns,
+        actions: cardAvailability(page.actions),
+        createUnavailable: cardCreateEventReasons(page.actions),
+        cursor: page.hasMore ? page.nextCursor : null,
+        phase: 'ready',
+      }));
+    },
+    [adoptViewerState],
+  );
 
   /*
    * `set-state-in-effect` is disabled here, and for the same reason every time
@@ -173,6 +210,52 @@ export default function HomeScreen() {
   const cardOf = (product: FeedProduct): MasonryCard | undefined =>
     cardForProduct(cards, products, product);
 
+  /**
+   * An `upgrade` Like, Wishlist or Rate is answered before the API is called
+   * (TASK-182): signed out it goes to sign-in and back; signed in it says the
+   * plan does not include it, rather than a request that is bound to fail.
+   */
+  const needsSignIn = async (action: 'like' | 'wishlist' | 'rate'): Promise<boolean> => {
+    if (actions[action] !== 'upgrade') return false;
+    if ((await myUserId()) === null) {
+      router.push({ pathname: '/(auth)/login', params: { next: '/' } });
+    } else {
+      setNotice('That needs a different plan.');
+    }
+    return true;
+  };
+
+  /**
+   * Like and Wishlist are toggles (q1292): optimistic, `PUT` on and `DELETE`
+   * off, reverted on failure, with a selection tick (`expo-haptics`, which
+   * follows the phone's own haptics setting).
+   */
+  const toggle = async (kind: 'like' | 'wishlist', productId: string): Promise<void> => {
+    if (await needsSignIn(kind)) return;
+    const set = kind === 'like' ? setLiked : setWished;
+    const on = !(kind === 'like' ? liked : wished).has(productId);
+    const flip = (current: ReadonlySet<string>, add: boolean) => {
+      const next = new Set(current);
+      if (add) next.add(productId);
+      else next.delete(productId);
+      return next;
+    };
+    set((current) => flip(current, on));
+    void Haptics.selectionAsync().catch(() => undefined);
+    try {
+      if (kind === 'like') {
+        await setProductLike(productId, on);
+        setNotice(on ? 'Liked.' : 'Like removed.');
+      } else {
+        await setProductWishlist(productId, on);
+        setNotice(on ? 'Saved to your wishlist.' : 'Removed from your wishlist.');
+      }
+    } catch (caught) {
+      set((current) => flip(current, !on));
+      throw caught;
+    }
+  };
+
   const act = async (action: ProductCardAction, product: FeedProduct): Promise<void> => {
     setSheetFor(null);
     const card = cardOf(product);
@@ -181,17 +264,19 @@ export default function HomeScreen() {
       switch (action) {
         case 'open':
         case 'rate':
-          // Both open the product screen: that is where the review composer
-          // lives, and a star picker inside a menu row would be a second,
-          // worse composer for the same review.
+          // Both open the product screen; Rate opens its rating sheet at once
+          // (`?rate=1`, TASK-182) rather than landing on a screen with none.
+          // An `upgrade` Rate signs in first, as Like and Wishlist do.
           // `?via=feed` is §34's traffic source (P89); a sponsored card's is
           // `ad`, and its open is the advertiser's click (TASK-094h, the web's
           // q840) — reported, never waited on.
           if (action === 'open' && card?.sponsored === true) reportAdClick(card.ad?.impressionId);
+          if (action === 'rate' && (await needsSignIn('rate'))) return;
           router.push({
             pathname: '/products/[productId]',
             params: {
               productId: product.id,
+              ...(action === 'rate' ? { rate: '1' } : {}),
               [TRAFFIC_SOURCE_PARAM]: card?.sponsored === true ? 'ad' : 'feed',
               // q987 · an organization's card carries its unit's id on.
               ...unitParams(handoffUnitOf(card?.ad)),
@@ -223,13 +308,8 @@ export default function HomeScreen() {
         }
 
         case 'like':
-          await recordProductAction(product.id, { type: 'like' });
-          setNotice('Liked.');
-          return;
-
         case 'wishlist':
-          await recordProductAction(product.id, { type: 'wishlist' });
-          setNotice('Saved to your wishlist.');
+          await toggle(action, product.id);
           return;
 
         case 'gift':
@@ -384,6 +464,8 @@ export default function HomeScreen() {
         product={sheetFor}
         availability={actions}
         createUnavailable={createUnavailable}
+        liked={sheetFor !== null && liked.has(sheetFor.id)}
+        wished={sheetFor !== null && wished.has(sheetFor.id)}
         onAction={(action, product) => void act(action, product)}
         onClose={() => setSheetFor(null)}
       />

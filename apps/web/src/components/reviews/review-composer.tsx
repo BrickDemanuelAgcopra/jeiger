@@ -69,6 +69,8 @@ export interface ReviewComposerProps {
   readonly existing: ApiReview | null;
   /** The path to re-render after the write. */
   readonly returnTo: string;
+  /** `review.rating_scale_max` when the page has it (the product view does, q1292). */
+  readonly scaleMax?: number;
 }
 
 interface UploadOutcome {
@@ -82,6 +84,7 @@ export function ReviewComposer({
   entityType,
   entityId,
   existing,
+  scaleMax = DEFAULT_RATING_SCALE_MAX,
   returnTo,
 }: ReviewComposerProps): React.JSX.Element {
   const t = useTranslations('reviews.composer');
@@ -218,8 +221,8 @@ export function ReviewComposer({
         {/* The same reversed radio row the feed's Rate dialog uses, and for
             the same reason — see `components/feed/rate-dialog.tsx`. */}
         <div className="flex flex-row-reverse justify-end gap-1">
-          {Array.from({ length: DEFAULT_RATING_SCALE_MAX }, (_, index) => {
-            const value = DEFAULT_RATING_SCALE_MAX - index;
+          {Array.from({ length: scaleMax }, (_, index) => {
+            const value = scaleMax - index;
             const id = `${ratingName}-${value}`;
 
             return (

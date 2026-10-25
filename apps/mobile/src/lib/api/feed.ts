@@ -25,8 +25,14 @@ import {
   EventDraftSchema,
   EventDraftWriteSchema,
   MasonryPageSchema,
+  PRODUCT_VIEWER_STATE_MAX_IDS,
   ProductActionSchema,
   ProductActionResultSchema,
+  ProductLikeResultSchema,
+  ProductRatingResultSchema,
+  ProductRatingWriteSchema,
+  ProductViewerStatePageSchema,
+  ProductWishlistResultSchema,
   dateInviteeMatches,
   gateOutcome,
   hiddenBecause,
@@ -38,6 +44,10 @@ import {
   type MasonryCard,
   type MasonryPage,
   type ProductAction,
+  type ProductLikeResult,
+  type ProductRatingResult,
+  type ProductViewerStatePage,
+  type ProductWishlistResult,
   type ProductCardAction,
 } from '@jeiger/contracts';
 
@@ -307,4 +317,58 @@ export async function dateInvitees(): Promise<readonly DateInvitee[]> {
     }),
   );
   return named.filter((invitee): invitee is DateInvitee => invitee !== null);
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Like, Wishlist and Rate as the viewer's own state (TASK-182 · PRD §12 q1292)
+ * ---------------------------------------------------------------------------
+ */
+
+/** `PUT|DELETE /products/:id/like` — idempotent; the answer is the state and the people count. */
+export async function setProductLike(productId: string, on: boolean): Promise<ProductLikeResult> {
+  return api(
+    { method: on ? 'PUT' : 'DELETE', path: `/products/${productId}/like` },
+    ProductLikeResultSchema,
+  );
+}
+
+/** `PUT|DELETE /products/:id/wishlist` — the default Wishlist, idempotent. */
+export async function setProductWishlist(
+  productId: string,
+  on: boolean,
+): Promise<ProductWishlistResult> {
+  return api(
+    { method: on ? 'PUT' : 'DELETE', path: `/products/${productId}/wishlist` },
+    ProductWishlistResultSchema,
+  );
+}
+
+/** `PUT /products/:id/rating` — the viewer's one rating; the API checks the scale. */
+export async function rateProduct(productId: string, rating: number): Promise<ProductRatingResult> {
+  const body = ProductRatingWriteSchema.parse({ rating });
+  return api(
+    { method: 'PUT', path: `/products/${productId}/rating`, body },
+    ProductRatingResultSchema,
+  );
+}
+
+/**
+ * `GET /products/viewer-state?ids=…` — a feed page's like, Wishlist and rating
+ * in one call. `null` when it cannot be read: the cards then draw as not liked
+ * and the next press answers the truth, rather than the feed failing.
+ */
+export async function productViewerState(
+  productIds: readonly string[],
+): Promise<ProductViewerStatePage | null> {
+  const ids = [...new Set(productIds)].slice(0, PRODUCT_VIEWER_STATE_MAX_IDS);
+  if (ids.length === 0) return null;
+  try {
+    return await api(
+      { path: `/products/viewer-state?ids=${encodeURIComponent(ids.join(','))}` },
+      ProductViewerStatePageSchema,
+    );
+  } catch {
+    return null;
+  }
 }

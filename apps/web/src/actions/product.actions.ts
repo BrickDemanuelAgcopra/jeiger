@@ -35,8 +35,15 @@ import {
   dateInviteeMatches,
   EventDraftWriteSchema,
   ProductActionSchema,
+  ProductLikeResultSchema,
+  ProductRatingResultSchema,
+  ProductRatingWriteSchema,
+  ProductWishlistResultSchema,
   type EventDraft,
   type ProductActionType,
+  type ProductLikeResult,
+  type ProductRatingResult,
+  type ProductWishlistResult,
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
@@ -150,6 +157,90 @@ export async function recordProductAction(
     );
   } catch (error) {
     return fromApi(error, 'That action could not be recorded.');
+  }
+}
+
+/* ------------------------------------- Like, Wishlist and Rate as state (q1292) */
+
+/** What a toggle answers: the state after the call and the people count. */
+export type ProductToggleOutcome =
+  | ({ readonly kind: 'like' } & ProductLikeResult)
+  | ({ readonly kind: 'wishlist' } & ProductWishlistResult);
+
+/**
+ * `PUT|DELETE /products/:id/like` or `…/wishlist` — set the viewer's state
+ * (TASK-182). Form fields: `productId`, `kind` (`like` | `wishlist`), `on`
+ * (`true` | `false`). Idempotent on the API, so a double press or a retry
+ * lands on the same state.
+ */
+export async function setProductToggle(
+  _previous: ActionResult<ProductToggleOutcome> | undefined,
+  form: FormData,
+): Promise<ActionResult<ProductToggleOutcome>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const productId = field(form, 'productId');
+  if (productId === undefined) return failure('That product could not be identified.');
+  const kind = field(form, 'kind');
+  if (kind !== 'like' && kind !== 'wishlist') return failure('That action is not one of these.');
+  const on = field(form, 'on') === 'true';
+
+  try {
+    const payload = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: on ? 'PUT' : 'DELETE',
+      path: `/products/${encodeURIComponent(productId)}/${kind}`,
+      accessToken: guarded.token,
+    });
+    if (kind === 'like') {
+      const parsed = ProductLikeResultSchema.safeParse(payload);
+      return parsed.success
+        ? success({ kind, ...parsed.data })
+        : failure('That like could not be read back.');
+    }
+    const parsed = ProductWishlistResultSchema.safeParse(payload);
+    return parsed.success
+      ? success({ kind, ...parsed.data })
+      : failure('That Wishlist change could not be read back.');
+  } catch (error) {
+    return fromApi(error, 'That action could not be recorded.');
+  }
+}
+
+/**
+ * `PUT /products/:id/rating` — the viewer's one rating, upserted (TASK-182).
+ * The scale is `review.rating_scale_max`; the API refuses a number outside it.
+ */
+export async function rateProduct(
+  _previous: ActionResult<ProductRatingResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<ProductRatingResult>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const productId = field(form, 'productId');
+  if (productId === undefined) return failure('That product could not be identified.');
+  const rating = field(form, 'rating');
+  const parsed = ProductRatingWriteSchema.safeParse({
+    rating: rating === undefined ? undefined : Number(rating),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'Choose a rating.');
+
+  try {
+    const payload = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'PUT',
+      path: `/products/${encodeURIComponent(productId)}/rating`,
+      body: parsed.data,
+      accessToken: guarded.token,
+    });
+    const answered = ProductRatingResultSchema.safeParse(payload);
+    return answered.success
+      ? success(answered.data)
+      : failure('That rating could not be read back.');
+  } catch (error) {
+    return fromApi(error, 'That rating could not be saved.');
   }
 }
 
