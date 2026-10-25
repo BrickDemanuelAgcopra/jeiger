@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-153 · HOME-3, EVT-1, RPS-1, FLAG-1 · PRD §12 q1252 (owner, 2026-10-22): `date_events` and
+# `rps_challenge` ON on prod, targeted {"countries":["US","CA"]} — by country only, because the
+# evaluator ANDs countries with cities and the pilot's Canadian city list would refuse every US
+# visitor. This block owns the Date flags; TASK-145's block (ops/task-145-card-menu-flags-prod,
+# never acked) keeps Gift only — its F1a (date_events for everyone) is superseded by this file.
+#
+# WAITS FOR: the release carrying #145 (TASK-153..156) on prod — v0.7.7 or later. q1252's
+# condition is TASK-156: nothing on the Date/RPS path answers 500 on prod's placeholder Stripe keys
+# and without SMS. v0.7.6 (7f1b870d) does NOT carry it. V0 below checks the running image.
+#
+# State read 2026-10-25 (local, anonymous GET https://api.jeiger.com/api/v1/flags/evaluate, from
+# Japan): "date_events": false, "rps_challenge": false.
+#
+# What the owner will see (q1252 "Open"): nobody on prod reaches Set Up a Date yet. The entry also
+# needs Date Mode (q1239), which needs a verified phone, and prod sends no SMS until TASK-111. The
+# flags being on changes nothing visible until then — that is the ruling, not a defect.
+#
+# ---- V0 · before (read-only; operator or local) ----------------------------------------------
+#   bash date-flags-prod.sh before      prints both flag rows and the api-core image, asserts nothing
+#
+# ---- F1 · the flags (owner, admin console, signed in with TOTP) ------------------------------
+#   https://admin.jeiger.com → System ▸ Feature flags, for EACH of date_events and rps_challenge:
+#     State = enabled, Targeting = {"countries":["US","CA"]}, Rollout % as is. Save.
+#   (`enabled`, not `rollout`: rollout buckets by user id.) The API answers at once.
+#
+# ---- V1–V2 · the verify (read-only; this script) ---------------------------------------------
+#   bash date-flags-prod.sh verify       after F1
+#   bash date-flags-prod.sh rolledback   after R1
+#   V1: the anonymous answer from outside US/CA stays false (targeting holds; an unknown or other
+#   country is refused, deny-by-default). V2: both rows read enabled with exactly that targeting.
+#   A US/CA check needs a caller there: the owner, signed in on jeiger.com from the US or CA, sees
+#   the flags true in /flags/evaluate (DevTools ▸ Network) — the menu entry still waits on Date Mode.
+#
+# ---- R1 · the rollback ------------------------------------------------------------------------
+#   R1 (owner): date_events and rps_challenge State = disabled, Save. No data is written by a flag
+#   being on until somebody in Date Mode presses Set Up a Date.
+set -euo pipefail
+API=https://api.jeiger.com/api/v1
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+mode="${1:?usage: bash date-flags-prod.sh before|verify|rolledback}"
+stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+case "$mode" in before | verify | rolledback) ;; *) stop "unknown mode: $mode" ;; esac
+echo "== date flags $mode, $(date -u +%FT%TZ)"
+
+# V1 · outside US/CA the answer is false in every mode.
+got=$(curl -s -m 20 "$API/flags/evaluate" | python -I -c '
+import json, sys
+flags = json.load(sys.stdin)["flags"]
+print(flags.get("date_events"), flags.get("rps_challenge"))' | tr -d '\015')
+echo "   V1 (outside US/CA): date_events rps_challenge = $got"
+[ "$got" = "False False" ] || stop "V1: /flags/evaluate answers '$got' outside US/CA; expected 'False False'"
+
+# V2 · the rows and the image (read-only).
+out="$("$SSH" -o BatchMode=yes -o ConnectTimeout=15 brick@84.247.158.100 'bash -s' <<'REMOTE'
+sudo -n k3s kubectl -n prod get deploy api-core -o jsonpath='image|{.spec.template.spec.containers[0].image}{"\n"}'
+sudo -n k3s kubectl -n prod-data exec -i pg-jeiger-2 -c postgres -- psql -X -q -d jeiger -At -F "|" <<'SQL'
+BEGIN READ ONLY;
+SELECT 'flag', key, state, targeting_json::text FROM feature_flags
+ WHERE key IN ('date_events', 'rps_challenge') ORDER BY key;
+ROLLBACK;
+SQL
+REMOTE
+)"
+printf '%s\n' "$out"
+case "$mode" in
+before) echo "== BEFORE snapshot only (nothing asserted; the image must be the release carrying #145)" ;;
+verify)
+  for key in date_events rps_challenge; do
+    grep -q "^flag|$key|enabled|{\"countries\": \[\"US\", \"CA\"\]}$" <<<"$out" ||
+      stop "V2: $key is not enabled with {\"countries\": [\"US\", \"CA\"]}"
+  done
+  echo '== VERIFY PASSED (the owner checks /flags/evaluate from the US or CA)'
+  ;;
+rolledback)
+  for key in date_events rps_challenge; do
+    grep -q "^flag|$key|disabled|" <<<"$out" || stop "R1: $key is not disabled"
+  done
+  echo '== ROLLBACK VERIFIED'
+  ;;
+esac
