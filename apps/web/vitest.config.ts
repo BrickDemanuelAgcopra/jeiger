@@ -45,7 +45,8 @@ export default defineConfig({
           name: 'unit',
           environment: 'jsdom',
           globals: false,
-          setupFiles: ['./test/setup.ts'],
+          // TASK-165: JEIGER_CLOCK_SHIFT_DAYS / JEIGER_CLOCK_AT; nothing when unset.
+          setupFiles: ['../../packages/config/testing/clock-shift.js', './test/setup.ts'],
           include: ['test/unit/**/*.test.ts', 'test/unit/**/*.test.tsx'],
         },
       },

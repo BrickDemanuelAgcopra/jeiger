@@ -325,45 +325,45 @@ function offsetMinutesAt(timezone: string, instant: Date): number {
   return (asUtc - flooredInstant) / 60_000;
 }
 
+const DAY_MS = 86_400_000;
+
 /**
  * Wall-clock parts in a zone, back to the instant they name.
  *
- * The offset depends on the instant and the instant depends on the offset, so
- * this solves rather than computes: read the offset at the wall time
- * *interpreted as UTC*, subtract it to get a candidate, then read the offset
- * again at that candidate. Two passes settle every real zone, because a
- * transition moves the clock by at most a few hours and the first candidate is
- * always within that of the answer.
+ * A wall time names the instant `wall - offset` for whichever offset is in
+ * force *at that instant*, so the candidates are the wall time converted with
+ * each offset the zone uses around it: the offsets a day before and a day after
+ * cover any single transition (no zone changes twice within a day). A candidate
+ * is real when the zone's offset at it is the offset it was made with.
  *
- * The verification step is what makes the two ambiguities explicit:
+ * - **Fall-back.** Both candidates are real; the answer is the **earlier** one,
+ *   the resolution documented in this file's header.
+ * - **Spring forward.** Neither is real, and the answer is the instant the
+ *   clock jumps to: the wall time converted with the offset *before* the
+ *   transition, which lands after it.
  *
- * - **Fall-back.** Two instants read the same wall clock. Both candidates
- *   round-trip, and the first pass produces the one with the *larger* offset —
- *   the earlier of the two — which is the resolution documented in this file's
- *   header.
- * - **Spring forward.** No instant reads that wall clock. Neither candidate
- *   round-trips, and the answer is the instant the clock jumps to: the wall time
- *   converted with the offset *before* the transition, which lands after it.
- *   That is what the second pass already produces, so the fallback is simply to
- *   keep it.
+ * Until TASK-168 this solved from the wall time read as UTC, which settled on
+ * the later pass whenever that reading already lay past the transition — every
+ * fall-back east of Greenwich (London's 01:30 on 2026-10-25 answered 01:30Z,
+ * the GMT pass, not 00:30Z), while New York's, the only one tested, came out
+ * right.
  */
 export function instantOfZoned(
   timezone: string,
   parts: { year: number; month: number; day: number; hour: number; minute: number },
 ): Date {
   const wallAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+  const before = offsetMinutesAt(timezone, new Date(wallAsUtc - DAY_MS));
+  const after = offsetMinutesAt(timezone, new Date(wallAsUtc + DAY_MS));
 
-  const firstOffset = offsetMinutesAt(timezone, new Date(wallAsUtc));
-  const firstGuess = new Date(wallAsUtc - firstOffset * 60_000);
+  const real = [...new Set([before, after])]
+    .map((offset) => ({ offset, at: wallAsUtc - offset * 60_000 }))
+    .filter(({ offset, at }) => offsetMinutesAt(timezone, new Date(at)) === offset)
+    .map(({ at }) => at);
+  if (real.length > 0) return new Date(Math.min(...real));
 
-  const secondOffset = offsetMinutesAt(timezone, firstGuess);
-  if (secondOffset === firstOffset) return firstGuess;
-
-  const secondGuess = new Date(wallAsUtc - secondOffset * 60_000);
-  // The second guess round-trips unless the wall time is inside a gap, in which
-  // case the first guess — computed with the pre-transition offset — is the
-  // instant the clock jumps to.
-  return offsetMinutesAt(timezone, secondGuess) === secondOffset ? secondGuess : firstGuess;
+  // A gap: no instant reads this wall clock.
+  return new Date(wallAsUtc - before * 60_000);
 }
 
 /*

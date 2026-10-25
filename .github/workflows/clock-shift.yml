@@ -1,0 +1,166 @@
+# TASK-165 — the unit suites on another day than today.
+#
+# On 2026-10-24 every API unit run went red at 12:00Z: a test pinned NOW at
+# 2026-09-24T12:00Z while the service under it read Date.now() for a 30-day
+# window (#147). The next day mobile went red: a fixture wrote London's 12:30 as
+# 11:30Z, true only under BST, and the clocks went back (#145). Weekly, each
+# suite runs twice: 60 days ahead, and in London on the day after the next
+# change of the clocks — so the next one fails here weeks before its day.
+# packages/config/testing/clock-shift.js reads JEIGER_CLOCK_SHIFT_DAYS and
+# JEIGER_CLOCK_AT. A failure is fixed as #147 and #145 were (.claude/rules/
+# quality-release.md): the code takes `now` and the test passes its NOW, or the
+# fixture builds the instant from the wall time for the day. The pinned date is
+# never moved forward instead.
+
+name: Clock shift
+
+on:
+  schedule:
+    # Mondays 03:30 UTC: after ci.yml's nightly 01:30 run, before the CI box's
+    # 06:00 security window.
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days to move the clock forward (the shifted half)
+        required: false
+        default: '60'
+
+permissions: {}
+
+concurrency:
+  group: clock-shift
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: ${{ matrix.suite }} unit, ${{ matrix.when }}
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [api, web, mobile]
+        when: [shifted, dst]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace dependencies
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: pnpm exec turbo run build --filter="@jeiger/${SUITE}^..."
+
+      - name: The day to run on
+        # shifted: today + N days, UTC. dst: noon UTC on the Monday after the next
+        # last Sunday of March or October (the UK and EU change of the clocks),
+        # in Europe/London.
+        env:
+          WHEN: ${{ matrix.when }}
+          DAYS: ${{ inputs.days || '60' }}
+        run: |
+          set -euo pipefail
+          if [ "$WHEN" = shifted ]; then
+            echo "JEIGER_CLOCK_SHIFT_DAYS=${DAYS}" >> "$GITHUB_ENV"
+            echo "TZ=UTC" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          next=''
+          for year in $(date -u +%Y) $(( $(date -u +%Y) + 1 )); do
+            for month in 03 10; do
+              last=$(date -u -d "${year}-${month}-01 +1 month -1 day" +%Y-%m-%d)
+              sunday=$(date -u -d "${last} -$(date -u -d "$last" +%w) days" +%Y-%m-%d)
+              if [ -z "$next" ] && [ "$(date -u -d "$sunday" +%s)" -gt "$(date -u +%s)" ]; then next=$sunday; fi
+            done
+          done
+          at="$(date -u -d "${next} +1 day" +%Y-%m-%d)T12:00:00Z"
+          echo "clocks change ${next}; running at ${at}, Europe/London"
+          echo "JEIGER_CLOCK_AT=${at}" >> "$GITHUB_ENV"
+          echo "TZ=Europe/London" >> "$GITHUB_ENV"
+
+      - name: API unit tests
+        if: matrix.suite == 'api'
+        # The store-less unit files, as ci.yml's two unit shards run them; the
+        # app-boot files need the local stack and are not about dates.
+        env:
+          VITEST_SKIP_APP_BOOTS: '1'
+        working-directory: apps/api
+        run: pnpm exec vitest run --project unit
+
+      - name: Web unit tests
+        if: matrix.suite == 'web'
+        working-directory: apps/web
+        run: pnpm exec vitest run --project unit
+
+      - name: Mobile unit tests
+        if: matrix.suite == 'mobile'
+        working-directory: apps/mobile
+        run: pnpm exec jest
+
+  integration:
+    # The API's Testcontainers suite, 60 days ahead. Weekly only: four shards of
+    # ~23 min. Same image pulls as ci.yml's integration parts.
+    name: API integration ${{ matrix.shard }}/4, +${{ inputs.days || '60' }} days
+    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace dependencies
+        run: pnpm exec turbo run build --filter=@jeiger/api^...
+
+      - name: Pull the store images, with retries
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(grep -oE "'[^']+@sha256:[0-9a-f]{64}'" apps/api/test/setup/containers.ts | tr -d "'")
+          for image in "${images[@]}"; do
+            for attempt in 1 2 3; do
+              if docker pull --quiet "$image"; then break; fi
+              if [ "$attempt" = 3 ]; then echo "::error::could not pull $image"; exit 1; fi
+              sleep 15
+            done
+          done
+
+      - name: API integration tests, clock moved forward
+        env:
+          JEIGER_CLOCK_SHIFT_DAYS: ${{ inputs.days || '60' }}
+          SHARD: ${{ matrix.shard }}
+        working-directory: apps/api
+        run: pnpm exec vitest run --project integration --shard="${SHARD}/4"

@@ -91,6 +91,81 @@ describe('deploy.yml', () => {
     expect(stagingNeeds?.[1] ?? '').not.toContain('deploy-prod');
   });
 
+  describe.skipIf(spawnSync('bash', ['--version']).status !== 0)(
+    "release's resolve step (owner, 2026-10-25: a tag goes straight to production)",
+    () => {
+      interface Step {
+        readonly id?: string;
+        readonly run?: string;
+      }
+      const workflow = parse(deploy) as { jobs: { release: { steps: Step[] } } };
+      const run = workflow.jobs.release.steps.find((step) => step.id === 'resolve')?.run ?? '';
+
+      /** The step's own script, as the runner would run it, with GITHUB_OUTPUT read back. */
+      const resolveFor = (env: Record<string, string>) => {
+        const dir = mkdtempSync(resolve(tmpdir(), 'resolve-'));
+        const output = resolve(dir, 'out').replaceAll('\\', '/');
+        try {
+          const result = spawnSync('bash', ['-e'], {
+            cwd: repoRoot,
+            input: run,
+            encoding: 'utf8',
+            env: { ...process.env, GITHUB_OUTPUT: output, INPUT_TAG: '', ...env },
+          });
+          const outputs = existsSync(output)
+            ? Object.fromEntries(
+                readFileSync(output, 'utf8')
+                  .split(/\r?\n/u)
+                  .filter(Boolean)
+                  .map((line) => line.split('=', 2) as [string, string]),
+              )
+            : {};
+          return { status: result.status, log: `${result.stdout}${result.stderr}`, outputs };
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      };
+
+      it('a release tag push deploys production and not staging', () => {
+        const r = resolveFor({ EVENT: 'push', REF_NAME: 'v1.2.3' });
+        expect(r.status, r.log).toBe(0);
+        expect(r.outputs).toMatchObject({
+          tag: 'v1.2.3',
+          prerelease: 'false',
+          deploy_staging: 'false',
+          deploy_prod: 'true',
+        });
+      });
+
+      it('a prerelease tag push stops, and says how to reach staging', () => {
+        const r = resolveFor({ EVENT: 'push', REF_NAME: 'v1.2.3-rc.1' });
+        expect(r.status).not.toBe(0);
+        expect(r.log).toContain('environment=staging');
+        expect(r.outputs).not.toHaveProperty('deploy_prod');
+      });
+
+      it('a dispatch to staging still deploys staging alone, prerelease or not', () => {
+        const r = resolveFor({
+          EVENT: 'workflow_dispatch',
+          INPUT_TAG: 'v1.2.3-rc.1',
+          DISPATCH_ENVIRONMENT: 'staging',
+        });
+        expect(r.status, r.log).toBe(0);
+        expect(r.outputs).toMatchObject({ deploy_staging: 'true', deploy_prod: 'false' });
+      });
+
+      it('a dispatch to production still refuses a prerelease', () => {
+        const r = resolveFor({
+          EVENT: 'workflow_dispatch',
+          INPUT_TAG: 'v1.2.3-rc.1',
+          DISPATCH_ENVIRONMENT: 'prod',
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.log).toContain('cannot be deployed to production');
+      });
+    },
+  );
+
   it('names a GitHub Environment on both deploy jobs', () => {
     // The environment is where the approval, the reviewers and the tag policy
     // live (`infra/release/environments.sh`). A job that deploys without

@@ -1017,6 +1017,20 @@ jobs:
           # 3 min of every job there (TASK-148).
           cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
 
+      - name: Start the local stack
+        # In the background, so Cassandra's ~80 s and OpenSearch's ~100 s to
+        # healthy overlap the install and the builds instead of following them
+        # (TASK-166: 2 min 46 s of each Playwright job's ~7 min of setup).
+        # infra.mjs needs Node and Docker only; "Bring up the local stack" below
+        # waits for it. No disk watermarks for this throwaway OpenSearch: on a
+        # runner the flood stage blocked index creation and every search-backed
+        # page rendered empty (TASK-108g).
+        env:
+          OPENSEARCH_DISK_THRESHOLD_ENABLED: 'false'
+        run: |
+          (node infra/local/scripts/infra.mjs up > "$RUNNER_TEMP/infra-up.log" 2>&1
+            echo $? > "$RUNNER_TEMP/infra-up.status") &
+
       - name: Install
         run: pnpm install --frozen-lockfile
 
@@ -1071,13 +1085,14 @@ jobs:
           done
 
       - name: Bring up the local stack
-        # Creates infra/local/.env from the example, starts the containers, and
-        # waits for every health check. No disk watermarks for this throwaway
-        # OpenSearch: on a runner the flood stage blocked index creation and
-        # every search-backed page rendered empty (TASK-108g).
-        env:
-          OPENSEARCH_DISK_THRESHOLD_ENABLED: 'false'
-        run: pnpm infra:up
+        # Waits for "Start the local stack": infra/local/.env from the example,
+        # the containers up, every health check passed, Cassandra and MinIO
+        # bootstrapped. Its output is printed here, whichever way it ended.
+        timeout-minutes: 10
+        run: |
+          while [ ! -f "$RUNNER_TEMP/infra-up.status" ]; do sleep 2; done
+          cat "$RUNNER_TEMP/infra-up.log"
+          exit "$(cat "$RUNNER_TEMP/infra-up.status")"
 
       - name: API environment and signing keys
         # `keys:dev` writes the HKDF root and the Ed25519 pair a clean checkout
@@ -1472,6 +1487,14 @@ jobs:
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # On jeiger-ci, the instance's own daemon builds (TASK-166): its
+          # BuildKit layer cache lives in the dind data volume, which outlives the
+          # job and which job-started.sh caps at 20 GiB. The default
+          # `docker-container` driver started a fresh BuildKit per job, and the
+          # next job's cleanup removed it, so every layer came back through the
+          # Actions cache (~9 min a build). Hosted runners keep that and `gha`.
+          driver: ${{ case(vars.CI_RUNNER == 'hosted', 'docker-container', 'docker') }}
 
       - name: Build ${{ matrix.image.name }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -1495,9 +1518,10 @@ jobs:
           load: true
           tags: jeiger/${{ matrix.image.name }}:${{ github.sha }}
           # Scoped per image, or the four API targets and the Colyseus build
-          # would overwrite one another's cache entry.
-          cache-from: type=gha,scope=${{ matrix.image.name }}
-          cache-to: type=gha,scope=${{ matrix.image.name }},mode=max
+          # would overwrite one another's cache entry. Hosted only: the `docker`
+          # driver on jeiger-ci keeps its own cache and cannot export one.
+          cache-from: ${{ case(vars.CI_RUNNER == 'hosted', format('type=gha,scope={0}', matrix.image.name), '') }}
+          cache-to: ${{ case(vars.CI_RUNNER == 'hosted', format('type=gha,scope={0},mode=max', matrix.image.name), '') }}
 
       # The release tarball, held to a checksum, rather than an action:
       # trivy-action's tags were all re-published on 2026-03-20, and a tag is

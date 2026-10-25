@@ -32,11 +32,11 @@ has the recipes; `kubectl -n <env> get secret` is the check.
 
 ## Tag
 
-|     | Step                                                                          | If it fails                                                                                                                     |
-| --- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| ☐   | `git tag -a vX.Y.Z -m '…'` and push it                                        | —                                                                                                                               |
-| ☐   | A **prerelease** (`v0.1.0-rc.1`) if this is going to staging only             | A clean `vX.Y.Z` additionally creates a production job that waits for a reviewer. A prerelease never reaches production at all. |
-| ☐   | The tag message names the PRD phase or the requirement IDs this release ships | Not enforced. It is what somebody reads in `git tag -n` two months later.                                                       |
+|     | Step                                                                                              | If it fails                                                                                                                                                           |
+| --- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ☐   | `git tag -a vX.Y.Z -m '…'` and push it                                                            | —                                                                                                                                                                     |
+| ☐   | A **full release** tag (`vX.Y.Z`): a tag push goes **straight to production** (owner, 2026-10-25) | Staging is a dispatch: `gh workflow run deploy.yml -f tag=… -f environment=staging`. A prerelease tag push stops in `release`; a prerelease never reaches production. |
+| ☐   | The tag message names the PRD phase or the requirement IDs this release ships                     | Not enforced. It is what somebody reads in `git tag -n` two months later.                                                                                             |
 
 ---
 
