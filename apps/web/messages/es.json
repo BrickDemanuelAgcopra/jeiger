@@ -4764,7 +4764,8 @@
       "wishlisted": "En tu lista",
       "rate": "Calificar",
       "gift": "Regalar",
-      "meetup": "Crear Meetup",
+      "createEvent": "Crear evento",
+      "meetup": "Crear evento Meetup",
       "date": "Organizar una cita"
     },
     "comments": {

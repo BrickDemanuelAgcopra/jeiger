@@ -72,6 +72,7 @@ import {
   type SeededListing,
 } from './support/fixtures';
 import { PHASE4_ROUTES, type Phase4World } from './support/phase4-routes';
+import { pickCreateEvent } from './support/card-menu';
 
 const PREFIX = 'p94jgate';
 /** Daters' homes get their own prefix, or they inherit the listing's centroid-less city. */
@@ -284,7 +285,7 @@ test.describe('the Phase-4 consumer gate (P94j)', () => {
     }).toPass({ timeout: 60_000 });
     const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
     await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-    await page.getByRole('menuitem', { name: /^Set Up a Date/u }).click();
+    await pickCreateEvent(page, 'Set Up a Date');
 
     const chooser = page.getByRole('dialog', { name: `A date around ${listing.productName}` });
     await expect(chooser).toBeVisible();

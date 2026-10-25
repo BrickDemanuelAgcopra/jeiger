@@ -11,10 +11,13 @@
  *
  * The Claude Design React Native kit (`docs/design/Jeiger.zip`,
  * `ExampleApp.tsx`) draws the sheet as a row of four icon buttons — Like,
- * Wishlist, Rate, Gift this — and under a "Create event" label two buttons,
- * Create Meetup and Set Up a Date (the UV one, Date Mode's colour; the names
- * are PRD §12 q1250's, TASK-155). Tapping the card already opens the product,
- * so "View product" is not a row of its own.
+ * Wishlist, Rate, Gift this — and then the events. PRD §12 q1290 (owner,
+ * 2026-10-25) makes those one **Create Event** row that expands to **Create
+ * Meetup Event** and **Set Up a Date** (the UV one, Date Mode's colour), as the
+ * web's submenu does; the row is drawn only when a child is, and each child
+ * keeps its own gate and padlock. The reveal is an opacity fade, skipped under
+ * Reduce Motion (WCAG 2.3.3). Tapping the card already opens the product, so
+ * "View product" is not a row of its own.
  *
  * ## Every action has a place, and a new one is a type error
  *
@@ -32,19 +35,21 @@
  * undiscoverable (see `Gate`).
  */
 
-import { Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   PRODUCT_CARD_ACTIONS,
   type FeedProduct,
   type GateOutcome,
   type ProductCardAction,
 } from '@jeiger/contracts';
-import { Button, Icon, Sheet, useTheme, type IconName } from '@jeiger/ui-native';
+import { Button, Icon, Sheet, useReducedMotion, useTheme, type IconName } from '@jeiger/ui-native';
 
 type Placement =
   /** The row of icon buttons. */
   | { readonly where: 'quick'; readonly label: string; readonly icon: IconName }
-  /** Under "Create event". */
+  /** Under Create Event, once it is expanded. */
   | {
       readonly where: 'create';
       readonly label: string;
@@ -62,7 +67,7 @@ export const PLACEMENT = {
   gift: { where: 'quick', label: 'Gift this', icon: 'gift' },
   'create-meetup-event': {
     where: 'create',
-    label: 'Create Meetup',
+    label: 'Create Meetup Event',
     icon: 'users',
     variant: 'secondary',
   },
@@ -124,6 +129,18 @@ export function CardActionsSheet({
 }: CardActionsSheetProps) {
   const theme = useTheme();
   const { quick, create } = sheetActionsFor(availability);
+  const reducedMotion = useReducedMotion();
+  // Which product's Create Event is open: derived, so a new card — or the
+  // sheet closing (`product` null) — starts collapsed without an effect.
+  const [creatingFor, setCreatingFor] = useState<FeedProduct | null>(null);
+  const creating = product !== null && creatingFor === product;
+  const reveal = useSharedValue(0);
+
+  useEffect(() => {
+    const to = creating ? 1 : 0;
+    reveal.set(reducedMotion ? to : withTiming(to, { duration: 180 }));
+  }, [creating, reducedMotion, reveal]);
+  const revealStyle = useAnimatedStyle(() => ({ opacity: reveal.get() }));
 
   const nameOf = (action: ProductCardAction, label: string): string =>
     availability[action] === 'upgrade' ? `${label} — upgrade required` : label;
@@ -166,34 +183,52 @@ export function CardActionsSheet({
 
         {create.length === 0 ? null : (
           <>
-            <Text
-              accessibilityRole="header"
-              style={{ ...theme.type.label, color: theme.colors.foregroundSubtle }}
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              expanded={creating}
+              accessibilityLabel="Create Event"
+              iconLeft={<Icon name="calendar-plus" size={16} color={theme.colors.foreground} />}
+              iconRight={
+                <Icon
+                  name={creating ? 'chevron-down' : 'chevron-right'}
+                  size={16}
+                  color={theme.colors.foregroundSubtle}
+                />
+              }
+              onPress={() => setCreatingFor(creating ? null : product)}
+              testID="card-action-create-event"
             >
-              Create event
-            </Text>
-            <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
-              {create.map((action) => {
-                const place = PLACEMENT[action];
-                const onColor =
-                  place.variant === 'uv' ? theme.colors.uvForeground : theme.colors.foreground;
-                return (
-                  <Button
-                    key={action}
-                    variant={place.variant}
-                    size="lg"
-                    style={{ flex: 1 }}
-                    accessibilityLabel={nameOf(action, place.label)}
-                    iconLeft={<Icon name={place.icon} size={16} color={onColor} />}
-                    iconRight={padlock(action, onColor)}
-                    onPress={press(action)}
-                    testID={`card-action-${action}`}
-                  >
-                    {place.label}
-                  </Button>
-                );
-              })}
-            </View>
+              Create Event
+            </Button>
+            {creating ? (
+              <Animated.View
+                style={[{ flexDirection: 'row', gap: theme.space[2] }, revealStyle]}
+                testID="card-action-create-children"
+              >
+                {create.map((action) => {
+                  const place = PLACEMENT[action];
+                  const onColor =
+                    place.variant === 'uv' ? theme.colors.uvForeground : theme.colors.foreground;
+                  return (
+                    <Button
+                      key={action}
+                      variant={place.variant}
+                      size="lg"
+                      style={{ flex: 1 }}
+                      accessibilityLabel={nameOf(action, place.label)}
+                      iconLeft={<Icon name={place.icon} size={16} color={onColor} />}
+                      iconRight={padlock(action, onColor)}
+                      onPress={press(action)}
+                      testID={`card-action-${action}`}
+                    >
+                      {place.label}
+                    </Button>
+                  );
+                })}
+              </Animated.View>
+            ) : null}
           </>
         )}
       </View>
