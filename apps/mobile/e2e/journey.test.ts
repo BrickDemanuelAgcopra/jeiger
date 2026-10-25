@@ -121,13 +121,13 @@ describe('login → feed → like → collection', () => {
       .toBeVisible()
       .withTimeout(TIMEOUT);
 
-    // Like, Wishlist, Rate, Gift this — and Create event ▸ Meetup Event.
+    // Like, Wishlist, Rate, Gift this — and Create Meetup (q1250).
     for (const action of ['like', 'wishlist', 'rate', 'gift', 'create-meetup-event']) {
       // oxlint-disable-next-line no-await-in-loop -- Detox drives one device, one query at a time.
       await detoxExpect(element(by.id(`card-action-${action}`))).toBeVisible();
     }
     // A fresh account has Date Mode off, so the server hides the Date Event
-    // (`mode` → `hide`), and the tile's own actions are not repeated.
+    // (`mode` → `hide`, so no Set Up a Date), and the tile's own actions are not repeated.
     await detoxExpect(element(by.id('card-action-create-date-event'))).not.toExist();
     await detoxExpect(element(by.id('card-action-share'))).not.toExist();
     await detoxExpect(element(by.id('card-action-open'))).not.toExist();

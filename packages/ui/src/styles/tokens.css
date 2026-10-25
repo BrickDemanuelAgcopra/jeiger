@@ -768,6 +768,170 @@
   background: oklch(0 0 0 / 0.45);
 }
 
+/* --- RPS characters (TASK-154, PRD §12 q1251) -------------------------------
+ * `RpsCharacter` draws; this moves it. Each rule keys a `data-part` to a state
+ * the character's ancestors already have — a hovered, focused or checked pick
+ * tile (`RpsHand`), a pick panel with a choice in it, an arena seat
+ * (`data-rps-act`) — so no component tracks an animation. Every value is a
+ * preset token (`--animate-char-*`).
+ *
+ * Moods swap parts only (eyes, mouths), so they read the same with motion
+ * off. Under reduced motion nothing loops, hops or flies, and the burst is not
+ * drawn (WCAG 2.3.3); nothing here flashes (2.3.1).
+ */
+[data-slot='rps-character'] [data-part] {
+  transform-box: fill-box;
+}
+[data-slot='rps-character'] [data-part='body'] {
+  transform-origin: 50% 100%;
+  animation: var(--animate-char-breathe);
+  animation-delay: calc(var(--jg-order, 0) * -700ms);
+}
+[data-slot='rps-character'] [data-part='eyes'] {
+  transform-origin: 50% 50%;
+  animation: var(--animate-char-blink);
+  animation-delay: calc(var(--jg-order, 0) * 1300ms);
+}
+[data-slot='rps-character'][data-still] [data-part] {
+  animation: none;
+}
+[data-slot='rps-character'] :is([data-part='flex'], [data-part='bang']) {
+  transform-origin: 30% 90%;
+}
+[data-slot='rps-character'] :is([data-part='wave'], [data-part='snip-a'], [data-part='snip-b']) {
+  transform-origin: 50% 100%;
+}
+[data-slot='rps-character']
+  :is(
+    [data-part='mouth-open'],
+    [data-part='mouth-sad'],
+    [data-part='eyes-shut'],
+    [data-part='eyes-x'],
+    [data-part='bang']
+  ) {
+  opacity: 0;
+}
+/* Paper is light on a light panel: a hairline keeps its silhouette. */
+[data-slot='rps-character'][data-kind='paper'] [data-part='body'] {
+  filter: drop-shadow(0 0 1.5px var(--color-regolith-600));
+}
+
+/* Moods. */
+[data-slot='rps-character'][data-mood='happy'] [data-part='mouth-smile'],
+[data-slot='rps-character'][data-mood='asleep'] [data-part='eyes-open'],
+[data-slot='rps-character'][data-mood='dizzy']
+  :is([data-part='eyes-open'], [data-part='mouth-smile']) {
+  opacity: 0;
+}
+[data-slot='rps-character'][data-mood='happy'] [data-part='mouth-open'],
+[data-slot='rps-character'][data-mood='asleep'] [data-part='eyes-shut'],
+[data-slot='rps-character'][data-mood='dizzy'] :is([data-part='eyes-x'], [data-part='mouth-sad']) {
+  opacity: 1;
+}
+
+/* A pick tile, hovered or focused and not yet chosen: perk up and show off. */
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible)):not(:has(:checked))
+  [data-part='body'] {
+  animation: var(--animate-char-hop);
+}
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible), :has(:checked))
+  [data-part='mouth-smile'] {
+  opacity: 0;
+}
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible), :has(:checked))
+  [data-part='mouth-open'] {
+  opacity: 1;
+}
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible)) [data-part='bang'] {
+  animation: var(--animate-char-bang);
+}
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible)) [data-part='flex'] {
+  animation: var(--animate-char-flex);
+}
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible)) [data-part='wave'] {
+  animation: var(--animate-char-wave);
+}
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible)) [data-part='snip-a'] {
+  animation: var(--animate-char-snip-a);
+}
+[data-slot='rps-hand'][data-pickable]:is(:hover, :has(:focus-visible)) [data-part='snip-b'] {
+  animation: var(--animate-char-snip-b);
+}
+
+/* Chosen: squash, pop and stay proud. The other two doze off. */
+[data-slot='rps-hand'][data-pickable]:has(:checked) [data-part='body'] {
+  animation: var(--animate-char-pop), var(--animate-char-proud);
+}
+[data-slot='rps-pick-panel']:has(:checked)
+  [data-slot='rps-hand'][data-pickable]:not(:has(:checked))
+  [data-part='body'] {
+  animation: var(--animate-char-doze);
+  filter: saturate(0.35) brightness(0.7);
+}
+[data-slot='rps-pick-panel']:has(:checked)
+  [data-slot='rps-hand'][data-pickable]:not(:has(:checked))
+  [data-part='eyes-open'] {
+  opacity: 0;
+}
+[data-slot='rps-pick-panel']:has(:checked)
+  [data-slot='rps-hand'][data-pickable]:not(:has(:checked))
+  [data-part='eyes-shut'] {
+  opacity: 1;
+}
+
+/* An arena seat: "rock, paper, scissors" pumps, then the shot lands. */
+[data-rps-act='pump'] [data-slot='rps-character'] [data-part='body'] {
+  animation: var(--animate-char-pump);
+}
+[data-rps-act='win'] [data-slot='rps-character'] [data-part='body'] {
+  animation: var(--animate-char-pop), var(--animate-char-proud);
+}
+[data-rps-act='lose'] [data-slot='rps-character'] [data-part='body'] {
+  animation: var(--animate-char-dizzy);
+  filter: saturate(0.4) brightness(0.75);
+}
+[data-rps-act='draw'] [data-slot='rps-character'] [data-part='body'] {
+  animation: var(--animate-char-hop);
+}
+
+/* The burst: a starburst and fourteen bits, played once on mount. */
+[data-slot='rps-burst'] {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 0;
+  height: 0;
+}
+[data-slot='rps-burst'] [data-part='pow'] {
+  position: absolute;
+  left: -90px;
+  top: -90px;
+  width: 180px;
+  height: 180px;
+  opacity: 0;
+  animation: var(--animate-char-pow);
+}
+[data-slot='rps-burst'] i {
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2);
+  border-radius: var(--rad, 50%);
+  background: var(--c);
+  opacity: 0;
+  animation: var(--animate-char-fly);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='rps-character'] [data-part],
+  [data-rps-act] [data-slot='rps-character'] [data-part] {
+    animation: none !important;
+  }
+  [data-slot='rps-burst'] {
+    display: none;
+  }
+}
+
 /* --- Focus ----------------------------------------------------------------
  * A visible focus indicator on anything focusable that has not styled its own
  * (WCAG 2.4.7). Components use `focus-visible:ring-*`; this is the floor.

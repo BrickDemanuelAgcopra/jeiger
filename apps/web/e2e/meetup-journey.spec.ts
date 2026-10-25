@@ -13,7 +13,7 @@
  * Three people in three browser contexts, against the real API, PostgreSQL,
  * Redis, Cassandra and OpenSearch, following §7.2's five steps in order:
  *
- * 1. **Create Event ▸ Meetup Event from a product card**, two participants
+ * 1. **Create Meetup from a product card**, two participants
  *    (§7.2 step 1).
  * 2. **Equal split**, and the apportionment table totals 100% — 34 / 33 / 33
  *    over the organizer and both guests, because `EQUAL` is a largest-remainder
@@ -157,12 +157,11 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     test.setTimeout(420_000);
     await signUp(organizer, { organizer: true });
 
-    /* --- §7.2 step 1: Create Event ▸ Meetup Event from the product card ----- */
+    /* --- §7.2 step 1: Create Meetup from the product card -------------------- */
     await organizer.goto('/');
     const card = organizer.getByRole('article').filter({ hasText: listing.productName }).first();
     await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-    await organizer.getByRole('menuitem', { name: /^Create Event/u }).click();
-    await organizer.getByRole('menuitem', { name: /^Meetup Event/u }).click();
+    await organizer.getByRole('menuitem', { name: /^Create Meetup/u }).click();
     await organizer.waitForURL(/\/events\/new\?draft=/u);
 
     await organizer.getByLabel('Title').fill(`${PREFIX} supper club`);
@@ -358,8 +357,7 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     await organizer.goto('/');
     const card = organizer.getByRole('article').filter({ hasText: listing.productName }).first();
     await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-    await organizer.getByRole('menuitem', { name: /^Create Event/u }).click();
-    await organizer.getByRole('menuitem', { name: /^Meetup Event/u }).click();
+    await organizer.getByRole('menuitem', { name: /^Create Meetup/u }).click();
     await organizer.waitForURL(/\/events\/new\?draft=/u);
     await organizer.getByLabel('Title').fill(`${PREFIX} plan first`);
     await organizer.getByRole('button', { name: 'Continue' }).click();

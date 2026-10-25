@@ -273,7 +273,7 @@ describe('Sending and cancelling', () => {
   });
 });
 
-describe('Create Event ▸ Meetup on a card, once the month’s allowance is spent', () => {
+describe('Create Meetup on a card, once the month’s allowance is spent', () => {
   const card = {
     productId: '6ec0bd7f-11c0-43da-975e-2a8ad9ebae0b',
     productSlug: 'croissant',
@@ -318,10 +318,7 @@ describe('Create Event ▸ Meetup on a card, once the month’s allowance is spe
     fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for Croissant' }), {
       key: 'Enter',
     });
-    fireEvent.keyDown(screen.getByRole('menuitem', { name: /^Create Event/u }), {
-      key: 'ArrowRight',
-    });
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Meetup Event/u }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Create Meetup/u }));
   }
 
   afterEach(() => vi.unstubAllGlobals());

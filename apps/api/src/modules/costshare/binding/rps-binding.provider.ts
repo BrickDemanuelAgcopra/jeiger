@@ -59,7 +59,11 @@ import { CostShareEvents } from '../cost-share.events.js';
 import { CostShareStore } from '../cost-share.store.js';
 import { eventTransition } from '../negotiation/negotiation.service.js';
 import { nextEventState } from '../engine/event-state-machine.js';
-import type { RpsBindingPort, RpsBindingResult } from './rps-binding.port.js';
+import {
+  SchemeCatalogueMissingError,
+  type RpsBindingPort,
+  type RpsBindingResult,
+} from './rps-binding.port.js';
 
 @Injectable()
 export class RpsBindingProvider implements RpsBindingPort {
@@ -127,7 +131,7 @@ export class RpsBindingProvider implements RpsBindingPort {
       // Seeded by `db:seed` for every cost-share event type; a missing row is an
       // unseeded deployment, worth failing loudly rather than leaving the event
       // unconfirmable with no explanation.
-      throw new Error(`CUSTOM is not in the ${event.type} scheme catalogue`);
+      throw new SchemeCatalogueMissingError(event.type, 'CUSTOM');
     }
 
     return this.apply(event, {
@@ -157,7 +161,7 @@ export class RpsBindingProvider implements RpsBindingPort {
       // The catalogue is seeded by `db:seed`; a missing row is a deployment
       // that has not been seeded, which is worth failing loudly rather than
       // silently leaving the event unconfirmable.
-      throw new Error(`FIFTY_FIFTY is not in the ${event.type} scheme catalogue`);
+      throw new SchemeCatalogueMissingError(event.type, 'FIFTY_FIFTY');
     }
 
     /*

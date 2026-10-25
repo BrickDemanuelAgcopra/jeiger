@@ -284,8 +284,7 @@ test.describe('the Phase-4 consumer gate (P94j)', () => {
     }).toPass({ timeout: 60_000 });
     const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
     await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
-    await page.getByRole('menuitem', { name: /^Create Event/u }).click();
-    await page.getByRole('menuitem', { name: /^Date Event/u }).click();
+    await page.getByRole('menuitem', { name: /^Set Up a Date/u }).click();
 
     const chooser = page.getByRole('dialog', { name: `A date around ${listing.productName}` });
     await expect(chooser).toBeVisible();

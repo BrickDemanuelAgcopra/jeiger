@@ -1,8 +1,9 @@
 'use client';
 
+import type { CSSProperties } from 'react';
 import type { RpsHandKind } from '@jeiger/contracts';
 import { cn } from '../lib/cn.js';
-import { Icon, type IconName } from '../components/icon.js';
+import { RpsBurst, RpsCharacter } from './rps-character.js';
 
 export interface RpsHandProps {
   kind: RpsHandKind;
@@ -24,20 +25,26 @@ export interface RpsHandProps {
   name?: string;
   /** Caption under the tile. `null` hides it. */
   label?: string | null;
+  /**
+   * Where the tile sits in its pick row (0, 1, 2). A control with an `order`
+   * builds in one after the other — a line that snaps open into its panel —
+   * and its character breathes and blinks, hops and laughs on hover or focus,
+   * and pops out of the frame with a burst when chosen while the others doze
+   * (TASK-154, PRD §12 q1251). Reduced motion keeps the poses, not the moves.
+   */
+  order?: number;
   className?: string;
   'data-testid'?: string;
 }
 
-const ICON: Readonly<Record<RpsHandKind, IconName>> = {
-  rock: 'grab',
-  paper: 'hand',
-  scissors: 'scissors',
-};
-
+/**
+ * The panel behind each character: a tint of its colour, not the colour
+ * itself — a rock character on a solid rock square would vanish (TASK-154).
+ */
 const FACE: Readonly<Record<RpsHandKind, string>> = {
-  rock: 'bg-rps-rock text-bone',
-  paper: 'bg-rps-paper text-regolith-0',
-  scissors: 'bg-rps-scissors text-bone',
+  rock: 'bg-ember-500/20',
+  paper: 'bg-regolith-800/20',
+  scissors: 'bg-uv-500/20',
 };
 
 /**
@@ -74,13 +81,23 @@ export function RpsHand({
   onSelect,
   name,
   label,
+  order,
   className,
   'data-testid': testId,
 }: RpsHandProps) {
   const caption = label === undefined ? kind : label;
   const interactive = Boolean(onSelect && name);
 
-  const art = <Tile kind={kind} size={size} selected={selected} locked={locked} hidden={hidden} />;
+  const art = (
+    <Tile
+      kind={kind}
+      size={size}
+      selected={selected}
+      locked={locked}
+      hidden={hidden}
+      animated={interactive && order !== undefined}
+    />
+  );
 
   const captionNode =
     caption === null ? null : (
@@ -107,12 +124,14 @@ export function RpsHand({
     <label
       data-slot="rps-hand"
       data-testid={testId}
+      data-pickable={order === undefined ? undefined : ''}
       className={cn(
         'group grid justify-items-center gap-2 rounded-lg p-1',
         'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
         locked ? 'cursor-default' : 'cursor-pointer',
         className,
       )}
+      style={order === undefined ? undefined : ({ '--jg-order': order } as CSSProperties)}
     >
       <input
         type="radio"
@@ -137,13 +156,20 @@ function Tile({
   selected,
   locked,
   hidden,
-}: Pick<RpsHandProps, 'kind' | 'selected' | 'locked' | 'hidden'> & { size: number }) {
+  animated,
+}: Pick<RpsHandProps, 'kind' | 'selected' | 'locked' | 'hidden'> & {
+  size: number;
+  animated: boolean;
+}) {
   const depth = Math.round(size * 0.1);
 
   return (
     <span
       aria-hidden
-      className="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+      className={cn(
+        'relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none',
+        animated ? 'origin-bottom animate-tile-build' : '',
+      )}
       style={{ width: size + depth, height: size + depth }}
     >
       {/* Two offset slabs read as an extruded edge — the flat stand-in for the
@@ -153,14 +179,14 @@ function Tile({
         style={{ left: depth * 0.6, top: depth, width: size, height: size }}
       />
       <span
-        className={cn('absolute rounded-[22%] opacity-55', FACE[kind])}
+        className={cn('absolute rounded-[22%] bg-surface', hidden ? 'opacity-55' : '')}
         style={{ left: depth * 0.4, top: depth * 0.7, width: size, height: size }}
       />
 
       <span
         className={cn(
-          'absolute left-0 top-0 grid place-items-center rounded-[22%] border',
-          hidden ? 'border-border-strong bg-surface-muted text-foreground-subtle' : FACE[kind],
+          'absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface',
+          hidden ? 'border-border-strong bg-surface-muted text-foreground-subtle' : '',
           selected ? 'border-bone' : 'border-border-strong',
           selected ? (kind === 'scissors' ? 'shadow-glow-uv' : 'shadow-glow-ember') : 'shadow-lg',
           locked && !selected ? 'opacity-40' : '',
@@ -170,7 +196,20 @@ function Tile({
         {hidden ? (
           <span className="type-label">locked</span>
         ) : (
-          <Icon name={ICON[kind]} size={size * 0.46} strokeWidth={1.6} />
+          <>
+            <span className={cn('absolute inset-[6%] rounded-[18%]', FACE[kind])} />
+            {/* TASK-154: the hand is a character. Its moods and moves are CSS
+                keyed to this tile's state (styles/tokens.css); the burst plays
+                once each time this tile becomes the chosen one. */}
+            <RpsCharacter
+              kind={kind}
+              size={Math.round(size * 0.9)}
+              mood={selected ? 'happy' : 'idle'}
+              still={!animated}
+              className="relative"
+            />
+            {animated && selected ? <RpsBurst key={kind} /> : null}
+          </>
         )}
       </span>
     </span>

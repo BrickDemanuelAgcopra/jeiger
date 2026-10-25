@@ -67,3 +67,60 @@ describe('RpsPickPanel', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 });
+
+/** The character a pick tile draws (TASK-154). */
+const character = (hand: string) =>
+  screen.getByTestId(`rps-tile-${hand}`).querySelector('[data-slot="rps-character"]');
+const burstIn = (hand: string) =>
+  screen.getByTestId(`rps-tile-${hand}`).querySelector('[data-slot="rps-burst"]');
+
+describe('pick tile characters (TASK-154, PRD §12 q1251)', () => {
+  it('builds the three tiles in one after another, each a pickable character', () => {
+    render(<RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />);
+    for (const [order, hand] of ['rock', 'paper', 'scissors'].entries()) {
+      const tile = screen.getByTestId(`rps-tile-${hand}`);
+      expect(tile.style.getPropertyValue('--jg-order')).toBe(String(order));
+      expect(tile).toHaveAttribute('data-pickable');
+      expect(tile.querySelector('.animate-tile-build')).not.toBeNull();
+      expect(character(hand)).toHaveAttribute('data-kind', hand);
+      expect(character(hand)).toHaveAttribute('data-mood', 'idle');
+      expect(character(hand)).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  it('makes the chosen one laugh and burst, and only that one', async () => {
+    const user = userEvent.setup();
+    render(<RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />);
+    expect(burstIn('paper')).toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: 'Pick paper' }));
+    expect(character('paper')).toHaveAttribute('data-mood', 'happy');
+    expect(burstIn('paper')).not.toBeNull();
+    expect(burstIn('rock')).toBeNull();
+    expect(character('rock')).toHaveAttribute('data-mood', 'idle');
+
+    await user.click(screen.getByRole('radio', { name: 'Pick scissors' }));
+    expect(burstIn('paper')).toBeNull();
+    expect(burstIn('scissors')).not.toBeNull();
+  });
+
+  it('keeps the chosen one happy once the pick is committed, the others smiling', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />,
+    );
+    await user.click(screen.getByRole('radio', { name: 'Pick rock' }));
+    // The lock is the room's answer, not the click's.
+    rerender(
+      <RpsPickPanel
+        state={RPS_FIXTURES.committedWaiting}
+        compose={compose}
+        onMessage={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Committed' })).toBeInTheDocument();
+    expect(character('rock')).toHaveAttribute('data-mood', 'happy');
+    expect(character('scissors')).toHaveAttribute('data-mood', 'idle');
+    expect(burstIn('scissors')).toBeNull();
+  });
+});
