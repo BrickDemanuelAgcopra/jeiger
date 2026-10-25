@@ -88,4 +88,6 @@ Loaded only when Claude works with files matching the paths above.
   `londonAt` pattern in `apps/mobile/test/p94e-restaurant.test.tsx`); and a test comparing with a shell's `date`
   reads the same clock (`data-cassandra.test.ts`). `packages/config/testing/clock-shift.js` is a setup file in the
   api, web and mobile unit projects: `JEIGER_CLOCK_SHIFT_DAYS=60` or `JEIGER_CLOCK_AT=<instant>` (with `TZ=…` for
-  DST) moves `Date` and keeps it ticking; unset, it does nothing. `clock-shift.yml` runs it weekly.
+  DST) moves `Date` and keeps it ticking; unset, it does nothing. `clock-shift.yml` runs the unit suites weekly.
+  **Not the integration suite**: only Node's clock moves, its stores keep theirs, and PostgreSQL `now()` against a
+  shifted window failed 39 tests that are not product bombs (TASK-169a).

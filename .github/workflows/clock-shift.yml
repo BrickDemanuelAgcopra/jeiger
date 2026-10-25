@@ -11,6 +11,14 @@
 # quality-release.md): the code takes `now` and the test passes its NOW, or the
 # fixture builds the instant from the wall time for the day. The pinned date is
 # never moved forward instead.
+#
+# Unit suites only. The API integration suite ran here at +60 once (dispatch
+# 40182749882): 39 failures in 20 files, all mixed clocks — a row stamped by
+# PostgreSQL now() (the real clock) read against a window the shifted Node Date
+# computed. Only Node moves; its stores keep their own clock, so that run proves
+# nothing about the product and would be red every Monday. It returns when the
+# containers' clocks move with it, or the tests that mix the two are audited
+# (TASK-169a; operator, 2026-10-25).
 
 name: Clock shift
 
@@ -112,55 +120,3 @@ jobs:
         if: matrix.suite == 'mobile'
         working-directory: apps/mobile
         run: pnpm exec jest
-
-  integration:
-    # The API's Testcontainers suite, 60 days ahead. Weekly only: four shards of
-    # ~23 min. Same image pulls as ci.yml's integration parts.
-    name: API integration ${{ matrix.shard }}/4, +${{ inputs.days || '60' }} days
-    runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: ${{ case(vars.CI_RUNNER == 'hosted', 'pnpm', '') }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace dependencies
-        run: pnpm exec turbo run build --filter=@jeiger/api^...
-
-      - name: Pull the store images, with retries
-        run: |
-          set -euo pipefail
-          mapfile -t images < <(grep -oE "'[^']+@sha256:[0-9a-f]{64}'" apps/api/test/setup/containers.ts | tr -d "'")
-          for image in "${images[@]}"; do
-            for attempt in 1 2 3; do
-              if docker pull --quiet "$image"; then break; fi
-              if [ "$attempt" = 3 ]; then echo "::error::could not pull $image"; exit 1; fi
-              sleep 15
-            done
-          done
-
-      - name: API integration tests, clock moved forward
-        env:
-          JEIGER_CLOCK_SHIFT_DAYS: ${{ inputs.days || '60' }}
-          SHARD: ${{ matrix.shard }}
-        working-directory: apps/api
-        run: pnpm exec vitest run --project integration --shard="${SHARD}/4"
