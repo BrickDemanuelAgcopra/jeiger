@@ -51,6 +51,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   chooseRenderMode,
   cycleResultFor,
+  REVEAL_HOLD_MS,
   type CosmeticItem,
   RpsRoomEmoteRelaySchema,
   RpsRoomMatchDecidedSchema,
@@ -171,6 +172,20 @@ export function PlayArena({
   // A page opened after the match is decided shows the result at once; a live
   // page opens the sheet when the room announces the decision.
   const [sheetOpen, setSheetOpen] = useState(game.outcome !== undefined);
+  /*
+   * TASK-154: in the 3D arena the characters pump and shoot before the result
+   * is told, so the sheet waits out the reveal clip instead of covering it. The
+   * 2D arena and reduced motion open it at once. `sheetHold` is set below, once
+   * the arena is chosen; the room's handler reads it through the ref.
+   */
+  const sheetHold = useRef(0);
+  const sheetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const openSheet = useCallback((): void => {
+    clearTimeout(sheetTimer.current);
+    if (sheetHold.current === 0) setSheetOpen(true);
+    else sheetTimer.current = setTimeout(() => setSheetOpen(true), sheetHold.current);
+  }, []);
+  useEffect(() => () => clearTimeout(sheetTimer.current), []);
   const [emoteShown, setEmoteShown] = useState<{ id: string; at: number } | null>(null);
 
   const onRoomMessage = useCallback(
@@ -180,7 +195,7 @@ export function PlayArena({
           const cycle = RpsRoomResolvedCycleSchema.safeParse(payload);
           if (!cycle.success) return;
           setAnnounced(cycle.data);
-          setSheetOpen(true);
+          openSheet();
           const mine = cycleResultFor(seat, {
             cycleNo: cycle.data.cycleNo,
             challengerPick: cycle.data.challengerPick,
@@ -195,7 +210,7 @@ export function PlayArena({
           if (!match.success) return;
           setAnnounced(null);
           setDecided(match.data);
-          setSheetOpen(true);
+          openSheet();
           play(match.data.winner === seat ? 'win' : 'loss');
           return;
         }
@@ -216,7 +231,7 @@ export function PlayArena({
         // `cancelled` and `fallback` arrive with the state that says so.
       }
     },
-    [seat, play, lookup],
+    [seat, play, lookup, openSheet],
   );
 
   useEffect(() => {
@@ -264,6 +279,9 @@ export function PlayArena({
     prefer2d,
   });
   const onUnavailable = useCallback(() => setWebglMissing(true), []);
+  useEffect(() => {
+    sheetHold.current = renderMode === '3d' && !reducedMotion ? REVEAL_HOLD_MS : 0;
+  }, [renderMode, reducedMotion]);
 
   /* --------------------------------------------------------- the view */
   const cycleNo = room.snapshot?.cycleNo ?? game.currentCycle?.cycleNo ?? 0;

@@ -103,8 +103,8 @@ export interface ProductCardProps {
  *
  * Carries the four card affordances the feature map names: **Share** and
  * **Visit Site** as overlay icons, and a meatball menu holding **Like**,
- * **Wishlist**, **Rate**, **Gift this** and **Create Event ▸ Meetup Event /
- * Date Event**.
+ * **Wishlist**, **Rate**, **Gift this**, **Create Meetup** and **Set Up a
+ * Date** (PRD §12 q1250).
  *
  * ## What changed from the imported design, and why
  *
@@ -121,8 +121,7 @@ export interface ProductCardProps {
  *   so tabbing into the card shows them rather than moving focus to something
  *   invisible.
  * - The meatball is a Radix menu: Escape closes it, arrows move through it,
- *   typeahead works, focus returns to the trigger, and Create Event is a real
- *   submenu rather than a heading and two buttons.
+ *   typeahead works, and focus returns to the trigger.
  * - The tilt is expressed as two custom properties consumed by CSS, so the
  *   `prefers-reduced-motion` rule that zeroes `--tilt-max` disables it without
  *   the component knowing (WCAG 2.3.3).
@@ -360,40 +359,27 @@ export function ProductCard({
 
                     {createEvent ? <DropdownMenu.Separator className="jg-menu-separator" /> : null}
 
-                    {/* The submenu disappears entirely when neither kind of event
-                      is available, rather than opening onto nothing. */}
-                    {createEvent ? (
-                      <DropdownMenu.Sub>
-                        <DropdownMenu.SubTrigger className="jg-menu-item">
-                          <Icon name="calendar-plus" className="size-4" />
-                          Create Event
-                          <Icon name="chevron-down" className="ml-auto size-4 -rotate-90" />
-                        </DropdownMenu.SubTrigger>
-                        <DropdownMenu.Portal>
-                          <DropdownMenu.SubContent sideOffset={4} className="jg-menu">
-                            {shows('create-meetup-event') ? (
-                              <DropdownMenu.Item
-                                onSelect={fire('create-meetup-event')}
-                                className="jg-menu-item"
-                              >
-                                <Icon name="users" className="size-4" />
-                                Meetup Event
-                                {mark('create-meetup-event')}
-                              </DropdownMenu.Item>
-                            ) : null}
-                            {shows('create-date-event') ? (
-                              <DropdownMenu.Item
-                                onSelect={fire('create-date-event')}
-                                className="jg-menu-item text-uv"
-                              >
-                                <Icon name="calendar-heart" className="size-4" />
-                                Date Event
-                                {mark('create-date-event')}
-                              </DropdownMenu.Item>
-                            ) : null}
-                          </DropdownMenu.SubContent>
-                        </DropdownMenu.Portal>
-                      </DropdownMenu.Sub>
+                    {/* q1250 (owner, 2026-10-22): two entries rather than a
+                      Create Event submenu, each gated on its own key. */}
+                    {shows('create-meetup-event') ? (
+                      <DropdownMenu.Item
+                        onSelect={fire('create-meetup-event')}
+                        className="jg-menu-item"
+                      >
+                        <Icon name="users" className="size-4" />
+                        Create Meetup
+                        {mark('create-meetup-event')}
+                      </DropdownMenu.Item>
+                    ) : null}
+                    {shows('create-date-event') ? (
+                      <DropdownMenu.Item
+                        onSelect={fire('create-date-event')}
+                        className="jg-menu-item text-uv"
+                      >
+                        <Icon name="calendar-heart" className="size-4" />
+                        Set Up a Date
+                        {mark('create-date-event')}
+                      </DropdownMenu.Item>
                     ) : null}
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>

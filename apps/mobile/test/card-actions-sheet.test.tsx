@@ -65,7 +65,14 @@ describe('sheetActionsFor', () => {
 describe('CardActionsSheet', () => {
   it('opens with the five actions, named for a screen reader', async () => {
     const view = await draw();
-    for (const name of ['Like', 'Wishlist', 'Rate', 'Gift this', 'Meetup Event', 'Date Event']) {
+    for (const name of [
+      'Like',
+      'Wishlist',
+      'Rate',
+      'Gift this',
+      'Create Meetup',
+      'Set Up a Date',
+    ]) {
       expect(screen.getByRole('button', { name })).toBeOnTheScreen();
     }
     expect(screen.getByRole('header', { name: 'Create event' })).toBeOnTheScreen();

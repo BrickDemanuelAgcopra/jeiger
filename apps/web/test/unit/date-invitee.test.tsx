@@ -1,5 +1,5 @@
 /**
- * PRD §12 q450 — the product card's *Create Event ▸ Date Event* names the
+ * PRD §12 q450 — the product card's *Set Up a Date* names the
  * invitee by their match.
  *
  * - `dateInvitees` offers the viewer's **active** matches, named, and nothing
