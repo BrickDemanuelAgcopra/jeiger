@@ -25,7 +25,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { answerCell, LISTED_RSVP_STATUSES, toCsv } from '@jeiger/contracts';
+import { answerCell, LISTED_RSVP_STATUSES, toCsv, type FormField } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -37,6 +37,7 @@ import {
 import { RsvpRejectedError, rsvpNotFound } from '../rsvp-errors.js';
 import { RsvpStore } from '../rsvp.store.js';
 import { configContextOf, type RsvpActor } from '../rsvp.types.js';
+import { MeetupGuestStore } from '../meetup/meetup-guest.store.js';
 
 export const ANSWERS_EXPORT_AUDIT_ACTION = 'rsvp.answers.export';
 
@@ -55,6 +56,8 @@ export class AnswersExportService {
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
     private readonly config: ConfigStore,
     private readonly audit: AuditService,
+    // TASK-173 · `RSVP-9`: a Meetup's guests answer the same questions.
+    private readonly meetupGuests: MeetupGuestStore,
   ) {}
 
   async export(actor: RsvpActor, eventId: string): Promise<AnswersExportFile> {
@@ -76,6 +79,10 @@ export class AnswersExportService {
     const fields = settings.questions.filter(
       (field) => policy.includeSensitive || field.sensitive === undefined,
     );
+    const facts = await this.events.factsFor(eventId);
+    if (facts?.type === 'meetup') {
+      return this.exportMeetup(actor, eventId, role, fields, settings.questions.length);
+    }
     const rows = await this.store.listed(eventId, LISTED_RSVP_STATUSES);
     const names = await this.names.displayNamesOf(rows.map((row) => row.userId));
     const csv = toCsv(
@@ -108,4 +115,70 @@ export class AnswersExportService {
     });
     return { filename: `event-${eventId}-answers.csv`, csv };
   }
+
+  /**
+   * TASK-173 · `RSVP-9`: a Meetup's guests — share-link visitors and signed-in
+   * people — with the same columns after their own fixed ones. Never an
+   * address: the guest gave it to prove who they are, not to be exported.
+   */
+  private async exportMeetup(
+    actor: RsvpActor,
+    eventId: string,
+    role: string,
+    fields: readonly FormField[],
+    questionCount: number,
+  ): Promise<AnswersExportFile> {
+    const rows = (await this.meetupGuests.guestsOf(eventId)).filter((row) =>
+      MEETUP_EXPORTED_STATUSES.has(row.status),
+    );
+    const csv = toCsv(
+      [...MEETUP_FIXED_COLUMNS, ...fields.map((field) => `${field.label} [${field.id}]`)],
+      rows.map((row) => {
+        const answers = new Map(row.answers.map((answer) => [answer.questionId, answer.value]));
+        return [
+          row.id,
+          row.name,
+          row.status,
+          row.plusOnes,
+          row.plusOneNames.join('; '),
+          row.firstRsvpAt.toISOString(),
+          ...fields.map((field) => answerCell(answers.get(field.id))),
+        ];
+      }),
+    );
+    await this.audit.record({
+      actorId: actor.userId,
+      action: ANSWERS_EXPORT_AUDIT_ACTION,
+      entityType: 'event',
+      entityId: eventId,
+      before: null,
+      after: {
+        rows: rows.length,
+        questions: fields.length,
+        sensitiveLeftOut: questionCount - fields.length,
+        role,
+        meetup: true,
+      },
+    });
+    return { filename: `event-${eventId}-answers.csv`, csv };
+  }
 }
+
+/** A Meetup guest's fixed columns. */
+const MEETUP_FIXED_COLUMNS = [
+  'guest_id',
+  'name',
+  'status',
+  'plus_ones',
+  'plus_one_names',
+  'first_rsvp_at',
+] as const;
+
+/** The guests whose answers the hosts collected: coming, maybe, or waiting. */
+const MEETUP_EXPORTED_STATUSES: ReadonlySet<string> = new Set([
+  'going',
+  'approved',
+  'maybe',
+  'pending_approval',
+  'waitlist',
+]);

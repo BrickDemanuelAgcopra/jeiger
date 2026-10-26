@@ -678,6 +678,17 @@ const sectionGatedKeys = [
     gates: ['event.invitation_style.custom'],
   }),
   define({
+    key: 'meetup_rsvp',
+    description:
+      'A Meetup Event takes RSVPs — Going, Maybe, Can’t Go — from its share link and signed-in ' +
+      'people, with +1s, capacity and a waitlist, host approval and guest questions; a guest ' +
+      'without an account proves an email (TASK-173). Off: a Meetup is its cost share alone.',
+    source:
+      'PRD RSVP-6, RSVP-7, RSVP-8, RSVP-9; PRD §12 q1260, q1262, q1274–q1276; ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +

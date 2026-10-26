@@ -55,6 +55,8 @@ function processor(
     { closeDue: async () => false, sweep: async () => ({ acted: 0, more: false }) } as never,
     { settle: async () => false } as never,
     { payoutDue: async () => false } as never,
+    // TASK-173's Meetup guest retention, exercised in the meetup integration test.
+    { sweep: async () => ({ events: 0, guests: 0, passesCleared: 0 }) } as never,
   );
   return { worker, queues, waitlist, store, config, answers };
 }

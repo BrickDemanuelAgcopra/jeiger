@@ -74,6 +74,7 @@ import {
   DUES_SWEEP_JOB,
   type DuesTimerJob,
 } from './dues/dues-timers.service.js';
+import { MeetupGuestRetention } from './meetup/meetup-guest-retention.service.js';
 
 /** How many history rows one retention pass removes before asking for another. */
 export const ATTENDANCE_RETENTION_BATCH = 1_000;
@@ -107,6 +108,8 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
     private readonly campaigns: FundraisingCampaignService,
     private readonly donations: DonationSettlementService,
     private readonly fundraisingPayouts: FundraisingPayoutService,
+    // TASK-173 · `RSVP-7`: a Meetup's guests without an account, after it ends.
+    private readonly meetupGuests: MeetupGuestRetention,
   ) {
     super(queues);
   }
@@ -171,8 +174,16 @@ export class RsvpQueueProcessor extends JeigerWorkerHost<unknown, RsvpJobResult>
       return this.sweepFundraising(new Date());
     }
     if (job.name === ANSWER_RETENTION_JOB) {
-      const result = await this.answers.sweep(new Date());
-      return { job: job.name, acted: result.acted, rows: result.rows, more: result.more };
+      const now = new Date();
+      const result = await this.answers.sweep(now);
+      // TASK-173: the same "after the event ends" clock erases Meetup visitors.
+      const guests = await this.meetupGuests.sweep(now);
+      return {
+        job: job.name,
+        acted: result.acted || guests.guests > 0,
+        rows: result.rows + guests.guests,
+        more: result.more,
+      };
     }
     throw new UnrecoverableError(`the rsvp queue has no handler for job "${job.name}"`);
   }

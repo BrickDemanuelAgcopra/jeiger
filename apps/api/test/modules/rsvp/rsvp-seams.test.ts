@@ -362,6 +362,7 @@ describe('registry contributors', () => {
       dataRights as never,
       dataSource as never,
       store as never,
+      { deleteForUser: async () => 0, ofUser: async () => [] } as never,
     );
     rights.onModuleInit();
     expect(dataRights.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'rsvp' }));
@@ -370,6 +371,8 @@ describe('registry contributors', () => {
       retained: { postgres: 2 },
     });
     expect(await rights.exportFor(ALICE)).toEqual({
+      // TASK-173: no Meetup answered as herself in this fixture.
+      meetupGuests: [],
       rsvps: [
         {
           eventId: EVENT,

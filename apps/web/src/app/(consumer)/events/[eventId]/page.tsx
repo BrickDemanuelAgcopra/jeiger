@@ -116,6 +116,8 @@ import { topics } from '@/lib/server/taxonomy';
 import { boostHref } from '@/lib/boost-view';
 import { eventBroadcastsHref } from '@/lib/broadcast-view';
 import { buyTicketsHref, manageTicketsHref } from '@/lib/ticket-view';
+import { MeetupRsvpCard } from '@/components/events/meetup-rsvp-card';
+import { guestPassFor, meetupPublicGuests, myMeetupGuest } from '@/lib/server/meetup-guests';
 
 export async function generateMetadata({
   params,
@@ -325,6 +327,15 @@ export default async function EventPage({
   // TASK-172 · `EVT-15`: a Meetup's Invitation Style, when it has one.
   const look = event.type === 'meetup' ? (await eventInvitationStyle(event.id)).style : null;
 
+  // TASK-173 · `RSVP-6`, `RSVP-7`: a published Meetup's RSVP, when it is open.
+  const meetupRsvp = event.type === 'meetup' ? await meetupPublicGuests(event.id) : null;
+  const meetupMine = meetupRsvp?.open === true ? await myMeetupGuest(event.id) : null;
+  const meetupMode = signedIn
+    ? ('signed_in' as const)
+    : meetupMine !== null && (await guestPassFor()) !== undefined
+      ? ('pass' as const)
+      : ('visitor' as const);
+
   // TASK-171 · `EVT-14`: somebody asked to co-host answers here.
   const cohostInvitation =
     signedIn && event.type === 'meetup'
@@ -526,6 +537,16 @@ export default async function EventPage({
         />
       )}
 
+      {meetupRsvp === null || !meetupRsvp.open || !published ? null : (
+        <MeetupRsvpCard
+          csrf={csrf}
+          eventId={event.id}
+          view={meetupRsvp}
+          mine={meetupMine}
+          mode={meetupMode}
+        />
+      )}
+
       {cohostInvitation === undefined ? null : (
         <CohostInvitationPrompt csrf={csrf} invitation={cohostInvitation} />
       )}
@@ -540,6 +561,7 @@ export default async function EventPage({
             eventId={event.id}
             type={event.type}
             status={event.status}
+            publishDirectly={meetupRsvp?.open === true}
           />
         </section>
       ) : null}

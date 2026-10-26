@@ -68,6 +68,28 @@ export class RsvpSettingsRow {
   @Column({ name: 'waitlist_enabled', type: 'boolean', default: false })
   waitlistEnabled!: boolean;
 
+  /*
+   * TASK-173 · `RSVP-6`, q1264 (migration `1789012530000`). Read by a Meetup's
+   * RSVP alone; their defaults are what every other kind already does.
+   */
+  @Column({ name: 'allow_maybe', type: 'boolean', default: true })
+  allowMaybe!: boolean;
+
+  @Column({ name: 'approval_required', type: 'boolean', default: false })
+  approvalRequired!: boolean;
+
+  @Column({ name: 'plus_one_names_required', type: 'boolean', default: false })
+  plusOneNamesRequired!: boolean;
+
+  @Column({ name: 'share_link_rsvp', type: 'boolean', default: true })
+  shareLinkRsvp!: boolean;
+
+  @Column({ name: 'hide_guest_list', type: 'boolean', default: false })
+  hideGuestList!: boolean;
+
+  @Column({ name: 'hide_guest_count', type: 'boolean', default: false })
+  hideGuestCount!: boolean;
+
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
   updatedBy!: string | null;
 

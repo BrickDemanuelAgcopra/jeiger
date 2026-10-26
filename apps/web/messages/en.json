@@ -1082,7 +1082,8 @@
         "rsvps": "RSVPs",
         "registration-form": "Registration form",
         "cohosts": "Co-hosts",
-        "style": "Invitation Style"
+        "style": "Invitation Style",
+        "guests": "Guests and RSVPs"
       },
       "unnamed": "A friend",
       "notEditable": "This event can no longer be edited."
@@ -2069,6 +2070,97 @@
       "customLocked": "A custom colour or poster isn’t included in your plan.",
       "save": "Save style",
       "saved": "Style saved."
+    },
+    "meetupRsvp": {
+      "heading": "Are you going?",
+      "status": {
+        "invited": "Invited",
+        "sent": "Invited",
+        "send_error": "Not sent",
+        "delivery_error": "Not delivered",
+        "going": "Going",
+        "maybe": "Maybe",
+        "declined": "Can’t go",
+        "waitlist": "On the waitlist",
+        "pending_approval": "Waiting for the hosts",
+        "approved": "Going",
+        "withdrawn": "Withdrew"
+      },
+      "waitlistPosition": "Number {position} in line",
+      "bringing": "Bringing {count, plural, one {# guest} other {# guests}}",
+      "answerLegend": "Your answer",
+      "answer": {
+        "going": "Going",
+        "maybe": "Maybe",
+        "declined": "Can’t go"
+      },
+      "plusOnesLabel": "Guests you are bringing (up to {max})",
+      "plusOneNameLabel": "Guest {number}’s name",
+      "formLabel": "Your RSVP",
+      "send": "Send my answer",
+      "change": "Change my answer",
+      "signIn": "Sign in to answer",
+      "codeFormLabel": "Answer without an account",
+      "visitorHint": "No account needed: we send a six-digit code to your email to check it is yours.",
+      "nameLabel": "Your name",
+      "emailLabel": "Your email",
+      "sendCode": "Email me a code",
+      "codeSent": "We sent a code to {email}.",
+      "codeLabel": "Six-digit code",
+      "goingCount": "{count} going",
+      "maybeCount": "{count} maybe",
+      "goingListLabel": "Going",
+      "maybeListLabel": "Maybe"
+    },
+    "meetupGuests": {
+      "sectionTitle": "Guests and RSVPs",
+      "sectionHint": "Who is coming, who is waiting, and the questions they answered.",
+      "listLabel": "Guests",
+      "counts": "{going} going · {maybe} maybe · {waitlist} waiting · {pending} to approve",
+      "places": "{taken} of {capacity} places taken",
+      "empty": "Nobody has answered yet.",
+      "export": "Download the answers (CSV)",
+      "settingsLabel": "RSVP settings",
+      "capacityLabel": "Capacity (blank: no limit)",
+      "plusOnesLabel": "Guests each may bring (up to {max})",
+      "closesAtLabel": "RSVPs close ({zone})",
+      "optionsLegend": "Options",
+      "option": {
+        "allowMaybe": "Let people answer Maybe",
+        "approvalRequired": "Approve each guest yourself",
+        "plusOneNamesRequired": "Ask for each guest’s name",
+        "shareLinkRsvp": "Let people with the link answer",
+        "hideGuestList": "Hide who is coming from guests",
+        "hideGuestCount": "Hide how many are coming"
+      },
+      "save": "Save RSVP settings",
+      "saved": "RSVP settings saved.",
+      "status": {
+        "invited": "Invited",
+        "sent": "Invited",
+        "send_error": "Not sent",
+        "delivery_error": "Not delivered",
+        "going": "Going",
+        "maybe": "Maybe",
+        "declined": "Can’t go",
+        "waitlist": "On the waitlist",
+        "pending_approval": "Waiting for the hosts",
+        "approved": "Going",
+        "withdrawn": "Withdrew"
+      },
+      "position": "#{position} in line",
+      "plusOnes": "+{count}",
+      "costShare": "Cost share",
+      "decide": {
+        "approve": "Approve {name}",
+        "decline": "Decline {name}",
+        "admit": "Let {name} in over capacity"
+      },
+      "decideShort": {
+        "approve": "Approve",
+        "decline": "Decline",
+        "admit": "Let in"
+      }
     }
   },
   "messages": {

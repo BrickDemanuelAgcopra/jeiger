@@ -8,10 +8,16 @@ import { Injectable } from '@nestjs/common';
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventStore } from '../event.store.js';
-import type { EventRsvpFacts, EventRsvpRole, EventRsvpsPort } from './event-rsvps.port.js';
+import type {
+  EventRsvpFacts,
+  EventRsvpRole,
+  EventMeetupParticipantsPort,
+  EventRsvpsPort,
+  MeetupParticipantGuest,
+} from './event-rsvps.port.js';
 
 @Injectable()
-export class EventRsvpsProvider implements EventRsvpsPort {
+export class EventRsvpsProvider implements EventRsvpsPort, EventMeetupParticipantsPort {
   constructor(
     private readonly store: EventStore,
     private readonly access: EventAccess,
@@ -33,6 +39,27 @@ export class EventRsvpsProvider implements EventRsvpsPort {
     if (row === undefined) return 'none';
     if (await this.access.canEdit(userId, row)) return 'editor';
     return (await this.store.isHost(eventId, userId)) ? 'host' : 'none';
+  }
+
+  async meetupParticipants(eventId: string): Promise<readonly MeetupParticipantGuest[]> {
+    const event = await this.store.findById(eventId);
+    if (event === undefined) return [];
+    const rows = await this.store.participantsFor(eventId);
+    return rows
+      .filter((row) => row.userId === null || row.userId !== event.organizerUserId)
+      .map((row) => ({
+        participantId: row.id,
+        userId: row.userId,
+        name: row.name,
+        status:
+          row.status === 'Accepted'
+            ? 'going'
+            : row.status === 'Rejected'
+              ? 'declined'
+              : row.inviteTokenHash === null
+                ? 'invited'
+                : 'sent',
+      }));
   }
 }
 

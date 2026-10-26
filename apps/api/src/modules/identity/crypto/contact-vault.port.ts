@@ -31,6 +31,8 @@
 export type ContactField =
   | 'event_participants.email'
   | 'event_participants.phone'
+  // TASK-173 · a Meetup share-link guest's proved address (q1262).
+  | 'event_guests.email'
   // P69 · Share Date's trusted contacts: typed in by a dater, never accounts.
   | 'date_share_contacts.email'
   | 'date_share_contacts.phone'

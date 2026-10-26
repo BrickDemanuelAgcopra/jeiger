@@ -16308,6 +16308,7 @@
       "operationId": "EventsController_read_v1",
       "security": [],
       "parameters": [
+        "header:x-jeiger-guest-pass!:string",
         "path:eventId!:string"
       ],
       "requestBody": null,
@@ -17017,6 +17018,193 @@
         "204": "empty",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests": {
+    "get": {
+      "operationId": "MeetupGuestsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/{guestId}/admit": {
+    "post": {
+      "operationId": "MeetupGuestsController_admit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/{guestId}/approve": {
+    "post": {
+      "operationId": "MeetupGuestsController_approve_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/{guestId}/decline": {
+    "post": {
+      "operationId": "MeetupGuestsController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/email-code": {
+    "post": {
+      "operationId": "MeetupGuestsController_emailCode_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:MeetupEmailCodeDto!",
+      "responses": {
+        "202": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/email-code/verify": {
+    "post": {
+      "operationId": "MeetupGuestsController_verify_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:MeetupEmailCodeVerifyDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/me": {
+    "get": {
+      "operationId": "MeetupGuestsController_mine_v1",
+      "security": [],
+      "parameters": [
+        "header:x-jeiger-guest-pass!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    },
+    "post": {
+      "operationId": "MeetupGuestsController_answer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:MeetupAnswerDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/pass": {
+    "post": {
+      "operationId": "MeetupGuestsController_answerWithPass_v1",
+      "security": [],
+      "parameters": [
+        "header:x-jeiger-guest-pass!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:MeetupAnswerDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/public": {
+    "get": {
+      "operationId": "MeetupGuestsController_publicView_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/settings": {
+    "get": {
+      "operationId": "MeetupGuestsController_settings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "MeetupGuestsController_setSettings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:MeetupRsvpSettingsDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },

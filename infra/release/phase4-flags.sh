@@ -92,6 +92,7 @@ readonly EARLIER=(
   event_invitee_picker event_link_previews gift_payable_shops canva meetup_cohosts
   business_plan_holder organizer_plan_holder
   invitation_style
+  meetup_rsvp
 )
 
 readonly HELD_WHY='PRD §12 q864'

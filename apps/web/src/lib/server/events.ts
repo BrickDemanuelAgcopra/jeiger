@@ -79,6 +79,7 @@ import {
 import { ApiError, apiFetch, type ForwardedHeaders } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { accessToken } from '@/lib/server/session';
+import { guestPassFor } from '@/lib/server/meetup-guests';
 
 /** How many events one page of My events holds. */
 export const MY_EVENTS_PAGE_SIZE = 20;
@@ -113,13 +114,18 @@ const IntegrationListSchema = z.array(IntegrationConnectionSchema);
 async function read<T>(
   path: string,
   schema: z.ZodType<T>,
-  options: { readonly visitorRetry?: boolean } = {},
+  options: { readonly visitorRetry?: boolean; readonly guestPass?: string | undefined } = {},
 ): Promise<T | null> {
   const token = await accessToken();
   const forward = await forwardedFromHeaders();
 
   const attempt = async (withToken: string | undefined): Promise<T> => {
-    const payload = await apiFetch<unknown>({ path, accessToken: withToken, forward });
+    const payload = await apiFetch<unknown>({
+      path,
+      accessToken: withToken,
+      forward,
+      ...(options.guestPass === undefined ? {} : { guestPass: options.guestPass }),
+    });
     const parsed = schema.safeParse(payload);
     if (!parsed.success) {
       throw new Error(`The API answered ${path} with a shape this app does not recognise.`);
@@ -173,7 +179,8 @@ const eventPath = (eventId: string): string => `/events/${encodeURIComponent(eve
 
 /** The event, as this viewer may see it: the organizer view for an editor. Cached per request. */
 export const eventView = cache(async (eventId: string): Promise<EventView | null> =>
-  read(eventPath(eventId), EventViewSchema),
+  // TASK-173 · q1276: a Meetup visitor who answered sees the address.
+  read(eventPath(eventId), EventViewSchema, { guestPass: await guestPassFor() }),
 );
 
 /**

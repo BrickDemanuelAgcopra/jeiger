@@ -41,6 +41,7 @@ import {
 } from '../../group/signals/group-signal.registry.js';
 import { ProfileStatRegistry } from '../../profile/stats/profile-stat.registry.js';
 import { RsvpStore } from '../rsvp.store.js';
+import { MeetupGuestStore } from '../meetup/meetup-guest.store.js';
 
 export interface RsvpExport {
   readonly eventId: string;
@@ -69,10 +70,20 @@ export interface CheckInExport {
   readonly recordedAt: string;
 }
 
+/** TASK-173: a Meetup this account answered (never its position in a queue). */
+export interface MeetupGuestExport {
+  readonly eventId: string;
+  readonly status: string;
+  readonly plusOnes: number;
+  readonly answers: unknown;
+  readonly firstRsvpAt: string;
+}
+
 export interface RsvpExportSection {
   readonly rsvps: RsvpExport[];
   readonly waitlistEntries: WaitlistExport[];
   readonly checkIns: CheckInExport[];
+  readonly meetupGuests: MeetupGuestExport[];
 }
 
 @Injectable()
@@ -81,6 +92,7 @@ export class RsvpDataRightsContributor implements OnModuleInit {
     private readonly registry: DataRightsRegistry,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly store: RsvpStore,
+    private readonly meetupGuests: MeetupGuestStore,
   ) {}
 
   onModuleInit(): void {
@@ -92,19 +104,30 @@ export class RsvpDataRightsContributor implements OnModuleInit {
   }
 
   async erase(userId: string): Promise<ErasureOutcome> {
-    const outcome = await this.dataSource.transaction(async (manager) =>
-      this.store.erase(userId, manager),
-    );
+    const outcome = await this.dataSource.transaction(async (manager) => {
+      const erased = await this.store.erase(userId, manager);
+      // TASK-173: the Meetups this account answered as itself.
+      const guests = await this.meetupGuests.deleteForUser(userId, manager);
+      return { ...erased, deleted: erased.deleted + guests };
+    });
     return { removed: { postgres: outcome.deleted }, retained: { postgres: outcome.forgotten } };
   }
 
   async exportFor(userId: string): Promise<RsvpExportSection> {
-    const [rows, queued, checkIns] = await Promise.all([
+    const [rows, queued, checkIns, guests] = await Promise.all([
       this.store.ofUser(userId),
       this.store.waitlistEntriesOfUser(userId),
       this.store.checkInsOfUser(userId),
+      this.meetupGuests.ofUser(userId),
     ]);
     return {
+      meetupGuests: guests.map((row) => ({
+        eventId: row.eventId,
+        status: row.status,
+        plusOnes: row.plusOnes,
+        answers: row.answers,
+        firstRsvpAt: row.firstRsvpAt.toISOString(),
+      })),
       rsvps: rows.map((row) => ({
         eventId: row.eventId,
         status: row.status,

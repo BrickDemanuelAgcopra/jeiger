@@ -70,6 +70,12 @@ export type PiiField =
   | 'event_participants.email'
   | 'event_participants.phone'
   /**
+   * TASK-173, `RSVP-7`. A Meetup share-link guest's address, proved by an
+   * email code (q1262): no account. Sealed through `CONTACT_VAULT`, with an
+   * AAD of its own for the reason the participant columns give.
+   */
+  | 'event_guests.email'
+  /**
    * P69, `DATE-6`. A Share Date trusted contact: somebody a dater named to be
    * sent the link, who has no reason to be an account. Sealed through
    * `CONTACT_VAULT`, with AADs of their own for the reason the participant

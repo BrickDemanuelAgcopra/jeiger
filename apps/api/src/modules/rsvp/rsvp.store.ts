@@ -33,7 +33,19 @@ export type SettingsWrite = Pick<
   | 'questions'
   | 'waitlistEnabled'
   | 'updatedBy'
->;
+> &
+  // TASK-173: a Meetup's options; every other kind leaves them at their defaults.
+  Partial<
+    Pick<
+      RsvpSettingsRow,
+      | 'allowMaybe'
+      | 'approvalRequired'
+      | 'plusOneNamesRequired'
+      | 'shareLinkRsvp'
+      | 'hideGuestList'
+      | 'hideGuestCount'
+    >
+  >;
 
 export type NewRsvp = Pick<
   RsvpRow,

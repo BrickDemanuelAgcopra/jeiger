@@ -100,11 +100,17 @@ export function OrganizerActions({
   eventId,
   type,
   status,
+  publishDirectly,
 }: {
   readonly csrf: string;
   readonly eventId: string;
   readonly type: EventType;
   readonly status: EventStatus;
+  /**
+   * TASK-173 · `RSVP-6`: a Meetup taking RSVPs may go live on its share link
+   * alone, so it is offered Publish as well as Send.
+   */
+  readonly publishDirectly?: boolean;
 }): React.JSX.Element {
   const t = useTranslations('events.organizer');
   const router = useRouter();
@@ -148,7 +154,9 @@ export function OrganizerActions({
             {t('officialNote')}
           </p>
         ) : null}
-        {status === 'draft' && !isCostShareEventType(type) && !official ? (
+        {status === 'draft' &&
+        (!isCostShareEventType(type) || publishDirectly === true) &&
+        !official ? (
           <form action={publishAction}>
             <EventFields csrf={csrf} eventId={eventId} />
             <Button type="submit" size="sm" loading={publishing} data-testid="publish-event">

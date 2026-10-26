@@ -44,6 +44,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -109,6 +110,10 @@ import { EventOnlineAccess } from './online/event-online-access.service.js';
 import { EventSeriesService } from './recurrence/event-series.service.js';
 import { EventContentSummaries } from './content/event-content-summary.service.js';
 import { SavedEvents } from './saved/saved-events.service.js';
+import {
+  MeetupAddressGateRegistry,
+  type AddressViewer,
+} from './access/meetup-address-gate.registry.js';
 
 /**
  * `event.create.<type>`, chosen from the body.
@@ -150,6 +155,8 @@ export class EventsController {
     private readonly saved: SavedEvents,
     private readonly series: EventSeriesService,
     private readonly content: EventContentSummaries,
+    // TASK-173 · q1276: whether a Meetup viewer may see the street address.
+    private readonly addressGate: MeetupAddressGateRegistry,
   ) {}
 
   @Post()
@@ -238,6 +245,8 @@ export class EventsController {
   async read(
     @Req() request: RequestWithPrincipal,
     @Param() params: EventParamDto,
+    // TASK-173 · q1276: a Meetup visitor's guest pass, for the address.
+    @Headers('x-jeiger-guest-pass') guestPass?: string,
   ): Promise<EventResponse> {
     return translateEventError(async () => {
       const viewerId = request.user?.id ?? null;
@@ -250,7 +259,17 @@ export class EventsController {
       const extras = { online, ...(saved === undefined ? {} : { saved }), ...content };
       if (viewerId !== null && (await this.access.canEdit(viewerId, row)))
         return this.organizerView(row, extras);
-      return toEventResponse(row, await this.parts(row), extras);
+      const response = toEventResponse(row, await this.parts(row), extras);
+      if (row.type !== 'meetup') return response;
+      // TASK-173 · q1276: a Meetup's street address is for those who answered.
+      const viewer: AddressViewer =
+        viewerId !== null
+          ? { kind: 'user', userId: viewerId }
+          : typeof guestPass === 'string' && guestPass.length > 0
+            ? { kind: 'pass', pass: guestPass }
+            : null;
+      if (await this.addressGate.allows(row.id, viewer)) return response;
+      return { ...response, address: null, directions: null };
     });
   }
 

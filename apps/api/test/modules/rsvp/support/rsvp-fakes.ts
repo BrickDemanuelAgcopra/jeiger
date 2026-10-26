@@ -590,6 +590,8 @@ export function harness(configOverrides: Record<string, unknown> = {}) {
     profileNames,
     configStore as never,
     audit as never,
+    // TASK-173: no Meetup guests in these fixtures.
+    { guestsOf: async () => [] } as never,
   );
 
   /** Open RSVPs on the event with these limits, as its organizer. */

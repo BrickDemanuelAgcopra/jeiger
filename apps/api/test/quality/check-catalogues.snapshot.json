@@ -340,6 +340,19 @@
     "network"
   ],
   "MEDIA_STATUSES": ["pending", "approved", "rejected"],
+  "MEETUP_GUEST_STATUSES": [
+    "invited",
+    "sent",
+    "send_error",
+    "delivery_error",
+    "going",
+    "maybe",
+    "declined",
+    "waitlist",
+    "pending_approval",
+    "approved",
+    "withdrawn"
+  ],
   "NOTIFICATION_CATEGORIES": [
     "account",
     "reviews_content",

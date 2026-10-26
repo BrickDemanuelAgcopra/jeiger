@@ -105,6 +105,7 @@ function eventsController(options: { canEdit?: boolean; visible?: boolean } = {}
     saved as never,
     series as never,
     content as never,
+    { allows: async () => true } as never,
   );
   return { controller, service, access, planner, online, saved, series, content };
 }

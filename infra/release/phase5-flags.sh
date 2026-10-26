@@ -55,6 +55,7 @@
 #   · `organizer_plan_holder` — TASK-217, the same way (ADR-177): its own prod
 #     DRAFT block, separate from `business_plan_holder`'s so each rolls back alone.
 #   · `invitation_style` — TASK-172, the same way (PRD EVT-15, §12 q1272, q1273).
+#   · `meetup_rsvp` — TASK-173, the same way (PRD RSVP-6–RSVP-9, EVT-20, §12 q1274–q1276).
 #   · `menu_vision`, `bee_pilot` — model-backed: no model vendor is configured
 #     in staging, so on proves only that a disabled path answers.
 #   · `enterprise_data_feeds`, `ads_syndication`, `email_ads` — each sends to
@@ -82,6 +83,7 @@ readonly HELD=(
   event_invitee_picker event_link_previews gift_payable_shops canva meetup_cohosts
   consumables business_plan_holder organizer_plan_holder
   invitation_style
+  meetup_rsvp
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

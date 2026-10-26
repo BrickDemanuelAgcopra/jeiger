@@ -111,6 +111,12 @@ export interface ApiRequest {
    * against (P89 · `ANA-1`). A named field, never a header bag.
    */
   readonly platform?: 'web' | undefined;
+  /**
+   * Sent as `x-jeiger-guest-pass` — a Meetup visitor's guest pass (TASK-173 ·
+   * q1275), read from its `HttpOnly` cookie by the server and never shown to
+   * script. A named field, never a header bag.
+   */
+  readonly guestPass?: string | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -189,6 +195,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
     timeoutMs = DEFAULT_TIMEOUT_MS,
     idempotencyKey,
     platform,
+    guestPass,
     signal,
   } = request;
 
@@ -203,6 +210,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
   if (accessToken !== undefined) headers['Authorization'] = `Bearer ${accessToken}`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
   if (platform !== undefined) headers['x-jeiger-platform'] = platform;
+  if (guestPass !== undefined) headers['x-jeiger-guest-pass'] = guestPass;
   if (forward?.userAgent !== undefined) headers['User-Agent'] = forward.userAgent;
   if (forward?.forwardedFor !== undefined) headers['X-Forwarded-For'] = forward.forwardedFor;
   if (forward?.acceptLanguage !== undefined) headers['Accept-Language'] = forward.acceptLanguage;

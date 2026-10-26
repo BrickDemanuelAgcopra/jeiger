@@ -251,7 +251,8 @@ describe('token lifetime keys', () => {
   // the loop below being satisfied, which is what stops an unsourced or
   // defaultless identity setting reaching the catalogue. Four `auth.*` and two
   // `security.*` from P10; eight OTP keys plus `oauth.providers` from P11;
-  // `auth.business_2fa`, `auth.passkeys_enabled` and `auth.webauthn` from P12.
+  // `auth.business_2fa`, `auth.passkeys_enabled` and `auth.webauthn` from P12;
+  // `auth.otp_max_per_email_per_hour` from TASK-173 (a Meetup guest's email code).
   it('sources and defaults every key it adds', () => {
     const added = CONFIG_KEYS.filter(
       (definition) =>
@@ -260,7 +261,7 @@ describe('token lifetime keys', () => {
         definition.key === 'security.email_verification_ttl_hours' ||
         definition.key === 'security.password_reset_ttl_minutes',
     );
-    expect(added.length).toBe(18);
+    expect(added.length).toBe(19);
     for (const definition of added) {
       expect(definition.source.length).toBeGreaterThan(0);
       expect(definition.default).toBeDefined();

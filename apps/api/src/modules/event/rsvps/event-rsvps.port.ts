@@ -48,6 +48,19 @@ export interface EventRsvpFacts {
 
 export type EventRsvpRole = 'editor' | 'host' | 'none';
 
+/**
+ * TASK-173 · `RSVP-8` (PRD §12 q1274): a Meetup's cost-share participant as a
+ * guest — mirrored, never copied. The status is the cost share's, mapped:
+ * Accepted is `going`, Rejected is `declined`, anybody still talking is
+ * `invited` before the send and `sent` after it.
+ */
+export interface MeetupParticipantGuest {
+  readonly participantId: string;
+  readonly userId: string | null;
+  readonly name: string;
+  readonly status: 'invited' | 'sent' | 'going' | 'declined';
+}
+
 export interface EventRsvpsPort {
   /** The facts, or `undefined` for an id that names no event. */
   factsFor(eventId: string): Promise<EventRsvpFacts | undefined>;
@@ -56,5 +69,16 @@ export interface EventRsvpsPort {
   /** What this account is to the event. `none` for an id that names no event. */
   roleOf(userId: string, eventId: string): Promise<EventRsvpRole>;
 }
+
+/**
+ * TASK-173: the event's cost-share participants as guests, the organizer's own
+ * row left out. Its own port, beside `EVENT_RSVPS`, because only the Meetup
+ * guest list asks it.
+ */
+export interface EventMeetupParticipantsPort {
+  meetupParticipants(eventId: string): Promise<readonly MeetupParticipantGuest[]>;
+}
+
+export const EVENT_MEETUP_PARTICIPANTS = Symbol.for('jeiger:event:meetup-participants');
 
 export const EVENT_RSVPS = Symbol.for('jeiger:event:rsvps');

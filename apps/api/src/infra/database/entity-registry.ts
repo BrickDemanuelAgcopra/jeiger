@@ -90,6 +90,7 @@ import {
   RsvpSettingsRow,
   WaitlistEntryRow,
 } from '../../modules/rsvp/entities/rsvp.entity.js';
+import { MeetupGuestRow } from '../../modules/rsvp/meetup/meetup-guest.entity.js';
 import {
   TicketOrderLineRow,
   TicketOrderRow,
@@ -405,6 +406,8 @@ export const ENTITIES = [
   // P48 · `RSVP-1`.
   RsvpSettingsRow,
   RsvpRow,
+  // TASK-173 · `RSVP-6`–`RSVP-9`: a Meetup's RSVP guests.
+  MeetupGuestRow,
   // P86a · `RSVP-2`, `RSVP-3`: the queue and the attendance log.
   WaitlistEntryRow,
   CheckInRow,

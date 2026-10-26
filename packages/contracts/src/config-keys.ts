@@ -840,6 +840,47 @@ const rsvpKeys = [
     source: 'Feature map §14 ("guests/plus-one", "guest limits") — ADR-056 working default',
     description: 'The most guests one RSVP may bring, whatever an organizer sets.',
   }),
+  /*
+   * TASK-173 · `RSVP-6`, `RSVP-7` (PRD §12 q1265, q1275). The Meetup RSVP's
+   * defaults; each per-event setting starts from these and the ceiling above
+   * still bounds the +1s.
+   */
+  define({
+    key: 'rsvp.plus_ones_max',
+    schema: z.int().min(0).max(100),
+    default: 1,
+    scope: 'region',
+    source: 'PRD RSVP-6; PRD §12 q1265 — prod operator working default (2026-10-24)',
+    description:
+      'The +1s a new Meetup allows each guest, before its hosts change it (never above rsvp.max_guests_per_rsvp).',
+  }),
+  define({
+    key: 'event.share_link_rsvp',
+    schema: z.boolean(),
+    default: true,
+    scope: 'global',
+    source: 'PRD RSVP-6; PRD §12 q1265 — prod operator working default (2026-10-24)',
+    description:
+      'Whether a new Meetup lets people with its share link RSVP, before its hosts change it.',
+  }),
+  define({
+    key: 'rsvp.guest_pass_days',
+    schema: z.int().min(1).max(365),
+    default: 30,
+    scope: 'global',
+    source: 'PRD RSVP-7; PRD §12 q1275 — TASK-173 working default',
+    description:
+      'How many days after a Meetup ends a guest pass (the cookie a guest without an account answers with) stops working.',
+  }),
+  define({
+    key: 'rsvp.guest_retention_days',
+    schema: z.int().min(1).max(365),
+    default: 30,
+    scope: 'global',
+    source: 'PRD RSVP-7; PRD §12 q1262 — TASK-173 working default',
+    description:
+      'How many days after a Meetup ends its guests without an account are erased (the 28-day erasure job runs it).',
+  }),
   define({
     key: 'canva.client_id',
     schema: z.string().max(200),
@@ -5680,6 +5721,15 @@ const authKeys = [
     scope: 'brand',
     source: 'PDD §15 ("OTP rate-limited per phone/IP") — ADR-018 working default',
     description: 'Ceiling on messages sent to one number in a rolling hour, across challenges.',
+  }),
+  define({
+    key: 'auth.otp_max_per_email_per_hour',
+    schema: z.int().min(1).max(100),
+    default: 5,
+    scope: 'brand',
+    source: 'PRD RSVP-7; PRD §12 q1262, q1275 — TASK-173, the per-phone ceiling for an address',
+    description:
+      'Email codes one address may be sent per hour, across challenges (a Meetup guest proving an address).',
   }),
   define({
     key: 'auth.otp_max_per_ip_per_hour',

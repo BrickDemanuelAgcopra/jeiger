@@ -189,13 +189,14 @@ import {
   EventMediaOwnerContributor,
   EventSubjectContributor,
 } from './registrations/event-registrations.js';
-import { EVENT_RSVPS } from './rsvps/event-rsvps.port.js';
+import { EVENT_MEETUP_PARTICIPANTS, EVENT_RSVPS } from './rsvps/event-rsvps.port.js';
 import { EventRsvpsProvider } from './rsvps/event-rsvps.provider.js';
 import { EventAffinityContributor } from './search/event-affinity.contributor.js';
 import { EventSearchContributor } from './search/event-search.contributor.js';
 import { DateEventMatchRegistry } from './participants/date-event-match.registry.js';
 import { EventGroupSignalContributor } from './signals/event-group-signal.contributor.js';
 import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
+import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry.js';
 
 @Global()
 @Module({
@@ -285,6 +286,8 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     // TASK-170 · `EVT-11`: social, group and rsvp register sources here (q1266).
     InviteeSourceRegistry,
     InviteeSuggestionsService,
+    // TASK-173 · q1276: the rsvp module registers who may see a Meetup's address.
+    MeetupAddressGateRegistry,
     EventInviteeSource,
     EventPreviewImageService,
     // TASK-171 · `EVT-14`.
@@ -326,6 +329,8 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     // P48. What an RSVP needs to know about its event.
     EventRsvpsProvider,
     { provide: EVENT_RSVPS, useExisting: EventRsvpsProvider },
+    // TASK-173 · `RSVP-8`: a Meetup's cost-share participants, mirrored as guests.
+    { provide: EVENT_MEETUP_PARTICIPANTS, useExisting: EventRsvpsProvider },
     // P84a · `EVT-3`. The binding P43 left as a throwing stub.
     AiEventDrafter,
     { provide: EVENT_AI_DRAFTER, useExisting: AiEventDrafter },
@@ -380,9 +385,11 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     EVENT_GAME_CANCEL,
     EVENT_INVITATION_STYLE,
     EVENT_RSVPS,
+    EVENT_MEETUP_PARTICIPANTS,
     EventAttendanceRegistry,
     // TASK-170: where social, group and rsvp register who the invitee picker may suggest.
     InviteeSourceRegistry,
+    MeetupAddressGateRegistry,
     // P61: where P67's dating module registers "are these two a match?".
     DateEventMatchRegistry,
     // P49: what `EventJobsModule`'s workers run.

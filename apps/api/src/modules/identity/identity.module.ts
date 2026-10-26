@@ -93,6 +93,8 @@ import { AuthResponseFactory } from './auth-response.factory.js';
 import { AuthenticationService } from './authentication.service.js';
 import { BlindIndex } from './crypto/blind-index.js';
 import { CONTACT_VAULT } from './crypto/contact-vault.port.js';
+import { EMAIL_CHALLENGE } from './otp/email-challenge.port.js';
+import { EmailChallengeService } from './otp/email-challenge.service.js';
 import { CREDENTIAL_VAULT } from './crypto/credential-vault.port.js';
 import { ROOM_TOKENS } from './tokens/room-token.port.js';
 import { ACCOUNT_CONTACTS } from './account/account-contacts.port.js';
@@ -231,6 +233,9 @@ export class IdentityModule {
         // module, closed over its columns. `PiiCipher` stays unexported.
         ContactVaultService,
         { provide: CONTACT_VAULT, useExisting: ContactVaultService },
+        // TASK-173 · `RSVP-7`. A code to an email address, for Meetup share-link guests.
+        EmailChallengeService,
+        { provide: EMAIL_CHALLENGE, useExisting: EmailChallengeService },
         // P49 · `EVT-8`, `EVT-9`. Zoom and Google Calendar OAuth tokens, closed over their columns.
         CredentialVaultService,
         { provide: CREDENTIAL_VAULT, useExisting: CredentialVaultService },
@@ -344,6 +349,7 @@ export class IdentityModule {
         IdentityService,
         CaptchaService,
         CONTACT_VAULT,
+        EMAIL_CHALLENGE,
         CREDENTIAL_VAULT,
         ROOM_TOKENS,
         ACCOUNT_SIGNALS,

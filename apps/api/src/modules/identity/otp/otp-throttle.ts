@@ -62,6 +62,14 @@ export class OtpThrottle {
   }
 
   /**
+   * TASK-173 · `RSVP-7`: count one email code against an address — by its
+   * blind index, never the address, for the reason the phone counter gives.
+   */
+  async consumeForEmail(emailIndex: string, limit: number): Promise<OtpThrottleDecision> {
+    return this.consume(`${OTP_PREFIX.email}:${emailIndex}`, limit);
+  }
+
+  /**
    * Count one message against an origin.
    *
    * Keyed by the **hashed** IP, for the same reason `user_devices.ip_hash` is:

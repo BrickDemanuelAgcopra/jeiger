@@ -119,6 +119,8 @@ export const OTP_PREFIX = {
   cooldown: 'auth:otp:cooldown:v1',
   phone: 'auth:otp:phone:v1',
   ip: 'auth:otp:ip:v1',
+  // TASK-173: an email code's per-address counter (the origin counter is shared).
+  email: 'auth:otp:email:v1',
 } as const;
 
 /**

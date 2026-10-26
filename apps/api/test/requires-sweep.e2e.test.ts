@@ -187,6 +187,20 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'InvitationsController', handlers: 'all', reason: 'signed-callback' },
   /*
+   * TASK-173 · `RSVP-6`, `RSVP-7`. A Meetup's RSVP: answering as yourself is not
+   * a tier of anything (the in-app invitation's rule); a share-link visitor's
+   * email code *is* how they prove who is asking (`no-principal`, `@Public()`);
+   * and their guest pass — 32 random bytes, only its SHA-256 at rest, expiring —
+   * is checked inside the handler like the mailed invitation token.
+   */
+  { controller: 'MeetupGuestsController', handlers: ['answer'], reason: 'universal' },
+  {
+    controller: 'MeetupGuestsController',
+    handlers: ['emailCode', 'verify'],
+    reason: 'no-principal',
+  },
+  { controller: 'MeetupGuestsController', handlers: ['answerWithPass'], reason: 'signed-callback' },
+  /*
    * P77 · `CS-8`. The pay link: a payer invited by address has no account, and
    * what authorises the intent is the mailed token (hashed at rest, bound to
    * one share, rotated on every ask), checked inside the handler.

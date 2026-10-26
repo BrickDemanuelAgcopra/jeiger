@@ -86,8 +86,10 @@ describe('log redaction', () => {
     };
     for (const root of roots) walk(root);
 
-    const credentials = [...names].filter((name) => /token|key|secret|password/u.test(name));
+    // TASK-173: `pass` rather than `password`, so a guest pass is a credential too.
+    const credentials = [...names].filter((name) => /token|key|secret|pass/u.test(name));
     expect(credentials).toContain(GAME_SERVICE_TOKEN_HEADER);
+    expect(credentials).toContain('x-jeiger-guest-pass');
     for (const name of credentials) {
       expect(REDACT_PATHS, name).toContain(`req.headers["${name}"]`);
     }

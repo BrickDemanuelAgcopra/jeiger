@@ -79,6 +79,8 @@ import { phoneCountryOptions, viewerPhoneDefault } from '@/lib/server/phone-coun
 import { hasSessionCookie } from '@/lib/server/session';
 import { friends, peopleIn } from '@/lib/server/social';
 import { topics } from '@/lib/server/taxonomy';
+import { MeetupGuestsPanel } from '@/components/events/meetup-guests-panel';
+import { meetupGuestList, meetupRsvpSettings } from '@/lib/server/meetup-guests';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('events.edit');
@@ -157,6 +159,11 @@ export default async function EditEventPage({
   ]);
 
   const negotiating = event.state !== 'Draft';
+  // TASK-173 · `RSVP-6`, `RSVP-8`: a Meetup's guests, for its hosts.
+  const [meetupSettings, meetupGuests] =
+    event.type === 'meetup'
+      ? await Promise.all([meetupRsvpSettings(event.id), meetupGuestList(event.id)])
+      : [null, null];
   // TASK-172 · `EVT-15`: the same — a Meetup with `invitation_style` on.
   const style =
     event.type === 'meetup'
@@ -381,6 +388,23 @@ export default async function EditEventPage({
             title={event.title ?? t('page.untitled')}
             current={style}
             templates={(await invitationStyleTemplates()).items}
+          />
+        </Section>
+      ) : null}
+
+      {meetupSettings?.open === true && meetupGuests !== null ? (
+        <Section
+          id="guests"
+          title={t('edit.sections.guests')}
+          description={t('meetupGuests.sectionHint')}
+        >
+          <MeetupGuestsPanel
+            csrf={csrf}
+            eventId={event.id}
+            timezone={event.timezone ?? defaultTimeZone}
+            settings={meetupSettings}
+            guests={meetupGuests}
+            exportHref={eventAnswersExportHref(event.id)}
           />
         </Section>
       ) : null}

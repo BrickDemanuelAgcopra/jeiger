@@ -71,6 +71,7 @@ describe('RsvpDataRightsContributor', () => {
       reg as never,
       dataSource as never,
       store as never,
+      { deleteForUser: async () => 0, ofUser: async () => [] } as never,
     );
     contributor.onModuleInit();
     const entry = reg.entries[0]!;

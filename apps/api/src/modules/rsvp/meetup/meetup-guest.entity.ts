@@ -1,0 +1,68 @@
+/**
+ * `event_guests` — a Meetup Event's RSVP guests (TASK-173 · `RSVP-6`–`RSVP-9`;
+ * migration `1789012530000-CreateMeetupGuests`, whose header lists the
+ * invariants the database holds). Never a cost-share participant: those are
+ * mirrored on read (PRD §12 q1274).
+ */
+
+import type { FormAnswer, MeetupGuestStatus } from '@jeiger/contracts';
+import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+
+import { answersColumn } from '../forms/form-columns.js';
+
+@Entity({ name: 'event_guests' })
+export class MeetupGuestRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'event_id', type: 'uuid' })
+  eventId!: string;
+
+  /** A signed-in guest's account; null for a share-link visitor. */
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
+  userId!: string | null;
+
+  /** How the hosts know them: the visitor's own words, or the account's display name. */
+  @Column({ type: 'text' })
+  name!: string;
+
+  /** A visitor's address, sealed by `CONTACT_VAULT`; never readable here. */
+  @Column({ name: 'email_encrypted', type: 'bytea', nullable: true })
+  emailEncrypted!: Buffer | null;
+
+  @Column({ name: 'email_index', type: 'text', nullable: true })
+  emailIndex!: string | null;
+
+  @Column({ type: 'text' })
+  status!: MeetupGuestStatus;
+
+  @Column({ name: 'plus_ones', type: 'int', default: 0 })
+  plusOnes!: number;
+
+  @Column({ name: 'plus_one_names', type: 'text', array: true, default: () => "'{}'" })
+  plusOneNames!: string[];
+
+  @Column({ name: 'answers_json', type: 'jsonb', transformer: answersColumn })
+  answers!: FormAnswer[];
+
+  /** The first answer's instant — the waitlist's order, kept through changes of mind. */
+  @Column({ name: 'first_rsvp_at', type: 'timestamptz' })
+  firstRsvpAt!: Date;
+
+  @Column({ name: 'answered_at', type: 'timestamptz' })
+  answeredAt!: Date;
+
+  /** Set once the hosts approve; a later Going needs no second approval. */
+  @Column({ name: 'approved_by', type: 'uuid', nullable: true })
+  approvedBy!: string | null;
+
+  /** SHA-256 of a visitor's guest pass (q1275). */
+  @Column({ name: 'pass_hash', type: 'text', nullable: true })
+  passHash!: string | null;
+
+  @Column({ name: 'pass_expires_at', type: 'timestamptz', nullable: true })
+  passExpiresAt!: Date | null;
+
+  @Column({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+}

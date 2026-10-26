@@ -1082,7 +1082,8 @@
         "rsvps": "Asistencia",
         "registration-form": "Formulario de registro",
         "cohosts": "Coanfitriones",
-        "style": "Estilo de invitación"
+        "style": "Estilo de invitación",
+        "guests": "Invitados y respuestas"
       },
       "unnamed": "Un amigo",
       "notEditable": "Este evento ya no se puede editar."
@@ -2069,6 +2070,97 @@
       "customLocked": "Un color o póster personalizado no está incluido en tu plan.",
       "save": "Guardar estilo",
       "saved": "Estilo guardado."
+    },
+    "meetupRsvp": {
+      "heading": "¿Vas a ir?",
+      "status": {
+        "invited": "Invitado",
+        "sent": "Invitado",
+        "send_error": "No enviado",
+        "delivery_error": "No entregado",
+        "going": "Va",
+        "maybe": "Quizás",
+        "declined": "No puede ir",
+        "waitlist": "En lista de espera",
+        "pending_approval": "Esperando a los anfitriones",
+        "approved": "Va",
+        "withdrawn": "Se retiró"
+      },
+      "waitlistPosition": "Número {position} en la fila",
+      "bringing": "Con {count, plural, one {# invitado} other {# invitados}}",
+      "answerLegend": "Tu respuesta",
+      "answer": {
+        "going": "Voy",
+        "maybe": "Quizás",
+        "declined": "No puedo"
+      },
+      "plusOnesLabel": "Invitados que llevas (hasta {max})",
+      "plusOneNameLabel": "Nombre del invitado {number}",
+      "formLabel": "Tu respuesta",
+      "send": "Enviar mi respuesta",
+      "change": "Cambiar mi respuesta",
+      "signIn": "Inicia sesión para responder",
+      "codeFormLabel": "Responder sin cuenta",
+      "visitorHint": "No necesitas cuenta: te enviamos un código de seis dígitos para comprobar que el correo es tuyo.",
+      "nameLabel": "Tu nombre",
+      "emailLabel": "Tu correo",
+      "sendCode": "Envíame un código",
+      "codeSent": "Enviamos un código a {email}.",
+      "codeLabel": "Código de seis dígitos",
+      "goingCount": "{count} van",
+      "maybeCount": "{count} quizás",
+      "goingListLabel": "Van",
+      "maybeListLabel": "Quizás"
+    },
+    "meetupGuests": {
+      "sectionTitle": "Invitados y respuestas",
+      "sectionHint": "Quién viene, quién espera y las preguntas que respondieron.",
+      "listLabel": "Invitados",
+      "counts": "{going} van · {maybe} quizás · {waitlist} esperan · {pending} por aprobar",
+      "places": "{taken} de {capacity} plazas ocupadas",
+      "empty": "Todavía nadie ha respondido.",
+      "export": "Descargar las respuestas (CSV)",
+      "settingsLabel": "Ajustes de respuestas",
+      "capacityLabel": "Capacidad (vacío: sin límite)",
+      "plusOnesLabel": "Invitados que puede llevar cada uno (hasta {max})",
+      "closesAtLabel": "Las respuestas cierran ({zone})",
+      "optionsLegend": "Opciones",
+      "option": {
+        "allowMaybe": "Permitir responder Quizás",
+        "approvalRequired": "Aprobar tú a cada invitado",
+        "plusOneNamesRequired": "Pedir el nombre de cada invitado",
+        "shareLinkRsvp": "Permitir responder con el enlace",
+        "hideGuestList": "Ocultar a los invitados quién viene",
+        "hideGuestCount": "Ocultar cuántos vienen"
+      },
+      "save": "Guardar ajustes",
+      "saved": "Ajustes guardados.",
+      "status": {
+        "invited": "Invitado",
+        "sent": "Invitado",
+        "send_error": "No enviado",
+        "delivery_error": "No entregado",
+        "going": "Va",
+        "maybe": "Quizás",
+        "declined": "No puede ir",
+        "waitlist": "En lista de espera",
+        "pending_approval": "Esperando a los anfitriones",
+        "approved": "Va",
+        "withdrawn": "Se retiró"
+      },
+      "position": "#{position} en la fila",
+      "plusOnes": "+{count}",
+      "costShare": "Gastos compartidos",
+      "decide": {
+        "approve": "Aprobar a {name}",
+        "decline": "Rechazar a {name}",
+        "admit": "Dejar entrar a {name} aunque esté lleno"
+      },
+      "decideShort": {
+        "approve": "Aprobar",
+        "decline": "Rechazar",
+        "admit": "Dejar entrar"
+      }
     }
   },
   "messages": {

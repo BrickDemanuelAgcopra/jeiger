@@ -94,6 +94,8 @@ export const REDACT_PATHS: readonly string[] = [
   'req.headers["proxy-authorization"]',
   'req.headers["x-api-key"]',
   'req.headers["x-jeiger-invite-token"]',
+  // TASK-173 · a Meetup visitor's guest pass (q1275): a bearer credential for their answer.
+  'req.headers["x-jeiger-guest-pass"]',
   // P81 · a restaurant kiosk's device token (`KioskGuard`).
   'req.headers["x-jeiger-kiosk-token"]',
   // P91 · a public API key (`ApiKeyGuard`).

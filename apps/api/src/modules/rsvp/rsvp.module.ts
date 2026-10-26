@@ -230,6 +230,12 @@ import { RsvpEvents } from './rsvp.events.js';
 import { RsvpStore } from './rsvp.store.js';
 import { RsvpSeriesSettingsListener } from './settings/series-settings.listener.js';
 import { RsvpSettingsService } from './settings/rsvp-settings.service.js';
+import { MeetupGuestRow } from './meetup/meetup-guest.entity.js';
+import { MeetupGuestService } from './meetup/meetup-guest.service.js';
+import { MeetupGuestStore } from './meetup/meetup-guest.store.js';
+import { MeetupGuestsController } from './meetup/meetup-guests.controller.js';
+import { MeetupAddressGate } from './meetup/meetup-address.gate.js';
+import { MeetupGuestRetention } from './meetup/meetup-guest-retention.service.js';
 
 export interface RsvpModuleOptions {
   /** Whether this process drains the `reminder` queue. `true` only in `api-worker`. */
@@ -245,6 +251,8 @@ export class RsvpModule {
         TypeOrmModule.forFeature([
           RsvpSettingsRow,
           RsvpRow,
+          // TASK-173 · `RSVP-6`–`RSVP-9`.
+          MeetupGuestRow,
           WaitlistEntryRow,
           CheckInRow,
           ...TICKET_ENTITIES,
@@ -261,6 +269,8 @@ export class RsvpModule {
       controllers: [
         RsvpSettingsController,
         RsvpController,
+        // TASK-173 · `RSVP-6`–`RSVP-9`: a Meetup's guests, its own segment under `/events/:eventId`.
+        MeetupGuestsController,
         AttendeesController,
         // P86a · `RSVP-2`, `RSVP-3`.
         EventWaitlistController,
@@ -294,6 +304,11 @@ export class RsvpModule {
         RsvpAnalyticsSource,
         RsvpStore,
         RsvpEvents,
+        // TASK-173.
+        MeetupGuestStore,
+        MeetupGuestService,
+        MeetupAddressGate,
+        MeetupGuestRetention,
         RsvpNotifier,
         RsvpReminders,
         RsvpSettingsService,
