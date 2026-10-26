@@ -38,6 +38,13 @@ import { parse } from 'yaml';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (relative: string): string => readFileSync(resolve(repoRoot, relative), 'utf8');
 
+/** The `name@environment` of every matrix entry whose build arguments carry a Stripe key. */
+const withStripeKey = (stdout: string) =>
+  (JSON.parse(stdout) as { name: string; environment: string; buildArgs: string }[])
+    .filter((image) => image.buildArgs.includes('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY='))
+    .map((image) => `${image.name}@${image.environment}`)
+    .toSorted();
+
 const deploy = read('.github/workflows/deploy.yml');
 /**
  * The same text with every full-line comment removed.
@@ -333,6 +340,86 @@ describe('infra/release', () => {
   const hasJq = ['bash', 'jq'].every(
     (tool) => spawnSync(tool, ['--version'], { encoding: 'utf8' }).status === 0,
   );
+
+  // TASK-191 (PRD §12 q475): the publishable key reaches exactly the two images
+  // that render Stripe Elements, per environment, and anything not shaped like
+  // a publishable key stops the matrix rather than shipping in a bundle.
+  const hasHelm =
+    hasJq && spawnSync('helm', ['version', '--short'], { encoding: 'utf8' }).status === 0;
+  describe.skipIf(!hasHelm)('the Stripe publishable key in the web images (TASK-191)', () => {
+    const PK = `pk_test_${'A1b2'.repeat(6)}`;
+    // Each run renders the chart once per image, so the cases share as few
+    // runs as they can; under a full parallel sweep one matrix takes ~15 s.
+    const SLOW = 120_000;
+    const run = (script: string, args: string[], env: Record<string, string>) => {
+      const path = resolve(repoRoot, `infra/release/${script}`).replaceAll('\\', '/');
+      const result = spawnSync('bash', [path, ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, ...env },
+      });
+      return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+    };
+
+    it(
+      'goes to web-consumer and web-business of the environment that has one, and is omitted where unset',
+      () => {
+        const r = run('build-matrix.sh', ['--tag', 'v0.7.8', '--staging', '--prod'], {
+          STRIPE_PUBLISHABLE_KEY_PROD: PK,
+          STRIPE_PUBLISHABLE_KEY_STAGING: '',
+        });
+        expect(r.status, r.stderr).toBe(0);
+        expect(withStripeKey(r.stdout)).toEqual(['web-business@prod', 'web-consumer@prod']);
+        expect(r.stdout).toContain(`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${PK}`);
+      },
+      SLOW,
+    );
+
+    it(
+      'stops the matrix on a secret key',
+      () => {
+        const secret = `sk_test_${'A1b2'.repeat(6)}`;
+        const r = run('build-matrix.sh', ['--tag', 'v0.7.8', '--prod'], {
+          STRIPE_PUBLISHABLE_KEY_PROD: secret,
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.stderr).toContain('STRIPE_PUBLISHABLE_KEY_PROD is not shaped like');
+        expect(r.stdout).not.toContain(secret);
+      },
+      SLOW,
+    );
+
+    it.each([`rk_live_${'A1b2'.repeat(6)}`, 'pk_test_short'])(
+      'refuses %s',
+      (value) => {
+        const r = run('web-build-args.sh', ['staging', 'web-business'], {
+          STRIPE_PUBLISHABLE_KEY_STAGING: value,
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.stderr).toContain('STRIPE_PUBLISHABLE_KEY_STAGING is not shaped like');
+        expect(r.stdout).not.toContain(value);
+      },
+      SLOW,
+    );
+
+    it('is passed from repository variables by deploy.yml, and declared by the Dockerfile', () => {
+      const workflow = read('.github/workflows/deploy.yml');
+      expect(workflow).toContain(
+        'STRIPE_PUBLISHABLE_KEY_PROD: ${{ vars.STRIPE_PUBLISHABLE_KEY_PROD }}',
+      );
+      expect(workflow).toContain(
+        'STRIPE_PUBLISHABLE_KEY_STAGING: ${{ vars.STRIPE_PUBLISHABLE_KEY_STAGING }}',
+      );
+      const dockerfile = read('infra/docker/web.Dockerfile');
+      // Both stages: the bundle at build time, the server half at request time.
+      expect(dockerfile.match(/^ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY$/gmu)).toHaveLength(2);
+      expect(
+        dockerfile.match(
+          /NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=\$\{NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY\}/gu,
+        ),
+      ).toHaveLength(2);
+    });
+  });
+
   describe.skipIf(!hasJq)('full-run.sh (TASK-148)', () => {
     const SHA = 'a'.repeat(40);
     /** Runs the script with `gh api … --jq F` answered by `runs` through the real jq. */

@@ -1,8 +1,10 @@
 # Proposal — one file per pending task and per open question
 
-**Status: proposal only (TASK-148b, prod operator 2026-10-23).** Nothing here is
-implemented: `Pending_Tasks.md` and PRD §12 keep their current shape until the owner and
-the prod operator decide. TASK-148 already did this for completed tasks
+**Status: the task half is implemented (TASK-169b, prod operator 2026-10-25)**, with two
+changes: `Pending_Tasks.md` stays as a static index of the Part headings (no task lines), and
+each file says `Part: <key>` rather than `phase:`. The ticked plan lines went verbatim to
+`docs/tasks/closed-plan-lines.md`. **The PRD §12 question half is still a proposal (TASK-148b,
+prod operator 2026-10-23).** TASK-148 already did this for completed tasks
 (`docs/tasks/completed/TASK-###.md`).
 
 ## Why

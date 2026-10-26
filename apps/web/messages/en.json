@@ -1206,7 +1206,23 @@
       "phoneCountryLabel": "Phone country",
       "phoneCountryNone": "None: the number starts with +",
       "phoneLabel": "Phone",
-      "add": "Add participant"
+      "add": "Add participant",
+      "pickerHeading": "People on JEIGER",
+      "pickerHint": "Friends, people from your past events and members of your groups. They are invited in the app.",
+      "pickerSearchLabel": "Find people on JEIGER",
+      "pickerSearching": "Searching…",
+      "pickerEmpty": "Nobody to suggest. Type their details below instead.",
+      "pickerNoMatch": "Nobody by that name. Type their details below instead.",
+      "pickerListLabel": "People you can invite",
+      "pickerInvite": "Invite {name}",
+      "pickerInviteShort": "Invite",
+      "source": {
+        "friends": "Friend",
+        "past_guests": "Past guest",
+        "group_members": "In your group"
+      },
+      "typedHeading": "Someone not on JEIGER",
+      "typedHint": "Their name, and an email or a phone number for the invitation."
     },
     "costShare": {
       "headcountLabel": "People you expect, including you",
@@ -4764,7 +4780,8 @@
       "wishlisted": "Wishlisted",
       "rate": "Rate",
       "gift": "Gift this",
-      "meetup": "Create Meetup",
+      "createEvent": "Create Event",
+      "meetup": "Create Meetup Event",
       "date": "Set Up a Date"
     },
     "comments": {

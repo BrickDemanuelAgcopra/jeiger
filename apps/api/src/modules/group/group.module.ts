@@ -101,6 +101,7 @@ import { GroupMembersController } from './group-members.controller.js';
 import { GroupOrganizersController } from './group-organizers.controller.js';
 import { GroupBroadcastAudience } from './broadcasts/group-broadcast-audience.js';
 import { GroupSegmentRules } from './segments/group-segment-rules.js';
+import { GroupInviteeSource } from './group-invitee.source.js';
 import { GroupStore } from './group.store.js';
 // P82 · `PAGE-1` — §25's group branding and its sponsors.
 import { AdminSponsorsController } from './sponsors/admin-sponsors.controller.js';
@@ -245,6 +246,8 @@ import {
     // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
     GroupAnalyticsSource,
     GroupStore,
+    // TASK-170 · `EVT-11`: members of your groups for the event invitee picker.
+    GroupInviteeSource,
     // P100a · `NET-1`: Pro Networks, and their three registrations (injected by nothing).
     NetworkStore,
     NetworkService,

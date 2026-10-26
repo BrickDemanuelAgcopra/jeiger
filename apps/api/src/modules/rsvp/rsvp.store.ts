@@ -398,6 +398,25 @@ export class RsvpStore {
     }));
   }
 
+  /**
+   * TASK-170 · `EVT-11`: the accounts that said Yes to any of these events,
+   * most recent answer first — the invitee picker's "past guests" from this
+   * module's rows. The event ids are the event module's answer (the organizer's
+   * other events); this store never learns who organised what.
+   */
+  async goingUserIdsAcross(eventIds: readonly string[], limit: number): Promise<string[]> {
+    if (eventIds.length === 0) return [];
+    const rows = await this.dataSource.query<{ user_id: string }[]>(
+      `SELECT user_id FROM rsvps
+        WHERE event_id = ANY($1::uuid[]) AND status = 'going'
+        GROUP BY user_id
+        ORDER BY max(responded_at) DESC
+        LIMIT $2`,
+      [[...eventIds], limit],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
   /** Events this account said Yes or Maybe to. The calendar's second source. */
   async attendingEventIds(userId: string): Promise<string[]> {
     const rows = await this.dataSource.getRepository(RsvpRow).find({

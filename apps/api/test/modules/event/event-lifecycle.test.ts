@@ -563,6 +563,68 @@ describe('publication (EVT-3)', () => {
     expect(await reasonOf(() => service.publish(ACTOR, EVENT, false))).toBe('invalid');
   });
 
+  // TASK-170 · `EVT-12` (PRD §12 q1263): the publish a send can take back.
+  it('publishes for a send without announcing, and announces only when told', async () => {
+    store.seed(eventRow({ groupId: GROUP }));
+    const { service, events, audit, notifications } = build(store, {
+      group: { status: 'approved', visibility: 'public' },
+      permissions: { 'permission.event.create': true },
+      members: [MEMBER],
+    });
+
+    const held = await service.publishForSend(ACTOR, EVENT);
+    expect(held).toMatchObject({ status: 'published', publishedAt: expect.any(Date) });
+    expect(events.published).not.toHaveBeenCalled();
+    expect(notifications.trigger).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'event.publish', entityId: EVENT }),
+      expect.anything(),
+    );
+
+    await service.announceHeldPublish(ORGANIZER, held);
+    expect(events.published).toHaveBeenCalledWith({
+      eventId: EVENT,
+      actorId: ORGANIZER,
+      groupId: GROUP,
+    });
+    // A held publish never tells the group: Send is not "publish announcement".
+    expect(notifications.trigger).not.toHaveBeenCalled();
+  });
+
+  it('reverts a held publish to draft, audited, while the row is still what it wrote', async () => {
+    store.seed(eventRow());
+    const { service, audit } = build(store);
+    const held = await service.publishForSend(ACTOR, EVENT);
+
+    expect(await service.revertHeldPublish(ORGANIZER, EVENT, held.publishedAt as Date)).toBe(true);
+    expect(await store.findById(EVENT)).toMatchObject({ status: 'draft', publishedAt: null });
+    expect(audit.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: 'event.publish_revert', entityId: EVENT }),
+      expect.anything(),
+    );
+    // And the draft publishes again, as if the refused send never happened.
+    expect((await service.publish(ACTOR, EVENT, false)).status).toBe('published');
+  });
+
+  it('never reverts an event something else has moved since the held publish', async () => {
+    const at = new Date('2026-10-24T09:00:00.000Z');
+    const cases = [
+      { status: 'published', publishedAt: new Date(at.getTime() + 1), state: 'Draft' },
+      { status: 'published', publishedAt: at, state: 'Sent' },
+      { status: 'cancelled', publishedAt: at, state: 'Draft' },
+    ] as const;
+    for (const moved of cases) {
+      const fresh = new FakeEventStore();
+      fresh.seed(eventRow(moved));
+      const { service, audit } = build(fresh);
+      // oxlint-disable-next-line no-await-in-loop -- one row per case
+      expect(await service.revertHeldPublish(ORGANIZER, EVENT, at)).toBe(false);
+      // oxlint-disable-next-line no-await-in-loop -- one row per case
+      expect(await fresh.findById(EVENT)).toMatchObject({ status: moved.status });
+      expect(audit.record).not.toHaveBeenCalled();
+    }
+  });
+
   it('refuses to publish twice', async () => {
     store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
     expect(await reasonOf(() => build(store).service.publish(ACTOR, EVENT, false))).toBe(

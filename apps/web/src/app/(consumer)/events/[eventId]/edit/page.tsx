@@ -63,6 +63,7 @@ import {
   eventParticipants,
   eventSchemes,
   eventView,
+  inviteeSuggestions,
   rsvpFormRules,
   rsvpSettings,
   themeProducts,
@@ -340,6 +341,11 @@ export default async function EditEventPage({
           locked={negotiating || !editable}
           phoneCountries={phoneCountryOptions(locale)}
           phoneDefault={await viewerPhoneDefault()}
+          invitees={
+            negotiating || !editable
+              ? { open: false, items: [] }
+              : await inviteeSuggestions(event.id)
+          }
         />
       </Section>
 

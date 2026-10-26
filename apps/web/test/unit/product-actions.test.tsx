@@ -2,8 +2,8 @@
  * TASK-144a (`HOME-3`, `HOME-8`) — the product page's action bar draws no
  * "Sign in" mark signed out, as the card's menu does since TASK-144.
  *
- * - Signed out, Like, Wishlist and Rate read their bare names, and a press
- *   still goes to sign-in with this page as `next`.
+ * - Signed out, Like, Wishlist, Rate and Gift this (q1301, TASK-191) read their
+ *   bare names, and a press still goes to sign-in with this page as `next`.
  * - Signed in, an `upgrade` entry still carries the plan's "Upgrade" mark.
  */
 
@@ -32,7 +32,7 @@ const UPGRADE: ProductCardAvailability = {
   like: 'upgrade',
   wishlist: 'upgrade',
   rate: 'upgrade',
-  gift: 'hide',
+  gift: 'upgrade',
   'create-meetup-event': 'hide',
   'create-date-event': 'hide',
 };
@@ -58,9 +58,9 @@ beforeEach(() => push.mockReset());
 afterEach(cleanup);
 
 describe('the product page action bar (TASK-144a)', () => {
-  it('signed out, draws Like, Wishlist and Rate with no mark', () => {
+  it('signed out, draws Like, Wishlist, Rate and Gift this with no mark', () => {
     renderBar(false);
-    for (const name of ['Like', 'Wishlist', 'Rate']) {
+    for (const name of ['Like', 'Wishlist', 'Rate', 'Gift this']) {
       const button = screen.getByRole('button', { name });
       expect(button).toHaveTextContent(new RegExp(`^${name}$`, 'u'));
     }
@@ -70,6 +70,13 @@ describe('the product page action bar (TASK-144a)', () => {
   it('signed out, a press still goes to sign-in with this page as next', () => {
     renderBar(false);
     fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+    expect(push).toHaveBeenCalledWith(SIGN_IN);
+  });
+
+  it('signed out, Gift this goes to sign-in, never to the checkout (q1301)', () => {
+    renderBar(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Gift this' }));
+    expect(push).toHaveBeenCalledTimes(1);
     expect(push).toHaveBeenCalledWith(SIGN_IN);
   });
 

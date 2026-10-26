@@ -25,6 +25,7 @@ import {
   CostShareController,
 } from '../../../src/modules/costshare/cost-share.controller.js';
 import { CostShareEvents } from '../../../src/modules/costshare/cost-share.events.js';
+import type { PublishAndSendService } from '../../../src/modules/costshare/invitations/publish-and-send.service.js';
 import {
   CostShareRejectedError,
   translateCostShareError,
@@ -129,15 +130,20 @@ describe('the route gates (@Requires selectors)', () => {
     expect(COST_SHARE_TERMS_GATE.anyOf).toContain('rps.challenge');
   });
 
-  it('are attached to exactly the two mutating routes', () => {
+  it('are attached to exactly the three mutating routes', () => {
     const reflector = new Reflector();
     const proto = CostShareController.prototype;
     expect(reflector.get(REQUIRES_KEY, proto.setTerms)).toBe(COST_SHARE_TERMS_GATE);
     expect(reflector.get(REQUIRES_KEY, proto.send)).toBe(COST_SHARE_SEND_GATE);
+    // TASK-170 · `EVT-12`: the publish's quota on the route, the send's kind in the service.
+    expect(reflector.get(REQUIRES_KEY, proto.publishAndSend)).toBe('events.per_month');
     expect(reflector.get(REQUIRES_KEY, proto.view)).toBeUndefined();
     expect(reflector.get(REQUIRES_KEY, proto.schemes)).toBeUndefined();
   });
 });
+
+/** These cases never reach `publish-and-send`; its own unit file covers it. */
+const NO_PUBLISH_AND_SEND = {} as PublishAndSendService;
 
 describe('CostShareController', () => {
   const principal = { id: ORGANIZER } as never;
@@ -146,7 +152,7 @@ describe('CostShareController', () => {
   it('delegates to the service with the entitlement context the request carries', async () => {
     const h = harness();
     h.port.seed(snapshot());
-    const controller = new CostShareController(h.service);
+    const controller = new CostShareController(h.service, NO_PUBLISH_AND_SEND);
 
     const view = await controller.setTerms(
       principal,
@@ -178,7 +184,7 @@ describe('CostShareController', () => {
   it('answers 400 with the field errors, 409 once sent, 404 for a stranger', async () => {
     const h = harness();
     h.port.seed(snapshot({ type: 'date' }));
-    const controller = new CostShareController(h.service);
+    const controller = new CostShareController(h.service, NO_PUBLISH_AND_SEND);
 
     const bad = await controller
       .setTerms(

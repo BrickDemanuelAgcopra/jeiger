@@ -272,6 +272,19 @@ gh variable set KUBE_OIDC_AUDIENCE --body 'jeiger-k8s'
 gh variable set KUBE_CA_CERT       --body "$(sudo base64 -w0 /var/lib/rancher/k3s/server/tls/server-ca.crt)"
 ```
 
+Optional, and also not secrets: Stripe's publishable keys (TASK-191, PRD §12
+q475). `web-build-args.sh` bakes one into `web-consumer` and `web-business`
+for its environment, refuses anything not shaped `pk_test_…`/`pk_live_…`, and
+omits it when unset, in which case those images say payments are not available.
+They are repository variables, not environment ones, because the job that
+resolves the build matrix declares no environment. A web image is built at
+the tag, so set the variable **before** tagging:
+
+```sh
+gh variable set STRIPE_PUBLISHABLE_KEY_PROD      # paste the pk_… at the prompt
+gh variable set STRIPE_PUBLISHABLE_KEY_STAGING
+```
+
 ### 3. The environments and the approval
 
 ```sh

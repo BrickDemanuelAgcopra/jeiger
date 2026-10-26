@@ -154,6 +154,14 @@ import { EventService } from './lifecycle/event.service.js';
 import { MeEventsController } from './me-events.controller.js';
 import { GroupEventsController } from './group-events.controller.js';
 import { EVENT_NEGOTIATION } from './negotiation/event-negotiation.port.js';
+import { EventInviteeSource } from './invitees/event-invitee.source.js';
+import { EventPreviewImageController } from './preview/event-preview-image.controller.js';
+import { EventPreviewImageService } from './preview/event-preview-image.service.js';
+import { InviteeSourceRegistry } from './invitees/invitee-source.registry.js';
+import { InviteeSuggestionsController } from './invitees/invitee-suggestions.controller.js';
+import { InviteeSuggestionsService } from './invitees/invitee-suggestions.service.js';
+import { EVENT_SEND_PUBLICATION } from './negotiation/event-send-publication.port.js';
+import { EventSendPublicationProvider } from './negotiation/event-send-publication.provider.js';
 import { EventNegotiationProvider } from './negotiation/event-negotiation.provider.js';
 import { EventParticipantService } from './participants/event-participant.service.js';
 import { InviteThrottle } from './participants/invite-throttle.js';
@@ -204,6 +212,10 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     EventFormRulesController,
     EventsController,
     EventParticipantsController,
+    // TASK-170 · `EVT-11`: the invitee picker, its own segment under `/events/:eventId`.
+    InviteeSuggestionsController,
+    // TASK-170 · `EVT-13`: a shared link's picture, its own segment under `/events/:eventId`.
+    EventPreviewImageController,
     // P87b · `EVT-10`. Under `/me`, so no literal competes with `GET /events/:eventId`.
     MeEventTemplatesController,
     MeEventsController,
@@ -241,6 +253,11 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     EventService,
     EventParticipantService,
     InviteThrottle,
+    // TASK-170 · `EVT-11`: social, group and rsvp register sources here (q1266).
+    InviteeSourceRegistry,
+    InviteeSuggestionsService,
+    EventInviteeSource,
+    EventPreviewImageService,
     // P87b · `EVT-10`.
     EventTemplateStore,
     EventTemplateService,
@@ -260,6 +277,9 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     // P45. Cost-share decides the negotiation columns; this module stores them.
     EventNegotiationProvider,
     { provide: EVENT_NEGOTIATION, useExisting: EventNegotiationProvider },
+    // TASK-170 · `EVT-12`. A publish a send can take back (PRD §12 q1263).
+    EventSendPublicationProvider,
+    { provide: EVENT_SEND_PUBLICATION, useExisting: EventSendPublicationProvider },
     // P48. What an RSVP needs to know about its event.
     EventRsvpsProvider,
     { provide: EVENT_RSVPS, useExisting: EventRsvpsProvider },
@@ -313,8 +333,11 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     PUBLIC_EVENTS,
     EVENT_DATE_FACTS,
     EVENT_NEGOTIATION,
+    EVENT_SEND_PUBLICATION,
     EVENT_RSVPS,
     EventAttendanceRegistry,
+    // TASK-170: where social, group and rsvp register who the invitee picker may suggest.
+    InviteeSourceRegistry,
     // P61: where P67's dating module registers "are these two a match?".
     DateEventMatchRegistry,
     // P49: what `EventJobsModule`'s workers run.

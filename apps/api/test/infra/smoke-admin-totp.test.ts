@@ -144,6 +144,11 @@ describe.skipIf(!hasTools)('the admin login with a second factor', () => {
             digits: TOTP_PARAMETERS.digits,
             period: TOTP_PARAMETERS.period,
             window: TOTP_PARAMETERS.window,
+            // The script computes its code in a python subprocess, on the
+            // machine's clock; verify on that clock, not on this process's
+            // `Date`, which TASK-165's clock-shift runs move (clock-shift run
+            // 40182749882: "That code did not match").
+            timestamp: performance.timeOrigin + performance.now(),
           }) !== null;
         if (!valid || refuseFirst > 0) {
           refuseFirst = Math.max(0, refuseFirst - 1);

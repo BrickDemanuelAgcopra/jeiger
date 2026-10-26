@@ -16922,6 +16922,24 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/invitee-suggestions": {
+    "get": {
+      "operationId": "InviteeSuggestionsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "query:q?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:InviteeSuggestionListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/online/zoom": {
     "post": {
       "operationId": "EventOnlineController_createZoomMeeting_v1",
@@ -17010,6 +17028,26 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/participants/publish-and-send": {
+    "post": {
+      "operationId": "CostShareController_publishAndSend_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CostShareSendDto!",
+      "responses": {
+        "200": "application/json:CostShareViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/participants/send": {
     "post": {
       "operationId": "CostShareController_send_v1",
@@ -17026,6 +17064,20 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/preview-image": {
+    "get": {
+      "operationId": "EventPreviewImageController_image_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

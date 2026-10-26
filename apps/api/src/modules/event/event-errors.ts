@@ -16,6 +16,8 @@
  * - **403** `not_permitted` — a group permission the caller lacks, named.
  * - **403** `invitee_not_eligible` — P61: `date_event.require_match` refused a
  *   Date Event invitee; `refusal` says why (`DATE_EVENT_INVITEE_REFUSALS`).
+ *   TASK-170: also an account an organizer may not add (not live, a host, or
+ *   blocked either way) — with no `refusal`, so it says nothing about why.
  * - **429** `throttled` — the per-organizer invite ceiling, with `retryAfter`.
  * - **409** `integration_unavailable`, `integration_required` — P49: the Zoom or
  *   Google Calendar connection an action needs is not configured or not made.

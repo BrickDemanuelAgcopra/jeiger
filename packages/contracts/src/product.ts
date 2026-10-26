@@ -510,3 +510,16 @@ export const ProductSearchResultSchema = z
   .object({ items: z.array(ProductSummarySchema), hasMore: z.boolean() })
   .strict();
 export type ProductSearchResult = z.infer<typeof ProductSearchResultSchema>;
+
+/**
+ * What `POST /products/:id/actions` answers (`ProductActionResponse`): the
+ * action recorded, and — for a `visit` — the moderated URL to open (TASK-180).
+ */
+export const ProductActionResultSchema = z
+  .object({
+    recorded: z.boolean(),
+    type: ProductActionTypeSchema,
+    url: z.string().optional(),
+  })
+  .strict();
+export type ProductActionResult = z.infer<typeof ProductActionResultSchema>;

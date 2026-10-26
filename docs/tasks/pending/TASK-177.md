@@ -1,0 +1,3 @@
+- [ ] TASK-177 · EVT-18 · PRD §12 q1269 · **Design with Canva** (flag `canva` off): Canva Connect OAuth code + PKCE S256, single-use session-bound `state`, redirect allow-list from config; `CANVA_CLIENT_SECRET` in `api-core` only (the web callback only forwards code+state server-side); tokens column-encrypted, never logged (pino redaction test); refresh-token rotation exactly as Canva's Connect docs say; a 1080×1080 design, its export fetched server-side from an allow-listed host with a size cap through the MED-* pipeline; scope table with the endpoint each needs; a fake Canva server in tests; the staging Sealed Secret as a DRAFT block typed with `read -s`.
+
+Part: Part H

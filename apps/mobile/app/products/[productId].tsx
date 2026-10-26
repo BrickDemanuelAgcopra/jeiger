@@ -26,7 +26,7 @@ import {
   type GateOutcome,
   type Product,
 } from '@jeiger/contracts';
-import { Badge, Button, formatMoney, GlassSurface, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, formatMoney, GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
 
 import { Gate } from '@/components/Gate';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -38,6 +38,10 @@ import { rememberAdHandoff } from '@/lib/ad-handoff';
 import { gateAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
+
+/** Whether a `Gate` with this outcome draws anything. */
+const offered = (outcome: GateOutcome | undefined): boolean =>
+  outcome !== undefined && outcome !== 'hide';
 
 /** The gated actions, as feature keys. Ungated ones are not asked about. */
 const GATED_KEYS = Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS) as readonly FeatureKey[];
@@ -55,6 +59,8 @@ export default function ProductScreen() {
   const [gates, setGates] = useState<Partial<Record<FeatureKey, GateOutcome>>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // q1290: Create Event expands to Create Meetup Event and Set Up a Date.
+  const [creating, setCreating] = useState(false);
 
   const read = useCallback(async (): Promise<void> => {
     if (productId === undefined) return;
@@ -193,35 +199,62 @@ export default function ProductScreen() {
             Share
           </Button>
 
-          <Gate
-            outcome={gates['event.create.meetup']}
-            upgradeMessage="Creating Meetup Events needs a different plan."
-            testID="gate-meetup"
-          >
+          {/* q1290: one Create Event, drawn when a child would be (a `Gate`
+            draws nothing for `hide` or an unresolved outcome); each child keeps
+            its own gate and upgrade message. */}
+          {offered(gates['event.create.meetup']) || offered(gates['event.create.date']) ? (
             <Button
               variant="secondary"
               fullWidth
-              onPress={() => void draft('meetup')}
-              testID="product-meetup"
+              expanded={creating}
+              iconLeft={<Icon name="calendar-plus" size={16} color={theme.colors.foreground} />}
+              iconRight={
+                <Icon
+                  name={creating ? 'chevron-down' : 'chevron-right'}
+                  size={16}
+                  color={theme.colors.foregroundSubtle}
+                />
+              }
+              onPress={() => setCreating((open) => !open)}
+              testID="product-create-event"
             >
-              Create Meetup
+              Create Event
             </Button>
-          </Gate>
+          ) : null}
 
-          <Gate
-            outcome={gates['event.create.date']}
-            upgradeMessage="Creating Date Events needs a different plan."
-            testID="gate-date"
-          >
-            <Button
-              variant="secondary"
-              fullWidth
-              onPress={() => void draft('date')}
-              testID="product-date"
-            >
-              Set Up a Date
-            </Button>
-          </Gate>
+          {creating ? (
+            <>
+              <Gate
+                outcome={gates['event.create.meetup']}
+                upgradeMessage="Creating Meetup Events needs a different plan."
+                testID="gate-meetup"
+              >
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => void draft('meetup')}
+                  testID="product-meetup"
+                >
+                  Create Meetup Event
+                </Button>
+              </Gate>
+
+              <Gate
+                outcome={gates['event.create.date']}
+                upgradeMessage="Creating Date Events needs a different plan."
+                testID="gate-date"
+              >
+                <Button
+                  variant="uv"
+                  fullWidth
+                  onPress={() => void draft('date')}
+                  testID="product-date"
+                >
+                  Set Up a Date
+                </Button>
+              </Gate>
+            </>
+          ) : null}
 
           <Gate
             outcome={gates['gift.send']}
