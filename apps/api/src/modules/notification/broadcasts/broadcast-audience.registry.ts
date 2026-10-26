@@ -63,8 +63,35 @@ export const PLATFORM_SENDER_NAME = 'JEIGER Community';
 export interface BroadcastAudiencePage {
   /** Account ids, ascending — the keyset order. */
   readonly userIds: readonly string[];
-  /** The last id of this page, or `null` when the audience is exhausted. */
+  /**
+   * TASK-174 (q1281): people on this page with no account — a Meetup's emailed
+   * guests — reached by email alone with `events.broadcast_contact`. Not
+   * recorded as recipients (that table names accounts).
+   */
+  readonly contacts?: readonly BroadcastContact[];
+  /** The last key of this page, or `null` when the audience is exhausted. */
   readonly nextCursor: string | null;
+}
+
+export interface BroadcastContact {
+  /** The owner's own id for them, for the notification's idempotency. */
+  readonly key: string;
+  readonly email: string;
+  readonly displayName: string;
+  /** The bare subject link the message carries — never a token (q1281). */
+  readonly link: string;
+}
+
+/**
+ * TASK-174 (q1281): a subject's own rules on top of the throttles — a Meetup's
+ * lifetime cap and its spam guard, and the `can()` key its blasts need.
+ */
+export interface BroadcastSubjectRules {
+  readonly capability: 'event.blast' | null;
+  /** The most broadcasts this subject may ever have; `null` = no lifetime cap. */
+  readonly maxEver: number | null;
+  /** Refused while more than `max` invitees have not answered. */
+  readonly unanswered: { readonly count: number; readonly max: number } | null;
 }
 
 export interface BroadcastAudienceSource {
@@ -96,6 +123,8 @@ export interface BroadcastAudienceSource {
    * on a subject a segment cannot be saved over (an event).
    */
   segmentScope?(subjectId: string): Promise<readonly string[]>;
+  /** TASK-174: rules this subject adds; absent or `null` = none. */
+  subjectRules?(subjectId: string): Promise<BroadcastSubjectRules | null>;
 }
 
 /** Thrown for a subject type no module registered — the caller answers 404. */

@@ -36,8 +36,10 @@ import {
   BroadcastAudienceRegistry,
   PLATFORM_SENDER_NAME,
   type BroadcastAudienceSource,
+  type BroadcastContact,
   type BroadcastRuleAudience,
   type BroadcastSubjectDescription,
+  type BroadcastSubjectRules,
 } from '../../../src/modules/notification/broadcasts/broadcast-audience.registry.js';
 import {
   BroadcastRejectedError,
@@ -78,6 +80,9 @@ class FakeSource implements BroadcastAudienceSource {
   readonly pageCalls: { audience: BroadcastRuleAudience; cursor: string | null; limit: number }[] =
     [];
   describeThrows = false;
+  /** TASK-174: a Meetup's rules, and its emailed guests on the first page. */
+  rules: BroadcastSubjectRules | null = null;
+  contacts: BroadcastContact[] = [];
 
   constructor(
     readonly subjectType: 'group' | 'event',
@@ -119,11 +124,19 @@ class FakeSource implements BroadcastAudienceSource {
     audience: BroadcastRuleAudience,
     cursor: string | null,
     limit: number,
-  ): Promise<{ userIds: string[]; nextCursor: string | null }> {
+  ): Promise<{ userIds: string[]; contacts?: BroadcastContact[]; nextCursor: string | null }> {
     this.pageCalls.push({ audience, cursor, limit });
     const all = this.people(subjectId, audience).filter((id) => cursor === null || id > cursor);
     const userIds = all.slice(0, limit);
-    return { userIds, nextCursor: userIds.length < limit ? null : (userIds.at(-1) ?? null) };
+    return {
+      userIds,
+      ...(cursor === null && this.contacts.length > 0 ? { contacts: this.contacts } : {}),
+      nextCursor: userIds.length < limit ? null : (userIds.at(-1) ?? null),
+    };
+  }
+
+  async subjectRules(): Promise<BroadcastSubjectRules | null> {
+    return this.rules;
   }
 
   async among(subjectId: string, userIds: readonly string[]): Promise<ReadonlySet<string>> {
@@ -264,6 +277,8 @@ interface Harness {
   enqueue: ReturnType<typeof vi.fn>;
   flagOn: { value: boolean | 'throws' };
   limits: { subject: BroadcastWindowLimit; sender: BroadcastWindowLimit; pageSize: number };
+  /** TASK-174: what `can()` answers for a Meetup's `event.blast`. */
+  plan: { allowed: boolean };
 }
 
 const GROUP_MEMBERS = [member(1), member(2), member(3), member(4), member(5), ORGANIZER];
@@ -351,6 +366,7 @@ function harness(): Harness {
     ),
   };
 
+  const plan = { allowed: true };
   const service = new BroadcastService(
     store as unknown as BroadcastStore,
     registry,
@@ -359,8 +375,14 @@ function harness(): Harness {
     { trigger } as never,
     { add: enqueue } as never,
     names,
+    undefined,
+    {
+      can: vi.fn(async () =>
+        plan.allowed ? { allowed: true } : { allowed: false, reason: 'plan' },
+      ),
+    } as never,
   );
-  return { service, store, groups, events, trigger, enqueue, flagOn, limits };
+  return { service, store, groups, events, trigger, enqueue, flagOn, limits, plan };
 }
 
 const organizer: BroadcastActor = { userId: ORGANIZER, entitlement: { country: 'GB' } };
@@ -1051,5 +1073,105 @@ describe('BroadcastService — the edges', () => {
     h.store.trackingFor = async () => new Map();
     const list = await h.service.list(organizer, 'group', GROUP);
     expect(list.items[0]?.tracking).toMatchObject({ notified: 0, opened: 0 });
+  });
+});
+
+/* ------------------------------------------------- TASK-174 · Meetup blasts */
+
+function rules(overrides: Partial<BroadcastSubjectRules> = {}): BroadcastSubjectRules {
+  return {
+    capability: 'event.blast',
+    maxEver: 2,
+    unanswered: { count: 0, max: 100 },
+    ...overrides,
+  };
+}
+
+describe('a Meetup’s blasts (TASK-174 · NOT-4, q1281)', () => {
+  let h: Harness;
+  const meetup = {
+    subjectType: 'event' as const,
+    subjectId: EVENT,
+    audience: { kind: 'going' as const },
+  };
+
+  beforeEach(() => {
+    h = harness();
+    h.limits.subject = { max: 50, windowHours: 24 };
+  });
+
+  it('reaches emailed guests by email with the bare event link, beside the accounts', async () => {
+    h.events.rules = rules();
+    h.events.contacts = [
+      {
+        key: 'g1',
+        email: 'vee@example.com',
+        displayName: 'Vee',
+        link: 'https://jeiger.com/events/' + EVENT,
+      },
+    ];
+    const sent = await send(h, meetup);
+    await drain(h, sent.id);
+    const contact = h.trigger.mock.calls
+      .map(
+        ([trigger]) =>
+          trigger as {
+            templateKey: string;
+            recipients: unknown[];
+            variables: Record<string, string>;
+          },
+      )
+      .find((trigger) => trigger.templateKey === 'events.broadcast_contact');
+    expect(contact?.recipients).toEqual([{ email: 'vee@example.com', displayName: 'Vee' }]);
+    expect(contact?.variables.link).toBe('https://jeiger.com/events/' + EVENT);
+    expect(contact?.variables.link).not.toContain('?');
+    // Accounts still get the ordinary broadcast.
+    expect(
+      h.trigger.mock.calls.some(
+        ([trigger]) =>
+          (trigger as { templateKey: string }).templateKey === 'events.organizer_broadcast',
+      ),
+    ).toBe(true);
+  });
+
+  it('stops at the lifetime cap, whatever the window', async () => {
+    h.events.rules = rules({ maxEver: 2 });
+    await send(h, meetup, NOW);
+    await send(h, meetup, new Date(NOW.getTime() + 1_000));
+    const third = await refusal(send(h, meetup, new Date(NOW.getTime() + 2_000)));
+    expect(third).toBeInstanceOf(HttpException);
+    expect((third as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    expect((third as HttpException).getResponse()).toMatchObject({ reason: 'blast_limit', max: 2 });
+  });
+
+  it('refuses while too many invitees have not answered, naming both numbers', async () => {
+    h.events.rules = rules({ unanswered: { count: 101, max: 100 } });
+    const refused = await refusal(send(h, meetup));
+    expect(refused).toBeInstanceOf(UnprocessableEntityException);
+    expect((refused as UnprocessableEntityException).getResponse()).toMatchObject({
+      reason: 'too_many_unanswered',
+      count: 101,
+      max: 100,
+    });
+    expect(h.store.rows).toHaveLength(0);
+  });
+
+  it('asks the plan for event.blast, and sends nothing without it', async () => {
+    h.events.rules = rules();
+    h.plan.allowed = false;
+    const refused = await refusal(send(h, meetup));
+    expect(refused).toBeInstanceOf(ForbiddenException);
+    expect((refused as ForbiddenException).getResponse()).toMatchObject({
+      reason: 'capability',
+      key: 'event.blast',
+    });
+    expect(h.store.rows).toHaveLength(0);
+  });
+
+  it('leaves every other subject to the throttles alone', async () => {
+    h.events.rules = null;
+    h.plan.allowed = false;
+    await send(h, meetup);
+    expect(h.store.rows).toHaveLength(1);
   });
 });

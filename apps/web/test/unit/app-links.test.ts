@@ -116,6 +116,22 @@ describe('/.well-known/apple-app-site-association', () => {
     ]);
   });
 
+  it('leaves a Meetup invitation link to the browser, before claiming /events/* (TASK-174, q1282)', async () => {
+    process.env['APPLE_APP_ID'] = 'ABCDE12345.app.jeiger';
+    const body = (await (await aasa()).json()) as {
+      applinks: { details: { components: { '/': string; exclude?: boolean }[] }[] };
+    };
+    const components = body.applinks.details[0]?.components ?? [];
+    const excluded = components.findIndex(
+      (component) => component['/'] === '/events/*/rsvp' && component.exclude === true,
+    );
+    const events = components.findIndex(
+      (component) => component['/'] === '/events/*' && component.exclude !== true,
+    );
+    expect(excluded).toBeGreaterThanOrEqual(0);
+    expect(excluded).toBeLessThan(events);
+  });
+
   it('claims the affiliate link, so a partner’s shared address opens the app (TASK-106s)', async () => {
     process.env['APPLE_APP_ID'] = 'ABCDE12345.app.jeiger';
     const { affiliateLinkPath } = await import('@jeiger/contracts');

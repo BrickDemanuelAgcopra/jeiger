@@ -58,6 +58,7 @@ import {
   RegistrationQuestions,
 } from '@/components/events/registration-questions';
 import { AdSlot } from '@/components/ads/ad-slot';
+import { EventShareQr } from '@/components/events/event-share-qr';
 import { FundraisingSection } from '@/components/events/fundraising-section';
 import { OrganizerActions } from '@/components/events/organizer-actions';
 import { glassPanel, panelTile } from '@/components/events/panels';
@@ -75,6 +76,7 @@ import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
 import { cachedPublicFlags } from '@/lib/server/cached';
+import { eventShareQr } from '@/lib/server/event-share-qr';
 import { CohostInvitationPrompt } from '@/components/events/cohost-invitation-prompt';
 import { InvitationStyleFrame } from '@/components/events/style/invitation-style-frame';
 import { csrfToken } from '@/lib/server/csrf';
@@ -329,6 +331,8 @@ export default async function EventPage({
 
   // TASK-173 · `RSVP-6`, `RSVP-7`: a published Meetup's RSVP, when it is open.
   const meetupRsvp = event.type === 'meetup' ? await meetupPublicGuests(event.id) : null;
+  // TASK-174 · `EVT-13`: the share QR, when the API draws one for this viewer.
+  const shareQr = published && (await eventShareQr(event.id, 'svg')) !== null;
   const meetupMine = meetupRsvp?.open === true ? await myMeetupGuest(event.id) : null;
   const meetupMode = signedIn
     ? ('signed_in' as const)
@@ -517,6 +521,7 @@ export default async function EventPage({
             </>
           )}
         </div>
+        {shareQr ? <EventShareQr eventId={event.id} /> : null}
         {!signedIn ? (
           <p className="text-sm">
             <Link

@@ -123,7 +123,15 @@ describe('the routes are one contract with the copy and the phone', () => {
   });
 
   it('offers an event every audience but custom as a counted choice', () => {
-    expect(ruleAudiencesOf('event')).toEqual(['attendees', 'going', 'maybe', 'waitlist']);
+    // TASK-174: Can't Go and Invited are a Meetup's; the page offers them only there.
+    expect(ruleAudiencesOf('event')).toEqual([
+      'attendees',
+      'going',
+      'maybe',
+      'waitlist',
+      'declined',
+      'invited',
+    ]);
     expect(ruleAudiencesOf('group')).toEqual(['members']);
   });
 });

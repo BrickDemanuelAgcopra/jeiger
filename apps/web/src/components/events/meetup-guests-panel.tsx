@@ -17,7 +17,7 @@
  * it off.
  */
 
-import { useActionState, useEffect, useId } from 'react';
+import { useActionState, useEffect, useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Badge, Button, Checkbox, Input } from '@jeiger/ui';
@@ -28,6 +28,7 @@ import {
   type MeetupRsvpSettingsView,
 } from '@jeiger/contracts';
 
+import { meetupGuestLink, resendMeetupInvitation } from '@/actions/meetup-invitations.actions';
 import { decideMeetupGuest, saveMeetupRsvpSettings } from '@/actions/meetup-rsvp.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
@@ -40,6 +41,8 @@ const OPTIONS = [
   'shareLinkRsvp',
   'hideGuestList',
   'hideGuestCount',
+  // TASK-174 · `NOT-4` (q1280).
+  'remindersEnabled',
 ] as const;
 
 /** The deadline as the event's own wall clock — the same text on the server and here. */
@@ -230,6 +233,11 @@ function GuestRow({
           {guest.source === 'participant' ? (
             <span className="text-xs">{t('costShare')}</span>
           ) : null}
+          {guest.source === 'email' && guest.lastSentAt !== null ? (
+            <span className="text-xs text-foreground-muted">
+              {t('lastSent', { at: new Date(guest.lastSentAt) })}
+            </span>
+          ) : null}
         </span>
         <span className="flex gap-2">
           {decisions.map((decision) => (
@@ -251,6 +259,103 @@ function GuestRow({
         </span>
       </div>
       <FormError result={result} />
+      {guest.source === 'email' ? (
+        <InvitationLinkActions csrf={csrf} eventId={eventId} guest={guest} />
+      ) : null}
     </li>
+  );
+}
+
+/** The statuses an invitation may be sent again from (q1279): not answered, not refused. */
+const RESENDABLE: ReadonlySet<string> = new Set(['invited', 'sent', 'send_error']);
+
+/**
+ * An emailed guest's link (TASK-174 · `NOT-3`, q1277): copy the link they
+ * were sent, replace it (the old one stops working), or send it again. The
+ * link is shown in a read-only box as well as copied, for a browser that
+ * refuses the clipboard.
+ */
+function InvitationLinkActions({
+  csrf,
+  eventId,
+  guest,
+}: {
+  readonly csrf: string;
+  readonly eventId: string;
+  readonly guest: MeetupGuestRow;
+}): React.JSX.Element {
+  const t = useTranslations('events.meetupGuests');
+  const router = useRouter();
+  const id = useId();
+  const [link, ask, asking] = useActionState(meetupGuestLink, undefined);
+  const [resent, resend, resending] = useActionState(resendMeetupInvitation, undefined);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (link?.ok !== true) return;
+    navigator.clipboard
+      ?.writeText(link.data.url)
+      .then(() => setCopied(true))
+      .catch(() => setCopied(false));
+  }, [link]);
+  useEffect(() => {
+    if (resent?.ok === true) router.refresh();
+  }, [resent, router]);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {(['copy', 'new'] as const).map((kind) => (
+          <form key={kind} action={ask}>
+            <EventFields csrf={csrf} eventId={eventId} />
+            <input type="hidden" name="guestId" value={guest.id} />
+            <input type="hidden" name="kind" value={kind} />
+            <Button
+              type="submit"
+              size="sm"
+              variant="ghost"
+              loading={asking}
+              aria-label={t(`link.${kind}`, { name: guest.name })}
+            >
+              {t(`linkShort.${kind}`)}
+            </Button>
+          </form>
+        ))}
+        {RESENDABLE.has(guest.status) ? (
+          <form action={resend}>
+            <EventFields csrf={csrf} eventId={eventId} />
+            <input type="hidden" name="guestId" value={guest.id} />
+            <Button
+              type="submit"
+              size="sm"
+              variant="ghost"
+              loading={resending}
+              aria-label={t('link.resend', { name: guest.name })}
+            >
+              {t('linkShort.resend')}
+            </Button>
+          </form>
+        ) : null}
+      </div>
+      {link?.ok === true ? (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-link`} className="text-xs">
+            {copied ? t('link.copied') : t('link.label')}
+          </label>
+          <input
+            id={`${id}-link`}
+            readOnly
+            value={link.data.url}
+            className="rounded-md border border-border bg-surface px-2 py-1 text-xs"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </div>
+      ) : null}
+      <FormError result={link} />
+      <FormError result={resent} />
+      {resent?.ok === true ? (
+        <output className="text-xs" aria-live="polite">
+          {t('link.resent')}
+        </output>
+      ) : null}
+    </div>
   );
 }

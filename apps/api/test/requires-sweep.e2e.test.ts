@@ -173,6 +173,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   // P78: Apple's signed payload and Play's Pub/Sub OIDC push, verified in full.
   { controller: 'StoreWebhookController', handlers: 'all', reason: 'signed-callback' },
   { controller: 'UnsubscribeController', handlers: 'all', reason: 'signed-callback' },
+  // TASK-174 · Amazon SNS posting SES bounces and complaints: signature, certificate host, topic.
+  { controller: 'SesEventsController', handlers: 'all', reason: 'signed-callback' },
   // P70 · `VER-1`. The ID provider's decision, verified by its HMAC over the raw body.
   { controller: 'VeriffWebhookController', handlers: 'all', reason: 'signed-callback' },
   // P97b · `RST-2`. A reply to a Guest Manager text, verified by Telnyx's Ed25519 over the raw body (TASK-111).

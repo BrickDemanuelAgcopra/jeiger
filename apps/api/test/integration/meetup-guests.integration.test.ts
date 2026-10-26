@@ -32,6 +32,9 @@ import { CreateEventDrafts1789001600000 } from '../../src/migrations/17890016000
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
 import { CreateMeetupGuests1789012530000 } from '../../src/migrations/1789012530000-CreateMeetupGuests.js';
+import { MeetupInvitations1789012540000 } from '../../src/migrations/1789012540000-MeetupInvitations.js';
+import { CreateOrganizerBroadcasts1789007700000 } from '../../src/migrations/1789007700000-CreateOrganizerBroadcasts.js';
+import { BroadcastSegments1789009800000 } from '../../src/migrations/1789009800000-BroadcastSegments.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateRsvpTables1789003000000 } from '../../src/migrations/1789003000000-CreateRsvpTables.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
@@ -81,6 +84,10 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       await new CreateRsvpTables1789003000000().up(runner);
       await new CreateEventWaitlistAndCheckIns1789007100000().up(runner);
       await new CreateMeetupGuests1789012530000().up(runner);
+      // TASK-174: the columns the store now reads, and the broadcast CHECK it rebuilds.
+      await new CreateOrganizerBroadcasts1789007700000().up(runner);
+      await new BroadcastSegments1789009800000().up(runner);
+      await new MeetupInvitations1789012540000().up(runner);
     } finally {
       await runner.release();
     }
@@ -180,6 +187,7 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
           envelope: Buffer.from(value),
           index: value.trim().toLowerCase(),
         }),
+        open: (_field: string, envelope: Buffer) => envelope.toString(),
       } as never,
       challenges as never,
       {
@@ -187,6 +195,11 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
           new Map(ids.map((id) => [id, `Person ${id.slice(0, 4)}`])),
       } as never,
       { can: async () => ({ allowed: true }) } as never,
+      {
+        seal: (_field: string, value: string) => Buffer.from(value),
+        open: (_field: string, envelope: Buffer) => envelope.toString(),
+      } as never,
+      { reasonsFor: async () => new Map() } as never,
     );
     const retention = new MeetupGuestRetention(
       guests,
@@ -206,6 +219,7 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
           shareLinkRsvp: true,
           hideGuestList: false,
           hideGuestCount: false,
+          remindersEnabled: true,
         },
         ...overrides,
       } as never);

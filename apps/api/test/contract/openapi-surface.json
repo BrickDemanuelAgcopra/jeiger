@@ -17091,6 +17091,60 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/guests/{guestId}/link": {
+    "post": {
+      "operationId": "MeetupInvitationsController_link_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/{guestId}/new-link": {
+    "post": {
+      "operationId": "MeetupInvitationsController_newLink_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/{guestId}/resend": {
+    "post": {
+      "operationId": "MeetupInvitationsController_resend_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/guests/email-code": {
     "post": {
       "operationId": "MeetupGuestsController_emailCode_v1",
@@ -17116,6 +17170,42 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/invitations": {
+    "post": {
+      "operationId": "MeetupInvitationsController_invite_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:MeetupInvitationsDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/invitations/preview": {
+    "post": {
+      "operationId": "MeetupInvitationsController_preview_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:GuestImportTextDto|multipart/form-data:GuestImportTextDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -17515,6 +17605,34 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/qr.png": {
+    "get": {
+      "operationId": "EventShareQrController_png_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/qr.svg": {
+    "get": {
+      "operationId": "EventShareQrController_svg_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

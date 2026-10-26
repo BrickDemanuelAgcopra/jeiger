@@ -325,6 +325,8 @@ export async function saveMeetupRsvpSettings(
       shareLinkRsvp: form.get('shareLinkRsvp') === 'on',
       hideGuestList: form.get('hideGuestList') === 'on',
       hideGuestCount: form.get('hideGuestCount') === 'on',
+      // TASK-174 (q1280).
+      remindersEnabled: form.get('remindersEnabled') === 'on',
     },
   });
   if (!parsed.success) return fromZod(parsed.error, 'Those settings could not be saved.');

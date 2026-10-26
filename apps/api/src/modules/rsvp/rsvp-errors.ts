@@ -29,6 +29,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -165,6 +167,10 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
        */
       case 'payments_unavailable': {
         throw new ServiceUnavailableException(body);
+      }
+      // TASK-174: the host's daily invitation ceiling; `retryAfterSeconds` says when.
+      case 'throttled': {
+        throw new HttpException(body, HttpStatus.TOO_MANY_REQUESTS);
       }
     }
   }

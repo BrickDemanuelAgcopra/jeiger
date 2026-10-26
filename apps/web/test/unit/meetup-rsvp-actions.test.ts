@@ -208,6 +208,7 @@ describe('the hosts', () => {
         questions: '[]',
         approvalRequired: 'on',
         shareLinkRsvp: 'on',
+        remindersEnabled: 'on',
       }),
     );
     expect(result).toEqual({ ok: true, data: null });
@@ -225,6 +226,7 @@ describe('the hosts', () => {
         shareLinkRsvp: true,
         hideGuestList: false,
         hideGuestCount: false,
+        remindersEnabled: true,
       },
     });
   });

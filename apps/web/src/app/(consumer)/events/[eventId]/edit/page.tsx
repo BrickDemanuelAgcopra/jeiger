@@ -80,6 +80,7 @@ import { hasSessionCookie } from '@/lib/server/session';
 import { friends, peopleIn } from '@/lib/server/social';
 import { topics } from '@/lib/server/taxonomy';
 import { MeetupGuestsPanel } from '@/components/events/meetup-guests-panel';
+import { MeetupInvitePanel } from '@/components/events/meetup-invite-panel';
 import { meetupGuestList, meetupRsvpSettings } from '@/lib/server/meetup-guests';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -398,6 +399,14 @@ export default async function EditEventPage({
           title={t('edit.sections.guests')}
           description={t('meetupGuests.sectionHint')}
         >
+          {/* TASK-174 · `NOT-3`: invite by email, when the API says hosts may. */}
+          {meetupSettings.invitationsOpen ? (
+            <MeetupInvitePanel
+              csrf={csrf}
+              eventId={event.id}
+              published={event.status === 'published'}
+            />
+          ) : null}
           <MeetupGuestsPanel
             csrf={csrf}
             eventId={event.id}

@@ -198,6 +198,10 @@ describe('placeholder and transactional flags', () => {
       'events.cancelled',
       // TASK-171 · `EVT-14`: the co-host notices fire from `modules/event`.
       'events.cohost_invited',
+      // TASK-174 · `NOT-3`, `NOT-4`: the Meetup invitation, a blast to an emailed guest, the reminder.
+      'events.meetup_invitation',
+      'events.broadcast_contact',
+      'events.meetup_reminder',
       'events.cohost_answered',
       'events.cancelled_by_cohost',
       'events.reminder',

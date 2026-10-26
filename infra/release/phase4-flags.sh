@@ -93,6 +93,7 @@ readonly EARLIER=(
   business_plan_holder organizer_plan_holder
   invitation_style
   meetup_rsvp
+  meetup_guest_import meetup_reminders meetup_blasts event_share_qr
 )
 
 readonly HELD_WHY='PRD §12 q864'

@@ -173,6 +173,8 @@ import { InvitationStyleService } from './style/invitation-style.service.js';
 import { InvitationStyleStore } from './style/invitation-style.store.js';
 import { EventPreviewImageController } from './preview/event-preview-image.controller.js';
 import { EventPreviewImageService } from './preview/event-preview-image.service.js';
+import { EventShareQrController } from './share-qr/event-share-qr.controller.js';
+import { EventShareQrService } from './share-qr/event-share-qr.service.js';
 import { InviteeSourceRegistry } from './invitees/invitee-source.registry.js';
 import { InviteeSuggestionsController } from './invitees/invitee-suggestions.controller.js';
 import { InviteeSuggestionsService } from './invitees/invitee-suggestions.service.js';
@@ -189,7 +191,12 @@ import {
   EventMediaOwnerContributor,
   EventSubjectContributor,
 } from './registrations/event-registrations.js';
-import { EVENT_MEETUP_PARTICIPANTS, EVENT_RSVPS } from './rsvps/event-rsvps.port.js';
+import { EventInviteQuota } from './rsvps/event-invite-quota.provider.js';
+import {
+  EVENT_INVITE_QUOTA,
+  EVENT_MEETUP_PARTICIPANTS,
+  EVENT_RSVPS,
+} from './rsvps/event-rsvps.port.js';
 import { EventRsvpsProvider } from './rsvps/event-rsvps.provider.js';
 import { EventAffinityContributor } from './search/event-affinity.contributor.js';
 import { EventSearchContributor } from './search/event-search.contributor.js';
@@ -240,6 +247,8 @@ import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry
     InviteeSuggestionsController,
     // TASK-170 · `EVT-13`: a shared link's picture, its own segment under `/events/:eventId`.
     EventPreviewImageController,
+    // TASK-174 · `EVT-13`: the share QR (q1282).
+    EventShareQrController,
     // TASK-171 · `EVT-14`: co-hosts, their own segment under `/events/:eventId`, and `/me`'s list.
     CohostsController,
     MeCohostInvitationsController,
@@ -290,6 +299,7 @@ import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry
     MeetupAddressGateRegistry,
     EventInviteeSource,
     EventPreviewImageService,
+    EventShareQrService,
     // TASK-171 · `EVT-14`.
     EventCohostStore,
     CohostService,
@@ -331,6 +341,8 @@ import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry
     { provide: EVENT_RSVPS, useExisting: EventRsvpsProvider },
     // TASK-173 · `RSVP-8`: a Meetup's cost-share participants, mirrored as guests.
     { provide: EVENT_MEETUP_PARTICIPANTS, useExisting: EventRsvpsProvider },
+    EventInviteQuota,
+    { provide: EVENT_INVITE_QUOTA, useExisting: EventInviteQuota },
     // P84a · `EVT-3`. The binding P43 left as a throwing stub.
     AiEventDrafter,
     { provide: EVENT_AI_DRAFTER, useExisting: AiEventDrafter },
@@ -386,6 +398,7 @@ import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry
     EVENT_INVITATION_STYLE,
     EVENT_RSVPS,
     EVENT_MEETUP_PARTICIPANTS,
+    EVENT_INVITE_QUOTA,
     EventAttendanceRegistry,
     // TASK-170: where social, group and rsvp register who the invitee picker may suggest.
     InviteeSourceRegistry,

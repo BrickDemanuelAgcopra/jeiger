@@ -44,6 +44,7 @@ export type SettingsWrite = Pick<
       | 'shareLinkRsvp'
       | 'hideGuestList'
       | 'hideGuestCount'
+      | 'remindersEnabled'
     >
   >;
 

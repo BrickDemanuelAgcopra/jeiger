@@ -23,23 +23,35 @@ import {
   RsvpReminders,
   type RsvpReminderJob,
 } from './rsvp-reminders.service.js';
+import {
+  MEETUP_REMINDER_JOB,
+  MeetupReminders,
+  type MeetupReminderJob,
+} from '../meetup/meetup-reminders.service.js';
 
 @Injectable()
 @Processor(RSVP_REMINDER_QUEUE)
-export class RsvpReminderProcessor extends JeigerWorkerHost<RsvpReminderJob> {
+export class RsvpReminderProcessor extends JeigerWorkerHost<RsvpReminderJob | MeetupReminderJob> {
   protected readonly queue = RSVP_REMINDER_QUEUE;
 
   constructor(
     queues: QueueService,
     private readonly reminders: RsvpReminders,
+    private readonly meetupReminders: MeetupReminders,
   ) {
     super(queues);
   }
 
-  protected async handle(job: Job<RsvpReminderJob>): Promise<void> {
-    if (job.name !== RSVP_REMINDER_JOB) {
-      throw new UnrecoverableError(`the reminder queue has no handler for job "${job.name}"`);
+  protected async handle(job: Job<RsvpReminderJob | MeetupReminderJob>): Promise<void> {
+    if (job.name === RSVP_REMINDER_JOB) {
+      await this.reminders.send(job.data);
+      return;
     }
-    await this.reminders.send(job.data);
+    // TASK-174 · `NOT-4`: a Meetup's per-guest reminders.
+    if (job.name === MEETUP_REMINDER_JOB) {
+      await this.meetupReminders.send(job.data as MeetupReminderJob);
+      return;
+    }
+    throw new UnrecoverableError(`the reminder queue has no handler for job "${job.name}"`);
   }
 }

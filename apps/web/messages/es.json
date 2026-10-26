@@ -1444,7 +1444,13 @@
       "manageTickets": "Entradas",
       "boost": "Impulsar",
       "broadcasts": "Avisos",
-      "officialHost": "Organizado por JEIGER Community"
+      "officialHost": "Organizado por JEIGER Community",
+      "shareQr": {
+        "alt": "Código QR del enlace de este evento",
+        "caption": "Escanéalo para abrir el evento. El código solo contiene su enlace público.",
+        "png": "Descargar QR (PNG)",
+        "svg": "Descargar QR (SVG)"
+      }
     },
     "mine": {
       "heading": "Mis eventos",
@@ -2084,7 +2090,8 @@
         "waitlist": "En lista de espera",
         "pending_approval": "Esperando a los anfitriones",
         "approved": "Va",
-        "withdrawn": "Se retiró"
+        "withdrawn": "Se retiró",
+        "unsubscribed": "Se dio de baja"
       },
       "waitlistPosition": "Número {position} en la fila",
       "bringing": "Con {count, plural, one {# invitado} other {# invitados}}",
@@ -2131,7 +2138,8 @@
         "plusOneNamesRequired": "Pedir el nombre de cada invitado",
         "shareLinkRsvp": "Permitir responder con el enlace",
         "hideGuestList": "Ocultar a los invitados quién viene",
-        "hideGuestCount": "Ocultar cuántos vienen"
+        "hideGuestCount": "Ocultar cuántos vienen",
+        "remindersEnabled": "Recordar a los invitados antes de que empiece"
       },
       "save": "Guardar ajustes",
       "saved": "Ajustes guardados.",
@@ -2146,7 +2154,8 @@
         "waitlist": "En lista de espera",
         "pending_approval": "Esperando a los anfitriones",
         "approved": "Va",
-        "withdrawn": "Se retiró"
+        "withdrawn": "Se retiró",
+        "unsubscribed": "Se dio de baja"
       },
       "position": "#{position} en la fila",
       "plusOnes": "+{count}",
@@ -2160,7 +2169,37 @@
         "approve": "Aprobar",
         "decline": "Rechazar",
         "admit": "Dejar entrar"
+      },
+      "lastSent": "Invitado el {at, date, medium}",
+      "link": {
+        "copy": "Copiar el enlace de invitación de {name}",
+        "new": "Crear un enlace nuevo para {name}; el anterior deja de funcionar",
+        "resend": "Enviar de nuevo la invitación a {name}",
+        "label": "Su enlace de invitación",
+        "copied": "Copiado — su enlace de invitación",
+        "resent": "Enviada de nuevo."
+      },
+      "linkShort": {
+        "copy": "Copiar enlace",
+        "new": "Enlace nuevo",
+        "resend": "Reenviar"
       }
+    },
+    "meetupInvite": {
+      "heading": "Invitar por correo",
+      "checkLabel": "Revisar una lista de invitados",
+      "textLabel": "Nombres y correos",
+      "textHint": "Una persona por línea: “Ana López <ana@example.com>”, “ana@example.com, Ana” o solo la dirección.",
+      "fileLabel": "O un archivo CSV o Excel (.xlsx)",
+      "fileHint": "Columnas llamadas nombre y correo (una columna de teléfono se lee pero no se guarda). Solo se guardan los invitados que invites.",
+      "check": "Revisar la lista",
+      "summary": "{count, plural, =0 {Nadie a quien invitar} one {# persona para invitar} other {# personas para invitar}} · {problems, plural, =0 {sin problemas} one {# línea por revisar} other {# líneas por revisar}} · se pueden invitar {remaining} más por correo",
+      "problemsLabel": "Líneas con un problema",
+      "rowsLabel": "Personas para invitar",
+      "sendLabel": "Enviar las invitaciones",
+      "send": "{count, plural, one {Enviar # invitación} other {Enviar # invitaciones}}",
+      "publishFirst": "Publica el Meetup primero: cada invitación abre su página.",
+      "sent": "{sent, plural, one {# invitación enviada} other {# invitaciones enviadas}}{failed, plural, =0 {.} other {; # no se pudieron enviar — reenvíalas desde la lista.}}"
     }
   },
   "messages": {
@@ -3969,7 +4008,9 @@
         "maybe": "Quizás",
         "waitlist": "La lista de espera",
         "members": "Todos los miembros",
-        "custom": "Personas que elijo"
+        "custom": "Personas que elijo",
+        "declined": "No pueden ir",
+        "invited": "Invitados que aún no responden"
       },
       "people": "{n, plural, one {# persona} other {# personas}}",
       "picked": "{n} elegidas",
@@ -3980,7 +4021,9 @@
         "going": "Voy",
         "maybe": "Quizás",
         "waitlist": "Lista de espera",
-        "member": "Miembro"
+        "member": "Miembro",
+        "declined": "No puede ir",
+        "invited": "Invitado"
       },
       "nobodyToPick": "Todavía no hay nadie a quien elegir.",
       "title": "Título",
@@ -4022,7 +4065,9 @@
         "maybe": "Quizás",
         "waitlist": "Lista de espera",
         "members": "Miembros",
-        "custom": "Personas elegidas"
+        "custom": "Personas elegidas",
+        "declined": "No pueden ir",
+        "invited": "Invitados"
       },
       "statusName": {
         "queued": "En cola",
@@ -4045,7 +4090,9 @@
         "attendees": "Asistentes (CSV)",
         "going": "Voy (CSV)",
         "maybe": "Quizás (CSV)",
-        "waitlist": "Lista de espera (CSV)"
+        "waitlist": "Lista de espera (CSV)",
+        "declined": "No pueden ir (CSV)",
+        "invited": "Invitados (CSV)"
       },
       "toEvent": "Volver al evento"
     },

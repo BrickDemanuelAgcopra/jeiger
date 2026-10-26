@@ -51,6 +51,9 @@ export const BROADCAST_AUDIENCE_KINDS = [
   'waitlist',
   'custom',
   'segment',
+  // TASK-174 · `NOT-4` (q1281): a Meetup's Can't Go and its unanswered invitees.
+  'declined',
+  'invited',
 ] as const;
 export const BroadcastAudienceKindSchema = z.enum(BROADCAST_AUDIENCE_KINDS);
 export type BroadcastAudienceKind = z.infer<typeof BroadcastAudienceKindSchema>;
@@ -65,7 +68,7 @@ export type BroadcastAudienceKind = z.infer<typeof BroadcastAudienceKindSchema>;
  */
 export const BROADCAST_AUDIENCES_BY_SUBJECT = {
   group: ['members', 'custom', 'segment'],
-  event: ['attendees', 'going', 'maybe', 'waitlist', 'custom'],
+  event: ['attendees', 'going', 'maybe', 'waitlist', 'custom', 'declined', 'invited'],
   network: ['members', 'custom', 'segment'],
 } as const satisfies Readonly<Record<BroadcastSubjectType, readonly BroadcastAudienceKind[]>>;
 

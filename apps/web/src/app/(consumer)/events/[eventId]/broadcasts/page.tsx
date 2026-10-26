@@ -69,7 +69,10 @@ export default async function EventBroadcastsPage({
   if (history === null) notFound();
 
   const open = rules?.open === true;
-  const kinds = ruleAudiencesOf('event');
+  // TASK-174 (q1281): Can't Go and Invited are a Meetup's guest list; other events have neither.
+  const kinds = ruleAudiencesOf('event').filter(
+    (kind) => event?.type === 'meetup' || (kind !== 'declined' && kind !== 'invited'),
+  );
   const [counts, attendance, queue, csrf] = open
     ? await Promise.all([
         Promise.all(kinds.map(async (kind) => audienceCount('event', eventId, kind))),

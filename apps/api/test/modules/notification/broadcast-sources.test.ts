@@ -147,6 +147,8 @@ describe('EventBroadcastAudience', () => {
         new BroadcastAudienceRegistry(),
         store as unknown as RsvpStore,
         events,
+        // TASK-174: no Meetup here — the P88a audiences apply.
+        { applies: async () => false } as never,
       ),
       store,
     };

@@ -200,7 +200,9 @@ describe('reminders', () => {
   });
 
   it('runs a due job through the real processor, and a superseded job does nothing', async () => {
-    const processor = new RsvpReminderProcessor({ deadLetter: vi.fn() } as never, h.reminders);
+    const processor = new RsvpReminderProcessor({ deadLetter: vi.fn() } as never, h.reminders, {
+      send: vi.fn(),
+    } as never);
     h.store.seed(ALICE, 'going');
     h.store.seed(BOB, 'maybe');
     const job = { eventId: EVENT, startsAt: STARTS.toISOString(), offsetMinutes: 60 };

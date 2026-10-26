@@ -1444,7 +1444,13 @@
       "manageTickets": "Tickets",
       "boost": "Boost",
       "broadcasts": "Broadcasts",
-      "officialHost": "Run by JEIGER Community"
+      "officialHost": "Run by JEIGER Community",
+      "shareQr": {
+        "alt": "QR code of this event’s link",
+        "caption": "Scan to open this event. The code holds only its public link.",
+        "png": "Download QR (PNG)",
+        "svg": "Download QR (SVG)"
+      }
     },
     "mine": {
       "heading": "My events",
@@ -2084,7 +2090,8 @@
         "waitlist": "On the waitlist",
         "pending_approval": "Waiting for the hosts",
         "approved": "Going",
-        "withdrawn": "Withdrew"
+        "withdrawn": "Withdrew",
+        "unsubscribed": "Unsubscribed"
       },
       "waitlistPosition": "Number {position} in line",
       "bringing": "Bringing {count, plural, one {# guest} other {# guests}}",
@@ -2131,7 +2138,8 @@
         "plusOneNamesRequired": "Ask for each guest’s name",
         "shareLinkRsvp": "Let people with the link answer",
         "hideGuestList": "Hide who is coming from guests",
-        "hideGuestCount": "Hide how many are coming"
+        "hideGuestCount": "Hide how many are coming",
+        "remindersEnabled": "Remind guests before it starts"
       },
       "save": "Save RSVP settings",
       "saved": "RSVP settings saved.",
@@ -2146,7 +2154,8 @@
         "waitlist": "On the waitlist",
         "pending_approval": "Waiting for the hosts",
         "approved": "Going",
-        "withdrawn": "Withdrew"
+        "withdrawn": "Withdrew",
+        "unsubscribed": "Unsubscribed"
       },
       "position": "#{position} in line",
       "plusOnes": "+{count}",
@@ -2160,7 +2169,37 @@
         "approve": "Approve",
         "decline": "Decline",
         "admit": "Let in"
+      },
+      "lastSent": "Invited {at, date, medium}",
+      "link": {
+        "copy": "Copy the invitation link for {name}",
+        "new": "Make a new invitation link for {name}; the old one stops working",
+        "resend": "Send {name} their invitation again",
+        "label": "Their invitation link",
+        "copied": "Copied — their invitation link",
+        "resent": "Sent again."
+      },
+      "linkShort": {
+        "copy": "Copy link",
+        "new": "New link",
+        "resend": "Resend"
       }
+    },
+    "meetupInvite": {
+      "heading": "Invite by email",
+      "checkLabel": "Check a guest list",
+      "textLabel": "Names and emails",
+      "textHint": "One person a line: “Ana López <ana@example.com>”, “ana@example.com, Ana”, or just the address.",
+      "fileLabel": "Or a CSV or Excel (.xlsx) file",
+      "fileHint": "Columns named name and email (a phone column is read but not kept). Nothing is stored but the guests you invite.",
+      "check": "Check the list",
+      "summary": "{count, plural, =0 {Nobody to invite} one {# person to invite} other {# people to invite}} · {problems, plural, =0 {no problems} one {# line to look at} other {# lines to look at}} · {remaining} more may be invited by email",
+      "problemsLabel": "Lines with a problem",
+      "rowsLabel": "People to invite",
+      "sendLabel": "Send the invitations",
+      "send": "{count, plural, one {Send # invitation} other {Send # invitations}}",
+      "publishFirst": "Publish the Meetup first: each invitation opens its page.",
+      "sent": "{sent, plural, one {# invitation sent} other {# invitations sent}}{failed, plural, =0 {.} other {; # could not be sent — resend them from the list.}}"
     }
   },
   "messages": {
@@ -3969,7 +4008,9 @@
         "maybe": "Maybe",
         "waitlist": "The waitlist",
         "members": "Every member",
-        "custom": "People I pick"
+        "custom": "People I pick",
+        "declined": "Can’t go",
+        "invited": "Invited, not answered yet"
       },
       "people": "{n, plural, one {# person} other {# people}}",
       "picked": "{n} picked",
@@ -3980,7 +4021,9 @@
         "going": "Going",
         "maybe": "Maybe",
         "waitlist": "Waitlist",
-        "member": "Member"
+        "member": "Member",
+        "declined": "Can’t go",
+        "invited": "Invited"
       },
       "nobodyToPick": "Nobody is here to pick yet.",
       "title": "Title",
@@ -4022,7 +4065,9 @@
         "maybe": "Maybe",
         "waitlist": "Waitlist",
         "members": "Members",
-        "custom": "Picked people"
+        "custom": "Picked people",
+        "declined": "Can’t go",
+        "invited": "Invited"
       },
       "statusName": {
         "queued": "Queued",
@@ -4045,7 +4090,9 @@
         "attendees": "Attending (CSV)",
         "going": "Going (CSV)",
         "maybe": "Maybe (CSV)",
-        "waitlist": "Waitlist (CSV)"
+        "waitlist": "Waitlist (CSV)",
+        "declined": "Can’t go (CSV)",
+        "invited": "Invited (CSV)"
       },
       "toEvent": "Back to the event"
     },

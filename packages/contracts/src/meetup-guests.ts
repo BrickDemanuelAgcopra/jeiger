@@ -34,6 +34,15 @@ export const MeetupGuestStatusSchema = z.enum(MEETUP_GUEST_STATUSES);
 export type MeetupGuestStatus = z.infer<typeof MeetupGuestStatusSchema>;
 
 /**
+ * TASK-174 (q1279): what the hosts' list shows. `unsubscribed` is never
+ * stored — it, and `delivery_error`, are read from the suppression list for a
+ * guest who has not answered — so it is not in the CHECK catalogue above.
+ */
+export const MEETUP_GUEST_VIEW_STATUSES = [...MEETUP_GUEST_STATUSES, 'unsubscribed'] as const;
+export const MeetupGuestViewStatusSchema = z.enum(MEETUP_GUEST_VIEW_STATUSES);
+export type MeetupGuestViewStatus = z.infer<typeof MeetupGuestViewStatusSchema>;
+
+/**
  * The statuses that hold a place against capacity. A guest waiting for the
  * hosts' approval holds theirs (PDD §8.13: a promoted guest "becomes
  * PendingApproval holding the place"), so approving can never put the event
@@ -66,7 +75,7 @@ export const MeetupAnswerSchema = z.enum(MEETUP_ANSWERS);
 export type MeetupAnswer = z.infer<typeof MeetupAnswerSchema>;
 
 /** How a guest came to be on the list. */
-export const MEETUP_GUEST_SOURCES = ['participant', 'share_link', 'in_app'] as const;
+export const MEETUP_GUEST_SOURCES = ['participant', 'share_link', 'in_app', 'email'] as const;
 export type MeetupGuestSource = (typeof MEETUP_GUEST_SOURCES)[number];
 
 const PlusOneNameSchema = z.string().trim().min(1).max(80);
@@ -131,10 +140,12 @@ export const MeetupGuestRowSchema = z
     id: z.string().min(1),
     source: z.enum(MEETUP_GUEST_SOURCES),
     name: z.string(),
-    status: MeetupGuestStatusSchema,
+    status: MeetupGuestViewStatusSchema,
     plusOnes: z.int().min(0),
     plusOneNames: z.array(z.string()),
     answers: z.array(FormAnswerSchema),
+    /** TASK-174: when an emailed guest's invitation last went out; null for anybody else. */
+    lastSentAt: IsoDateTimeSchema.nullable(),
     firstRsvpAt: IsoDateTimeSchema.nullable(),
     waitlistPosition: z.int().min(1).nullable(),
   })
@@ -148,6 +159,8 @@ export const MeetupGuestCountsSchema = z
     waitlist: z.int().min(0),
     pendingApproval: z.int().min(0),
     declined: z.int().min(0),
+    /** TASK-174 (q1281): invited and not answered — Invited, Sent, SendError (the blast guard). */
+    unanswered: z.int().min(0),
     /** Going, approved and pending guests with their +1s, and accepted participants. */
     placesTaken: z.int().min(0),
     capacity: z.int().min(1).nullable(),
@@ -196,6 +209,8 @@ export const MeetupRsvpOptionsSchema = z
     shareLinkRsvp: z.boolean(),
     hideGuestList: z.boolean(),
     hideGuestCount: z.boolean(),
+    /** TASK-174 (q1280): the automatic reminders, on by default. */
+    remindersEnabled: z.boolean(),
   })
   .strict();
 export type MeetupRsvpOptions = z.infer<typeof MeetupRsvpOptionsSchema>;
@@ -226,6 +241,8 @@ export const MeetupRsvpSettingsViewSchema = z
     questions: z.array(FormFieldSchema),
     options: MeetupRsvpOptionsSchema,
     placesTaken: z.int().min(0),
+    /** TASK-174: whether the hosts may invite by email here (`meetup_guest_import`). */
+    invitationsOpen: z.boolean(),
   })
   .strict();
 export type MeetupRsvpSettingsView = z.infer<typeof MeetupRsvpSettingsViewSchema>;

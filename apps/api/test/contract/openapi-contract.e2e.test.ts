@@ -182,6 +182,8 @@ const EXCLUDED = new Set([
   'StoreWebhookController.googleNotification',
   // P97b: a reply to a Guest Manager text, Telnyx-signed (TASK-111). Same reason.
   'TelnyxInboundController.telnyx',
+  // TASK-174 · Amazon SNS posting SES bounces and complaints; nothing a client calls.
+  'SesEventsController.receive',
   // P99a: a telephony provider's voice webhooks, handed their URL when a number is bought.
   'ReceptionistWebhookController.voice',
   // P101d: the same providers' webhooks for an advertiser's call-tracking numbers.

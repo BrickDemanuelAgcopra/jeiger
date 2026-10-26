@@ -16,7 +16,7 @@ import {
 import { NestFactory, Reflector } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
-import type { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
@@ -28,6 +28,7 @@ import { ErrorResponseDto, FieldErrorDto } from './common/openapi/error-response
 import { applyGlobalResponses } from './common/openapi/openapi-global-responses.js';
 import { createValidationPipe } from './common/pipes/validation.pipe.js';
 import { EnvService } from './env/env.service.js';
+import { SES_EVENTS_PATH } from './modules/notification/ses-events/ses-events.controller.js';
 
 /** Where the OpenAPI UI is served. Outside `/api`, so it is never versioned. */
 export const SWAGGER_PATH = 'docs';
@@ -144,6 +145,10 @@ export async function createApp(rootModule: Type = AppModule): Promise<INestAppl
   // request; media goes to S3 through signed URLs, never through this parser.
   app.useBodyParser('json', { limit: '256kb' });
   app.useBodyParser('urlencoded', { limit: '256kb', extended: true });
+  // TASK-174: Amazon SNS posts `text/plain`, and only this path takes it — as
+  // the exact string signed (`SesEventsController`). Nowhere else does a text
+  // body reach a handler, so no DTO ever meets a string.
+  app.use(SES_EVENTS_PATH, express.text({ type: 'text/plain', limit: '256kb' }));
 
   // `/api` + URI versioning => `/api/v1/...` (PDD §14).
   //

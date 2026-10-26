@@ -138,7 +138,14 @@ export type PiiField =
    * through `CREDENTIAL_VAULT`; one AAD per token kind, as for P49's.
    */
   | 'canva_connections.access_token'
-  | 'canva_connections.refresh_token';
+  | 'canva_connections.refresh_token'
+  /**
+   * TASK-174, `NOT-3`. A Meetup guest's invitation-link token (q1277): its
+   * SHA-256 is what matches, this copy is opened only to show the hosts the
+   * same link again and to put it in a reminder. Sealed through
+   * `CREDENTIAL_VAULT`.
+   */
+  | 'event_guests.invite_token';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

@@ -48,6 +48,7 @@ import { RECEPTIONIST_COPY } from '../../../src/modules/notification/seed/recept
 import { ORGANIZATION_COPY } from '../../../src/modules/notification/seed/organization-copy.js';
 import { CO_BRAND_COPY } from '../../../src/modules/notification/seed/co-brand-copy.js';
 import { COHOST_COPY } from '../../../src/modules/notification/seed/cohost-copy.js';
+import { MEETUP_INVITATION_COPY } from '../../../src/modules/notification/seed/meetup-invitation-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
@@ -202,6 +203,8 @@ describe('the Account copy', () => {
       ...CO_BRAND_COPY,
       // TASK-171 · `EVT-14`: the co-host notices.
       ...COHOST_COPY,
+      // TASK-174 · the Meetup invitation, its reminder and a blast to an emailed guest.
+      ...MEETUP_INVITATION_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();

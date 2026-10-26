@@ -82,6 +82,10 @@ import { NotificationsService } from './notifications.service.js';
 import { ThrottleGate } from './pipeline/throttle.js';
 import { PreferencesService } from './preferences.service.js';
 import { SuppressionService } from './suppression.service.js';
+import { EMAIL_SUPPRESSIONS, EmailSuppressions } from './email-suppressions.port.js';
+import { SesEventsController } from './ses-events/ses-events.controller.js';
+import { SesEventsService } from './ses-events/ses-events.service.js';
+import { FetchSnsHttp, SNS_HTTP } from './ses-events/sns-http.js';
 import { CHANNEL_QUEUE_NAMES } from './processors/channel-queues.js';
 import { DispatchProcessor } from './processors/dispatch.processor.js';
 import { EmailProcessor } from './processors/email.processor.js';
@@ -153,12 +157,18 @@ export class NotificationModule {
         AdminNotificationTemplatesController,
         UnsubscribeController,
         TelnyxInboundController,
+        SesEventsController,
       ],
       providers: [
         NotificationsService,
         TemplateStore,
         PreferencesService,
         SuppressionService,
+        SesEventsService,
+        FetchSnsHttp,
+        { provide: SNS_HTTP, useExisting: FetchSnsHttp },
+        EmailSuppressions,
+        { provide: EMAIL_SUPPRESSIONS, useExisting: EmailSuppressions },
         InboxService,
         NotificationLogService,
         NotificationMetrics,
@@ -247,6 +257,7 @@ export class NotificationModule {
         BroadcastAudienceRegistry,
         SegmentRuleRegistry,
         InboundSmsRegistry,
+        EMAIL_SUPPRESSIONS,
       ],
     };
   }

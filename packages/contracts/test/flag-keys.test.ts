@@ -174,6 +174,13 @@ const TASK198B_FLAG_KEYS = ['business_plan_holder'];
 const TASK217_FLAG_KEYS = ['organizer_plan_holder'];
 const TASK172_FLAG_KEYS = ['invitation_style'];
 const TASK173_FLAG_KEYS = ['meetup_rsvp'];
+/** TASK-174 · `NOT-3`, `NOT-4`, `EVT-13` (PRD §12 q1277–q1282). */
+const TASK174_FLAG_KEYS = [
+  'meetup_guest_import',
+  'meetup_reminders',
+  'meetup_blasts',
+  'event_share_qr',
+];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -237,6 +244,7 @@ describe('FLAG_KEYS', () => {
         ...TASK217_FLAG_KEYS,
         ...TASK172_FLAG_KEYS,
         ...TASK173_FLAG_KEYS,
+        ...TASK174_FLAG_KEYS,
       ].toSorted(),
     );
   });

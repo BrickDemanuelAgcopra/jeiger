@@ -82,3 +82,23 @@ export interface EventMeetupParticipantsPort {
 export const EVENT_MEETUP_PARTICIPANTS = Symbol.for('jeiger:event:meetup-participants');
 
 export const EVENT_RSVPS = Symbol.for('jeiger:event:rsvps');
+
+/**
+ * TASK-174 · `NOT-3` (PRD §12 q1278): `event.participant_invites_per_day`, the
+ * organizer's daily anti-spam ceiling, now counts a Meetup's emailed guests
+ * too — one ceiling for every stranger's address an account puts in, whichever
+ * list it lands on. The event module owns the counter (`InviteThrottle`).
+ */
+export interface EventInviteQuotaPort {
+  /** Count `people` against this account's day; refused as a whole when they do not all fit. */
+  consume(
+    userId: string,
+    people: number,
+  ): Promise<{
+    readonly allowed: boolean;
+    readonly retryAfterSeconds: number;
+    readonly limit: number;
+  }>;
+}
+
+export const EVENT_INVITE_QUOTA = Symbol.for('jeiger:event:invite-quota');

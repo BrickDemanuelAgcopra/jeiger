@@ -62,6 +62,7 @@ import {
 
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
+import { EntitlementResolver } from '../../entitlement/can/entitlement-resolver.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
 import {
@@ -73,11 +74,14 @@ import {
   BroadcastAudienceRegistry,
   PLATFORM_SENDER_NAME,
   UnknownBroadcastSubjectError,
+  type BroadcastAudiencePage,
   type BroadcastAudienceSource,
   type BroadcastRuleAudience,
 } from './broadcast-audience.registry.js';
 import {
   badAudience,
+  blastCapability,
+  blastLimit,
   broadcastMissing,
   broadcastNotFound,
   broadcastNotPermitted,
@@ -86,6 +90,7 @@ import {
   emptyAudience,
   exportTooLarge,
   invalidBroadcast,
+  tooManyUnanswered,
   type BroadcastFieldError,
 } from './broadcast-errors.js';
 import {
@@ -99,6 +104,8 @@ import { SegmentService } from './segments/segment.service.js';
 
 /** The template every page triggers. */
 export const BROADCAST_TEMPLATE_KEY = 'events.organizer_broadcast';
+/** TASK-174 (q1281): the same message to somebody with no account, by email, with the bare link. */
+export const BROADCAST_CONTACT_TEMPLATE_KEY = 'events.broadcast_contact';
 
 /**
  * The most rows one export carries. A constant rather than a config row: it
@@ -173,6 +180,7 @@ export class BroadcastService {
     private readonly queues: QueueService,
     @Optional() @Inject(PROFILE_NAMES) private readonly names?: ProfileNameLookup,
     @Optional() private readonly segments?: SegmentService,
+    @Optional() private readonly resolver?: EntitlementResolver,
   ) {}
 
   /* ---------------------------------------------------------------- reads */
@@ -413,6 +421,21 @@ export class BroadcastService {
     if (fieldErrors.length > 0) throw invalidBroadcast(fieldErrors);
     if (targeted === 0) throw emptyAudience();
 
+    // TASK-174 (q1281): a subject's own rules — a Meetup's plan key and its
+    // spam guard here, its lifetime cap under the lock below.
+    const rules = (await source.subjectRules?.(input.subjectId)) ?? null;
+    if (rules?.capability != null) {
+      const decision = await this.resolver?.can(actor.entitlement, rules.capability, {
+        consume: false,
+      });
+      if (decision !== undefined && !decision.allowed) {
+        throw blastCapability(rules.capability, decision.reason ?? 'plan');
+      }
+    }
+    if (rules?.unanswered != null && rules.unanswered.count > rules.unanswered.max) {
+      throw tooManyUnanswered(rules.unanswered.count, rules.unanswered.max);
+    }
+
     const [subjectLimit, senderLimit, senderName] = await Promise.all([
       this.config.get('broadcast.subject_limit', context),
       this.config.get('broadcast.sender_limit', context),
@@ -431,6 +454,15 @@ export class BroadcastService {
       );
       const bySubject = broadcastThrottleDecision(subjectSent, now, subjectLimit);
       if (!bySubject.allowed) throw broadcastThrottled('subject', bySubject.resetsAt, subjectLimit);
+      if (rules?.maxEver != null) {
+        const ever = await this.store.subjectSentSince(
+          input.subjectType,
+          input.subjectId,
+          new Date(0),
+          manager,
+        );
+        if (ever.length >= rules.maxEver) throw blastLimit(rules.maxEver);
+      }
       const senderSent = await this.store.senderSentSince(
         actor.userId,
         windowStart(now, senderLimit),
@@ -485,7 +517,7 @@ export class BroadcastService {
     }
     const source = this.sourceFor(row.subjectType);
     const pageSize = await this.config.get('broadcast.page_size');
-    let page: { userIds: readonly string[]; nextCursor: string | null };
+    let page: BroadcastAudiencePage;
     if (row.customUserIds !== null) {
       page = await this.customPage(source, row, job.cursor, pageSize);
     } else if (row.segmentRules !== null) {
@@ -512,6 +544,27 @@ export class BroadcastService {
     // Finished by another worker between the read and the lock.
     if (!live) return { addressed: 0, next: null };
 
+    // TASK-174 (q1281): people without an account, by email, with the bare link.
+    const contacts = page.contacts ?? [];
+    if (contacts.length > 0) {
+      await this.notifications.trigger({
+        templateKey: BROADCAST_CONTACT_TEMPLATE_KEY,
+        recipients: contacts.map((contact) => ({
+          email: contact.email,
+          displayName: contact.displayName,
+        })),
+        variables: {
+          senderName: row.senderName,
+          subjectName: row.subjectName,
+          title: row.title,
+          body: row.body,
+          link: contacts[0]?.link ?? '',
+        },
+        idempotencyKey: `${fanoutKey(row.id, job.page)}:contacts`,
+        correlationId: row.id,
+      });
+    }
+
     if (recipients.length > 0) {
       await this.notifications.trigger({
         templateKey: BROADCAST_TEMPLATE_KEY,
@@ -530,10 +583,10 @@ export class BroadcastService {
 
     if (page.nextCursor === null) {
       await this.store.complete(row.id, 'sent', now);
-      return { addressed: recipients.length, next: null };
+      return { addressed: recipients.length + contacts.length, next: null };
     }
     return {
-      addressed: recipients.length,
+      addressed: recipients.length + contacts.length,
       next: { broadcastId: row.id, cursor: page.nextCursor, page: job.page + 1 },
     };
   }

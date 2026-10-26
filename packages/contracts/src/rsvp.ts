@@ -352,6 +352,8 @@ export const RSVP_ERROR_CODES = [
   'illegal_transition',
   /** P100d: an event role `rsvp.answers_export` does not name asked for the answers file. */
   'export_not_permitted',
+  /** TASK-174: a host past `event.participant_invites_per_day` (q1278). */
+  'throttled',
   ...EVENT_WAITLIST_ERROR_CODES,
   ...ATTENDANCE_ERROR_CODES,
   ...TICKET_ERROR_CODES,

@@ -47,6 +47,14 @@ import { useKeptForm } from '@/components/forms/kept-form';
 
 type Mode = 'signed_in' | 'pass' | 'visitor' | 'sign_in';
 
+/** TASK-174: an emailed invitee has a guest row before they answer; their first answer is a send. */
+const UNANSWERED: ReadonlySet<string> = new Set([
+  'invited',
+  'sent',
+  'send_error',
+  'delivery_error',
+]);
+
 export function MeetupRsvpCard({
   csrf,
   eventId,
@@ -226,7 +234,7 @@ function AnswerForm({
       <FormError result={result} />
       <div>
         <Button type="submit" loading={pending}>
-          {mine === null ? t('send') : t('change')}
+          {mine === null || UNANSWERED.has(mine.status) ? t('send') : t('change')}
         </Button>
       </div>
     </form>

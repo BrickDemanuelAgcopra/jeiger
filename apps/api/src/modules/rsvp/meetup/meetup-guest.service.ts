@@ -39,6 +39,7 @@ import {
   type MeetupGuestPass,
   type MeetupGuestRow as MeetupGuestRowView,
   type MeetupGuestStatus,
+  type MeetupGuestViewStatus,
   type MeetupPublicGuests,
   type MeetupRsvpSettingsView,
   type MeetupRsvpSettingsWrite,
@@ -60,9 +61,17 @@ import {
 import { FlagsService } from '../../flags/flags.service.js';
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
 import {
+  CREDENTIAL_VAULT,
+  type CredentialVault,
+} from '../../identity/crypto/credential-vault.port.js';
+import {
   EMAIL_CHALLENGE,
   type EmailChallengePort,
 } from '../../identity/otp/email-challenge.port.js';
+import {
+  EMAIL_SUPPRESSIONS,
+  type EmailSuppressionsPort,
+} from '../../notification/email-suppressions.port.js';
 import {
   PROFILE_NAMES,
   type ProfileNameLookup,
@@ -102,6 +111,14 @@ export interface AnswerContext {
 }
 
 const MS_PER_DAY = 86_400_000;
+
+/** Invited and not answered (TASK-174): the statuses an invitation writes. */
+export const UNANSWERED: ReadonlySet<MeetupGuestStatus> = new Set<MeetupGuestStatus>([
+  'invited',
+  'sent',
+  'send_error',
+  'delivery_error',
+]);
 const MS_PER_MINUTE = 60_000;
 
 export function hashPass(pass: string): string {
@@ -124,6 +141,8 @@ export class MeetupGuestService {
     @Inject(EMAIL_CHALLENGE) private readonly challenges: EmailChallengePort,
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
     private readonly resolver: EntitlementResolver,
+    @Inject(CREDENTIAL_VAULT) private readonly credentials: CredentialVault,
+    @Inject(EMAIL_SUPPRESSIONS) private readonly suppressions: EmailSuppressionsPort,
   ) {}
 
   /* ------------------------------------------------------------------ reads */
@@ -191,17 +210,12 @@ export class MeetupGuestService {
       this.participants.meetupParticipants(eventId),
     ]);
     const order = waitlistOrder(rows.map(toPolicy)).map((guest) => guest.id);
+    const delivery = await this.deliveryOf(rows);
     const items: MeetupGuestRowView[] = [
       ...mirrored.map((guest) => mirroredRow(guest)),
       ...rows.map((row) => ({
-        id: row.id,
-        source: row.userId === null ? ('share_link' as const) : ('in_app' as const),
-        name: row.name,
-        status: row.status,
-        plusOnes: row.plusOnes,
-        plusOneNames: row.plusOneNames,
-        answers: row.answers,
-        firstRsvpAt: row.firstRsvpAt.toISOString(),
+        ...rowView(row),
+        status: delivery.get(row.id) ?? row.status,
         waitlistPosition: row.status === 'waitlist' ? order.indexOf(row.id) + 1 : null,
       })),
     ];
@@ -237,7 +251,7 @@ export class MeetupGuestService {
     const name = (await this.names.displayNamesOf([userId])).get(userId) ?? 'A JEIGER member';
     return this.answer(event, write, context, {
       find: async (manager) => this.guests.byUser(eventId, userId, manager),
-      create: { userId, name, emailEncrypted: null, emailIndex: null },
+      create: { userId, name, emailEncrypted: null, emailIndex: null, source: 'in_app' },
     });
   }
 
@@ -290,7 +304,14 @@ export class MeetupGuestService {
     }
 
     const sealed = this.vault.seal('event_guests.email', input.email);
-    const pass = randomBytes(32).toString('base64url');
+    // An emailed invitee proving the same address keeps one credential: their
+    // invitation link's token becomes this browser's pass too (q1277), so the
+    // link in their inbox and the one the hosts copy keep working.
+    const invited = await this.guests.byEmail(eventId, sealed.index);
+    const pass =
+      invited?.inviteTokenEncrypted == null
+        ? randomBytes(32).toString('base64url')
+        : this.credentials.open('event_guests.invite_token', invited.inviteTokenEncrypted);
     const expiresAt = await this.passExpiry(event);
     const guest = await this.answer(event, input.answer, context, {
       find: async (manager) => this.guests.byEmail(eventId, sealed.index, manager),
@@ -299,6 +320,7 @@ export class MeetupGuestService {
         name: input.name,
         emailEncrypted: sealed.envelope,
         emailIndex: sealed.index,
+        source: 'share_link',
       },
       pass: { hash: hashPass(pass), expiresAt },
     });
@@ -379,17 +401,7 @@ export class MeetupGuestService {
       );
       const after = await this.guests.byId(eventId, guestId, manager);
       if (after === undefined) throw notFound();
-      return {
-        id: after.id,
-        source: after.userId === null ? 'share_link' : 'in_app',
-        name: after.name,
-        status: after.status,
-        plusOnes: after.plusOnes,
-        plusOneNames: after.plusOneNames,
-        answers: after.answers,
-        firstRsvpAt: after.firstRsvpAt.toISOString(),
-        waitlistPosition: null,
-      };
+      return { ...rowView(after), waitlistPosition: null };
     });
   }
 
@@ -403,11 +415,13 @@ export class MeetupGuestService {
       this.guests.guestsOf(eventId),
       this.participantsTaking(eventId),
     ]);
+    const open = await this.open(event);
     return settingsViewOf(
-      await this.open(event),
+      open,
       settings ?? (await this.defaultSettings(event)),
       ceiling,
       placesTaken(rows.map(toPolicy), taking),
+      open && (await this.flags.isOn('meetup_guest_import')),
     );
   }
 
@@ -516,11 +530,44 @@ export class MeetupGuestService {
         },
         manager,
       );
-      return settingsViewOf(true, saved, ceiling, placesTaken(settled.guests, taking));
+      return settingsViewOf(
+        true,
+        saved,
+        ceiling,
+        placesTaken(settled.guests, taking),
+        await this.flags.isOn('meetup_guest_import'),
+      );
     });
   }
 
   /* ---------------------------------------------------------------- helpers */
+
+  /**
+   * q1279: an unanswered emailed guest whose address bounced is DeliveryError;
+   * one who complained or unsubscribed is Unsubscribed. Read from the
+   * suppression list, so nothing about delivery is stored on the guest — an
+   * answer, when it comes, outranks it.
+   */
+  private async deliveryOf(
+    rows: readonly MeetupGuestRow[],
+  ): Promise<ReadonlyMap<string, MeetupGuestViewStatus>> {
+    const statuses = new Map<string, MeetupGuestViewStatus>();
+    const addresses = new Map<string, string>();
+    for (const row of rows) {
+      if (row.source !== 'email' || row.emailEncrypted === null || !UNANSWERED.has(row.status)) {
+        continue;
+      }
+      addresses.set(row.id, this.vault.open('event_guests.email', row.emailEncrypted));
+    }
+    if (addresses.size === 0) return statuses;
+    const reasons = await this.suppressions.reasonsFor([...addresses.values()]);
+    for (const [id, address] of addresses) {
+      const reason = reasons.get(address);
+      if (reason === 'bounce') statuses.set(id, 'delivery_error');
+      else if (reason !== undefined) statuses.set(id, 'unsubscribed');
+    }
+    return statuses;
+  }
 
   private async open(event: EventRsvpFacts): Promise<boolean> {
     if (event.type !== 'meetup') return false;
@@ -558,6 +605,7 @@ export class MeetupGuestService {
       shareLinkRsvp: shareLink,
       hideGuestList: false,
       hideGuestCount: false,
+      remindersEnabled: true,
       updatedBy: null,
       createdAt: new Date(0),
       updatedAt: new Date(0),
@@ -622,7 +670,7 @@ export class MeetupGuestService {
       readonly find: (manager: EntityManager) => Promise<MeetupGuestRow | undefined>;
       readonly create: Pick<
         MeetupGuestRow,
-        'userId' | 'name' | 'emailEncrypted' | 'emailIndex'
+        'userId' | 'name' | 'emailEncrypted' | 'emailIndex' | 'source'
       > | null;
       readonly pass?: { readonly hash: string; readonly expiresAt: Date };
     },
@@ -670,9 +718,17 @@ export class MeetupGuestService {
             approvedBy: null,
             passHash: null,
             passExpiresAt: null,
+            invitedBy: null,
+            invitedAt: null,
+            inviteTokenEncrypted: null,
+            lastSentAt: null,
           },
           manager,
         );
+      } else if (UNANSWERED.has(row.status)) {
+        // An invitee's first answer: their place in a queue is from now, not
+        // from when a host typed their address (q1277).
+        await this.guests.update(row.id, { firstRsvpAt: now, answeredAt: now }, manager);
       }
 
       const rows = await this.guests.guestsOf(event.eventId, manager);
@@ -774,9 +830,11 @@ function settingsViewOf(
   settings: RsvpSettingsRow,
   ceiling: number,
   taken: number,
+  invitationsOpen: boolean,
 ): MeetupRsvpSettingsView {
   return {
     open,
+    invitationsOpen,
     capacity: settings.capacity,
     closesAt: settings.closesAt.toISOString(),
     maxGuests: settings.maxGuests,
@@ -789,6 +847,7 @@ function settingsViewOf(
       shareLinkRsvp: settings.shareLinkRsvp,
       hideGuestList: settings.hideGuestList,
       hideGuestCount: settings.hideGuestCount,
+      remindersEnabled: settings.remindersEnabled,
     },
     placesTaken: taken,
   };
@@ -806,6 +865,7 @@ function settingsAudit(settings: RsvpSettingsRow): Record<string, unknown> {
     shareLinkRsvp: settings.shareLinkRsvp,
     hideGuestList: settings.hideGuestList,
     hideGuestCount: settings.hideGuestCount,
+    remindersEnabled: settings.remindersEnabled,
   };
 }
 
@@ -816,6 +876,22 @@ function toPolicy(row: MeetupGuestRow): PolicyGuest {
     plusOnes: row.plusOnes,
     firstRsvpAt: row.firstRsvpAt.getTime(),
     approved: row.approvedBy !== null,
+  };
+}
+
+/** A stored guest as the hosts see it (the status before any delivery overlay). */
+function rowView(row: MeetupGuestRow): MeetupGuestRowView {
+  return {
+    id: row.id,
+    source: row.source,
+    name: row.name,
+    status: row.status,
+    plusOnes: row.plusOnes,
+    plusOneNames: row.plusOneNames,
+    answers: row.answers,
+    firstRsvpAt: UNANSWERED.has(row.status) ? null : row.firstRsvpAt.toISOString(),
+    waitlistPosition: null,
+    lastSentAt: row.lastSentAt?.toISOString() ?? null,
   };
 }
 
@@ -830,6 +906,7 @@ function mirroredRow(guest: MeetupParticipantGuest): MeetupGuestRowView {
     answers: [],
     firstRsvpAt: null,
     waitlistPosition: null,
+    lastSentAt: null,
   };
 }
 
@@ -847,6 +924,9 @@ function countsOf(
     waitlist: count('waitlist'),
     pendingApproval: count('pending_approval'),
     declined: count('declined') + mirrored.filter((guest) => guest.status === 'declined').length,
+    unanswered:
+      rows.filter((row) => UNANSWERED.has(row.status)).length +
+      mirrored.filter((guest) => guest.status === 'invited' || guest.status === 'sent').length,
     placesTaken: placesTaken(rows.map(toPolicy), participantsGoing),
     capacity,
   };
@@ -859,6 +939,7 @@ function emptyCounts(capacity: number | null): MeetupGuestCounts {
     waitlist: 0,
     pendingApproval: 0,
     declined: 0,
+    unanswered: 0,
     placesTaken: 0,
     capacity,
   };

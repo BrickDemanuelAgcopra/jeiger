@@ -146,6 +146,7 @@ export class MeetupRsvpOptionsDto {
   @ApiProperty() @IsBoolean() shareLinkRsvp!: boolean;
   @ApiProperty() @IsBoolean() hideGuestList!: boolean;
   @ApiProperty() @IsBoolean() hideGuestCount!: boolean;
+  @ApiProperty() @IsBoolean() remindersEnabled!: boolean;
 }
 
 export class MeetupRsvpSettingsDto {

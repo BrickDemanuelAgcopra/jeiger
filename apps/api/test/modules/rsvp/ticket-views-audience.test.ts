@@ -244,7 +244,12 @@ describe('EventBroadcastAudience', () => {
       factsFor: vi.fn(async () => ('facts' in options ? options.facts : facts())),
       roleOf: vi.fn(async () => (options.role === undefined ? 'editor' : options.role)),
     };
-    const source = new EventBroadcastAudience(registry as never, store as never, events as never);
+    const source = new EventBroadcastAudience(
+      registry as never,
+      store as never,
+      events as never,
+      { applies: async () => false } as never,
+    );
     return { source, registry, store };
   }
 

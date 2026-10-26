@@ -855,6 +855,38 @@ const rsvpKeys = [
       'The +1s a new Meetup allows each guest, before its hosts change it (never above rsvp.max_guests_per_rsvp).',
   }),
   define({
+    key: 'event.email_invites_max',
+    schema: z.int().min(1).max(10_000),
+    default: 500,
+    scope: 'region',
+    source: 'PRD NOT-3; PRD §12 q1265 — prod operator working default (2026-10-24)',
+    description:
+      'Guests one Meetup may invite by email; event.max_participants still bounds the cost-share participants.',
+  }),
+  define({
+    key: 'event.guest_import_max_bytes',
+    schema: z.int().min(1_024).max(5_242_880),
+    default: 524_288,
+    scope: 'global',
+    source: 'PRD NOT-3; PRD §12 q1278 — TASK-174 working default',
+    description:
+      'The largest CSV or XLSX guest list a host may import; an XLSX may unpack to at most eight times this.',
+  }),
+  define({
+    key: 'event.meetup_reminders',
+    schema: z
+      .object({
+        unansweredMinutes: z.array(z.int().min(1).max(43_200)).max(5),
+        goingMinutes: z.array(z.int().min(1).max(43_200)).max(5),
+      })
+      .strict(),
+    default: { unansweredMinutes: [10_080], goingMinutes: [120] },
+    scope: 'region',
+    source: 'PRD NOT-4; PRD §12 q1265, q1280 — prod operator working default (2026-10-24)',
+    description:
+      'When a Meetup reminds its guests, in minutes before the start: Maybe and unanswered guests, and Going ones.',
+  }),
+  define({
     key: 'event.share_link_rsvp',
     schema: z.boolean(),
     default: true,
@@ -5510,6 +5542,17 @@ const notificationKeys = [
     description: 'Origin every universal link and unsubscribe link is built on.',
   }),
   define({
+    key: 'notification.ses_event_topic_arns',
+    schema: z
+      .array(z.string().regex(/^arn:aws(?:-[a-z]+)?:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_-]{1,256}$/u))
+      .max(10),
+    default: [],
+    scope: 'global',
+    source: 'PRD NOT-3; PRD §12 q1279 — TASK-174 (TASK-112 scope 3)',
+    description:
+      'The SNS topics whose SES bounce and complaint notifications are accepted; empty refuses every message.',
+  }),
+  define({
     key: 'notification.inbox_retention_days',
     schema: z.int().positive().max(3_650),
     // 365 is ADR-016's working default: long enough that a user scrolling back
@@ -7949,6 +7992,23 @@ const broadcastKeys = [
       'Feature map §32 ("Organizer broadcasts … throttling") — ADR-112 working default (PRD §12 q691)',
     description:
       'How many broadcasts one account may send in a sliding window, across all subjects.',
+  }),
+  define({
+    key: 'broadcast.event_blasts_max',
+    schema: z.int().min(0).max(1_000),
+    default: 10,
+    scope: 'region',
+    source: 'PRD NOT-4; PRD §12 q1265, q1281 — prod operator working default (2026-10-24)',
+    description: 'Text blasts one Meetup may send to its guests, ever.',
+  }),
+  define({
+    key: 'broadcast.event_blast_unanswered_max',
+    schema: z.int().min(0).max(100_000),
+    default: 100,
+    scope: 'region',
+    source: 'PRD NOT-4; PRD §12 q1265, q1281 — prod operator working default (2026-10-24)',
+    description:
+      'A Meetup blast is refused while more invitees than this have not answered (the spam guard).',
   }),
   define({
     key: 'broadcast.page_size',

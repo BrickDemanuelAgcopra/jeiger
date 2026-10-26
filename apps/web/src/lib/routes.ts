@@ -159,6 +159,12 @@ const PUBLIC_PREFIXES: readonly string[] = [
 const PUBLIC_PATTERNS: readonly RegExp[] = [
   /^\/events\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
   /*
+   * TASK-174 · an emailed Meetup invitation's link: it keeps the token as the
+   * page's guest pass and sends the visitor to the event page. Somebody with
+   * no account follows it, so a sign-in wall would break every invitation.
+   */
+  /^\/events\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/rsvp$/iu,
+  /*
    * TASK-094a · the two paths `adDestinationOf` names that this app answers
    * with a redirect to the listing (`/businesses/:id` → `/biz/:id`,
    * `/products/:id` → its listing's products tab). Both land on public pages,

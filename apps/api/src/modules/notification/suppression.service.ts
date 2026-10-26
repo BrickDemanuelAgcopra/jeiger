@@ -24,7 +24,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, LessThanOrEqual, Repository } from 'typeorm';
+import { In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import type { NotificationChannel, SuppressionReason } from '@jeiger/contracts';
 
 import { addressHash } from './address.js';
@@ -74,6 +74,40 @@ export class SuppressionService {
       );
       return false;
     }
+  }
+
+  /**
+   * TASK-174 (q1279): why each of these addresses is suppressed right now —
+   * the hosts' guest list shows a bounce as DeliveryError and an unsubscribe
+   * or a complaint as Unsubscribed. One query for the lot; an address with no
+   * live entry is absent. Fails open like `isSuppressed`: a list drawn without
+   * delivery statuses is still a list.
+   */
+  async reasonsFor(
+    channel: NotificationChannel,
+    addresses: readonly string[],
+    now = new Date(),
+  ): Promise<Map<string, SuppressionReason>> {
+    const reasons = new Map<string, SuppressionReason>();
+    if (addresses.length === 0) return reasons;
+    const byHash = new Map(addresses.map((address) => [addressHash(channel, address), address]));
+    try {
+      const entries = await this.entries.find({
+        where: { channel, addressHash: In([...byHash.keys()]) },
+      });
+      for (const entry of entries) {
+        const address = byHash.get(entry.addressHash);
+        if (address === undefined) continue;
+        if (entry.expiresAt !== null && entry.expiresAt <= now) continue;
+        reasons.set(address, entry.reason);
+      }
+    } catch (error) {
+      this.logger.error(
+        `suppression lookup failed for ${channel}; showing no delivery statuses: ` +
+          `${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return reasons;
   }
 
   /**

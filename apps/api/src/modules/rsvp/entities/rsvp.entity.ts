@@ -90,6 +90,10 @@ export class RsvpSettingsRow {
   @Column({ name: 'hide_guest_count', type: 'boolean', default: false })
   hideGuestCount!: boolean;
 
+  /** TASK-174 (q1280): a Meetup's automatic reminders; on unless its hosts turn them off. */
+  @Column({ name: 'reminders_enabled', type: 'boolean', default: true })
+  remindersEnabled!: boolean;
+
   @Column({ name: 'updated_by', type: 'uuid', nullable: true })
   updatedBy!: string | null;
 

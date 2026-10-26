@@ -14,6 +14,9 @@
  * | `empty_audience` | 422 | nobody to send it to |
  * | `export_too_large` | 422 | more rows than one export carries |
  * | `throttled` | 429 `{ reason: 'throttled', scope, resetsAt }` | the window is full |
+ * | `capability` | 403 `{ reason: 'capability', key }` | the plan has no Meetup blasts (TASK-174) |
+ * | `blast_limit` | 429 `{ reason: 'blast_limit', max }` | the Meetup has sent all it may, ever |
+ * | `too_many_unanswered` | 422 | more invitees than the guard allows have not answered |
  */
 
 import {
@@ -34,7 +37,10 @@ export type BroadcastRejection =
   | 'empty_audience'
   | 'export_too_large'
   | 'segments_full'
-  | 'throttled';
+  | 'throttled'
+  | 'capability'
+  | 'blast_limit'
+  | 'too_many_unanswered';
 
 /** One field's refusal — the structured shape a form maps onto its own row (P52). */
 export interface BroadcastFieldError {
@@ -103,6 +109,28 @@ export const broadcastThrottled = (
     { scope, resetsAt: resetsAt.toISOString(), ...limit },
   );
 
+/* TASK-174 · a Meetup's blasts (q1281). */
+
+export const blastCapability = (key: string, denyReason: string): BroadcastRejectedError =>
+  new BroadcastRejectedError('capability', 'Your plan does not include messages to your guests.', {
+    key,
+    denyReason,
+  });
+
+export const blastLimit = (max: number): BroadcastRejectedError =>
+  new BroadcastRejectedError(
+    'blast_limit',
+    `This Meetup has sent the ${String(max)} messages it may send.`,
+    { max },
+  );
+
+export const tooManyUnanswered = (count: number, max: number): BroadcastRejectedError =>
+  new BroadcastRejectedError(
+    'too_many_unanswered',
+    `${String(count)} invitees have not answered yet; a message can go out once no more than ${String(max)} are waiting.`,
+    { count, max },
+  );
+
 /* P100e · saved segments. */
 
 export const segmentsOff = (): BroadcastRejectedError =>
@@ -146,13 +174,18 @@ export async function translateBroadcastError<T>(run: () => Promise<T>): Promise
       case 'bad_audience': {
         throw new BadRequestException({ ...body, reason: 'bad_audience' });
       }
-      case 'throttled': {
-        throw new HttpException({ ...body, reason: 'throttled' }, HttpStatus.TOO_MANY_REQUESTS);
+      case 'throttled':
+      case 'blast_limit': {
+        throw new HttpException({ ...body, reason: error.reason }, HttpStatus.TOO_MANY_REQUESTS);
+      }
+      case 'capability': {
+        throw new ForbiddenException({ ...body, reason: 'capability' });
       }
       case 'invalid':
       case 'empty_audience':
       case 'export_too_large':
-      case 'segments_full': {
+      case 'segments_full':
+      case 'too_many_unanswered': {
         throw new UnprocessableEntityException({ ...body, reason: error.reason });
       }
     }

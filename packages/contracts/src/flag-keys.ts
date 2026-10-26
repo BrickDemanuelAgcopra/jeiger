@@ -689,6 +689,44 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'meetup_guest_import',
+    description:
+      'A Meetup’s hosts invite guests by email — typed or a CSV/XLSX file, previewed with per-row ' +
+      'problems — each with their own invitation link, Sent/SendError/DeliveryError/Unsubscribed ' +
+      'in the guest list, resend and copy link (TASK-174). Needs meetup_rsvp.',
+    source:
+      'PRD NOT-3; PRD §12 q1277–q1279; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['event.guest_import'],
+  }),
+  define({
+    key: 'meetup_reminders',
+    description:
+      'A published Meetup reminds its guests before the start — Maybe and unanswered at ' +
+      'event.meetup_reminders.unansweredMinutes, Going at goingMinutes — unless its hosts turned ' +
+      'reminders off (TASK-174). Needs meetup_rsvp.',
+    source:
+      'PRD NOT-4; PRD §12 q1280; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
+    key: 'meetup_blasts',
+    description:
+      'Organizer broadcasts reach a Meetup’s guests — Going, Maybe, Can’t Go, Invited — emailed ' +
+      'guests included, within broadcast.event_blasts_max (TASK-174). Needs organizer_broadcasts ' +
+      'and meetup_rsvp.',
+    source:
+      'PRD NOT-4; PRD §12 q1281; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['event.blast'],
+  }),
+  define({
+    key: 'event_share_qr',
+    description:
+      'An event’s page and phone screen offer a QR code of its public link, as SVG and PNG (TASK-174).',
+    source:
+      'PRD EVT-13; PRD §12 q1282; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +

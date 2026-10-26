@@ -68,6 +68,7 @@ import {
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { RegistrationQuestions } from '@/components/events/RegistrationQuestions';
+import { EventShareQrPanel } from '@/components/events/EventShareQrPanel';
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
 import { WaitlistPanel } from '@/components/events/WaitlistPanel';
 import { FundraisingCard } from '@/components/giving/FundraisingCard';
@@ -76,6 +77,7 @@ import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { isRefused, myWaitlistEntry, ticketTiers } from '@/lib/api/attendance';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
+import { myFlagsOf } from '@/lib/api/flags';
 import { myInvitation } from '@/lib/api/invitations';
 import { rpsPayment } from '@/lib/api/rps-payment';
 import { dateShare } from '@/lib/api/share-date';
@@ -107,6 +109,7 @@ export default function EventScreen() {
   const [draft, setDraft] = useState<AnswerDraft>({});
   const [answerProblem, setAnswerProblem] = useState<AnswerProblem | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [shareQr, setShareQr] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const read = useCallback(async (): Promise<void> => {
@@ -118,7 +121,7 @@ export default function EventScreen() {
        * degrades to "this section is not for you", which is what a `null`
        * already means here.
        */
-      const [next, terms, mine, open, answer, queued, style] = await Promise.all([
+      const [next, terms, mine, open, answer, queued, style, flags] = await Promise.all([
         events.event(eventId),
         events.costShare(eventId).catch(() => null),
         myInvitation(eventId).catch(() => null),
@@ -126,7 +129,10 @@ export default function EventScreen() {
         events.myRsvp(eventId).catch(() => null),
         myWaitlistEntry(eventId).catch(() => null),
         events.invitationStyle(eventId),
+        // TASK-174 · `EVT-13`: the share QR.
+        myFlagsOf(['event_share_qr']),
       ]);
+      setShareQr(flags.event_share_qr);
       setEvent(next);
       setLook(style.style);
       setShare(terms);
@@ -494,6 +500,9 @@ export default function EventScreen() {
             onSignIn={() => router.push('/(auth)/login')}
           />
         ) : null}
+
+        {/* TASK-174 · `EVT-13`: the public link as a QR; a draft has nothing to share. */}
+        {shareQr && event.status === 'published' ? <EventShareQrPanel eventId={event.id} /> : null}
 
         {shareable(event, state, share !== null) ? (
           <ShareDatePanel key={liveShare?.id ?? 'none'} eventId={event.id} initial={liveShare} />

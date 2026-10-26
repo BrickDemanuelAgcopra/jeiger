@@ -10,7 +10,7 @@
  *   each kind of guest can be given.
  */
 
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -39,6 +39,26 @@ globalThis.ResizeObserver ??= class {
   disconnect(): void {}
 };
 
+vi.mock('@/actions/meetup-invitations.actions', () => ({
+  previewMeetupInvitations: vi.fn(async () => ({
+    ok: true,
+    data: {
+      rows: [{ line: 1, name: 'Ana', email: 'ana@example.com' }],
+      problems: [
+        { line: 2, code: 'invalid_email', message: 'Line 2: “x@” is not an email address.' },
+      ],
+      remaining: 499,
+    },
+  })),
+  sendMeetupInvitations: vi.fn(async () => ({
+    ok: true,
+    data: { sent: 1, sendErrors: 0, problems: [] },
+  })),
+  meetupGuestLink: vi.fn(async () => ({ ok: true, data: { url: 'https://jeiger.com/x' } })),
+  resendMeetupInvitation: vi.fn(async () => ({ ok: true, data: { sent: true } })),
+}));
+
+const { MeetupInvitePanel } = await import('@/components/events/meetup-invite-panel');
 const { MeetupRsvpCard } = await import('@/components/events/meetup-rsvp-card');
 const { MeetupGuestsPanel } = await import('@/components/events/meetup-guests-panel');
 
@@ -155,8 +175,10 @@ const SETTINGS: MeetupRsvpSettingsView = {
     shareLinkRsvp: true,
     hideGuestList: false,
     hideGuestCount: false,
+    remindersEnabled: true,
   },
   placesTaken: 1,
+  invitationsOpen: false,
 };
 
 const GUESTS: MeetupGuestList = {
@@ -167,6 +189,7 @@ const GUESTS: MeetupGuestList = {
     waitlist: 1,
     pendingApproval: 1,
     declined: 0,
+    unanswered: 0,
     placesTaken: 2,
     capacity: 1,
   },
@@ -181,6 +204,7 @@ const GUESTS: MeetupGuestList = {
       answers: [],
       firstRsvpAt: null,
       waitlistPosition: null,
+      lastSentAt: null,
     },
     {
       id: 'c3b2a1f0-9e8d-4c7b-a6f5-0e1d2c3b4a59',
@@ -192,6 +216,7 @@ const GUESTS: MeetupGuestList = {
       answers: [],
       firstRsvpAt: '2026-10-24T10:00:00.000Z',
       waitlistPosition: null,
+      lastSentAt: null,
     },
     {
       id: '0f1e2d3c-4b5a-4968-8776-655443322110',
@@ -203,6 +228,7 @@ const GUESTS: MeetupGuestList = {
       answers: [],
       firstRsvpAt: '2026-10-24T11:00:00.000Z',
       waitlistPosition: 1,
+      lastSentAt: null,
     },
   ],
 };
@@ -252,5 +278,80 @@ describe('the hosts’ panel', () => {
     expect(screen.getByText('+1 (Kai)')).toBeTruthy();
     expect(screen.getByText('#1 in line')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Download the answers (CSV)' })).toBeTruthy();
+  });
+});
+
+describe('inviting by email (TASK-174)', () => {
+  const emailed = {
+    id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d',
+    source: 'email' as const,
+    name: 'Dee',
+    status: 'sent' as const,
+    plusOnes: 0,
+    plusOneNames: [],
+    answers: [],
+    firstRsvpAt: null,
+    waitlistPosition: null,
+    lastSentAt: '2026-10-24T10:00:00.000Z',
+  };
+
+  function panel(status: 'sent' | 'unsubscribed' | 'going') {
+    return render(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <MeetupGuestsPanel
+          csrf="csrf"
+          eventId={EVENT}
+          timezone="America/Toronto"
+          settings={SETTINGS}
+          guests={{ ...GUESTS, items: [{ ...emailed, status }] }}
+          exportHref="/export.csv"
+        />
+      </NextIntlClientProvider>,
+    );
+  }
+
+  it('gives an emailed guest copy, new link and — while unanswered — resend, and the reminders switch', () => {
+    panel('sent');
+    expect(screen.getByRole('button', { name: 'Copy the invitation link for Dee' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: 'Make a new invitation link for Dee; the old one stops working',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send Dee their invitation again' })).toBeTruthy();
+    expect(screen.getByText('Invited Oct 24, 2026')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Remind guests before it starts' })).toBeTruthy();
+    cleanup();
+    panel('unsubscribed');
+    expect(screen.getByText('Unsubscribed')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send Dee their invitation again' })).toBeNull();
+    cleanup();
+    panel('going');
+    expect(screen.queryByRole('button', { name: 'Send Dee their invitation again' })).toBeNull();
+  });
+
+  it('checks a list, shows who and what is wrong, and will not send before publishing', async () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <MeetupInvitePanel csrf="csrf" eventId={EVENT} published={false} />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.change(screen.getByLabelText('Names and emails'), {
+      target: { value: ['ana@example.com', 'x@'].join('\n') },
+    });
+    fireEvent.submit(screen.getByRole('form', { name: 'Check a guest list' }));
+    const preview = await screen.findByTestId('meetup-invite-preview');
+    expect(within(preview).getByText('Ana · ana@example.com')).toBeTruthy();
+    expect(within(preview).getByText('Line 2: “x@” is not an email address.')).toBeTruthy();
+    expect(
+      within(preview).getByText(
+        '1 person to invite · 1 line to look at · 499 more may be invited by email',
+      ),
+    ).toBeTruthy();
+    const send = within(preview).getByRole('button', { name: 'Send 1 invitation' });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      within(preview).getByText('Publish the Meetup first: each invitation opens its page.'),
+    ).toBeTruthy();
   });
 });

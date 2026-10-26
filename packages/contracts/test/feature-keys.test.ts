@@ -31,7 +31,8 @@ describe('FEATURE_KEYS', () => {
     // TASK-177 · `EVT-18` added `canva.design`; TASK-171 · `EVT-14` added `event.cohosts` (PDD §8.13).
     // TASK-210 · `PAY-2` added `wallet.purchase`.
     // TASK-172 · `EVT-15` added `event.invitation_style.custom` (PDD §8.13).
-    expect(FEATURE_KEYS).toHaveLength(72);
+    // TASK-174 · `NOT-3`, `NOT-4` added `event.guest_import` and `event.blast`.
+    expect(FEATURE_KEYS).toHaveLength(74);
     expect(FEATURE_KEY_META['event.cohosts']).toEqual({
       kind: 'boolean',
       audience: ['consumer', 'organizer'],

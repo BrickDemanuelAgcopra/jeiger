@@ -920,6 +920,52 @@ const eventTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /**
+   * TASK-174 · `NOT-3` (PRD §12 q1277): a host invited somebody to a Meetup by
+   * email. `inviteUrl` is that guest's own link (`/events/<id>/rsvp?t=…`) and
+   * is never a deep link — it carries their token. Email only until SMS exists
+   * (TASK-111). Not transactional: the guest may unsubscribe.
+   */
+  define({
+    key: 'events.meetup_invitation',
+    category: 'events',
+    description: 'A host invited you to their Meetup.',
+    source: 'PRD NOT-3; PRD §12 q1277',
+    channels: ['email'],
+    variables: ['eventId', 'eventTitle', 'hostName', 'startsAt', 'inviteUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /**
+   * TASK-174 · `NOT-4` (q1280): a Meetup reminder, before the start. `eventUrl`
+   * is an emailed guest's own link, or the event page for an account holder;
+   * one copy serves Going, Maybe and unanswered guests alike.
+   */
+  /**
+   * TASK-174 · `NOT-4` (q1281): an organizer broadcast to somebody with no
+   * account — a Meetup's emailed guest. Email only; `link` is the bare event
+   * page, never a token. Not transactional: they may unsubscribe.
+   */
+  define({
+    key: 'events.broadcast_contact',
+    category: 'events',
+    description: 'A message from the hosts of an event you were invited to.',
+    source: 'PRD NOT-4; PRD §12 q1281',
+    channels: ['email'],
+    variables: ['senderName', 'subjectName', 'title', 'body', 'link'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.meetup_reminder',
+    category: 'events',
+    description: 'A Meetup you were invited to is coming up.',
+    source: 'PRD NOT-4; PRD §12 q1280',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'startsAt', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
   define({
     key: 'events.cohost_answered',
     category: 'events',

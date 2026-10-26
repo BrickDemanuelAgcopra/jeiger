@@ -69,7 +69,17 @@ const CLAIMED_PATHS: readonly string[] = [
 ];
 
 /** Paths the app must never claim, listed first because iOS matches in order. */
-const EXCLUDED_PATHS: readonly string[] = ['/api/*', '/.well-known/*', '/auth/*'];
+const EXCLUDED_PATHS: readonly string[] = [
+  '/api/*',
+  '/.well-known/*',
+  '/auth/*',
+  /*
+   * TASK-174 (PRD §12 q1282): a Meetup invitation's link. It must reach the
+   * browser, which keeps its token as the page's guest pass — the phone has no
+   * Meetup RSVP screen yet. Before `/events/*`, which would claim it.
+   */
+  '/events/*/rsvp',
+];
 
 /**
  * `async` and `await connection()`, so this is rendered PER REQUEST.

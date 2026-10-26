@@ -29,7 +29,9 @@ export type CredentialField =
   | 'ad_conversion_keys.secret'
   /** TASK-177: a Canva connection's OAuth tokens (q1286), used again to export a design. */
   | 'canva_connections.access_token'
-  | 'canva_connections.refresh_token';
+  | 'canva_connections.refresh_token'
+  /** TASK-174: a Meetup guest's invitation-link token — sealed, not only hashed, because the hosts copy the link again (q1277). */
+  | 'event_guests.invite_token';
 
 export interface CredentialVault {
   /** `version || iv || tag || ciphertext`, for a `bytea` column. */

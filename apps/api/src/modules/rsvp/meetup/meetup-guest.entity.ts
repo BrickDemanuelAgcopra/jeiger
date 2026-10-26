@@ -5,7 +5,7 @@
  * mirrored on read (PRD §12 q1274).
  */
 
-import type { FormAnswer, MeetupGuestStatus } from '@jeiger/contracts';
+import type { FormAnswer, MeetupGuestSource, MeetupGuestStatus } from '@jeiger/contracts';
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 import { answersColumn } from '../forms/form-columns.js';
@@ -62,6 +62,24 @@ export class MeetupGuestRow {
 
   @Column({ name: 'pass_expires_at', type: 'timestamptz', nullable: true })
   passExpiresAt!: Date | null;
+
+  /** TASK-174: `share_link`, `in_app`, or `email` — a host invited them (q1277). */
+  @Column({ type: 'text', default: 'share_link' })
+  source!: Exclude<MeetupGuestSource, 'participant'>;
+
+  @Column({ name: 'invited_by', type: 'uuid', nullable: true })
+  invitedBy!: string | null;
+
+  @Column({ name: 'invited_at', type: 'timestamptz', nullable: true })
+  invitedAt!: Date | null;
+
+  /** The invitation link's token, sealed by `CREDENTIAL_VAULT`; `pass_hash` is its SHA-256. */
+  @Column({ name: 'invite_token_encrypted', type: 'bytea', nullable: true })
+  inviteTokenEncrypted!: Buffer | null;
+
+  /** When the invitation last went out (enqueued). */
+  @Column({ name: 'last_sent_at', type: 'timestamptz', nullable: true })
+  lastSentAt!: Date | null;
 
   @Column({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

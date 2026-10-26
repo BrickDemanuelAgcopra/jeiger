@@ -93,7 +93,9 @@
     "maybe",
     "waitlist",
     "custom",
-    "segment"
+    "segment",
+    "declined",
+    "invited"
   ],
   "BROADCAST_STATUSES": ["queued", "sending", "sent", "failed"],
   "BROADCAST_SUBJECT_TYPES": ["group", "event", "network"],

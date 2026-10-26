@@ -234,6 +234,11 @@ import { MeetupGuestRow } from './meetup/meetup-guest.entity.js';
 import { MeetupGuestService } from './meetup/meetup-guest.service.js';
 import { MeetupGuestStore } from './meetup/meetup-guest.store.js';
 import { MeetupGuestsController } from './meetup/meetup-guests.controller.js';
+import { MeetupInvitationService } from './meetup/meetup-invitation.service.js';
+import { MeetupBroadcastAudience } from './meetup/meetup-broadcast-audience.js';
+import { MeetupReminderListener } from './meetup/meetup-reminder.listener.js';
+import { MeetupReminders } from './meetup/meetup-reminders.service.js';
+import { MeetupInvitationsController } from './meetup/meetup-invitations.controller.js';
 import { MeetupAddressGate } from './meetup/meetup-address.gate.js';
 import { MeetupGuestRetention } from './meetup/meetup-guest-retention.service.js';
 
@@ -271,6 +276,8 @@ export class RsvpModule {
         RsvpController,
         // TASK-173 · `RSVP-6`–`RSVP-9`: a Meetup's guests, its own segment under `/events/:eventId`.
         MeetupGuestsController,
+        // TASK-174 · `NOT-3`: inviting guests by email, under the same segment.
+        MeetupInvitationsController,
         AttendeesController,
         // P86a · `RSVP-2`, `RSVP-3`.
         EventWaitlistController,
@@ -307,6 +314,12 @@ export class RsvpModule {
         // TASK-173.
         MeetupGuestStore,
         MeetupGuestService,
+        MeetupInvitationService,
+        // TASK-174 · `NOT-4`: a Meetup's reminders, scheduled on publish and change.
+        MeetupReminders,
+        MeetupReminderListener,
+        // TASK-174 · `NOT-4`: a Meetup's guests as broadcast audiences.
+        MeetupBroadcastAudience,
         MeetupAddressGate,
         MeetupGuestRetention,
         RsvpNotifier,
