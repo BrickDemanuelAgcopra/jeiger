@@ -388,3 +388,13 @@ Loaded only when Claude works with files matching the paths above.
   module in that list**, which `esm-hook.test.ts` enforces from each instrumentation's own module list. Prove a
   telemetry change by comparing the span names Jaeger records for the same requests before and after. Registering
   no hook at all also boots fast, but it silently drops every express span.
+- **Never re-parse a ValidationPipe instance with a `.strict()` zod schema (TASK-196; P57, TASK-100e).** With
+  `transform: true` a `@Body()`/`@Query()` is an instance of its DTO class, and at `target: ES2023` every declared
+  field — `userId?: string` too — is an **own property, `undefined` when unsent**, on it and on every nested
+  `@Type()` DTO. A strict object, or a strict branch of a discriminated union, whose shape lacks such a key refuses
+  the whole request (`unrecognized_keys`). It shipped three times: P57's invitation approve/reject, then
+  `POST /gifts` and `POST /me/store/{purchases,restore}` (TASK-196, every call a 400 on prod). Parse
+  `asSubmitted(body)` (`common/dto/as-submitted.ts`, shallow — call it again on each nested DTO the schema checks
+  strictly), never `body`, and never loosen `.strict()` or `forbidNonWhitelisted` instead. A route test must
+  drive the body through `createValidationPipe().transform(json, { type: 'body', metatype: Dto, data: '' })`
+  (`gift-send-pipe.test.ts`, `store-pipe.test.ts`): calling the controller with a plain object proves nothing.
