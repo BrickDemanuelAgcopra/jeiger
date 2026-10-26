@@ -1,0 +1,3 @@
+- [ ] TASK-157 · RPS-2 · PRD §12 q1251, q441 · **See the phone's 3D face-off on a real phone.** TASK-155 drew the two cartoon characters over the R3F floor (`apps/mobile/src/components/play/FaceOff.tsx`), but the emulator cannot load the 3D arena (q441), so the Detox walk ran the 2D arena and the face-off was only covered by unit tests (`test/face-off.test.tsx`). Acceptance: a two-player game on a physical Android (or iOS) phone in 3D, both fists pumping then the server's signs, the winner bursting and the loser dizzy, the result sheet after the shot; screenshots or a clip to the owner.
+
+Part: Part G

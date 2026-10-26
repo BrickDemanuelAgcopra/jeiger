@@ -1,0 +1,3 @@
+- [ ] TASK-132a · HOME-8 · HOME-9 · REV-1 · PRD §12 q1235 · **The phone's product screen gets the web page's two lower sections** (TASK-132 left them web-only): the product's rating summary and reviews (`GET /reviews/product/:id` + `/summary`, the composer it already routes Rate to) and its comments (`GET|POST /products/:id/comments`, replies, like, delete, report, the business's remove), drawn from the same `ProductCommentPage.open`/`canComment` and per-row `can*` · Detox: post a comment and a reply on a seeded product with `product_comments` on, assert both after relaunch; flag off draws no section.
+
+Part: ★ FIRST PRIORITY

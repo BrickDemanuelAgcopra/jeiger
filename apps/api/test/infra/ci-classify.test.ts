@@ -123,7 +123,7 @@ describe.skipIf(!tools)('ci.yml changes/classify, pull requests', () => {
   it('found the step', () => expect(classify).toContain('run_suites'));
 
   it('docs only: no Playwright, no API matrix, no coverage floor (option B)', () => {
-    const r = pr(['docs/JEIGER_PRD.md', 'Pending_Tasks.md']);
+    const r = pr(['docs/JEIGER_PRD.md', 'Pending_Tasks.md', 'docs/tasks/pending/TASK-169b.md']);
     expect(r.status, r.log).toBe(0);
     expect(r.outputs).toMatchObject({ e2e: 'false', api: 'false', coverage: 'false' });
   });

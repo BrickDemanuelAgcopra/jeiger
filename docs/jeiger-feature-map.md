@@ -88,7 +88,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
 |---|---|---|---|---|
 | Country → state → county → city → neighborhood → postcode | Select | Business/group location | Geo database CRUD, neighborhood polygons, featured cities, unsupported locations, overrides | Y M B |
-| GPS / IP / saved location | Permit | — | Geolocation & IP provider settings | M B |
+| GPS / IP / saved location | Permit | — | Geolocation & IP provider settings — the API places a caller by the edge headers `geo.ip_headers` names; **every Ingress blanks them** (and `x-jeiger-country`) because nothing in front of NGINX sets them (TASK-169c, PRD §12 q1253); a country from the client IP is GeoIP2 at the controller, later | M B |
 | Geocoding, reverse geocoding, map pins | Map view | Adjust pin, venue geocoding | Geocoder/map provider config | Y M |
 | Search radius & distance | Set | Service areas | Radius values, distance algorithm | Y M B |
 | Timezones, currency, language per region | — | Group currency | Timezone/currency/language config | Y M |

@@ -9,6 +9,7 @@
  * edge misbehave.
  */
 
+import { configKey } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -53,6 +54,18 @@ describe('HeaderIpGeolocationProvider', () => {
   it('resolves nothing when the edge added nothing', () => {
     expect(provider.locate({})).toEqual(UNLOCATED);
     expect(provider.locate({ 'user-agent': 'curl/8' })).toEqual(UNLOCATED);
+  });
+
+  it('reads exactly the catalogue default names, which the ingress blanks (TASK-169c)', () => {
+    // infra/helm/jeiger `global.edgeHeadersCleared` is held to this same default
+    // by helm-chart.test.ts: what this adapter trusts is what the edge clears.
+    expect(configKey('geo.ip_headers')?.default).toEqual(HEADERS);
+  });
+
+  it('is not placed by a header geo.ip_headers does not name (TASK-169c)', () => {
+    // `x-jeiger-country` is read by the web BFFs for formatting only; it must
+    // never place a caller here.
+    expect(provider.locate({ 'x-jeiger-country': 'US' })).toEqual(UNLOCATED);
   });
 
   it('drops the placeholders that mean "unknown" wearing a country code', () => {

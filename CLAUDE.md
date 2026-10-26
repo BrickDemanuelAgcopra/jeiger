@@ -20,10 +20,10 @@ if a behaviour is not in these docs, ask or record it under PRD §12 Open Questi
   run `pnpm lint typecheck test`, confirm behaviour against the cited PRD ID, and hunt for hallucinations —
   verify every import, decorator, config key and CLI flag against installed `node_modules` or official docs.
 - Never mark a task done without executed proof (test output, build log, applied migration).
-- Work one task at a time from `Pending_Tasks.md`. On completion tick its line there and write
-  `docs/tasks/completed/TASK-###.md` with date, PRD IDs, files touched and verification evidence.
+- Work one task at a time from `docs/tasks/pending/` (`Pending_Tasks.md` is its index). On completion `git mv` its
+  file to `docs/tasks/completed/`, tick it and add date, PRD IDs, files touched and verification evidence.
 - Run `/clear` when a context cycle is reached (task finished, or context ≥ ~70% full) before starting the next
-  task. After clearing, re-read this file, `Pending_Tasks.md`, the last task record, and the PRD/PDD sections
+  task. After clearing, re-read this file, the next task's file, the last task record, and the PRD/PDD sections
   for the next task.
 - Conventional Commits with PRD ID: `feat(costshare): counter-proposal rounds [CS-6]`. Small diffs.
 - When a new reusable pattern emerges (guard, decorator, hook, query helper, workflow), add it to the
@@ -202,7 +202,8 @@ install anything but the latest stable · guess an API instead of verifying it.
 
 ## Task files
 
-`Pending_Tasks.md`: `- [ ] TASK-### · PRD IDs · scope · acceptance`.
-`docs/tasks/completed/TASK-###.md`, one file per task: `- [x] TASK-### · date · PRD IDs · files · verification`.
-Update both after every task. Never recreate a root `Completed_Tasks.md`: one append-only file conflicted
-between every pair of open PRs (operator, 2026-10-22); `claude-md.test.ts` holds the layout.
+`docs/tasks/pending/TASK-###.md`, one file per open task: `- [ ] TASK-### · PRD IDs · scope · acceptance`, then
+`Part: <key>` (a heading of the `Pending_Tasks.md` index, which lists no tasks). Closing it: `git mv` the file to
+`docs/tasks/completed/TASK-###.md` (append if that ID's file exists) as `- [x] TASK-### · date · PRD IDs · files ·
+verification`. Never add task lines to `Pending_Tasks.md` or recreate `Completed_Tasks.md`: a shared file conflicted
+between every pair of open PRs (operator, 2026-10-22 and 2026-10-25); `claude-md.test.ts` holds the layout.

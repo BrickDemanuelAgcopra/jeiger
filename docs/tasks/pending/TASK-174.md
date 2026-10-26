@@ -1,0 +1,3 @@
+- [ ] TASK-174 · NOT-3 · NOT-4 · EVT-13 · PRD §12 q1265 · **Invitations, tracking, reminders, blasts, QR, deep links.** Email invites typed or imported (CSV/XLSX, server-side, preview with per-row errors, de-duplicated, capped, file never stored); per-guest Sent/SendError/DeliveryError/Unsubscribed with copy-link and resend; the SES SNS bounce/complaint webhook (signature-verified, idempotent — TASK-112's open item; tell window 1 to tick it); reminders as delayed jobs per (event, guest, offset); Meetup audiences for organizer broadcasts within the blast limits; a public QR (PNG/SVG, web + mobile); `/events/*` opens in the app (Detox).
+
+Part: Part H

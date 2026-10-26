@@ -16,7 +16,7 @@ Loaded only when Claude works with files matching the paths above.
   PRD §7's flows are now a **test that reads the documents** — each row's phrase must appear verbatim
   in the section it cites, subtracting every claimed phrase from a bullet must leave nothing but
   punctuation, a covering suite must contain the title it claims, and **a waiver names a task that is
-  still open in `Pending_Tasks.md`**, so completing that task fails the gate until the suite it
+  still open in `docs/tasks/pending/`**, so completing that task fails the gate until the suite it
   promised exists. Run `test:integration` at a phase gate **even when no prompt needed it**: thirteen
   correct "nothing I changed needs it" decisions added up to three weeks of silent breakage. A suite
   that builds its schema from a **hand-listed subset of migrations** will drift the first time another
