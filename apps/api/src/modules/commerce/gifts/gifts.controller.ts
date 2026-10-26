@@ -52,6 +52,7 @@ import {
 } from '@nestjs/swagger';
 import { GiftCreateRequestSchema } from '@jeiger/contracts';
 
+import { asSubmitted } from '../../../common/dto/as-submitted.js';
 import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
 import { InvitationThrottle } from '../../../security/throttle-buckets.js';
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
@@ -266,7 +267,14 @@ export class GiftsController {
     @Req() request: GiftRequest,
     @Body() body: GiftCreateDto,
   ): Promise<GiftPurchaseResponse> {
-    const parsed = GiftCreateRequestSchema.safeParse(body);
+    // `asSubmitted`, at both levels, not `body`: the pipe's GiftCreateDto and its
+    // GiftRecipientDto carry every declared optional field as an own `undefined`
+    // key, and each recipient branch is `.strict()`, so every send was a 400 until
+    // TASK-196. See `as-submitted.ts`.
+    const parsed = GiftCreateRequestSchema.safeParse({
+      ...asSubmitted(body),
+      recipient: asSubmitted(body.recipient),
+    });
     if (!parsed.success) {
       throw new BadRequestException({
         message: 'The recipient does not match its kind.',

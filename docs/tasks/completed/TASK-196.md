@@ -1,0 +1,24 @@
+- [x] TASK-196 · 2026-10-26 · HOME-5, COL-2, PAY-1, PAY-3 · `apps/api/src/modules/commerce/gifts/gifts.controller.ts`, `apps/api/src/modules/commerce/store/me-store.controller.ts`, `apps/api/src/common/dto/as-submitted.ts`, `apps/api/test/modules/commerce/gifts/gift-send-pipe.test.ts`, `apps/api/test/modules/commerce/store/store-pipe.test.ts`, `.claude/rules/api-platform.md` · **`POST /gifts`, `POST /me/store/purchases` and `POST /me/store/restore` accept the requests they always refused.** Verification: prettier, lint and typecheck locally; the two new pipe tests in the PR's CI run.
+
+  - **Found:** TASK-191's live test on prod (2026-10-26, v0.7.8). Both of the owner's sends got `POST /api/v1/gifts` 400 "The recipient does not match its kind." (17:07:19Z, 17:09:11Z). A read-only check found nothing written: 0 gifts ever, 0 transactions that day, no Stripe call (the 400 is thrown before the checkout service).
+  - **Cause:** the global ValidationPipe (`transform: true`) hands the controller a DTO instance. At `target: ES2023` every declared field is an own property, `undefined` when unsent. The deployed `dist/modules/commerce/gifts/gift.dto.js` declares `kind; userId; email; phone; collectionId; itemId;`. Each recipient branch of `GiftRecipientInputSchema` is `.strict()`, so an email recipient failed on `unrecognized_keys [userId, phone, collectionId, itemId]`, and every kind failed the same way. This is the defect `asSubmitted` was written for at P57 (invitation answers), on a route that never used it. The route tests passed because they called `send` with plain objects.
+  - **Fix:**
+    - `GiftsController.send` parses `{ ...asSubmitted(body), recipient: asSubmitted(body.recipient) }`, because the recipient is its own instance.
+    - `.strict()` and `forbidNonWhitelisted` are unchanged. A declared field of the wrong kind (`kind: 'email'` with `userId`) is still a 400, as are a mismatched kind and an undeclared key.
+  - **Sweep** of every controller that zod-parses a `@Body()`/`@Query()` DTO in `apps/api/src`:
+    - **Broken, fixed here:** `MeStoreController.purchase` and `.restore`. `StorePurchaseDto` and `StoreRestoreDto` declare both stores' fields, and each union branch is strict, so every Apple and Google purchase and restore was a 400. Both now parse `asSubmitted(body)`. The nested `GoogleRestoreItemDto` has only required fields.
+    - **Checked safe:** every other site, for one of these reasons:
+      - every declared field is in the strict shape and optional (ads, subscriptions cancel, media decisions, proposals, event participants, eligibility, geo locations/rules/service areas, profile and profile fields, rsvp/fundraising/waitlist/tickets, the ads `parseOrRefuse` family, taxonomy, services, coupons, fees, public-api plans/keys, business hours/venue, AI prompts, dating filters, venue bookings, the restaurant `parse()` family);
+      - or the instance is never parsed: `asSubmitted`/`sentFields`/`stripUndefined`/`plain()`, a JSON round-trip, a hand-built object, a plain-record field, or strings only.
+  - **Pre-existing contract mismatches, found by the sweep and not changed here.** The DTO marks the field optional but the zod schema requires it (nullable, no default), so omitting it is a 400 for plain JSON too: `AdPackagePriceSchema.country`, `RsvpSettingsWriteSchema.capacity`, `EventWaitlistReorderSchema.position`, `AttendanceWriteSchema.status`, `ServiceBudgetSchema.minMinor`/`maxMinor`, `FeeTierSchema.upTo`, `DatedHoursSchema.label`, `ApiPlanInputSchema.description`. Each is for the operator to schedule.
+  - **Tests,** driving the JSON through `createValidationPipe().transform(…)`, the factory `bootstrap.ts` installs:
+    - `gift-send-pipe.test.ts`:
+      - the pipe's recipient carries all six keys (the mechanism);
+      - user, email, phone and wishlist each reach the checkout with exactly the keys sent, and a sent `paymentMethodId` is kept;
+      - an undeclared key is a pipe 400; a declared field of the wrong kind is a 400; a kind missing its field is a 400.
+    - `store-pipe.test.ts`:
+      - the mechanism;
+      - Apple and Google purchase and restore each pass with exactly the keys sent;
+      - the other store's field is a 400 on both routes; an undeclared key is a pipe 400.
+  - **Rule:** `.claude/rules/api-platform.md`, "Never re-parse a ValidationPipe instance with a `.strict()` zod schema", with the test recipe.
+  - **Verification:** locally only format, lint and typecheck (owner ruling 2026-10-25). Unit tests: the PR's CI run.
