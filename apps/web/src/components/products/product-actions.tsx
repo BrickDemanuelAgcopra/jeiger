@@ -54,9 +54,11 @@ export interface ProductActionsProps {
    */
   readonly createUnavailable?: Partial<Record<CreateEventAction, string>>;
   /**
-   * The child to run once on arrival: `?create=` after sign-in, from a press
-   * made signed out (q1254). Its own gate answers first — a refusal is said,
-   * never silently dropped.
+   * The child a signed-out press asked for: `?create=` after sign-in (q1254).
+   * Arriving with it **creates nothing**: a GET must not spend a Free plan's
+   * `events.per_month` on a draft (prod operator, #171 review). It draws a
+   * one-press prompt — "Set up a date with <product>? [Continue]" — and the
+   * press runs the child, its own gate first.
    */
   readonly resume?: CreateEventAction;
 }
@@ -193,21 +195,27 @@ export function ProductActions({
   };
 
   /*
-   * q1254: back from sign-in with `?create=`, run that child once, then drop
-   * the parameter so a reload or Back does not start a second draft.
+   * q1254: back from sign-in with `?create=`, the child is one press away —
+   * never run on arrival, because creating a draft spends quota and a link
+   * must not. The parameter is dropped at once, so a reload does not prompt
+   * again.
    */
-  const resumed = useRef(false);
+  const [prompting, setPrompting] = useState<CreateEventAction | null>(resume ?? null);
+  const replaced = useRef(false);
   useEffect(() => {
-    if (resume === undefined || resumed.current) return;
-    resumed.current = true;
+    if (resume === undefined || replaced.current) return;
+    replaced.current = true;
     router.replace(
       `/products/${encodeURIComponent(productId)}` as Parameters<typeof router.replace>[0],
     );
-    if (resume === 'create-meetup-event') startMeetup();
-    else startDate();
-    // Once, on arrival: the handlers are recreated every render.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [resume]);
+  }, [resume, productId, router]);
+
+  const continuePrompt = (): void => {
+    const action = prompting;
+    setPrompting(null);
+    if (action === 'create-meetup-event') startMeetup();
+    else if (action === 'create-date-event') startDate();
+  };
 
   /**
    * Signed in, an `upgrade` button carries the plan's mark. Signed out it
@@ -333,6 +341,27 @@ export function ProductActions({
           date={child('create-date-event', t('date'), startDate)}
         />
       </div>
+
+      {prompting === null ? null : (
+        <div
+          data-slot="create-resume"
+          className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3"
+        >
+          <p className="text-sm">
+            {prompting === 'create-date-event'
+              ? t('resumeDate', { product: productName })
+              : t('resumeMeetup', { product: productName })}
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={pending} onClick={continuePrompt}>
+              {t('resumeContinue')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setPrompting(null)}>
+              {t('resumeDismiss')}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <FeedStatus message={status.text} tone={status.tone} />
 

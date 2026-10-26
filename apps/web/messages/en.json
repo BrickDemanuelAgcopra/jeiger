@@ -4790,7 +4790,11 @@
       "gift": "Gift this",
       "createEvent": "Create Event",
       "meetup": "Create Meetup Event",
-      "date": "Set Up a Date"
+      "date": "Set Up a Date",
+      "resumeMeetup": "Create a Meetup Event for {product}?",
+      "resumeDate": "Set up a date with {product}?",
+      "resumeContinue": "Continue",
+      "resumeDismiss": "Not now"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comments} one {# comment} other {# comments}}",

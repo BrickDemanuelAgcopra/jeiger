@@ -7,8 +7,9 @@
  * - Signed in, an `upgrade` entry still carries the plan's "Upgrade" mark.
  * - TASK-200 (PRD §12 q1254): Create Event is drawn for everyone. Signed out a
  *   child signs in to come back to this product's create flow; signed in, a
- *   child `can()` refused outright is disabled with its reason; `resume` runs
- *   a child once on arrival and says why when it is refused.
+ *   child `can()` refused outright is disabled with its reason; `resume`
+ *   creates nothing on arrival — it draws a one-press prompt, and only the
+ *   press calls `createEventDraft` (a draft spends quota; a GET must not).
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -31,6 +32,7 @@ vi.mock('@/actions/product.actions', () => ({
 }));
 
 const { ProductActions } = await import('@/components/products/product-actions');
+const { createEventDraft } = await import('@/actions/product.actions');
 
 const PRODUCT = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f';
 const SIGN_IN = `/login?next=${encodeURIComponent(`/products/${PRODUCT}`)}`;
@@ -77,6 +79,7 @@ function renderBar(
 beforeEach(() => {
   push.mockReset();
   replace.mockReset();
+  vi.mocked(createEventDraft).mockReset();
 });
 
 /** Open Create Event and wait for its two children. */
@@ -167,14 +170,49 @@ describe('Create Event for everyone (TASK-200, q1254)', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('back from sign-in, a refused child says why and drops the parameter', () => {
+  it('back from sign-in, asks first: no draft until the press, then exactly one', async () => {
+    vi.mocked(createEventDraft).mockResolvedValue({
+      ok: true,
+      data: { id: 'draft-1' },
+    } as Awaited<ReturnType<typeof createEventDraft>>);
+    renderBar(true, {
+      availability: { 'create-meetup-event': 'allow', 'create-date-event': 'hide' },
+      resume: 'create-meetup-event',
+    });
+
+    // Arriving drops the parameter and creates nothing.
+    expect(replace).toHaveBeenCalledWith(`/products/${PRODUCT}`);
+    expect(screen.getByText('Create a Meetup Event for Lantern?')).toBeInTheDocument();
+    expect(createEventDraft).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Continue' }));
+    expect(createEventDraft).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/events/new?draft=draft-1'));
+    expect(screen.queryByText('Create a Meetup Event for Lantern?')).toBeNull();
+  });
+
+  it('back from sign-in to a refused child: the press says why, and creates nothing', async () => {
     renderBar(true, {
       availability: { 'create-meetup-event': 'allow', 'create-date-event': 'hide' },
       createUnavailable: { 'create-date-event': DATE_MODE },
       resume: 'create-date-event',
     });
-    expect(replace).toHaveBeenCalledWith(`/products/${PRODUCT}`);
+    expect(screen.getByText('Set up a date with Lantern?')).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByText(DATE_MODE)).toBeInTheDocument();
+    expect(createEventDraft).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('"Not now" puts the prompt away without creating anything', async () => {
+    renderBar(true, {
+      availability: { 'create-meetup-event': 'allow' },
+      resume: 'create-meetup-event',
+    });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByText('Create a Meetup Event for Lantern?')).toBeNull();
+    expect(createEventDraft).not.toHaveBeenCalled();
   });
 });

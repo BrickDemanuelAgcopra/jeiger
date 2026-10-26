@@ -4790,7 +4790,11 @@
       "gift": "Regalar",
       "createEvent": "Crear evento",
       "meetup": "Crear evento Meetup",
-      "date": "Organizar una cita"
+      "date": "Organizar una cita",
+      "resumeMeetup": "¿Crear un evento Meetup para {product}?",
+      "resumeDate": "¿Organizar una cita con {product}?",
+      "resumeContinue": "Continuar",
+      "resumeDismiss": "Ahora no"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comentarios} one {# comentario} other {# comentarios}}",
