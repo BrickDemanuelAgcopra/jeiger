@@ -307,7 +307,7 @@ describe('turbo `test` inputs', () => {
         'apps/api/src/modules/ads/**',
         'apps/api/src/modules/commerce/coins/admin-coin-packs.controller.ts',
         'apps/api/src/modules/notification/campaigns/campaigns.controller.ts',
-        'Pending_Tasks.md',
+        'docs/tasks/pending/**',
         'docs/jeiger-feature-map.md',
       ]),
     );

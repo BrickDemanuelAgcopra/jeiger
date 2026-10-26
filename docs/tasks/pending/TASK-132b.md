@@ -1,0 +1,3 @@
+- [ ] TASK-132b · HOME-8 · HOME-4 · EVT-3 · PRD §12 q1235 · **"Events with this product" on the product page** (owner, 2026-10-21: "events associated with it"). No read lists the events that use a product as their Theme: add a narrow public read on the event module (published events whose `event_themes` name the product, visible to the viewer — `EventAccess`'s rule, keyset-paged) and draw it on the web page and the phone screen · integration test for visibility (draft, private group, cancelled excluded); Playwright: a published Meetup themed on the product is listed and links to `/events/:id`.
+
+Part: ★ FIRST PRIORITY
