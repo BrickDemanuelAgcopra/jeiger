@@ -4781,7 +4781,8 @@
       "wishlisted": "Wishlisted",
       "rate": "Rate",
       "gift": "Gift this",
-      "meetup": "Create Meetup",
+      "createEvent": "Create Event",
+      "meetup": "Create Meetup Event",
       "date": "Set Up a Date"
     },
     "comments": {
