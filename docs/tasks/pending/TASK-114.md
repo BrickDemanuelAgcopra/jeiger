@@ -1,0 +1,3 @@
+- [ ] TASK-114 · PDD §16 · **The CoreDNS checks under a cordon (from #71, prod operator 2026-10-16).** `06-verify.sh`'s CoreDNS check counts nodes with `grep ' Ready '`. That leaves out a `Ready,SchedulingDisabled` (cordoned) node that may still run a CoreDNS, so the check misfires during a drain. Count schedulable Ready nodes and CoreDNS pods consistently. In the RUNBOOK, uncordon a node before draining the next: otherwise the hostname spread (`DoNotSchedule`) leaves a CoreDNS Pending, and the PDB (minAvailable 2) blocks the second drain. **Acceptance:** the check passes with one node cordoned and fails with one CoreDNS missing, and the RUNBOOK drain steps say to uncordon first.
+
+Part: Part G

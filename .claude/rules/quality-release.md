@@ -16,7 +16,7 @@ Loaded only when Claude works with files matching the paths above.
   PRD §7's flows are now a **test that reads the documents** — each row's phrase must appear verbatim
   in the section it cites, subtracting every claimed phrase from a bullet must leave nothing but
   punctuation, a covering suite must contain the title it claims, and **a waiver names a task that is
-  still open in `Pending_Tasks.md`**, so completing that task fails the gate until the suite it
+  still open in `docs/tasks/pending/`**, so completing that task fails the gate until the suite it
   promised exists. Run `test:integration` at a phase gate **even when no prompt needed it**: thirteen
   correct "nothing I changed needs it" decisions added up to three weeks of silent breakage. A suite
   that builds its schema from a **hand-listed subset of migrations** will drift the first time another
@@ -88,4 +88,6 @@ Loaded only when Claude works with files matching the paths above.
   `londonAt` pattern in `apps/mobile/test/p94e-restaurant.test.tsx`); and a test comparing with a shell's `date`
   reads the same clock (`data-cassandra.test.ts`). `packages/config/testing/clock-shift.js` is a setup file in the
   api, web and mobile unit projects: `JEIGER_CLOCK_SHIFT_DAYS=60` or `JEIGER_CLOCK_AT=<instant>` (with `TZ=…` for
-  DST) moves `Date` and keeps it ticking; unset, it does nothing. `clock-shift.yml` runs it weekly.
+  DST) moves `Date` and keeps it ticking; unset, it does nothing. `clock-shift.yml` runs the unit suites weekly.
+  **Not the integration suite**: only Node's clock moves, its stores keep theirs, and PostgreSQL `now()` against a
+  shifted window failed 39 tests that are not product bombs (TASK-169a).
