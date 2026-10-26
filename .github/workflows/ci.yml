@@ -1040,12 +1040,22 @@ jobs:
         # test) — sign it with a key the server must share, and skip without
         # one (TASK-108h). Random per run and masked: never a real credential,
         # and never one stored anywhere.
+        #
+        # TASK-111: the voice call is signed as Telnyx signs one (Ed25519 over
+        # `timestamp|body`), so it is a key PAIR made up here: the private
+        # half stays in a 0600 file under RUNNER_TEMP for the spec, and
+        # api-core is given only the public half, as TELNYX_PUBLIC_KEY.
         run: |
-          for name in E2E_CMS_SECRET E2E_VOICE_TOKEN E2E_STRIPE_SECRET; do
+          for name in E2E_CMS_SECRET E2E_STRIPE_SECRET; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::${value}"
             echo "${name}=${value}" >> "$GITHUB_ENV"
           done
+          ( umask 077 && openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/e2e-voice.pem" )
+          public="$(openssl pkey -in "$RUNNER_TEMP/e2e-voice.pem" -pubout -outform DER | tail -c 32 | base64 -w0)"
+          [[ ${#public} == 44 ]] || { echo 'could not derive the e2e voice public key'; exit 1; }
+          echo "E2E_VOICE_PUBLIC_KEY=${public}" >> "$GITHUB_ENV"
+          echo "E2E_VOICE_SIGNING_KEY=$RUNNER_TEMP/e2e-voice.pem" >> "$GITHUB_ENV"
 
       - name: Build
         # Before the stack, not after it (TASK-108f): with Cassandra, OpenSearch
@@ -1099,7 +1109,7 @@ jobs:
         # needs; key material is a boot-time dependency, unlike a store.
         env:
           APP: ${{ matrix.suite.app }}
-          VOICE_BASE: https://voice.e2e.invalid/api/v1/webhooks/voice/twilio
+          VOICE_BASE: https://voice.e2e.invalid/api/v1/webhooks/voice/telnyx
         run: |
           cp apps/api/.env.example apps/api/.env
           pnpm --filter api keys:dev
@@ -1123,15 +1133,18 @@ jobs:
               ;;
             business)
               # receptionist.spec rings the voice webhook signed with the
-              # token it was given; the base is `.invalid`, so nothing could
-              # leave the runner. data-licensing.spec signs a Stripe success.
-              set_key TWILIO_ACCOUNT_SID AC00000000000000000000000000000000
-              set_key TWILIO_AUTH_TOKEN "$E2E_VOICE_TOKEN"
-              set_key TWILIO_VOICE_WEBHOOK_BASE_URL "$VOICE_BASE"
+              # key made up above; the base is `.invalid` and the API key and
+              # outbound voice profile are made up, so a REST call to Telnyx
+              # would fail authentication and nothing could be bought.
+              # data-licensing.spec signs a Stripe success.
+              set_key TELNYX_API_KEY e2e_made_up_not_a_telnyx_key
+              set_key TELNYX_PUBLIC_KEY "$E2E_VOICE_PUBLIC_KEY"
+              set_key TELNYX_OUTBOUND_VOICE_PROFILE_ID e2e-made-up
+              set_key TELNYX_VOICE_WEBHOOK_BASE_URL "$VOICE_BASE"
               set_key STRIPE_WEBHOOK_SECRET "whsec_${E2E_STRIPE_SECRET}"
               {
                 echo "RECEPTIONIST_E2E_WEBHOOK_BASE=$VOICE_BASE"
-                echo "RECEPTIONIST_E2E_AUTH_TOKEN=$E2E_VOICE_TOKEN"
+                echo "RECEPTIONIST_E2E_SIGNING_KEY=$E2E_VOICE_SIGNING_KEY"
                 echo "STRIPE_E2E_WEBHOOK_URL=http://127.0.0.1:3001/api/v1/webhooks/stripe"
                 echo "STRIPE_E2E_WEBHOOK_SECRET=whsec_${E2E_STRIPE_SECRET}"
               } >> "$GITHUB_ENV"

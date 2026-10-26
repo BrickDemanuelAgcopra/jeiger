@@ -90,7 +90,7 @@ export class PhoneService {
    * A number that already has an account is refused here rather than at the
    * end. That is a disclosure — it says the number is registered — and it is
    * accepted knowingly: the alternative is sending a code that cannot be used
-   * for anything, which teaches the user nothing and pays Twilio for it. The
+   * for anything, which teaches the user nothing and pays the SMS vendor for it. The
    * `@OtpThrottle()` bucket and the per-phone hourly ceiling are what stop it
    * being an enumeration tool at scale, and the same trade is documented for
    * the registration 409 in `auth-error.mapper.ts`.

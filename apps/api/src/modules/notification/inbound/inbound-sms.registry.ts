@@ -3,7 +3,7 @@
  * texting"; ADR-131 §3).
  *
  * The notification module owns the provider, so it owns the webhook and its
- * signature check (`TwilioInboundController`); what a reply *means* belongs to
+ * signature check (`TelnyxInboundController`); what a reply *means* belongs to
  * whoever sent the text it answers. So this is a registry, the
  * `BroadcastAudienceRegistry` shape: a module that texts people registers a
  * handler, and a verified inbound message is offered to each in turn until one

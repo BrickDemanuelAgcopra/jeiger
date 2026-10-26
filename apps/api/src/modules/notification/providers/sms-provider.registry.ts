@@ -2,8 +2,10 @@
  * Which SMS adapter sends, and the voice fallback behind it.
  *
  * Simpler than the email registry, because the choice is not a preference: there
- * is one vendor (Twilio) and one local sink (the console), and they are never
- * both right. **Production always uses Twilio**; everywhere else prefers the
+ * is one vendor (Telnyx since TASK-111, ADR-175) and one local sink (the
+ * console), and they are never both right. **Production always uses Telnyx**,
+ * or reports SMS unavailable when its keys are not deployed; everywhere else
+ * prefers the
  * console sink, so a developer reads an OTP out of the log rather than paying
  * for a message — and, more importantly, so a test run cannot text a real
  * person. `ConsoleSmsAdapter.isConfigured()` is what enforces the production
@@ -20,7 +22,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { NotificationMetrics } from '../notification-metrics.js';
 import { ConsoleSmsAdapter } from './console-sms.adapter.js';
-import { TwilioAdapter } from './twilio-sms.adapter.js';
+import { TelnyxAdapter } from './telnyx-sms.adapter.js';
 import {
   NoProviderConfiguredError,
   type OutboundSms,
@@ -38,15 +40,18 @@ export class SmsProviderRegistry {
   private readonly logger = new Logger(SmsProviderRegistry.name);
 
   constructor(
-    private readonly twilio: TwilioAdapter,
+    private readonly telnyx: TelnyxAdapter,
     private readonly console: ConsoleSmsAdapter,
     private readonly metrics: NotificationMetrics,
   ) {}
 
-  /** The adapter that will be used. Console outside production, Twilio in it. */
+  /**
+   * The adapter that will be used: the console outside production, Telnyx in
+   * it, and `undefined` — SMS unavailable — when production has no Telnyx keys.
+   */
   active(): SmsProvider | undefined {
     if (this.console.isConfigured()) return this.console;
-    if (this.twilio.isConfigured()) return this.twilio;
+    if (this.telnyx.isConfigured()) return this.telnyx;
     return undefined;
   }
 
@@ -76,13 +81,13 @@ export class SmsProviderRegistry {
   /**
    * Whether a voice call can be placed at all.
    *
-   * Asked *before* offering the button, so a deployment with no
-   * `TWILIO_VOICE_FROM_NUMBER` renders "resend the text" rather than a control
+   * Asked *before* offering the button, so a deployment without
+   * `TELNYX_VOICE_CONNECTION_ID` and `TELNYX_VOICE_FROM_NUMBER` renders "resend the text" rather than a control
    * that fails when pressed. `call()` re-checks, because the two questions are
    * separated by however long a user takes to read the screen.
    */
   canCall(): boolean {
-    return this.twilio.canCall();
+    return this.telnyx.canCall();
   }
 
   /**
@@ -95,10 +100,12 @@ export class SmsProviderRegistry {
    */
   async call(message: OutboundVoice): Promise<SmsSendOutcome | undefined> {
     if (!this.canCall()) {
-      this.logger.warn('voice OTP requested but TWILIO_VOICE_FROM_NUMBER is not set');
+      this.logger.warn(
+        'voice OTP requested but the Telnyx voice connection or caller id is not set',
+      );
       return undefined;
     }
-    const result = await this.twilio.call(message);
-    return { provider: this.twilio.name, messageId: result.messageId };
+    const result = await this.telnyx.call(message);
+    return { provider: this.telnyx.name, messageId: result.messageId };
   }
 }

@@ -30,6 +30,9 @@ import { IndexerModule } from '../src/indexer.module.js';
 import { NotificationWorkerModule } from '../src/notification-worker.module.js';
 import { EMAIL_ADS } from '../src/modules/ads/email/email-ads.port.js';
 import { MarketingCampaignService } from '../src/modules/notification/campaigns/campaign.service.js';
+import { TelnyxVoiceAdapter } from '../src/modules/ai/receptionist/telephony/telnyx-voice.adapter.js';
+import { TelnyxAdapter } from '../src/modules/notification/providers/telnyx-sms.adapter.js';
+import { VoiceOtpService } from '../src/modules/notification/providers/voice-otp.service.js';
 
 /** Every deployable whose graph is a Nest module, and the image it becomes. */
 const ROOTS = [
@@ -78,6 +81,40 @@ describe('the newsletter sender gets EMAIL_ADS', () => {
       compiled = moduleRef;
       const sender = moduleRef.get(MarketingCampaignService);
       expect(Reflect.get(sender, 'emailAds')).toBe(moduleRef.get(EMAIL_ADS));
+    },
+    60_000,
+  );
+});
+
+/*
+ * TASK-111 (ADR-175, PRD §12 q1221) · every TELNYX_* is optional and no
+ * TWILIO_* exists. `.env.example` — which every root here compiles against —
+ * sets none of them, so each deployable that carries SMS builds its graph with
+ * no SMS vendor at all, and says so: the Telnyx adapter is unconfigured, the
+ * voice OTP is not offered, and where the receptionist lives no number can be
+ * sold. (Production then reports SMS unavailable instead of the console sink:
+ * `providers.test.ts`.)
+ */
+describe('SMS and voice are unavailable without Telnyx keys', () => {
+  it.each([
+    ['api-core', AppModule, true],
+    ['api-worker', ApiWorkerModule, true],
+    ['notification-worker', NotificationWorkerModule, false],
+  ] as const)(
+    '%s',
+    async (_image, root, receptionist) => {
+      expect(Object.keys(process.env).filter((key) => /^(TWILIO|TELNYX)_/u.test(key))).toEqual([]);
+      const moduleRef = await Test.createTestingModule({ imports: [root] }).compile();
+      compiled = moduleRef;
+      const telnyx = moduleRef.get(TelnyxAdapter, { strict: false });
+      expect(telnyx.isConfigured()).toBe(false);
+      expect(telnyx.canCall()).toBe(false);
+      expect(moduleRef.get(VoiceOtpService, { strict: false }).available()).toBe(false);
+      if (receptionist) {
+        const voice = moduleRef.get(TelnyxVoiceAdapter, { strict: false });
+        expect(voice.readiness()).toEqual({ credentials: false, webhookBase: false });
+        expect(voice.isConfigured()).toBe(false);
+      }
     },
     60_000,
   );

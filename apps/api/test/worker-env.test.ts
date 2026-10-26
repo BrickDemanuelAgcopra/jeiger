@@ -25,9 +25,8 @@ describe('workerEnvSchema', () => {
 
   it('declares the messaging credentials the notification worker sends with', () => {
     for (const key of [
-      'TWILIO_ACCOUNT_SID',
-      'TWILIO_AUTH_TOKEN',
-      'TWILIO_MESSAGING_SERVICE_SID',
+      'TELNYX_API_KEY',
+      'TELNYX_MESSAGING_PROFILE_ID',
       'EMAIL_PROVIDER',
       'EMAIL_FROM_ADDRESS',
       'EMAIL_FROM_NAME',

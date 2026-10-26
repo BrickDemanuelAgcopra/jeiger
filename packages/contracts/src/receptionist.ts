@@ -15,7 +15,7 @@
  * of things for the telephony provider to do next: say this, listen, dial that
  * number, hang up. {@link receptionistStep} is that machine, pure, over a
  * provider-neutral {@link CallAction} vocabulary, so the same flow runs on
- * Twilio today and on any other Programmable Voice vendor later, and every
+ * Telnyx today (Twilio until TASK-111, ADR-175) and on any other vendor later, and every
  * transition is a unit test with no network.
  *
  * The model never *drives* the call. It answers one caller utterance with a
@@ -707,7 +707,7 @@ export interface SpokenLine {
 
 /**
  * What a telephony provider is told to do next, provider-neutral. An adapter
- * renders a list of these (Twilio: TwiML); the webhook it is told to call back
+ * renders a list of these (Telnyx: TeXML); the webhook it is told to call back
  * is named by `next`, never by a URL, so the machine knows nothing of hosts.
  */
 export type CallAction =

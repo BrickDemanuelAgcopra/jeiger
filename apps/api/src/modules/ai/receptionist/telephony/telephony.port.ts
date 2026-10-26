@@ -68,6 +68,20 @@ export type TelephonyEvent =
       readonly completed: boolean;
     };
 
+/**
+ * One webhook as it arrived: what a vendor's signature can cover. Twilio signed
+ * the URL and the parameters; Telnyx signs the raw body and a timestamp header
+ * (ADR-175 §3), which is why the bytes travel too.
+ */
+export interface TelephonyDelivery {
+  /** The exact URL it called, rebuilt from configuration and the request's own query string. */
+  readonly url: string;
+  readonly params: Readonly<Record<string, string>>;
+  readonly headers: Readonly<Record<string, string | string[] | undefined>>;
+  /** `request.rawBody`, kept by `bootstrap.ts`; never a re-serialised parse. */
+  readonly rawBody: Buffer | undefined;
+}
+
 /** How the actions go back to the vendor. */
 export interface RenderContext {
   /** Our call id, carried on every callback URL so a turn finds its row. */
@@ -115,15 +129,8 @@ export interface TelephonyAdapter {
   trackingWebhookUrl(event: CallTrackingWebhookEvent): string;
   provisionNumber(request: ProvisionRequest): Promise<ProvisionedNumber>;
   releaseNumber(providerRef: string): Promise<void>;
-  /**
-   * `true` when the request is the vendor's. `url` is the exact URL it called,
-   * rebuilt from configuration and the request's own query string.
-   */
-  verify(
-    url: string,
-    params: Readonly<Record<string, string>>,
-    headers: Readonly<Record<string, string | string[] | undefined>>,
-  ): boolean;
+  /** `true` when the delivery is the vendor's, by whatever its scheme signs. */
+  verify(delivery: TelephonyDelivery): boolean;
   /** `null` when the parameters are not a well-formed event of that kind. */
   parse(
     event: ReceptionistWebhookEvent,

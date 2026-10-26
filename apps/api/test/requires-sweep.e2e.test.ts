@@ -175,8 +175,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'UnsubscribeController', handlers: 'all', reason: 'signed-callback' },
   // P70 · `VER-1`. The ID provider's decision, verified by its HMAC over the raw body.
   { controller: 'VeriffWebhookController', handlers: 'all', reason: 'signed-callback' },
-  // P97b · `RST-2`. A reply to a Guest Manager text, verified by Twilio's HMAC over URL and form.
-  { controller: 'TwilioInboundController', handlers: 'all', reason: 'signed-callback' },
+  // P97b · `RST-2`. A reply to a Guest Manager text, verified by Telnyx's Ed25519 over the raw body (TASK-111).
+  { controller: 'TelnyxInboundController', handlers: 'all', reason: 'signed-callback' },
   // P99a · `AIP-1`: a telephony provider's voice webhooks, verified by the adapter's
   // signature over the configured URL. The business's add-on is asked per call inside.
   { controller: 'ReceptionistWebhookController', handlers: 'all', reason: 'signed-callback' },

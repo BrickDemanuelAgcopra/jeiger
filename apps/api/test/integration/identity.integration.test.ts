@@ -286,7 +286,7 @@ describe('identity', () => {
     );
     const verification = new EmailVerificationService(singleUse, users, identityNotifications);
 
-    // P11. The voice fallback is stubbed as unavailable: whether Twilio places
+    // P11. The voice fallback is stubbed as unavailable: whether Telnyx places
     // a call is not a claim a database can settle, and `otp.test.ts` covers
     // both branches. What this suite is for is that the code survives Redis and
     // that a verified number reaches the `users` row.

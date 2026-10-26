@@ -7,7 +7,7 @@
  * means an account with Date Mode on, because `event.create.date` and
  * `rps.challenge` are both Date-Mode keys at PDD §6 step 3. No staging account
  * could reach it: the toggle needs a verified phone, and a staging deployment
- * has neither Twilio nor the console sink (which refuses `NODE_ENV=production`).
+ * has neither Telnyx keys nor the console sink (which refuses `NODE_ENV=production`).
  *
  * So this writes `profiles.dating_enabled` for `STAGING_DATER_KEYS`, with the
  * home city the rest of the fixture uses — the operator's-decision shape every

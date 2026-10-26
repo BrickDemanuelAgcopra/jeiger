@@ -584,8 +584,8 @@ Loaded only when Claude works with files matching the paths above.
   resolving the catalogue as the write does** (`GET …/catalogue`: voices by the locales they speak, never
   provider ids; `numbersAvailable` from the registry the purchase asks — say why instead of drawing a
   button that always 503s). The first real data for a log is best made by **the real inbound path**: the
-  spec signs provider callbacks with HMAC over a token **the test chose**, given to a dedicated `api-core`
-  as the provider env beside a made-up account id and an `.invalid` webhook base — no real credential is
+  spec signs provider callbacks with a key **the test chose** (since TASK-111 an Ed25519 pair made up per
+  run, only its public half given to `api-core`), beside a made-up API key and an `.invalid` webhook base — no real credential is
   read, a REST call would fail auth rather than buy, and the rows are sealed and blind-indexed by the API
   itself (a fixture must never compute a seal). Plant only what is a purchase (the number). Mutation-check
   the acceptance's **never gated** half by routing it through the gated route.
@@ -764,7 +764,7 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   authorised at their listing. A subject another owner holds is named by its **address** and resolved through
   the public read as the actor; an edit that leaves the box empty keeps the subject it already names (a hidden
   current id), so nobody has to retype it. Never plant a provider-shaped reference a fixture's later action
-  will hand to a real adapter (a Twilio SID would have sent a request off the machine): plant a provider **no
+  will hand to a real adapter (a real vendor's number id would have sent a request off the machine): plant a provider **no
   adapter implements**, which the service releases locally. And in **WebKit**, `fill()` on a controlled input
   can set the value without React's onChange seeing it — the next re-render empties the box — so a spec types
   controlled boxes with `pressSequentially` and fills the one a later click re-renders **last**.

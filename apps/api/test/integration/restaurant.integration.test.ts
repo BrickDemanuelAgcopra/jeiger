@@ -19,6 +19,7 @@
  */
 
 import { DEFAULT_GUEST_SURVEY_TEMPLATE } from '@jeiger/contracts';
+import { ForbiddenException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,6 +47,8 @@ import { KioskService } from '../../src/modules/restaurant/kiosk/kiosk.service.j
 import { ReservationSettingsService } from '../../src/modules/restaurant/reservations/reservation-settings.service.js';
 import { RestaurantAnalyticsSource } from '../../src/modules/restaurant/analytics/restaurant-analytics.source.js';
 import { InboundSmsRegistry } from '../../src/modules/notification/inbound/inbound-sms.registry.js';
+import { TelnyxInboundController } from '../../src/modules/notification/inbound/telnyx-inbound.controller.js';
+import { inboundMessageBody, telnyxHeaders, telnyxTestKey } from '../support/telnyx-signing.js';
 import { SeatingService } from '../../src/modules/restaurant/guest-manager/seating.service.js';
 import { TableCommitments } from '../../src/modules/restaurant/guest-manager/table-commitments.service.js';
 import { RestaurantAnnouncer } from '../../src/modules/restaurant/restaurant.announcer.js';
@@ -1814,6 +1817,54 @@ describe('around the Guest Manager’s floor (P97b · RST-2)', () => {
         [BUSINESS, booking.id],
       ),
     ).rejects.toMatchObject({ constraint: 'guest_texts_subject_check' });
+  });
+
+  it('threads a Telnyx-signed reply delivered twice as one text, and refuses a forged or stale one (TASK-111)', async () => {
+    await room();
+    const { texts, inbound } = aroundFloor();
+    const booking = await byPhone(2, at('19:00'));
+    await texts.send(
+      BUSINESS,
+      { subjectType: 'reservation', subjectId: booking.id, body: 'Table by the window?' },
+      HOST,
+      at('10:00'),
+    );
+
+    const key = telnyxTestKey();
+    const now = at('10:05').getTime();
+    const controller = new TelnyxInboundController(
+      {
+        optional: (name: string) =>
+          name === 'TELNYX_PUBLIC_KEY' ? key.publicKeyBase64 : undefined,
+      } as never,
+      inbound,
+      () => now,
+    );
+    const body = inboundMessageBody({ id: 'telnyx-msg-1', from: PHONE, text: 'Yes please' });
+    const signedAt = Math.floor(now / 1000);
+
+    // Telnyx retries a delivery it did not see answered: the same event twice.
+    for (let delivery = 0; delivery < 2; delivery += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one delivery, then its redelivery.
+      await expect(
+        controller.telnyx({ rawBody: body }, telnyxHeaders(key, body, signedAt)),
+      ).resolves.toEqual({ received: true });
+    }
+    await expect(
+      controller.telnyx({ rawBody: body }, telnyxHeaders(telnyxTestKey(), body, signedAt)),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      controller.telnyx({ rawBody: body }, telnyxHeaders(key, body, signedAt - 301)),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    const thread = await texts.thread(BUSINESS, {
+      subjectType: 'reservation',
+      subjectId: booking.id,
+    });
+    expect(thread.map((row) => [row.direction, row.body])).toEqual([
+      ['out', 'Table by the window?'],
+      ['in', 'Yes please'],
+    ]);
   });
 
   it('keeps a to-go order’s day in the listing’s zone, and its times with its status', async () => {

@@ -92,8 +92,9 @@ export default async function GuestManagerPage(): Promise<React.JSX.Element> {
             />
             <p className="pt-3 text-sm text-foreground-muted">
               One platform number texts every restaurant&rsquo;s guests, so a reply is matched to
-              the most recent text sent to its number. Replies arrive only where Twilio&rsquo;s
-              inbound webhook is configured for the environment (PRD §12 q869).
+              the most recent text sent to its number. Replies arrive only where Telnyx&rsquo;s
+              public key is deployed and its Messaging Profile posts to the inbound webhook (PRD §12
+              q869, q1221).
             </p>
           </>
         ) : (

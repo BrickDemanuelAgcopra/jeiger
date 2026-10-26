@@ -17,8 +17,9 @@
  *
  * ## The voice fallback is offered only when the server says it exists
  *
- * `voiceAvailable` is false when `TWILIO_VOICE_FROM_NUMBER` is not deployed —
- * "a deployment without voice should not be forced to buy a number to boot". A
+ * `voiceAvailable` is false when the Telnyx voice connection and caller id are
+ * not deployed (TASK-111) — a deployment without voice is not forced to buy a
+ * number to boot. A
  * button that is always there would fail on most deployments.
  *
  * ## CAPTCHA
