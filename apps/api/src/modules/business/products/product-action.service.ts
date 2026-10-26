@@ -69,9 +69,12 @@
  * `PUT|DELETE /products/:id/like` and `…/wishlist` set the viewer's state, and
  * both are idempotent in their side effects, not only in their end state: a
  * like is a `product_likes` row, and the ceiling is spent, and a log row
- * written, only when the row is **new**. The insert, the charge and the log
- * share one Postgres transaction, so a refused charge or a failed log write
- * leaves no like behind and a retry starts clean. Taking one back writes an
+ * written, only when the row is **new**. Only the insert is in the Postgres
+ * transaction: the charge (Redis) and the log row (Cassandra) run inside its
+ * callback but take no part in it. So a refused charge or a failed log write
+ * rolls the row back and leaves no like behind, but a unit already charged
+ * stays spent and a log row already written stays (TASK-183 hands the unit
+ * back). Taking one back writes an
  * `unlike` / `unwishlist` log row (`PRODUCT_REVERSAL_LOG_TYPES`), which the
  * roll-up skips: `product_stats` stays the tap totals `HOME-6` charts, and the
  * counts a card shows are people — {@link ProductActionService.viewFor}.
@@ -238,8 +241,9 @@ export class ProductActionService {
       const product = await this.products.getPublic(productId);
       const added = await this.likes.transaction(async (manager) => {
         if (!(await this.likes.like(product.id, principal.id, manager))) return false;
-        // Inside the transaction: a refusal, or a log write that fails, rolls the
-        // row back — so the like is not kept and a retry charges afresh.
+        // Inside the callback: a refusal, or a log write that fails, rolls the
+        // row back — so the like is not kept. Redis and Cassandra are not part
+        // of the transaction: the unit charged here stays spent (TASK-183).
         await this.chargeLike(principal.id);
         await this.write(product, 'like', null, principal.id, country, now);
         return true;
