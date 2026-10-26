@@ -97,9 +97,13 @@ test.describe('Gift this on a shop that cannot be paid out (q1302)', () => {
     await expect(disabled).toContainText(UNAVAILABLE);
 
     // Reachable by keyboard, so the reason is too; pressing it goes nowhere.
+    // Playwright counts `aria-disabled` as not actionable, so a plain click()
+    // waits out the test: Enter is the keyboard press, `force` the pointer one.
     await disabled.focus();
     await expect(disabled).toBeFocused();
-    await disabled.click();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/$/u);
+    await disabled.click({ force: true });
     await expect(page).toHaveURL(/\/$/u);
   });
 });

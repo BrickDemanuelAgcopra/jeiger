@@ -37,3 +37,7 @@
   ### Evidence
 
   The PR's CI run (the operator records the run id).
+
+  - **First run 40248904711 (be593b3c) red, fixed in the next commit:**
+    - `test/infra/phase-flags.test.ts`: `gift_payable_shops` was in no list. It is now in phase4's `EARLIER` and phase5's `HELD`, with its reason, as TASK-170's flags are.
+    - `e2e/gift-payability.spec.ts`: Playwright counts `aria-disabled` as not actionable, so `click()` waited out the test. It now presses Enter on the focused entry and uses a `force` click.
