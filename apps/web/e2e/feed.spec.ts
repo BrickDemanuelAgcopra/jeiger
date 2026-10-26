@@ -126,7 +126,9 @@ test.describe('the masonry home feed', () => {
 
     const card = () => page.getByRole('article').filter({ hasText: listing.productName }).first();
     const openMenu = async (): Promise<void> => {
-      await card().getByRole('button', { name: /more actions for/iu }).click();
+      await card()
+        .getByRole('button', { name: /more actions for/iu })
+        .click();
     };
     const toggle = (name: RegExp) => page.getByRole('menuitemcheckbox', { name });
 
