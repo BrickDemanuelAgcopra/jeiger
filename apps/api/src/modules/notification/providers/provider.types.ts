@@ -50,7 +50,7 @@ export interface OutboundSms {
   /** E.164. */
   readonly to: string;
   readonly body: string;
-  /** A sender id or short code; `undefined` uses the Messaging Service pool. */
+  /** A sender id or short code; `undefined` uses the Messaging Profile's number pool. */
   readonly from?: string | undefined;
 }
 
@@ -86,7 +86,7 @@ export interface ProviderSendResult {
 }
 
 interface ProviderBase {
-  /** `smtp`, `sendgrid`, `brevo`, `twilio`, `console`, `push`, `inbox`. */
+  /** `smtp`, `sendgrid`, `brevo`, `telnyx`, `console`, `push`, `inbox`. */
   readonly name: string;
   /** Whether this deployment has what the adapter needs to send. */
   isConfigured(): boolean;

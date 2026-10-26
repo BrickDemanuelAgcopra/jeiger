@@ -313,7 +313,7 @@ describe('SmsProcessor', () => {
       {
         send: async (message: { from?: string }) => {
           sent.push(message);
-          return { provider: 'twilio', messageId: 't-1' };
+          return { provider: 'telnyx', messageId: 't-1' };
         },
       } as never,
     );

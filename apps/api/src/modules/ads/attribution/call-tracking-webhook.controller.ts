@@ -38,9 +38,10 @@ import {
 } from '../../ai/receptionist/telephony/telephony.port.js';
 import { CallTrackingService } from './call-tracking.service.js';
 
-/** What the urlencoded parser and Express leave on the request. */
+/** What the urlencoded parser, `rawBody: true` and Express leave on the request. */
 interface WebhookRequest {
   readonly body?: unknown;
+  readonly rawBody?: Buffer;
   readonly originalUrl?: string;
 }
 
@@ -75,7 +76,7 @@ export class CallTrackingWebhookController {
     }
     const params = formParams(request.body);
     const url = `${adapter.trackingWebhookUrl(event)}${queryOf(request.originalUrl)}`;
-    if (params === null || !adapter.verify(url, params, headers)) {
+    if (params === null || !adapter.verify({ url, params, headers, rawBody: request.rawBody })) {
       throw new ForbiddenException('Signature verification failed.');
     }
     const parsed = adapter.parse(event, params);

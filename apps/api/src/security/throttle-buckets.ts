@@ -38,7 +38,7 @@ export const THROTTLE_BUCKETS = {
   auth: { limit: 20, ttl: minutes(1) },
   /**
    * OTP issue and verify. The tightest bucket: every request here costs real
-   * money (Twilio) and an unbounded one is both an SMS-pumping fraud vector and
+   * money (the SMS vendor) and an unbounded one is both an SMS-pumping fraud vector and
    * a brute-force path against a six-digit code.
    */
   otp: { limit: 5, ttl: minutes(5) },

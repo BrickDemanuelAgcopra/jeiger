@@ -98,25 +98,25 @@ test('explains who can have it, the provider, the catalogue and the model — an
 
   /* -------------------------------------------------- telephony provider */
   const providers = page.getByTestId('receptionist-providers');
-  const twilio = providers
+  const telnyx = providers
     .getByRole('row')
-    .filter({ has: page.getByRole('rowheader', { name: 'twilio' }) });
-  await expect(twilio).toHaveCount(1);
+    .filter({ has: page.getByRole('rowheader', { name: 'telnyx' }) });
+  await expect(telnyx).toHaveCount(1);
   if (WEBHOOK_BASE === undefined) {
     await expect(page.getByTestId('receptionist-preferred')).toContainText(
       'No provider can sell a number here',
     );
   } else {
-    await expect(twilio).toContainText(`${WEBHOOK_BASE}/incoming`);
+    await expect(telnyx).toContainText(`${WEBHOOK_BASE}/incoming`);
     await expect(page.getByTestId('receptionist-preferred')).toContainText(
-      'A new number is bought from twilio',
+      'A new number is bought from telnyx',
     );
   }
 
   /* ------------------------------------------------- voices and phrases */
   const voices = page.getByTestId('receptionist-voices');
   await expect(voices.getByRole('rowheader', { name: 'Warm (warm)' })).toBeVisible();
-  await expect(voices.getByText('Polly.Joanna-Neural')).toBeVisible();
+  await expect(voices.getByText('Telnyx.Ultra.Clara')).toBeVisible();
   const phrases = page.getByTestId('receptionist-phrases');
   await expect(
     phrases.getByRole('row').filter({ hasText: 'es-US' }).getByRole('cell').first(),

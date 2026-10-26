@@ -113,7 +113,6 @@ describe('parseEnv', () => {
       const message = (error as Error).message;
       for (const key of [
         'STRIPE_SECRET_KEY',
-        'TWILIO_AUTH_TOKEN',
         'CASSANDRA_PASSWORD',
         'S3_SECRET_ACCESS_KEY',
         'ANTHROPIC_API_KEY',
@@ -189,10 +188,42 @@ describe('client bundles carry nothing secret', () => {
   });
 
   it('no web or mobile schema reaches a data store or a payment provider', () => {
-    const forbidden = /^(DATABASE_|CASSANDRA_|REDIS_|OPENSEARCH_|S3_|STRIPE_|TWILIO_|JWT_|PII_)/;
+    const forbidden = /^(DATABASE_|CASSANDRA_|REDIS_|OPENSEARCH_|S3_|STRIPE_|TELNYX_|JWT_|PII_)/;
     for (const schema of [webEnvSchema, businessEnvSchema, adminEnvSchema, mobileEnvSchema]) {
       expect(keysOf(schema).filter((key) => forbidden.test(key))).toEqual([]);
     }
+  });
+});
+
+describe('SMS and voice keys (TASK-111)', () => {
+  // TASK-111 (ADR-175): SMS and voice are optional, so the three deployables
+  // that carry them boot with neither vendor's keys set.
+  it.each(['api-core', 'api-worker', 'notification-worker'] as const)(
+    '%s boots with no TWILIO_* and no TELNYX_*',
+    (deployable) => {
+      const example = readEnvExample('apps/api/.env.example');
+      const bare: Record<string, string> = Object.fromEntries(
+        Object.entries(example).filter(([key]) => !/^(TWILIO|TELNYX)_/u.test(key)),
+      );
+      const schema = ENV_SCHEMAS[deployable];
+      expect(keysOf(schema).filter((key) => key.startsWith('TWILIO_'))).toEqual([]);
+      expect(requiredKeysOf(schema).filter((key) => key.startsWith('TELNYX_'))).toEqual([]);
+      const env = parseEnv(schema, bare);
+      expect(Object.keys(env).filter((key) => key.startsWith('TELNYX_'))).toEqual([]);
+    },
+  );
+
+  it('refuses a Telnyx public key that is not 32 bytes of base64', () => {
+    const example = readEnvExample('apps/api/.env.example');
+    for (const value of ['not-a-key', 'AAAA', 'A'.repeat(44)]) {
+      expect(() => parseEnv(apiEnvSchema, { ...example, TELNYX_PUBLIC_KEY: value })).toThrow(
+        EnvValidationError,
+      );
+    }
+    const key = `${'A'.repeat(43)}=`;
+    expect(parseEnv(apiEnvSchema, { ...example, TELNYX_PUBLIC_KEY: key }).TELNYX_PUBLIC_KEY).toBe(
+      key,
+    );
   });
 });
 

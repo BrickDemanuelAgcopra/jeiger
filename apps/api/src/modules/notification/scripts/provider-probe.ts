@@ -4,7 +4,7 @@
  * `pnpm --filter api notify:probe` — send one email and one SMS through the
  * providers this deployment is actually configured with.
  *
- * P41 · TASK-041a. PRD §11 assumes "Twilio (or equivalent) supports SMS delivery
+ * P41 · TASK-041a. PRD §11 assumes "Telnyx (or equivalent) supports SMS delivery
  * in launch regions"; this is the command that turns that assumption into an
  * observation.
  *
@@ -18,7 +18,7 @@
  * which proves the pipeline. It cannot prove the thing that actually breaks in a
  * new environment: that `SENDGRID_API_KEY` is present and valid, that the sender
  * domain is verified, that `EMAIL_FROM_ADDRESS` is one the provider will accept,
- * and that the Twilio messaging service exists in the account whose SID is
+ * and that the Telnyx messaging profile exists in the account whose API key is
  * deployed. Every one of those is a configuration fact about a deployment, and
  * every one of them fails at **send time** — which means the first person to
  * find out is a user who never received their verification link.

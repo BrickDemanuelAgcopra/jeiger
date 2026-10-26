@@ -6,7 +6,7 @@
  * **origin** across every challenge, so that starting a fresh challenge does not
  * reset anything. Without them, "resend three times" becomes "start again" and
  * the SMS bill is unbounded — SMS pumping is a real fraud where the attacker's
- * revenue is the platform's Twilio invoice.
+ * revenue is the platform's SMS invoice.
  *
  * **Fixed window, not sliding**, for the reason `notification/pipeline/throttle.ts`
  * gives: a sliding window is a sorted set and a trim per check, a fixed window is

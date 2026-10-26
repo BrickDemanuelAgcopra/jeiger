@@ -33,7 +33,7 @@ import { ReceptionistSettingsService } from './receptionist-settings.service.js'
 import { ReceptionistStore } from './receptionist.store.js';
 import { ReceptionistWebhookController } from './receptionist-webhook.controller.js';
 import { TelephonyRegistry } from './telephony/telephony.port.js';
-import { TwilioVoiceAdapter } from './telephony/twilio-voice.adapter.js';
+import { TelnyxVoiceAdapter } from './telephony/telnyx-voice.adapter.js';
 
 @Module({
   controllers: [ReceptionistController, ReceptionistWebhookController, AdminReceptionistController],
@@ -41,7 +41,7 @@ import { TwilioVoiceAdapter } from './telephony/twilio-voice.adapter.js';
     ReceptionistStore,
     TelephonyRegistry,
     // Registers itself with `TelephonyRegistry` in `onModuleInit`.
-    TwilioVoiceAdapter,
+    TelnyxVoiceAdapter,
     ReceptionistAccess,
     ReceptionistSettingsService,
     ReceptionistCallService,

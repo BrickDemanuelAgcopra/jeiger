@@ -63,7 +63,7 @@ Loaded only when Claude works with files matching the paths above.
   address, out of audience — is a `notification_log` row, so "why did this user not get it?" is
   answerable. Rendering is Handlebars then MJML and happens at _dispatch_, so a channel job carries
   finished text. Provider order is `notification.email_provider_order` filtered to the adapters whose
-  credentials exist; SMS is Twilio in production and a console sink everywhere else. `api-core`
+  credentials exist; SMS is Telnyx in production (unavailable without its keys, ADR-175) and a console sink everywhere else. `api-core`
   triggers, `notification-worker` delivers: `NotificationModule.forRoot({processors})` is the split,
   and its `BullModule.registerQueue` is what makes a `@Processor()` an actual BullMQ worker — without
   it every job waits forever and nothing says so.
@@ -364,6 +364,20 @@ Loaded only when Claude works with files matching the paths above.
   failover test needs a forwarder that **routes new connections only and switches late**; one that
   switched instantly let the parked consumer recover with no fix at all. Send each consumer's
   post-failover message on a fresh connection, so a producer's failure cannot hide the consumer's.
+- **A vendor's keys are optional, and its webhook signs bytes and a clock (`common/telnyx`, TASK-111,
+  ADR-175).** A provider swap never adds a **required** env key: every key is `.optional()`, each
+  capability names the subset it needs (`isConfigured()`, `canCall()`, `readiness()`), and a deployable
+  boots with none of them and reports that capability unavailable — proved per deployable in
+  `composition-roots.test.ts` and `env.schema.test.ts`. A webhook signed over the **raw body** is verified
+  from `request.rawBody` (never a re-serialised parse), with the vendor's own timestamp window applied in
+  **both** directions and its header names, key format and window read from its docs and its SDK's source
+  (`verifyTelnyxSignature`, ±300 s); a replay inside the window is the handler's idempotency key's job, so
+  test forged, stale and **redelivered** deliveries separately. Tests sign with a key pair made up per process
+  (`test/support/telnyx-signing.ts`) and CI with one made up per run — never a committed key. A vendor that
+  keeps webhook URLs on an application rather than a number gets **one application per number**, so the port's
+  per-number URLs survive; a reference that needs two vendor ids stores both (`<application>/<number>`), and
+  a provisioning step that fails after creating something removes it. Retire a catalogue key by keeping it in
+  the CHECK the migration writes (`RETIRED`), so the release before still writes it after a rollback.
 - **Measure boot at the CPU request, and keep the ESM hook narrow (`telemetry/esm-hook.ts`, TASK-108x).** A pod on
   a busy node gets its CPU **request**, not its limit, so a startup budget is set from a boot measured on the real
   image under `--cpus=<request>` (0.2 for api-core's 200m), timed to the first 200 from `/health/live` and polled

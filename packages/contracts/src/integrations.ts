@@ -188,13 +188,15 @@ export const INTEGRATION_PROVIDERS = [
     ['GOOGLE_PLAY_SERVICE_ACCOUNT_KEY_PATH'],
     `${ROW} ("Apple/Google billing"); P78`,
   ),
+  // Twilio until TASK-111 (ADR-175, PRD §12 q1221); `sms.twilio` stays allowed
+  // by the provider-key CHECKs so a row saved before then is still valid.
   provider(
     'sms',
-    'twilio',
-    'Twilio (SMS and voice)',
+    'telnyx',
+    'Telnyx (SMS and voice)',
     'environment',
-    ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'],
-    `${ROW} ("Twilio (SMS/voice)")`,
+    ['TELNYX_API_KEY'],
+    `${ROW} ("Twilio (SMS/voice)", now Telnyx — TASK-111, ADR-175)`,
   ),
   provider(
     'email',

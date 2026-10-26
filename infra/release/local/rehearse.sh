@@ -205,9 +205,6 @@ kubectl create secret generic jeiger-api-core -n "$NS" \
   --from-literal='STRIPE_SECRET_KEY=sk_test_rehearsal' \
   --from-literal='STRIPE_WEBHOOK_SECRET=whsec_rehearsal' \
   --from-literal='STRIPE_CONNECT_CLIENT_ID=ca_rehearsal' \
-  --from-literal='TWILIO_ACCOUNT_SID=ACrehearsal00000000000000000000000' \
-  --from-literal='TWILIO_AUTH_TOKEN=rehearsal_twilio_token' \
-  --from-literal='TWILIO_MESSAGING_SERVICE_SID=MGrehearsal00000000000000000000000' \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 
 # ---------------------------------------------------------------------------

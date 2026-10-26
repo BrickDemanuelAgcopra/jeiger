@@ -27,7 +27,7 @@
  * than taking the first row.
  */
 
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, createPrivateKey, randomBytes, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -2137,64 +2137,70 @@ export async function cleanUpMenus(businessId: string): Promise<void> {
 /* --------------------------------------------- the AI receptionist (P99c · AIP-1) */
 
 /**
- * The voice webhook this spec rings, and the token it signs with. Both are the
- * **test's own values**, handed to the `api-core` it runs against as
- * `TWILIO_VOICE_WEBHOOK_BASE_URL` and `TWILIO_AUTH_TOKEN` (with a made-up
- * `TWILIO_ACCOUNT_SID`), so no real provider credential is ever read or used:
- * the signature is checked against a token the test chose, and any REST call
- * the API made to the provider would fail authentication rather than buy
- * anything. Unset, the call-log tests skip with the commands.
+ * The voice webhook this spec rings, and the key it signs with (TASK-111,
+ * ADR-175). Both are the **test's own values**: the base is handed to the
+ * `api-core` it runs against as `TELNYX_VOICE_WEBHOOK_BASE_URL`, and the
+ * signing key is an Ed25519 pair made up for the run — the private half is the
+ * PEM file `RECEPTIONIST_E2E_SIGNING_KEY` names, the public half is
+ * `TELNYX_PUBLIC_KEY` (with a made-up `TELNYX_API_KEY` and outbound voice
+ * profile), so no real provider credential is ever read or used: the signature
+ * is checked against a key nobody else holds, and any REST call the API made to
+ * Telnyx would fail authentication rather than buy anything. Unset, the
+ * call-log tests skip with the commands.
  */
 export const VOICE_WEBHOOK_BASE = process.env['RECEPTIONIST_E2E_WEBHOOK_BASE'];
-const VOICE_TOKEN = process.env['RECEPTIONIST_E2E_AUTH_TOKEN'];
+const VOICE_SIGNING_KEY = process.env['RECEPTIONIST_E2E_SIGNING_KEY'];
 
 export const VOICE_WEBHOOK_REQUIRED =
   'The receptionist spec rings the voice webhook, so api-core must run with the test’s own ' +
-  'provider values and this shell must know them: start api-core with ' +
-  'TWILIO_ACCOUNT_SID=AC00000000000000000000000000000000 TWILIO_AUTH_TOKEN=<a test token> ' +
-  'TWILIO_VOICE_WEBHOOK_BASE_URL=https://voice.e2e.invalid/api/v1/webhooks/voice/twilio, and ' +
-  'export RECEPTIONIST_E2E_WEBHOOK_BASE and RECEPTIONIST_E2E_AUTH_TOKEN to the same two values.';
+  'provider values and this shell must know them: make a key pair with ' +
+  '`openssl genpkey -algorithm ed25519 -out voice.pem`, start api-core with ' +
+  'TELNYX_PUBLIC_KEY=<`openssl pkey -in voice.pem -pubout -outform DER | tail -c 32 | base64 -w0`> ' +
+  'TELNYX_API_KEY=e2e_made_up_not_a_telnyx_key TELNYX_OUTBOUND_VOICE_PROFILE_ID=e2e-made-up ' +
+  'TELNYX_VOICE_WEBHOOK_BASE_URL=https://voice.e2e.invalid/api/v1/webhooks/voice/telnyx, and ' +
+  'export RECEPTIONIST_E2E_WEBHOOK_BASE (that URL) and RECEPTIONIST_E2E_SIGNING_KEY (voice.pem).';
 
 export function voiceWebhookConfigured(): boolean {
-  return VOICE_WEBHOOK_BASE !== undefined && VOICE_TOKEN !== undefined;
+  return VOICE_WEBHOOK_BASE !== undefined && VOICE_SIGNING_KEY !== undefined;
 }
 
 /**
- * One provider callback, signed the way Twilio signs one (`X-Twilio-Signature`:
- * HMAC-SHA1 over the URL it called followed by every parameter name and value
- * in name order, base64) — the algorithm of the SDK's own
- * `getExpectedTwilioSignature`, which the API verifies with. Answers the TwiML.
+ * One TeXML callback, signed the way Telnyx signs one: Ed25519 over
+ * `` `${telnyx-timestamp}|${raw body}` ``, base64, in `telnyx-signature-ed25519`
+ * — the algorithm of the `telnyx` SDK's own `TelnyxWebhook.verify`, which the
+ * API reproduces. The body is form-encoded, as TeXML posts it. Answers the TeXML.
  */
 export async function ringVoiceWebhook(
   event: 'incoming' | 'turn' | 'status',
   params: Readonly<Record<string, string>>,
   query = '',
-): Promise<{ readonly status: number; readonly twiml: string }> {
-  if (VOICE_WEBHOOK_BASE === undefined || VOICE_TOKEN === undefined) {
+): Promise<{ readonly status: number; readonly texml: string }> {
+  if (VOICE_WEBHOOK_BASE === undefined || VOICE_SIGNING_KEY === undefined) {
     throw new Error(VOICE_WEBHOOK_REQUIRED);
   }
-  const signed = `${VOICE_WEBHOOK_BASE}/${event}${query}`;
-  const data = Object.keys(params)
-    .toSorted()
-    .reduce((text, key) => `${text}${key}${params[key] ?? ''}`, signed);
-  const signature = createHmac('sha1', VOICE_TOKEN)
-    .update(Buffer.from(data, 'utf8'))
-    .digest('base64');
-  const response = await fetch(`${API_BASE}/webhooks/voice/twilio/${event}${query}`, {
+  const body = new URLSearchParams({ ...params }).toString();
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = sign(
+    null,
+    Buffer.from(`${timestamp}|${body}`, 'utf8'),
+    createPrivateKey(readFileSync(VOICE_SIGNING_KEY)),
+  ).toString('base64');
+  const response = await fetch(`${API_BASE}/webhooks/voice/telnyx/${event}${query}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      'X-Twilio-Signature': signature,
+      'telnyx-signature-ed25519': signature,
+      'telnyx-timestamp': timestamp,
     },
-    body: new URLSearchParams({ ...params }).toString(),
+    body,
   });
-  return { status: response.status, twiml: await response.text() };
+  return { status: response.status, texml: await response.text() };
 }
 
-/** The `?call=` query the TwiML's `<Gather action>` sends the next turn to. */
-export function nextTurnQuery(twiml: string): string {
-  const action = /<Gather[^>]*\baction="([^"]+)"/u.exec(twiml)?.[1];
-  if (action === undefined) throw new Error(`No <Gather> to answer in: ${twiml}`);
+/** The `?call=` query the TeXML's `<Gather action>` sends the next turn to. */
+export function nextTurnQuery(texml: string): string {
+  const action = /<Gather[^>]*\baction="([^"]+)"/u.exec(texml)?.[1];
+  if (action === undefined) throw new Error(`No <Gather> to answer in: ${texml}`);
   const url = new URL(action.replaceAll('&amp;', '&'));
   return url.search;
 }
@@ -2211,8 +2217,9 @@ export async function plantReceptionistNumber(businessId: string): Promise<strin
   try {
     await client.query(
       `INSERT INTO receptionist_numbers (business_id, number, provider, provider_ref)
-       VALUES ($1, $2, 'twilio', $3)`,
-      [businessId, number, `PN${randomBytes(16).toString('hex')}`],
+       VALUES ($1, $2, 'telnyx', $3)`,
+      // `<TeXML application id>/<E.164>`, the Telnyx adapter's reference.
+      [businessId, number, `${String(randomBytes(6).readUIntBE(0, 6))}/${number}`],
     );
   } finally {
     await client.end();

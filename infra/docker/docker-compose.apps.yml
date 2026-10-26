@@ -109,9 +109,9 @@ x-third-party-env: &third-party-env
   STRIPE_SECRET_KEY: sk_test_replace_me
   STRIPE_WEBHOOK_SECRET: whsec_replace_me
   STRIPE_CONNECT_CLIENT_ID: ca_replace_me
-  TWILIO_ACCOUNT_SID: AC_replace_me
-  TWILIO_AUTH_TOKEN: replace_me
-  TWILIO_MESSAGING_SERVICE_SID: MG_replace_me
+  # TELNYX_* (TASK-111, ADR-175) are optional and left out: these containers run
+  # NODE_ENV=production, so SMS and voice report unavailable and nothing here can
+  # text or call anybody.
   EMAIL_PROVIDER: smtp
   EMAIL_FROM_ADDRESS: no-reply@jeiger.local
   EMAIL_FROM_NAME: JEIGER

@@ -217,9 +217,9 @@ test.describe('the public API console', () => {
       page.getByTestId('provider-email.brevo').getByLabel('Failover priority'),
     ).toHaveValue('7');
 
-    // SMS never fails over, so Twilio's form has no priority to refuse.
+    // SMS never fails over, so Telnyx's form has no priority to refuse.
     await expect(
-      page.getByTestId('provider-sms.twilio').getByLabel('Failover priority'),
+      page.getByTestId('provider-sms.telnyx').getByLabel('Failover priority'),
     ).toHaveCount(0);
   });
 

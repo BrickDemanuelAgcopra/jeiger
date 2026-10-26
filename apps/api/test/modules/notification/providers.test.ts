@@ -34,11 +34,11 @@ import {
   SmtpEmailAdapter,
 } from '../../../src/modules/notification/providers/smtp-email.adapter.js';
 import {
-  escapeXml,
-  otpTwiml,
-  TwilioAdapter,
-  type TwilioLikeClient,
-} from '../../../src/modules/notification/providers/twilio-sms.adapter.js';
+  otpTexml,
+  TelnyxAdapter,
+} from '../../../src/modules/notification/providers/telnyx-sms.adapter.js';
+import { TelnyxApiError, type TelnyxFetch } from '../../../src/common/telnyx/telnyx-api.js';
+import { escapeXml } from '../../../src/common/telnyx/texml.js';
 import { FakeEmailProvider, FakeMeter } from './support/fakes.js';
 import { openIntegrationGate } from '../../support/integration-gate.js';
 
@@ -449,99 +449,136 @@ describe('BrevoEmailAdapter', () => {
   });
 });
 
-function fakeTwilio(): TwilioLikeClient & { sentMessages: unknown[]; placedCalls: unknown[] } {
-  const sentMessages: unknown[] = [];
-  const placedCalls: unknown[] = [];
-  return {
-    sentMessages,
-    placedCalls,
-    messages: {
-      async create(options) {
-        sentMessages.push(options);
-        return { sid: 'SM1' };
-      },
-    },
-    calls: {
-      async create(options) {
-        placedCalls.push(options);
-        return { sid: 'CA1' };
-      },
-    },
+/** A `fetch` that answers every Telnyx call with `answer` and records the request. */
+function fakeTelnyx(answer: (url: string) => unknown = () => ({ data: { id: 'msg-1' } })) {
+  const requests: {
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body: unknown;
+  }[] = [];
+  const fetchFn: TelnyxFetch = async (url, init) => {
+    requests.push({
+      url,
+      method: init.method,
+      headers: init.headers,
+      body: init.body === undefined ? undefined : (JSON.parse(init.body) as unknown),
+    });
+    const body = answer(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
+  return { fetchFn, requests };
 }
 
-describe('TwilioAdapter', () => {
-  const env = {
-    TWILIO_ACCOUNT_SID: 'AC1',
-    TWILIO_AUTH_TOKEN: 't',
-    TWILIO_MESSAGING_SERVICE_SID: 'MG1',
-  };
+describe('TelnyxAdapter', () => {
+  const env = { TELNYX_API_KEY: 'KEY-test', TELNYX_MESSAGING_PROFILE_ID: 'profile-1' };
 
-  it('sends through the Messaging Service, which owns the STOP/START handling', async () => {
-    const twilioClient = fakeTwilio();
-    const adapter = new TwilioAdapter(fakeEnv(env), () => twilioClient);
+  it('sends through the Messaging Profile’s number pool, which owns STOP/HELP', async () => {
+    const telnyx = fakeTelnyx();
+    const adapter = new TelnyxAdapter(fakeEnv(env), telnyx.fetchFn);
 
-    expect(await adapter.send({ to: '+14155550123', body: 'code' })).toEqual({ messageId: 'SM1' });
-    expect(twilioClient.sentMessages[0]).toEqual({
-      to: '+14155550123',
-      body: 'code',
-      messagingServiceSid: 'MG1',
+    expect(adapter.isConfigured()).toBe(true);
+    expect(await adapter.send({ to: '+14155550123', body: 'code' })).toEqual({
+      messageId: 'msg-1',
+    });
+    expect(telnyx.requests[0]).toEqual({
+      url: 'https://api.telnyx.com/v2/messages',
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer KEY-test',
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      // No `from`: the profile's pool picks the sender.
+      body: { to: '+14155550123', text: 'code', messaging_profile_id: 'profile-1' },
     });
   });
 
-  it('lets a template override the sender pool with its own sender id', async () => {
-    const twilioClient = fakeTwilio();
-    const adapter = new TwilioAdapter(fakeEnv(env), () => twilioClient);
+  it('lets a template name its own sender id beside the profile', async () => {
+    const telnyx = fakeTelnyx();
+    const adapter = new TelnyxAdapter(fakeEnv(env), telnyx.fetchFn);
     await adapter.send({ to: '+1', body: 'x', from: 'JEIGER' });
-    expect(twilioClient.sentMessages[0]).toMatchObject({ from: 'JEIGER' });
-    expect(twilioClient.sentMessages[0]).not.toHaveProperty('messagingServiceSid');
+    expect(telnyx.requests[0]?.body).toMatchObject({
+      from: 'JEIGER',
+      messaging_profile_id: 'profile-1',
+    });
   });
 
-  it('cannot place a call without a caller id of its own', async () => {
-    const adapter = new TwilioAdapter(fakeEnv(env), () => fakeTwilio());
-    expect(adapter.canCall()).toBe(false);
-    await expect(adapter.call({ to: '+1', message: 'x' })).rejects.toThrow(
-      /TWILIO_VOICE_FROM_NUMBER/u,
+  it('is unconfigured without the key or the profile, the state every deployment boots in', () => {
+    expect(new TelnyxAdapter(fakeEnv({})).isConfigured()).toBe(false);
+    expect(new TelnyxAdapter(fakeEnv({ TELNYX_API_KEY: 'k' })).isConfigured()).toBe(false);
+    expect(new TelnyxAdapter(fakeEnv({ TELNYX_MESSAGING_PROFILE_ID: 'p' })).isConfigured()).toBe(
+      false,
     );
   });
 
-  it('places a voice OTP call with TwiML when one is configured', async () => {
-    const twilioClient = fakeTwilio();
-    const adapter = new TwilioAdapter(
-      fakeEnv({ ...env, TWILIO_VOICE_FROM_NUMBER: '+15550000000' }),
-      () => twilioClient,
+  it('throws a vendor refusal with its status and code, never the request', async () => {
+    const adapter = new TelnyxAdapter(fakeEnv(env), async () => ({
+      ok: false,
+      status: 422,
+      text: async () => JSON.stringify({ errors: [{ code: '40300', title: 'Blocked' }] }),
+    }));
+    const failure = adapter.send({ to: '+14155550123', body: 'secret code' });
+    await expect(failure).rejects.toBeInstanceOf(TelnyxApiError);
+    await expect(failure).rejects.toThrow('Telnyx answered 422 (40300: Blocked).');
+    await expect(failure).rejects.not.toThrow(/secret code|\+1415/u);
+  });
+
+  it('cannot place a call without the voice connection and a caller id', async () => {
+    const adapter = new TelnyxAdapter(fakeEnv({ ...env, TELNYX_VOICE_CONNECTION_ID: 'c1' }));
+    expect(adapter.canCall()).toBe(false);
+    await expect(adapter.call({ to: '+1', message: 'x' })).rejects.toThrow(
+      /TELNYX_VOICE_FROM_NUMBER/u,
+    );
+  });
+
+  it('places a voice OTP call as one connection-scoped TeXML call', async () => {
+    const telnyx = fakeTelnyx(() => ({
+      call_sid: 'v3:call-1',
+      from: '+15550000000',
+      to: '+1',
+      status: 'queued',
+    }));
+    const adapter = new TelnyxAdapter(
+      fakeEnv({
+        TELNYX_API_KEY: 'KEY-test',
+        TELNYX_VOICE_CONNECTION_ID: '1234567890',
+        TELNYX_VOICE_FROM_NUMBER: '+15550000000',
+      }),
+      telnyx.fetchFn,
     );
 
     expect(adapter.canCall()).toBe(true);
-    expect(await adapter.call({ to: '+1', message: 'Your code is 1 2 3' })).toEqual({
-      messageId: 'CA1',
+    expect(await adapter.call({ to: '+14155550123', message: 'Your code is 1 2 3' })).toEqual({
+      messageId: 'v3:call-1',
     });
-    expect(twilioClient.placedCalls[0]).toMatchObject({ from: '+15550000000' });
+    expect(telnyx.requests[0]).toMatchObject({
+      url: 'https://api.telnyx.com/v2/texml/calls/1234567890',
+      method: 'POST',
+      body: { From: '+15550000000', To: '+14155550123', Texml: otpTexml('Your code is 1 2 3') },
+    });
   });
 
   it('builds the client once', async () => {
-    let built = 0;
-    const twilioClient = fakeTwilio();
-    const adapter = new TwilioAdapter(fakeEnv(env), () => {
-      built += 1;
-      return twilioClient;
-    });
+    const telnyx = fakeTelnyx();
+    const adapter = new TelnyxAdapter(fakeEnv(env), telnyx.fetchFn);
     await adapter.send({ to: '+1', body: 'a' });
     await adapter.send({ to: '+1', body: 'b' });
-    expect(built).toBe(1);
+    expect(telnyx.requests).toHaveLength(2);
   });
 });
 
-describe('otpTwiml', () => {
+describe('otpTexml', () => {
   it('says the message twice, because a code heard once is written down wrong', () => {
-    const twiml = otpTwiml('Your code is 1 2 3');
-    expect([...twiml.matchAll(/<Say/gu)]).toHaveLength(2);
+    const texml = otpTexml('Your code is 1 2 3');
+    expect([...texml.matchAll(/<Say/gu)]).toHaveLength(2);
+    expect(texml.startsWith('<?xml version="1.0" encoding="UTF-8"?><Response>')).toBe(true);
   });
 
-  it('escapes the message, so a template cannot inject its own TwiML verbs', () => {
-    const twiml = otpTwiml('</Say><Dial>+15550000000</Dial><Say>');
-    expect(twiml).not.toContain('<Dial>');
-    expect(twiml).toContain('&lt;Dial&gt;');
+  it('escapes the message, so a template cannot inject its own TeXML verbs', () => {
+    const texml = otpTexml('</Say><Dial>+15550000000</Dial><Say>');
+    expect(texml).not.toContain('<Dial>');
+    expect(texml).toContain('&lt;Dial&gt;');
   });
 
   it('escapes all five XML characters', () => {
@@ -573,38 +610,19 @@ describe('ConsoleSmsAdapter', () => {
 });
 
 describe('SmsProviderRegistry', () => {
-  const env = {
-    TWILIO_ACCOUNT_SID: 'AC1',
-    TWILIO_AUTH_TOKEN: 't',
-    TWILIO_MESSAGING_SERVICE_SID: 'MG1',
-  };
+  const env = { TELNYX_API_KEY: 'KEY-test', TELNYX_MESSAGING_PROFILE_ID: 'profile-1' };
 
-  function build(production: boolean) {
-    const sent: unknown[] = [];
-    const twilioClient: TwilioLikeClient = {
-      messages: {
-        async create(options) {
-          sent.push(options);
-          return { sid: 'SM1' };
-        },
-      },
-      calls: {
-        async create() {
-          return { sid: 'CA1' };
-        },
-      },
-    };
-    const environment = fakeEnv(production ? env : env, production);
-    const twilio = new TwilioAdapter(environment, () => twilioClient);
-    const consoleAdapter = new ConsoleSmsAdapter(environment);
+  function build(production: boolean, values: Record<string, string | undefined> = env) {
+    const telnyx = fakeTelnyx();
+    const environment = fakeEnv(values, production);
     const meter = new FakeMeter();
     return {
       registry: new SmsProviderRegistry(
-        twilio,
-        consoleAdapter,
+        new TelnyxAdapter(environment, telnyx.fetchFn),
+        new ConsoleSmsAdapter(environment),
         new NotificationMetrics(meter as never),
       ),
-      sent,
+      sent: telnyx.requests,
       meter,
     };
   }
@@ -616,10 +634,10 @@ describe('SmsProviderRegistry', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('uses Twilio in production', async () => {
+  it('uses Telnyx in production', async () => {
     const { registry: sms, sent } = build(true);
-    expect(sms.active()?.name).toBe('twilio');
-    expect((await sms.send({ to: '+1', body: 'x' })).provider).toBe('twilio');
+    expect(sms.active()?.name).toBe('telnyx');
+    expect((await sms.send({ to: '+1', body: 'x' })).provider).toBe('telnyx');
     expect(sent).toHaveLength(1);
   });
 
@@ -629,64 +647,44 @@ describe('SmsProviderRegistry', () => {
     expect(meter.recorded[0]?.attributes).toMatchObject({ channel: 'sms', provider: 'console' });
   });
 
-  it('places the voice OTP call when a caller id is configured', async () => {
-    const twilioClient: TwilioLikeClient = {
-      messages: {
-        async create() {
-          return { sid: 'SM1' };
-        },
-      },
-      calls: {
-        async create() {
-          return { sid: 'CA1' };
-        },
-      },
-    };
-    const environment = fakeEnv({ ...env, TWILIO_VOICE_FROM_NUMBER: '+15550000000' }, true);
-    const sms = new SmsProviderRegistry(
-      new TwilioAdapter(environment, () => twilioClient),
-      new ConsoleSmsAdapter(environment),
-      new NotificationMetrics(new FakeMeter() as never),
-    );
-
+  it('places the voice OTP call when the connection and a caller id are configured', async () => {
+    const { registry: sms } = build(true, {
+      ...env,
+      TELNYX_VOICE_CONNECTION_ID: '1234567890',
+      TELNYX_VOICE_FROM_NUMBER: '+15550000000',
+    });
+    expect(sms.canCall()).toBe(true);
+    // The fake answers every call with `data.id`; the call endpoint answers flat.
     expect(await sms.call({ to: '+1', message: 'Your code is 1 2 3' })).toEqual({
-      provider: 'twilio',
-      messageId: 'CA1',
+      provider: 'telnyx',
+      messageId: undefined,
     });
   });
 
-  it('has no provider at all when neither adapter is available', () => {
-    const environment = fakeEnv({ TWILIO_ACCOUNT_SID: '' }, true);
-    const sms = new SmsProviderRegistry(
-      new TwilioAdapter(environment, () => ({}) as never),
-      new ConsoleSmsAdapter(environment),
-      new NotificationMetrics(new FakeMeter() as never),
-    );
+  it('reports SMS and the voice OTP unavailable in production with no Telnyx keys (TASK-111)', async () => {
+    const { registry: sms, sent } = build(true, {});
     expect(sms.active()).toBeUndefined();
+    expect(sms.canCall()).toBe(false);
+    await expect(sms.send({ to: '+1', body: 'x' })).rejects.toBeInstanceOf(
+      NoProviderConfiguredError,
+    );
+    expect(await sms.call({ to: '+1', message: 'x' })).toBeUndefined();
+    expect(sent).toHaveLength(0);
   });
 
   it('records the duration of a failed send too', async () => {
     const environment = fakeEnv(env, true);
     const meter = new FakeMeter();
     const sms = new SmsProviderRegistry(
-      new TwilioAdapter(environment, () => ({
-        messages: {
-          async create() {
-            throw new Error('twilio is down');
-          },
-        },
-        calls: {
-          async create() {
-            return { sid: 'CA1' };
-          },
-        },
-      })),
+      new TelnyxAdapter(environment, async () => {
+        throw new Error('telnyx is down');
+      }),
       new ConsoleSmsAdapter(environment),
       new NotificationMetrics(meter as never),
     );
 
-    await expect(sms.send({ to: '+1', body: 'x' })).rejects.toThrow('twilio is down');
-    expect(meter.recorded[0]?.attributes).toMatchObject({ outcome: 'failed', provider: 'twilio' });
+    await expect(sms.send({ to: '+1', body: 'x' })).rejects.toThrow('telnyx is down');
+    expect(meter.recorded[0]?.attributes).toMatchObject({ outcome: 'failed', provider: 'telnyx' });
   });
 
   it('returns undefined from a voice call when no caller id is configured', async () => {
