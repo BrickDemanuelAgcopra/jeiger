@@ -129,6 +129,8 @@ const accounts = new Map<string, PayableAccount>();
 const payoutAccounts: PayoutAccountsPort = {
   payableAccount: async (type: PayoutAccountOwner, id: string) =>
     accounts.get(`${type}:${id}`) ?? null,
+  payableOwners: async (type: PayoutAccountOwner, ids: readonly string[]) =>
+    new Set(ids.filter((id) => accounts.has(`${type}:${id}`))),
 };
 function payable(type: PayoutAccountOwner, id: string): void {
   accounts.set(`${type}:${id}`, {

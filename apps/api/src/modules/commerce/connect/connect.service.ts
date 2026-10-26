@@ -75,6 +75,14 @@ export class ConnectService {
   ) {}
 
   /** The live payout account for an owner, or `null`. */
+  /** TASK-193 (q1302): the subset of `ownerIds` whose live account can be paid out. */
+  async payableOwners(
+    ownerType: PayoutAccountOwner,
+    ownerIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    return new Set(await this.store.payableOwnerIds(ownerType, ownerIds));
+  }
+
   async accountFor(ownerType: PayoutAccountOwner, ownerId: string): Promise<PayoutAccount | null> {
     const row = await this.store.findLive(ownerType, ownerId);
     return row === null ? null : toPayoutAccount(row);

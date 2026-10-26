@@ -767,9 +767,43 @@ export const MasonryPageSchema = z
     sections: z.array(FeedSectionSchema),
     /** The region whose seed ordered this page — `HOME-6`'s dimension, and a debugging aid. */
     region: z.string().min(1).max(32),
+    /**
+     * TASK-193 (PRD §12 q1302, q1304): which of this page's businesses can be
+     * paid for a gift. A card whose business is not in it draws Gift this
+     * disabled with a sentence. **Absent means unknown**, never "none": the API
+     * omits it while `gift_payable_shops` is off, while Gift this is hidden,
+     * or when the read failed, and a client then draws Gift this as before.
+     * Optional so this schema parses the release before it, and the flag keeps
+     * the API from sending it to a client from before this field.
+     */
+    payableBusinessIds: z.array(IdSchema).max(1_000).optional(),
   })
   .strict();
 export type MasonryPage = z.infer<typeof MasonryPageSchema>;
+
+/**
+ * Whether a card's Gift this can be paid for: `true` when the page did not say
+ * (absent = unknown, see `payableBusinessIds`), else whether the card's
+ * business is in the set.
+ */
+export function giftPayable(
+  page: Pick<MasonryPage, 'payableBusinessIds'>,
+  businessId: string,
+): boolean {
+  return page.payableBusinessIds === undefined || page.payableBusinessIds.includes(businessId);
+}
+
+/**
+ * The businesses on a page whose cards draw Gift this disabled (q1302): those
+ * the page answered for and left out. Empty when the page did not answer.
+ */
+export function unpayableBusinessIds(
+  page: Pick<MasonryPage, 'items' | 'payableBusinessIds'>,
+): string[] {
+  return [
+    ...new Set(page.items.map((card) => card.businessId).filter((id) => !giftPayable(page, id))),
+  ];
+}
 
 /*
  * ---------------------------------------------------------------------------

@@ -510,6 +510,7 @@
     "quotaUsed": "You've used what your plan allows for this, for now.",
     "quotaUsedUntil": "You've used what your plan allows for this. More from {at, date, medium} {at, time, short}.",
     "upgradeLabel": "Upgrade",
+    "giftUnavailable": "This shop isn’t set up for gifts yet",
     "dateInvitee": {
       "title": "A date around {name}",
       "description": "Who is the date with? Your matches can be invited straight away.",
