@@ -10,7 +10,7 @@
     - **Checked safe:** every other site, for one of these reasons:
       - every declared field is in the strict shape and optional (ads, subscriptions cancel, media decisions, proposals, event participants, eligibility, geo locations/rules/service areas, profile and profile fields, rsvp/fundraising/waitlist/tickets, the ads `parseOrRefuse` family, taxonomy, services, coupons, fees, public-api plans/keys, business hours/venue, AI prompts, dating filters, venue bookings, the restaurant `parse()` family);
       - or the instance is never parsed: `asSubmitted`/`sentFields`/`stripUndefined`/`plain()`, a JSON round-trip, a hand-built object, a plain-record field, or strings only.
-  - **Pre-existing contract mismatches, found by the sweep and not changed here.** The DTO marks the field optional but the zod schema requires it (nullable, no default), so omitting it is a 400 for plain JSON too: `AdPackagePriceSchema.country`, `RsvpSettingsWriteSchema.capacity`, `EventWaitlistReorderSchema.position`, `AttendanceWriteSchema.status`, `ServiceBudgetSchema.minMinor`/`maxMinor`, `FeeTierSchema.upTo`, `DatedHoursSchema.label`, `ApiPlanInputSchema.description`. Each is for the operator to schedule.
+  - **Pre-existing contract mismatches, found by the sweep and not changed here (now `docs/tasks/pending/TASK-196b.md`).** The DTO marks the field optional but the zod schema requires it (nullable, no default), so omitting it is a 400 for plain JSON too: `AdPackagePriceSchema.country`, `RsvpSettingsWriteSchema.capacity`, `EventWaitlistReorderSchema.position`, `AttendanceWriteSchema.status`, `ServiceBudgetSchema.minMinor`/`maxMinor`, `FeeTierSchema.upTo`, `DatedHoursSchema.label`, `ApiPlanInputSchema.description`. Each is for the operator to schedule.
   - **Tests,** driving the JSON through `createValidationPipe().transform(…)`, the factory `bootstrap.ts` installs:
     - `gift-send-pipe.test.ts`:
       - the pipe's recipient carries all six keys (the mechanism);
@@ -19,6 +19,8 @@
     - `store-pipe.test.ts`:
       - the mechanism;
       - Apple and Google purchase and restore each pass with exactly the keys sent;
-      - the other store's field is a 400 on both routes; an undeclared key is a pipe 400.
+      - the other store's field (Apple purchase + `purchaseToken`, Apple restore + `purchases`) passes the pipe and is refused by the controller's strict branch, with nothing recorded. Each case asserts which layer refuses;
+      - a Google restore without `purchases`, and an undeclared key, are refused by the pipe (`ValidationFailedException`).
+    - **First CI run, 40372211662 (head 3e37cdcb): red on one test.** "still refuses the other store's field" awaited the pipe as an argument, outside `expect(...).rejects`. The pipe refuses `{ store: 'google', signedTransactions }` (`@ValidateIf` demands `purchases` for Google), and that rejection failed the test. It proved nothing about `.strict()`. The cases are now split by layer as above (prod operator, VERDICT changes requested, 2026-10-26).
   - **Rule:** `.claude/rules/api-platform.md`, "Never re-parse a ValidationPipe instance with a `.strict()` zod schema", with the test recipe.
-  - **Verification:** locally only format, lint and typecheck (owner ruling 2026-10-25). Unit tests: the PR's CI run.
+  - **Verification:** locally only format, lint and typecheck (owner ruling 2026-10-25). Unit tests: the PR's CI run on the fixed head. Its run id is added by a docs-only commit once it is green; CI rule 2 skips a docs-only push on top of a passed commit.

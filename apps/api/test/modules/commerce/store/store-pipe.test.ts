@@ -14,9 +14,10 @@
  * `bootstrap.ts` installs.
  */
 
-import type { ArgumentMetadata } from '@nestjs/common';
+import { BadRequestException, type ArgumentMetadata } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 
+import { ValidationFailedException } from '../../../../src/common/exceptions/validation-failed.exception.js';
 import { createValidationPipe } from '../../../../src/common/pipes/validation.pipe.js';
 import { MeStoreController } from '../../../../src/modules/commerce/store/me-store.controller.js';
 import {
@@ -87,31 +88,54 @@ describe('/me/store through the real ValidationPipe', () => {
     expect(seen).toEqual([json]);
   });
 
-  it('still refuses the other store’s field on a request (the branches stay .strict())', async () => {
-    const { controller } = meStore();
+  // Which layer refuses matters: a body the pipe refuses never reaches the
+  // controller, so it proves nothing about `.strict()`. The class-validator
+  // rules only demand the sent store's fields (`@ValidateIf` skips the other
+  // store's), so a body with the other store's field added passes the pipe and
+  // only the controller's strict branch can refuse it.
+  it.each([
+    [
+      'purchase',
+      StorePurchaseDto,
+      { store: 'apple', signedTransaction: SIGNED, purchaseToken: 'opaque-token' },
+      'That is not a purchase from this store.',
+    ],
+    [
+      'restore',
+      StoreRestoreDto,
+      {
+        store: 'apple',
+        signedTransactions: [SIGNED],
+        purchases: [{ productId: 'plus.monthly', purchaseToken: 'opaque-token' }],
+      },
+      'That is not a restore for this store.',
+    ],
+  ])(
+    'still refuses the other store’s field on a %s, at the controller (the branches stay .strict())',
+    async (route, metatype, json, message) => {
+      await expect(piped(metatype, json)).resolves.toBeInstanceOf(metatype);
+      const { controller, seen } = meStore();
+      await expect(
+        (async () => {
+          const dto = await piped(metatype, json);
+          return route === 'purchase'
+            ? controller.purchase(principal, {} as never, dto)
+            : controller.restore(principal, {} as never, dto);
+        })(),
+      ).rejects.toThrow(new BadRequestException(message));
+      expect(seen).toEqual([]);
+    },
+  );
+
+  it('refuses a body missing the sent store’s own field, at the pipe', async () => {
     await expect(
-      controller.purchase(
-        principal,
-        {} as never,
-        await piped(StorePurchaseDto, {
-          store: 'apple',
-          signedTransaction: SIGNED,
-          purchaseToken: 'opaque-token',
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 400 });
-    await expect(
-      controller.restore(
-        principal,
-        {} as never,
-        await piped(StoreRestoreDto, { store: 'google', signedTransactions: [SIGNED] }),
-      ),
-    ).rejects.toMatchObject({ status: 400 });
+      piped(StoreRestoreDto, { store: 'google', signedTransactions: [SIGNED] }),
+    ).rejects.toBeInstanceOf(ValidationFailedException);
   });
 
   it('refuses a key no DTO declares, at the pipe', async () => {
     await expect(
       piped(StorePurchaseDto, { store: 'apple', signedTransaction: SIGNED, receipt: 'x' }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toBeInstanceOf(ValidationFailedException);
   });
 });
