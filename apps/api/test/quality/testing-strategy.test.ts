@@ -27,7 +27,7 @@
  *    that is renamed, or a test whose title is changed, stops covering what the
  *    table says it covers, and the table would go on saying it.
  * 3. **A waiver expires by itself.** It names the task that owns the scenario,
- *    and that task must still be open in `Pending_Tasks.md`. The prompt that
+ *    and that task must still be open (`docs/tasks/pending/`). The prompt that
  *    completes TASK-059 does not have to remember this file: recording it in
  *    `docs/tasks/completed/` and closing its line fails this test until the load
  *    run it promised is here.
@@ -43,7 +43,8 @@ import { describe, expect, it } from 'vitest';
 const REPO_ROOT = join(process.cwd(), '..', '..');
 const PDD = join(REPO_ROOT, 'docs', 'JEIGER_PDD.md');
 const PRD = join(REPO_ROOT, 'docs', 'JEIGER_PRD.md');
-const PENDING = join(REPO_ROOT, 'Pending_Tasks.md');
+// An open task is a file here since TASK-169b (`Pending_Tasks.md` is an index).
+const PENDING_DIR = join(REPO_ROOT, 'docs', 'tasks', 'pending');
 
 /** A suite that covers a scenario, and the test title that says it does. */
 interface Covering {
@@ -483,12 +484,12 @@ describe('every waiver names a task that is still open', () => {
   });
 
   it('names an open task for every waiver', () => {
-    const pending = readFileSync(PENDING, 'utf8');
     for (const scenario of waived) {
       const waiver = scenario.covered as Waiver;
+      const file = join(PENDING_DIR, `${waiver.owner}.md`);
       expect(
-        pending,
-        `${waiver.owner} is not an open task in Pending_Tasks.md, so the waiver for “${scenario.phrase}” has expired: build it, or move the waiver to the task that now owns it`,
+        existsSync(file) ? readFileSync(file, 'utf8') : '',
+        `${waiver.owner} is not an open task in docs/tasks/pending/, so the waiver for “${scenario.phrase}” has expired: build it, or move the waiver to the task that now owns it`,
       ).toContain(`- [ ] ${waiver.owner} ·`);
     }
   });

@@ -1,0 +1,3 @@
+- [ ] TASK-120 · PDD §16 · DEFERRED (owner, 2026-10-19) · **The Redis window.** Release the held Redis roll (b878dd44 `single-request`, pending revisions staging 85d466ffb4, prod 6685b8f6df), apply `bootstrap/manifests/25-coredns.yaml` (never applied: coredns 1 replica on jeiger-1, no `trafficDistribution`, no PDB), size redis-exporter CPU from measurement (throttled 80–96 % at 100m), and touch sentinel liveness only if TILT persists after that (evidence: ops/c-prod-data-blocks node-health-2026-10-19.txt, sentinel in `poll()` 84 % on jeiger-2). Replicas first, master last, 3/3 sentinels agree before and after, staging first, DRAFT blocks via git.
+
+Part: Part G

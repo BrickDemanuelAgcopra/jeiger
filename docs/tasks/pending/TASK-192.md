@@ -1,0 +1,3 @@
+- [ ] TASK-192 · HOME-5 · **Research: current gifting flows (no code; `docs/research/gift-this-patterns.md`).** Read official help pages and current screenshots, citing URLs and dates, for Amazon (a gift sent with just an email or phone), Starbucks / Apple / Uber eGifts, Etsy, the Shopify Shop app, and Pinterest's overflow menu. Compare how each handles the recipient, the message, card design and scheduled delivery; the preview of what the recipient gets; price and fee disclosure; Apple Pay / Google Pay; the recipient's reveal and redemption; and the unavailable and failure states. Then propose JEIGER's design, briefly. Starts after the owner's TASK-191 live test.
+
+Part: Part I

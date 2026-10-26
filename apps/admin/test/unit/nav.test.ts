@@ -266,29 +266,27 @@ describe('the §40 catalogue', () => {
   it('leaves nothing unbuilt but open Phase-5 work once Phase 4 is built (P95)', () => {
     /*
      * TASK-095's acceptance: "remaining Phase-5 items marked planned". Read
-     * from `Pending_Tasks.md` rather than restated, so a node naming a task
+     * from the open task files rather than restated, so a node naming a task
      * that is not Phase 5 — or one that has since been completed without
      * building the node — fails here instead of promising a screen nobody owns.
+     * Since TASK-169b an open task is `docs/tasks/pending/TASK-###.md`, and a
+     * Phase 5 one says `Part: Part F`.
      */
-    const pending = readFileSync(
-      resolve(import.meta.dirname, '../../../../Pending_Tasks.md'),
-      'utf8',
-    );
-    const partF = pending.slice(
-      pending.indexOf('## Part F — Phase 5'),
-      pending.indexOf('## Part G'),
-    );
+    const pendingDir = resolve(import.meta.dirname, '../../../../docs/tasks/pending');
+    const files = readdirSync(pendingDir).filter((name) => /^TASK-.*\.md$/u.test(name));
     // A split task keeps its letter (`TASK-097c`): without it, an open 097b
     // would vouch for a node naming the completed 097.
     const openPhase5 = new Set(
-      [...partF.matchAll(/^- \[ \] (TASK-\d{3}[a-z]?) /gmu)].map((m) => m[1]),
+      files
+        .map((name) => readFileSync(resolve(pendingDir, name), 'utf8'))
+        .filter((text) => /^Part: Part F$/mu.test(text))
+        .map((text) => /^- \[ \] (TASK-\d{3}[a-z0-9]*) /u.exec(text)?.[1]),
     );
-    // The section was found. Not a count of open lines: Part F empties as
+    // The directory was read. Not a count of Part F files: Part F empties as
     // Phase 5 closes (TASK-108 left only its production half, 108b), and a
-    // floor would fail the task that closes the last line rather than a
-    // misread file — an unbuilt node below is what needs an open line.
-    expect(partF.length, 'Part F could not be found').toBeGreaterThan(0);
-    expect(partF, 'Part F could not be read').toMatch(/^- \[[ x]\] TASK-\d{3}[a-z]? /mu);
+    // floor would fail the task that closes the last one rather than a
+    // misread directory — an unbuilt node below is what needs an open task.
+    expect(files.length, 'docs/tasks/pending could not be read').toBeGreaterThan(0);
 
     const unbuilt = NAV_NODES.filter((node) => !node.built);
     // P107e built the last one, White-label Brands: every §40 node is a

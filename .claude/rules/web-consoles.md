@@ -216,7 +216,7 @@ Loaded only when Claude works with files matching the paths above.
   running it (the reindex script fails identically on both).
 - **Consoles over features that ship switched off, and the refresh nobody had measured (`apps/admin`,
   TASK-085e).** A **`PlannedPanel` naming a task is read as a promise, and nobody checks it** against
-  `Pending_Tasks.md`: two of P84d's three were wrong a prompt later, so a panel now names a task **or an open
+  the open tasks (`docs/tasks/pending/`): two of P84d's three were wrong a prompt later, so a panel now names a task **or an open
   question** (`PlannedPanel`'s `question`), because sending an operator to read a task that does not own a
   feature is worse than naming nothing. A console over a feature whose deciding numbers ship **unset** must say
   **"nothing is being asked"** rather than show an empty table — "the platform is quiet" and "no threshold
@@ -1112,8 +1112,8 @@ reason: null })`), not restated. A full-replace `PUT` whose frozen field is a li
   :3001 is never touched; plant only what the provider's absence prevents (the attempt and its
   `pending` ledger row on an intent id that exists nowhere), and let the API's own webhook, ledger
   and event bus do the rest.
-- **Closing a parent task means grepping for what it promised elsewhere (TASK-106u).** Before ticking a
-  split parent, search the apps for every **route its parts built** (`grep -rln "<route>" apps/*/src`) and
+- **Closing a parent task means grepping for what it promised elsewhere (TASK-106u).** Before closing a
+  split parent (its `git mv` into `completed/`), search the apps for every **route its parts built** (`grep -rln "<route>" apps/*/src`) and
   for **copy that says a part is unbuilt** ("not built", "not available yet", "TASK-<n>i and"): TASK-106
   had twenty parts done while two API-only features (affiliate payouts, ordering statements) had no
   screen and no open task — PRD q1157 named "a later task" that did not exist — and the console and

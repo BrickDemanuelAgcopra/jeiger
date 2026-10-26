@@ -1,0 +1,3 @@
+- [ ] TASK-119a · PDD §5.1 (Redis Sentinel) · DEFERRED (owner, 2026-10-19) · **start-redis.sh fails closed on a missing or malformed Sentinel answer.** Seen live 16:32Z on prod redis-2: "no sentinel answered — bootstrapping with redis-0 as master" on a node that had data, which Sentinel corrected a second later; that fall-through is the split-brain case. Acceptance: whitespace, a `1)`-style prefix or a name not ending in `.svc.cluster.local` exits non-zero with a clear message; bootstrap only on a fresh volume; tested against a real Sentinel in the pinned image (TASK-119 harness), mutation-checked.
+
+Part: Part G

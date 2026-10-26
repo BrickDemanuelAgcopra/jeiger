@@ -28,7 +28,7 @@ The token (`POST /v1/oauth/token`) and revoke (`POST /v1/oauth/revoke`) endpoint
 ## Docs
 
 - `docs/JEIGER_PRD.md` EVT-18 (the interim entry point), §12 **q1286** (numbered after window 2's q1271–q1285 so the two do not collide).
-- `docs/JEIGER_PDD.md` §8.13 (`canva_connections`, `canva_designs`, the routes, the gates) and §21 (seven `canva.*` rows). Feature map "Invitation Style" row. `Pending_Tasks.md` (TASK-177 ticked). `infra/helm/jeiger/docs/SECRETS.md` (the `--canva-secret` mode).
+- `docs/JEIGER_PDD.md` §8.13 (`canva_connections`, `canva_designs`, the routes, the gates) and §21 (seven `canva.*` rows). Feature map "Invitation Style" row. `docs/tasks/pending/TASK-177.md` deleted (this file already held the ID; #159's layout). `infra/helm/jeiger/docs/SECRETS.md` (the `--canva-secret` mode).
 
 ## Code
 
