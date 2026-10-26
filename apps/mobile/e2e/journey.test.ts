@@ -130,9 +130,12 @@ describe('login → feed → like → collection', () => {
     await detoxExpect(element(by.id('card-action-create-meetup-event'))).not.toExist();
     await element(by.id('card-action-create-event')).tap();
     await detoxExpect(element(by.id('card-action-create-meetup-event'))).toBeVisible();
-    // A fresh account has Date Mode off, so the server hides the Date Event
-    // (`mode` → `hide`, so no Set Up a Date), and the tile's own actions are not repeated.
-    await detoxExpect(element(by.id('card-action-create-date-event'))).not.toExist();
+    // TASK-200 (q1254): everyone sees both children. A fresh account has Date
+    // Mode off (or `date_events` is off), so `can()` refuses Set Up a Date
+    // outright: it is drawn disabled with its reason, not dropped.
+    await detoxExpect(element(by.id('card-action-create-date-event'))).toBeVisible();
+    await detoxExpect(element(by.id('card-action-create-date-event-reason'))).toBeVisible();
+    // The tile's own actions are not repeated.
     await detoxExpect(element(by.id('card-action-share'))).not.toExist();
     await detoxExpect(element(by.id('card-action-open'))).not.toExist();
     // The PR's proof that the sheet is the design's, kept with the run's artifacts.

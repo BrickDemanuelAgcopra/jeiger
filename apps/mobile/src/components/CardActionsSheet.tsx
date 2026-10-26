@@ -14,9 +14,11 @@
  * Wishlist, Rate, Gift this — and then the events. PRD §12 q1290 (owner,
  * 2026-10-25) makes those one **Create Event** row that expands to **Create
  * Meetup Event** and **Set Up a Date** (the UV one, Date Mode's colour), as the
- * web's submenu does; the row is drawn only when a child is, and each child
- * keeps its own gate and padlock. The reveal is an opacity fade, skipped under
- * Reduce Motion (WCAG 2.3.3). Tapping the card already opens the product, so
+ * web's submenu does; each child keeps its own gate and padlock. Since q1254
+ * (owner, 2026-10-26, TASK-200) everyone sees the row: a child `can()` refused
+ * outright is drawn disabled with its reason (`createUnavailable`) rather than
+ * dropped. The reveal is an opacity fade, skipped under Reduce Motion
+ * (WCAG 2.3.3). Tapping the card already opens the product, so
  * "View product" is not a row of its own.
  *
  * ## Every action has a place, and a new one is a type error
@@ -28,15 +30,16 @@
  * ## What is drawn is still the server's decision
  *
  * `MasonryPage.actions` carries a decision per action. A control whose outcome
- * is `hide` is not drawn — a Date Event disappears for an account with Date
- * Mode off, because its decision resolves to `mode` → `hide`. An `upgrade`
+ * is `hide` is not drawn — except a Create Event child, which q1254 draws
+ * disabled with its reason: Set Up a Date for an account with Date Mode off
+ * says "Turn on Date Mode to set up a date". An `upgrade`
  * control stays, with a padlock and "upgrade required" in its name: `plan` and
  * `quota` are reasons a person can act on, and hiding a paid feature makes it
  * undiscoverable (see `Gate`).
  */
 
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   PRODUCT_CARD_ACTIONS,
@@ -89,12 +92,20 @@ type CreateAction = {
   [A in ProductCardAction]: (typeof PLACEMENT)[A]['where'] extends 'create' ? A : never;
 }[ProductCardAction];
 
-/** The controls the sheet draws, in screen order, for one availability map. */
-export function sheetActionsFor(availability: Partial<Record<ProductCardAction, GateOutcome>>): {
+/**
+ * The controls the sheet draws, in screen order, for one availability map. A
+ * Create Event child with a reason not to work is drawn too (q1254).
+ */
+export function sheetActionsFor(
+  availability: Partial<Record<ProductCardAction, GateOutcome>>,
+  createUnavailable: Partial<Record<CreateAction, string>> = {},
+): {
   readonly quick: readonly QuickAction[];
   readonly create: readonly CreateAction[];
 } {
-  const offered = (action: ProductCardAction): boolean => availability[action] !== 'hide';
+  const offered = (action: ProductCardAction): boolean =>
+    availability[action] !== 'hide' ||
+    (createUnavailable as Partial<Record<ProductCardAction, string>>)[action] !== undefined;
   const keys = Object.keys(PLACEMENT) as ProductCardAction[];
   return {
     quick: keys.filter(
@@ -117,18 +128,28 @@ for (const action of Object.keys(PLACEMENT)) {
 export interface CardActionsSheetProps {
   product: FeedProduct | null;
   availability: Partial<Record<ProductCardAction, GateOutcome>>;
+  /**
+   * TASK-200 (PRD §12 q1254): why `can()` refused a Create Event child
+   * outright (`cardCreateEventReasons`). Given, the child is drawn disabled
+   * with the sentence under it.
+   */
+  createUnavailable?: Partial<Record<CreateAction, string>>;
   onAction: (action: ProductCardAction, product: FeedProduct) => void;
   onClose: () => void;
 }
 
+/** No Create Event child refused: one object, so the default is stable. */
+const NONE_REFUSED: Partial<Record<CreateAction, string>> = {};
+
 export function CardActionsSheet({
   product,
   availability,
+  createUnavailable = NONE_REFUSED,
   onAction,
   onClose,
 }: CardActionsSheetProps) {
   const theme = useTheme();
-  const { quick, create } = sheetActionsFor(availability);
+  const { quick, create } = sheetActionsFor(availability, createUnavailable);
   const reducedMotion = useReducedMotion();
   // Which product's Create Event is open: derived, so a new card — or the
   // sheet closing (`product` null) — starts collapsed without an effect.
@@ -211,6 +232,31 @@ export function CardActionsSheet({
                   const place = PLACEMENT[action];
                   const onColor =
                     place.variant === 'uv' ? theme.colors.uvForeground : theme.colors.foreground;
+                  const reason = createUnavailable[action];
+                  if (reason !== undefined) {
+                    // q1254: drawn, explained and inert — never hidden, never a
+                    // press that silently fails.
+                    return (
+                      <View key={action} style={{ flex: 1, gap: theme.space[1] }}>
+                        <Button
+                          variant={place.variant}
+                          size="lg"
+                          disabled
+                          accessibilityLabel={`${place.label} — ${reason}`}
+                          iconLeft={<Icon name={place.icon} size={16} color={onColor} />}
+                          testID={`card-action-${action}`}
+                        >
+                          {place.label}
+                        </Button>
+                        <Text
+                          style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+                          testID={`card-action-${action}-reason`}
+                        >
+                          {reason}
+                        </Text>
+                      </View>
+                    );
+                  }
                   return (
                     <Button
                       key={action}

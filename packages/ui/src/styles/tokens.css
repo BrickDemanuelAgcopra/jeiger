@@ -934,6 +934,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* TASK-200: the card's menu and its Create Event submenu appear without the
+   * fade-up. `--dur-base` is already 0 ms here; this says so where it is read. */
+  .jg-menu[data-state='open'] {
+    animation: none;
+  }
   [data-slot='rps-character'] [data-part],
   [data-rps-act] [data-slot='rps-character'] [data-part] {
     animation: none !important;

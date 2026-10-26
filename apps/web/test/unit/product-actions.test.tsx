@@ -5,19 +5,25 @@
  * - Signed out, Like, Wishlist, Rate and Gift this (q1301, TASK-191) read their
  *   bare names, and a press still goes to sign-in with this page as `next`.
  * - Signed in, an `upgrade` entry still carries the plan's "Upgrade" mark.
+ * - TASK-200 (PRD §12 q1254): Create Event is drawn for everyone. Signed out a
+ *   child signs in to come back to this product's create flow; signed in, a
+ *   child `can()` refused outright is disabled with its reason; `resume` runs
+ *   a child once on arrival and says why when it is refused.
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ProductCardAvailability } from '@jeiger/ui';
+import type { CreateEventAction, ProductCardAvailability } from '@jeiger/ui';
 
 import en from '../../messages/en.json';
 
 const push = vi.fn();
+const replace = vi.fn();
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }) }));
 vi.mock('@/actions/product.actions', () => ({
   recordProductAction: vi.fn(),
   createEventDraft: vi.fn(),
@@ -33,11 +39,20 @@ const UPGRADE: ProductCardAvailability = {
   wishlist: 'upgrade',
   rate: 'upgrade',
   gift: 'upgrade',
-  'create-meetup-event': 'hide',
-  'create-date-event': 'hide',
+  'create-meetup-event': 'upgrade',
+  'create-date-event': 'upgrade',
 };
+const DATE_MODE = 'Turn on Date Mode to set up a date';
 
-function renderBar(signedIn: boolean, extra: { giftUnavailable?: string } = {}): void {
+function renderBar(
+  signedIn: boolean,
+  extra: {
+    giftUnavailable?: string;
+    availability?: ProductCardAvailability;
+    createUnavailable?: Partial<Record<CreateEventAction, string>>;
+    resume?: CreateEventAction;
+  } = {},
+): void {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <ProductActions
@@ -45,17 +60,30 @@ function renderBar(signedIn: boolean, extra: { giftUnavailable?: string } = {}):
         signedIn={signedIn}
         productId={PRODUCT}
         productName="Lantern"
-        availability={UPGRADE}
+        availability={extra.availability ?? UPGRADE}
         share={{ url: 'https://jeiger.test/p', appUrl: 'jeiger://p' }}
         visitUrl={null}
         signInHref={SIGN_IN}
-        {...extra}
+        {...(extra.giftUnavailable === undefined ? {} : { giftUnavailable: extra.giftUnavailable })}
+        {...(extra.createUnavailable === undefined
+          ? {}
+          : { createUnavailable: extra.createUnavailable })}
+        {...(extra.resume === undefined ? {} : { resume: extra.resume })}
       />
     </NextIntlClientProvider>,
   );
 }
 
-beforeEach(() => push.mockReset());
+beforeEach(() => {
+  push.mockReset();
+  replace.mockReset();
+});
+
+/** Open Create Event and wait for its two children. */
+async function openCreateEvent(): Promise<void> {
+  await userEvent.setup().click(screen.getByRole('button', { name: /^Create Event/u }));
+  await screen.findAllByRole('menuitem', { name: /^(Create Meetup Event|Set Up a Date)/u });
+}
 afterEach(cleanup);
 
 describe('the product page action bar (TASK-144a)', () => {
@@ -101,6 +129,52 @@ describe('the product page action bar (TASK-144a)', () => {
     expect(gift).toHaveAccessibleDescription('This shop isn’t set up for gifts yet');
 
     fireEvent.click(gift);
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('Create Event for everyone (TASK-200, q1254)', () => {
+  it('signed out, offers both children unmarked', async () => {
+    renderBar(false);
+    await openCreateEvent();
+    for (const name of ['Create Meetup Event', 'Set Up a Date']) {
+      const child = screen.getByRole('menuitem', { name });
+      expect(child).toHaveTextContent(new RegExp(`^${name}$`, 'u'));
+      expect(child).not.toHaveAttribute('aria-disabled');
+    }
+  });
+
+  it('signed out, Set Up a Date signs in to come back to this product’s date flow', async () => {
+    renderBar(false);
+    await openCreateEvent();
+    await userEvent.setup().click(screen.getByRole('menuitem', { name: 'Set Up a Date' }));
+    expect(push).toHaveBeenCalledWith(
+      `/login?next=${encodeURIComponent(`/products/${PRODUCT}?create=date`)}`,
+    );
+  });
+
+  it('signed in, a child refused outright is disabled with its reason and goes nowhere', async () => {
+    renderBar(true, {
+      availability: { 'create-meetup-event': 'allow', 'create-date-event': 'hide' },
+      createUnavailable: { 'create-date-event': DATE_MODE },
+    });
+    await openCreateEvent();
+    const date = screen.getByRole('menuitem', { name: /^Set Up a Date/u });
+    expect(date).toHaveAttribute('aria-disabled', 'true');
+    expect(date).toHaveAccessibleName(new RegExp(DATE_MODE, 'u'));
+
+    await userEvent.setup().click(date);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('back from sign-in, a refused child says why and drops the parameter', () => {
+    renderBar(true, {
+      availability: { 'create-meetup-event': 'allow', 'create-date-event': 'hide' },
+      createUnavailable: { 'create-date-event': DATE_MODE },
+      resume: 'create-date-event',
+    });
+    expect(replace).toHaveBeenCalledWith(`/products/${PRODUCT}`);
+    expect(screen.getByText(DATE_MODE)).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
 });
