@@ -1,0 +1,3 @@
+- [ ] TASK-173 · RSVP-6 · RSVP-7 · RSVP-8 · RSVP-9 · EVT-20 · PRD §12 q1260, q1262, q1264, q1265 · **RSVP for Meetup.** Going/Maybe/Can't Go (Maybe switchable), +1s with optional names, capacity + FIFO waitlist, host approval (combinable), capacity override, deadline; guest questions (form builder, host-only, CSV export); the live page `/events/:id` for invitees (token), share-link visitors (email code) and signed-in users; exact address after RSVP; a cost-share Accept counts as Going; one guest status machine (PDD §8.13) · the FIFO property test and the approval × waitlist matrix.
+
+Part: Part H

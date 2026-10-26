@@ -1,0 +1,3 @@
+- [ ] TASK-121 · PDD §17 · DEFERRED (owner, 2026-10-19) · **The 2026-10-19 Contabo power-off incident record and its monitoring gap.** Hypervisor ACPI power key (Contabo CVE patch rollout): jeiger-1/3 12:03:10Z (back 12:30/12:33Z), jeiger-2 12:59:12Z (back 13:20Z), all now on 6.8.0-147; prod Redis without a master ~12:59–16:29Z, writes ~12:03–12:59Z likely lost (redis-1 promoted from its own AOF, redis-2 full-resynced from it); staging Redis down (TASK-119 haproxy bug); fixed by TASK-119 16:28/16:33Z. Follow-ups: Prometheus and Alertmanager run single-replica on jeiger-1 and nothing off-cluster watches them, so no page fired (external dead-man switch); write the timeline per RUNBOOK-incident.md.
+
+Part: Part G

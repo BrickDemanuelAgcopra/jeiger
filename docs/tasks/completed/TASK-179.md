@@ -2,7 +2,7 @@
 
 ## Docs (first)
 
-- Feature map EVT-13 row (TASK-179 named), `docs/JEIGER_PRD.md` §12 **q1288** (the cache, why not a throttle), `docs/JEIGER_PDD.md` §8.13 link-previews paragraph. `Pending_Tasks.md`: TASK-179 removed.
+- Feature map EVT-13 row (TASK-179 named), `docs/JEIGER_PRD.md` §12 **q1288** (the cache, why not a throttle), `docs/JEIGER_PDD.md` §8.13 link-previews paragraph. `docs/tasks/pending/TASK-179.md` deleted (this file already held the ID; #159's layout).
 
 ## Code
 
@@ -11,7 +11,7 @@
 
 ## Verification
 
-- **Acceptance is the PR's CI run** (tests run on the CI machines, not the owner's PC — owner, 2026-10-25); its run id is in the PR and the operator's verdict, not in this file. Locally after rebuilding on main `84626a51`: `pnpm lint`, `pnpm typecheck`, `pnpm format:check` only.
+- **Acceptance is the PR's CI run** (tests run on the CI machines, not the owner's PC — owner, 2026-10-25); its run id is in the PR and the operator's verdict, not in this file. Locally after rebuilding on main `84626a51` and merging main `a25b937c`: `pnpm lint`, `pnpm typecheck`, `pnpm format:check` only.
 
 ### Earlier local runs (2026-10-25 ~01:20Z, before the CI-only rule; on the old TASK-170 base)
 
