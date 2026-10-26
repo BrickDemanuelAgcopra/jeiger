@@ -20571,7 +20571,8 @@
       "requestBody": null,
       "responses": {
         "200": "empty",
-        "401": "application/json:ErrorResponseDto"
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     },
     "delete": {
