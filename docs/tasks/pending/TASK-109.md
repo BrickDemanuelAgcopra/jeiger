@@ -1,0 +1,3 @@
+- [ ] TASK-109 · PRD §8 NFR · PDD §15, §16, §20 · CLAUDE.md (Security & infrastructure) · Production hardening: security audit, secrets rotation, DR drills, NFR verification · drills documented with timestamps/outcomes; NFR numbers meet targets or have an ADR with remediation. **Split (owner, 2026-10-14):** 109(a) security audit — image scan, CSP enforce, ASVS L2 + MASVS executed, `docs/security/prod-hardening.md` (built 2026-10-14, see Completed_Tasks.md); 109(a2) the audit's fixes (built 2026-10-14, see Completed_Tasks.md); 109(b) secrets rotation + DR drills + store TLS (q1218); 109(c) NFR verification.
+
+Part: Part G

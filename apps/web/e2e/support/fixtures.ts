@@ -42,6 +42,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { expect } from '@playwright/test';
 import { Redis } from 'ioredis';
 import { Client, type ClientConfig } from 'pg';
 
@@ -847,6 +848,38 @@ async function redisDel(keys: readonly string[]): Promise<void> {
   } finally {
     redis.disconnect();
   }
+}
+
+/** The flags a Date Event's availability is decided from (P75's pilot). */
+const DATE_ACCESS_FLAGS = [
+  'date_events',
+  'rps_challenge',
+  'photo_verification',
+  'photo_verification_required',
+] as const;
+
+/**
+ * Run `attempt` until the viewer's Date access is decided afresh (TASK-180).
+ *
+ * The grants (`allowEventCreation`, `enableDateEventPilot`,
+ * `grantPhotoVerified`) write PostgreSQL and then delete the cached decision,
+ * `entitlement:v1:<user>` and `flags:v1:<key>` — the admin console's save path
+ * does exactly that and leaves the rest to `entitlement.cache_ttl_seconds`
+ * (≤ 60 s). It is not enough on its own: a request still in flight from the
+ * page the viewer was on (the home page after sign-up asks `/me/can`) can read
+ * PostgreSQL *before* the write and fill the cache *after* the delete, and that
+ * stale "no Date" decision is then served until the TTL runs out. WebKit's
+ * slower page made the window wide enough to lose `date-journey.spec.ts:612`
+ * 3/3 at 30 s (ci.yml run 40203106969). So each attempt deletes the decisions
+ * again — whatever a racing fill left — and then looks; it waits for the entry,
+ * not for a fixed time.
+ */
+export async function untilDecided(attempt: () => Promise<void>): Promise<void> {
+  await expect(async () => {
+    await redisDelMatching('entitlement:v1:*');
+    await redisDel(DATE_ACCESS_FLAGS.map((key) => `flags:v1:${key}`));
+    await attempt();
+  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000, 5_000] });
 }
 
 async function redisDelMatching(pattern: string): Promise<void> {

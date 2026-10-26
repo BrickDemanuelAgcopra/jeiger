@@ -164,10 +164,16 @@ describe('TASK-094j on the phone — one person across Phase 4', () => {
     'a product’s Date Event asks who it is with and invites the match (q450)',
     async () => {
       await openFresh(`jeiger://products/${productId}`);
-      await waitFor(element(by.id('product-date')))
+      // q1290: Create Event ▸ Set Up a Date.
+      await waitFor(element(by.id('product-create-event')))
         .toBeVisible()
         .whileElement(by.id('product-screen'))
         .scroll(300, 'down');
+      await element(by.id('product-create-event')).tap();
+      await waitFor(element(by.id('product-date')))
+        .toBeVisible()
+        .whileElement(by.id('product-screen'))
+        .scroll(150, 'down');
       await element(by.id('product-date')).tap();
 
       await waitFor(element(by.id('date-with-screen')))

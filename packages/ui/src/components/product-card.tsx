@@ -111,8 +111,9 @@ export interface ProductCardProps {
  *
  * Carries the four card affordances the feature map names: **Share** and
  * **Visit Site** as overlay icons, and a meatball menu holding **Like**,
- * **Wishlist**, **Rate**, **Gift this**, **Create Meetup** and **Set Up a
- * Date** (PRD §12 q1250).
+ * **Wishlist**, **Rate**, **Gift this** and **Create Event**, a submenu of
+ * **Create Meetup Event** and **Set Up a Date** (PRD §12 q1290, which brought
+ * the submenu back over q1250's two top-level entries).
  *
  * ## What changed from the imported design, and why
  *
@@ -383,27 +384,43 @@ export function ProductCard({
 
                     {createEvent ? <DropdownMenu.Separator className="jg-menu-separator" /> : null}
 
-                    {/* q1250 (owner, 2026-10-22): two entries rather than a
-                      Create Event submenu, each gated on its own key. */}
-                    {shows('create-meetup-event') ? (
-                      <DropdownMenu.Item
-                        onSelect={fire('create-meetup-event')}
-                        className="jg-menu-item"
-                      >
-                        <Icon name="users" className="size-4" />
-                        Create Meetup
-                        {mark('create-meetup-event')}
-                      </DropdownMenu.Item>
-                    ) : null}
-                    {shows('create-date-event') ? (
-                      <DropdownMenu.Item
-                        onSelect={fire('create-date-event')}
-                        className="jg-menu-item text-uv"
-                      >
-                        <Icon name="calendar-heart" className="size-4" />
-                        Set Up a Date
-                        {mark('create-date-event')}
-                      </DropdownMenu.Item>
+                    {/* q1290 (owner, 2026-10-25): one Create Event submenu, each
+                      child gated on its own key and carrying its own Upgrade
+                      mark. The submenu is absent when neither child shows,
+                      rather than opening onto nothing. Radix gives the keys:
+                      ArrowRight opens it, ArrowLeft and Escape close it. */}
+                    {createEvent ? (
+                      <DropdownMenu.Sub>
+                        <DropdownMenu.SubTrigger className="jg-menu-item">
+                          <Icon name="calendar-plus" className="size-4" />
+                          Create Event
+                          <Icon name="chevron-down" className="ml-auto size-4 -rotate-90" />
+                        </DropdownMenu.SubTrigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.SubContent sideOffset={4} className="jg-menu">
+                            {shows('create-meetup-event') ? (
+                              <DropdownMenu.Item
+                                onSelect={fire('create-meetup-event')}
+                                className="jg-menu-item"
+                              >
+                                <Icon name="users" className="size-4" />
+                                Create Meetup Event
+                                {mark('create-meetup-event')}
+                              </DropdownMenu.Item>
+                            ) : null}
+                            {shows('create-date-event') ? (
+                              <DropdownMenu.Item
+                                onSelect={fire('create-date-event')}
+                                className="jg-menu-item text-uv"
+                              >
+                                <Icon name="calendar-heart" className="size-4" />
+                                Set Up a Date
+                                {mark('create-date-event')}
+                              </DropdownMenu.Item>
+                            ) : null}
+                          </DropdownMenu.SubContent>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Sub>
                     ) : null}
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>

@@ -111,3 +111,50 @@ describe('completed tasks are one file per task', () => {
     expect(new Set(ids)).toEqual(new Set([id]));
   });
 });
+
+/**
+ * One file per open task (prod operator, 2026-10-25; TASK-169b). Every open
+ * task was a line in `Pending_Tasks.md` and every PR added or ticked one, so
+ * any two open PRs conflicted there, as they had on `Completed_Tasks.md`.
+ * `Pending_Tasks.md` is now an index of Part headings with no task lines, and
+ * each open task is `docs/tasks/pending/TASK-###.md`: its one `- [ ]` entry,
+ * then `Part: <key>`, the key being an index heading up to its ` — `.
+ */
+const PENDING_INDEX = join(REPO_ROOT, 'Pending_Tasks.md');
+const PENDING_DIR = join(REPO_ROOT, 'docs', 'tasks', 'pending');
+const indexText = readFileSync(PENDING_INDEX, 'utf8');
+const partKeys = new Set(
+  [...indexText.matchAll(/^## (.+)$/gmu)].map((match) => (match[1] ?? '').split(' — ')[0]?.trim()),
+);
+const pendingFiles = existsSync(PENDING_DIR)
+  ? readdirSync(PENDING_DIR).filter((name) => name !== 'README.md')
+  : [];
+
+describe('open tasks are one file per task', () => {
+  it('lists no task in Pending_Tasks.md', () => {
+    const lines = indexText.split(/\r?\n/).filter((line) => ENTRY.test(line));
+    expect(lines, 'write docs/tasks/pending/TASK-###.md instead').toEqual([]);
+  });
+
+  it('describes the layout in the root Task files section', () => {
+    const section = rootText.slice(rootText.indexOf('## Task files'));
+    expect(section).toContain('`docs/tasks/pending/TASK-###.md`');
+    expect(section).toContain('git mv');
+  });
+
+  it('has the open tasks', () => {
+    expect(pendingFiles.length).toBeGreaterThan(0);
+  });
+
+  it.each(pendingFiles)('%s holds one open entry and names a Part of the index', (name) => {
+    const id = /^(TASK-[0-9]+[a-z0-9]*)\.md$/.exec(name)?.[1];
+    expect(id, 'name it TASK-###.md').toBeDefined();
+    const lines = readFileSync(join(PENDING_DIR, name), 'utf8').split(/\r?\n/);
+    expect(lines[0], 'line 1 is the `- [ ] TASK-###` entry').toMatch(/^- \[ \] TASK-/u);
+    const ids = lines.map((line) => ENTRY.exec(line)?.[1]).filter((found) => found !== undefined);
+    expect(ids).toEqual([id]);
+    const part = lines.find((line) => line.startsWith('Part: '))?.slice('Part: '.length);
+    expect(part, 'a `Part: <key>` line').toBeDefined();
+    expect([...partKeys], `"${String(part)}" is not a heading of Pending_Tasks.md`).toContain(part);
+  });
+});
