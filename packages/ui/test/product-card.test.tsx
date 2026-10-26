@@ -83,6 +83,18 @@ describe('the overlay icons', () => {
   });
 });
 
+/**
+ * Open the Create Event submenu the keyboard way (q1290): focus its trigger and
+ * press ArrowRight — the path a keyboard user takes, and the one jsdom drives
+ * reliably (Radix opens a submenu on pointer *movement*, which jsdom has none of).
+ */
+async function openEventSubmenu(): Promise<void> {
+  const trigger = screen.getByRole('menuitem', { name: /^create event$/iu });
+  trigger.focus();
+  await userEvent.setup().keyboard('{ArrowRight}');
+  await screen.findAllByRole('menuitem', { name: /^(create meetup event|set up a date)/iu });
+}
+
 describe('the meatball menu', () => {
   it('offers all of HOME-3 when nothing is gated', async () => {
     renderCard();
@@ -95,9 +107,31 @@ describe('the meatball menu', () => {
     for (const name of [/^Like$/u, /^Wishlist$/u]) {
       expect(screen.getByRole('menuitemcheckbox', { name })).toBeInTheDocument();
     }
-    for (const name of [/^Rate$/u, /^Gift this$/u, /^Create Meetup$/u, /^Set Up a Date$/u]) {
+    for (const name of [/^Rate$/u, /^Gift this$/u, /^Create Event$/u]) {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
     }
+    // q1290: the two events are children of Create Event, not top-level entries.
+    expect(screen.queryByRole('menuitem', { name: /^set up a date$/iu })).not.toBeInTheDocument();
+
+    await openEventSubmenu();
+    for (const name of [/^Create Meetup Event$/u, /^Set Up a Date$/u]) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('opens Create Event with ArrowRight and closes it with Escape (q1290)', async () => {
+    renderCard();
+    await openMenu();
+
+    const trigger = screen.getByRole('menuitem', { name: /^create event$/iu });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    await openEventSubmenu();
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    await userEvent.setup().keyboard('{Escape}');
+    expect(
+      screen.queryByRole('menuitem', { name: /^create meetup event$/iu }),
+    ).not.toBeInTheDocument();
   });
 
   it('omits Gift this entirely when the caller resolved it to hide', async () => {
@@ -144,7 +178,7 @@ describe('the meatball menu', () => {
 
     expect(screen.queryByRole('menuitem', { name: /create meetup/iu })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /set up a date/iu })).not.toBeInTheDocument();
-    // q1250: there is no submenu left to open onto nothing.
+    // q1290: Create Event shows only when a child does — never a submenu onto nothing.
     expect(screen.queryByRole('menuitem', { name: /create event/iu })).not.toBeInTheDocument();
   });
 
@@ -180,24 +214,45 @@ describe('the meatball menu', () => {
     expect(await screen.findByRole('menuitem', { name: /^rate/iu })).toBeInTheDocument();
   });
 
-  it('gates each event entry on its own decision (q1250)', async () => {
+  it('gates each child on its own decision (q1250, kept by q1290)', async () => {
     renderCard({ available: { 'create-date-event': 'hide' } });
     await openMenu();
+    await openEventSubmenu();
 
-    expect(screen.getByRole('menuitem', { name: /^create meetup$/iu })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^create meetup event$/iu })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /set up a date/iu })).not.toBeInTheDocument();
   });
 
-  it('fires each event entry with its own action, one press from the menu', async () => {
+  it('marks the child its plan does not cover, not Create Event itself', async () => {
+    renderCard({ available: { 'create-meetup-event': 'upgrade' }, upgradeLabel: 'Upgrade' });
+    await openMenu();
+
+    expect(screen.getByRole('menuitem', { name: /^create event$/iu })).not.toHaveTextContent(
+      'Upgrade',
+    );
+    await openEventSubmenu();
+    expect(screen.getByRole('menuitem', { name: /^create meetup event/iu })).toHaveTextContent(
+      'Upgrade',
+    );
+    expect(screen.getByRole('menuitem', { name: /^set up a date/iu })).not.toHaveTextContent(
+      'Upgrade',
+    );
+  });
+
+  it('fires each child with its own action', async () => {
     const onAction = vi.fn();
     renderCard({ onAction });
     await openMenu();
+    await openEventSubmenu();
 
     await userEvent.setup().click(screen.getByRole('menuitem', { name: /^set up a date$/iu }));
     expect(onAction).toHaveBeenCalledWith('create-date-event', product);
 
     await openMenu();
-    await userEvent.setup().click(screen.getByRole('menuitem', { name: /^create meetup$/iu }));
+    await openEventSubmenu();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('menuitem', { name: /^create meetup event$/iu }));
     expect(onAction).toHaveBeenCalledWith('create-meetup-event', product);
   });
 });

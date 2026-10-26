@@ -21,7 +21,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ProductCardAction, ProductCardAvailability } from '@jeiger/ui';
-import { Button, Icon } from '@jeiger/ui';
+import { Button, CreateEventMenu, Icon } from '@jeiger/ui';
 
 import { createEventDraft, dateInvitees, recordProductAction } from '@/actions/product.actions';
 import { CSRF_FIELD } from '@/lib/csrf-field';
@@ -226,27 +226,29 @@ export function ProductActions({
             {mark('gift')}
           </Button>
         ) : null}
-        {shows('create-meetup-event') ? (
-          <Button
-            size="sm"
-            disabled={pending}
-            onClick={() => {
-              if (blocked('create-meetup-event')) return;
-              startEvent('meetup');
-            }}
-          >
-            <Icon name="users" />
-            {t('meetup')}
-            {mark('create-meetup-event')}
-          </Button>
-        ) : null}
-        {shows('create-date-event') ? (
-          <Button variant="uv" size="sm" disabled={pending} onClick={startDate}>
-            <Icon name="calendar-heart" />
-            {t('date')}
-            {mark('create-date-event')}
-          </Button>
-        ) : null}
+        {/* q1290: one Create Event menu, as on the card; each child keeps its
+          own gate and mark, and the menu is absent when neither shows. */}
+        <CreateEventMenu
+          label={t('createEvent')}
+          disabled={pending}
+          meetup={
+            shows('create-meetup-event')
+              ? {
+                  label: t('meetup'),
+                  mark: mark('create-meetup-event'),
+                  onSelect: () => {
+                    if (blocked('create-meetup-event')) return;
+                    startEvent('meetup');
+                  },
+                }
+              : null
+          }
+          date={
+            shows('create-date-event')
+              ? { label: t('date'), mark: mark('create-date-event'), onSelect: startDate }
+              : null
+          }
+        />
       </div>
 
       <FeedStatus message={status.text} tone={status.tone} />

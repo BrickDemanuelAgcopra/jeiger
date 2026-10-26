@@ -1,7 +1,8 @@
 /**
  * TASK-117d · feature map §6, §12, §13: the masonry's More sheet is the
- * design's five — Like, Wishlist, Rate, Gift this, and Create Event ▸ Meetup /
- * Date — drawn from the server's availability map.
+ * design's five — Like, Wishlist, Rate, Gift this, and Create Event ▸ Create
+ * Meetup Event / Set Up a Date (a row that expands, PRD §12 q1290, TASK-180) —
+ * drawn from the server's availability map.
  */
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
@@ -63,21 +64,31 @@ describe('sheetActionsFor', () => {
 });
 
 describe('CardActionsSheet', () => {
-  it('opens with the five actions, named for a screen reader', async () => {
+  it('opens with the four quick actions and Create Event, named for a screen reader', async () => {
     const view = await draw();
-    for (const name of [
-      'Like',
-      'Wishlist',
-      'Rate',
-      'Gift this',
-      'Create Meetup',
-      'Set Up a Date',
-    ]) {
+    for (const name of ['Like', 'Wishlist', 'Rate', 'Gift this', 'Create Event']) {
       expect(screen.getByRole('button', { name })).toBeOnTheScreen();
     }
-    expect(screen.getByRole('header', { name: 'Create event' })).toBeOnTheScreen();
+    // q1290: the two events wait under Create Event until it is expanded.
+    expect(screen.queryByTestId('card-action-create-meetup-event')).toBeNull();
     expect(screen.queryByRole('button', { name: 'View product' })).toBeNull();
     expect(screen.queryByTestId('card-action-share')).toBeNull();
+    await view.unmount();
+  });
+
+  it('expands Create Event to Create Meetup Event and Set Up a Date, and collapses it again', async () => {
+    const view = await draw();
+    const row = screen.getByTestId('card-action-create-event');
+    expect(row).toBeCollapsed();
+
+    await fireEvent.press(row);
+    expect(screen.getByTestId('card-action-create-event')).toBeExpanded();
+    for (const name of ['Create Meetup Event', 'Set Up a Date']) {
+      expect(screen.getByRole('button', { name })).toBeOnTheScreen();
+    }
+
+    await fireEvent.press(screen.getByTestId('card-action-create-event'));
+    expect(screen.queryByTestId('card-action-create-date-event')).toBeNull();
     await view.unmount();
   });
 
@@ -85,19 +96,32 @@ describe('CardActionsSheet', () => {
     const pressed: string[] = [];
     const view = await draw(ALLOWED, (action, product) => pressed.push(`${action}:${product.id}`));
     await fireEvent.press(screen.getByTestId('card-action-wishlist'));
+    await fireEvent.press(screen.getByTestId('card-action-create-event'));
     await fireEvent.press(screen.getByTestId('card-action-create-date-event'));
     expect(pressed).toEqual(['wishlist:p-1', 'create-date-event:p-1']);
     await view.unmount();
   });
 
-  it('says a gated action needs an upgrade, and draws no Create event heading with nothing under it', async () => {
+  it('keeps each child’s own gate and padlock', async () => {
+    const view = await draw({ 'create-meetup-event': 'upgrade', 'create-date-event': 'hide' });
+    await fireEvent.press(screen.getByTestId('card-action-create-event'));
+    expect(
+      screen.getByRole('button', { name: 'Create Meetup Event — upgrade required' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId('card-action-create-date-event')).toBeNull();
+    // The row itself is not gated: it holds a child that is.
+    expect(screen.getByRole('button', { name: 'Create Event' })).toBeOnTheScreen();
+    await view.unmount();
+  });
+
+  it('says a gated action needs an upgrade, and draws no Create Event with nothing under it', async () => {
     const view = await draw({
       gift: 'upgrade',
       'create-meetup-event': 'hide',
       'create-date-event': 'hide',
     });
     expect(screen.getByRole('button', { name: 'Gift this — upgrade required' })).toBeOnTheScreen();
-    expect(screen.queryByText('Create event')).toBeNull();
+    expect(screen.queryByTestId('card-action-create-event')).toBeNull();
     expect(screen.queryByTestId('card-action-create-meetup-event')).toBeNull();
     await view.unmount();
   });
