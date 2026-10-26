@@ -349,6 +349,12 @@ describe('the workflows', () => {
     // 01:30 UTC: clear of the CI box's 06:00 security reboot.
     expect(on['schedule']).toEqual([{ cron: '30 1 * * *' }]);
     expect(concurrency.group).toContain('github.event_name');
+    // TASK-195: a dispatch is a release gate, keyed on its commit so a later
+    // dispatch at another one cannot cancel it (runs 40262713810 / 40307997760).
+    // Push, pull_request and schedule still key on the ref.
+    expect(concurrency.group).toContain(
+      "${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}",
+    );
   });
 
   it('never weakens the audit gate below high', () => {

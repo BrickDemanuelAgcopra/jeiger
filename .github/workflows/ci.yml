@@ -82,7 +82,14 @@ concurrency:
   # rather than the SHA, so superseded commits on a branch are cancelled but two
   # different branches never cancel one another. The event too: the nightly
   # run and a push to `main` share a ref, and neither may cancel the other.
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  #
+  # A `workflow_dispatch` keys on its SHA instead (TASK-195): it is the full run
+  # a release tag is gated on, and a later dispatch on `main` at another commit
+  # must not take its place. On the ref key, dispatch run 40307997760 (cfcbc77a)
+  # cancelled v0.7.9's gate run 40262713810 (8cb6d434). Turning
+  # `cancel-in-progress` off would not have saved it: a group holds one pending
+  # run, and a newer pending one replaces it.
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
