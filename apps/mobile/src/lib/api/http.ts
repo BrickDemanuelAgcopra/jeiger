@@ -307,8 +307,20 @@ export async function fetchJson<T>(
         {
           code: 'internal_error',
           message: 'The server sent something this version of the app cannot read.',
+          // `FieldErrorSchema`'s own shape — `path`, `code`, `message` — or the
+          // envelope fails its own parse in `toEnvelope` and this message is
+          // replaced by "That request could not be completed." (TASK-180: what
+          // every card action showed after a good write). A Standard Schema
+          // path segment may be `{ key }` rather than the key itself.
           fieldErrors: validated.issues.map((issue) => ({
-            field: (issue.path ?? []).map(String).join('.'),
+            path: (issue.path ?? [])
+              .map((segment) =>
+                typeof segment === 'object' && segment !== null
+                  ? String(segment.key)
+                  : String(segment),
+              )
+              .join('.'),
+            code: 'invalid_response',
             message: issue.message,
           })),
         },

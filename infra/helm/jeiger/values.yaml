@@ -72,6 +72,25 @@ global:
   # (docs/DNS.md). `letsencrypt-dns01-staging` for a first issuance on a new host.
   clusterIssuer: letsencrypt-dns01
 
+  # Request headers every Ingress blanks before the request reaches a pod
+  # (TASK-169c, PRD §12 q1253). The API places a caller by the headers
+  # `geo.ip_headers` names (Cloudflare's five by default, and prod's row), and
+  # the web and business BFFs forward the same five and read
+  # `x-jeiger-country` for formatting. Nothing in front of this controller sets
+  # them — jeiger.com is nginx-direct, no Cloudflare — so whatever arrives was
+  # typed by the client, and `CF-IPCountry: US` unlocked a country-targeted
+  # flag (2026-10-25). `nginx.org/proxy-set-headers` with an empty value emits
+  # `proxy_set_header <name> "";`, and NGINX does not pass a header whose value
+  # is empty. A deployment that renames `geo.ip_headers` renames them here too:
+  # helm-chart.test.ts holds this list to the catalogue's default.
+  edgeHeadersCleared:
+    - CF-IPCountry
+    - CF-Region-Code
+    - CF-IPCity
+    - CF-IPLatitude
+    - CF-IPLongitude
+    - X-Jeiger-Country
+
   nodeEnv: production
   logLevel: info
 

@@ -125,7 +125,13 @@ export class StripeWebhookController {
     @Req() request: RawBodyRequest,
     @Headers('stripe-signature') signature: string | undefined,
   ): Promise<{ received: true; status: string }> {
-    return this.receive(request, signature, this.env.get('STRIPE_CONNECT_WEBHOOK_SECRET') ?? '');
+    // `optional`, not `get`: the key is optional in the schema, and `get` throws
+    // on an unset one — a 500 where the unconfigured answer is 503 (TASK-194).
+    return this.receive(
+      request,
+      signature,
+      this.env.optional('STRIPE_CONNECT_WEBHOOK_SECRET') ?? '',
+    );
   }
 
   private async receive(

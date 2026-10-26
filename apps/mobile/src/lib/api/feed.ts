@@ -26,7 +26,7 @@ import {
   EventDraftWriteSchema,
   MasonryPageSchema,
   ProductActionSchema,
-  ProductStatsSchema,
+  ProductActionResultSchema,
   dateInviteeMatches,
   gateOutcome,
   type Decision,
@@ -95,7 +95,13 @@ export async function recordProductAction(productId: string, action: ProductActi
   // the shared schema enforces in both directions, and a `like` carrying a
   // number is a client that has confused two actions.
   const body = ProductActionSchema.parse(action);
-  await api({ method: 'POST', path: `/products/${productId}/actions`, body }, ProductStatsSchema);
+  // The reply is `ProductActionResponse`, not the product's stats: parsing it
+  // as `ProductStatsSchema` failed every successful write with "The server
+  // sent something this version of the app cannot read." (TASK-180).
+  await api(
+    { method: 'POST', path: `/products/${productId}/actions`, body },
+    ProductActionResultSchema,
+  );
 }
 
 /**
