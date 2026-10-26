@@ -29,11 +29,11 @@ import {
 import { z } from 'zod';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
-import { safeReturnTo, SIGN_IN_PATH } from '@/lib/routes';
+import { safeReturnTo } from '@/lib/routes';
 import { ApiError, apiFetch, CREDENTIAL_TIMEOUT_MS } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
-import { clearSession, refreshToken, writeSession, type ApiSession } from '@/lib/server/session';
+import { writeSession, type ApiSession } from '@/lib/server/session';
 
 export interface SignInOutcome {
   readonly challenge: MfaChallengeResponse;
@@ -117,36 +117,6 @@ export async function verifyMfaAction(
   }
 
   redirect(safeReturnTo(parsed.data.next));
-}
-
-/**
- * Sign out.
- *
- * The cookies are cleared **whatever the API says**, including when the call
- * fails: "log me out" must always end at logged out, and a refresh token left
- * in a browser because a network blip is the wrong way round. The API call
- * revokes the token family server-side and is idempotent.
- */
-export async function signOutAction(form: FormData): Promise<void> {
-  const csrf = await checkCsrf(form);
-  if (csrf !== undefined) redirect(SIGN_IN_PATH);
-
-  const token = await refreshToken();
-  if (token !== undefined) {
-    try {
-      await apiFetch({
-        method: 'POST',
-        path: '/auth/logout',
-        body: { refreshToken: token },
-        forward: await forwardedFromHeaders(),
-      });
-    } catch {
-      // Idempotent by design, and the cookies go regardless — see above.
-    }
-  }
-
-  await clearSession();
-  redirect(SIGN_IN_PATH);
 }
 
 async function checkCsrf(form: FormData): Promise<ActionResult<never> | undefined> {
