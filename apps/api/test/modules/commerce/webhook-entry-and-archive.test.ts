@@ -142,6 +142,86 @@ describe('the Stripe webhook route', () => {
   });
 });
 
+/** An `account.updated` from a connected account, signed with `secret` the way Stripe signs. */
+const signedAccountUpdate = async (secret: string) => {
+  const { Stripe } = await import('stripe');
+  const payload = JSON.stringify({
+    id: 'evt_acct_1',
+    type: 'account.updated',
+    account: 'acct_1',
+    data: { object: { id: 'acct_1', payouts_enabled: true } },
+  });
+  return { payload, header: Stripe.webhooks.generateTestHeaderString({ payload, secret }) };
+};
+
+/*
+ * TASK-191: the Connected-accounts destination signs with its own secret and
+ * is delivered to its own route, so each secret verifies one route only.
+ */
+describe('the Stripe Connect webhook route (TASK-191)', () => {
+  const PLATFORM = 'whsec_platformsecret';
+  const CONNECT = 'whsec_connectsecret';
+
+  const keyed = (connect: string | undefined) => {
+    const dispatched: unknown[] = [];
+    const secrets: Record<string, string | undefined> = {
+      STRIPE_WEBHOOK_SECRET: PLATFORM,
+      STRIPE_CONNECT_WEBHOOK_SECRET: connect,
+    };
+    const controller = new StripeWebhookController(
+      { get: (key: string) => secrets[key] } as never,
+      {
+        dispatch: async (event: unknown) => {
+          dispatched.push(event);
+          return { status: 'processed' };
+        },
+      } as never,
+    );
+    const logger = (controller as unknown as { logger: { warn: (m: string) => void } }).logger;
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    return { controller, dispatched };
+  };
+
+  it('dispatches an event signed with the Connect secret', async () => {
+    const { controller, dispatched } = keyed(CONNECT);
+    const { payload, header } = await signedAccountUpdate(CONNECT);
+
+    expect(await controller.stripeConnect(request(Buffer.from(payload)), header)).toEqual({
+      received: true,
+      status: 'processed',
+    });
+    expect(dispatched[0]).toMatchObject({ id: 'evt_acct_1', type: 'account.updated' });
+  });
+
+  it('refuses, with 400, an event signed with the other destination’s secret', async () => {
+    const { controller, dispatched } = keyed(CONNECT);
+    const platform = await signedAccountUpdate(PLATFORM);
+    const connect = await signedAccountUpdate(CONNECT);
+
+    await expect(
+      controller.stripeConnect(request(Buffer.from(platform.payload)), platform.header),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      controller.stripe(request(Buffer.from(connect.payload)), connect.header),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(dispatched).toEqual([]);
+  });
+
+  it('answers 503 while the Connect secret is unset or the placeholder', async () => {
+    const { payload, header } = await signedAccountUpdate(PLATFORM);
+    await Promise.all(
+      [undefined, '', 'whsec_replace_me'].map(async (secret) => {
+        const { controller } = keyed(secret);
+
+        await expect(
+          controller.stripeConnect(request(Buffer.from(payload)), header),
+          String(secret),
+        ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      }),
+    );
+  });
+});
+
 /*
  * ---------------------------------------------------------------------------
  * The payment-intent handler

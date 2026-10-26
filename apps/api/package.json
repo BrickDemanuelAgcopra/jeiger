@@ -101,7 +101,7 @@
     "rxjs": "7.8.2",
     "sharp": "0.35.5",
     "socket.io": "4.8.3",
-    "stripe": "22.6.2",
+    "stripe": "23.0.1",
     "temporal-polyfill": "1.0.5",
     "twilio": "6.1.2",
     "typeorm": "1.1.2",

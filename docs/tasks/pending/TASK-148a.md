@@ -1,0 +1,3 @@
+- [ ] TASK-148a · CLAUDE.md (Docker: pinned digests; GitHub Actions) · **CI's base and service images pinned by digest (prod operator, 2026-10-23, #137 review).** On jeiger-ci each instance's dind keeps its images between jobs, so an image a job pulled by tag can stand in for a later job's pull of the same tag. Pin every image ci.yml and its scripts pull by tag (the `infra:up` stack is already pinned through `infra/local/docker-compose.yml`; check Buildx's, Trivy's DB and any `docker run` in a step) to `@sha256:`, with a test that fails on a bare tag. Acceptance: a grep of `.github/workflows/ci.yml` and the scripts it runs finds no image reference without a digest; the test is red on main and green after.
+
+Part: Part G
