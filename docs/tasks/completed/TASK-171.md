@@ -4,7 +4,7 @@
 
 - `docs/JEIGER_PRD.md` §12 **q1271** (new, working default): the creator hands "creator" to a co-host only **before Send** — the cost-share module reads `events.organizer_user_id` live (the estimate leaves the organizer out of the shares, the RPS binding names them), so moving it mid-negotiation would rewrite terms people already answered; and a co-host is not shown as a host (q1268's open point).
 - `docs/JEIGER_PDD.md` §8.13: the `event_cohosts` row as built, the routes table, the creator-only rules, audit actions, notices, `canView` for somebody asked, erasure, and the picker dependency.
-- `docs/jeiger-feature-map.md` §11 co-hosts row; `Pending_Tasks.md` (TASK-171 removed).
+- `docs/jeiger-feature-map.md` §11 co-hosts row; `docs/tasks/pending/TASK-171.md` deleted (this file already held the ID; #159's layout).
 
 ## Code
 
@@ -33,7 +33,7 @@
 
 ## Verification
 
-- **Acceptance is the PR's CI run** (tests run on the CI machines, not the owner's PC — owner, 2026-10-25); its run id is in the PR and the operator's verdict, not in this file. Locally after rebuilding on main `84626a51`: `pnpm lint`, `pnpm typecheck`, `pnpm format:check` only.
+- **Acceptance is the PR's CI run** (tests run on the CI machines, not the owner's PC — owner, 2026-10-25); its run id is in the PR and the operator's verdict, not in this file. Locally after rebuilding on main `84626a51` and merging main `a25b937c`: `pnpm lint`, `pnpm typecheck`, `pnpm format:check` only.
 - Rebuilding on main: the PRD §12 rows keep main's q1300–q1303 first, then q1271. Main's new `event-invitee-eligibility.integration.test.ts` builds `EventAccess` with four arguments; it now passes the co-host store and flags this task added, both answering no, as every other caller's test does.
 
 ### Earlier local runs (2026-10-24, before the CI-only rule; on the old TASK-170 base)
