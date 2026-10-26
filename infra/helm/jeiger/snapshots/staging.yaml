@@ -2310,6 +2310,11 @@ metadata:
     cert-manager.io/private-key-rotation-policy: Never
     cert-manager.io/private-key-algorithm: RSA
     cert-manager.io/private-key-size: "2048"
+    # The edge's geolocation headers, blanked: nothing in front of NGINX sets
+    # them, so a value that arrives is the client's own claim of a country
+    # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
+    # value is `proxy_set_header Name "";`, which NGINX does not send on.
+    nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
     nginx.org/client-max-body-size: "1024m"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
@@ -2362,6 +2367,11 @@ metadata:
     cert-manager.io/private-key-rotation-policy: Never
     cert-manager.io/private-key-algorithm: RSA
     cert-manager.io/private-key-size: "2048"
+    # The edge's geolocation headers, blanked: nothing in front of NGINX sets
+    # them, so a value that arrives is the client's own claim of a country
+    # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
+    # value is `proxy_set_header Name "";`, which NGINX does not send on.
+    nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
     nginx.org/websocket-services: colyseus
     # Both players of one game must reach the pod that holds its room, so the
     # upstream is chosen by the game, not by the browser: every matchmaking
@@ -2427,6 +2437,11 @@ metadata:
     cert-manager.io/private-key-rotation-policy: Never
     cert-manager.io/private-key-algorithm: RSA
     cert-manager.io/private-key-size: "2048"
+    # The edge's geolocation headers, blanked: nothing in front of NGINX sets
+    # them, so a value that arrives is the client's own claim of a country
+    # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
+    # value is `proxy_set_header Name "";`, which NGINX does not send on.
+    nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what
@@ -2478,6 +2493,11 @@ metadata:
     cert-manager.io/private-key-rotation-policy: Never
     cert-manager.io/private-key-algorithm: RSA
     cert-manager.io/private-key-size: "2048"
+    # The edge's geolocation headers, blanked: nothing in front of NGINX sets
+    # them, so a value that arrives is the client's own claim of a country
+    # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
+    # value is `proxy_set_header Name "";`, which NGINX does not send on.
+    nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what
@@ -2529,6 +2549,11 @@ metadata:
     cert-manager.io/private-key-rotation-policy: Never
     cert-manager.io/private-key-algorithm: RSA
     cert-manager.io/private-key-size: "2048"
+    # The edge's geolocation headers, blanked: nothing in front of NGINX sets
+    # them, so a value that arrives is the client's own claim of a country
+    # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
+    # value is `proxy_set_header Name "";`, which NGINX does not send on.
+    nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what

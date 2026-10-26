@@ -1,11 +1,12 @@
 /**
- * TASK-153 · the product page's action bar names its two event buttons as the
- * card does (`HOME-3`, `HOME-8`, PRD §12 q1250): **Create Meetup** and **Set Up
- * a Date**, in English and Spanish. The gate is unchanged — `hide` draws no
- * button, `upgrade` draws it marked.
+ * TASK-180 · the product page's action bar carries the card's structure (`HOME-3`,
+ * `HOME-8`, PRD §12 q1290): one **Create Event** button whose menu holds **Create
+ * Meetup Event** and **Set Up a Date**, in English and Spanish. The gates are
+ * unchanged — `hide` draws no entry (and no button when both hide), `upgrade`
+ * marks the entry, signed in only.
  */
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProductCardAvailability } from '@jeiger/ui';
@@ -47,31 +48,46 @@ function draw(
   );
 }
 
-describe('ProductActions event buttons (q1250)', () => {
-  it('names them Create Meetup and Set Up a Date', () => {
+/** Open the Create Event menu from the keyboard, as Radix expects in jsdom. */
+function openCreateEvent(name: string | RegExp = 'Create Event'): void {
+  fireEvent.keyDown(screen.getByRole('button', { name }), { key: 'Enter' });
+}
+
+describe('ProductActions Create Event menu (q1290)', () => {
+  it('is one Create Event button holding Create Meetup Event and Set Up a Date', () => {
     draw({ 'create-meetup-event': 'allow', 'create-date-event': 'allow' });
-    expect(screen.getByRole('button', { name: 'Create Meetup' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Set Up a Date' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Meetup Event|Date Event/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Set Up a Date|Create Meetup/u })).toBeNull();
+
+    openCreateEvent();
+    expect(screen.getByRole('menuitem', { name: 'Create Meetup Event' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Set Up a Date' })).toBeInTheDocument();
   });
 
   it('names them in Spanish too', () => {
     draw({ 'create-meetup-event': 'allow', 'create-date-event': 'allow' }, 'es');
-    expect(screen.getByRole('button', { name: 'Crear Meetup' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Organizar una cita' })).toBeInTheDocument();
+    openCreateEvent('Crear evento');
+    expect(screen.getByRole('menuitem', { name: 'Crear evento Meetup' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Organizar una cita' })).toBeInTheDocument();
   });
 
-  it('draws nothing for a hidden gate, and marks an upgrade only when signed in', () => {
+  it('draws no button when both children hide', () => {
+    draw({ 'create-meetup-event': 'hide', 'create-date-event': 'hide' });
+    expect(screen.queryByRole('button', { name: /Create Event/u })).toBeNull();
+  });
+
+  it('draws nothing for a hidden child, and marks an upgrade only when signed in', () => {
     draw({ 'create-meetup-event': 'upgrade', 'create-date-event': 'hide' }, 'en', false);
-    expect(screen.queryByRole('button', { name: /Set Up a Date/u })).toBeNull();
+    openCreateEvent();
+    expect(screen.queryByRole('menuitem', { name: /Set Up a Date/u })).toBeNull();
     // Signed out, no mark: the press goes to sign-in, which says it (TASK-144a).
-    expect(screen.getByRole('button', { name: /^Create Meetup/u })).toHaveTextContent(
-      /^Create Meetup$/u,
+    expect(screen.getByRole('menuitem', { name: /^Create Meetup Event/u })).toHaveTextContent(
+      /^Create Meetup Event$/u,
     );
     cleanup();
 
     draw({ 'create-meetup-event': 'upgrade', 'create-date-event': 'hide' }, 'en', true);
-    expect(screen.getByRole('button', { name: /^Create Meetup/u })).toHaveTextContent(
+    openCreateEvent();
+    expect(screen.getByRole('menuitem', { name: /^Create Meetup Event/u })).toHaveTextContent(
       en.feed.upgradeLabel,
     );
   });

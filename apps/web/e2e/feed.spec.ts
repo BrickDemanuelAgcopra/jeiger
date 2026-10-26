@@ -92,8 +92,8 @@ test.describe('the masonry home feed', () => {
   }) => {
     // `SIGNED_OUT_AVAILABILITY` (TASK-117n): Like, Wishlist, Rate and — since
     // q1301 (TASK-191) — Gift this are drawn, with no "Sign in" mark (TASK-144,
-    // the press says it); Create Meetup and Set Up a Date stay absent (geo-,
-    // mode- or flag-gated).
+    // the press says it); Create Event ▸ Create Meetup Event and Set Up a Date
+    // stay absent (geo-, mode- or flag-gated).
     await page.goto('/');
 
     const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
@@ -103,7 +103,9 @@ test.describe('the masonry home feed', () => {
     await expect(page.getByRole('menuitemcheckbox', { name: /^Wishlist$/u })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /^Rate$/u })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /^Gift this$/u })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /^Create Meetup$/u })).toHaveCount(0);
+    // q1290: neither child shows, so Create Event itself is absent.
+    await expect(page.getByRole('menuitem', { name: /^Create Event/u })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: /^Create Meetup Event$/u })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: /^Set Up a Date$/u })).toHaveCount(0);
 
     await page.getByRole('menuitemcheckbox', { name: /^Like$/u }).click();
