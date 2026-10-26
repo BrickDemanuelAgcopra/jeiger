@@ -74,7 +74,6 @@ export class ConnectService {
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
   ) {}
 
-  /** The live payout account for an owner, or `null`. */
   /** TASK-193 (q1302): the subset of `ownerIds` whose live account can be paid out. */
   async payableOwners(
     ownerType: PayoutAccountOwner,
@@ -83,6 +82,7 @@ export class ConnectService {
     return new Set(await this.store.payableOwnerIds(ownerType, ownerIds));
   }
 
+  /** The live payout account for an owner, or `null`. */
   async accountFor(ownerType: PayoutAccountOwner, ownerId: string): Promise<PayoutAccount | null> {
     const row = await this.store.findLive(ownerType, ownerId);
     return row === null ? null : toPayoutAccount(row);

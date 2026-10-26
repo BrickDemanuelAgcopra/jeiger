@@ -9,6 +9,7 @@
  */
 
 import {
+  GIFT_PAYABLE_QUERY_MAX,
   GIFT_PAYOUT_STATUSES,
   GIFT_RECIPIENT_KINDS,
   GIFT_STATUSES,
@@ -17,8 +18,11 @@ import {
   type GiftStatus,
 } from '@jeiger/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsEmail,
   IsIn,
   IsInt,
@@ -160,7 +164,34 @@ export class AdminGiftListQueryDto extends GiftListQueryDto {
   businessId?: string;
 }
 
+/**
+ * TASK-193 · `GET /gifts/payable-businesses?businessId=…&businessId=…`. The
+ * wrap: one repeated parameter arrives as a string, and an array field
+ * without it refuses a single `?businessId=` (P55's finding).
+ */
+export class GiftPayableQueryDto {
+  @ApiProperty({ type: [String], format: 'uuid', maxItems: GIFT_PAYABLE_QUERY_MAX })
+  @Transform(({ value }: { value: unknown }) => (Array.isArray(value) ? value : [value]))
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(GIFT_PAYABLE_QUERY_MAX)
+  @IsUUID('all', { each: true })
+  businessId!: string[];
+}
+
 /* ----------------------------------------------------------- responses */
+
+export class GiftPayableBusinessesResponse {
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The asked businesses that can be paid for a gift. `null` is unknown (`gift_payable_shops` ' +
+      'off): draw Gift this as before. A list that leaves one out disables its Gift this (q1302).',
+  })
+  payableBusinessIds!: string[] | null;
+}
 
 export class GiftQuoteResponse {
   @ApiProperty({ format: 'uuid' }) productId!: string;

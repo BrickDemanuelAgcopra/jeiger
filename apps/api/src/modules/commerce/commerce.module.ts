@@ -173,6 +173,7 @@ import { WebhookDispatcherService } from './webhooks/webhook-dispatcher.service.
 import { WebhookLogStore } from './webhooks/webhook-log.store.js';
 import { GiftAnnouncer } from './gifts/gift-announcer.js';
 import { GiftCheckoutService } from './gifts/gift-checkout.service.js';
+import { GiftPayabilityService } from './gifts/gift-payability.service.js';
 import { GiftSuggestionsService } from './gifts/gift-suggestions.service.js';
 import { GiftDataRightsContributor } from './gifts/gift-data-rights.contributor.js';
 import { GIFT_ENTITIES } from './gifts/gift.entity.js';
@@ -402,6 +403,8 @@ export class CommerceModule {
         GiftFactsProvider,
         { provide: GIFT_FACTS, useExisting: GiftFactsProvider },
         GiftCheckoutService,
+        // TASK-193 (q1302): whether a shop can be paid for a gift, before one is tried.
+        GiftPayabilityService,
         GiftViewsService,
         // P84a · `AI-1`: what to give somebody, from public facts only.
         GiftSuggestionsService,

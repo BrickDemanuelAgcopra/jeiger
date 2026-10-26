@@ -10,7 +10,7 @@
     - Flag `gift_payable_shops`, seeded `disabled` from the catalogue.
   - **UI.** `ProductCard`'s `giftUnavailable` draws Gift this `aria-disabled`, with the sentence inside the entry. It stays focusable, so the reason is reachable by keyboard and screen reader (Radix `disabled` would skip it), and a press fires nothing. `.jg-menu-item[aria-disabled='true']` uses muted text rather than opacity, for AA contrast, and grows to two lines.
   - **Web.** The home page passes `initialUnpayable`, and each loaded page updates the set. en "This shop isn’t set up for gifts yet", es "Esta tienda aún no está preparada para regalos".
-  - **Docs.** PRD §12 q1302 status, q1304; feature map; Pending_Tasks.
+  - **Docs.** PRD §12 q1302 status, q1304; feature map; the slice note in `docs/tasks/pending/TASK-193.md` (#159's layout).
 
   ### Why a flag (q1304)
 

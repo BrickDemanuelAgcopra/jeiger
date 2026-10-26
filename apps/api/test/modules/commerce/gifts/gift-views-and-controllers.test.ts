@@ -298,6 +298,7 @@ describe('the gift routes', () => {
         },
       } as never,
       { suggest: async (args: Record<string, unknown>) => args } as never,
+      {} as never,
     );
 
     expect(
@@ -326,6 +327,7 @@ describe('the gift routes', () => {
     const controller = new GiftsController(
       { quote: refuse, purchase: refuse } as never,
       {} as never,
+      {} as never,
     );
     await expect(controller.quote({ productId: PRODUCT } as never, request)).rejects.toMatchObject({
       status: 429,
@@ -336,6 +338,30 @@ describe('the gift routes', () => {
         recipient: { kind: 'user', userId: FRIEND },
       } as never),
     ).rejects.toMatchObject({ status: 429 });
+  });
+
+  // TASK-193 (PRD §12 q1302, q1304): `null` is unknown, passed through as is.
+  it('answers which shops can be paid for a gift, with the flag context of the request', async () => {
+    const asked: unknown[] = [];
+    const answerWith = (ids: string[] | null) =>
+      new GiftsController(
+        {} as never,
+        {} as never,
+        {
+          payableBusinesses: async (businessIds: string[], flags: unknown) => {
+            asked.push({ businessIds, flags });
+            return ids;
+          },
+        } as never,
+      );
+
+    expect(
+      await answerWith([PRODUCT]).payableBusinesses({ businessId: [PRODUCT, FRIEND] }, request),
+    ).toEqual({ payableBusinessIds: [PRODUCT] });
+    expect(await answerWith(null).payableBusinesses({ businessId: [PRODUCT] }, request)).toEqual({
+      payableBusinessIds: null,
+    });
+    expect(asked[0]).toMatchObject({ businessIds: [PRODUCT, FRIEND], flags: { country: 'GB' } });
   });
 
   it('lists, reveals and cancels a person’s own gifts', async () => {
