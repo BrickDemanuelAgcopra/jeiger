@@ -8,7 +8,8 @@
  */
 
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getCountries } from 'libphonenumber-js';
+import { getLocale, getTranslations } from 'next-intl/server';
 
 import { CsrfField } from '@/components/csrf-field';
 import { AddBusinessForm } from '@/components/onboarding/business-forms';
@@ -21,18 +22,39 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AddBusinessPage(): Promise<React.JSX.Element> {
-  const [categories, t] = await Promise.all([businessCategories(), getTranslations('picker')]);
+  const [categories, t, locale] = await Promise.all([
+    businessCategories(),
+    getTranslations('picker'),
+    getLocale(),
+  ]);
 
   return (
     <>
       <PageHeader title={t('add')} description={t('emptyBody')} />
       <Panel title={t('add')}>
         {categories.ok ? (
-          <AddBusinessForm categories={categories.data} csrfField={<CsrfField />} />
+          <AddBusinessForm
+            categories={categories.data}
+            countries={countryOptions(locale)}
+            csrfField={<CsrfField />}
+          />
         ) : (
           <ReadNotice reason={categories.reason} />
         )}
       </Panel>
     </>
   );
+}
+
+/**
+ * Every country a phone number can belong to, named in the viewer's language
+ * (TASK-195b). A list rather than a two-letter text box: `US` is what the
+ * schema stores, and nobody should have to know that to add their shop.
+ */
+function countryOptions(locale: string): { code: string; name: string }[] {
+  const names = new Intl.DisplayNames([locale], { type: 'region' });
+  return getCountries()
+    .filter((code) => /^[A-Z]{2}$/u.test(code))
+    .map((code) => ({ code, name: names.of(code) ?? code }))
+    .toSorted((a, b) => a.name.localeCompare(b.name, locale));
 }

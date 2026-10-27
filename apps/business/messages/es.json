@@ -5458,5 +5458,37 @@
       "paid": "La factura se pagó. Las claves de la licencia vuelven a funcionar cuando no queda ninguna factura sin pagar.",
       "payer": "Ahora usted paga las próximas facturas de esta licencia."
     }
+  },
+  "addBusiness": {
+    "pin": "Ubicación en el mapa",
+    "chooseCountry": "Elige un país",
+    "sent": "Enviado para revisión. Enviamos un enlace al correo público de arriba: ábrelo para confirmar la dirección. Tu solicitud aparece en Mis solicitudes.",
+    "hints": {
+      "email": "Donde te pueden contactar los clientes. Enviamos un enlace para confirmarlo.",
+      "phone": "Como lo marcarías localmente, por ejemplo (415) 555-0123. Añadimos el código del país.",
+      "website": "Por ejemplo example.com; https:// se añade solo.",
+      "categories": "Elige al menos una (hasta 10). Escoge el grupo más cercano o el tipo concreto de lugar.",
+      "pin": "Pulsa \"Usar mi ubicación actual\" mientras estás en el negocio, o pega las coordenadas (40.7128, -74.0060) o un enlace de Google Maps. Déjalo vacío para buscar la dirección."
+    },
+    "locate": {
+      "button": "Usar mi ubicación actual",
+      "unsupported": "Este navegador no puede compartir una ubicación. Pega las coordenadas o un enlace de Google Maps.",
+      "denied": "Se bloqueó el acceso a la ubicación. Permítelo para este sitio, o pega las coordenadas o un enlace de Google Maps.",
+      "failed": "No pudimos encontrar tu ubicación ahora. Inténtalo de nuevo, o pega las coordenadas o un enlace de Google Maps."
+    },
+    "errors": {
+      "name": "Escribe el nombre del negocio.",
+      "contactEmail": "Escribe un correo como dueno@example.com.",
+      "phone": "No es un número de teléfono del país elegido. Revisa los dígitos, o empieza con + y el código del país.",
+      "website": "Escribe una dirección web como example.com.",
+      "categoryIds": "Elige al menos una categoría y no más de 10.",
+      "line1": "Escribe la dirección.",
+      "line2": "Esta línea debe tener menos de 200 caracteres.",
+      "locality": "La ciudad debe tener menos de 120 caracteres.",
+      "region": "La región debe tener menos de 120 caracteres.",
+      "postalCode": "El código postal debe tener menos de 24 caracteres.",
+      "country": "Elige el país.",
+      "pin": "Necesitamos la ubicación en el mapa. Pulsa \"Usar mi ubicación actual\" en el negocio, o pega las coordenadas o un enlace de Google Maps."
+    }
   }
 }
