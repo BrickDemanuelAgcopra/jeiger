@@ -4571,3 +4571,81 @@ export async function sessionRevocations(userId: string): Promise<readonly (stri
     await client.end();
   }
 }
+
+/* ------------------------------------------------ business sign-up (TASK-198) */
+
+/**
+ * The account a display name registered, its email marked verified as
+ * `seedAccount` does: `POST /auth/login` refuses an unverified account, and the
+ * link itself is only in the email. Looked up by display name because the
+ * email column is an encrypted blind index.
+ */
+export async function verifiedAccountNamed(displayName: string): Promise<string> {
+  const client = await connect();
+  try {
+    const userId = await onlyAccountNamed(client, displayName);
+    await client.query(`UPDATE users SET email_verified_at = now() WHERE id = $1`, [userId]);
+    return userId;
+  } finally {
+    await client.end();
+  }
+}
+
+/* ------------------------------------------------- add-a-business (TASK-195b) */
+
+export interface StoredAddSubmission {
+  readonly status: string;
+  readonly payload: {
+    readonly name: string;
+    readonly phone?: string;
+    readonly website?: string;
+    readonly categoryIds: readonly string[];
+    readonly coordinates: { readonly latitude: number; readonly longitude: number };
+    readonly address: { readonly country: string };
+  };
+}
+
+/** What `POST /businesses/submissions` stored for this account's adds, oldest first. */
+export async function addSubmissionsBy(userId: string): Promise<readonly StoredAddSubmission[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      payload_json: StoredAddSubmission['payload'];
+    }>(
+      `SELECT status, payload_json FROM business_submissions
+        WHERE submitted_by = $1 AND kind = 'add' ORDER BY created_at`,
+      [userId],
+    );
+    return rows.map((row) => ({ status: row.status, payload: row.payload_json }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** `submitted_by` is `ON DELETE SET NULL`, so `cleanUp` alone would leave these behind. */
+export async function cleanUpAddSubmissions(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM business_submissions WHERE submitted_by = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A migrated category's id by its root and own slug (`1789012790000`). */
+export async function categoryIdBySlug(rootSlug: string, slug: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT c.id FROM categories c JOIN categories root ON root.id = c.parent_id
+        WHERE c.kind = 'business' AND root.parent_id IS NULL AND root.slug = $1 AND c.slug = $2`,
+      [rootSlug, slug],
+    );
+    const id = rows[0]?.id;
+    if (id === undefined) throw new Error(`No category ${rootSlug}/${slug}`);
+    return id;
+  } finally {
+    await client.end();
+  }
+}

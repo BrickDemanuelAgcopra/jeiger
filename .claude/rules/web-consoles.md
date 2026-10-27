@@ -1355,3 +1355,13 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   swap the operator back in without `DELETE /me/impersonation`. Ending an impersonation is
   `POST /api/auth/end-impersonation`, a route handler, for the same reason as sign-out. The e2e proof
   shortens `security.access_token_ttl_minutes` to 2 and navigates after the first token has died.
+- **A form whose refusal must keep what was typed submits from `onSubmit`, not `<form action>` (TASK-195b,
+  `BIZ-2`).** React 19 resets a `<form action={…}>` after every submission, the refused ones included, so a
+  long form that fails validation comes back empty. `onSubmit` → `preventDefault()` →
+  `startTransition(() => action(new FormData(form)))` keeps the fields and still drives `useActionState`. And
+  **bind every `fieldErrors` path to its control**: the shared zod paths (`address.line1`, `coordinates`,
+  `categoryIds.0`, and the API's `payload.`-prefixed ones) map onto flat control names
+  (`controlFor` in `apps/business/src/lib/add-business-form.ts`), and each control shows a sentence written for
+  it — a generic "could not be submitted" with no field marked is what made Add a business unusable on prod.
+  Convert what people type (a local phone, a bare domain, a pasted maps link) before the strict schema sees it;
+  never loosen the shared schema to accept it.
