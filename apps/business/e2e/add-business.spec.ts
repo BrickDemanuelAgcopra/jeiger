@@ -1,0 +1,165 @@
+/**
+ * Add a business, through the form, to a stored submission — TASK-195b
+ * (`BIZ-2`, feature map §8; `TAX-1`).
+ *
+ * The owner's first try on prod (2026-10-26) ended at "That business could not
+ * be submitted." with nothing reaching the API: the shared schema refused what
+ * people type (a local phone, a site without `https://`, no latitude) and the
+ * form did not say which field. No spec had ever pressed that button — the a11y
+ * and CSP sweeps only load the page — which is how it shipped.
+ *
+ * Both paths are pinned here:
+ *
+ * 1. **Typed the way people type** — `(415) 555-0123`, `example.com`, a Google
+ *    Maps link — and filed under Hotels, one of the categories the migration
+ *    added: the success sentence, and the row holds `+14155550123`,
+ *    `https://example.com`, the link's pin and the category.
+ * 2. **No pin, and no geocoder** (`geo.geocoder_provider = none`, the shipped
+ *    value): the Map location field says what to do, everything typed is still
+ *    there, nothing is stored; pasting the numbers then sends it.
+ */
+
+import { expect, test } from '@playwright/test';
+
+import { signIn } from './support/dashboard';
+import {
+  addSubmissionsBy,
+  apiIsUp,
+  categoryIdBySlug,
+  cleanUp,
+  cleanUpAddSubmissions,
+  databaseIsLocal,
+  restoreGlobalConfig,
+  seedAccount,
+  setGlobalConfig,
+  STACK_REQUIRED,
+  type Account,
+} from './support/fixtures';
+
+const PREFIX = 't195badd';
+
+/*
+ * Chromium and WebKit run the same file against one database. Each project
+ * files a different place (pin, phone), so the duplicate engine at intake
+ * never sees the second as a copy of the first.
+ */
+const OFFSET: Record<string, number> = { chromium: 0, webkit: 0.01 };
+const offset = (project: string): number => OFFSET[project] ?? 0.02;
+
+let owner: Account | undefined;
+let hotelsId = '';
+let previousGeocoder: unknown;
+
+test.beforeAll(async () => {
+  if (!(await databaseIsLocal()) || !(await apiIsUp())) return;
+  previousGeocoder = await setGlobalConfig('geo.geocoder_provider', 'none');
+  hotelsId = await categoryIdBySlug('hotels-lodging', 'hotels');
+  owner = await seedAccount(PREFIX);
+});
+
+test.afterAll(async () => {
+  if (!(await databaseIsLocal())) return;
+  await restoreGlobalConfig('geo.geocoder_provider', previousGeocoder);
+  if (owner !== undefined) await cleanUpAddSubmissions(owner.userId);
+  await cleanUp(PREFIX);
+});
+
+test.beforeEach(() => {
+  test.skip(owner === undefined, STACK_REQUIRED);
+});
+
+test.describe.configure({ mode: 'serial' });
+
+test('the new categories are drawn, grouped under their roots', async ({ page }) => {
+  await signIn(page, owner!);
+  await page.goto('/start/add');
+
+  const form = page.getByTestId('add-business-form');
+  await Promise.all(
+    [
+      'Hotels & Lodging',
+      'Hotels',
+      'Beach Resorts',
+      'Events & Venues',
+      'Conference Facilities',
+      'Event Venues',
+      'Banquet Halls',
+      'Party Planners',
+      'Sports & Recreation',
+      'Sports Clubs',
+      'Tennis Courts',
+      'Recreation Centers',
+      'Pickleball Courts',
+      'Basketball Courts',
+    ].map(async (name) => expect(form.getByRole('checkbox', { name, exact: true })).toBeVisible()),
+  );
+});
+
+test('typed the way people type, it is sent and stored in the strict shape', async ({
+  page,
+}, testInfo) => {
+  const name = `${PREFIX} Harbour Hotel ${testInfo.project.name}`;
+  await signIn(page, owner!);
+  await page.goto('/start/add');
+
+  const form = page.getByTestId('add-business-form');
+  await form.getByLabel('Business name').fill(name);
+  await form.getByLabel('Public email').fill(owner!.email);
+  const last = testInfo.project.name === 'webkit' ? '0124' : '0123';
+  await form.getByLabel('Phone').fill(`(415) 555-${last}`);
+  await form.getByLabel('Website').fill('example.com');
+  await form.getByRole('checkbox', { name: 'Hotels', exact: true }).click();
+  await form.getByLabel('Street address').fill('1 Market Street');
+  await form.getByLabel('Town or city').fill('San Francisco');
+  await form.getByLabel('Country').selectOption('US');
+  await form
+    .getByLabel('Map location')
+    .fill(
+      `https://www.google.com/maps/place/1+Market+St/@${(37.7941 + offset(testInfo.project.name)).toFixed(4)},-122.3951,17z`,
+    );
+  await form.getByRole('button', { name: 'Add a business' }).click();
+
+  await expect(form.getByText(/Sent for review/u)).toBeVisible({ timeout: 30_000 });
+
+  const stored = (await addSubmissionsBy(owner!.userId)).find((row) => row.payload.name === name);
+  expect(stored?.status).toBe('pending');
+  expect(stored?.payload.phone).toBe(`+1415555${last}`);
+  expect(stored?.payload.website).toBe('https://example.com');
+  expect(stored?.payload.categoryIds).toEqual([hotelsId]);
+  expect(stored?.payload.coordinates).toEqual({
+    latitude: Number((37.7941 + offset(testInfo.project.name)).toFixed(4)),
+    longitude: -122.3951,
+  });
+  expect(stored?.payload.address.country).toBe('US');
+});
+
+test('with no pin and no geocoder, the field says what to do and nothing typed is lost', async ({
+  page,
+}, testInfo) => {
+  const name = `${PREFIX} Court Club ${testInfo.project.name}`;
+  await signIn(page, owner!);
+  await page.goto('/start/add');
+
+  const form = page.getByTestId('add-business-form');
+  await form.getByLabel('Business name').fill(name);
+  await form.getByLabel('Public email').fill(owner!.email);
+  await form.getByRole('checkbox', { name: 'Tennis Courts', exact: true }).click();
+  await form.getByLabel('Street address').fill('200 Court Lane');
+  await form.getByLabel('Country').selectOption('US');
+  await form.getByRole('button', { name: 'Add a business' }).click();
+
+  await expect(form.getByText(/We need the map location/u)).toBeVisible({ timeout: 30_000 });
+  await expect(form.getByLabel('Business name')).toHaveValue(name);
+  await expect(form.getByLabel('Street address')).toHaveValue('200 Court Lane');
+  await expect(form.getByRole('checkbox', { name: 'Tennis Courts', exact: true })).toBeChecked();
+  expect((await addSubmissionsBy(owner!.userId)).some((row) => row.payload.name === name)).toBe(
+    false,
+  );
+
+  const latitude = Number((40.7128 + offset(testInfo.project.name)).toFixed(4));
+  await form.getByLabel('Map location').fill(`${latitude}, -74.0060`);
+  await form.getByRole('button', { name: 'Add a business' }).click();
+  await expect(form.getByText(/Sent for review/u)).toBeVisible({ timeout: 30_000 });
+  const stored = (await addSubmissionsBy(owner!.userId)).find((row) => row.payload.name === name);
+  expect(stored?.payload.coordinates).toEqual({ latitude, longitude: -74.006 });
+});
