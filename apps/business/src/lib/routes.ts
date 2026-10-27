@@ -60,7 +60,7 @@ export function kioskHomePath(lang?: string): string {
  * request. Leaving it out would redirect a tablet on a counter to a sign-in
  * form nobody standing at it can complete.
  */
-const PUBLIC_PREFIXES: readonly string[] = ['/login', KIOSK_PATH];
+const PUBLIC_PREFIXES: readonly string[] = ['/login', '/signup', KIOSK_PATH];
 
 /**
  * Paths `proxy.ts` does not touch at all.
@@ -76,6 +76,9 @@ export const AFTER_SIGN_IN = '/';
 
 export const SIGN_IN_PATH = '/login';
 
+/** Create a business account (`AUTH-1`, TASK-198, PRD §12 q1305). Public, like `/login`. */
+export const SIGN_UP_PATH = '/signup';
+
 /** The query parameter carrying where to come back to. */
 export const RETURN_TO_PARAM = 'next';
 
@@ -90,8 +93,9 @@ export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((prefix) => isUnder(pathname, prefix));
 }
 
+/** Signed in, these send you on to the picker: there is nothing to sign in or up to. */
 export function isAuthPath(pathname: string): boolean {
-  return isUnder(pathname, SIGN_IN_PATH);
+  return isUnder(pathname, SIGN_IN_PATH) || isUnder(pathname, SIGN_UP_PATH);
 }
 
 function isUnder(pathname: string, prefix: string): boolean {

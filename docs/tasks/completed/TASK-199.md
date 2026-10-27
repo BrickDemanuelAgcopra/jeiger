@@ -13,4 +13,5 @@
     - Playwright: business and admin `e2e/sign-out.spec.ts`; for web, the `auth.spec.ts` chain's logout step. Each signs in, keeps the refresh cookie, signs out through the button, asserts `/login` and the session cookies gone, then replays the kept token to `POST /api/v1/auth/refresh`: **401**. Before this task the replay answered 200.
   - **Rule:** `.claude/rules/web-consoles.md`, "Never read the refresh cookie from a Server Action".
   - **Same defect, not fixed here:** admin `endImpersonationAction` → `restoreOperatorSession` reads `refreshToken()` inside a Server Action, so ending an impersonation cannot restore the operator's session. Recorded in TASK-199b.
+  - **Known trade-off (prod operator, 2026-10-27):** clearing cookies on a failed CSRF check lets a cross-site POST sign a user out (logout-CSRF, low impact, chosen).
   - **Verification:** locally only format, lint and typecheck (owner ruling 2026-10-25): business and admin typecheck clean; web shows the same 44 errors in this worktree with and without the change (none in a file touched here). Unit and e2e: the PR's CI run.
