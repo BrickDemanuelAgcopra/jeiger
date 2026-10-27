@@ -60,7 +60,6 @@ import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/serve
 import {
   accessToken,
   clearSession,
-  refreshToken,
   restoreOperatorSession,
   writeSession,
   type ApiSession,
@@ -167,35 +166,6 @@ export async function verifyMfaAction(
 
   // See `signInAction`: outside the `try`, for the same reason.
   redirect(safeReturnTo(parsed.data.next));
-}
-
-/**
- * Sign out, then leave.
- *
- * `redirect` throws a control-flow signal Next catches, so it is called outside
- * the `try` — swallowing it in a `catch` would leave the operator on a page
- * whose session has just been destroyed.
- */
-export async function signOutAction(form: FormData): Promise<void> {
-  const csrf = await checkCsrf(form);
-  if (csrf !== undefined) redirect(SIGN_IN_PATH);
-
-  const token = await refreshToken();
-  if (token !== undefined) {
-    try {
-      await apiFetch({
-        method: 'POST',
-        path: '/auth/logout',
-        body: { refreshToken: token },
-        forward: await forwardedFromHeaders(),
-      });
-    } catch {
-      // Idempotent by design, and the cookies go regardless — see the header.
-    }
-  }
-
-  await clearSession();
-  redirect(SIGN_IN_PATH);
 }
 
 /**
