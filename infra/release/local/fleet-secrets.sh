@@ -14,7 +14,7 @@
 # ## It reads the CHART for the key list, not a list of its own
 #
 # Every deployable declares its own `secretKeys`, and they differ on purpose —
-# `indexer` gets no Stripe or Twilio credential, `colyseus` gets three values,
+# `indexer` gets no Stripe or Telnyx credential, `colyseus` gets three values,
 # the web surfaces get one or two. Hard-coding those lists here would be a second
 # statement of the same thing, and `helm-chart.test.ts` polices the chart's copy
 # and not this one.
@@ -130,9 +130,6 @@ value_for() {
     STRIPE_WEBHOOK_SECRET) printf 'whsec_rehearsal_not_a_real_key' ;;
     STRIPE_CONNECT_WEBHOOK_SECRET) printf 'whsec_rehearsal_connect_not_a_real_key' ;;
     STRIPE_CONNECT_CLIENT_ID) printf 'ca_rehearsal_not_a_real_id' ;;
-    TWILIO_ACCOUNT_SID) printf 'ACrehearsal00000000000000000000000' ;;
-    TWILIO_AUTH_TOKEN) printf 'rehearsal_not_a_real_token' ;;
-    TWILIO_MESSAGING_SERVICE_SID) printf 'MGrehearsal00000000000000000000000' ;;
     *)
       printf 'fleet-secrets.sh has no value for key %s\n' "$key" >&2
       return 1
@@ -195,6 +192,10 @@ for entry in "${DEPLOYABLES[@]}"; do
     # any URL would be dialled. Absent, `SmtpEmailAdapter.isConfigured()` is
     # false and email reports unavailable, which is the rehearsal's state.
     [[ $key == SMTP_URL ]] && continue
+    # TASK-111: every TELNYX_* is optional (ADR-175). Absent, SMS, the voice
+    # OTP, inbound texts and the receptionist report unavailable — the
+    # rehearsal's state, and nothing could ever text or call anybody.
+    [[ $key == TELNYX_* ]] && continue
     args+=(--from-literal="${key}=$(value_for "$key" "$role")")
   done
 

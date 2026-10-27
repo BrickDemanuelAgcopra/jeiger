@@ -56,7 +56,7 @@ async function build(
     Promise.resolve(
       voice.placed === false
         ? ({ placed: false, reason: 'no_caller_id' } as const)
-        : ({ placed: true, provider: 'twilio-voice' } as const),
+        : ({ placed: true, provider: 'telnyx-voice' } as const),
     ),
   );
   const voiceService = { available: () => voice.available !== false, call };

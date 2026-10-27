@@ -509,7 +509,7 @@
     "payments.stripe",
     "app_billing.apple",
     "app_billing.google_play",
-    "sms.twilio",
+    "sms.telnyx",
     "email.sendgrid",
     "email.brevo",
     "email.smtp",

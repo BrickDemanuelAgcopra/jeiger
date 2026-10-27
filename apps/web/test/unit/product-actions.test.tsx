@@ -37,7 +37,7 @@ const UPGRADE: ProductCardAvailability = {
   'create-date-event': 'hide',
 };
 
-function renderBar(signedIn: boolean): void {
+function renderBar(signedIn: boolean, extra: { giftUnavailable?: string } = {}): void {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <ProductActions
@@ -49,6 +49,7 @@ function renderBar(signedIn: boolean): void {
         share={{ url: 'https://jeiger.test/p', appUrl: 'jeiger://p' }}
         visitUrl={null}
         signInHref={SIGN_IN}
+        {...extra}
       />
     </NextIntlClientProvider>,
   );
@@ -83,6 +84,23 @@ describe('the product page action bar (TASK-144a)', () => {
   it('signed in, an upgrade entry still carries the Upgrade mark', () => {
     renderBar(true);
     expect(screen.getByRole('button', { name: /^Like\s*Upgrade$/u })).toBeVisible();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  // TASK-193 (PRD §12 q1302, q1304): only a known "cannot be paid" disables it.
+  it('signed in, with no reason given, Gift this is drawn as before', () => {
+    renderBar(true);
+    const gift = screen.getByRole('button', { name: /^Gift this/u });
+    expect(gift).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('with a reason, Gift this is aria-disabled, described by it, and goes nowhere', () => {
+    renderBar(true, { giftUnavailable: 'This shop isn’t set up for gifts yet' });
+    const gift = screen.getByRole('button', { name: /^Gift this$/u });
+    expect(gift).toHaveAttribute('aria-disabled', 'true');
+    expect(gift).toHaveAccessibleDescription('This shop isn’t set up for gifts yet');
+
+    fireEvent.click(gift);
     expect(push).not.toHaveBeenCalled();
   });
 });

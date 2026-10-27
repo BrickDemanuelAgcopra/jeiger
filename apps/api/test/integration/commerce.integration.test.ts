@@ -1064,6 +1064,41 @@ describe('the upserts and races the SQL owns', () => {
     ).rejects.toThrow(/payout_accounts_one_live/);
   });
 
+  // TASK-193 (PRD §12 q1302): the masonry page's payable set, in one read.
+  it('answers which of a page of businesses can be paid out, in one query', async () => {
+    const unpaid = randomUUID();
+    const unknown = randomUUID();
+    const base = {
+      ownerType: 'business' as const,
+      country: 'US',
+      defaultCurrency: 'USD' as const,
+      chargesEnabled: true,
+      detailsSubmitted: true,
+      currentlyDue: [],
+    };
+    await connectStore.create({
+      ...base,
+      ownerId: VENUE,
+      stripeAccountId: 'acct_payable',
+      status: 'enabled',
+      payoutsEnabled: true,
+    });
+    await connectStore.create({
+      ...base,
+      ownerId: unpaid,
+      stripeAccountId: 'acct_unpaid',
+      status: 'pending',
+      payoutsEnabled: false,
+    });
+
+    const payable = await connectStore.payableOwnerIds('business', [VENUE, unpaid, unknown, VENUE]);
+
+    expect(payable).toEqual([VENUE]);
+    expect(await connectStore.payableOwnerIds('business', [])).toEqual([]);
+    // A user's account with the same id is not a business's.
+    expect(await connectStore.payableOwnerIds('user', [VENUE])).toEqual([]);
+  });
+
   it('counts webhook attempts on the column rather than on a read-back value', async () => {
     const claim = await webhookLog.claim({
       provider: 'stripe',

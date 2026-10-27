@@ -13,6 +13,13 @@ import type { PayableAccount, PayoutAccountsPort } from './payout-accounts.port.
 export class PayoutAccountsProvider implements PayoutAccountsPort {
   constructor(private readonly connect: ConnectService) {}
 
+  payableOwners(
+    ownerType: PayoutAccountOwner,
+    ownerIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    return this.connect.payableOwners(ownerType, ownerIds);
+  }
+
   async payableAccount(
     ownerType: PayoutAccountOwner,
     ownerId: string,

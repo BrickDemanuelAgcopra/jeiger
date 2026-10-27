@@ -18712,6 +18712,22 @@
       }
     }
   },
+  "/api/v1/gifts/payable-businesses": {
+    "get": {
+      "operationId": "GiftsController_payableBusinesses_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId!:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GiftPayableBusinessesResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/gifts/quote": {
     "get": {
       "operationId": "GiftsController_quote_v1",

@@ -60,6 +60,7 @@ import {
   adCardPromotionOf,
   handoffUnitOf,
   trackingPhoneHref,
+  unpayableBusinessIds,
   websiteWithAdUnit,
   withAdUnit,
   withTrafficSource,
@@ -92,10 +93,18 @@ export interface MasonryFeedProps {
   readonly quotaResets?: Partial<Record<ProductCardAction, string | null>>;
   /** Narrows the feed, from a category chip. Echoed on every page request. */
   readonly categoryId?: string | undefined;
+  /**
+   * TASK-193 (PRD §12 q1302): the first page's businesses that cannot be paid
+   * for a gift (`unpayableBusinessIds`). Their cards draw Gift this disabled
+   * with a sentence; every later page adds its own answer.
+   */
+  readonly initialUnpayable?: readonly string[];
 }
 
 /** No action refused for a spent allowance: one object, so the default is stable. */
 const NO_QUOTA_RESETS: Partial<Record<ProductCardAction, string | null>> = {};
+/** No business known to be unpayable: one array, so the default is stable. */
+const NO_BUSINESSES: readonly string[] = [];
 
 /** How many skeleton tiles stand in for a page being fetched. */
 const SKELETON_COUNT = 8;
@@ -118,6 +127,7 @@ export function MasonryFeed({
   availability,
   quotaResets = NO_QUOTA_RESETS,
   categoryId,
+  initialUnpayable = NO_BUSINESSES,
 }: MasonryFeedProps): React.JSX.Element {
   const t = useTranslations('feed');
   const tAds = useTranslations('ads.slot');
@@ -132,6 +142,7 @@ export function MasonryFeed({
     tone: 'info',
   });
 
+  const [unpayable, setUnpayable] = useState<ReadonlySet<string>>(() => new Set(initialUnpayable));
   const [liked, setLiked] = useState<ReadonlySet<string>>(new Set());
   const [wishlisted, setWishlisted] = useState<ReadonlySet<string>>(new Set());
 
@@ -168,9 +179,24 @@ export function MasonryFeed({
         items?: MasonryCard[];
         nextCursor?: string | null;
         hasMore?: boolean;
+        payableBusinessIds?: string[];
       };
 
       setItems((current) => [...current, ...(page.items ?? [])]);
+      // q1302: a page that answered says, for each of its businesses, whether
+      // it can be paid; one that did not leaves what earlier pages said.
+      if (page.payableBusinessIds !== undefined) {
+        const payable = new Set(page.payableBusinessIds);
+        const answered = unpayableBusinessIds({
+          items: page.items ?? [],
+          payableBusinessIds: page.payableBusinessIds,
+        });
+        setUnpayable((current) => {
+          const next = new Set([...current].filter((id) => !payable.has(id)));
+          for (const id of answered) next.add(id);
+          return next;
+        });
+      }
       setCursor(page.nextCursor ?? null);
       setHasMore(page.hasMore === true && (page.nextCursor ?? null) !== null);
     } catch {
@@ -476,6 +502,7 @@ export function MasonryFeed({
             // Signed out, an `upgrade` entry goes to sign-in when pressed, so it
             // carries no mark (owner, TASK-144).
             upgradeLabel={signedIn ? t('upgradeLabel') : null}
+            {...(unpayable.has(card.businessId) ? { giftUnavailable: t('giftUnavailable') } : {})}
             liked={liked.has(card.productId)}
             wishlisted={wishlisted.has(card.productId)}
             onAction={onAction}

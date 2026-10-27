@@ -43,7 +43,7 @@ import { CountryCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js'
  * feature map §32's per-category "email/push/SMS/inbox toggles".
  *
  * `voice` is deliberately **not** a fifth channel. PDD §12 and the P09 prompt
- * use Twilio voice only as a *fallback for an SMS OTP that did not arrive*,
+ * use a voice call (Telnyx since TASK-111) only as a *fallback for an SMS OTP that did not arrive*,
  * which is a property of the SMS delivery attempt rather than a channel a user
  * has a preference toggle for — a "voice off, SMS on" preference would make the
  * fallback unreachable and an account unverifiable.

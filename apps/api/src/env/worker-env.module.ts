@@ -3,7 +3,7 @@
  *
  * `worker-entrypoint.ts` said this would arrive with the prompt that gives a
  * worker something to configure, and P09 is that prompt: the notification worker
- * reads Twilio, SendGrid, Brevo and SMTP credentials, and validating those
+ * reads SMS (Telnyx since TASK-111), SendGrid, Brevo and SMTP credentials, and validating those
  * against `apiEnvSchema` would demand `COLYSEUS_URL` and the four OpenSearch
  * variables of a process that never speaks to either.
  *

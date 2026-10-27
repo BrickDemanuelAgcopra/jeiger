@@ -152,7 +152,7 @@ const accountTemplates = [
     category: 'account',
     description:
       'One-time passcode for phone verification and login. The SMS channel is the primary ' +
-      'delivery and P11 adds the Twilio voice fallback on top of the same template.',
+      'delivery and P11 adds the voice fallback (Telnyx since TASK-111) on top of the same template.',
     source: 'P09 prompt ("Twilio (SMS + voice OTP)"); PRD AUTH-1, AUTH-2',
     channels: ['sms', 'email'],
     variables: ['code', 'expiresInMinutes'],

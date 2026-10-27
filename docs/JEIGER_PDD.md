@@ -30,7 +30,7 @@ This document describes the technical design that satisfies the JEIGER PRD: surf
 | Packaging | Docker, Kubernetes on Contabo VPS | Horizontal scaling, rolling deploys |
 | Observability | Grafana, Prometheus, Loki, Tempo (OpenTelemetry) | Metrics, logs, traces in one pane |
 | Payments | Stripe + Stripe Connect (web), Apple / Google billing (mobile) | Subscriptions, consumables, split payments, payouts |
-| Messaging providers | Twilio (SMS/voice), Amazon SES over SMTP (email; SendGrid/Brevo as unconfigured fallbacks — TASK-112, PRD §12 q1222), FCM/APNs (push) | Invitation and RPS notifications |
+| Messaging providers | Telnyx (SMS/voice; Twilio until TASK-111, ADR-175), Amazon SES over SMTP (email; SendGrid/Brevo as unconfigured fallbacks — TASK-112, PRD §12 q1222), FCM/APNs (push) | Invitation and RPS notifications |
 
 ## 3. High-Level Architecture
 
@@ -61,7 +61,7 @@ This document describes the technical design that satisfies the JEIGER PRD: surf
    ┌───────────┬───────────┼────────────┬─────────────┬────────────┐
    ▼           ▼           ▼            ▼             ▼            ▼
 PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
-(+PostGIS)                                       + CDN          (Stripe, Twilio, Maps, LLM, Veriff…)
+(+PostGIS)                                       + CDN          (Stripe, Telnyx, Maps, LLM, Veriff…)
 ```
 
 **Style:** a NestJS modular monolith deployed as several Kubernetes deployments sharing one codebase, with module boundaries strict enough to split into services later. Modules communicate via domain events on Redis Streams; cross-module reads go through service interfaces, never direct table access.
@@ -93,7 +93,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **ads** | Campaigns, placements, boosts, targeting, pacing, attribution — P101c: enterprise ads (`enterprise/`: an organization as the third advertiser, under a contract an administrator offers and its billing member accepts; Enhanced Profile, Showcase and Spotlight served and charged as the contract line says, every campaign under a line sharing its daily cap; display/video/CTV/audio catalogued and unsellable; invoices by completed day or month under net terms; ADR-143) — P101d: offline attribution (`attribution/`: a valid click on an organization's unit remembered under the unit's id; the Conversion API `POST /ads/conversions`, HMAC-signed by a sealed per-organization key; Store Visits from a reservation or waitlist check-in by the clicker at the drawn location; a unit converts once; call-tracking numbers bought through `TelephonyRegistry`, forwarded to the listing's phone and counted once per call; ADR-144) — P101g: audiences, retargeting and the creative engine (`audiences/`, `creatives/`: an organization's saved rules over its own customers, a closed vocabulary answered by the modules that own each fact through `AudienceRuleRegistry` and asked about one viewer at a serve, never enumerated; retargeting in Redis only, salted per organization and expiring with its window; standard, co-branded (a partner listing approves before review) and dynamic (filled per drawn location) variants, each reviewed, rotated with the campaign's own creative; ADR-145) — TASK-106e/k: `syndication/` and `email/` (third-party networks and sponsored units in platform emails; ADR-166/169) | ADS-* |
 | **trust** | Reports, cases, enforcement, ML detectors, verification workflows, appeals, audit | VER-*, TS-* |
 | **notification** | Template pipeline, channel adapters, preferences, throttling, retries — P91c: outbound webhooks (`webhooks/`: endpoints per business or platform, one delivery per endpoint and domain event, signed attempts from `api-worker` on the `webhooks` queue with a retry schedule and an append-only attempt log; ADR-120) — P100e: saved segments (`broadcasts/segments/`: `broadcast_segments`, a closed rule vocabulary resolved through `SegmentRuleRegistry` by the modules that own the rows; a campaign is a broadcast to one; ADR-140) — P100g: `GET /admin/broadcast-segments` (`permission.enterprise.read`, read-only, keyset over `(created_at, id)`), §40 ▸ Segments' list of every subject's segments (PRD §12 q953) — P101b: an organization's data feeds, `organization`-owned endpoints at `/organizations/:organizationId/developer/webhooks`, hearing every topic about an active location (ADR-142 §2) | NOT-*, INT-1, NET-1, ADS-3 |
-| **ai** | Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost — P99a: the AI Receptionist / Host (`receptionist/`: its own Nest module reaching the engine through `AI_ENGINE` only — settings and a dedicated number per business, the call-flow machine, `TelephonyRegistry` with a Twilio adapter, the voice webhooks, `ReceptionistSkillRegistry` for what other modules let a call do, a `receptionist` queue for summaries and retention; §8.11, ADR-133) | AI-*, AIP-1 |
+| **ai** | Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost — P99a: the AI Receptionist / Host (`receptionist/`: its own Nest module reaching the engine through `AI_ENGINE` only — settings and a dedicated number per business, the call-flow machine, `TelephonyRegistry` with a Telnyx TeXML adapter (Twilio's until TASK-111, ADR-175), the voice webhooks, `ReceptionistSkillRegistry` for what other modules let a call do, a `receptionist` queue for summaries and retention; §8.11, ADR-133) | AI-*, AIP-1 |
 | **cms** | Homepage/masonry rules, landing pages, legal, navigation, localization | CMS-* |
 | **flags** | Feature flags, targeting, % rollout, experiments/cohorts — P105a: experiments (`experiments/`: `EXPERIMENT_SURFACES`, deterministic assignment, exposure logging, the results read model; ADR-160) | FLAG-* |
 | **config** | Central settings, config tables, RBAC (business/organizer/internal), admin audit log — P91c: the integration provider registry (`integrations/`: `integration_providers` enable/priority/rate limit/sealed credential, `integration_errors`, the failover order the email, geocoder, AI and CAPTCHA registries read; ADR-120) | CFG-*, INT-1 |
@@ -864,8 +864,9 @@ Validation errors are returned as structured field errors so the form can highli
 - **Texting:** a thread is `(subject_type, subject_id)` — a reservation, a waitlist party or a to-go
   order — on the number that row carries, within `guest_manager.texting.windowHours` of its close and
   `dailyCap` per business per day (advisory lock). The row is written, then queued (`business.guest_text`,
-  SMS only); a text the engine refuses is deleted. Inbound: `POST /webhooks/sms/twilio`
-  (`validateRequest` against `TWILIO_SMS_INBOUND_URL`) → `InboundSmsRegistry` → restaurant's handler, which
+  SMS only); a text the engine refuses is deleted. Inbound: `POST /webhooks/sms/telnyx`
+  (Telnyx's Ed25519 signature over `telnyx-timestamp|raw body` against `TELNYX_PUBLIC_KEY`, ±300 s; ADR-175)
+  → `InboundSmsRegistry` → restaurant's handler, which
   threads a reply onto the latest text sent to its blind index within `replyWindowHours`, once per
   provider message id.
 - **To-go:** `placed → ready → picked_up`, `cancelled` from either open status; no price (q872); "ready"
@@ -968,11 +969,14 @@ Validation errors are returned as structured field errors so the form can highli
   send_link|skill|goodbye`); the machine decides what it means — no transfer number → a message, an unknown
   link or skill → "can't do that by phone", no parsable answer → "please leave a message" — and wraps up at
   `receptionist.call_limits`. The fixed sentences are `receptionist.phrases` (tag → subtag → `en`).
-- **Telephony:** `TelephonyRegistry` = registered ∩ `receptionist.telephony_providers`; `TwilioVoiceAdapter`
-  provisions (`availablePhoneNumbers(country).local` → `incomingPhoneNumbers.create`, voice and status
-  webhooks), renders TwiML with the SDK's `VoiceResponse`, verifies `X-Twilio-Signature` over
-  `TWILIO_VOICE_WEBHOOK_BASE_URL/<event>` + the request's query string, starts recording with
-  `<Start><Recording>`, fetches a recording as MP3 by its `RE…` id with the account's credentials and removes
+- **Telephony:** `TelephonyRegistry` = registered ∩ `receptionist.telephony_providers`; `TelnyxVoiceAdapter`
+  (TASK-111, ADR-175 — Twilio's adapter until then) provisions a number as one TeXML application of its own
+  (`POST /texml_applications`: the number's voice and status webhooks under `TELNYX_VOICE_WEBHOOK_BASE_URL`,
+  `TELNYX_OUTBOUND_VOICE_PROFILE_ID` so `<Dial>` can reach the PSTN) and a number order for a number
+  `GET /available_phone_numbers` returned; renders TeXML (TwiML-compatible, every string XML-escaped, a
+  `<Redirect>` after each `<Gather>` so silence is still a turn); verifies Telnyx's Ed25519 signature over
+  `telnyx-timestamp|raw body` (±300 s); starts recording with `<Start><Recording>`; fetches a recording
+  through the TeXML REST API by the `AccountSid`/`RecordingSid` its signed callback named, and deletes
   it. `POST /webhooks/voice/:provider/:event` (`incoming|turn|dial|status|recording`, `?call=<id>` on turns)
   is `@Public()`, `signed-callback`.
 - **A call:** `incoming` → the live number (`receptionist_numbers`) → refused (spoken, `refused`) if the
@@ -1294,7 +1298,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 → delay policy (immediate / scheduled / batched) → throttle → provider adapter → delivery log → retry on failure
 ```
 
-- Implemented with BullMQ queues per channel; providers behind adapters (Twilio, SMTP — Amazon SES in staging and production, Mailpit locally — then SendGrid/Brevo as fallbacks, FCM/APNs). `notification.email_provider_order` defaults to `[smtp, sendgrid, brevo]` (TASK-112, PRD §12 q1222).
+- Implemented with BullMQ queues per channel; providers behind adapters (Telnyx SMS and the TeXML voice OTP — Twilio until TASK-111, ADR-175 —, SMTP — Amazon SES in staging and production, Mailpit locally — then SendGrid/Brevo as fallbacks, FCM/APNs). `notification.email_provider_order` defaults to `[smtp, sendgrid, brevo]` (TASK-112, PRD §12 q1222).
 - New trigger family: `event.invitation`, `event.counter_proposal`, `event.decision`, `rps.challenge`, `rps.accepted`, `rps.declined`, `rps.cycle_opened`, `rps.countdown`, `rps.result`, `gift.received`, `gift.redeemed`, `wishlist.item_gifted`.
 - Deep links follow `jeiger://` (mobile) and `https://jeiger.com/…` (web) with universal-link association; the Play button and invitation forms resolve to the correct surface.
 - A link **shared by a person** is the `https://` one on every surface, never the `jeiger://` one: a
@@ -2239,7 +2243,7 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 | `billing.store_price_parity_tolerance_bps` | `0` | How far (bps of the catalogue price) a store price may differ and still be parity — TASK-092c, ADR-123, q803 |
 | `billing.organizer_seat_sweep_cron` | `'40 3 * * *'` | When every live per-group organizer subscription is recounted against the groups its holder runs (UTC); bookkeeping for a transfer's previous organizer and a lost event — TASK-092f, ADR-125, q810 |
 | `billing.lifetime_refund_policy` | `{ windowDays: 14, revokeOn: 'full_refund' }` | How long after buying a lifetime plan its buyer may refund it themselves, and whether a partial refund ends the plan (a full refund or a lost dispute always does); region-scoped — TASK-092b, ADR-122, q791 |
-| `receptionist.telephony_providers` | `['twilio']` | Which voice adapters may sell a business its receptionist number, first preferred — P99a |
+| `receptionist.telephony_providers` | `['telnyx']` (`['twilio']` until TASK-111) | Which voice adapters may sell a business its receptionist number, first preferred — P99a |
 | `receptionist.turn_prompt_key` | `receptionist.turn` | The prompt that answers one caller utterance with a strict `ReceptionistTurn`; ships unregistered — P99a (q891) |
 | `receptionist.summary_prompt_key` | `receptionist.summary` | The prompt that summarises a finished call; ships unregistered — P99a (q891) |
 | `receptionist.turn_timeout_ms` | 8000 | How long one turn waits for the model before asking for a message — P99a |

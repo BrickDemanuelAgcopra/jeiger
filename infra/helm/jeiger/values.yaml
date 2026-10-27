@@ -620,9 +620,15 @@ deployables:
       - STRIPE_CONNECT_WEBHOOK_SECRET
       - STRIPE_SECRET_KEY
       - STRIPE_WEBHOOK_SECRET
-      - TWILIO_ACCOUNT_SID
-      - TWILIO_AUTH_TOKEN
-      - TWILIO_MESSAGING_SERVICE_SID
+      # TASK-111 (ADR-175): Telnyx, every key optional — merged in by
+      # `seal-app-secrets.sh <env> --telnyx`; until then SMS is unavailable.
+      - TELNYX_API_KEY
+      - TELNYX_MESSAGING_PROFILE_ID
+      - TELNYX_OUTBOUND_VOICE_PROFILE_ID
+      - TELNYX_PUBLIC_KEY
+      - TELNYX_VOICE_CONNECTION_ID
+      - TELNYX_VOICE_FROM_NUMBER
+      - TELNYX_VOICE_WEBHOOK_BASE_URL
 
   api-worker:
     enabled: true
@@ -815,9 +821,15 @@ deployables:
       - STRIPE_CONNECT_CLIENT_ID
       - STRIPE_SECRET_KEY
       - STRIPE_WEBHOOK_SECRET
-      - TWILIO_ACCOUNT_SID
-      - TWILIO_AUTH_TOKEN
-      - TWILIO_MESSAGING_SERVICE_SID
+      # TASK-111 (ADR-175): Telnyx, every key optional — merged in by
+      # `seal-app-secrets.sh <env> --telnyx`; until then SMS is unavailable.
+      - TELNYX_API_KEY
+      - TELNYX_MESSAGING_PROFILE_ID
+      - TELNYX_OUTBOUND_VOICE_PROFILE_ID
+      - TELNYX_PUBLIC_KEY
+      - TELNYX_VOICE_CONNECTION_ID
+      - TELNYX_VOICE_FROM_NUMBER
+      - TELNYX_VOICE_WEBHOOK_BASE_URL
 
   notification-worker:
     enabled: true
@@ -906,9 +918,10 @@ deployables:
       - STRIPE_CONNECT_CLIENT_ID
       - STRIPE_SECRET_KEY
       - STRIPE_WEBHOOK_SECRET
-      - TWILIO_ACCOUNT_SID
-      - TWILIO_AUTH_TOKEN
-      - TWILIO_MESSAGING_SERVICE_SID
+      # TASK-111 (ADR-175): Telnyx SMS only — merged in by
+      # `seal-app-secrets.sh <env> --telnyx`; until then SMS is unavailable.
+      - TELNYX_API_KEY
+      - TELNYX_MESSAGING_PROFILE_ID
 
   indexer:
     enabled: true

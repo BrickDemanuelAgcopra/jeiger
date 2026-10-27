@@ -413,16 +413,16 @@ describe('IntegrationRegistry', () => {
   });
 
   it('counts a ceiling per minute, and allows the call when Redis cannot count', async () => {
-    store.rowsList = [row('sms.twilio', { rateLimitPerMinute: 2 })];
+    store.rowsList = [row('sms.telnyx', { rateLimitPerMinute: 2 })];
     const now = new Date('2026-09-26T12:00:10.000Z');
-    expect(await registry.acquire('sms.twilio', now)).toBe(true);
-    expect(await registry.acquire('sms.twilio', now)).toBe(true);
-    expect(await registry.acquire('sms.twilio', now)).toBe(false);
-    expect(await registry.acquire('sms.twilio', new Date('2026-09-26T12:01:00.000Z'))).toBe(true);
+    expect(await registry.acquire('sms.telnyx', now)).toBe(true);
+    expect(await registry.acquire('sms.telnyx', now)).toBe(true);
+    expect(await registry.acquire('sms.telnyx', now)).toBe(false);
+    expect(await registry.acquire('sms.telnyx', new Date('2026-09-26T12:01:00.000Z'))).toBe(true);
     // No ceiling: Redis is not even asked.
     expect(await registry.acquire('email.smtp', now)).toBe(true);
     redis.fail = true;
-    expect(await registry.acquire('sms.twilio', now)).toBe(true);
+    expect(await registry.acquire('sms.telnyx', now)).toBe(true);
   });
 
   it('logs a code, never a message, and never throws', async () => {

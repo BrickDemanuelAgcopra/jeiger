@@ -291,7 +291,7 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
 - **A conversation a vendor drives, a model that only proposes, and a clock that erases (`modules/ai/receptionist`,
   TASK-099a).** When a third party calls back step by step (a phone call's webhooks), make the flow a **pure
   contracts machine** from `(stored state, event)` to **provider-neutral actions** plus effects, store the state
-  on the row between callbacks, and let an adapter render the actions (TwiML) — every transition is then a unit
+  on the row between callbacks, and let an adapter render the actions (TeXML since TASK-111) — every transition is then a unit
   test with no network, and a second vendor is a renderer. A model inside that flow **proposes one of a closed
   set of actions** in a `.strict()` schema and the machine decides what it means given what the business has
   (no transfer number → a message; an unknown link or skill → "can't do that") — every model failure, including

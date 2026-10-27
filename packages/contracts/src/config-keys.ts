@@ -5658,8 +5658,8 @@ const authKeys = [
   define({
     key: 'auth.otp_voice_fallback_enabled',
     schema: z.boolean(),
-    // On: `AUTH-2` names the fallback, and a deployment with no
-    // `TWILIO_VOICE_FROM_NUMBER` reports it unavailable on its own, so this row
+    // On: `AUTH-2` names the fallback, and a deployment without the Telnyx
+    // voice connection and caller id reports it unavailable on its own, so this row
     // is the product switch rather than the deployment one.
     default: true,
     scope: 'brand',
@@ -8954,10 +8954,11 @@ const receptionistKeys = [
       .refine((keys) => new Set(keys).size === keys.length, {
         message: 'A provider is listed twice.',
       }),
-    default: ['twilio'],
+    // `['twilio']` until TASK-111 (ADR-175); `TelnyxProvider` moved the seeded row.
+    default: ['telnyx'],
     scope: 'global',
     source:
-      'Feature map §23 (Super Admin: "telephony provider"); PDD §2 (Twilio SMS/voice) — ADR-133',
+      'Feature map §23 (Super Admin: "telephony provider"); PDD §2 (Telnyx SMS/voice) — ADR-133, ADR-175',
     description:
       'Which Programmable Voice adapters may give a business its number, first preferred. Empty: no number can be provisioned; numbers already given keep answering.',
   }),
@@ -8986,7 +8987,7 @@ const receptionistKeys = [
     // on the call, and the answer still has to be rendered and sent back.
     default: 8_000,
     scope: 'global',
-    source: 'ADR-133 working default (Twilio webhook timeout, 15 s)',
+    source: 'ADR-133 working default (a provider waits about 15 s for a webhook)',
     description:
       'How long one turn waits for the model before the caller is asked to leave a message instead.',
   }),
@@ -9018,21 +9019,24 @@ const receptionistKeys = [
         key: 'warm',
         label: 'Warm',
         voices: {
-          'en-US': { twilio: 'Polly.Joanna-Neural' },
-          'es-US': { twilio: 'Polly.Lupe-Neural' },
+          'en-US': { telnyx: 'Telnyx.Ultra.Clara' },
+          'es-US': { telnyx: 'Polly.Lupe-Neural' },
         },
       },
       {
         key: 'calm',
         label: 'Calm',
         voices: {
-          'en-US': { twilio: 'Polly.Matthew-Neural' },
-          'es-US': { twilio: 'Polly.Pedro-Neural' },
+          'en-US': { telnyx: 'Telnyx.Ultra.Asher' },
+          'es-US': { telnyx: 'Polly.Pedro-Neural' },
         },
       },
     ],
     scope: 'global',
-    source: 'Feature map §23 ("voice", Super Admin: "voice catalog") — ADR-133 working default',
+    // TASK-111 (ADR-175 §5): en-US is Telnyx's own Ultra voices, es-US Amazon
+    // Polly Neural through TeXML — Telnyx publishes no native Spanish voice id.
+    source:
+      'Feature map §23 ("voice", Super Admin: "voice catalog") — ADR-133 working default, ADR-175 §5',
     description:
       'The voices a business may choose, and per language the provider’s own text-to-speech voice. A voice must speak every language the business chose.',
   }),

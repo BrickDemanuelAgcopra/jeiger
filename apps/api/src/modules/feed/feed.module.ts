@@ -22,6 +22,7 @@
  * | `EntitlementResolver` | `HOME-3`'s action availability, per page | `@Global()` `EntitlementModule` |
  * | `ConfigStore` | every number `HOME-7` names (PDD §21) | `@Global()` `ConfigModule` |
  * | `@InjectRedis('cache')` | the daily seed and the ranked ordering | `@Global()` `infra` |
+ * | `PAYOUT_ACCOUNTS` (optional) | TASK-193: which of a page's businesses can be paid for a gift (q1302) | `@Global()` `CommerceModule` |
  *
  * Every one is an exported port or service from a global module, so this module
  * imports nothing at all.

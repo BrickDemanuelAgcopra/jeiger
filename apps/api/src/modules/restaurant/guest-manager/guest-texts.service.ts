@@ -15,7 +15,7 @@
  *
  * ## A reply belongs to the last text sent to its number
  *
- * One platform number (Twilio's Messaging Service) texts every restaurant's
+ * One platform sender (Telnyx's Messaging Profile number pool) texts every restaurant's
  * guests, so an inbound reply is matched by its sender's **blind index** to the
  * most recent text sent to that number within `replyWindowHours` — the
  * conversation it most plausibly answers. A reply to nothing is dropped. The

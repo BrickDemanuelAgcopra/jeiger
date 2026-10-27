@@ -584,8 +584,8 @@ Loaded only when Claude works with files matching the paths above.
   resolving the catalogue as the write does** (`GET …/catalogue`: voices by the locales they speak, never
   provider ids; `numbersAvailable` from the registry the purchase asks — say why instead of drawing a
   button that always 503s). The first real data for a log is best made by **the real inbound path**: the
-  spec signs provider callbacks with HMAC over a token **the test chose**, given to a dedicated `api-core`
-  as the provider env beside a made-up account id and an `.invalid` webhook base — no real credential is
+  spec signs provider callbacks with a key **the test chose** (since TASK-111 an Ed25519 pair made up per
+  run, only its public half given to `api-core`), beside a made-up API key and an `.invalid` webhook base — no real credential is
   read, a REST call would fail auth rather than buy, and the rows are sealed and blind-indexed by the API
   itself (a fixture must never compute a seal). Plant only what is a purchase (the number). Mutation-check
   the acceptance's **never gated** half by routing it through the gated route.
@@ -764,7 +764,7 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   authorised at their listing. A subject another owner holds is named by its **address** and resolved through
   the public read as the actor; an edit that leaves the box empty keeps the subject it already names (a hidden
   current id), so nobody has to retype it. Never plant a provider-shaped reference a fixture's later action
-  will hand to a real adapter (a Twilio SID would have sent a request off the machine): plant a provider **no
+  will hand to a real adapter (a real vendor's number id would have sent a request off the machine): plant a provider **no
   adapter implements**, which the service releases locally. And in **WebKit**, `fill()` on a controlled input
   can set the value without React's onChange seeing it — the next re-render empties the box — so a spec types
   controlled boxes with `pressSequentially` and fills the one a later click re-renders **last**.
@@ -1329,3 +1329,14 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   is not ~1,170 live forms; closing unmounts them, so a reopened editor shows no earlier answer. The spec
   asserts the **stored row** after each save, never the "Saved" sentence a second save finds already on screen,
   and the axe sweep checks one row opened by keyboard.
+- **Never read the refresh cookie from a Server Action (TASK-199, `AUTH-3`).** All three apps path-scope the
+  refresh cookie to `/api/auth` (`REFRESH_COOKIE_PATH`), and a Server Action posts to the page it was rendered
+  on, so `refreshToken()` inside one is **always `undefined`**: the old Sign out actions never called
+  `/auth/logout`, and every sign-out left its refresh-token family alive on the API. Anything that needs the
+  refresh token (sign-out, refresh, restoring a session) is a **route handler under `/api/auth/*`**, which
+  `proxy.ts`'s matcher also excludes, so an expired access cookie cannot turn it into a bare redirect.
+  Sign out is a native `<form method="post" action="/api/auth/logout">` with the CSRF field: it always
+  clears every session cookie (the API failing and a failed CSRF check included; a refused check only skips
+  the API call), logs the failure without the token, and answers 303 → `/login`. The e2e proof is that
+  the refresh token taken before sign-out is **refused (401) by `POST /api/v1/auth/refresh`** afterwards,
+  not only that the cookies are gone.

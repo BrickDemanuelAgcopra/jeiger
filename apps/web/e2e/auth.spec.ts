@@ -28,7 +28,7 @@ import { expect, test } from '@playwright/test';
    request context, so the awaits are sequential by necessity: `Promise.all`
    would race several navigations against one browser tab. */
 
-import { API_REQUIRED, apiIsUp, freshAccount } from './support/api.js';
+import { API_REQUIRED, API_URL, apiIsUp, freshAccount } from './support/api.js';
 import { collectCspViolations, describeViolations } from './support/csp.js';
 
 test.describe('register → verify → login → logout', () => {
@@ -151,6 +151,10 @@ test.describe('register → verify → login → logout', () => {
 
     /* ------------------------------------------------------------ logout */
 
+    // Kept to prove the API revoked it, below (TASK-199).
+    const heldRefresh = (await context.cookies()).find((cookie) => cookie.name === 'jg_rt');
+    expect(heldRefresh, 'no refresh cookie before signing out').toBeDefined();
+
     // TASK-117c: Sign out lives in the header's account menu.
     await page.getByLabel('Account menu').click();
     await page.getByRole('button', { name: /sign out/iu }).click();
@@ -161,6 +165,17 @@ test.describe('register → verify → login → logout', () => {
     // Cleared at its own path — a `delete` at `/` would leave this one behind
     // and silently sign the user back in on the next refresh.
     expect(afterLogout.find((cookie) => cookie.name === 'jg_rt')).toBeUndefined();
+
+    // TASK-199: the token the browser held is dead on the API, not only gone
+    // from the browser. The button used to post to a Server Action that never
+    // received `jg_rt` (path `/api/auth`), so this answered 200 until then.
+    const replay = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: heldRefresh?.value }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    expect(replay.status).toBe(401);
 
     /* ------------------------------------------------------------- login */
 

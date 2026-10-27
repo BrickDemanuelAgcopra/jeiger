@@ -40,11 +40,22 @@ function providerKeys(): string[] {
  * Keys a deployable's `secretKeys` names that the secrets mode does not seal,
  * because a later mode merges them into the Secret it wrote (TASK-112).
  */
+const TELNYX_SMS = ['TELNYX_API_KEY', 'TELNYX_MESSAGING_PROFILE_ID'];
+const TELNYX_ALL = [
+  ...TELNYX_SMS,
+  'TELNYX_PUBLIC_KEY',
+  'TELNYX_VOICE_CONNECTION_ID',
+  'TELNYX_VOICE_FROM_NUMBER',
+  'TELNYX_OUTBOUND_VOICE_PROFILE_ID',
+  'TELNYX_VOICE_WEBHOOK_BASE_URL',
+];
 const MERGED_LATER: Record<string, readonly string[]> = {
-  'notification-worker': ['SMTP_URL'],
+  // TASK-111: every TELNYX_* is optional and `--telnyx` merges them in.
+  'notification-worker': ['SMTP_URL', ...TELNYX_SMS],
   // TASK-191: the Connected-accounts destination's secret exists only once the
   // destination does, so `--stripe` adds it.
-  'api-core': ['STRIPE_CONNECT_WEBHOOK_SECRET'],
+  'api-core': ['STRIPE_CONNECT_WEBHOOK_SECRET', ...TELNYX_ALL],
+  'api-worker': TELNYX_ALL,
 };
 
 /** The `--smtp-url` mode's block: from its `if` to the `fi` that closes it. */
@@ -93,15 +104,13 @@ function sealedSecrets(): Map<string, string[]> {
 }
 
 describe('seal-app-secrets.sh', () => {
-  it('reads the six third-party keys it asks for', () => {
+  it('reads the three Stripe keys it asks for, and no SMS key (TASK-111)', () => {
     expect(providerKeys()).toEqual([
       'STRIPE_SECRET_KEY',
       'STRIPE_WEBHOOK_SECRET',
       'STRIPE_CONNECT_CLIENT_ID',
-      'TWILIO_ACCOUNT_SID',
-      'TWILIO_AUTH_TOKEN',
-      'TWILIO_MESSAGING_SERVICE_SID',
     ]);
+    expect(script).not.toMatch(/TWILIO_/u);
   });
 
   it("seals exactly the keys each deployable's secretKeys names", () => {
@@ -239,7 +248,7 @@ describe('seal-app-secrets.sh', () => {
         /SECRET|TOKEN|KEY|PASSWORD/u,
       );
     }
-    for (const verifier of ['STRIPE_WEBHOOK_SECRET', 'TWILIO_AUTH_TOKEN']) {
+    for (const verifier of ['STRIPE_WEBHOOK_SECRET']) {
       expect(providerKeys()).toContain(verifier);
       expect(identifiers).not.toContain(verifier);
     }
@@ -444,6 +453,90 @@ describe('seal-app-secrets.sh', () => {
       expect(run.status).toBe(3);
       expect(run.stdout).toBe('');
       expect(run.stderr).toContain('could not read the live SealedSecret staging/jeiger-api-core');
+    });
+  });
+
+  // TASK-111: the Telnyx keys, merged into the three Secrets whose deployables
+  // read them, by --stripe's procedure — hidden prompts, shapes, files, strict.
+  describe('--telnyx', () => {
+    const mode = modeBlock('--telnyx');
+    const targets = arrayIn(mode, 'TELNYX_TARGETS');
+    const sms = arrayIn(mode, 'TELNYX_SMS');
+    // `TELNYX_VOICE=(…)` wraps onto a second line.
+    const voiceStart = mode.findIndex((line) => line.startsWith('readonly TELNYX_VOICE=('));
+    const voice = `${mode[voiceStart] ?? ''} ${mode[voiceStart + 1] ?? ''}`
+      .replace(/^readonly TELNYX_VOICE=\(/u, '')
+      .replace(/\)$/u, '')
+      .split(/\s+/u)
+      .filter((word) => word.length > 0);
+
+    it('merges into exactly the Secrets whose secretKeys name Telnyx, each its own keys', () => {
+      expect(sms).toEqual(TELNYX_SMS);
+      expect([...sms, ...voice]).toEqual(TELNYX_ALL);
+      const readers = Object.entries(values.deployables)
+        .filter(([, d]) => (d.secretKeys ?? []).some((key) => key.startsWith('TELNYX_')))
+        .map(([name]) => `jeiger-${name}`)
+        .toSorted();
+      expect(targets.toSorted()).toEqual(readers);
+      for (const name of targets) {
+        const declared = values.deployables[name.replace(/^jeiger-/u, '')]?.secretKeys ?? [];
+        const merged = name === 'jeiger-notification-worker' ? sms : [...sms, ...voice];
+        expect(
+          declared.filter((key) => key.startsWith('TELNYX_')).toSorted(),
+          `${name} reads other Telnyx keys than --telnyx merges`,
+        ).toEqual(merged.toSorted());
+      }
+      expect(mode).toContain(
+        '[[ $name == jeiger-notification-worker ]] || wanted+=("${TELNYX_VOICE[@]}")',
+      );
+    });
+
+    it('asks at hidden prompts, checks each shape, requires what SMS needs, and generates nothing', () => {
+      expect(mode).toContain('read -rsp "${key}, ${TELNYX_PROMPT[$key]}: " value');
+      expect(mode).toContain('unset value');
+      expect(mode.join(' ')).not.toMatch(/read -rp|echo "\$value"|printf '%s' "\$value"/u);
+      for (const key of TELNYX_ALL) {
+        expect(
+          mode.some((line) => line.startsWith(`[${key}]='^`)),
+          `${key} has no shape`,
+        ).toBe(true);
+      }
+      expect(mode).toContain(
+        "readonly TELNYX_REQUIRED=' TELNYX_API_KEY TELNYX_MESSAGING_PROFILE_ID TELNYX_PUBLIC_KEY '",
+      );
+      // The same public-key shape the env schema enforces.
+      expect(mode).toContain("[TELNYX_PUBLIC_KEY]='^[A-Za-z0-9+/]{43}=$'");
+      expect(mode.join(' ')).not.toMatch(/(hex32|openssl|genpkey) /u);
+    });
+
+    it('seals from files, strict, into copies, and writes the committed files last', () => {
+      const create = mode.filter((line) => line.startsWith('kubectl create secret generic '));
+      expect(create).toEqual([
+        'kubectl create secret generic "$name" --namespace "$NS" --dry-run=client -o yaml "${from[@]}" |',
+      ]);
+      expect(mode).toContain(
+        'for key in "${keys[@]}"; do from+=("--from-file=${key}=${WORK}/${key}"); done',
+      );
+      expect(mode.join(' ')).not.toContain('--from-literal');
+      const seal = mode[mode.indexOf(create[0]!) + 1] ?? '';
+      expect(seal).toMatch(/^kubeseal /u);
+      expect(seal).toContain('--scope strict');
+      expect(seal).toContain('--merge-into "${WORK}/${name}.merged.yaml"');
+
+      const write = mode.indexOf(
+        'cat -- "${WORK}/${name}.spliced.yaml" >"$(sealed_path "$NS" "$name")"',
+      );
+      expect(write).toBeGreaterThan(-1);
+      expect(mode.filter((line) => /(^|[^2])>"\$\(sealed_path/u.test(line))).toHaveLength(1);
+      const lastRefusal = Math.max(
+        ...mode
+          .map((line, index) => (line.includes('die ') ? index : -1))
+          .filter((index) => index >= 0),
+      );
+      expect(lastRefusal).toBeLessThan(write);
+      expect(mode).toContain(
+        'live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||',
+      );
     });
   });
 
