@@ -268,8 +268,19 @@ describe('MasonryService', () => {
     });
 
     it('serves a different order under a different seed', async () => {
+      // Two fixed seeds, not two minted ones. `shuffleRank` is FNV-1a over
+      // `seed:productId`, and its orders are correlated across seeds: 132 of
+      // 20,000 random pairs give this pool the same order outright, which is
+      // how run 40440321632 failed here (TASK-199c). These two shuffle this
+      // pool differently from the first rank on.
+      await subject.service.page(request());
+      const [seedKey] = [...subject.seedCache.store.keys()];
+      if (seedKey === undefined) throw new Error('the first page minted no seed');
+
+      subject.seedCache.store.set(seedKey, '0123456789abcdef0123456789abcdef');
+      subject.orderRedis.store.clear();
       const first = await subject.service.page(request());
-      subject.seedCache.store.clear();
+      subject.seedCache.store.set(seedKey, 'fedcba9876543210fedcba9876543210');
       subject.orderRedis.store.clear();
       const second = await subject.service.page(request());
 
