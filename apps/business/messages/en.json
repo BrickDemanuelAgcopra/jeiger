@@ -5459,6 +5459,25 @@
       "payer": "You now pay this licence’s next bills."
     }
   },
+  "signUp": {
+    "title": "Create a business account",
+    "subtitle": "One JEIGER account for your business and for jeiger.com. Next you add or claim your listing.",
+    "displayName": "Display name",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Create account",
+    "terms": "By continuing you agree to the JEIGER terms and privacy notice.",
+    "haveAccount": "Already have an account?",
+    "signIn": "Sign in",
+    "newHere": "New to JEIGER?",
+    "createLink": "Create a business account",
+    "captcha": {
+      "label": "Bot check",
+      "pending": "Complete the bot check to continue.",
+      "failed": "The bot check did not complete. Try again."
+    },
+    "signInTitle": "Sign in with that account"
+  },
   "addBusiness": {
     "pin": "Map location",
     "chooseCountry": "Choose a country",

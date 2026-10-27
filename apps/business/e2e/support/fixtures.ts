@@ -4552,6 +4552,25 @@ export async function sdkLicencePayer(licenceId: string): Promise<string | null>
   }
 }
 
+/* ------------------------------------------------ business sign-up (TASK-198) */
+
+/**
+ * The account a display name registered, its email marked verified as
+ * `seedAccount` does: `POST /auth/login` refuses an unverified account, and the
+ * link itself is only in the email. Looked up by display name because the
+ * email column is an encrypted blind index.
+ */
+export async function verifiedAccountNamed(displayName: string): Promise<string> {
+  const client = await connect();
+  try {
+    const userId = await onlyAccountNamed(client, displayName);
+    await client.query(`UPDATE users SET email_verified_at = now() WHERE id = $1`, [userId]);
+    return userId;
+  } finally {
+    await client.end();
+  }
+}
+
 /* ------------------------------------------------- add-a-business (TASK-195b) */
 
 export interface StoredAddSubmission {
