@@ -33,6 +33,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { configKey } from '@jeiger/contracts';
 
 import { API_REQUIRED, apiIsUp, freshAccount, hydrated, registerThroughForm } from './support/api';
+import { pickCreateEvent } from './support/card-menu';
 import {
   allowEventCreation,
   cleanUp,
@@ -196,17 +197,7 @@ async function createMeetupFromCard(page: Page, productName: string): Promise<vo
   const card = page.getByRole('article').filter({ hasText: productName }).first();
   await card.getByRole('button', { name: `More actions for ${productName}` }).click();
   await expect(page.getByRole('menu').first()).toBeVisible();
-  const direct = page.getByRole('menuitem', { name: 'Create Meetup', exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    const submenu = page.getByRole('menuitem', { name: /^Create Event/u });
-    await submenu.focus();
-    await page.keyboard.press('ArrowRight');
-    const meetup = page.getByRole('menuitem', { name: /^Meetup Event/u });
-    await expect(meetup).toBeFocused();
-    await page.keyboard.press('Enter');
-  }
+  await pickCreateEvent(page, 'Create Meetup Event');
   await page.waitForURL(/\/events\/new\?draft=/u);
 }
 
