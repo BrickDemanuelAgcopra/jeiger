@@ -24,8 +24,12 @@ import { RETURN_TO_PARAM, SIGN_UP_PATH } from '@/lib/routes';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('auth');
-  // `no-referrer`: `?next=` names a dashboard path, which is nobody else's business.
-  return { title: t('title'), referrer: 'no-referrer' };
+  // `same-origin`: `?next=` names a dashboard path, which is nobody else's
+  // business, so no other origin is sent it. Not `no-referrer`: sign-in moves
+  // on without reloading the page, the policy outlives this page, and under it
+  // Chrome sends `Origin: null` on the dashboard's native form posts, which
+  // `assertSameOrigin` refuses (sign-out then revoked nothing).
+  return { title: t('title'), referrer: 'same-origin' };
 }
 
 export default async function LoginPage({
