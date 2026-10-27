@@ -1329,6 +1329,17 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   is not ~1,170 live forms; closing unmounts them, so a reopened editor shows no earlier answer. The spec
   asserts the **stored row** after each save, never the "Saved" sentence a second save finds already on screen,
   and the axe sweep checks one row opened by keyboard.
+- **Never read the refresh cookie from a Server Action (TASK-199, `AUTH-3`).** All three apps path-scope the
+  refresh cookie to `/api/auth` (`REFRESH_COOKIE_PATH`), and a Server Action posts to the page it was rendered
+  on, so `refreshToken()` inside one is **always `undefined`**: the old Sign out actions never called
+  `/auth/logout`, and every sign-out left its refresh-token family alive on the API. Anything that needs the
+  refresh token (sign-out, refresh, restoring a session) is a **route handler under `/api/auth/*`**, which
+  `proxy.ts`'s matcher also excludes, so an expired access cookie cannot turn it into a bare redirect.
+  Sign out is a native `<form method="post" action="/api/auth/logout">` with the CSRF field: it always
+  clears every session cookie (the API failing and a failed CSRF check included; a refused check only skips
+  the API call), logs the failure without the token, and answers 303 → `/login`. The e2e proof is that
+  the refresh token taken before sign-out is **refused (401) by `POST /api/v1/auth/refresh`** afterwards,
+  not only that the cookies are gone.
 - **A form whose refusal must keep what was typed submits from `onSubmit`, not `<form action>` (TASK-195b,
   `BIZ-2`).** React 19 resets a `<form action={…}>` after every submission, the refused ones included, so a
   long form that fails validation comes back empty. `onSubmit` → `preventDefault()` →
