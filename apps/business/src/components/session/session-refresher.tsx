@@ -19,7 +19,9 @@
  * A refresh token presented twice revokes its whole family (ADR-017). Each
  * signed-in layout mounts this once, only one of them renders at a time, and
  * the module-level `inFlight` promise makes concurrent calls share one request
- * even if it somehow mounts twice.
+ * even if it somehow mounts twice. Across **tabs**, `refreshAcrossTabs` runs
+ * the refresh under a Web Lock and skips it when another tab already moved the
+ * expiry (`lib/client/cross-tab-refresh.ts`).
  *
  * ## A tab that comes back is checked at once
  *
@@ -43,6 +45,7 @@ import type { Route } from 'next';
 
 import { EXPIRES_COOKIE } from '@/lib/cookies';
 import { mutationHeaders } from '@/lib/client/csrf-client';
+import { refreshAcrossTabs } from '@/lib/client/cross-tab-refresh';
 import { isRefusalStatus } from '@/lib/refresh-status';
 import { SIGN_IN_PATH } from '@/lib/routes';
 
@@ -79,7 +82,12 @@ export function SessionRefresher(): null {
       timer = setTimeout(() => {
         timer = undefined;
         void (async () => {
-          const outcome = await refreshOnce();
+          const outcome = await refreshAcrossTabs<Outcome>({
+            seen: expiresAt,
+            readExpiry,
+            refresh: refreshOnce,
+            skipped: 'refreshed',
+          });
           if (cancelled) return;
 
           if (outcome === 'refreshed') {

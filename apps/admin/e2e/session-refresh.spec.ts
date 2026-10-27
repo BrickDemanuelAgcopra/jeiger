@@ -4,9 +4,14 @@
  * The same bounce as on the dashboard: `jga_at`'s `maxAge` is the access-token
  * lifetime, the console had no refresh, so the first click after it lapsed (15
  * minutes by default) went to `/login`. This shortens `security.access_token_ttl_minutes`
- * to 2, signs in, keeps the page open past the first token's expiry and then
- * navigates: still signed in, on a newer token. Before TASK-199b the
- * navigation landed on `/login`.
+ * to 2, signs in, opens a second tab in the same browser, keeps both open past
+ * the second token's expiry, and then navigates in each: still signed in, on a
+ * newer token. Before TASK-199b the navigation landed on `/login`.
+ *
+ * Two tabs, because each runs its own refresher from the same expiry cookie,
+ * and two refreshes with one token are one success and one `reuse_detected`,
+ * which revokes the family (prod operator, 2026-10-27). So the spec also reads
+ * the account's sessions: none revoked as a reuse.
  *
  * Two minutes rather than one: the refresher runs a minute before expiry, so a
  * one-minute token would be refreshed every five seconds.
@@ -23,6 +28,7 @@ import {
   removeConfig,
   restoreInternalMfa,
   seedStaff,
+  sessionRevocations,
   STACK_REQUIRED,
   writeConfig,
   type StaffAccount,
@@ -59,8 +65,11 @@ function expiryOf(cookies: readonly Cookie[]): number {
   return value === undefined ? Number.NaN : Number.parseInt(value, 10);
 }
 
-test('still signed in after the first access token has expired', async ({ page, context }) => {
-  test.setTimeout(330_000);
+test('two tabs stay signed in past two token lifetimes, with no reuse revocation', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(420_000);
   if (account === undefined) return;
 
   await signIn(page, account);
@@ -69,18 +78,33 @@ test('still signed in after the first access token has expired', async ({ page, 
   // The shortened TTL took: the token dies within two minutes.
   expect(first - Date.now()).toBeLessThanOrEqual(2 * 60_000 + 5_000);
 
-  // Keep the page open until 15 s past the first token's expiry.
+  // A second tab in the same browser: same cookies, its own refresher, both
+  // scheduled from the same expiry.
+  const second = await context.newPage();
+  await second.goto('/');
+
+  // Keep both open until 15 s past the SECOND token's expiry: two rotations,
+  // each of which two timers wanted to make.
   await expect
-    .poll(() => Date.now(), { timeout: 200_000, intervals: [5_000] })
-    .toBeGreaterThan(first + 15_000);
+    .poll(() => Date.now(), { timeout: 330_000, intervals: [5_000] })
+    .toBeGreaterThan(first + 2 * 60_000 + 15_000);
 
   const cookies = await context.cookies();
-  expect(expiryOf(cookies), 'the refresher never rotated the session').toBeGreaterThan(first);
-  expect(cookies.some((cookie) => cookie.name === 'jga_at')).toBe(true);
+  expect(expiryOf(cookies), 'the refreshers never rotated the session').toBeGreaterThan(
+    first + 60_000,
+  );
 
-  // `goto` resolves after `proxy.ts`'s redirect, so the URL is final here
-  // (`not.toHaveURL` would pass at once and prove nothing).
-  await page.goto('/');
-  expect(new URL(page.url()).pathname).not.toBe('/login');
-  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
+  // Both tabs: a signed-in visit to /login is sent on, so the URL is final
+  // after `goto` (`not.toHaveURL` would pass at once and prove nothing).
+  for (const tab of [page, second]) {
+    // oxlint-disable-next-line no-await-in-loop -- one tab, then the other.
+    await tab.goto('/login');
+    expect(new URL(tab.url()).pathname).not.toBe('/login');
+  }
+  await expect(second.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
+
+  // The API side: one live family, nothing revoked as a reuse.
+  const reasons = await sessionRevocations(account.userId);
+  expect(reasons).not.toContain('reuse_detected');
+  expect(reasons).toContain(null);
 });

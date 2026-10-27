@@ -1343,7 +1343,10 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
 - **One silent refresh per app, and only a refusal signs out (TASK-199b, `AUTH-3`).** Every console that
   writes an `*_at_exp` cookie mounts a `SessionRefresher` once per signed-in shell, and it alone calls
   `POST /api/auth/refresh`: a refresh token presented twice revokes its family (ADR-017), so a second caller
-  signs the real user out. It refreshes a minute before expiry, again at once when a hidden tab becomes visible
+  signs the real user out — and two **tabs** are two callers, so the POST runs under
+  `navigator.locks.request('jeiger-session-refresh', …)` and is skipped when, inside the lock, `*_at_exp` has
+  already moved past the expiry the tick was scheduled from (`lib/client/cross-tab-refresh.ts`, all three
+  apps). It refreshes a minute before expiry, again at once when a hidden tab becomes visible
   (timers stall in background tabs and on sleep), and shares one in-flight request. In business and admin
   (`lib/refresh-status.ts`) a **4xx other than 408/429** from the route clears the cookies and goes to
   `/login`; a 5xx, a 408/429 or no answer keeps the cookies and retries in 30 s, because the API never looked
