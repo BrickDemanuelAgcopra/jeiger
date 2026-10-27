@@ -254,8 +254,17 @@ Point the Messaging Profile's inbound webhook at
 `https://<API host>/api/v1/webhooks/sms/telnyx`. Then a sealed-manifest PR,
 `kubectl apply` of the three files from the merge commit, and
 `kubectl -n "$NS" rollout restart deployment/api-core deployment/api-worker
-deployment/notification-worker`. The `TWILIO_*` entries the first sealing wrote
-are read by nothing since TASK-111 and can be dropped in any later re-seal.
+deployment/notification-worker`.
+
+**Keep the `TWILIO_*` entries the first sealing wrote.** No release since
+TASK-111 reads them, but every release before it (v0.7.x up to v0.7.9)
+_requires_ `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+`TWILIO_MESSAGING_SERVICE_SID`. A `helm rollback` to one of those releases boots
+only because the three ciphertexts are still in the Secrets. They come out in
+TASK-111a (`docs/tasks/pending/`), and only once no rollback target in that
+environment predates TASK-111. A fresh `seal-app-secrets.sh <env>` bootstrap no
+longer writes them, so an environment sealed from scratch can't roll back to a
+pre-TASK-111 release.
 
 The _publishable_ key is not a Secret. It is public by definition and baked
 into the web bundle at build time: see `docs/RELEASE.md`, "Three repository
