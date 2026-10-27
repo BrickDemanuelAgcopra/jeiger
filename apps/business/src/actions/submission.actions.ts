@@ -41,10 +41,21 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import { BusinessSubmissionPayloadSchema, type BusinessSubmission } from '@jeiger/contracts';
+import {
+  BusinessSubmissionPayloadSchema,
+  type BusinessSubmission,
+  type GeocodeResponse,
+} from '@jeiger/contracts';
 
 import { fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authoriseAccount } from '@/actions/guard';
+import {
+  addressQuery,
+  normalisePhone,
+  normaliseWebsite,
+  parsePin,
+  type Pin,
+} from '@/lib/add-business-form';
 import { apiFailure } from '@/lib/server/api-failure';
 import { ONBOARDING_PATH } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
@@ -57,8 +68,32 @@ export async function addBusinessAction(
   const allowed = await authoriseAccount(form);
   if (!allowed.ok) return allowed;
 
-  const latitude = numberField(form, 'latitude');
-  const longitude = numberField(form, 'longitude');
+  /*
+   * TASK-195b. What people type, made into what the schema takes
+   * (`lib/add-business-form.ts`): a local phone for the chosen country, a site
+   * without `https://`, a pin pasted as numbers or as a maps link.
+   */
+  const country = field(form, 'country')?.toUpperCase();
+  const phone = field(form, 'phone');
+  const website = field(form, 'website');
+  const address = {
+    line1: field(form, 'line1'),
+    line2: field(form, 'line2'),
+    locality: field(form, 'locality'),
+    region: field(form, 'region'),
+    postalCode: field(form, 'postalCode'),
+    country,
+  };
+
+  /*
+   * Both or nothing. `validateBusinessCoordinates` refuses `(0, 0)` at the
+   * API because it is what a form submits when the map never loaded, and
+   * sending a half-parsed pair would turn a missing pin into a shop in the
+   * Gulf of Guinea. With no pin, the address is geocoded when the deployment
+   * has a provider (`geo.geocoder_provider`); without one, the form asks.
+   */
+  const pin =
+    parsePin(field(form, 'pin')) ?? (await geocoded(addressQuery(address), allowed.token));
 
   return submit(
     {
@@ -66,29 +101,43 @@ export async function addBusinessAction(
       name: field(form, 'name'),
       categoryIds: list(form, 'categoryIds'),
       address: {
-        line1: field(form, 'line1') ?? null,
-        line2: field(form, 'line2') ?? null,
-        locality: field(form, 'locality') ?? null,
-        region: field(form, 'region') ?? null,
-        postalCode: field(form, 'postalCode') ?? null,
-        country: field(form, 'country')?.toUpperCase() ?? null,
+        line1: address.line1 ?? null,
+        line2: address.line2 ?? null,
+        locality: address.locality ?? null,
+        region: address.region ?? null,
+        postalCode: address.postalCode ?? null,
+        country: country ?? null,
       },
-      /*
-       * Both or nothing. `validateBusinessCoordinates` refuses `(0, 0)` at the
-       * API because it is what a form submits when the map never loaded, and
-       * sending a half-parsed pair would turn a missing pin into a shop in the
-       * Gulf of Guinea.
-       */
-      ...(latitude === undefined || longitude === undefined
-        ? {}
-        : { coordinates: { latitude, longitude } }),
-      ...(field(form, 'phone') === undefined ? {} : { phone: field(form, 'phone') }),
-      ...(field(form, 'website') === undefined ? {} : { website: field(form, 'website') }),
+      ...(pin === undefined ? {} : { coordinates: pin }),
+      ...(phone === undefined ? {} : { phone: normalisePhone(phone, country) }),
+      ...(website === undefined ? {} : { website: normaliseWebsite(website) }),
       contactEmail: field(form, 'contactEmail'),
     },
     allowed.token,
-    'That business could not be submitted.',
+    'Some details need fixing before this can be sent. They are marked below.',
   );
+}
+
+/**
+ * The first geocoder answer for `query`, or `undefined`.
+ *
+ * Every failure is `undefined`: no provider (503, the shipped `none`), a
+ * provider that is down, a throttle. The form then asks for the pin, which is
+ * the same thing it would have asked for with no geocoder at all — so a
+ * missing provider costs the owner one field, never the submission.
+ */
+async function geocoded(query: string | undefined, token: string): Promise<Pin | undefined> {
+  if (query === undefined) return undefined;
+  try {
+    const answer = await apiFetch<GeocodeResponse>({
+      path: `/geo/geocode?${new URLSearchParams({ q: query, limit: '1' }).toString()}`,
+      accessToken: token,
+      forward: await forwardedFromHeaders(),
+    });
+    return answer.results[0]?.coordinates;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function claimBusinessAction(

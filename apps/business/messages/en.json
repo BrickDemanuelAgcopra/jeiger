@@ -5458,5 +5458,37 @@
       "paid": "The bill was paid. The licence’s keys work again once no bill is unpaid.",
       "payer": "You now pay this licence’s next bills."
     }
+  },
+  "addBusiness": {
+    "pin": "Map location",
+    "chooseCountry": "Choose a country",
+    "sent": "Sent for review. We emailed a link to the public email above — open it to confirm the address. Your submission is listed under My submissions.",
+    "hints": {
+      "email": "Where customers can reach you. We send a link to confirm it.",
+      "phone": "As you would dial it locally, for example (415) 555-0123. We add the country code.",
+      "website": "For example example.com — https:// is added for you.",
+      "categories": "Pick at least one (up to 10). Choose the closest group or the specific kind of place.",
+      "pin": "Press \"Use my current location\" while you are at the business, or paste the coordinates (40.7128, -74.0060) or a Google Maps link. Leave it empty to look the address up."
+    },
+    "locate": {
+      "button": "Use my current location",
+      "unsupported": "This browser cannot share a location. Paste the coordinates or a Google Maps link instead.",
+      "denied": "Location access was blocked. Allow it for this site, or paste the coordinates or a Google Maps link instead.",
+      "failed": "Your location could not be found just now. Try again, or paste the coordinates or a Google Maps link."
+    },
+    "errors": {
+      "name": "Enter the business name.",
+      "contactEmail": "Enter an email address like owner@example.com.",
+      "phone": "That is not a phone number for the chosen country. Check the digits, or start with + and the country code.",
+      "website": "Enter a web address like example.com.",
+      "categoryIds": "Pick at least one category, and no more than 10.",
+      "line1": "Enter the street address.",
+      "line2": "Keep this line under 200 characters.",
+      "locality": "Keep the town or city under 120 characters.",
+      "region": "Keep the region under 120 characters.",
+      "postalCode": "Keep the postcode under 24 characters.",
+      "country": "Choose the country.",
+      "pin": "We need the map location. Press \"Use my current location\" while at the business, or paste the coordinates or a Google Maps link."
+    }
   }
 }

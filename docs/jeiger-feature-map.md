@@ -146,7 +146,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
 |---|---|---|---|---|
-| Add new business, detect existing, map pin, category, email verify | Submit | Submit listing | Submission queue, duplicate-detection engine, coordinate validation | Y |
+| Add new business, detect existing, map pin, category, email verify | Submit | Submit listing — **TASK-195b (q1309): the pin from "Use my current location", a pasted maps link or `lat, lng`, or the geocoded address; a local phone and a bare domain are converted; each refusal is shown on its field; categories grouped under their roots (q1308)** | Submission queue, duplicate-detection engine, coordinate validation | Y |
 | Claim existing, ownership transfer | — | Submit | Claim approval, ownership review | Y |
 | Duplicate report, suggested edits, fraudulent listing report | Report/suggest | — | Merge/remove duplicates, edit-review queue, investigation queue | Y |
 | Major change, rebranding, relocation | — | Submit | New-listing vs existing decision, rebrand/relocation workflows | Y |
