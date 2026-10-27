@@ -19,6 +19,7 @@
   - **TASK-197:** filed as `docs/tasks/pending/TASK-197.md`, with the finding from the code. An expired `jga_at` made a save fail ("Your session has ended. Sign in again.") and a reload land on `/login`, which is a forced sign-in, not stale state. The refresher removes that. The old value showing after a save is the route-cache ENOENT, still TASK-197's. To confirm on prod after the release: an admin page kept open past 15 minutes saves without `/login`.
   - **Known limits:** without `navigator.locks` (browsers before 2022), two tabs can still refresh together and revoke the family. A tab closed for longer than the access-token lifetime still lands on `/login` when reopened. The access cookie is gone and `proxy.ts` cannot see the refresh cookie (`Path=/api/auth`). The consumer site behaves the same way. Web keeps its clear-on-outage refresh; aligning it is a follow-up.
   - **Verification:** locally only format, lint and typecheck (owner ruling 2026-10-25). Unit and e2e: the PR's CI run.
+  - **CI run 40444656011 (cc823e47):** the three two-tab `session-refresh.spec.ts` passed (4.4 min each: web 2/2, business 2/2, admin 2/2). `impersonation.spec.ts` failed 3/3 at the banner: it navigated to `/` while the Impersonate Server Action was still in flight, which aborts the response carrying the cookies. The spec now waits for `jga_imp` before navigating.
   - Prod operator, 2026-10-26: its own PR, after TASK-198.
 
 Part: Part I

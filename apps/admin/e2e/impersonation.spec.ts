@@ -65,11 +65,19 @@ test('end impersonation stops it and puts the operator back in the console', asy
   await form.getByLabel('Reason').fill('TASK-199b end-impersonation proof');
   await form.getByRole('button', { name: 'Impersonate', exact: true }).click();
 
+  // The cookies arrive on the Server Action's response: navigating before it
+  // lands aborts it and the browser never stores them (CI run 40444656011).
+  await expect
+    .poll(async () => (await context.cookies()).some((cookie) => cookie.name === 'jga_imp'), {
+      message: 'the impersonation never set jga_imp',
+      timeout: 30_000,
+    })
+    .toBe(true);
+
   await page.goto('/');
   await expect(
     page.getByRole('heading', { name: 'You are acting as another account' }),
   ).toBeVisible({ timeout: 30_000 });
-  expect((await context.cookies()).some((cookie) => cookie.name === 'jga_imp')).toBe(true);
 
   // A refresh now would swap the operator back without the closing audit row.
   const refused = await page.request.post('/api/auth/refresh');
