@@ -148,6 +148,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 |---|---|---|---|---|
 | Add new business, detect existing, map pin, category, email verify | Submit | Submit listing | Submission queue, duplicate-detection engine, coordinate validation | Y |
 | Claim existing, ownership transfer | — | Submit | Claim approval, ownership review | Y |
+| Business account sign-up (one JEIGER account, q1305/q1306) | Same account signs in | `/signup` from `/login`; an address already registered → "Sign in with that account", the sign-in form inline (no email in a URL) → `/start`; CAPTCHA as the consumer register | — | N |
 | Duplicate report, suggested edits, fraudulent listing report | Report/suggest | — | Merge/remove duplicates, edit-review queue, investigation queue | Y |
 | Major change, rebranding, relocation | — | Submit | New-listing vs existing decision, rebrand/relocation workflows | Y |
 
