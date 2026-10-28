@@ -109,6 +109,13 @@ export interface PlayArenaProps {
    */
   readonly catalogue?: readonly CosmeticItem[] | null;
   readonly emoteIds?: readonly string[] | null;
+  /**
+   * TASK-211 · `RPS-5`: the "who pays" pop-up the page mounts once the match
+   * is decided (`RpsPaymentDialog`). Shown only while the result sheet is
+   * closed, so two modals never stack; closing the match's sheet re-reads
+   * the page, which is how a live match gets its question.
+   */
+  readonly payment?: React.ReactNode;
   /** Test seams; the page passes nothing. */
   readonly createClient?: UseRpsRoomOptions['createClient'];
   readonly retryDelaysMs?: UseRpsRoomOptions['retryDelaysMs'];
@@ -138,6 +145,7 @@ export function PlayArena({
   now: serverNow,
   catalogue = null,
   emoteIds = null,
+  payment = null,
   createClient,
   retryDelaysMs,
   soundboard,
@@ -522,6 +530,7 @@ export function PlayArena({
           onOpenChange={(open) => {
             setSheetOpen(open);
             if (!open && view.phase === 'cycle_result') setAnnounced(null);
+            if (!open && view.phase === 'match_result') router.refresh();
           }}
           actions={
             view.phase === 'match_result' ? (
@@ -542,6 +551,8 @@ export function PlayArena({
           }
         />
       ) : null}
+
+      {sheetPhase && sheetOpen ? null : payment}
     </div>
   );
 }

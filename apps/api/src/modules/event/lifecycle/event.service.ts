@@ -684,6 +684,27 @@ export class EventService {
 
   async cancel(userId: string, eventId: string, reason: string): Promise<EventRow> {
     const existing = await this.access.loadEditable(userId, eventId);
+    return this.cancelLoaded(userId, existing, reason);
+  }
+
+  /**
+   * TASK-211 · `RPS-5`: "Cancel the date" from the loser's pop-up, organizer or
+   * invitee. No edit check — `EVENT_NEGOTIATION.cancelAsGameLoser`'s caller has
+   * proved the account is the one the game's result asked. Every other rule of
+   * a cancel holds, and the audit row names the loser.
+   */
+  async cancelAsGameLoser(userId: string, eventId: string, reason: string): Promise<EventRow> {
+    const existing = await this.store.findById(eventId);
+    if (existing === undefined) throw new EventRejectedError('not_found', 'No such event.');
+    return this.cancelLoaded(userId, existing, reason);
+  }
+
+  private async cancelLoaded(
+    userId: string,
+    existing: EventRow,
+    reason: string,
+  ): Promise<EventRow> {
+    const eventId = existing.id;
     assertTransition(existing.status, 'cancelled');
 
     if (reason.trim().length === 0) {

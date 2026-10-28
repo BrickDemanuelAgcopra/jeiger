@@ -55,6 +55,7 @@ import {
   EventCostShareRow,
   EventStateTransitionRow,
   ProposalRoundRow,
+  RpsPaymentConfirmationRow,
 } from './entities/cost-share.entity.js';
 import { EstimateService } from './estimate/estimate.service.js';
 import { InvitationContentService } from './invitations/invitation-content.service.js';
@@ -70,6 +71,8 @@ import { CostShareCancelListener } from './negotiation/cost-share-cancel.listene
 import { InviteExpiryProcessor } from './negotiation/invite-expiry.processor.js';
 import { RPS_BINDING } from './binding/rps-binding.port.js';
 import { RpsBindingProvider } from './binding/rps-binding.provider.js';
+import { RpsPaymentService } from './binding/rps-payment.service.js';
+import { RpsPaymentController } from './rps-payment.controller.js';
 import { COST_SHARE_SETTLEMENT } from './settlement/cost-share-settlement.port.js';
 import { CostShareSettlementProvider } from './settlement/cost-share-settlement.provider.js';
 import { COSTSHARE_QUEUE, NegotiationService } from './negotiation/negotiation.service.js';
@@ -105,6 +108,7 @@ export class CostShareModule {
           EventCostShareRow,
           EventStateTransitionRow,
           ProposalRoundRow,
+          RpsPaymentConfirmationRow,
         ]),
         ...(options.processors ? [BullModule.registerQueue({ name: COSTSHARE_QUEUE })] : []),
       ],
@@ -116,6 +120,8 @@ export class CostShareModule {
         ProposalsController,
         // P55 · §40's Events ▸ Cost-Share Proposals.
         AdminProposalsController,
+        // TASK-211 · `RPS-5`: the loser confirms before anybody pays.
+        RpsPaymentController,
       ],
       providers: [
         CostShareStore,
@@ -139,6 +145,7 @@ export class CostShareModule {
         // that costs. The port is declared here because the shares are here.
         RpsBindingProvider,
         { provide: RPS_BINDING, useExisting: RpsBindingProvider },
+        RpsPaymentService,
         // P77 · `CS-8`: the agreed terms a settlement charges, read-only.
         CostShareSettlementProvider,
         { provide: COST_SHARE_SETTLEMENT, useExisting: CostShareSettlementProvider },

@@ -62,6 +62,7 @@ import { FundraisingSection } from '@/components/events/fundraising-section';
 import { OrganizerActions } from '@/components/events/organizer-actions';
 import { glassPanel, panelTile } from '@/components/events/panels';
 import { ShareDatePanel } from '@/components/events/share-date-panel';
+import { RpsPaymentDialog } from '@/components/play/rps-payment-dialog';
 import { WaitlistPanel } from '@/components/events/waitlist-panel';
 import { PhotoGallery } from '@/components/business/photo-gallery';
 import { RichText } from '@/components/rich-text';
@@ -81,6 +82,7 @@ import {
   eventComments,
   eventCostShare,
   eventParticipants,
+  eventRpsPayment,
   eventVenueBooking,
   eventView,
   myRsvp,
@@ -273,6 +275,19 @@ export default async function EventPage({
     event.startsAt !== null &&
     (organizer || costShare !== null);
   const share = shareable ? await dateShare(event.id) : null;
+  /*
+   * TASK-211 · `RPS-5` (PRD §12 q1338): after the match, who pays is a
+   * question the loser answers — asked here until it is answered, so the
+   * pop-up follows the loser off the play page. The API says whether this
+   * viewer is asked, choosing or waiting; `null` for anybody else.
+   */
+  const rpsPayment =
+    signedIn &&
+    event.type === 'date' &&
+    state === 'PartiallyAccepted' &&
+    (organizer || costShare !== null)
+      ? await eventRpsPayment(event.id)
+      : null;
   const when = formatEventWhen(event, locale);
   const topicNames = topicList.filter((topic) => event.topicIds.includes(topic.id));
   const pagePath = `/events/${event.id}`;
@@ -478,6 +493,14 @@ export default async function EventPage({
           </p>
         ) : null}
       </header>
+      {rpsPayment === null ? null : (
+        <RpsPaymentDialog
+          view={rpsPayment}
+          csrf={csrf}
+          idempotencyKey={`rps-payment:${event.id}:${crypto.randomUUID()}`}
+          returnTo={pagePath}
+        />
+      )}
 
       {organizer ? (
         <section aria-labelledby="organizer-heading" className={glassPanel()}>

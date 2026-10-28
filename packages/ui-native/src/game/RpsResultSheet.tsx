@@ -326,10 +326,11 @@ function matchHeadline(state: RpsViewState): string {
 }
 
 function matchDetail(state: RpsViewState): string {
+  // TASK-211 (PRD §12 q1335 D1): the result is a suggestion the loser confirms.
   const won = state.finalResult?.outcome === 'win';
-  const who = won ? state.opponent.name : 'You';
-  const rest = won ? "Yours isn't touched." : `${state.opponent.name} pays nothing.`;
-  return `${state.eventTitle} is confirmed. ${who} ${won ? 'pays' : 'pay'} the full cost at check-in. ${rest}`;
+  return won
+    ? `${state.opponent.name} decides whether to pay for ${state.eventTitle}. Nothing is charged until they confirm.`
+    : `It's your call whether to pay for ${state.eventTitle}. Nothing is charged until you confirm.`;
 }
 
 function matchKicker(state: RpsViewState): {

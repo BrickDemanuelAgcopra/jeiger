@@ -12,6 +12,10 @@
  * > 5. Accept → both receive a **Play** deep link; best-of-3 with 30-minute cycles.
  * > 6. Result → loser share = 100%, event state = Confirmed.
  *
+ * TASK-211 (PRD §12 q1335 D1, q1338): step 6 now waits for the loser. The
+ * result proposes 100% and asks; the loser's Yes is what confirms it, and
+ * `event.confirmed` — settlement's only trigger — is published once.
+ *
  * and the other branch of PDD §9.1: **Reject → event cancelled → organizer
  * notified**.
  *
@@ -67,8 +71,11 @@ import { CreateRpsTables1789003300000 } from '../../src/migrations/1789003300000
 import { RpsCycleBanter1789006620000 } from '../../src/migrations/1789006620000-RpsCycleBanter.js';
 import { RpsNotificationCopy1789003400000 } from '../../src/migrations/1789003400000-RpsNotificationCopy.js';
 import { RpsChallengeInvitationCopy1789003500000 } from '../../src/migrations/1789003500000-RpsChallengeInvitationCopy.js';
+import { CreateRpsPaymentConfirmations1789012580000 } from '../../src/migrations/1789012580000-CreateRpsPaymentConfirmations.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { RpsBindingProvider } from '../../src/modules/costshare/binding/rps-binding.provider.js';
+import { RpsPaymentService } from '../../src/modules/costshare/binding/rps-payment.service.js';
+import { ProposalNotifier } from '../../src/modules/costshare/invitations/proposal-notifier.service.js';
 import { CostShareEvents } from '../../src/modules/costshare/cost-share.events.js';
 import { CostShareStore } from '../../src/modules/costshare/cost-share.store.js';
 import { CostShareRejectedError } from '../../src/modules/costshare/costshare-errors.js';
@@ -254,11 +261,28 @@ function build(config: Record<string, unknown> = {}) {
 
   // The game, as `api-core` and `api-worker` build it.
   const binding = new RpsBindingProvider(
-    dataSource,
     store,
     port,
     new CostShareEvents(bus as never),
     { record: vi.fn(async () => undefined) } as never,
+    configStore,
+    negotiation,
+  );
+  // TASK-211: the loser's answer. The event module's cancel is a recorder here.
+  const gameCancels: { eventId: string; userId: string }[] = [];
+  const payments = new RpsPaymentService(
+    dataSource,
+    port,
+    {
+      cancelAsGameLoser: async (eventId: string, userId: string) => {
+        gameCancels.push({ eventId, userId });
+        return 'cancelled' as const;
+      },
+    },
+    store,
+    binding,
+    configStore,
+    new ProposalNotifier(port, content, notifications as never),
   );
   const gameStore = new RpsGameStore(dataSource);
   const events = new GameEvents(bus as never, notifications as never, port);
@@ -301,6 +325,8 @@ function build(config: Record<string, unknown> = {}) {
     negotiation,
     invitations,
     games,
+    payments,
+    gameCancels,
     matches,
     denied,
     triggers,
@@ -393,6 +419,8 @@ describe('the RPS challenge lifecycle (PRD §7.1, RPS-1)', () => {
         RpsCycleBanter1789006620000,
         RpsNotificationCopy1789003400000,
         RpsChallengeInvitationCopy1789003500000,
+        // TASK-211: the loser's confirmation.
+        CreateRpsPaymentConfirmations1789012580000,
       ]) {
         await new Migration().up(runner);
       }
@@ -550,10 +578,34 @@ describe('the RPS challenge lifecycle (PRD §7.1, RPS-1)', () => {
       await world.games.reveal({ gameId, userId: GUEST, pick: guest.pick, nonce: guest.nonce });
     }
 
-    // Step 6 — the loser pays all of it, and the event is Confirmed.
+    // Step 6 — the result proposes that the loser pays all of it, and asks them.
     expect(await world.games.byId(gameId)).toMatchObject({
       state: 'Finished',
       winnerId: ORGANIZER,
+    });
+    expect(
+      (await row<{ state: string }>(`SELECT state FROM events WHERE id = $1`, [eventId]))?.state,
+    ).toBe('PartiallyAccepted');
+    expect(world.published.filter((envelope) => envelope.name === 'event.confirmed')).toEqual([]);
+    expect(await world.payments.view(GUEST, eventId)).toMatchObject({
+      stage: 'asked',
+      kind: 'result',
+      lost: true,
+      loserPct: 100,
+      canCancel: true,
+    });
+    expect(await world.payments.view(ORGANIZER, eventId)).toMatchObject({ stage: 'waiting' });
+
+    // A forged answer: the winner cannot confirm the loser's payment (409).
+    await expect(world.payments.confirm(ORGANIZER, eventId, true)).rejects.toMatchObject({
+      reason: 'illegal_transition',
+    });
+
+    // TASK-211: the loser's Yes is what confirms it.
+    await world.payments.confirm(GUEST, eventId, true);
+    // …once: a second Yes has nothing left to answer.
+    await expect(world.payments.confirm(GUEST, eventId, true)).rejects.toMatchObject({
+      reason: 'illegal_transition',
     });
     expect(
       await row<{ organizer_share_pct: number }>(

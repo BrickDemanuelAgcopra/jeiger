@@ -20,6 +20,8 @@ import type {
   EstimateLine,
   ProposalRoundKind,
   ProposalRoundStatus,
+  RpsPaymentAnswer,
+  RpsPaymentQuestionKind,
   TransitionActorKind,
 } from '@jeiger/contracts';
 
@@ -186,4 +188,42 @@ export class ProposalRoundRow {
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
+}
+
+/**
+ * TASK-211 · `RPS-5` (PRD §12 q1338): one question asked after a game — the
+ * result asks the loser, a split asks the winner, the outage fallback asks
+ * both. The invariants are `CreateRpsPaymentConfirmations`'.
+ */
+@Entity({ name: 'rps_payment_confirmations' })
+export class RpsPaymentConfirmationRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'event_id', type: 'uuid' })
+  eventId!: string;
+
+  /** Who was asked. */
+  @Column({ name: 'user_id', type: 'uuid' })
+  userId!: string;
+
+  @Column({ type: 'text' })
+  kind!: RpsPaymentQuestionKind;
+
+  /** Who lost; `null` only for the fallback, where nobody did. */
+  @Column({ name: 'loser_user_id', type: 'uuid', nullable: true })
+  loserUserId!: string | null;
+
+  /** The loser's share asked about: 100 for the result, 50 for the fallback. */
+  @Column({ name: 'loser_pct', type: 'smallint' })
+  loserPct!: number;
+
+  @Column({ type: 'text', nullable: true })
+  answer!: RpsPaymentAnswer | null;
+
+  @Column({ name: 'asked_at', type: 'timestamptz' })
+  askedAt!: Date;
+
+  @Column({ name: 'answered_at', type: 'timestamptz', nullable: true })
+  answeredAt!: Date | null;
 }

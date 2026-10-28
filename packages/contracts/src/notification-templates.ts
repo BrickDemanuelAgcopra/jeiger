@@ -1532,7 +1532,7 @@ const newFamilyTemplates = [
      */
     key: 'new.rps_result',
     category: 'new',
-    description: 'The match is decided and the loser pays.',
+    description: 'The match is decided; the loser is asked whether they will pay (TASK-211).',
     source: 'PDD §9.1, §12 (`rps.result`); feature map §32 (New); PRD RPS-3, RPS-5',
     channels: ['email', 'push', 'inbox'],
     variables: ['gameId', 'eventId', 'eventTitle', 'outcomeText'],

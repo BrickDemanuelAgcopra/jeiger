@@ -15,6 +15,7 @@
 import { vi } from 'vitest';
 import type { EntityManager } from 'typeorm';
 import type {
+  EventState,
   RpsCycleResolution,
   RpsFallbackReason,
   RpsHandKind,
@@ -319,21 +320,42 @@ export function fakeRedisKv(options: { broken?: boolean } = {}) {
   };
 }
 
-/** `RPS_BINDING`, recording what the game asked cost-share to do. */
+/**
+ * `RPS_BINDING`, recording what the game asked cost-share to do. TASK-211: a
+ * binding proposes and asks — the event stays `PartiallyAccepted`, and the
+ * question expires at `answerBy` (`ANSWER_BY`).
+ */
+export const ANSWER_BY = new Date('2026-11-01T12:00:00.000Z');
+
 export class FakeRpsBinding {
   readonly bound: { eventId: string; winnerUserId: string; loserUserId: string }[] = [];
   readonly fallbacks: { eventId: string; reason: RpsFallbackReason }[] = [];
 
   bindResult = vi.fn(
-    async (input: { eventId: string; winnerUserId: string; loserUserId: string }) => {
+    async (input: {
+      eventId: string;
+      winnerUserId: string;
+      loserUserId: string;
+    }): Promise<{ state: EventState; applied: boolean; answerBy?: Date }> => {
       this.bound.push(input);
-      return { state: 'Confirmed' as const, applied: true };
+      return { state: 'PartiallyAccepted', applied: true, answerBy: ANSWER_BY };
     },
   );
 
-  fallBackToFiftyFifty = vi.fn(async (input: { eventId: string; reason: RpsFallbackReason }) => {
-    this.fallbacks.push(input);
-    return { state: 'Confirmed' as const, applied: true };
+  fallBackToFiftyFifty = vi.fn(
+    async (input: {
+      eventId: string;
+      reason: RpsFallbackReason;
+    }): Promise<{ state: EventState; applied: boolean; answerBy?: Date }> => {
+      this.fallbacks.push(input);
+      return { state: 'PartiallyAccepted', applied: true, answerBy: ANSWER_BY };
+    },
+  );
+
+  /** TASK-211: the expiry of an unanswered question, scheduled after commit. */
+  readonly scheduled: { eventId: string; answerBy: Date }[] = [];
+  scheduleAnswerExpiry = vi.fn(async (eventId: string, answerBy: Date) => {
+    this.scheduled.push({ eventId, answerBy });
   });
 
   awaitsGame = vi.fn(async () => true);

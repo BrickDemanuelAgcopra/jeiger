@@ -1,5 +1,6 @@
 /**
- * `RPS-5`'s binding — winner 0%, loser 100%, event confirmed (P58).
+ * `RPS-5`'s binding — winner 0%, loser 100%, **proposed** (P58; TASK-211: the
+ * loser is asked, and the event confirms on their yes, PRD §12 q1338).
  *
  * The provider is cost-share's, not the game's, and that split is what these
  * tests are really about: the game hands over two user ids and this decides
@@ -16,6 +17,8 @@ const EVENT = 'e1111111-0000-4000-8000-000000000001';
 const ORGANIZER = 'a1111111-0000-4000-8000-000000000001';
 const INVITEE = 'a2222222-0000-4000-8000-000000000002';
 const PARTICIPANT = 'p1111111-0000-4000-8000-000000000001';
+const EXPIRY_HOURS = 72;
+const HOUR = 3_600_000;
 
 function build(
   options: {
@@ -28,6 +31,7 @@ function build(
   const applied: Record<string, unknown>[] = [];
   const saved: Record<string, unknown>[] = [];
   const transitions: unknown[][] = [];
+  const asked: Record<string, unknown>[][] = [];
 
   const snapshot = {
     eventId: EVENT,
@@ -98,36 +102,54 @@ function build(
     appendTransitions: vi.fn(async (rows: unknown[]) => {
       transitions.push(rows);
     }),
+    askPayment: vi.fn(async (rows: Record<string, unknown>[]) => {
+      asked.push(rows);
+    }),
   };
 
   const bus = { confirmed: vi.fn(async (..._args: unknown[]) => undefined) };
   const funnel = { record: vi.fn(async (..._args: unknown[]) => undefined) };
+  const config = { get: vi.fn(async () => EXPIRY_HOURS) };
+  const negotiation = { scheduleInviteExpiry: vi.fn(async (..._args: unknown[]) => undefined) };
   const provider = new RpsBindingProvider(
-    {} as never,
     store as never,
     events as never,
     bus as never,
     funnel as never,
+    config as never,
+    negotiation as never,
   );
-  return { provider, store, events, applied, saved, transitions, bus, funnel };
+  return {
+    provider,
+    snapshot,
+    applied,
+    saved,
+    transitions,
+    asked,
+    bus,
+    funnel,
+    config,
+    negotiation,
+  };
 }
 
 const MANAGER = {} as never;
 
-describe('binding a result (RPS-5)', () => {
-  it('the loser pays all of it, the winner none, and the event confirms', async () => {
+describe('binding a result (RPS-5, TASK-211)', () => {
+  it('proposes loser 100 / winner 0 and asks the loser; the event waits', async () => {
     const harness = build();
+    const before = Date.now();
 
     const result = await harness.provider.bindResult(
       { eventId: EVENT, winnerUserId: ORGANIZER, loserUserId: INVITEE },
       MANAGER,
     );
 
-    expect(result).toEqual({ state: 'Confirmed', applied: true });
+    expect(result).toMatchObject({ state: 'PartiallyAccepted', applied: true });
     expect(harness.applied[0]).toMatchObject({
-      state: 'Confirmed',
       participants: [{ id: PARTICIPANT, sharePct: 100 }],
     });
+    expect(harness.applied.some((patch) => 'state' in patch)).toBe(false);
     expect(harness.saved[0]).toMatchObject({
       organizerSharePct: 0,
       customShares: [
@@ -135,9 +157,16 @@ describe('binding a result (RPS-5)', () => {
         { party: PARTICIPANT, pct: 100 },
       ],
     });
+    expect(harness.asked).toEqual([
+      [{ eventId: EVENT, userId: INVITEE, kind: 'result', loserUserId: INVITEE, loserPct: 100 }],
+    ]);
+    // Re-armed from the result: `event.invite_expiry_hours` from now.
+    expect(result.answerBy?.getTime() ?? 0).toBeGreaterThanOrEqual(before + EXPIRY_HOURS * HOUR);
+    expect(harness.applied).toContainEqual({ inviteExpiresAt: result.answerBy });
+    expect(harness.config.get).toHaveBeenCalledWith('event.invite_expiry_hours', {});
   });
 
-  it('…and the other way round when the organizer loses', async () => {
+  it('…and asks the organizer when the organizer loses', async () => {
     const harness = build();
 
     await harness.provider.bindResult(
@@ -147,6 +176,9 @@ describe('binding a result (RPS-5)', () => {
 
     expect(harness.saved[0]).toMatchObject({ organizerSharePct: 100 });
     expect(harness.applied[0]).toMatchObject({ participants: [{ id: PARTICIPANT, sharePct: 0 }] });
+    expect(harness.asked[0]).toEqual([
+      expect.objectContaining({ userId: ORGANIZER, kind: 'result', loserUserId: ORGANIZER }),
+    ]);
   });
 
   /*
@@ -155,10 +187,8 @@ describe('binding a result (RPS-5)', () => {
    * integration suite ran it against the real table.
    * `event_cost_shares_deferred_check` is
    * `(scheme_code = 'RPS_CHALLENGE') = (organizer_share_pct IS NULL)`: the code
-   * records whether the cost has been decided, not how, and a decided game that
-   * kept it would be a row claiming to still be waiting. *That a game decided
-   * it* is in the append-only transition log instead, where nothing can rewrite
-   * it (the next test).
+   * records whether the cost has been decided, not how. TASK-211: the rewrite
+   * is also what makes a redelivered result a no-op.
    */
   it('rewrites the scheme to CUSTOM, because RPS_CHALLENGE means undecided', async () => {
     const harness = build();
@@ -169,18 +199,10 @@ describe('binding a result (RPS-5)', () => {
     );
 
     expect(harness.saved[0]).toMatchObject({ schemeCode: 'CUSTOM' });
-    // `custom_shares_json` is non-null iff the scheme is CUSTOM, so the split
-    // goes in it — the other half of the same pair of table constraints.
-    expect(harness.saved[0]).toMatchObject({
-      customShares: [
-        { party: ORGANIZER_PARTY, pct: 0 },
-        { party: PARTICIPANT, pct: 100 },
-      ],
-    });
-    expect(harness.applied[0]).toHaveProperty('costSchemeId');
+    expect(harness.applied[0]).toHaveProperty('costSchemeId', 'cu1');
   });
 
-  it('records the transition, so the event’s history says a game did it', async () => {
+  it('no longer fires rps_resolved: nothing confirms, so nothing settles, before a yes', async () => {
     const harness = build();
 
     await harness.provider.bindResult(
@@ -188,15 +210,10 @@ describe('binding a result (RPS-5)', () => {
       MANAGER,
     );
 
-    expect(harness.transitions[0]?.[0]).toMatchObject({
-      eventId: EVENT,
-      trigger: 'rps_resolved',
-      toState: 'Confirmed',
-      actorKind: 'system',
-    });
+    expect(harness.transitions).toHaveLength(0);
   });
 
-  it('is idempotent: a redelivered job finds the event already confirmed', async () => {
+  it('is idempotent: a redelivered job finds the event already moved on', async () => {
     const harness = build({ state: 'Confirmed' });
 
     const result = await harness.provider.bindResult(
@@ -206,6 +223,7 @@ describe('binding a result (RPS-5)', () => {
 
     expect(result).toEqual({ state: 'Confirmed', applied: false });
     expect(harness.saved).toHaveLength(0);
+    expect(harness.asked).toHaveLength(0);
   });
 
   /*
@@ -229,8 +247,8 @@ describe('binding a result (RPS-5)', () => {
     });
   });
 
-  it('refuses when the organizer changed the scheme while the game ran', async () => {
-    const harness = build({ schemeCode: 'FIFTY_FIFTY' });
+  it('refuses when the scheme is no longer the RPS Challenge (changed, or already bound)', async () => {
+    const harness = build({ schemeCode: 'CUSTOM' });
 
     const result = await harness.provider.bindResult(
       { eventId: EVENT, winnerUserId: ORGANIZER, loserUserId: INVITEE },
@@ -239,6 +257,7 @@ describe('binding a result (RPS-5)', () => {
 
     expect(result.applied).toBe(false);
     expect(harness.saved).toHaveLength(0);
+    expect(harness.asked).toHaveLength(0);
   });
 
   it('refuses two user ids who are not this event’s parties', async () => {
@@ -256,10 +275,89 @@ describe('binding a result (RPS-5)', () => {
     expect(result.applied).toBe(false);
     expect(harness.saved).toHaveLength(0);
   });
+
+  it('schedules the expiry through the existing invite-expiry job', async () => {
+    const harness = build();
+    const at = new Date('2026-11-01T10:00:00Z');
+
+    await harness.provider.scheduleAnswerExpiry(EVENT, at);
+
+    expect(harness.negotiation.scheduleInviteExpiry).toHaveBeenCalledWith(EVENT, at);
+  });
 });
 
-describe('the outage fallback (PDD §9.2)', () => {
-  it('splits it 50-50, changes the scheme and confirms', async () => {
+describe('the yes, and a split (TASK-211)', () => {
+  it('confirm fires rps_resolved: PartiallyAccepted → Confirmed, by the system', async () => {
+    const harness = build();
+
+    expect(await harness.provider.confirm(harness.snapshot as never, MANAGER)).toBe(true);
+
+    expect(harness.applied).toEqual([{ state: 'Confirmed' }]);
+    expect(harness.transitions[0]?.[0]).toMatchObject({
+      eventId: EVENT,
+      trigger: 'rps_resolved',
+      fromState: 'PartiallyAccepted',
+      toState: 'Confirmed',
+      actorKind: 'system',
+    });
+  });
+
+  it('confirm moves nothing on an event that is no longer waiting', async () => {
+    const harness = build({ state: 'Cancelled' });
+
+    expect(await harness.provider.confirm(harness.snapshot as never, MANAGER)).toBe(false);
+    expect(harness.applied).toHaveLength(0);
+    expect(harness.transitions).toHaveLength(0);
+  });
+
+  it.each([
+    [90, 10],
+    [70, 30],
+    [50, 50],
+  ])('writes a %i/%i split with the loser paying the larger share', async (loser, winner) => {
+    const harness = build();
+
+    const ok = await harness.provider.writeSplit(
+      harness.snapshot as never,
+      { winnerUserId: ORGANIZER, loserUserId: INVITEE, loserPct: loser },
+      MANAGER,
+    );
+
+    expect(ok).toBe(true);
+    expect(harness.saved[0]).toMatchObject({
+      schemeCode: 'CUSTOM',
+      organizerSharePct: winner,
+      customShares: [
+        { party: ORGANIZER_PARTY, pct: winner },
+        { party: PARTICIPANT, pct: loser },
+      ],
+    });
+    expect(harness.applied[0]).toMatchObject({
+      participants: [{ id: PARTICIPANT, sharePct: loser }],
+    });
+    expect(harness.applied.some((patch) => 'state' in patch)).toBe(false);
+  });
+
+  it('writes no split for two people who are not the event’s parties', async () => {
+    const harness = build();
+
+    const ok = await harness.provider.writeSplit(
+      harness.snapshot as never,
+      {
+        winnerUserId: ORGANIZER,
+        loserUserId: 'a8888888-0000-4000-8000-00000000000e',
+        loserPct: 70,
+      },
+      MANAGER,
+    );
+
+    expect(ok).toBe(false);
+    expect(harness.saved).toHaveLength(0);
+  });
+});
+
+describe('the outage fallback (PDD §9.2, TASK-211)', () => {
+  it('proposes 50-50, changes the scheme and asks both; the event waits', async () => {
     const harness = build();
 
     const result = await harness.provider.fallBackToFiftyFifty(
@@ -267,16 +365,22 @@ describe('the outage fallback (PDD §9.2)', () => {
       MANAGER,
     );
 
-    expect(result).toEqual({ state: 'Confirmed', applied: true });
+    expect(result).toMatchObject({ state: 'PartiallyAccepted', applied: true });
     expect(harness.saved[0]).toMatchObject({
       schemeCode: 'FIFTY_FIFTY',
       organizerSharePct: 50,
+      customShares: null,
     });
     expect(harness.applied[0]).toMatchObject({
-      state: 'Confirmed',
       costSchemeId: 'ff1',
       participants: [{ id: PARTICIPANT, sharePct: 50 }],
     });
+    expect(harness.applied.some((patch) => 'state' in patch)).toBe(false);
+    expect(harness.asked[0]).toEqual([
+      { eventId: EVENT, userId: ORGANIZER, kind: 'fallback', loserUserId: null, loserPct: 50 },
+      { eventId: EVENT, userId: INVITEE, kind: 'fallback', loserUserId: null, loserPct: 50 },
+    ]);
+    expect(harness.transitions).toHaveLength(0);
   });
 
   it('fails loudly when FIFTY_FIFTY is not in the catalogue', async () => {
@@ -312,6 +416,7 @@ describe('the outage fallback (PDD §9.2)', () => {
     );
 
     expect(result.applied).toBe(false);
+    expect(harness.asked).toHaveLength(0);
   });
 });
 

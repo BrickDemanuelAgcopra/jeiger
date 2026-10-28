@@ -1,0 +1,3 @@
+- [ ] TASK-211b · RPS-5, PRD §12 q1338 · **The phone's "will you pay?" pop-up.** TASK-211 shipped the API and the web pop-up. The phone (`apps/mobile`, the play arena and the event screen) shows the same animated modal from `GET /events/:eventId/rps/payment`: Yes / No / Cancel the date for the loser, the split picker after a No, the winner's confirm, the outage both-confirm, and "Waiting for the other person". Copy en + es, the web's strings. Until it ships, a phone player answers from the notice's link on the web, and an unanswered result expires without a charge. Acceptance: RNTL tests per stage; Detox: the loser's pop-up → Yes → Confirmed. Evidence: CI run ids.
+
+Part: Part H

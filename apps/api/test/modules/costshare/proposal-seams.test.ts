@@ -314,6 +314,7 @@ describe('CostShareDataRightsContributor (AUTH-6)', () => {
     });
 
     expect(await contributor.exportFor(ORGANIZER)).toEqual({
+      rpsPaymentAnswers: [],
       proposalDecisions: [
         {
           roundId,
@@ -324,10 +325,19 @@ describe('CostShareDataRightsContributor (AUTH-6)', () => {
         },
       ],
     });
-    expect(await contributor.erase(ORGANIZER)).toEqual({ removed: {}, retained: { postgres: 1 } });
+    expect(await contributor.erase(ORGANIZER)).toEqual({
+      removed: { postgres: 0 },
+      retained: { postgres: 1 },
+    });
     expect(store.rounds[0]).toMatchObject({ status: 'approved', decidedBy: null });
-    expect(await contributor.erase(ORGANIZER)).toEqual({ removed: {}, retained: { postgres: 0 } });
-    expect(await contributor.exportFor(ORGANIZER)).toEqual({ proposalDecisions: [] });
+    expect(await contributor.erase(ORGANIZER)).toEqual({
+      removed: { postgres: 0 },
+      retained: { postgres: 0 },
+    });
+    expect(await contributor.exportFor(ORGANIZER)).toEqual({
+      proposalDecisions: [],
+      rpsPaymentAnswers: [],
+    });
   });
 });
 

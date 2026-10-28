@@ -1245,7 +1245,7 @@
       "schemeLabel": "How is the cost shared?",
       "schemeNone": "Choose a scheme",
       "noSchemes": "No cost-sharing schemes are available for this event.",
-      "rpsNotice": "Rock-Paper-Scissors Challenge: you both play, the winner goes free and the loser pays.",
+      "rpsNotice": "Rock-Paper-Scissors Challenge: you both play, just for fun. The result suggests that the loser pays, and nobody is charged until they confirm.",
       "estimate": "Estimated cost",
       "estimateIncomplete": "Some prices could not be included, so the estimate may be low.",
       "overrideLabel": "Your estimate ({currency})",
@@ -2603,6 +2603,34 @@
       "commitRefused": "Your pick could not be committed.",
       "revealRefused": "Your pick could not be revealed.",
       "noSeal": "This browser does not hold your sealed pick, so it cannot reveal it."
+    },
+    "payment": {
+      "result": {
+        "title": "You lost — will you pay for the date?",
+        "body": "The match is just for fun, so the result is only a suggestion. Nothing is charged until you confirm.",
+        "yes": "Yes, I'll pay"
+      },
+      "choosing": {
+        "title": "Choose another split",
+        "body": "You pay at least half. The other person confirms your split before anything is charged.",
+        "legend": "Your share",
+        "option": "You pay {mine}% · they pay {theirs}%",
+        "propose": "Propose this split"
+      },
+      "split": {
+        "title": "A split was proposed",
+        "body": "They pay {theirs}% and you pay {mine}%. Nothing is charged until you confirm."
+      },
+      "fallback": {
+        "title": "Confirm an equal split",
+        "body": "We couldn't run the match, so we suggest splitting the cost equally. Nothing is charged until both of you confirm."
+      },
+      "yes": "Yes",
+      "no": "No",
+      "cancelDate": "Cancel the date",
+      "sending": "Sending…",
+      "waiting": "Waiting for the other person",
+      "reopen": "Answer who pays"
     }
   },
   "groups": {

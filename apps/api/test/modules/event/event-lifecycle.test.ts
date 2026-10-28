@@ -752,6 +752,50 @@ describe('cancel, archive, restore, delete', () => {
     ).toBe('not_cancellable');
   });
 
+  /*
+   * TASK-211 · `RPS-5`: "Cancel the date" from the RPS loser's pop-up. The loser
+   * may be the invitee, who cannot edit the event, so there is no edit check —
+   * cost share proved who was asked. Everything else a cancel does still holds.
+   */
+  it('TASK-211: the game loser cancels without edit rights, and is the one recorded', async () => {
+    const loser = 'a2222222-0000-4000-8000-000000000002';
+    store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
+    const { service, events } = build(store);
+
+    const cancelled = await service.cancelAsGameLoser(loser, EVENT, 'After the match');
+
+    expect(cancelled).toMatchObject({
+      status: 'cancelled',
+      cancelReason: 'After the match',
+      cancelledBy: loser,
+    });
+    expect(events.cancelled).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId: EVENT, actorId: loser }),
+    );
+  });
+
+  it('TASK-211: the game loser’s cancel keeps the cutoff, and needs an event', async () => {
+    store.seed(
+      eventRow({
+        status: 'published',
+        publishedAt: new Date(),
+        startsAt: new Date(Date.now() - HOUR),
+      }),
+    );
+    expect(
+      await reasonOf(() => build(store).service.cancelAsGameLoser(ORGANIZER, EVENT, 'Too late')),
+    ).toBe('not_cancellable');
+    expect(
+      await reasonOf(() =>
+        build(store).service.cancelAsGameLoser(
+          ORGANIZER,
+          'eeeeeeee-0000-4000-8000-00000000dead',
+          'Gone',
+        ),
+      ),
+    ).toBe('not_found');
+  });
+
   it('refuses to archive an upcoming published event — that is cancel', async () => {
     store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
     expect(await reasonOf(() => build(store).service.archive(ORGANIZER, EVENT))).toBe(

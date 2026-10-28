@@ -518,7 +518,7 @@ describe('RpsFallbackNotice', () => {
     // PDD §9.2 — the fallback exists so event confirmation never blocks.
     render(<RpsFallbackNotice state={fiftyFiftyFallback} now={RPS_NOW} />);
     expect(
-      screen.getByRole('heading', { name: 'The cost is split fifty-fifty.' }),
+      screen.getByRole('heading', { name: 'We suggest a fifty-fifty split.' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('timer')).toBeNull();
   });

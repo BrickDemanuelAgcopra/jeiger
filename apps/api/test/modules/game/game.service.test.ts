@@ -37,6 +37,7 @@ import {
   FakeGameMetrics,
   FakeHeartbeat,
   FakeQueues,
+  ANSWER_BY,
   FakeRpsBinding,
   FakeRpsGameLog,
   FakeRpsGameStore,
@@ -518,8 +519,10 @@ describe('a cycle resolves when the second reveal lands', () => {
     ]);
     expect(harness.log.kinds()).toContain('match_decided');
     expect(harness.events.result).toHaveBeenCalled();
-    // P75: the confirmation is announced once, after commit (the venue's trigger).
-    expect(harness.binding.announced).toEqual([EVENT_ID]);
+    // TASK-211: the result asks the loser, so nothing is confirmed or announced
+    // yet; the question's expiry is scheduled once, after commit.
+    expect(harness.binding.announced).toEqual([]);
+    expect(harness.binding.scheduled).toEqual([{ eventId: EVENT_ID, answerBy: ANSWER_BY }]);
     // The deadline mirror is cleared: there is nothing left to close.
     expect(harness.redis.values.has(`rps:deadline:${GAME_ID}`)).toBe(false);
   });

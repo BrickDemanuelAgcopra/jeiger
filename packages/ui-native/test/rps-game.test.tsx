@@ -531,7 +531,7 @@ describe('RpsFallbackNotice', () => {
   it('says the cost was split once the grace expired', async () => {
     // PDD §9.2 — the fallback exists so event confirmation never blocks.
     await renderThemed(<RpsFallbackNotice state={fiftyFiftyFallback} now={RPS_NOW} />);
-    expect(screen.getByText('The cost is split fifty-fifty.')).toBeOnTheScreen();
+    expect(screen.getByText('We suggest a fifty-fifty split.')).toBeOnTheScreen();
     expect(screen.queryByTestId('rps-grace-ring')).toBeNull();
   });
 

@@ -12,6 +12,7 @@
  * | time or venue changed | other accepted participants | `new.event_decision` | "…changed the time or place" |
  * | round lapses | the proposer and the organizer | `new.event_decision` | both sides of "nobody decided in time" |
  * | event expires | the organizer | `new.event_decision` | "The invitations expired…" |
+ * | TASK-211: an RPS payment answer | the other person (both, on a cancel) | `new.event_decision` | "Sam confirmed they will pay for the date" |
  *
  * `new.event_decision` already serves both directions (PRD §12 q245): the
  * sentence is composed here and the template never branches on a status. A
@@ -152,6 +153,42 @@ export class ProposalNotifier {
           key: `event:${eventId}:expired:${expiresAt}`,
         },
       );
+    });
+  }
+
+  /**
+   * TASK-211 · `RPS-5`: somebody answered a question about who pays after a
+   * game, or the loser cancelled the date. `actorUserId` is who acted; each
+   * recipient reads `decision` after the actor's name, or after "You" when the
+   * recipient is the actor. Keyed by the caller, once per question answered.
+   */
+  async rpsPayment(input: {
+    readonly eventId: string;
+    readonly actorUserId: string;
+    readonly recipientUserIds: readonly string[];
+    readonly decision: string;
+    readonly stateText: string;
+    readonly key: string;
+  }): Promise<void> {
+    await this.safely(`rps payment answer on ${input.eventId}`, async () => {
+      const context = await this.context(input.eventId);
+      if (context === undefined) return;
+      const actorName = await this.content.nameOf(input.actorUserId, 'The other person');
+      for (const userId of input.recipientUserIds) {
+        // oxlint-disable-next-line no-await-in-loop
+        await this.notifications.trigger({
+          templateKey: DECISION_TEMPLATE,
+          recipients: [{ userId }],
+          variables: {
+            eventId: input.eventId,
+            eventTitle: context.eventTitle,
+            actorName: userId === input.actorUserId ? 'You' : actorName,
+            decision: input.decision,
+            stateText: input.stateText,
+          },
+          idempotencyKey: `${input.key}:${userId}`,
+        });
+      }
     });
   }
 

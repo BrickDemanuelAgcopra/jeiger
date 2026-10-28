@@ -34,6 +34,7 @@ import {
   FakeGameMetrics,
   FakeHeartbeat,
   FakeQueues,
+  ANSWER_BY,
   FakeRpsBinding,
   FakeRpsGameLog,
   FakeRpsGameStore,
@@ -346,9 +347,12 @@ describe('outages', () => {
 
     await harness.service.fallBack(game, 'server_outage', harness.store.manager, AFTER);
 
-    // Not queued behind a commit this service never opened.
+    // Not queued behind a commit this service never opened. TASK-211: the
+    // 50/50 is asked of both, so it schedules the question's expiry, not a
+    // confirmation.
     expect(harness.events.fellBack).toHaveBeenCalledTimes(1);
-    expect(harness.binding.announced).toEqual([EVENT_ID]);
+    expect(harness.binding.scheduled).toEqual([{ eventId: EVENT_ID, answerBy: ANSWER_BY }]);
+    expect(harness.binding.announced).toEqual([]);
     expect(harness.metrics.values('fallback')).toEqual(['server_outage']);
   });
 
@@ -364,6 +368,7 @@ describe('outages', () => {
       await harness.service.fallBack(game, 'server_outage', harness.store.manager, AFTER),
     ).toBe(true);
     expect(harness.binding.announced).toEqual([]);
+    expect(harness.binding.scheduled).toEqual([]);
   });
 
   it('refuses to guess a log sequence when the game row cannot be bumped', async () => {
