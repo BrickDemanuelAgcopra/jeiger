@@ -31,14 +31,31 @@ and no CRLF reaches the box:
 
   Get-Content -Raw -AsByteStream infra\ci-runner\evidence\box-a-r.sh | ssh brick@109.199.124.54 'bash -s' 2>&1 | Tee-Object $env:TEMP\box-a-r.out
 
+  Alternative if the checkout has CRLF (core.autocrlf): strip it on the box instead:
+  Get-Content -Raw infra\ci-runner\evidence\box-a-r.sh | ssh brick@109.199.124.54 "tr -d '\r' | bash -s" 2>&1 | Tee-Object $env:TEMP\box-a-r.out
+
 box-a-r.sh is part of this change (same commit; its sha256 is listed with this file's).
 Its first lines print the clock and time zone, because the journal window below is UTC.
+`docker system df` and `docker stats` run under `timeout 60` and print rc= after: on
+2026-10-28 `docker system df` hung (rc=124) while sda sat at 32–56 % util.
 
-The same three files on main (main 6c3f34ae; unchanged since 1492e0b0); R's last
-section must print exactly these:
-  66167053e75749c1ff530230454f05b8b6d97bd4527004450ad51d58b352b40a  ci-runner.sh
-  1e33bd74e10580483946f5bb0e1e6a9fcb6e8e61df312079dd550eb8d99fd9e5  instance.sh
+The same three files on main at TASK-166c's merge commit (PR #182, 455447d6), which made main
+equal box A's copy; R's last section must print exactly these:
+  06729547febe314e843d746b7e77a4f7e8e53e2d699a2293b1e1c56098d40ddd  ci-runner.sh
+  22867cbcbbd0bd0e96066acde3befea64a07674533594451e7b1764b764932bc  instance.sh
   6130fa3dedbb60b324c00dfe8917c0d2c0e58056905df521b31d752594785049  versions.env
+
+R findings, 2026-10-28 ~18:40Z (first R run, under the earlier version of this file; the
+operator's reading):
+  * load 17–26 on 12 cores; sar average 22.7 (sar prints CET, UTC+1); CPU PSI some ~23 %.
+  * oom_kill 0 in every slice, but memory.events `max` 406k–697k per slice and MemoryPeak at
+    the 10 GiB MemoryMax: the slices live at their ceiling under constant reclaim.
+  * IO PSI some ~11 % / full ~6 % on the single sda1; iostat sda %util 32–56 %, iowait 3.9–6.4 %;
+    du and `docker system df` timed out (rc=124).
+  * no reboot since 10-24; the 06:31 unattended-upgrades run was a no-op; MemTotal 47 GiB.
+  * box scripts: ci-runner.sh differed from main (the turbo-cache uid fix) → TASK-166c, now merged.
+  Verdict: memory pressure without OOM plus CPU load → A-1 with INSTANCE_MEMORY_GIB=13
+  (3 × 13 = 39 ≤ 47 − 6 reserve; 4 cores each).
 
 What decides A:
   * oom_kill > 0 in a slice's memory.events, or OOM lines in the window → memory-bound:
@@ -65,12 +82,15 @@ Choice: A-1, box A 4 → 3 runners. Reasons:
     with INSTANCE_MEMORY_GIB, more memory per slice.
   Cost: 7 runners instead of 8. Queue time rises at peak; job run time should fall.
 
+Step 0 — the box copy still equals main (read-only; stop if any sum differs from the three above):
+  ssh brick@109.199.124.54 "sudo bash -c 'cd /root/ci-runner && sha256sum ci-runner.sh instance.sh versions.env'"
+
 Step 1 — drain. Only when no box A runner is busy (the owner, from the repo):
   gh api repos/BrickDemanuelAgcopra/jeiger/actions/runners -q '.runners[]|select(.name|test("^jeiger-ci-[0-9]$"))|"\(.name) \(.status) busy=\(.busy)"'
   All four "busy=false". If not, wait; don't stop a running job.
 
-Step 2 — apply on the box (INSTANCE_MEMORY_GIB from R's verdict: 13 or 12):
-  ssh brick@109.199.124.54 'cd /root/ci-runner && sudo RUNNERS=3 INSTANCE_MEMORY_GIB=<13|12> ./ci-runner.sh host'
+Step 2 — apply on the box (INSTANCE_MEMORY_GIB=13, R's verdict above):
+  ssh brick@109.199.124.54 'cd /root/ci-runner && sudo RUNNERS=3 INSTANCE_MEMORY_GIB=13 ./ci-runner.sh host'
   Expect: "instance 4 is beyond 3: disabled"; slices 1..3 rewritten (AllowedCPUs 0-3, 4-7, 8-11).
 
 Step 3 — restart 1..3 so the new slices apply now (idle instances only; they're drained):
