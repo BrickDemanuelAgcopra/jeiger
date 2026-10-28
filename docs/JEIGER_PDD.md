@@ -731,7 +731,6 @@ async function can(ctx: Ctx, key: FeatureKey): Promise<Decision> {
 
 - Implemented as a NestJS guard (`@Requires('event.create.date')`) on controllers and as a client SDK call that returns the same `Decision` for UI gating (show upgrade prompt vs hide).
 - Feature keys are namespaced: `event.create.meetup`, `event.create.date`, `rps.challenge`, `gift.send`, `dating.likes.unlimited`, `filters.advanced`, `venue.book`, `masonry.featured.buy`.
-- **TASK-211 (q1338):** `rps.challenge` gates choosing the scheme, as before. Answering a result is never gated by a capability: the invitee answers through the existing response route, unchanged, and the organizer's new confirm route is waived `self-service` in the requires sweep, as playing is. A way to confirm, counter or decline is never refused at `can()`.
 - Quotas live in Redis with a weekly/daily reset scheduler; the durable copy in `quotas` is reconciled nightly.
 - **A brand's storefront (P107a, ADR-011).** Behind `white_label`, a request runs in its brand's ambient scope (`common/brand-scope.ts`), so step 1 answers for that brand — a flag targeted `brands` or listed in the brand's `brand.disabled_features` — and every `ConfigStore` read resolves `brand:<slug>` first. The brand is a storefront, never a credential; no step branches on a brand's name. **P107b (ADR-170):** a session is valid only on its account's home brand (`sessionBrandAllowed`, asked by `SessionService.open`/`rotate` and `JwtAuthGuard`), so a signed-in person's request is always their own storefront's and a header cannot change what they are offered or charged.
 
@@ -759,23 +758,6 @@ Draft ──submit──▶ Sent ──first accept──▶ PartiallyAccepted �
   │                 └─ invite_expiry_hours ───▶ Expired
   └─ delete ──▶ (removed)
 ```
-
-**TASK-211 (design, q1335 D1, q1338) — "RPS resolved" no longer confirms by itself.** Under the RPS Challenge:
-
-```
-PartiallyAccepted ──game resolved──▶ PartiallyAccepted (result proposed; shares bound; awaiting the loser)
-   invitee lost:    invitee Accepted ──terms_changed──▶ Invited
-                       approve ──▶ Accepted ──▶ event ──rps_resolved──▶ Confirmed ──▶ event.confirmed ──▶ settlement
-                       counter ──▶ CounterProposed (existing rounds, organizer decides, ≤ max_rounds)
-                       reject  ──▶ Rejected ──▶ event ──all_rejected──▶ Cancelled (no charge)
-   organizer lost:  awaiting_organizer_confirm = true
-                       confirm (new route) ──▶ event ──rps_resolved──▶ Confirmed
-                       change terms (existing edit) ──▶ invitee terms_changed ──▶ Invited
-                       cancel ──organizer_cancel──▶ Cancelled (no charge)
-   outage 50/50:    both of the above; Confirmed only when both have confirmed
-   nobody answers:  invite_expired (event.invite_expiry_hours from the result) ──▶ Expired (no charge)
-```
-Rule changes: `all_rejected` gains `PartiallyAccepted` as a source. `rps_resolved` now fires on the loser's confirmation, not on the result. Settlement still listens only to `event.confirmed`.
 
 ### 8.2 Participant / proposal state
 ```
@@ -1139,13 +1121,12 @@ Game: cycle 1..N (best_of=3, ends when a player reaches 2 wins)
     neither picks            → forfeit match to challengee? (config `rps.double_no_pick = 'cancel' | 'replay' | 'challengee_wins'`; default 'replay' once, then 'cancel')
 Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → notify both
 ```
-**TASK-211 (design, q1335 D1, q1338):** the last line becomes "Result → cost-share binding (proposed: winner 0%, loser 100%) → the loser confirms, counters or declines (§8.1) → event.confirmed only on confirmation → notify both".
-- `new.rps_result` tells the loser that the result is a suggestion, and offers Confirm / Propose another split / Decline. The winner is told that the other person decides. The exact copy is public wording, so it needs the owner's approval through the prod operator.
-- Server-authoritative as before: the client never sets the payer.
-  - The invitee answers only by their token or session (`participantOfUser`), and only while `Invited`.
-  - The organizer's confirmation needs `events.editableBy` and `awaiting_organizer_confirm`.
-  - A winner's "confirm" is refused: 409 when nothing is awaited from them.
-  - `rps_game_log` stays append-only.
+**TASK-211 (q1335 D1, q1338):** the last line becomes "Result → cost-share binding (winner 0%, loser 100%) → the loser confirms in a pop-up → event.confirmed → notify both".
+- The result writes one `rps_payment_confirmations` row for the loser (`answer` NULL). The event stays `PartiallyAccepted`.
+- `POST /events/:eventId/rps/confirm` `{ pay: boolean }`, with an idempotency key. Only the user named in a pending row may answer; anyone else, or a second answer, gets 409. Yes fires the existing `rps_resolved` (`PartiallyAccepted → Confirmed`), so settlement, `decidedByRps` and the `commission_rps` stream are unchanged. No closes the row; nothing is charged.
+- No answer: the existing invite-expiry job, re-armed for `event.invite_expiry_hours` from the result, expires the event; nothing is charged.
+- The client never names the payer: the row comes from the server's result, and `rps_game_log` stays append-only.
+- Web and phone show the loser an animated pop-up (reduced motion respected), on the game screen and on the event page until answered. The winner sees "Waiting for the other person". The copy is public wording and needs the owner's approval through the prod operator.
 
 ### 9.2 Server design
 - **Colyseus room `RpsRoom`** keyed by `gameId`; clients join with a short-lived JWT carrying `userId` and `gameId`. Matchmaking is by event ID only (no public lobby).
@@ -1153,7 +1134,7 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
 - **Authoritative timers:** cycle deadlines are stored in Postgres `rps_cycles` and mirrored as Redis keys with TTL; a BullMQ delayed job fires at `closes_at` to resolve forfeits even if no client is connected. The room is a view over this state, not the source of truth.
 - **Reconnect:** Colyseus `allowReconnection(client, 300s)`; state rehydrates from DB on room restart. Spectators disabled (`maxClients = 2`).
 - **Notifications:** at `game.created`, at each `cycle.opened`, and countdown reminders at configurable offsets (`rps.reminders = [10, 1]` minutes before close) via email/SMS/push. Reminders are cancelled when a pick is committed.
-- **Failure fallback:** if the game server is unavailable for `rps.outage_grace_minutes`, the event falls back to scheme `FIFTY_FIFTY` with a notification, so event confirmation never blocks on the game (NFR availability). **TASK-211 (q1338):** the 50/50 is proposed, not applied. Both people confirm (the invitee through the form, the organizer on the confirm route) before `rps_resolved`; unanswered, it expires like any result.
+- **Failure fallback:** if the game server is unavailable for `rps.outage_grace_minutes`, the event falls back to scheme `FIFTY_FIFTY` with a notification, so event confirmation never blocks on the game (NFR availability). **TASK-211 (q1338):** the fallback writes a confirmation row for each of the two people; the event confirms when both say yes.
 - **Trash talk (P84c, `RPS-8`; ADR-098):** an optional generated line per resolved cycle, behind `rps_trash_talk` and shipped off. It is **platform copy shown to both seats**, never a message one player composes for the other — PRD §12 q340's rule is about *relaying* a player's free text, and this is published, the standing `outcomeTextFor`'s hand-written sentences already have. A BullMQ job (`game-banter`, its own queue: `game-forfeit` decides matches) calls `AI_ENGINE.run()` after the decision commits — nothing needing a connection runs under the game row's lock — grounded in the cycle number, the two hands, the outcome, the winning **seat** and the score, and in nothing that could name a person. It is written once into `rps_cycles.banter` by a conditional `UPDATE`, rides `RpsRoomResolvedCycle.banter`, and is the one field of a resolved cycle that may arrive on a **later** read; a line already on screen is never replaced, and the flag is asked again at the read so switching AI off withdraws it.
 
 ### 9.3 Client (React Three Fiber / RN)
