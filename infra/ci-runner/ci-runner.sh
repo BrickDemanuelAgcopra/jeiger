@@ -461,7 +461,13 @@ registry_mirror() {
   fi
   [[ -f $REGISTRY_MIRROR_ENV ]] && env_args=(--env-file "$REGISTRY_MIRROR_ENV")
   log "registry mirror: starting ${REGISTRY_IMAGE}"
-  docker run -d --name ci-registry-mirror --restart unless-stopped     --network ci-net     --env REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io     "${env_args[@]}"     --volume ci-registry-mirror-data:/var/lib/registry     --log-opt max-size=20m --log-opt max-file=3     "$REGISTRY_IMAGE" >/dev/null
+  docker run -d --name ci-registry-mirror --restart unless-stopped \
+    --network ci-net \
+    --env REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io \
+    "${env_args[@]}" \
+    --volume ci-registry-mirror-data:/var/lib/registry \
+    --log-opt max-size=20m --log-opt max-file=3 \
+    "$REGISTRY_IMAGE" >/dev/null
 }
 
 # The WireGuard link between the CI boxes (TASK-166), on a box holding WG_ENV
@@ -540,7 +546,12 @@ turbo_cache() {
     skip "turbo cache: wg0 does not carry ${address} yet (the peer's public key?); not starting it"
     return
   fi
-  install -d -m 0700 -o 1000 -g 1000 "$TURBO_CACHE_DIR"
+  # The image runs as its own `app` user (uid 1001 in 2.14.4, checked with
+  # `docker exec ci-turbo-cache id`); a directory it cannot enter answers every
+  # artifact request with a 500 (EACCES), while /v8/artifacts/status still says
+  # "enabled". chown, because install -d leaves an existing directory's owner.
+  install -d -m 0700 "$TURBO_CACHE_DIR"
+  chown 1001:1001 "$TURBO_CACHE_DIR"
   write_if_changed /etc/cron.daily/turbo-cache-evict 0755 <<CRON || true
 #!/bin/sh
 # Managed by infra/ci-runner/ci-runner.sh: turbo cache entries unread for 7 days.
