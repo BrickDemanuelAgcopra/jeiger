@@ -199,6 +199,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   // cannot strand anybody in a city they left. `PUT` carries `@Requires('geo.travel_mode')`.
   { controller: 'MeDatingTravelController', handlers: ['clear'], reason: 'self-service' },
   { controller: 'MeAppealsController', handlers: 'all', reason: 'self-service' },
+  // TASK-177 · `EVT-18`: disconnecting your own Canva account is never gated.
+  { controller: 'CanvaController', handlers: ['disconnect'], reason: 'self-service' },
   /*
    * P76 · `HOME-5`. The recipient issuing a fresh code for a gift somebody
    * else paid for, and the sender cancelling their own unredeemed gift under

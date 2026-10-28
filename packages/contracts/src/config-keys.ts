@@ -817,6 +817,67 @@ const rsvpKeys = [
     description: 'The most guests one RSVP may bring, whatever an organizer sets.',
   }),
   define({
+    key: 'canva.client_id',
+    schema: z.string().max(200),
+    default: '',
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1269 — TASK-177',
+    description:
+      "The Canva Connect app's client id. Empty leaves Design with Canva unavailable; the secret is CANVA_CLIENT_SECRET.",
+  }),
+  define({
+    key: 'canva.redirect_uris',
+    schema: z.array(z.url()).max(10),
+    default: [],
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177',
+    description:
+      'The redirect URIs registered at Canva. The derived <web base>/api/canva/callback is used only when it is listed here.',
+  }),
+  define({
+    key: 'canva.authorize_url',
+    schema: z.url(),
+    default: 'https://www.canva.com/api/oauth/authorize',
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 (Canva Connect docs)',
+    description:
+      "Canva's authorization page. In production it must be on www.canva.com; loopback is for the tests' fake Canva.",
+  }),
+  define({
+    key: 'canva.api_base_url',
+    schema: z.url(),
+    default: 'https://api.canva.com/rest',
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 (Canva Connect docs)',
+    description:
+      "Canva's Connect API, the token endpoint included. In production it must be on api.canva.com.",
+  }),
+  define({
+    key: 'canva.export_hosts',
+    schema: z.array(z.string().regex(/^[a-z0-9.-]{1,253}$/u)).max(10),
+    default: ['export-download.canva.com'],
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177',
+    description: 'The hosts a Canva export may be downloaded from (https, no redirects).',
+  }),
+  define({
+    key: 'canva.export_max_bytes',
+    schema: z.int().min(65_536).max(52_428_800),
+    default: 10_485_760,
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 working default',
+    description:
+      "The largest Canva export downloaded; the upload's own image limit then applies too.",
+  }),
+  define({
+    key: 'canva.export_wait_seconds',
+    schema: z.int().min(2).max(60),
+    default: 20,
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 working default',
+    description: 'How long an import waits for Canva\'s export job before answering "try again".',
+  }),
+  define({
     key: 'rsvp.max_questions',
     schema: z.int().min(0).max(100),
     default: 10,
