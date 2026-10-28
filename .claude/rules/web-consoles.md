@@ -1340,6 +1340,21 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   the API call), logs the failure without the token, and answers 303 → `/login`. The e2e proof is that
   the refresh token taken before sign-out is **refused (401) by `POST /api/v1/auth/refresh`** afterwards,
   not only that the cookies are gone.
+- **One silent refresh per app, and only a refusal signs out (TASK-199b, `AUTH-3`).** Every console that
+  writes an `*_at_exp` cookie mounts a `SessionRefresher` once per signed-in shell, and it alone calls
+  `POST /api/auth/refresh`: a refresh token presented twice revokes its family (ADR-017), so a second caller
+  signs the real user out — and two **tabs** are two callers, so the POST runs under
+  `navigator.locks.request('jeiger-session-refresh', …)` and is skipped when, inside the lock, `*_at_exp` has
+  already moved past the expiry the tick was scheduled from (`lib/client/cross-tab-refresh.ts`, all three
+  apps). It refreshes a minute before expiry, again at once when a hidden tab becomes visible
+  (timers stall in background tabs and on sleep), and shares one in-flight request. In business and admin
+  (`lib/refresh-status.ts`) a **4xx other than 408/429** from the route clears the cookies and goes to
+  `/login`; a 5xx, a 408/429 or no answer keeps the cookies and retries in 30 s, because the API never looked
+  at the token. Web still clears on both. In admin, while `jga_imp` is set (`adoptImpersonation`), the
+  refresh route answers **409 and touches no cookie**, and the refresher stops quietly. Rotating there would
+  swap the operator back in without `DELETE /me/impersonation`. Ending an impersonation is
+  `POST /api/auth/end-impersonation`, a route handler, for the same reason as sign-out. The e2e proof
+  shortens `security.access_token_ttl_minutes` to 2 and navigates after the first token has died.
 - **A form whose refusal must keep what was typed submits from `onSubmit`, not `<form action>` (TASK-195b,
   `BIZ-2`).** React 19 resets a `<form action={…}>` after every submission, the refused ones included, so a
   long form that fails validation comes back empty. `onSubmit` → `preventDefault()` →

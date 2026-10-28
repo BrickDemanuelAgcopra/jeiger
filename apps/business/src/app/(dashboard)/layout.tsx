@@ -14,12 +14,19 @@
  * work nowhere" matters: the first wants "sign in again", the second wants the
  * onboarding screen. Rendering the onboarding for an expired session would tell
  * a business with four listings that they have none.
+ *
+ * ## `SessionRefresher` is mounted here and in `(onboarding)`
+ *
+ * Once per signed-in shell, and only one of the two renders at a time, so one
+ * timer spends the refresh token (TASK-199b). Without it the session ended with
+ * the first access token, 15 minutes after signing in.
  */
 
 import { getTranslations } from 'next-intl/server';
 import { Wordmark } from '@jeiger/ui';
 
 import { glassChrome } from '@/components/glass';
+import { SessionRefresher } from '@/components/session/session-refresher';
 import { SignOutButton } from '@/components/shell/sign-out-button';
 import { membershipsReachable } from '@/lib/server/memberships';
 
@@ -32,6 +39,7 @@ export default async function DashboardLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <SessionRefresher />
       {/*
        * A floating glass bar, inset from the edges and sticky, so the canvas
        * and its glow read through it while the page scrolls (TASK-117u).

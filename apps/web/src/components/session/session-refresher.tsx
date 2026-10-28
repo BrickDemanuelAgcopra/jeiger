@@ -19,6 +19,9 @@
  * components each running their own timer would do exactly that. So this
  * mounts once, in the consumer layout, and the module-level `inFlight` promise
  * makes concurrent calls share one request even if it somehow mounts twice.
+ * Two **tabs** are two timers on the same cookie, so `refreshAcrossTabs` runs
+ * the refresh under a Web Lock and skips it when another tab already moved the
+ * expiry (TASK-199b, `lib/client/cross-tab-refresh.ts`).
  *
  * ## It gives up rather than looping
  *
@@ -32,6 +35,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { EXPIRES_COOKIE } from '@/lib/cookies';
+import { refreshAcrossTabs } from '@/lib/client/cross-tab-refresh';
 import { mutationHeaders } from '@/lib/client/csrf-client';
 
 /** Refresh this long before the token actually dies. */
@@ -58,7 +62,12 @@ export function SessionRefresher(): null {
 
       timer = setTimeout(() => {
         void (async () => {
-          const ok = await refreshOnce();
+          const ok = await refreshAcrossTabs({
+            seen: expiresAt,
+            readExpiry,
+            refresh: refreshOnce,
+            skipped: true,
+          });
           if (cancelled) return;
 
           if (ok) {
