@@ -5459,6 +5459,25 @@
       "payer": "Ahora usted paga las próximas facturas de esta licencia."
     }
   },
+  "signUp": {
+    "title": "Crea una cuenta de negocio",
+    "subtitle": "Una sola cuenta de JEIGER para tu negocio y para jeiger.com. Después añades o reclamas tu ficha.",
+    "displayName": "Nombre visible",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "submit": "Crear cuenta",
+    "terms": "Al continuar aceptas los términos y el aviso de privacidad de JEIGER.",
+    "haveAccount": "¿Ya tienes una cuenta?",
+    "signIn": "Iniciar sesión",
+    "newHere": "¿Nuevo en JEIGER?",
+    "createLink": "Crea una cuenta de negocio",
+    "captcha": {
+      "label": "Verificación anti-bots",
+      "pending": "Completa la verificación para continuar.",
+      "failed": "La verificación no se completó. Inténtalo de nuevo."
+    },
+    "signInTitle": "Inicia sesión con esa cuenta"
+  },
   "addBusiness": {
     "pin": "Ubicación en el mapa",
     "chooseCountry": "Elige un país",

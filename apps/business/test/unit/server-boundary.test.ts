@@ -247,6 +247,8 @@ describe("'use server' modules", () => {
         'actions/sdk.actions.ts',
         'actions/session.actions.ts',
         'actions/settings.actions.ts',
+        // TASK-198 · create a business account on /signup; public, no session (q1305).
+        'actions/sign-up.actions.ts',
         // P100k · a group's and a Pro Network's saved segments.
         'actions/segment.actions.ts',
         // P100i · a group's and a Pro Network's sponsors, moved out of group-branding.

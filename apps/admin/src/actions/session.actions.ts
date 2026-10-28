@@ -1,7 +1,9 @@
 'use server';
 
 /**
- * Signing in to and out of the console, and ending an impersonation.
+ * Signing in to the console. Signing out (`POST /api/auth/logout`) and ending an
+ * impersonation (`POST /api/auth/end-impersonation`) are route handlers, because
+ * only a request under `/api/auth` receives the refresh cookie (TASK-199, TASK-199b).
  *
  * ## Sign-in is two steps, because 2FA is not a screen a client can skip
  *
@@ -35,13 +37,6 @@
  * so the new layout runs its gate from scratch. It is called **outside** the
  * `try`, because catching that signal would swallow the navigation and leave
  * the operator on a form whose submit appeared to do nothing.
- *
- * ## Sign-out always ends at signed out
- *
- * `POST /auth/logout` is idempotent — an unknown token answers 200 with
- * `revoked: 0` — and the cookies are cleared whether or not it succeeded. "Log
- * me out" that failed because the API was unreachable must not leave a session
- * cookie in the browser.
  */
 
 import { redirect } from 'next/navigation';
@@ -53,17 +48,11 @@ import {
 import { z } from 'zod';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
-import { AFTER_SIGN_IN, safeReturnTo, SIGN_IN_PATH } from '@/lib/routes';
+import { safeReturnTo } from '@/lib/routes';
 import { ApiError, apiFetch, CREDENTIAL_TIMEOUT_MS } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
-import {
-  accessToken,
-  clearSession,
-  restoreOperatorSession,
-  writeSession,
-  type ApiSession,
-} from '@/lib/server/session';
+import { writeSession, type ApiSession } from '@/lib/server/session';
 
 /**
  * What the sign-in form gets back.
@@ -166,59 +155,6 @@ export async function verifyMfaAction(
 
   // See `signInAction`: outside the `try`, for the same reason.
   redirect(safeReturnTo(parsed.data.next));
-}
-
-/**
- * End an impersonation and put the operator back (`AUTH-7`).
- *
- * `DELETE /me/impersonation` is deliberately outside `@AdminOnly()`: the caller
- * holds a principal for the *subject*, so the guard that makes impersonation
- * safe would refuse the only route out of it. The token this sends is the
- * impersonation's own, which is what authorises the stop — the `imp` claim on
- * it names the operator, and no other session can produce one.
- *
- * The refresh that follows uses the operator's own cookie, which
- * `adoptImpersonation` never touched.
- */
-export async function endImpersonationAction(form: FormData): Promise<void> {
-  const csrf = await checkCsrf(form);
-  if (csrf !== undefined) redirect(SIGN_IN_PATH);
-
-  const token = await accessToken();
-  if (token !== undefined) {
-    try {
-      await apiFetch({
-        method: 'DELETE',
-        path: '/me/impersonation',
-        accessToken: token,
-        forward: await forwardedFromHeaders(),
-      });
-    } catch {
-      /*
-       * A 404 here means this session was not an impersonation, which is the
-       * state the operator wanted to be in anyway. Anything else is an API that
-       * did not answer — and the restore below is still the right next move,
-       * because the impersonated token is bounded by
-       * `security.impersonation_ttl_minutes` regardless.
-       */
-    }
-  }
-
-  const restored = await restoreOperatorSession(async (refresh) =>
-    apiFetch<ApiSession>({
-      method: 'POST',
-      path: '/auth/refresh',
-      body: { refreshToken: refresh },
-      forward: await forwardedFromHeaders(),
-    }),
-  );
-
-  if (!restored) {
-    await clearSession();
-    redirect(SIGN_IN_PATH);
-  }
-
-  redirect(AFTER_SIGN_IN);
 }
 
 /** Both CSRF gates, or the failure to return. `undefined` means it passed. */
