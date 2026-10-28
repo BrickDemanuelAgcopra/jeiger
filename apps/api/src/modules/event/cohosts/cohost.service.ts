@@ -91,7 +91,7 @@ export class CohostService {
   async list(userId: string, eventId: string): Promise<EventCohostList> {
     const event = await this.access.loadEditable(userId, eventId);
     const max = await this.config.get('event.max_cohosts', {});
-    if (!(await this.open(event))) return { open: false, manage: false, max, items: [] };
+    if (!(await this.open(event, userId))) return { open: false, manage: false, max, items: [] };
     const rows = await this.cohosts.liveFor(eventId);
     const named = await this.namesOf(rows.map((row) => row.userId));
     return {
@@ -160,7 +160,7 @@ export class CohostService {
     const at = new Date();
     const event = await this.dataSource.transaction(async (manager) => {
       const current = await this.events.findForUpdate(eventId, manager);
-      if (current === undefined || !(await this.open(current))) throw notFound();
+      if (current === undefined || !(await this.open(current, userId))) throw notFound();
       const to = answer === 'accept' ? 'accepted' : 'declined';
       if (!(await this.cohosts.transition({ eventId, userId }, ['pending'], to, at, manager))) {
         throw notFound();
@@ -185,7 +185,7 @@ export class CohostService {
     await this.dataSource.transaction(async (manager) => {
       const leaving = actorId === targetId;
       const current = await this.events.findForUpdate(eventId, manager);
-      if (current === undefined || !(await this.open(current))) throw notFound();
+      if (current === undefined || !(await this.open(current, actorId))) throw notFound();
       if (!leaving) {
         if (!(await this.access.canEdit(actorId, current))) throw notFound();
         if (!this.access.isCreator(actorId, current)) throw creatorOnly();
@@ -255,9 +255,10 @@ export class CohostService {
 
   /* ------------------------------------------------------------------ helpers */
 
-  private async open(event: EventRow): Promise<boolean> {
+  /** A Meetup with co-hosts on for `userId`, so a beta cohort sees the same answer on every route. */
+  private async open(event: EventRow, userId: string): Promise<boolean> {
     if (event.type !== 'meetup') return false;
-    return this.flags.isOn('meetup_cohosts');
+    return this.flags.isOn('meetup_cohosts', { userId });
   }
 
   /**
@@ -272,7 +273,7 @@ export class CohostService {
   ): Promise<EventRow> {
     const current = await this.events.findForUpdate(eventId, manager);
     if (current === undefined || !(await this.access.canEdit(userId, current))) throw notFound();
-    if (!(await this.open(current))) throw notFound();
+    if (!(await this.open(current, userId))) throw notFound();
     if (!this.access.isCreator(userId, current)) throw creatorOnly();
     if (current.status === 'cancelled' || current.status === 'archived') {
       throw new EventRejectedError('illegal_transition', 'This event is over.');
