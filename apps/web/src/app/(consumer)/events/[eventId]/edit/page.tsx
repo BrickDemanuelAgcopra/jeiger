@@ -56,6 +56,7 @@ import { VenuePicker } from '@/components/events/venue-picker';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
+import { canvaStatus } from '@/lib/server/canva';
 import { csrfToken } from '@/lib/server/csrf';
 import {
   eventCostShare,
@@ -129,6 +130,8 @@ export default async function EditEventPage({
       'event.recurring',
       'event.ai_generate',
       'registration.forms',
+      // TASK-177 · `EVT-18`: Design with Canva, behind the flag `canva`.
+      'canva.design',
     ]),
     /*
      * `null` where RSVPs have never been opened, which is every new event:
@@ -153,6 +156,11 @@ export default async function EditEventPage({
   const missing = sendReadiness(event, participants, costShare);
   const timeZones = Intl.supportedValuesOf('timeZone');
 
+  // TASK-177: the Canva status is asked only where `can()` already allows it.
+  const canva =
+    editable && event.type === 'meetup' && gates['canva.design'] === 'allow'
+      ? await canvaStatus()
+      : null;
   const showPlanner = gates['event.ai_generate'] === 'allow' && editable && !negotiating;
   // The names the cost-sharing table already uses, so a suggested split and the
   // table underneath it name the same people. `null` for an event with no cost
@@ -238,6 +246,7 @@ export default async function EditEventPage({
             allowHybrid={gates['event.hybrid'] === 'allow'}
             allowRecurring={gates['event.recurring'] === 'allow' && costShareKind === null}
             allowAi={gates['event.ai_generate'] === 'allow'}
+            canva={canva}
           />
         ) : (
           <p className="text-sm text-foreground-muted">{t('edit.notEditable')}</p>

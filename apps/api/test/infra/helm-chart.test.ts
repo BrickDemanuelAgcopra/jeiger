@@ -37,7 +37,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ENV_SCHEMAS, type Deployable } from '@jeiger/config';
-import { RPS_ROOM_ROUTING_PARAM } from '@jeiger/contracts';
+import { RPS_ROOM_ROUTING_PARAM, configKey } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 import { parse, parseAllDocuments } from 'yaml';
 import type { ZodType } from 'zod';
@@ -259,6 +259,55 @@ describe('helm chart — a TLS key the mobile pins survive (TASK-109a3)', () => 
         expect(annotations['cert-manager.io/private-key-rotation-policy'], name).toBe('Never');
         expect(annotations['cert-manager.io/private-key-algorithm'], name).toBe('RSA');
         expect(annotations['cert-manager.io/private-key-size'], name).toBe('2048');
+      }
+    }
+  });
+});
+
+describe('helm chart — the edge geo headers are blanked (TASK-169c, q1253)', () => {
+  // Nothing in front of the controller sets them (nginx-direct, no Cloudflare),
+  // so a value that reaches a pod is the client's claim of a country:
+  // `CF-IPCountry: US` unlocked a country-targeted flag on prod (2026-10-25).
+  const geoDefault = configKey('geo.ip_headers')?.default as Record<string, string> | undefined;
+  const expected = [...Object.values(geoDefault ?? {}), 'x-jeiger-country'].toSorted();
+
+  it('reads the names from the catalogue', () => {
+    expect(Object.keys(geoDefault ?? {}).length).toBe(5);
+  });
+
+  it('blanks them on every app Ingress, in both environments', () => {
+    for (const env of ['staging', 'prod']) {
+      const ingresses = parseAllDocuments(
+        readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'),
+      )
+        .map(
+          (doc) =>
+            doc.toJS() as {
+              kind?: string;
+              metadata?: { name?: string; annotations?: Record<string, string> };
+            } | null,
+        )
+        // media-origin serves stored objects and reads no header (its own template).
+        .filter((doc) => doc?.kind === 'Ingress' && doc.metadata?.name !== 'media-origin');
+      expect(ingresses.map((doc) => doc?.metadata?.name).toSorted(), env).toEqual([
+        'api-core',
+        'colyseus',
+        'web-admin',
+        'web-business',
+        'web-consumer',
+      ]);
+      for (const ingress of ingresses) {
+        const name = `${env}/${ingress?.metadata?.name ?? '?'}`;
+        const value = ingress?.metadata?.annotations?.['nginx.org/proxy-set-headers'] ?? '';
+        const entries = value.split(',');
+        // `Name:` and nothing after it: `proxy_set_header Name "";`, not sent on.
+        expect(
+          entries.every((entry) => /^[A-Za-z-]+:$/u.test(entry)),
+          `${name}: ${value}`,
+        ).toBe(true);
+        expect(entries.map((entry) => entry.slice(0, -1).toLowerCase()).toSorted(), name).toEqual(
+          expected,
+        );
       }
     }
   });

@@ -4,7 +4,8 @@
  * Separate from `(dashboard)` because that layout's header and its
  * `membershipsReachable` check are about having a listing, and these are the
  * screens for not having one. Signed in, though: `proxy.ts` redirects a request
- * with no session, and `POST /businesses/submissions` needs an account.
+ * with no session, and `POST /businesses/submissions` needs an account. So it
+ * mounts the `SessionRefresher` too (TASK-199b; see `(dashboard)/layout.tsx`).
  */
 
 import Link from 'next/link';
@@ -13,6 +14,7 @@ import { getTranslations } from 'next-intl/server';
 import { Wordmark } from '@jeiger/ui';
 
 import { glass } from '@/components/glass';
+import { SessionRefresher } from '@/components/session/session-refresher';
 import { SignOutButton } from '@/components/shell/sign-out-button';
 
 export default async function OnboardingLayout({
@@ -24,6 +26,7 @@ export default async function OnboardingLayout({
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <SessionRefresher />
       <header
         className={glass(
           'sticky top-3 z-30 mx-3 mt-3 h-14 shrink-0 flex-row items-center justify-between gap-4 px-4',

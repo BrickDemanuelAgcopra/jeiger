@@ -87,7 +87,7 @@ describe('the enterprise ads wire', () => {
       campaignId: CONTRACT,
       businessId: ORG,
       number: '+442071838750',
-      provider: 'twilio',
+      provider: 'telnyx',
       providerRef: 'PN123',
       createdAt: AT,
       releasedAt: null,

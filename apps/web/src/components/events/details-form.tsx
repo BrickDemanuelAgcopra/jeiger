@@ -26,7 +26,7 @@ import { useActionState, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input, Select } from '@jeiger/ui';
-import type { EventFormRules, OrganizerEvent } from '@jeiger/contracts';
+import type { CanvaStatus, EventFormRules, OrganizerEvent } from '@jeiger/contracts';
 
 import {
   generateDescription,
@@ -35,6 +35,7 @@ import {
   setRecurrence,
 } from '@/actions/event.actions';
 import { EVENT_ADDRESS_ID, EventFields, TEXTAREA_CLASS } from '@/components/events/event-fields';
+import { CanvaCover } from '@/components/events/canva-cover';
 import { EventFormError } from '@/components/events/event-form-error';
 import { CsrfField, errorFor, FormError, FormSuccess } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
@@ -63,6 +64,12 @@ export interface DetailsFormProps {
   /** A cost-share kind is negotiated, not repeated: its row decides. */
   readonly allowRecurring: boolean;
   readonly allowAi: boolean;
+  /**
+   * TASK-177 · `EVT-18`: Design with Canva for this host, or `null` where it is
+   * not offered (`can('canva.design')` denies, Canva is unavailable, or the
+   * event is not a Meetup).
+   */
+  readonly canva?: CanvaStatus | null;
 }
 
 export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
@@ -104,6 +111,9 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
       <CoverUpload csrf={csrf} event={event} />
+      {props.canva === undefined || props.canva === null ? null : (
+        <CanvaCover csrf={csrf} eventId={event.id} status={props.canva} />
+      )}
 
       <form {...formProps} aria-label={t('formLabel')} className="flex flex-col gap-4">
         <EventFields csrf={csrf} eventId={event.id} />

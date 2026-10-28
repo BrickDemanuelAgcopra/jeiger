@@ -210,7 +210,7 @@ export interface ChannelJob {
 /** What one delivery attempt produced, before it reaches the log. */
 export interface DeliveryResult {
   readonly outcome: DeliveryOutcome;
-  /** Which adapter answered — `smtp`, `sendgrid`, `brevo`, `twilio`, `inbox`. */
+  /** Which adapter answered — `smtp`, `sendgrid`, `brevo`, `telnyx`, `inbox`. */
   readonly provider: string;
   readonly providerMessageId?: string | undefined;
   readonly error?: string | undefined;

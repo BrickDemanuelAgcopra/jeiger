@@ -1,6 +1,9 @@
 # ADR-131 — Around the Guest Manager's floor, and the full kiosk: the book is the guestbook, a thread is a subject, a to-go order is a ticket
 
 - **Status:** Accepted
+- **Superseded in part by:** [ADR-175](ADR-175-telnyx-sms-and-voice.md) — §3's inbound webhook only:
+  `POST /webhooks/sms/telnyx`, Telnyx's Ed25519 signature, no configured URL (TASK-111). The threading
+  rule, the registry and the idempotency stand.
 - **Date:** 2026-09-28
 - **Task:** P97b · TASK-097b
 - **Refs:** PRD `RST-2`, `RST-1`, `RST-3`, `AUTH-6`, `ANA-1` · feature map §22 rows 3 and 4, §34 · PDD §8.7,

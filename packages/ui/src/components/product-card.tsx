@@ -73,6 +73,14 @@ export interface ProductCardProps {
    * goes to sign-in; TASK-144).
    */
   upgradeLabel?: string | null;
+  /**
+   * TASK-193 (PRD §12 q1302): why Gift this cannot be used on this card — e.g.
+   * "This shop isn't set up for gifts yet" for a business that cannot be paid
+   * out. Given, the entry is drawn `aria-disabled` with the sentence inside it,
+   * still focusable so a keyboard or screen-reader user reaches the reason, and
+   * a press fires nothing. Ignored while `available.gift` is `hide`.
+   */
+  giftUnavailable?: string;
   /** Reflected on the Like item, so the card can show server state. */
   liked?: boolean;
   /** Reflected on the Wishlist item. */
@@ -103,8 +111,9 @@ export interface ProductCardProps {
  *
  * Carries the four card affordances the feature map names: **Share** and
  * **Visit Site** as overlay icons, and a meatball menu holding **Like**,
- * **Wishlist**, **Rate**, **Gift this**, **Create Meetup** and **Set Up a
- * Date** (PRD §12 q1250).
+ * **Wishlist**, **Rate**, **Gift this** and **Create Event**, a submenu of
+ * **Create Meetup Event** and **Set Up a Date** (PRD §12 q1290, which brought
+ * the submenu back over q1250's two top-level entries).
  *
  * ## What changed from the imported design, and why
  *
@@ -133,6 +142,7 @@ export function ProductCard({
   linkComponent,
   available,
   upgradeLabel = 'Upgrade',
+  giftUnavailable,
   liked,
   wishlisted,
   revealed,
@@ -349,7 +359,22 @@ export function ProductCard({
                     {/* `HOME-5`'s Gift this. Gated twice — the `gift_this` flag
                       and `can('gift.send')` — and both arrive here already
                       resolved, as one `hide` or `upgrade`. */}
-                    {shows('gift') ? (
+                    {shows('gift') && giftUnavailable !== undefined ? (
+                      // q1302: drawn and explained, but inert. `aria-disabled`
+                      // rather than Radix's `disabled`, which would also take
+                      // it out of keyboard reach — and with it the reason.
+                      <DropdownMenu.Item
+                        aria-disabled="true"
+                        onSelect={(event) => event.preventDefault()}
+                        className="jg-menu-item"
+                      >
+                        <Icon name="gift" className="size-4" />
+                        <span className="flex flex-col">
+                          <span>Gift this</span>
+                          <span className="type-caption">{giftUnavailable}</span>
+                        </span>
+                      </DropdownMenu.Item>
+                    ) : shows('gift') ? (
                       <DropdownMenu.Item onSelect={fire('gift')} className="jg-menu-item">
                         <Icon name="gift" className="size-4" />
                         Gift this
@@ -359,27 +384,43 @@ export function ProductCard({
 
                     {createEvent ? <DropdownMenu.Separator className="jg-menu-separator" /> : null}
 
-                    {/* q1250 (owner, 2026-10-22): two entries rather than a
-                      Create Event submenu, each gated on its own key. */}
-                    {shows('create-meetup-event') ? (
-                      <DropdownMenu.Item
-                        onSelect={fire('create-meetup-event')}
-                        className="jg-menu-item"
-                      >
-                        <Icon name="users" className="size-4" />
-                        Create Meetup
-                        {mark('create-meetup-event')}
-                      </DropdownMenu.Item>
-                    ) : null}
-                    {shows('create-date-event') ? (
-                      <DropdownMenu.Item
-                        onSelect={fire('create-date-event')}
-                        className="jg-menu-item text-uv"
-                      >
-                        <Icon name="calendar-heart" className="size-4" />
-                        Set Up a Date
-                        {mark('create-date-event')}
-                      </DropdownMenu.Item>
+                    {/* q1290 (owner, 2026-10-25): one Create Event submenu, each
+                      child gated on its own key and carrying its own Upgrade
+                      mark. The submenu is absent when neither child shows,
+                      rather than opening onto nothing. Radix gives the keys:
+                      ArrowRight opens it, ArrowLeft and Escape close it. */}
+                    {createEvent ? (
+                      <DropdownMenu.Sub>
+                        <DropdownMenu.SubTrigger className="jg-menu-item">
+                          <Icon name="calendar-plus" className="size-4" />
+                          Create Event
+                          <Icon name="chevron-down" className="ml-auto size-4 -rotate-90" />
+                        </DropdownMenu.SubTrigger>
+                        <DropdownMenu.Portal>
+                          <DropdownMenu.SubContent sideOffset={4} className="jg-menu">
+                            {shows('create-meetup-event') ? (
+                              <DropdownMenu.Item
+                                onSelect={fire('create-meetup-event')}
+                                className="jg-menu-item"
+                              >
+                                <Icon name="users" className="size-4" />
+                                Create Meetup Event
+                                {mark('create-meetup-event')}
+                              </DropdownMenu.Item>
+                            ) : null}
+                            {shows('create-date-event') ? (
+                              <DropdownMenu.Item
+                                onSelect={fire('create-date-event')}
+                                className="jg-menu-item text-uv"
+                              >
+                                <Icon name="calendar-heart" className="size-4" />
+                                Set Up a Date
+                                {mark('create-date-event')}
+                              </DropdownMenu.Item>
+                            ) : null}
+                          </DropdownMenu.SubContent>
+                        </DropdownMenu.Portal>
+                      </DropdownMenu.Sub>
                     ) : null}
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>

@@ -1,7 +1,7 @@
 /**
  * Notifications ▸ SMS (`NOT-1`, feature map §32, §40).
  *
- * SMS has no provider-order row, on purpose: it is Twilio in production and a
+ * SMS has no provider-order row, on purpose: it is Telnyx in production and a
  * console sink everywhere else, chosen by whether the credentials exist. A
  * configurable order for a single provider would be a setting with one value.
  */
@@ -32,12 +32,12 @@ export default async function SmsPage({
         configPrefixes={[]}
         note={
           <p className="text-sm text-foreground-muted">
-            SMS is Twilio in production and a console sink in every other environment, decided by
-            whether the credentials are present rather than by a setting — a provider order with one
-            provider in it would be a row nobody ever changes. The one-time-code path is the
-            exception worth knowing about: its voice fallback is{' '}
-            <span className="font-mono">VoiceOtpService</span>, the only synchronous thing the
-            notification module exports, and deliberately not a fifth channel.
+            SMS is Telnyx in production and a console sink in every other environment, decided by
+            whether the credentials are present rather than by a setting (without them, production
+            reports SMS unavailable) — a provider order with one provider in it would be a row
+            nobody ever changes. The one-time-code path is the exception worth knowing about: its
+            voice fallback is <span className="font-mono">VoiceOtpService</span>, the only
+            synchronous thing the notification module exports, and deliberately not a fifth channel.
           </p>
         }
       />

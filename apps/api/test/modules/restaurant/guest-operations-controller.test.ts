@@ -3,20 +3,20 @@
  * the add-on sells (`@Requires('guest_manager')`) and which only read or finish
  * work (none) — asserted route by route, because the `@Requires` sweep knows
  * only that *some* gate is present — and that each hands its service what the
- * request said. Then the inbound SMS webhook, against Twilio's own signature.
+ * request said. Then the inbound SMS webhook, against Telnyx's Ed25519 signature.
  */
 
 import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
-import twilio from 'twilio';
 import { describe, expect, it, vi } from 'vitest';
 
 import { REQUIRES_KEY } from '../../../src/modules/entitlement/can/requires.guard.js';
 import { InboundSmsRegistry } from '../../../src/modules/notification/inbound/inbound-sms.registry.js';
-import { TwilioInboundController } from '../../../src/modules/notification/inbound/twilio-inbound.controller.js';
+import { TelnyxInboundController } from '../../../src/modules/notification/inbound/telnyx-inbound.controller.js';
 import { BusinessReservationsController } from '../../../src/modules/restaurant/business-reservations.controller.js';
 import { GuestOperationsController } from '../../../src/modules/restaurant/guest-manager/guest-operations.controller.js';
 import { KioskController } from '../../../src/modules/restaurant/kiosk/kiosk.controller.js';
 import { RestaurantRejectedError } from '../../../src/modules/restaurant/restaurant.errors.js';
+import { inboundMessageBody, telnyxHeaders, telnyxTestKey } from '../../support/telnyx-signing.js';
 import { BUSINESS, HOST } from './support/restaurant-suite-harness.js';
 
 const ID = 'dddddddd-0000-4000-8000-00000000dddd';
@@ -164,77 +164,96 @@ describe('the Guest Manager’s other router', () => {
   });
 });
 
-describe('the inbound SMS webhook (Twilio)', () => {
-  const URL = 'https://api.jeiger.test/api/v1/webhooks/sms/twilio';
-  const TOKEN = 'twilio-auth-token';
-  const PARAMS = {
-    MessageSid: 'SM0123',
-    From: '+447700900777',
-    To: '+447700900000',
-    Body: 'On our way',
-  };
+describe('the inbound SMS webhook (Telnyx, TASK-111)', () => {
+  const KEY = telnyxTestKey();
+  const NOW = Date.parse('2026-10-25T10:05:00.000Z');
+  const AT = Math.floor(NOW / 1000);
+  const BODY = inboundMessageBody({ id: 'msg-0123', from: '+447700900777', text: 'On our way' });
 
-  function controllerWith(url: string | undefined) {
+  function controllerWith(publicKey: string | undefined) {
     const registry = new InboundSmsRegistry();
     const handler = { name: 'test', handle: vi.fn(async () => true) };
     registry.register(handler);
     const env = {
-      optional: (key: string) => (key === 'TWILIO_SMS_INBOUND_URL' ? url : undefined),
-      get: (key: string) => (key === 'TWILIO_AUTH_TOKEN' ? TOKEN : ''),
+      optional: (key: string) => (key === 'TELNYX_PUBLIC_KEY' ? publicKey : undefined),
     };
-    return { controller: new TwilioInboundController(env as never, registry), handler, registry };
+    return {
+      controller: new TelnyxInboundController(env as never, registry, () => NOW),
+      handler,
+      registry,
+    };
   }
 
-  it('hands a message signed by Twilio to the registry, and answers empty TwiML', async () => {
-    const { controller, handler } = controllerWith(URL);
-    const signature = twilio.getExpectedTwilioSignature(TOKEN, URL, PARAMS);
-    const response = { type: vi.fn() };
-    await expect(controller.twilio({ body: PARAMS }, signature, response)).resolves.toBe(
-      '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
-    );
-    // XML on success only: a refusal's body is the JSON error envelope.
-    expect(response.type).toHaveBeenCalledWith('text/xml');
-    const refused = { type: vi.fn() };
-    await expect(controller.twilio({ body: PARAMS }, 'forged', refused)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
-    expect(refused.type).not.toHaveBeenCalled();
+  it('hands a message signed by Telnyx to the registry', async () => {
+    const { controller, handler } = controllerWith(KEY.publicKeyBase64);
+    await expect(
+      controller.telnyx({ rawBody: BODY }, telnyxHeaders(KEY, BODY, AT)),
+    ).resolves.toEqual({ received: true });
     expect(handler.handle).toHaveBeenCalledWith({
       from: '+447700900777',
       body: 'On our way',
-      providerMessageId: 'SM0123',
+      providerMessageId: 'msg-0123',
       receivedAt: expect.any(Date),
     });
   });
 
-  it('refuses a forged, re-addressed or unsigned request with 403, and nothing is dispatched', async () => {
-    const { controller, handler } = controllerWith(URL);
-    const signature = twilio.getExpectedTwilioSignature(TOKEN, URL, PARAMS);
-    for (const [body, header] of [
-      [{ ...PARAMS, Body: 'Tampered' }, signature],
-      [PARAMS, twilio.getExpectedTwilioSignature('other-token', URL, PARAMS)],
-      [PARAMS, twilio.getExpectedTwilioSignature(TOKEN, `${URL}?x=1`, PARAMS)],
-      [PARAMS, undefined],
-      [{ ...PARAMS, NumMedia: 1 }, signature],
+  it('refuses a forged, tampered, re-keyed or unsigned delivery with 403, and dispatches nothing', async () => {
+    const { controller, handler } = controllerWith(KEY.publicKeyBase64);
+    const signed = telnyxHeaders(KEY, BODY, AT);
+    const tampered = Buffer.from(BODY.toString('utf8').replace('On our way', 'Tampered'), 'utf8');
+    for (const [body, headers] of [
+      [tampered, signed],
+      [BODY, telnyxHeaders(telnyxTestKey(), BODY, AT)],
+      [BODY, { ...signed, 'telnyx-signature-ed25519': 'forged' }],
+      [BODY, { ...signed, 'telnyx-timestamp': String(AT + 1) }],
+      [BODY, {}],
+      [undefined, signed],
     ] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- one forged request at a time.
-      await expect(controller.twilio({ body }, header)).rejects.toBeInstanceOf(ForbiddenException);
+      // oxlint-disable-next-line no-await-in-loop -- one forged delivery at a time.
+      await expect(controller.telnyx({ rawBody: body }, headers)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
     }
     expect(handler.handle).not.toHaveBeenCalled();
   });
 
-  it('is unavailable where nobody pointed Twilio at it', async () => {
-    const { controller } = controllerWith(undefined);
-    await expect(controller.twilio({ body: PARAMS }, 'sig')).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
+  it('refuses a correctly signed delivery outside the 300 s window, either way', async () => {
+    const { controller, handler } = controllerWith(KEY.publicKeyBase64);
+    for (const at of [AT - 301, AT + 301]) {
+      // oxlint-disable-next-line no-await-in-loop -- one stale delivery at a time.
+      await expect(
+        controller.telnyx({ rawBody: BODY }, telnyxHeaders(KEY, BODY, at)),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    }
+    // The edge of the window is inside it.
+    await expect(
+      controller.telnyx({ rawBody: BODY }, telnyxHeaders(KEY, BODY, AT - 300)),
+    ).resolves.toEqual({ received: true });
+    expect(handler.handle).toHaveBeenCalledTimes(1);
   });
 
-  it('answers a signed message with no sender without dispatching it', async () => {
-    const { controller, handler } = controllerWith(URL);
-    const params = { MessageSid: 'SM9', Body: 'x' };
-    const signature = twilio.getExpectedTwilioSignature(TOKEN, URL, params);
-    await controller.twilio({ body: params }, signature);
+  it('is unavailable where no public key is deployed, or a malformed one', async () => {
+    for (const key of [undefined, 'not-a-key']) {
+      const { controller } = controllerWith(key);
+      // oxlint-disable-next-line no-await-in-loop -- one deployment at a time.
+      await expect(
+        controller.telnyx({ rawBody: BODY }, telnyxHeaders(KEY, BODY, AT)),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    }
+  });
+
+  it('answers every other verified event, or a reply with no sender, without dispatching it', async () => {
+    const { controller, handler } = controllerWith(KEY.publicKeyBase64);
+    for (const body of [
+      inboundMessageBody({ id: 'm2', from: '+447700900777', text: 'x', eventType: 'message.sent' }),
+      inboundMessageBody({ id: 'm3', from: 'not-a-number', text: 'x' }),
+      Buffer.from('not json', 'utf8'),
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one event at a time.
+      await expect(
+        controller.telnyx({ rawBody: body }, telnyxHeaders(KEY, body, AT)),
+      ).resolves.toEqual({ received: false });
+    }
     expect(handler.handle).not.toHaveBeenCalled();
   });
 

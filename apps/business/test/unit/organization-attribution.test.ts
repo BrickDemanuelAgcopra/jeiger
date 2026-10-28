@@ -79,7 +79,7 @@ const NUMBER_ROW = {
   campaignId: CAMPAIGN,
   businessId: SHOP,
   number: '+442071838750',
-  provider: 'twilio',
+  provider: 'telnyx',
   createdAt: AT,
   releasedAt: null,
 };

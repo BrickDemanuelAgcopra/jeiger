@@ -41,9 +41,12 @@ import { FormMessage } from '@/components/form-message';
 
 export function SignInForm({
   next,
+  email,
   csrfField,
 }: {
   readonly next: string | undefined;
+  /** Prefilled when `/signup` found the address already registered (TASK-198); never from a URL. */
+  readonly email?: string | undefined;
   /** Rendered on the server — see `login/page.tsx`. */
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
@@ -111,6 +114,7 @@ export function SignInForm({
         label={t('email')}
         autoComplete="username"
         required
+        defaultValue={email}
         error={fieldError(passwordState, 'email')}
       />
       <Input

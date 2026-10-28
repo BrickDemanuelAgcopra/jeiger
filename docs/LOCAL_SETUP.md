@@ -52,7 +52,8 @@ cp apps/api/.env.example apps/api/.env
 
 The store URLs in every `.env.example` already match these containers. Third-party
 values are non-functional placeholders — replace them with your own sandbox
-credentials before exercising Stripe, Twilio, Maps or an LLM provider.
+credentials before exercising Stripe, Telnyx (whose keys `.env.example` leaves unset;
+locally SMS is the console sink either way), Maps or an LLM provider.
 
 ## What is running
 

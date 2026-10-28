@@ -40,7 +40,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Button, Icon } from '@jeiger/ui';
-import type { ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
+import { unpayableBusinessIds, type ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
 
 import { glassPanel } from '@/lib/glass';
 import { Gate } from '@/components/can/gate';
@@ -142,6 +142,7 @@ export default async function HomePage(): Promise<React.JSX.Element> {
          */
         availability={signedIn ? cardAvailability(page.actions) : SIGNED_OUT_AVAILABILITY}
         quotaResets={signedIn ? cardQuotaResets(page.actions) : {}}
+        initialUnpayable={unpayableBusinessIds(page)}
       />
     </div>
   );

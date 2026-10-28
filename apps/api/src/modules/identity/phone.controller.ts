@@ -14,7 +14,7 @@
  * **`@OtpThrottle()`, not `@AuthThrottle()`.** `security/throttle-buckets.ts`
  * has held the tighter bucket since P04 waiting for exactly this controller:
  * five requests per five minutes, because every one of them costs real money at
- * Twilio and an unbounded one is both an SMS-pumping fraud and a brute-force
+ * the SMS vendor and an unbounded one is both an SMS-pumping fraud and a brute-force
  * path against a six-digit code. It sits *on top of* the per-phone and per-IP
  * hourly ceilings in `OtpThrottle`, which a rate limiter cannot express — those
  * follow the number and the origin, across challenges and across connections.

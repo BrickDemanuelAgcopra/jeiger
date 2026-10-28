@@ -16541,6 +16541,40 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/canva/design": {
+    "post": {
+      "operationId": "CanvaController_design_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/canva/import": {
+    "post": {
+      "operationId": "CanvaController_import_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "201": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/chat": {
     "post": {
       "operationId": "EventChatController_join_v1",
@@ -18678,6 +18712,22 @@
       }
     }
   },
+  "/api/v1/gifts/payable-businesses": {
+    "get": {
+      "operationId": "GiftsController_payableBusinesses_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId!:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GiftPayableBusinessesResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/gifts/quote": {
     "get": {
       "operationId": "GiftsController_quote_v1",
@@ -20524,6 +20574,65 @@
       "responses": {
         "200": "application/json:CanResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/canva": {
+    "get": {
+      "operationId": "CanvaController_status_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "CanvaController_disconnect_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/canva/callback": {
+    "post": {
+      "operationId": "CanvaController_callback_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CanvaCallbackDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/canva/connect": {
+    "post": {
+      "operationId": "CanvaController_connect_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CanvaConnectDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },

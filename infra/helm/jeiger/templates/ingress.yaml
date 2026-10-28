@@ -63,6 +63,15 @@ metadata:
     cert-manager.io/private-key-rotation-policy: Never
     cert-manager.io/private-key-algorithm: RSA
     cert-manager.io/private-key-size: "2048"
+    {{- with $.Values.global.edgeHeadersCleared }}
+    # The edge's geolocation headers, blanked: nothing in front of NGINX sets
+    # them, so a value that arrives is the client's own claim of a country
+    # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
+    # value is `proxy_set_header Name "";`, which NGINX does not send on.
+    {{- $cleared := list }}
+    {{- range . }}{{ $cleared = append $cleared (printf "%s:" .) }}{{ end }}
+    nginx.org/proxy-set-headers: {{ join "," $cleared | quote }}
+    {{- end }}
     {{- if $d.ingress.websocket }}
     nginx.org/websocket-services: {{ $name }}
     {{- if $d.ingress.routeByGame }}

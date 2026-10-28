@@ -510,6 +510,7 @@
     "quotaUsed": "Ya has usado lo que tu plan permite para esto, por ahora.",
     "quotaUsedUntil": "Ya has usado lo que tu plan permite para esto. Podrás volver a usarlo a partir del {at, date, medium} a las {at, time, short}.",
     "upgradeLabel": "Mejorar",
+    "giftUnavailable": "Esta tienda aún no está preparada para regalos",
     "dateInvitee": {
       "title": "Una cita en torno a {name}",
       "description": "¿Con quién es la cita? Tus coincidencias pueden ser invitadas de inmediato.",
@@ -1115,6 +1116,18 @@
       "coverSet": "Hay una foto de portada. Sube otra para sustituirla.",
       "uploading": "Subiendo…",
       "uploadFailed": "No se pudo subir esa foto.",
+      "canva": {
+        "heading": "Diseñar con Canva",
+        "hint": "Crea una portada de 1080×1080 en Canva y tráela aquí. Se revisa como cualquier imagen subida.",
+        "connect": "Conectar Canva",
+        "reconnect": "Volver a conectar Canva",
+        "design": "Diseñar en Canva",
+        "open": "Abrir tu diseño en Canva (pestaña nueva)",
+        "import": "Usar mi diseño de Canva",
+        "imported": "Tu diseño de Canva es la portada.",
+        "importedPending": "Tu diseño de Canva es la portada; se verá en cuanto se revise.",
+        "disconnect": "Desconectar Canva"
+      },
       "ai": {
         "prompt": "Describe el evento en una frase",
         "button": "Escribir una descripción por mí"
@@ -4780,7 +4793,8 @@
       "wishlisted": "En tu lista",
       "rate": "Calificar",
       "gift": "Regalar",
-      "meetup": "Crear Meetup",
+      "createEvent": "Crear evento",
+      "meetup": "Crear evento Meetup",
       "date": "Organizar una cita"
     },
     "comments": {

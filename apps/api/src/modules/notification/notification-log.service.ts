@@ -34,7 +34,7 @@ export interface DeliveryLogEntry {
   readonly channel: NotificationChannel;
   readonly locale: string;
   readonly outcome: DeliveryOutcome;
-  /** `smtp`, `sendgrid`, `brevo`, `twilio`, `inbox`, or `none` when nothing ran. */
+  /** `smtp`, `sendgrid`, `brevo`, `telnyx`, `inbox`, or `none` when nothing ran. */
   readonly provider: string;
   readonly providerMessageId?: string | undefined;
   readonly attempt: number;
