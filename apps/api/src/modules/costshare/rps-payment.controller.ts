@@ -8,7 +8,7 @@
  * | `POST /events/:eventId/rps/split` | the loser, after a No: the share they will pay (50–100) |
  * | `POST /events/:eventId/rps/cancel` | the loser: Cancel the date |
  *
- * No `@Requires`: each POST **answers a result**, the way a pick plays a game
+ * No `@Requires()`: each POST **answers a result**, the way a pick plays a game
  * already started (`GamesController`'s waiver), so the requires sweep waives
  * all three as `universal`. Gating them on `rps.challenge` would refuse the
  * invitee — who never chose the scheme — the only way to say no to paying.

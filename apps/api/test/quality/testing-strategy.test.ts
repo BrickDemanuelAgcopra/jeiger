@@ -187,7 +187,7 @@ const SCENARIOS: readonly Scenario[] = [
       },
       {
         file: 'apps/api/test/integration/rps.integration.test.ts',
-        title: 'confirms the event on FIFTY_FIFTY rather than forfeiting an unplayable window',
+        title: 'proposes FIFTY_FIFTY to both rather than forfeiting an unplayable window',
       },
       {
         file: 'apps/api/test/integration/rps.integration.test.ts',

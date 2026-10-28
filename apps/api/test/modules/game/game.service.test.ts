@@ -684,8 +684,10 @@ describe('the outage fallback', () => {
     expect(harness.binding.bound).toHaveLength(0);
     expect(game?.winnerId).toBeNull();
     expect(harness.log.kinds()).toContain('fallback');
-    // A 50-50 confirmation is a confirmation too: the venue is asked (P75).
-    expect(harness.binding.announced).toEqual([EVENT_ID]);
+    // TASK-211: the 50-50 is proposed, not confirmed — nothing is announced
+    // until both say yes; the question's expiry is scheduled after commit.
+    expect(harness.binding.announced).toEqual([]);
+    expect(harness.binding.scheduled).toEqual([{ eventId: EVENT_ID, answerBy: ANSWER_BY }]);
   });
 
   it('a recent heartbeat means no outage, so the window forfeits normally', async () => {
