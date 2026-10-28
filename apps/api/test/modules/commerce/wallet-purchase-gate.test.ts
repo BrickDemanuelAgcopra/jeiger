@@ -3,7 +3,7 @@
  * gated, and nothing else about the wallet is.
  *
  * `POST /me/wallet/purchases` carries `@Requires('wallet.purchase')`, and the
- * `consumables` flag — off by default and in no phase list — is the only flag
+ * `consumables` flag — off by default and HELD by both phase scripts — is the only flag
  * gating that capability. Run through the real `RequiresGuard` and the real
  * `EntitlementResolver`, with a flags fake that answers from the catalogue's
  * own `flagsGating`:
@@ -124,13 +124,15 @@ describe('the catalogue', () => {
     expect(evaluateFlag('consumables', FLAG_DEFAULT_RECORD, {})).toBe(false);
   });
 
-  it('puts consumables in no phase list', () => {
+  it('holds consumables in both phase scripts, so no rollout turns it on', () => {
     for (const script of ['phase4-flags.sh', 'phase5-flags.sh']) {
       const text = readFileSync(
         new URL(`../../../../../infra/release/${script}`, import.meta.url),
         'utf8',
       );
-      expect(text, script).not.toMatch(/\bconsumables\b/u);
+      const held = /^readonly HELD=\(([^)]*)\)/mu.exec(text)?.[1] ?? '';
+      expect(held.split(/\s+/u), script).toContain('consumables');
+      expect(text.match(/\bconsumables\b/gu), script).toHaveLength(1);
     }
   });
 

@@ -1723,7 +1723,7 @@ trigger event → template lookup → audience resolution → preference & suppr
     Packs are `consumable_skus` with country-else-global prices (both ship empty); a Stripe purchase records a
     pending `consumable` transaction before the PaymentIntent and is credited once on `payment_intent.succeeded`.
     Coins stay `coin_ledger`'s, P102. **TASK-210 (q1337):** `POST /me/wallet/purchases` is
-    `@Requires('wallet.purchase')`, a boolean behind the `consumables` flag (off, in no phase list); reading the wallet,
+    `@Requires('wallet.purchase')`, a boolean behind the `consumables` flag (off, `HELD` by both phase scripts); reading the wallet,
     weekly grants and spending are not gated by it, and recording a store purchase (`/me/store`) is unchanged.
 - **Ad auction:** `rank = bid × quality × relevance` computed at query time from cached campaign state; invalid-click filtering by device/IP heuristics; pacing via Redis budgets.
   - **As built (P79, ADR-087).** `modules/ads`. An **advertiser** is a business billed through a *billing member*

@@ -1,4 +1,4 @@
-- [x] TASK-210 · 2026-10-28 · PAY-2 · PRD §12 q1337 (new) · **Buying consumables packs is gated** — `POST /me/wallet/purchases` carries `@Requires('wallet.purchase')`, a new boolean capability behind a new flag `consumables` (off by default, in no phase list); the requires-sweep waiver is gone; reading the wallet, weekly grants and spending are unchanged.
+- [x] TASK-210 · 2026-10-28 · PAY-2 · PRD §12 q1337 (new) · **Buying consumables packs is gated** — `POST /me/wallet/purchases` carries `@Requires('wallet.purchase')`, a new boolean capability behind a new flag `consumables` (off by default, held by both phase scripts); the requires-sweep waiver is gone; reading the wallet, weekly grants and spending are unchanged.
 
 ## Why
 
@@ -7,7 +7,7 @@ The prod operator's cross-check of the legal pages (2026-10-28): the Terms say J
 ## Code
 
 - `packages/contracts/src/feature-keys.ts`: `wallet.purchase`, `{ kind: 'boolean', audience: ['consumer'] }`.
-- `packages/contracts/src/flag-keys.ts`: `consumables`, gating `wallet.purchase` alone. A missing row is `FLAG_DEFAULT_RECORD`, which is off, and the flag is in neither `infra/release/phase4-flags.sh` nor `phase5-flags.sh`.
+- `packages/contracts/src/flag-keys.ts`: `consumables`, gating `wallet.purchase` alone. A missing row is `FLAG_DEFAULT_RECORD`, which is off, and both `infra/release/phase4-flags.sh` and `phase5-flags.sh` list it in `HELD`, so no rollout turns it on. (The operator asked for "in no phase list"; `phase-flags.test.ts` requires every catalogued flag in exactly one list, and `HELD` is the list that keeps a flag off, as for `virtual_goods`. CI run 40633977926 failed on this.)
 - `apps/api/src/modules/commerce/wallet/me-wallet.controller.ts`:
   - `@Requires('wallet.purchase')` on `purchase`;
   - the header says why;
@@ -16,7 +16,7 @@ The prod operator's cross-check of the legal pages (2026-10-28): the Terms say J
 - `apps/api/test/requires-sweep.e2e.test.ts`: the `MeWalletController` `acquisition` waiver is removed.
 - `apps/api/test/modules/commerce/wallet-purchase-gate.test.ts` (new) runs through the real `RequiresGuard` and `EntitlementResolver`, with flags answered from the catalogue's `flagsGating`:
   - `flagsGating('wallet.purchase')` is exactly `['consumables']`, and the default record evaluates off;
-  - neither phase list names it;
+  - both phase scripts hold it in `HELD` and name it nowhere else;
   - only `purchase` is gated;
   - flag off → 403 `flag`, and the purchase service is never called;
   - flag on with no plan cell → 403 `plan`;
