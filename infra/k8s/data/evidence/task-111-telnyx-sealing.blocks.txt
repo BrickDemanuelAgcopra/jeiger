@@ -1,29 +1,31 @@
 # DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
 #
 # TASK-111 · AUTH-1 · AUTH-2 · NOT-1 · RST-2 · AIP-1 · PRD §12 q1221 · ADR-175 — seal the owner's
-# Telnyx keys into STAGING (then, after staging acceptance, PROD) with
-# `seal-app-secrets.sh <env> --telnyx`. Every value is typed only at the script's hidden `read -s`
-# prompts, from the owner's password manager / Telnyx Mission Control: never in chat, a file, an
-# argument or this block. No flag moves here.
-#
-# NOTHING HERE RUNS BEFORE #165 MERGES.
+# Telnyx keys into PROD with `seal-app-secrets.sh prod --telnyx`. PROD ONLY: the owner decided on
+# 2026-10-27 that Telnyx skips staging (one Telnyx account, one messaging profile, prod webhooks).
+# Staging stays without TELNYX_* keys, so there SMS/voice keep answering "unavailable".
+# Every value is typed only at the script's hidden `read -s` prompts, from the owner's password
+# manager / Telnyx Mission Control: never in chat, a file, an argument or this block. No flag
+# moves here.
 #
 # WAITS FOR, in order:
-#   P1  #165 (TASK-111) merged to main.
-#   P2  A release tag that contains #165's merge commit, deployed to the environment being sealed
-#       (staging first; the prod operator dispatches it:
-#         gh workflow run deploy.yml -f tag=<that tag> -f environment=staging
-#       and that run finishes green). Prod only after staging's V2 passed.
-#   O0  The owner's Telnyx setup in Mission Control, for THIS environment (separate keys per env):
-#       - an API key (v2);
-#       - a Messaging Profile with Advanced Opt-Out ON and the sending number(s) in it; its inbound
-#         webhook URL = https://api.staging.jeiger.com/api/v1/webhooks/sms/telnyx
-#         (prod: https://api.jeiger.com/api/v1/webhooks/sms/telnyx);
-#       - Keys & Credentials ▸ Public Key (base64, 44 characters);
-#       - for the voice OTP (optional): a TeXML application with an outbound voice profile, and the
-#         number it calls from (+E.164);
-#       - for the receptionist (optional): an outbound voice profile's id. Its webhook base is
-#         https://api.staging.jeiger.com/api/v1/webhooks/voice/telnyx (prod: api.jeiger.com).
+#   P1  #165 (TASK-111) merged to main — done, merge ed32cb2d.
+#   P2  A release tag that contains #165's merge commit (v0.7.10) running on PROD — the prod
+#       operator tags and dispatches it; local Claude dispatches nothing.
+#   O0  The owner's Telnyx setup in Mission Control (done 2026-10-27; names only, no values):
+#       - API key: the one Active v2 key (created 22 Oct 2026)                   → TELNYX_API_KEY
+#       - Messaging profile "jeiger-mesaging" (spelled so in the portal): Enabled, API V2,
+#         inbound webhook https://api.jeiger.com/api/v1/webhooks/sms/telnyx, Number Pool ON,
+#         Advanced Opt-Out (STOP/START/HELP) ON, the 718 number in it  → TELNYX_MESSAGING_PROFILE_ID
+#       - Keys & Credentials ▸ Public Key (base64, 44 characters)               → TELNYX_PUBLIC_KEY
+#       - TeXML application "jeiger-voice-otp": outbound voice profile "jeiger", the 718 number
+#         assigned, voice URL https://api.jeiger.com/api/v1/webhooks/voice/telnyx/incoming (POST)
+#                                                                         → TELNYX_VOICE_CONNECTION_ID
+#       - the 718 number in E.164 (+1718…)                                → TELNYX_VOICE_FROM_NUMBER
+#       - outbound voice profile "jeiger" (US/CA + South & Southeast Asia) → TELNYX_OUTBOUND_VOICE_PROFILE_ID
+#       - not from Telnyx: https://api.jeiger.com/api/v1/webhooks/voice/telnyx → TELNYX_VOICE_WEBHOOK_BASE_URL
+#   Known gap, not a blocker for sealing: no 10DLC brand/campaign yet (Jeiger LLC's EIN is
+#   pending), so carriers may block or filter SMS to US numbers until it is registered.
 #
 # Shape: 1–2 read-only checks → 3 probe → 4 seal (writes three repo files in the node's checkout) →
 # 5 check the diff → 6 copy back; local Claude opens the 3-file sealed-manifest PR; operator review;
@@ -31,8 +33,8 @@
 # Unless a step says PowerShell, every command runs as the owner on jeiger-1 over
 # `ssh -t brick@84.247.158.100` (the script reads from a terminal), in the checkout where
 # `--smtp-url` was sealed, in ONE shell session. Set the environment once:
-ENV=staging   # prod later: ENV=prod, API=api.jeiger.com
-API=api.staging.jeiger.com
+ENV=prod
+API=api.jeiger.com
 
 # ==================================================================================================
 # 1 · the checkout is main, contains #165's merge, and has --telnyx (read-only)
@@ -43,22 +45,22 @@ printf 'merge|%s\n' "${MERGE:-NONE}"
 [[ -n $MERGE ]] && git merge-base --is-ancestor "$MERGE" HEAD && echo 'head-contains-165|yes'
 grep -c '^if \[\[ \$MODE == --telnyx \]\]; then$' infra/k8s/bootstrap/seal-app-secrets.sh | sed 's/^/telnyx-mode|/'
 git rev-parse --show-toplevel | sed 's/^/checkout|/'
-# EXPECT: merge|<40 hex>, head-contains-165|yes, telnyx-mode|1, and the checkout path (step 6
-# copies from it). merge|NONE, no head-contains line, or telnyx-mode|0: STOP.
+# EXPECT: merge|ed32cb2dfb61038bf5681b08cb51d3e7656acf5f, head-contains-165|yes, telnyx-mode|1, and
+# the checkout path (step 6 copies from it). merge|NONE, no head-contains line, or telnyx-mode|0: STOP.
 
 # ==================================================================================================
-# 2 · the environment's api-core runs a tag that contains #165 (read-only)
+# 2 · prod's api-core runs a tag that contains #165 (read-only)
 # ==================================================================================================
 IMG="$(sudo k3s kubectl -n "$ENV" get deployment api-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
 REF="${IMG%%@*}"; TAG="${REF##*:}"
 printf 'image|%s\ntag|%s\n' "$IMG" "$TAG"
 git merge-base --is-ancestor "$MERGE" "refs/tags/${TAG}" && echo 'tag-contains-165|yes'
 sudo k3s kubectl -n "$ENV" rollout status deployment/api-core --timeout=120s
-# EXPECT: tag| is P2's tag, tag-contains-165|yes, "successfully rolled out". No tag-contains-165
-# line: STOP — P2 has not happened.
+# EXPECT: tag| is P2's tag (v0.7.10 or later), tag-contains-165|yes, "successfully rolled out".
+# No tag-contains-165 line (prod still on v0.7.9): STOP — P2 has not happened.
 
 # ==================================================================================================
-# 3 · probe (writes nothing): the inbound route exists and is unconfigured
+# 3 · probe (writes nothing): the inbound routes exist and are unconfigured
 # ==================================================================================================
 curl -sS -o /dev/null -w 'inbound|%{http_code}\n' -X POST -H 'content-type: application/json' \
   --data-binary '{}' "https://${API}/api/v1/webhooks/sms/telnyx"
@@ -67,20 +69,20 @@ curl -sS -o /dev/null -w 'voice|%{http_code}\n' -X POST "https://${API}/api/v1/w
 # have #165: STOP. Any other code: STOP and paste it.
 
 # ==================================================================================================
-# 4 · seal the Telnyx keys into the three Secrets (up to seven hidden prompts)
+# 4 · seal the Telnyx keys into the three prod Secrets (seven hidden prompts)
 # ==================================================================================================
 sudo infra/k8s/bootstrap/seal-app-secrets.sh "$ENV" --telnyx
 # Before it asks, it holds each committed manifest (api-core, api-worker, notification-worker) to
 # the LIVE SealedSecret key by key. A key that differs, or a live object it cannot read: it
 # refuses, seals nothing and asks nothing — STOP and paste the output.
-# Then, at hidden prompts, in this order (nothing is echoed):
+# Then, at hidden prompts, in this order (nothing is echoed), each from O0's row:
 #   TELNYX_API_KEY, TELNYX_MESSAGING_PROFILE_ID, TELNYX_PUBLIC_KEY        — required
-#   TELNYX_VOICE_CONNECTION_ID, TELNYX_VOICE_FROM_NUMBER                  — both, or Enter twice
-#   TELNYX_OUTBOUND_VOICE_PROFILE_ID, TELNYX_VOICE_WEBHOOK_BASE_URL       — both, or Enter twice
-#     (the base is https://<API>/api/v1/webhooks/voice/telnyx, exactly)
+#   TELNYX_VOICE_CONNECTION_ID, TELNYX_VOICE_FROM_NUMBER                  — the voice OTP pair
+#   TELNYX_OUTBOUND_VOICE_PROFILE_ID, TELNYX_VOICE_WEBHOOK_BASE_URL       — the receptionist pair
+#     (the base is https://api.jeiger.com/api/v1/webhooks/voice/telnyx, exactly, no trailing /)
 # A value not shaped like its key, a required one skipped, or half a pair: it refuses and nothing
 # is written. Success ends "sealed <keys> into jeiger-api-core jeiger-api-worker
-# jeiger-notification-worker (<env>); notification-worker gets TELNYX_API_KEY
+# jeiger-notification-worker (prod); notification-worker gets TELNYX_API_KEY
 # TELNYX_MESSAGING_PROFILE_ID only."
 
 # ==================================================================================================
@@ -90,21 +92,21 @@ git status --porcelain
 git diff --numstat
 git diff -- "infra/k8s/secrets/${ENV}/" | grep '^[-+]    ' | sed 's/: .*//' | sort | uniq -c
 git diff -- "infra/k8s/secrets/${ENV}/" | grep '^[-+]    ' | grep -vc '^[-+]    TELNYX_[A-Z_]*: Ag'
-# EXPECT: three " M infra/k8s/secrets/<env>/jeiger-{api-core,api-worker,notification-worker}…";
-# the first seal adds up to 7 lines to api-core and api-worker and 2 to notification-worker (a
-# rotation also removes the same count); the uniq list shows only "+    TELNYX_…" (and "-    TELNYX_…"
-# on a rotation); the last count is 0. Anything else: STOP and paste it;
-# `git checkout -- infra/k8s/secrets` restores the files.
+# EXPECT: three " M infra/k8s/secrets/prod/jeiger-{api-core,api-worker,notification-worker}…";
+# this first seal adds 7 lines to api-core and api-worker and 2 to notification-worker; the uniq
+# list shows only "+    TELNYX_…"; the last count is 0. The TWILIO_* lines stay untouched (v0.7.9
+# rollback, TASK-111a). Anything else: STOP and paste it; `git checkout -- infra/k8s/secrets`
+# restores the files.
 
 # ==================================================================================================
 # 6 · copy back (owner, PowerShell on the PC), then reset the node's checkout
 # ==================================================================================================
 #   $s = "<the scratchpad path local Claude gives you>"
 #   foreach ($n in 'api-core','api-worker','notification-worker') {
-#     scp "brick@84.247.158.100:<checkout from step 1>/infra/k8s/secrets/<env>/jeiger-$n.sealedsecret.yaml" "$s\jeiger-$n.<env>.sealed.yaml"
+#     scp "brick@84.247.158.100:<checkout from step 1>/infra/k8s/secrets/prod/jeiger-$n.sealedsecret.yaml" "$s\jeiger-$n.prod.sealed.yaml"
 #   }
 #   ssh brick@84.247.158.100 "cd <checkout from step 1> && git checkout -- infra/k8s/secrets && git status --porcelain | wc -l"   # must print 0
-# Then local Claude checks each copy against main (only TELNYX_* lines differ, every other line
+# Then local Claude checks each copy against main (only TELNYX_* lines added, every other line
 # byte-identical) and opens the 3-file sealed-manifest PR from main with steps 1–5's raw output.
 # The operator reviews it; local Claude merges after VERDICT: approve.
 
@@ -118,7 +120,7 @@ git diff -- "infra/k8s/secrets/${ENV}/" | grep '^[-+]    ' | grep -vc '^[-+]    
 #     sudo k3s kubectl -n "$ENV" get secret "jeiger-$n" -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}' | tr ' ' '\n' | grep -c '^TELNYX_'
 #   done
 #                                    # each: generation +1 and Synced True; the counts are the key
-#                                    # names sealed (api-core/api-worker up to 7, notification-worker 2)
+#                                    # names sealed (api-core 7, api-worker 7, notification-worker 2)
 #                                    # — key names only, never a value
 #   sudo k3s kubectl -n "$ENV" rollout restart deployment/api-core deployment/api-worker deployment/notification-worker
 #   for d in api-core api-worker notification-worker; do sudo k3s kubectl -n "$ENV" rollout status "deployment/$d" --timeout=10m; done
@@ -132,21 +134,27 @@ for d in api-core api-worker notification-worker; do
 done
 curl -sS -o /dev/null -w 'inbound-unsigned|%{http_code}\n' -X POST -H 'content-type: application/json' \
   --data-binary '{}' "https://${API}/api/v1/webhooks/sms/telnyx"
+curl -sS -o /dev/null -w 'voice-unsigned|%{http_code}\n' -X POST "https://${API}/api/v1/webhooks/voice/telnyx/incoming"
 # EXPECT: each *-config-errors|0 (the env validator names a key it refuses; nothing logs a value),
-# and inbound-unsigned|403 — the route now holds a public key and refuses an unsigned delivery
-# (it was 503 at step 3). 503: the key is not in api-core — re-check A1's counts.
+# inbound-unsigned|403 and voice-unsigned|403 — both routes now hold the public key and refuse an
+# unsigned delivery (they were 503 at step 3). 503: the keys are not in api-core — re-check A1.
 
 # ==================================================================================================
-# V2 · owner acceptance on STAGING (TASK-111's acceptance; staging switches are the owner's)
+# V2 · owner acceptance on PROD (TASK-111's acceptance; prod flags stay as they are)
 # ==================================================================================================
-#   a. Phone OTP: verify a phone you own on staging; the SMS arrives. Then "call me instead":
-#      the call says the code twice (only if the voice pair was sealed).
-#   b. Inbound: reply to a Guest Manager text sent to that phone; the reply shows on that thread.
-#   c. Receptionist (only if its pair was sealed): on a staging listing with the add-on, buy a
-#      number, call it, stay silent once, ask for a transfer.
+#   a. Phone OTP: verify a phone you own on jeiger.com; the SMS arrives (a US number may be
+#      filtered until 10DLC is registered — say which country the phone is in). Then "call me
+#      instead": the call from the 718 number says the code twice.
+#   b. Inbound: reply to a JEIGER text on that phone; the reply shows on that thread.
+#   c. TeXML signature (operator item 5): call the 718 number from your phone. "Not in service"
+#      means Telnyx signed the TeXML callback and verify() passed; a Telnyx error tone/message
+#      means 403. Local Claude then reads, read-only, the status code of that POST to
+#      /webhooks/voice/telnyx/incoming and only whether the header NAMES
+#      telnyx-signature-ed25519 / telnyx-timestamp were present — never a value — and records it
+#      in q1221 and completed/TASK-111.md. 403: a separate small PR (per-number URL secret).
+#   d. Receptionist (only on a listing with the add-on): buy a number, call it, stay silent once,
+#      ask for a transfer.
 #   Each one that fails: paste what you saw; local Claude reads the api-core logs read-only.
-#   PROD: the same steps 1–A1, V1 with ENV=prod API=api.jeiger.com, after the operator's
-#   go-ahead; V2 on prod is the owner's call (prod flags stay as they are).
 
 # ==================================================================================================
 # R1 · rollback (V1 or V2 fails and the keys must come out)
@@ -163,4 +171,5 @@ curl -sS -o /dev/null -w 'inbound-unsigned|%{http_code}\n' -X POST -H 'content-t
 #          sudo k3s kubectl -n "$ENV" get secret "jeiger-$n" -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}' | tr ' ' '\n' | grep -c '^TELNYX_'
 #        done                        # expect 0 each; a non-zero count: STOP and report
 #        sudo k3s kubectl -n "$ENV" rollout restart deployment/api-core deployment/api-worker deployment/notification-worker
-#   3. Re-run V1: inbound-unsigned|503 again — SMS unavailable, the state before.
+#   3. Re-run V1: inbound-unsigned|503 and voice-unsigned|503 again — SMS/voice unavailable, the
+#      state before.
