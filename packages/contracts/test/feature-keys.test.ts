@@ -29,7 +29,8 @@ describe('FEATURE_KEYS', () => {
     // P101b · `ADS-3` added `enterprise.routing` and `enterprise.feeds` (§27 row 1).
     // P101c · `ADS-3` added `enterprise.ads` (§26 row 4).
     // TASK-177 · `EVT-18` added `canva.design`.
-    expect(FEATURE_KEYS).toHaveLength(69);
+    // TASK-210 · `PAY-2` added `wallet.purchase`.
+    expect(FEATURE_KEYS).toHaveLength(70);
     expect(FEATURE_KEY_META.guest_manager).toEqual({ kind: 'boolean', audience: ['business'] });
     expect(FEATURE_KEY_META.early_access).toEqual({
       kind: 'boolean',

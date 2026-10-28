@@ -48,6 +48,8 @@ export const FEATURE_KEYS = [
   'dating.superswipe',
   'dating.spotlight',
   'dating.note',
+  // TASK-210 · `PAY-2`: buying a consumables pack; behind `consumables` (PRD §12 q1337).
+  'wallet.purchase',
   'dating.backtrack',
   'dating.extend',
   'dating.rematch',
@@ -217,6 +219,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'dating.superswipe': { kind: 'quota', audience: ['consumer'] },
   'dating.spotlight': { kind: 'quota', audience: ['consumer'] },
   'dating.note': { kind: 'quota', audience: ['consumer'] },
+  'wallet.purchase': { kind: 'boolean', audience: ['consumer'] },
   'dating.backtrack': { kind: 'boolean', audience: ['consumer'] },
   'dating.extend': { kind: 'quota', audience: ['consumer'] },
   'dating.rematch': { kind: 'quota', audience: ['consumer'] },

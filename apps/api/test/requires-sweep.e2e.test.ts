@@ -398,8 +398,6 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeBillingController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MePayoutsController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MeSubscriptionsController', handlers: 'all', reason: 'acquisition' },
-  // P68 · `PAY-2`. Buying a consumable pack is how an account acquires credits.
-  { controller: 'MeWalletController', handlers: 'all', reason: 'acquisition' },
   // P78: recording what the App Store or Play already sold — a plan or a pack.
   { controller: 'MeStoreController', handlers: 'all', reason: 'acquisition' },
   // P70 · `VER-2`. Being verified as an organizer is standing an account
