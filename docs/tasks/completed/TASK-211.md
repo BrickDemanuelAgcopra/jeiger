@@ -36,6 +36,7 @@ Design 1736fb21, owner-confirmed to the prod operator on 2026-10-28, with the op
 
 - `EVENT_GAME_CANCEL` / `EventGameCancelProvider` → `EventService.cancelAsGameLoser`: the existing cancel without the edit check (cost share proved who was asked).
 - It keeps the cutoff, `status = cancelled`, the cancel audit row naming the loser, and `event.cancelled`, which cost share already answers with `organizer_cancel`. No new event state.
+- Cost share checks the asker under its own lock, which is released before the event module cancels, so the loser's Yes can land in between. `cancelAsGameLoser` therefore re-reads the event under `FOR UPDATE` (the lock every negotiation move takes) inside its own transaction and refuses (`not_cancellable` → 409) unless it is still `PartiallyAccepted` and published. A Yes that lands first wins: Confirmed, and nothing is cancelled (the prod operator's review of 9c51f504).
 
 **Game:**
 
@@ -45,6 +46,10 @@ Design 1736fb21, owner-confirmed to the prod operator on 2026-10-28, with the op
 ## Code (web)
 
 See the PR description: the pop-up component, where it is mounted, and the en/es strings.
+
+## Copy
+
+Owner-approved through the prod operator on 2026-10-28, with one change: the result sheet's headline is "You lost the match." / "{opponent} lost the match." instead of "The bill's on you." / "The bill's on {opponent}." (`packages/ui` and `packages/ui-native`, their tests, and the web e2e that assert it). Every other string in PR #181's description stands.
 
 ## Tests
 
@@ -56,12 +61,14 @@ See the PR description: the pop-up component, where it is mounted, and the en/es
     - the splits 70 and 60, and refused ones (40, 55, 101);
     - the winner's Yes and No;
     - Cancel the date from the result and from the picker, refused for the winner and a stranger, a second cancel, and past the cutoff;
+    - Yes first, then Cancel (409), and a Yes landing between Cancel's check and the event's cancel (409, still Confirmed);
     - the 50/50 needing both, and one No ending it;
     - an expired event.
   - `rps-binding.test.ts` is rewritten: it proposes and asks, no `rps_resolved`, `confirm`, `writeSplit` 90/70/50, the fallback asks both, and idempotency.
-  - Also: `event-lifecycle.test.ts` (the loser's cancel); game fakes and tests (expiry scheduled, nothing announced); `game-events.test.ts`; the data-rights export; contracts `rps-payment.test.ts`.
+  - Also: `event-lifecycle.test.ts` (the loser's cancel takes the row lock, and a Confirmed date is not cancelled); game fakes and tests (expiry scheduled, nothing announced); `game-events.test.ts`; the data-rights export; contracts `rps-payment.test.ts`.
 - **Integration:**
   - `rps-challenge.integration.test.ts`: PRD §7.1 steps 1–6, where the result waits and a forged Yes from the winner gets 409. The loser's Yes confirms it, a second Yes gets 409, and `event.confirmed` (settlement's only trigger) is published once.
+  - `rps-challenge.integration.test.ts`, against the event module's real cancel: Cancel the date → cancelled by the loser, no `event.confirmed`; and the loser's Yes committing between Cancel's check and the cancel → Cancel 409, the event published and Confirmed, `event.confirmed` once, the answer `yes`.
   - `rps.integration.test.ts`: the timer-decided result waits and the organizer-loser's Yes confirms it; the outage 50/50 confirms on the second Yes; the sweep proposes rather than confirms.
 - **Snapshots:** OpenAPI surface (the four routes) and the CHECK catalogues.
 - Evidence: the PR's CI run id. Locally only lint, typecheck and format (owner, 2026-10-25).

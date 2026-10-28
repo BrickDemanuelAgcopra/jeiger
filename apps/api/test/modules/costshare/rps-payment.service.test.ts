@@ -70,8 +70,12 @@ function build(options: { readonly cancel?: 'cancelled' | 'not_cancellable' } = 
     snapshot: vi.fn(async () => ({ ...event })),
     lockForNegotiation: vi.fn(async () => ({ ...event })),
   };
+  const hooks: { beforeGameCancel?: () => Promise<void> } = {};
   const cancels = {
+    // The event module re-reads the state under its own row lock (EventService).
     cancelAsGameLoser: vi.fn(async () => {
+      await hooks.beforeGameCancel?.();
+      if (event.state !== 'PartiallyAccepted') return 'not_cancellable';
       const outcome = options.cancel ?? 'cancelled';
       if (outcome === 'cancelled') event.status = 'cancelled';
       return outcome;
@@ -108,7 +112,7 @@ function build(options: { readonly cancel?: 'cancelled' | 'not_cancellable' } = 
         loserPct: 50,
       })),
     );
-  return { service, event, rows, store, binding, cancels, notifier, lose, fallBack };
+  return { service, event, rows, store, binding, cancels, notifier, hooks, lose, fallBack };
 }
 
 const NOT_ASKED = { reason: 'illegal_transition' };
@@ -370,6 +374,33 @@ describe('Cancel the date (amendment d)', () => {
     await world.service.cancel(INVITEE, EVENT);
     await expect(world.service.cancel(INVITEE, EVENT)).rejects.toMatchObject(NOT_ASKED);
     expect(world.cancels.cancelAsGameLoser).toHaveBeenCalledTimes(1);
+  });
+
+  it('Yes first, then Cancel: 409, and the date stays confirmed', async () => {
+    const world = build();
+    await world.lose(INVITEE);
+
+    await world.service.confirm(INVITEE, EVENT, true);
+
+    await expect(world.service.cancel(INVITEE, EVENT)).rejects.toMatchObject(NOT_ASKED);
+    expect(world.event).toMatchObject({ status: 'published', state: 'Confirmed' });
+  });
+
+  it('a Yes landing between Cancel’s check and the event’s cancel wins: 409, nothing cancelled', async () => {
+    const world = build();
+    await world.lose(INVITEE);
+    world.hooks.beforeGameCancel = async () => {
+      await world.service.confirm(INVITEE, EVENT, true);
+    };
+
+    await expect(world.service.cancel(INVITEE, EVENT)).rejects.toMatchObject(NOT_ASKED);
+
+    expect(world.event).toMatchObject({ status: 'published', state: 'Confirmed' });
+    expect(world.binding.confirm).toHaveBeenCalledTimes(1);
+    expect(world.rows[0]).toMatchObject({ answer: 'yes' });
+    expect(world.notifier.rpsPayment).not.toHaveBeenCalledWith(
+      expect.objectContaining({ decision: 'cancelled the date. Nobody is charged.' }),
+    );
   });
 
   it('the winner cannot cancel while deciding a split (409)', async () => {

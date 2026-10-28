@@ -375,7 +375,7 @@ describe('PlayArena — a move', () => {
     );
     act(() => room.patch(snapshot()));
     act(() => room.message('match_decided', { winner: 'challengee', forfeitedBy: null }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent("The bill's on you.");
+    expect(await screen.findByRole('dialog')).toHaveTextContent('You lost the match.');
     expect(screen.getByRole('dialog')).toHaveTextContent('100%');
   });
 
@@ -384,7 +384,7 @@ describe('PlayArena — a move', () => {
     renderArena(room, {
       game: game({ state: 'Finished', outcome: 'win', currentCycle: undefined }),
     });
-    expect(await screen.findByRole('dialog')).toHaveTextContent("The bill's on Ravi.");
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Ravi lost the match.');
     expect(screen.getByRole('dialog')).toHaveTextContent('0%');
   });
 

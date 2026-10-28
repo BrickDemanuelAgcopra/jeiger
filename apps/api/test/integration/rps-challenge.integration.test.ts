@@ -90,6 +90,10 @@ import { InvitationService } from '../../src/modules/costshare/invitations/invit
 import { NegotiationService } from '../../src/modules/costshare/negotiation/negotiation.service.js';
 import { SchemeCatalogService } from '../../src/modules/costshare/schemes/scheme-catalog.service.js';
 import { EventStore } from '../../src/modules/event/event.store.js';
+import { EventService } from '../../src/modules/event/lifecycle/event.service.js';
+import { EventGameCancelProvider } from '../../src/modules/event/negotiation/event-game-cancel.provider.js';
+import { EventOnlineRules } from '../../src/modules/event/online/event-online-rules.js';
+import { OfficialEventRules } from '../../src/modules/event/official/official-event-rules.js';
 import { EventNegotiationProvider } from '../../src/modules/event/negotiation/event-negotiation.provider.js';
 import { DateEventMatchRegistry } from '../../src/modules/event/participants/date-event-match.registry.js';
 import { RpsChallengeListener } from '../../src/modules/game/challenge/rps-challenge.listener.js';
@@ -101,6 +105,7 @@ import { GameService } from '../../src/modules/game/game.service.js';
 import { RpsReminders } from '../../src/modules/game/reminders/rps-reminders.service.js';
 import { RpsGameLogService } from '../../src/modules/game/rps-game-log.service.js';
 import { RpsGameStore } from '../../src/modules/game/rps-game.store.js';
+import { fakeConfig as fakeEventConfig } from '../modules/event/support/event-fakes.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -166,8 +171,9 @@ function build(config: Record<string, unknown> = {}) {
     }),
   };
 
+  const eventStore = new EventStore(dataSource);
   const port = new EventNegotiationProvider(
-    new EventStore(dataSource),
+    eventStore,
     { loadEditable: async () => undefined } as never,
     {
       seal: (_field: string, value: string) => ({ envelope: Buffer.from(value), index: value }),
@@ -268,15 +274,50 @@ function build(config: Record<string, unknown> = {}) {
     configStore,
     negotiation,
   );
-  // TASK-211: the loser's answer. The event module's cancel is a recorder here.
-  const gameCancels: { eventId: string; userId: string }[] = [];
+  // TASK-211: the loser's answer, and "Cancel the date" through the event
+  // module's real cancel (its row lock and state re-check). `beforeGameCancel`
+  // runs between cost share's check and that cancel — where a race lands.
+  const eventBus = {
+    published: vi.fn(async () => undefined),
+    updated: vi.fn(async () => undefined),
+    cancelled: vi.fn(async () => undefined),
+  };
+  const eventConfig = fakeEventConfig({ 'event.cancel_cutoff_minutes': 0 });
+  const rbac = { can: vi.fn(async () => false) };
+  const eventService = new EventService(
+    dataSource,
+    eventStore,
+    { loadEditable: async () => undefined } as never,
+    {} as never,
+    eventConfig,
+    rbac as never,
+    { record: vi.fn(async () => undefined) } as never,
+    eventBus as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    { assign: async () => [], assignedTo: async () => [] } as never,
+    { ancestors: async () => [], get: async () => undefined } as never,
+    { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) } as never,
+    {} as never,
+    { record: async () => undefined } as never,
+    new EventOnlineRules(eventConfig),
+    {} as never,
+    matches,
+    { displayNamesOf: async () => new Map() } as never,
+    new OfficialEventRules({ allowsFeature: async () => true } as never, rbac as never),
+    {} as never,
+  );
+  const realCancels = new EventGameCancelProvider(eventService);
+  const hooks: { beforeGameCancel?: () => Promise<void> } = {};
   const payments = new RpsPaymentService(
     dataSource,
     port,
     {
-      cancelAsGameLoser: async (eventId: string, userId: string) => {
-        gameCancels.push({ eventId, userId });
-        return 'cancelled' as const;
+      cancelAsGameLoser: async (eventId: string, userId: string, reason: string) => {
+        await hooks.beforeGameCancel?.();
+        return realCancels.cancelAsGameLoser(eventId, userId, reason);
       },
     },
     store,
@@ -326,7 +367,8 @@ function build(config: Record<string, unknown> = {}) {
     invitations,
     games,
     payments,
-    gameCancels,
+    eventBus,
+    hooks,
     matches,
     denied,
     triggers,
@@ -376,6 +418,38 @@ async function seedDateEvent(invitee: { userId: string | null } = { userId: GUES
 function seal(pick: RpsHandKind): { pick: RpsHandKind; nonce: string; commit: string } {
   const nonce = randomBytes(RPS_NONCE_BYTES).toString('hex');
   return { pick, nonce, commit: rpsCommitHash(pick, nonce) };
+}
+
+/**
+ * PRD §7.1 steps 1–6 without the assertions: the challenge is sent, accepted
+ * and played; the organizer wins, so the guest is asked to pay.
+ */
+async function playToResult(world: ReturnType<typeof build>): Promise<string> {
+  const { eventId, participantId } = await seedDateEvent();
+  await world.negotiation.setTerms(ACTOR, eventId, { eventType: 'date', scheme: 'RPS_CHALLENGE' });
+  await world.negotiation.send(ACTOR, eventId, { eventType: 'date' });
+  const [token] = world.issued.map((invitation) => invitation.token);
+  await world.invitations.respondByToken(
+    eventId,
+    { participantId, token: token!, action: 'approve' },
+    CONTEXT,
+  );
+  await world.deliver();
+  const gameId = (await world.games.byEvent(eventId))!.id;
+  for (let cycle = 1; cycle <= 2; cycle += 1) {
+    const organizer = seal('rock');
+    const guest = seal('scissors');
+    await world.games.commit({ gameId, userId: ORGANIZER, commit: organizer.commit });
+    await world.games.commit({ gameId, userId: GUEST, commit: guest.commit });
+    await world.games.reveal({
+      gameId,
+      userId: ORGANIZER,
+      pick: organizer.pick,
+      nonce: organizer.nonce,
+    });
+    await world.games.reveal({ gameId, userId: GUEST, pick: guest.pick, nonce: guest.nonce });
+  }
+  return eventId;
 }
 
 async function row<T>(sql: string, params: unknown[]): Promise<T | undefined> {
@@ -634,6 +708,54 @@ describe('the RPS challenge lifecycle (PRD §7.1, RPS-1)', () => {
         .flatMap((trigger) => trigger.recipients.map((recipient) => recipient.userId))
         .toSorted(),
     ).toEqual([ORGANIZER, GUEST].toSorted());
+  });
+
+  it('Cancel the date: the loser cancels through the event module; nothing is charged', async () => {
+    const world = build();
+    const eventId = await playToResult(world);
+
+    await world.payments.cancel(GUEST, eventId);
+
+    expect(
+      await row<{ status: string; cancelled_by: string }>(
+        `SELECT status, cancelled_by FROM events WHERE id = $1`,
+        [eventId],
+      ),
+    ).toEqual({ status: 'cancelled', cancelled_by: GUEST });
+    expect(world.eventBus.cancelled).toHaveBeenCalledWith(
+      expect.objectContaining({ eventId, actorId: GUEST }),
+    );
+    expect(world.published.filter((envelope) => envelope.name === 'event.confirmed')).toEqual([]);
+  });
+
+  it('the loser’s Yes landing between Cancel’s check and its cancel wins: Confirmed, and Cancel gets 409', async () => {
+    const world = build();
+    const eventId = await playToResult(world);
+    // Cost share's check has passed; the Yes commits before the event module cancels.
+    world.hooks.beforeGameCancel = async () => {
+      await world.payments.confirm(GUEST, eventId, true);
+    };
+
+    await expect(world.payments.cancel(GUEST, eventId)).rejects.toMatchObject({
+      reason: 'illegal_transition',
+    });
+
+    expect(
+      await row<{ status: string; state: string }>(
+        `SELECT status, state FROM events WHERE id = $1`,
+        [eventId],
+      ),
+    ).toEqual({ status: 'published', state: 'Confirmed' });
+    expect(world.eventBus.cancelled).not.toHaveBeenCalled();
+    expect(world.published.filter((envelope) => envelope.name === 'event.confirmed')).toHaveLength(
+      1,
+    );
+    expect(
+      await row<{ answer: string }>(
+        `SELECT answer FROM rps_payment_confirmations WHERE event_id = $1 AND user_id = $2`,
+        [eventId, GUEST],
+      ),
+    ).toEqual({ answer: 'yes' });
   });
 
   it('reject: the event is cancelled, no game is made, and the organizer hears new.rps_declined', async () => {

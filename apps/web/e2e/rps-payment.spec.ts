@@ -174,7 +174,7 @@ async function playToResult(
   }
   await commit(organizer.page, 'paper');
   await commit(invitee.page, 'rock');
-  await expect(invitee.page.getByRole('dialog')).toContainText("The bill's on you.", {
+  await expect(invitee.page.getByRole('dialog')).toContainText('You lost the match.', {
     timeout: 20_000,
   });
   return { eventId, gameId };

@@ -317,7 +317,7 @@ describe('PlayArena', () => {
       );
       room.message('match_decided', { winner: 'challenger', forfeitedBy: null });
     });
-    await waitFor(() => expect(screen.getByText("The bill's on Ravi.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Ravi lost the match.')).toBeTruthy());
     expect(
       screen.getByText(
         'Ravi decides whether to pay for Ramen. Nothing is charged until they confirm.',

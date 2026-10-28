@@ -487,14 +487,14 @@ describe('RpsResultSheet — a cycle', () => {
 });
 
 describe('RpsResultSheet — the match (RPS-5)', () => {
-  it('says who pays', async () => {
+  it('says who lost', async () => {
     await renderThemed(<RpsResultSheet state={matchWon} open />);
-    expect(screen.getByText("The bill's on Ravi Menon.")).toBeOnTheScreen();
+    expect(screen.getByText('Ravi Menon lost the match.')).toBeOnTheScreen();
   });
 
   it('says the same from the losing side', async () => {
     await renderThemed(<RpsResultSheet state={matchLost} open />);
-    expect(screen.getByText("The bill's on you.")).toBeOnTheScreen();
+    expect(screen.getByText('You lost the match.')).toBeOnTheScreen();
   });
 
   it('reads the percentages off finalResult rather than deriving them from the outcome', async () => {

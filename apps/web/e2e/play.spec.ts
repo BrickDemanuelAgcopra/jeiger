@@ -269,10 +269,10 @@ test.describe('the RPS arena (P62)', () => {
     await expect(invitee.page.getByText('0 – 1')).toBeVisible();
 
     await commit(invitee.page, 'rock');
-    await expect(organizer.getByRole('dialog')).toContainText(`The bill's on ${INVITEE}.`, {
+    await expect(organizer.getByRole('dialog')).toContainText(`${INVITEE} lost the match.`, {
       timeout: 20_000,
     });
-    await expect(invitee.page.getByRole('dialog')).toContainText("The bill's on you.", {
+    await expect(invitee.page.getByRole('dialog')).toContainText('You lost the match.', {
       timeout: 20_000,
     });
     await expect(invitee.page.getByRole('dialog')).toContainText('100%');
@@ -290,7 +290,7 @@ test.describe('the RPS arena (P62)', () => {
     await calmPage.goto(`/play/${gameId}`);
     await expect(shown(calmPage, 'play-arena')).toHaveAttribute('data-render-mode', '2d');
     expect(await calmPage.locator('canvas').count()).toBe(0);
-    await expect(calmPage.getByRole('dialog')).toContainText(`The bill's on ${INVITEE}.`);
+    await expect(calmPage.getByRole('dialog')).toContainText(`${INVITEE} lost the match.`);
     await calm.close();
 
     await invitee.context.close();

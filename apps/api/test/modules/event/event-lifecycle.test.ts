@@ -759,7 +759,9 @@ describe('cancel, archive, restore, delete', () => {
    */
   it('TASK-211: the game loser cancels without edit rights, and is the one recorded', async () => {
     const loser = 'a2222222-0000-4000-8000-000000000002';
-    store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
+    store.seed(
+      eventRow({ status: 'published', publishedAt: new Date(), state: 'PartiallyAccepted' }),
+    );
     const { service, events } = build(store);
 
     const cancelled = await service.cancelAsGameLoser(loser, EVENT, 'After the match');
@@ -772,6 +774,19 @@ describe('cancel, archive, restore, delete', () => {
     expect(events.cancelled).toHaveBeenCalledWith(
       expect.objectContaining({ eventId: EVENT, actorId: loser }),
     );
+    expect(store.locked).toEqual([EVENT]);
+  });
+
+  it('TASK-211: the loser’s Yes came first — the date is Confirmed, so it is not cancelled', async () => {
+    store.seed(eventRow({ status: 'published', publishedAt: new Date(), state: 'Confirmed' }));
+    const { service, events } = build(store);
+
+    expect(
+      await reasonOf(() => service.cancelAsGameLoser(ORGANIZER, EVENT, 'After the match')),
+    ).toBe('not_cancellable');
+    expect(store.locked).toEqual([EVENT]);
+    expect(await store.findById(EVENT)).toMatchObject({ status: 'published', cancelledBy: null });
+    expect(events.cancelled).not.toHaveBeenCalled();
   });
 
   it('TASK-211: the game loser’s cancel keeps the cutoff, and needs an event', async () => {
@@ -780,6 +795,7 @@ describe('cancel, archive, restore, delete', () => {
         status: 'published',
         publishedAt: new Date(),
         startsAt: new Date(Date.now() - HOUR),
+        state: 'PartiallyAccepted',
       }),
     );
     expect(

@@ -403,7 +403,7 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       }
       await commit(ben.page, 'rock');
       await commit(alice.page, 'paper');
-      await expect(ben.page.getByRole('dialog')).toContainText("The bill's on you.", {
+      await expect(ben.page.getByRole('dialog')).toContainText('You lost the match.', {
         timeout: 20_000,
       });
       await expect(ben.page.getByRole('dialog')).toContainText('100%');
@@ -608,7 +608,7 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       }
       await commit(dev.page, 'paper');
       await commit(cara.page, 'scissors');
-      await expect(dev.page.getByRole('dialog')).toContainText("The bill's on you.", {
+      await expect(dev.page.getByRole('dialog')).toContainText('You lost the match.', {
         timeout: 20_000,
       });
 

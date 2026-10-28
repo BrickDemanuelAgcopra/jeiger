@@ -70,7 +70,7 @@ describe('RpsStoryScreen', () => {
 
     await fireEvent.press(screen.getByTestId('rps-open-result-matchWon'));
     expect(screen.getByTestId('rps-result-sheet')).toBeOnTheScreen();
-    expect(screen.getByText("The bill's on Ravi Menon.")).toBeOnTheScreen();
+    expect(screen.getByText('Ravi Menon lost the match.')).toBeOnTheScreen();
   });
 
   it('collects what the components emitted, and nothing before a press', async () => {
