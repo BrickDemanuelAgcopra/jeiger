@@ -355,6 +355,22 @@ export const GiftQuoteSchema = z
   .strict();
 export type GiftQuote = z.infer<typeof GiftQuoteSchema>;
 
+/** How many businesses one `GET /gifts/payable-businesses` may ask about. */
+export const GIFT_PAYABLE_QUERY_MAX = 60;
+
+/**
+ * `GET /gifts/payable-businesses?businessId=…` — TASK-193 (PRD §12 q1302,
+ * q1304): which of these businesses can be paid for a gift, for a screen that
+ * shows one shop (the product page, the phone's product screen). `null` means
+ * unknown — `gift_payable_shops` is off — and, by q1304's rule, a client then
+ * draws Gift this exactly as before. Only a list that leaves a business out
+ * disables its Gift this.
+ */
+export const GiftPayableBusinessesSchema = z
+  .object({ payableBusinessIds: z.array(IdSchema).max(GIFT_PAYABLE_QUERY_MAX).nullable() })
+  .strict();
+export type GiftPayableBusinesses = z.infer<typeof GiftPayableBusinessesSchema>;
+
 /** `POST /gifts` answer — the P68 purchase shape. */
 export const GiftPurchaseResultSchema = z
   .object({

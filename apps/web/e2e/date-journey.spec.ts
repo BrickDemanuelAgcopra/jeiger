@@ -83,7 +83,9 @@ import {
   userIdByDisplayName,
   venueBookingOf,
   type SeededListing,
+  untilDecided,
 } from './support/fixtures';
+import { openCreateEvent, pickFromCardOnceDecided } from './support/card-menu';
 
 const PREFIX = 'p75journey';
 /**
@@ -464,6 +466,7 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
   test('card → Set Up a Date → who is the date with → RPS → Confirmed → settlement', async ({
     browser,
   }) => {
+    test.slow(); // TASK-180: waits for the grants to be decided (`untilDecided`).
     test.setTimeout(600_000);
     const title = `${PREFIX} card dinner`;
     const cara = await signUp(browser, 'Cara');
@@ -488,9 +491,16 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       await restoreDateEventMatchRule();
 
       /* --- HOME-3 gating: unverified, Set Up a Date is refused for `mode` --- */
-      await openCardMenu(cara.page);
-      await expect(cara.page.getByRole('menuitem', { name: /^Create Meetup/u })).toBeVisible();
+      // TASK-180: once the grants are decided, Meetup is offered and Date is not.
+      await untilDecided(async () => {
+        await openCardMenu(cara.page);
+        await openCreateEvent(cara.page);
+        await expect(
+          cara.page.getByRole('menuitem', { name: /^Create Meetup Event/u }),
+        ).toBeVisible({ timeout: 5_000 });
+      });
       await expect(cara.page.getByRole('menuitem', { name: /^Set Up a Date/u })).toHaveCount(0);
+      await cara.page.keyboard.press('Escape');
       await cara.page.keyboard.press('Escape');
 
       await grantPhotoVerified([cara.userId, dev.userId]);
@@ -509,8 +519,8 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       await matchCard(cara.page, dev);
 
       /* --- §7.1 step 1: card → Set Up a Date → who is the date with? -------- */
-      await openCardMenu(cara.page);
-      await cara.page.getByRole('menuitem', { name: /^Set Up a Date/u }).click();
+      // TASK-180: the badge was just granted; wait for Date to be decided.
+      await pickFromCardOnceDecided(cara.page, listing.productName, 'Set Up a Date');
       const picker = cara.page.getByRole('dialog', {
         name: `A date around ${listing.productName}`,
       });
@@ -609,7 +619,10 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
     }
   });
 
-  test('the product page offers Create Meetup and Set Up a Date (q1250)', async ({ browser }) => {
+  test('the product page offers Create Event ▸ Create Meetup Event / Set Up a Date (q1290)', async ({
+    browser,
+  }) => {
+    test.slow(); // TASK-180: waits for the grants to be decided (`untilDecided`).
     const ana = await signUp(browser, 'Ana');
     try {
       await seedDaters(DATER_PREFIX, [{ userId: ana.userId, gender: 'woman' }]);
@@ -617,12 +630,19 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       await enableDateEventPilot();
       await grantPhotoVerified([ana.userId]);
 
-      await ana.page.goto(`/products/${listing.productId}`);
-      await expect(ana.page.getByRole('button', { name: /^Create Meetup/u })).toBeVisible();
-      await expect(ana.page.getByRole('button', { name: /^Set Up a Date/u })).toBeVisible();
-      await expect(ana.page.getByRole('button', { name: /Meetup Event|Date Event/u })).toHaveCount(
-        0,
-      );
+      // TASK-180: wait for the grants to be decided, not a fixed time — the
+      // flake this test had on WebKit (run 40203106969) was a stale cached
+      // decision; see `untilDecided`.
+      await untilDecided(async () => {
+        await ana.page.goto(`/products/${listing.productId}`);
+        await ana.page.getByRole('button', { name: /^Create Event/u }).click();
+        await expect(ana.page.getByRole('menuitem', { name: /^Set Up a Date/u })).toBeVisible({
+          timeout: 5_000,
+        });
+      });
+      await expect(ana.page.getByRole('button', { name: /^Set Up a Date/u })).toHaveCount(0);
+      await expect(ana.page.getByRole('menuitem', { name: /^Create Meetup Event/u })).toBeVisible();
+      await expect(ana.page.getByRole('menuitem', { name: /^Set Up a Date/u })).toBeVisible();
       // Kept with the run's output: the action bar as the owner sees it.
       await ana.page.screenshot({ path: test.info().outputPath('product-page.png') });
     } finally {

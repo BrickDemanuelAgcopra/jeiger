@@ -4,7 +4,6 @@
  * refusals (404, 503, 403, 400) in front of the call flow.
  */
 
-import twilio from 'twilio';
 import {
   BadRequestException,
   ForbiddenException,
@@ -19,7 +18,8 @@ import { ReceptionistSettingsService } from '../../../../src/modules/ai/receptio
 import { ReceptionistWebhookController } from '../../../../src/modules/ai/receptionist/receptionist-webhook.controller.js';
 import { ReceptionistRejectedError } from '../../../../src/modules/ai/receptionist/receptionist.errors.js';
 import { TelephonyRegistry } from '../../../../src/modules/ai/receptionist/telephony/telephony.port.js';
-import { TwilioVoiceAdapter } from '../../../../src/modules/ai/receptionist/telephony/twilio-voice.adapter.js';
+import { TelnyxVoiceAdapter } from '../../../../src/modules/ai/receptionist/telephony/telnyx-voice.adapter.js';
+import { telnyxHeaders, telnyxTestKey } from '../../../support/telnyx-signing.js';
 import { FakeConfigStore } from '../../business/support/fakes.js';
 import { FakeReceptionistStore, FakeTelephony, FakeVault } from './support/receptionist-fakes.js';
 
@@ -301,19 +301,20 @@ describe('the call log', () => {
   });
 });
 
-describe('the voice webhook (P99a · AIP-1)', () => {
-  const BASE = 'https://api.jeiger.test/api/v1/webhooks/voice/twilio';
-  const TOKEN = 'twilio-auth-token';
+describe('the voice webhook (P99a · AIP-1; Telnyx since TASK-111)', () => {
+  const BASE = 'https://api.jeiger.test/api/v1/webhooks/voice/telnyx';
+  const KEY = telnyxTestKey();
 
   function controller(base: string | null = BASE) {
     const values: Record<string, string | undefined> = {
-      TWILIO_ACCOUNT_SID: 'AC1',
-      TWILIO_AUTH_TOKEN: TOKEN,
-      TWILIO_VOICE_WEBHOOK_BASE_URL: base ?? undefined,
+      TELNYX_API_KEY: 'KEY-test',
+      TELNYX_PUBLIC_KEY: KEY.publicKeyBase64,
+      TELNYX_OUTBOUND_VOICE_PROFILE_ID: 'ovp-1',
+      TELNYX_VOICE_WEBHOOK_BASE_URL: base ?? undefined,
     };
-    const env = { get: (key: string) => values[key] ?? '', optional: (key: string) => values[key] };
+    const env = { optional: (key: string) => values[key] };
     const registry = new TelephonyRegistry(new FakeConfigStore() as never);
-    new TwilioVoiceAdapter(env as never, registry).onModuleInit();
+    new TelnyxVoiceAdapter(env as never, registry).onModuleInit();
     const handle = vi.fn(async () => ({ contentType: 'text/xml', body: '<Response/>' }));
     return {
       webhook: new ReceptionistWebhookController(registry, { handle } as never),
@@ -321,41 +322,41 @@ describe('the voice webhook (P99a · AIP-1)', () => {
     };
   }
 
-  const params = { CallSid: 'CA1', From: '+14155551234', To: '+14155550000' };
+  /** A TeXML callback as Express hands it over: the parsed form and the bytes Telnyx signed. */
+  function delivery(params: Record<string, string>, originalUrl: string) {
+    const rawBody = Buffer.from(new URLSearchParams(params).toString(), 'utf8');
+    return {
+      request: { body: params, rawBody, originalUrl },
+      headers: telnyxHeaders(KEY, rawBody),
+    };
+  }
+
+  const params = { CallSid: 'v3:abc', From: '+14155551234', To: '+14155550000' };
 
   it('answers a signed call event with the provider’s markup', async () => {
     const { webhook, handle } = controller();
-    const signature = twilio.getExpectedTwilioSignature(TOKEN, `${BASE}/incoming`, params);
+    const { request, headers } = delivery(params, '/api/v1/webhooks/voice/telnyx/incoming');
     const types: string[] = [];
-    const body = await webhook.voice(
-      'twilio',
-      'incoming',
-      undefined,
-      { body: params, originalUrl: '/api/v1/webhooks/voice/twilio/incoming' },
-      { 'x-twilio-signature': signature },
-      { type: (value: string) => types.push(value) },
-    );
+    const body = await webhook.voice('telnyx', 'incoming', undefined, request, headers, {
+      type: (value: string) => types.push(value),
+    });
     expect(body).toBe('<Response/>');
     expect(types).toEqual(['text/xml']);
     expect(handle).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'twilio' }),
-      { type: 'incoming', callRef: 'CA1', from: '+14155551234', to: '+14155550000' },
+      expect.objectContaining({ name: 'telnyx' }),
+      { type: 'incoming', callRef: 'v3:abc', from: '+14155551234', to: '+14155550000' },
       null,
     );
   });
 
-  it('signs the query string it was called with, and passes the call id on', async () => {
+  it('passes the call id of the URL it was called with on', async () => {
     const { webhook, handle } = controller();
     const call = '99999999-2222-4000-8000-00000000000c';
-    const turn = { SpeechResult: 'hello' };
-    const signature = twilio.getExpectedTwilioSignature(TOKEN, `${BASE}/turn?call=${call}`, turn);
-    await webhook.voice(
-      'twilio',
-      'turn',
-      call,
-      { body: turn, originalUrl: `/api/v1/webhooks/voice/twilio/turn?call=${call}` },
-      { 'x-twilio-signature': signature },
+    const { request, headers } = delivery(
+      { SpeechResult: 'hello' },
+      `/api/v1/webhooks/voice/telnyx/turn?call=${call}`,
     );
+    await webhook.voice('telnyx', 'turn', call, request, headers);
     expect(handle).toHaveBeenCalledWith(
       expect.anything(),
       { type: 'turn', speech: 'hello', digits: null },
@@ -365,28 +366,38 @@ describe('the voice webhook (P99a · AIP-1)', () => {
 
   it('refuses an unknown provider or event, an unconfigured deployment, a forgery and a malformed event', async () => {
     const { webhook, handle } = controller();
-    const request = { body: params, originalUrl: '/x' };
-    await expect(webhook.voice('acme', 'incoming', undefined, request, {})).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    await expect(webhook.voice('twilio', 'nope', undefined, request, {})).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    const { request, headers } = delivery(params, '/x');
     await expect(
-      controller(null).webhook.voice('twilio', 'incoming', undefined, request, {}),
+      webhook.voice('acme', 'incoming', undefined, request, headers),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      webhook.voice('telnyx', 'nope', undefined, request, headers),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    // Twilio's adapter is gone: its path is an unknown provider, not a 503.
+    await expect(
+      webhook.voice('twilio', 'incoming', undefined, request, headers),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      controller(null).webhook.voice('telnyx', 'incoming', undefined, request, headers),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     await expect(
-      webhook.voice('twilio', 'incoming', undefined, request, { 'x-twilio-signature': 'forged' }),
+      webhook.voice('telnyx', 'incoming', undefined, request, {
+        ...headers,
+        'telnyx-signature-ed25519': 'forged',
+      }),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    const bad = { From: '+14155551234' };
     await expect(
       webhook.voice(
-        'twilio',
+        'telnyx',
         'incoming',
         undefined,
-        { body: bad, originalUrl: '/x' },
-        { 'x-twilio-signature': twilio.getExpectedTwilioSignature(TOKEN, `${BASE}/incoming`, bad) },
+        request,
+        telnyxHeaders(KEY, request.rawBody, Math.floor(Date.now() / 1000) - 301),
       ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    const bad = delivery({ From: '+14155551234' }, '/x');
+    await expect(
+      webhook.voice('telnyx', 'incoming', undefined, bad.request, bad.headers),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(handle).not.toHaveBeenCalled();
   });

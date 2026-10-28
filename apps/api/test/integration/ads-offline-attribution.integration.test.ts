@@ -227,7 +227,7 @@ describe('tracking numbers and calls', () => {
     campaignId,
     businessId: LOC_A,
     number: '+442071230099',
-    provider: 'twilio',
+    provider: 'telnyx',
     providerRef: 'PN1',
     ...over,
   });
@@ -242,7 +242,7 @@ describe('tracking numbers and calls', () => {
       await refusal(() =>
         dataSource.query(
           `INSERT INTO ad_tracking_numbers (organization_id, campaign_id, business_id, number,
-              provider, provider_ref) VALUES ($1, $2, $3, '020 7123', 'twilio', 'x')`,
+              provider, provider_ref) VALUES ($1, $2, $3, '020 7123', 'telnyx', 'x')`,
           [ORG, campaignId, LOC_B],
         ),
       ),
@@ -300,7 +300,7 @@ describe('tracking numbers and calls', () => {
         campaignId,
         organizationId: ORG,
         businessId: LOC_A,
-        provider: 'twilio',
+        provider: 'telnyx',
         callRef,
         campaignDay: day,
         startedAt: new Date(`${day}T12:00:00Z`),
@@ -308,7 +308,7 @@ describe('tracking numbers and calls', () => {
     expect(await call('CA1', '2026-11-10')).toBe(true);
     expect(await call('CA1', '2026-11-10')).toBe(false);
     expect(await call('CA2', '2026-11-11')).toBe(true);
-    await store.setCallDuration('twilio', 'CA1', 42);
+    await store.setCallDuration('telnyx', 'CA1', 42);
     const durations = (await dataSource.query(
       `SELECT duration_seconds FROM ad_tracked_calls WHERE call_ref = 'CA1'`,
     )) as { duration_seconds: number }[];

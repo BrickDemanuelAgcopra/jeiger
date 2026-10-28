@@ -7,6 +7,8 @@
 #   sudo ./seal-app-secrets.sh staging --print-smoke   # the deploy gate's two passwords
 #   sudo ./seal-app-secrets.sh staging --smtp-url      # the SES relay, merged in (asks)
 #   sudo ./seal-app-secrets.sh staging --stripe        # real Stripe keys, merged in (asks)
+#   sudo ./seal-app-secrets.sh staging --telnyx        # Telnyx SMS and voice, merged in (asks)
+#   sudo ./seal-app-secrets.sh staging --canva-secret  # Canva's client secret, merged in (asks)
 #
 # The application-plane twin of infra/k8s/data/seal-secrets.sh, and it runs
 # where that one does: on a server node, as root, AFTER the data plane is up —
@@ -37,14 +39,16 @@
 # NOTIFICATION_UNSUBSCRIBE_SECRET in api-core, api-worker and
 # notification-worker) are generated once and sealed into each from one file.
 #
-# Third-party credentials (STRIPE_*, TWILIO_*) are asked for at hidden prompts.
+# Stripe's credentials are asked for at hidden prompts. SMS is not: every
+# TELNYX_* is optional, so an environment starts with SMS unavailable and
+# --telnyx merges the real values in later (TASK-111, ADR-175).
 # An empty answer still seals something non-empty, so the schema accepts it and
 # the deployables start, and every payment and SMS fails until the real value is
 # sealed by hand (delete the file, re-run). What it seals depends on the key:
 #   - an account identifier (IDENTIFIERS: an SID, a client ID) seals the
 #     placeholder `not-configured` — knowing it lets nobody do anything;
 #   - every other key is a secret, and two of them VERIFY inbound webhooks
-#     (STRIPE_WEBHOOK_SECRET, TWILIO_AUTH_TOKEN): a string printed in this repo
+#     (STRIPE_WEBHOOK_SECRET): a string printed in this repo
 #     there would let anyone sign a `payment_intent.succeeded` the API accepts
 #     (the controller refuses only '' and `whsec_replace_me`). So an unanswered
 #     secret seals either the value its reader itself refuses (ABSENT: the two
@@ -62,9 +66,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 ENV_NAME="${1-}"
 MODE="${2-secrets}"
 [[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
-  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --stripe]'
+  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret]'
 case "$MODE" in
-  secrets | --ghcr-pull | --print-smoke | --smtp-url | --stripe) ;;
+  secrets | --ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret) ;;
   *) die "unknown argument: ${MODE}" ;;
 esac
 
@@ -97,6 +101,26 @@ seal() {
 # variables, never from the command line.
 put() { printf '%s' "$2" >"$1"; }
 hex32() { openssl rand -hex 32 | tr -d '\n' >"$1"; }
+
+# The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
+sealed_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
+
+# held_to_cluster <name> — the committed ${NS}/<name> is what the cluster runs:
+# every key it seals has the ciphertext the live SealedSecret has, so a merge
+# never lands a stale file over a newer Secret. Refuses, sealing nothing, on
+# the first key that differs (TASK-191's --stripe check; --canva-secret too).
+held_to_cluster() {
+  local name="$1" file line key live
+  file="$(sealed_path "$NS" "$name")"
+  while IFS= read -r line; do
+    key="${line#    }"
+    key="${key%%:*}"
+    live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
+      die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
+    [[ "    ${key}: ${live}" == "$line" ]] ||
+      die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
+  done < <(sealed_entries "$file")
+}
 
 # --- --print-smoke ------------------------------------------------------------
 # STAGING_ACCOUNTS' two gate accounts (packages/contracts: consumer-primary,
@@ -294,20 +318,9 @@ if [[ $MODE == --stripe ]]; then
       die "$(sealed_path "$NS" "$name") does not exist; this mode adds to the Secrets the secrets mode sealed."
   done
 
-  # The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
-  stripe_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
-
   # 1. The committed files are what the cluster runs.
   for name in "${STRIPE_TARGETS[@]}"; do
-    file="$(sealed_path "$NS" "$name")"
-    while IFS= read -r line; do
-      key="${line#    }"
-      key="${key%%:*}"
-      live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
-        die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
-      [[ "    ${key}: ${live}" == "$line" ]] ||
-        die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
-    done < <(stripe_entries "$file")
+    held_to_cluster "$name"
   done
 
   # 2. The values, at hidden prompts.
@@ -340,14 +353,14 @@ if [[ $MODE == --stripe ]]; then
     set -o pipefail
 
     pattern="^    ($(IFS='|' && printf '%s' "${keys[*]}")): "
-    stripe_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
+    sealed_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
     for key in "${keys[@]}"; do
       [[ $(grep -cE "^    ${key}: Ag[A-Za-z0-9+/=]+$" "${WORK}/${name}.new") == 1 ]] ||
         die "the merged ${name} has no single sealed ${key}; the committed files are unchanged."
     done
     [[ $(grep -c . "${WORK}/${name}.new") == "${#keys[@]}" ]] ||
       die "the merged ${name} has more Stripe lines than keys; the committed files are unchanged."
-    [[ "$(stripe_entries "$file" | grep -Ev "$pattern")" == "$(stripe_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
+    [[ "$(sealed_entries "$file" | grep -Ev "$pattern")" == "$(sealed_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
       die "the merge changed another key of ${name}; the committed files are unchanged."
 
     # Splice: drop the old lines of these keys and put each new one where
@@ -369,7 +382,7 @@ if [[ $MODE == --stripe ]]; then
       { print }
       END { if (inside) while (i <= n) print add[i++] }
     ' "$file" >"${WORK}/${name}.spliced.yaml"
-    [[ "$(stripe_entries "${WORK}/${name}.spliced.yaml")" == "$(stripe_entries "${WORK}/${name}.merged.yaml")" ]] ||
+    [[ "$(sealed_entries "${WORK}/${name}.spliced.yaml")" == "$(sealed_entries "${WORK}/${name}.merged.yaml")" ]] ||
       die "the spliced ${name} does not match the merged one; the committed files are unchanged."
   done
 
@@ -385,6 +398,244 @@ if [[ $MODE == --stripe ]]; then
   a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
   kubectl apply -f <each of the three files>
   kubectl -n ${NS} rollout restart deployment/api-core deployment/api-worker deployment/notification-worker"
+  exit 0
+fi
+
+# --- --telnyx -----------------------------------------------------------------
+# TASK-111 (ADR-175, PRD §12 q1221): Telnyx SMS and voice, MERGED into the
+# Secrets the secrets mode sealed — which hold no SMS credential at all, since
+# every TELNYX_* is optional and an environment runs with SMS unavailable. The
+# --stripe procedure, for these keys:
+#
+#   jeiger-api-core, jeiger-api-worker   TELNYX_SMS + TELNYX_VOICE (the webhooks,
+#                                        the voice OTP, the receptionist and its
+#                                        retention jobs)
+#   jeiger-notification-worker           TELNYX_SMS (it only sends texts)
+#
+# Each value is read at a hidden prompt (never echoed, never an argument),
+# checked for its shape, written to the 0700 directory and sealed --from-file.
+# TELNYX_SMS and TELNYX_PUBLIC_KEY must be answered; a voice key answered with
+# Enter is left out, and that capability stays unavailable. Each committed file
+# is first held to the cluster, then merged on a copy; the committed files are
+# written only once all three have passed every check. A rerun rotates exactly
+# the keys it was given.
+if [[ $MODE == --telnyx ]]; then
+  [[ -t 0 ]] || die '--telnyx reads the credentials from a terminal: run it with ssh -t.'
+  require_cmd awk
+  readonly TELNYX_TARGETS=(jeiger-api-core jeiger-api-worker jeiger-notification-worker)
+  readonly TELNYX_SMS=(TELNYX_API_KEY TELNYX_MESSAGING_PROFILE_ID)
+  readonly TELNYX_VOICE=(TELNYX_PUBLIC_KEY TELNYX_VOICE_CONNECTION_ID TELNYX_VOICE_FROM_NUMBER
+    TELNYX_OUTBOUND_VOICE_PROFILE_ID TELNYX_VOICE_WEBHOOK_BASE_URL)
+  readonly TELNYX_REQUIRED=' TELNYX_API_KEY TELNYX_MESSAGING_PROFILE_ID TELNYX_PUBLIC_KEY '
+  # What each answer must look like — env.schema.ts's own shapes where it has
+  # one; Telnyx documents no API key format, so that one is only "printable, no
+  # space, not short". A value pasted into the wrong prompt is refused.
+  declare -A TELNYX_SHAPE=(
+    [TELNYX_API_KEY]='^[!-~]{20,}$'
+    [TELNYX_MESSAGING_PROFILE_ID]='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    [TELNYX_PUBLIC_KEY]='^[A-Za-z0-9+/]{43}=$'
+    [TELNYX_VOICE_CONNECTION_ID]='^[0-9]{1,32}$'
+    [TELNYX_VOICE_FROM_NUMBER]='^\+[1-9][0-9]{1,14}$'
+    [TELNYX_OUTBOUND_VOICE_PROFILE_ID]='^[0-9A-Za-z-]{1,64}$'
+    [TELNYX_VOICE_WEBHOOK_BASE_URL]='^https://[a-z0-9.-]+/api/v1/webhooks/voice/telnyx$'
+  )
+  declare -A TELNYX_PROMPT=(
+    [TELNYX_API_KEY]='Mission Control > API Keys (v2)'
+    [TELNYX_MESSAGING_PROFILE_ID]='Messaging > the profile'"'"'s ID (a UUID)'
+    [TELNYX_PUBLIC_KEY]='Keys & Credentials > Public Key (base64, 44 characters)'
+    [TELNYX_VOICE_CONNECTION_ID]='the voice OTP TeXML application'"'"'s ID (digits); Enter = no voice OTP'
+    [TELNYX_VOICE_FROM_NUMBER]='its caller id (+E.164); Enter = no voice OTP'
+    [TELNYX_OUTBOUND_VOICE_PROFILE_ID]='Voice > Outbound Voice Profiles > the ID; Enter = no receptionist'
+    [TELNYX_VOICE_WEBHOOK_BASE_URL]='https://<this environment'"'"'s API host>/api/v1/webhooks/voice/telnyx; Enter = no receptionist'
+  )
+  for name in "${TELNYX_TARGETS[@]}"; do
+    [[ -s $(sealed_path "$NS" "$name") ]] ||
+      die "$(sealed_path "$NS" "$name") does not exist; this mode adds to the Secrets the secrets mode sealed."
+  done
+
+  # The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
+  telnyx_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
+
+  # 1. The committed files are what the cluster runs.
+  for name in "${TELNYX_TARGETS[@]}"; do
+    file="$(sealed_path "$NS" "$name")"
+    while IFS= read -r line; do
+      key="${line#    }"
+      key="${key%%:*}"
+      live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
+        die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
+      [[ "    ${key}: ${live}" == "$line" ]] ||
+        die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
+    done < <(telnyx_entries "$file")
+  done
+
+  # 2. The values, at hidden prompts.
+  log "Telnyx credentials for ${ENV_NAME} — ${ENV_NAME} values, never the other environment's; nothing is echoed"
+  answered=()
+  for key in "${TELNYX_SMS[@]}" "${TELNYX_VOICE[@]}"; do
+    read -rsp "${key}, ${TELNYX_PROMPT[$key]}: " value
+    printf '\n'
+    if [[ -z $value && $TELNYX_REQUIRED != *" ${key} "* ]]; then
+      skip "${key} not given; left out"
+      continue
+    fi
+    [[ $value =~ ${TELNYX_SHAPE[$key]} ]] ||
+      die "that is not shaped like ${key} (${TELNYX_SHAPE[$key]}); nothing was sealed."
+    put "${WORK}/${key}" "$value"
+    answered+=("$key")
+  done
+  unset value
+  # The voice OTP needs both of its keys, the receptionist both of its own.
+  for pair in 'TELNYX_VOICE_CONNECTION_ID TELNYX_VOICE_FROM_NUMBER' \
+    'TELNYX_OUTBOUND_VOICE_PROFILE_ID TELNYX_VOICE_WEBHOOK_BASE_URL'; do
+    read -r first second <<<"$pair"
+    if [[ -e ${WORK}/${first} && ! -e ${WORK}/${second} ]] || [[ ! -e ${WORK}/${first} && -e ${WORK}/${second} ]]; then
+      die "${first} and ${second} go together; give both or neither. Nothing was sealed."
+    fi
+  done
+
+  # 3. Merge, check and splice each Secret, on copies.
+  for name in "${TELNYX_TARGETS[@]}"; do
+    file="$(sealed_path "$NS" "$name")"
+    wanted=("${TELNYX_SMS[@]}")
+    [[ $name == jeiger-notification-worker ]] || wanted+=("${TELNYX_VOICE[@]}")
+    keys=()
+    for key in "${wanted[@]}"; do [[ -e ${WORK}/${key} ]] && keys+=("$key"); done
+    from=()
+    for key in "${keys[@]}"; do from+=("--from-file=${key}=${WORK}/${key}"); done
+
+    cp -- "$file" "${WORK}/${name}.merged.yaml"
+    set +o pipefail # so a kubeseal failure is reported, not masked by kubectl's exit
+    kubectl create secret generic "$name" --namespace "$NS" --dry-run=client -o yaml "${from[@]}" |
+      kubeseal --controller-namespace "$SEALED_SECRETS_NAMESPACE" --controller-name sealed-secrets-controller --namespace "$NS" --scope strict --format yaml --merge-into "${WORK}/${name}.merged.yaml"
+    set -o pipefail
+
+    pattern="^    ($(IFS='|' && printf '%s' "${keys[*]}")): "
+    telnyx_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
+    for key in "${keys[@]}"; do
+      [[ $(grep -cE "^    ${key}: Ag[A-Za-z0-9+/=]+$" "${WORK}/${name}.new") == 1 ]] ||
+        die "the merged ${name} has no single sealed ${key}; the committed files are unchanged."
+    done
+    [[ $(grep -c . "${WORK}/${name}.new") == "${#keys[@]}" ]] ||
+      die "the merged ${name} has more Telnyx lines than keys; the committed files are unchanged."
+    [[ "$(telnyx_entries "$file" | grep -Ev "$pattern")" == "$(telnyx_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
+      die "the merge changed another key of ${name}; the committed files are unchanged."
+
+    # Splice: drop the old lines of these keys and put each new one where
+    # kubeseal's sorted order would, before the first key that sorts after it.
+    LC_ALL=C awk -v newfile="${WORK}/${name}.new" '
+      BEGIN {
+        while ((getline line < newfile) > 0) {
+          n++; add[n] = line; k = line; sub(/^ +/, "", k); sub(/:.*/, "", k); key[n] = k; drop[k] = 1
+        }
+        i = 1
+      }
+      /^  encryptedData:$/ { inside = 1; print; next }
+      inside && /^  [^ ]/ { while (i <= n) print add[i++]; inside = 0 }
+      inside && /^    [A-Za-z0-9_.-]+: / {
+        k = $1; sub(/:$/, "", k)
+        if (k in drop) next
+        while (i <= n && key[i] < k) print add[i++]
+      }
+      { print }
+      END { if (inside) while (i <= n) print add[i++] }
+    ' "$file" >"${WORK}/${name}.spliced.yaml"
+    [[ "$(telnyx_entries "${WORK}/${name}.spliced.yaml")" == "$(telnyx_entries "${WORK}/${name}.merged.yaml")" ]] ||
+      die "the spliced ${name} does not match the merged one; the committed files are unchanged."
+  done
+
+  # 4. Only now, all three committed files (`cat >` keeps each inode and owner).
+  for name in "${TELNYX_TARGETS[@]}"; do
+    cat -- "${WORK}/${name}.spliced.yaml" >"$(sealed_path "$NS" "$name")"
+  done
+
+  log "sealed ${answered[*]} into ${TELNYX_TARGETS[*]} (${NS}); notification-worker gets ${TELNYX_SMS[*]} only. Next:
+  git diff -- ${OUT_DIR}/${NS}/   # only TELNYX_* lines added or changed, nothing else
+  a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
+  kubectl apply -f <each of the three files>
+  kubectl -n ${NS} rollout restart deployment/api-core deployment/api-worker deployment/notification-worker"
+  exit 0
+fi
+
+# --- --canva-secret -----------------------------------------------------------
+# TASK-177 (PRD §12 q1269, q1286): the Canva Connect app's client secret, as
+# `CANVA_CLIENT_SECRET`, MERGED into api-core's existing SealedSecret — the one
+# deployable that does Canva's token calls. The secrets mode never seals it:
+# absent, Design with Canva reports unavailable.
+#
+# The value is typed at a hidden prompt, twice (a typo in a value nobody can
+# see would only show as a refused connection), and reaches kubectl through
+# a pipe (`printf` is a builtin, so it is in no process's argv) — never an
+# argument, never echoed, never in history, never written to disk: only its
+# sealed ciphertext is. First the committed file is held to the cluster
+# (held_to_cluster, --stripe's check): a key whose ciphertext differs from the
+# live SealedSecret's refuses, and nothing is sealed. Then the merge is the
+# --smtp-url mode's: on a copy, only the new line spliced in, every other key's
+# ciphertext checked byte-identical first.
+if [[ $MODE == --canva-secret ]]; then
+  [[ -t 0 ]] || die '--canva-secret reads the secret from a terminal: run it with ssh -t.'
+  require_cmd awk
+  file="$(sealed_path "$NS" jeiger-api-core)"
+  [[ -s $file ]] || die "${file} does not exist; this mode adds to the Secret the secrets mode sealed."
+  # The committed file is what the cluster runs, key by key, before anything is
+  # asked: a stale checkout would otherwise roll another key back (--stripe's check).
+  held_to_cluster jeiger-api-core
+
+  read -rsp "Canva client secret for ${ENV_NAME} (the developer portal's; not echoed): " canva_secret
+  printf '\n'
+  read -rsp 'The same again (not echoed): ' canva_again
+  printf '\n'
+  [[ -n $canva_secret ]] || die 'no secret given.'
+  [[ $canva_secret == "$canva_again" ]] || die 'the two did not match; nothing was sealed.'
+  [[ $canva_secret =~ ^[[:graph:]]{16,512}$ ]] ||
+    die 'that does not look like a client secret (16–512 printable characters, no spaces).'
+  unset canva_again
+
+  cp -- "$file" "${WORK}/merged.yaml"
+  # Any failure in the pipe (kubectl's included) leaves no sealed line, which
+  # the check below refuses before the committed file is touched.
+  set +o pipefail
+  printf '%s' "$canva_secret" |
+    kubectl create secret generic jeiger-api-core \
+      --namespace "$NS" --dry-run=client -o yaml \
+      --from-file=CANVA_CLIENT_SECRET=/dev/stdin |
+    kubeseal \
+      --controller-namespace "$SEALED_SECRETS_NAMESPACE" \
+      --controller-name sealed-secrets-controller \
+      --namespace "$NS" \
+      --scope strict \
+      --format yaml \
+      --merge-into "${WORK}/merged.yaml"
+  set -o pipefail
+  unset canva_secret
+
+  new_line="$(sealed_entries "${WORK}/merged.yaml" | grep '^    CANVA_CLIENT_SECRET: ' || true)"
+  [[ $(grep -c . <<<"$new_line") == 1 && $new_line =~ ^\ {4}CANVA_CLIENT_SECRET:\ Ag[A-Za-z0-9+/=]+$ ]] ||
+    die 'the merged manifest has no single sealed CANVA_CLIENT_SECRET; the committed file is unchanged.'
+  [[ "$(sealed_entries "$file" | grep -v '^    CANVA_CLIENT_SECRET: ')" == "$(sealed_entries "${WORK}/merged.yaml" | grep -v '^    CANVA_CLIENT_SECRET: ')" ]] ||
+    die 'the merge changed another key; the committed file is unchanged.'
+
+  # Splice: drop any previous CANVA_CLIENT_SECRET line and put the new one where
+  # kubeseal's sorted order would, before the first key that sorts after it.
+  NEW_LINE="$new_line" awk '
+    /^  encryptedData:$/ { inside = 1; print; next }
+    inside && /^  [^ ]/ { if (!done) print ENVIRON["NEW_LINE"]; done = 1; inside = 0 }
+    inside && /^    CANVA_CLIENT_SECRET: / { next }
+    inside && !done && /^    [A-Za-z0-9_.-]+: / {
+      key = $1; sub(/:$/, "", key)
+      if (key > "CANVA_CLIENT_SECRET") { print ENVIRON["NEW_LINE"]; done = 1 }
+    }
+    { print }
+  ' "$file" >"${WORK}/spliced.yaml"
+  [[ "$(sealed_entries "${WORK}/spliced.yaml")" == "$(sealed_entries "${WORK}/merged.yaml")" ]] ||
+    die 'the spliced manifest does not match the merged one; the committed file is unchanged.'
+  cat -- "${WORK}/spliced.yaml" >"$file"
+
+  log "sealed CANVA_CLIENT_SECRET into ${file}. Next:
+  git diff -- ${file}      # one added (or changed) CANVA_CLIENT_SECRET line, nothing else
+  a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
+  kubectl apply -f ${file}
+  kubectl -n ${NS} rollout restart deployment/api-core"
   exit 0
 fi
 
@@ -436,7 +687,7 @@ for app in consumer business admin; do hex32 "${WORK}/csrf-${app}"; done
 # Third-party credentials, at hidden prompts.
 # Only an identifier may be sealed as a known string (the header);
 # seal-app-secrets.test.ts holds every *SECRET*, *TOKEN* and *KEY* out of it.
-IDENTIFIERS=' STRIPE_CONNECT_CLIENT_ID TWILIO_ACCOUNT_SID TWILIO_MESSAGING_SERVICE_SID '
+IDENTIFIERS=' STRIPE_CONNECT_CLIENT_ID '
 # A secret whose reader names its own "absent" value is sealed as that value:
 # the API answers 503 for it (stripe.client.ts PLACEHOLDER_KEYS, the webhook
 # controller's PLACEHOLDER_SECRET) instead of a 401 from Stripe that reads like
@@ -464,13 +715,11 @@ ask() {
   fi
 }
 log "third-party credentials for ${ENV_NAME} — ${ENV_NAME} values, never the other environment's"
-for key in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID \
-  TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_MESSAGING_SERVICE_SID; do
+for key in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID; do
   ask "$key"
 done
 providers=()
-for key in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID \
-  TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_MESSAGING_SERVICE_SID; do
+for key in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_CLIENT_ID; do
   providers+=("${key}=${WORK}/${key}")
 done
 
@@ -536,7 +785,7 @@ if [[ $ENV_NAME == staging ]]; then
 fi
 
 if ((${#PLACEHOLDERS[@]} > 0)); then
-  warn "not answered: ${PLACEHOLDERS[*]} — identifiers sealed as 'not-configured', the Stripe secrets as the API's own refused placeholders, the rest as an unknown random value; payments/SMS fail until sealed for real"
+  warn "not answered: ${PLACEHOLDERS[*]} — identifiers sealed as 'not-configured', the Stripe secrets as the API's own refused placeholders, the rest as an unknown random value; payments fail until sealed for real (SMS: --telnyx)"
 fi
 log "done. Next:
   --ghcr-pull (asks for the token), then apply:

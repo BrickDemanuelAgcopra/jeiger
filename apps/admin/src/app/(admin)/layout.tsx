@@ -31,10 +31,18 @@
  * than being re-read per screen: a page that fetched it again could disagree
  * with the navigation beside it about what the operator holds, which is the
  * kind of inconsistency nobody can debug from a screenshot.
+ *
+ * ## `SessionRefresher` is mounted in the console shell only
+ *
+ * Once, and not on the impersonation banner or the refusal screens (TASK-199b):
+ * during an impersonation a refresh would put the operator back without
+ * `DELETE /me/impersonation`. Without it the session ended with the first
+ * access token, 15 minutes after signing in.
  */
 
 import { Badge, Button } from '@jeiger/ui';
 
+import { SessionRefresher } from '@/components/session/session-refresher';
 import { ImpersonationBanner } from '@/components/shell/impersonation-banner';
 import { Sidebar } from '@/components/shell/sidebar';
 import { SignOutButton } from '@/components/shell/sign-out-button';
@@ -61,6 +69,7 @@ export default async function AdminLayout({
 
   return (
     <div className="flex min-h-dvh">
+      <SessionRefresher />
       <aside className="hidden w-64 shrink-0 border-r border-border bg-surface-muted md:block">
         <div className="flex h-14 items-center border-b border-border px-4">
           <span className="type-label">JEIGER Admin</span>

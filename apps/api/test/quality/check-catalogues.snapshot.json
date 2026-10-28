@@ -124,6 +124,7 @@
   ],
   "CALL_MEDIA": ["audio", "video"],
   "CALL_STATUSES": ["ringing", "active", "ended"],
+  "CANVA_CONNECTION_STATUSES": ["connected", "reconnect"],
   "CASE_ENTITY_TYPES": [
     "user",
     "business",
@@ -509,7 +510,7 @@
     "payments.stripe",
     "app_billing.apple",
     "app_billing.google_play",
-    "sms.twilio",
+    "sms.telnyx",
     "email.sendgrid",
     "email.brevo",
     "email.smtp",

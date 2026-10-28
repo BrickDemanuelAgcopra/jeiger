@@ -187,11 +187,13 @@ describe('the security headers', () => {
     expect(securityHeaders({ dev: true })['Strict-Transport-Security']).toBeUndefined();
   });
 
-  it('grants no device capability', () => {
+  it('grants no device capability but geolocation, to this origin only', () => {
     const policy = securityHeaders({ dev: false })['Permissions-Policy'] ?? '';
-    for (const capability of ['camera', 'geolocation', 'microphone', 'payment']) {
+    for (const capability of ['camera', 'microphone', 'payment']) {
       expect(policy).toContain(`${capability}=()`);
     }
+    // TASK-195b: Add a business's "Use my current location".
+    expect(policy).toContain('geolocation=(self)');
   });
 });
 

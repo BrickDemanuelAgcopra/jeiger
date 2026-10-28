@@ -4,7 +4,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, Repository, type EntityManager } from 'typeorm';
+import { DataSource, In, IsNull, Repository, type EntityManager } from 'typeorm';
 import type {
   ConnectAccountStatus,
   CurrencyCode,
@@ -26,6 +26,27 @@ export class ConnectStore {
   /** The live account for one owner. `disabled_at IS NULL` is the index's predicate. */
   findLive(ownerType: PayoutAccountOwner, ownerId: string): Promise<PayoutAccountRow | null> {
     return this.accounts.findOne({ where: { ownerType, ownerId, disabledAt: IsNull() } });
+  }
+
+  /**
+   * TASK-193 (PRD §12 q1302): which of these owners hold a live account with
+   * payouts enabled — one query for a page of cards, not one per card.
+   */
+  async payableOwnerIds(
+    ownerType: PayoutAccountOwner,
+    ownerIds: readonly string[],
+  ): Promise<string[]> {
+    if (ownerIds.length === 0) return [];
+    const rows = await this.accounts.find({
+      select: { ownerId: true },
+      where: {
+        ownerType,
+        ownerId: In([...new Set(ownerIds)]),
+        disabledAt: IsNull(),
+        payoutsEnabled: true,
+      },
+    });
+    return rows.map((row) => row.ownerId);
   }
 
   findByStripeId(stripeAccountId: string): Promise<PayoutAccountRow | null> {

@@ -69,6 +69,7 @@ import {
   type SeededListing,
 } from './support/fixtures';
 import { MAILBOX_REQUIRED, invitationPathIn, mailboxIsUp, waitForMail } from './support/mailbox';
+import { pickCreateEvent } from './support/card-menu';
 
 const PREFIX = 'p170meetup';
 const EDGE = { 'cf-ipcountry': 'CA' } as const;
@@ -145,27 +146,14 @@ async function person(browser: Browser, first: string): Promise<Person> {
 }
 
 /**
- * The card's kebab → Create Meetup. Main draws "Create Event ▸ Meetup Event";
- * PR #145 relabels the entry "Create Meetup". Either way it fires the same
- * `createEventDraft` and lands on `/events/new?draft=`.
+ * The card's kebab → Create Event ▸ Create Meetup Event (PRD §12 q1290,
+ * TASK-180). It fires `createEventDraft` and lands on `/events/new?draft=`.
  */
 async function createMeetupFromCard(page: Page, productName: string): Promise<void> {
   const card = page.getByRole('article').filter({ hasText: productName }).first();
   await card.getByRole('button', { name: `More actions for ${productName}` }).click();
   await expect(page.getByRole('menu').first()).toBeVisible();
-  const direct = page.getByRole('menuitem', { name: 'Create Meetup', exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-  } else {
-    // By keyboard: the submenu's item re-renders while Radix animates it in,
-    // and a pointer click races the animation (seen locally since TASK-086c).
-    const submenu = page.getByRole('menuitem', { name: /^Create Event/u });
-    await submenu.focus();
-    await page.keyboard.press('ArrowRight');
-    const meetup = page.getByRole('menuitem', { name: /^Meetup Event/u });
-    await expect(meetup).toBeFocused();
-    await page.keyboard.press('Enter');
-  }
+  await pickCreateEvent(page, 'Create Meetup Event');
   await page.waitForURL(/\/events\/new\?draft=/u);
 }
 

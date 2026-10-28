@@ -125,6 +125,33 @@ describe('log redaction', () => {
     expect(line).toContain('hooks.example.com');
   });
 
+  it('masks a Canva token answer and the PKCE verifier (TASK-177, q1286)', () => {
+    const line = serialise({
+      req: {
+        body: { code: 'canva-auth-code', state: 'the-state', code_verifier: 'pkce-verifier' },
+      },
+      res: {
+        body: {
+          access_token: 'canva-access',
+          refresh_token: 'canva-refresh',
+          expires_in: 14_400,
+        },
+      },
+      canva: { codeVerifier: 'pkce-verifier-2', refreshToken: 'canva-refresh-2' },
+    });
+    for (const secret of [
+      'canva-auth-code',
+      'pkce-verifier',
+      'canva-access',
+      'canva-refresh',
+      'pkce-verifier-2',
+      'canva-refresh-2',
+    ]) {
+      expect(line).not.toContain(secret);
+    }
+    expect(line).toContain('14400');
+  });
+
   it('masks card-shaped fields, which should never reach us at all', () => {
     const line = serialise({
       req: { body: { cardNumber: '4242424242424242', cvc: '737', iban: 'GB33BUKB20201555555555' } },

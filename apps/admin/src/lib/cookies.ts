@@ -56,6 +56,25 @@ export const REFRESH_COOKIE_PATH = '/api/auth';
 export const EXPIRES_COOKIE = 'jga_at_exp';
 
 /**
+ * Present while this browser's session is an impersonation (`AUTH-7`;
+ * TASK-199b). `HttpOnly`, a bare `1`, and never a credential.
+ *
+ * During an impersonation `jga_at` is the subject's token while `jga_rt` is
+ * still the operator's, so a refresh would quietly swap the operator back in
+ * without `DELETE /me/impersonation`: no closing audit row, and an
+ * impersonated session left alive on the API until it expires. A console tab
+ * opened before the impersonation began still has its refresher's timer
+ * running, so this is a real path, and `POST /api/auth/refresh` refuses while
+ * the marker is set. Only `POST /api/auth/end-impersonation` ends one.
+ *
+ * Flagged and scoped like the refresh cookie (`HttpOnly`, `Secure` on https,
+ * `SameSite=Lax`, `Path=/api/auth`): only the routes there read it. Removed by
+ * `writeSession` (the operator restored, or any sign-in) and by `clearSession`
+ * (sign-out through `POST /api/auth/logout`), at that path.
+ */
+export const IMPERSONATION_COOKIE = 'jga_imp';
+
+/**
  * `SameSite=Lax`, which CLAUDE.md names.
  *
  * `Strict` is tempting for a staff console and still wrong: an operator follows

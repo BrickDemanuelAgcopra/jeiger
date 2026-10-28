@@ -1,18 +1,20 @@
 /**
  * `POST /api/v1/webhooks/voice/:provider/:event` — a telephony provider
  * telling the AI receptionist what happened on a call (P99a · `AIP-1`;
- * ADR-133 §2). The `TwilioInboundController` arrangement, for voice.
+ * ADR-133 §2; Telnyx since TASK-111, ADR-175 §5). The `TelnyxInboundController`
+ * arrangement, for voice.
  *
  * - **`@Public()`, no `@Requires()`, waived `signed-callback`**: the provider
  *   holds no JEIGER token and there is no user — the business's add-on is
  *   asked of its owner inside, on every call. The adapter named by the path verifies the
- *   provider's signature over the exact URL it called — rebuilt from the
- *   configured webhook base plus the request's own query string, because
- *   behind the ingress the request's host is not what was signed.
+ *   provider's signature over whatever its scheme signs — Telnyx's covers the
+ *   raw body and a timestamp; the URL, rebuilt from the configured webhook base
+ *   plus the request's own query string (behind the ingress the request's host
+ *   is not the public one), travels with it for a scheme that signs that.
  * - An unknown provider or event is 404; a provider whose credentials or
  *   public base are not deployed is 503; a bad signature is 403 (not retried);
  *   parameters that are not a well-formed event are 400.
- * - **The answer is the provider's markup** (TwiML), typed here rather than by
+ * - **The answer is the provider's markup** (TeXML), typed here rather than by
  *   `@Header()` so a refusal's JSON is not labelled XML (P97b's live walk).
  * - **Nothing is logged but ids**: a caller's words and number are theirs.
  */
@@ -39,9 +41,10 @@ import { Public } from '../../../common/decorators/public.decorator.js';
 import { ReceptionistCallService } from './receptionist-call.service.js';
 import { TelephonyRegistry } from './telephony/telephony.port.js';
 
-/** What the urlencoded parser and Express leave on the request. */
+/** What the urlencoded parser, `rawBody: true` and Express leave on the request. */
 interface WebhookRequest {
   readonly body?: unknown;
+  readonly rawBody?: Buffer;
   readonly originalUrl?: string;
 }
 
@@ -79,7 +82,7 @@ export class ReceptionistWebhookController {
     }
     const params = formParams(request.body);
     const url = `${adapter.webhookUrl(event)}${queryOf(request.originalUrl)}`;
-    if (params === null || !adapter.verify(url, params, headers)) {
+    if (params === null || !adapter.verify({ url, params, headers, rawBody: request.rawBody })) {
       throw new ForbiddenException('Signature verification failed.');
     }
     const parsed = adapter.parse(event, params);

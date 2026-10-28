@@ -24,7 +24,7 @@ provider ──POST /webhooks/voice/:provider/:event──▶ ReceptionistWebhoo
    recording:store the RE… id → summary job
                                       │
                                       ▼
-                     adapter.render(CallAction[]) → TwiML back to the provider
+                     adapter.render(CallAction[]) → TeXML back to the provider
 ```
 
 The machine (`receptionistOpening`, `receptionistForward`, `receptionistStep`) is pure and lives in
@@ -46,7 +46,7 @@ The machine (`receptionistOpening`, `receptionistForward`, `receptionistStep`) i
 | `receptionist-access.service.ts`     | The owner's `can('receptionist')`                                                               |
 | `receptionist-skill.registry.ts`     | What other modules let a call do (provided by `AiModule`)                                       |
 | `telephony/telephony.port.ts`        | `TelephonyAdapter`, `TelephonyRegistry`                                                         |
-| `telephony/twilio-voice.adapter.ts`  | Twilio Programmable Voice                                                                       |
+| `telephony/telnyx-voice.adapter.ts`  | Telnyx TeXML, one TeXML application per number (ADR-175)                                        |
 | `receptionist.store.ts`              | SQL over the four tables                                                                        |
 
 ## Rules this folder keeps

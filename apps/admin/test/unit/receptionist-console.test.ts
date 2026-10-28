@@ -41,12 +41,12 @@ const VOICES: ReceptionistVoice[] = [
     key: 'warm',
     label: 'Warm',
     voices: {
-      'en-US': { twilio: 'Polly.Joanna-Neural' },
-      'ES-us': { twilio: 'Polly.Lupe-Neural' },
+      'en-US': { telnyx: 'Polly.Joanna-Neural' },
+      'ES-us': { telnyx: 'Polly.Lupe-Neural' },
       'fr-CA': {},
     },
   },
-  { key: 'calm', label: 'Calm', voices: { 'en-US': { twilio: 'Polly.Matthew-Neural' } } },
+  { key: 'calm', label: 'Calm', voices: { 'en-US': { telnyx: 'Polly.Matthew-Neural' } } },
 ];
 
 describe('the receptionist rows this section owns', () => {
@@ -91,7 +91,7 @@ describe('globalValueOf', () => {
       (entry) => ({ key: entry.key, default: entry.default, rows: [] }),
     );
     const rows = catalogueRowsOf(settings);
-    expect(rows.providers).toEqual(['twilio']);
+    expect(rows.providers).toEqual(['telnyx']);
     expect(rows.languages?.map((language) => language.locale)).toEqual(['en-US', 'es-US']);
     expect(rows.voices?.map((voice) => voice.key)).toEqual(['warm', 'calm']);
     expect(rows.phrases).toEqual(DEFAULT_RECEPTIONIST_PHRASES);
@@ -100,7 +100,7 @@ describe('globalValueOf', () => {
 });
 
 describe('voiceCoverage', () => {
-  const rows = voiceCoverage(LANGUAGES, VOICES, ['twilio', 'other']);
+  const rows = voiceCoverage(LANGUAGES, VOICES, ['telnyx', 'other']);
 
   it('draws each voice in each offered language with each provider id, case-insensitively', () => {
     const warm = rows[0];
@@ -110,9 +110,9 @@ describe('voiceCoverage', () => {
       ['fr-CA', true],
       ['de-DE', false],
     ]);
-    expect(warm?.cells[1]?.ids).toEqual({ twilio: 'Polly.Lupe-Neural', other: undefined });
+    expect(warm?.cells[1]?.ids).toEqual({ telnyx: 'Polly.Lupe-Neural', other: undefined });
     // Listed for the language but for no provider: the provider's default voice.
-    expect(warm?.cells[2]?.ids).toEqual({ twilio: undefined, other: undefined });
+    expect(warm?.cells[2]?.ids).toEqual({ telnyx: undefined, other: undefined });
   });
 
   it('marks a voice as speaking a language exactly when a save choosing both is accepted', () => {

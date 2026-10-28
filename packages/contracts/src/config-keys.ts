@@ -825,6 +825,67 @@ const rsvpKeys = [
     description: 'The most guests one RSVP may bring, whatever an organizer sets.',
   }),
   define({
+    key: 'canva.client_id',
+    schema: z.string().max(200),
+    default: '',
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1269 — TASK-177',
+    description:
+      "The Canva Connect app's client id. Empty leaves Design with Canva unavailable; the secret is CANVA_CLIENT_SECRET.",
+  }),
+  define({
+    key: 'canva.redirect_uris',
+    schema: z.array(z.url()).max(10),
+    default: [],
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177',
+    description:
+      'The redirect URIs registered at Canva. The derived <web base>/api/canva/callback is used only when it is listed here.',
+  }),
+  define({
+    key: 'canva.authorize_url',
+    schema: z.url(),
+    default: 'https://www.canva.com/api/oauth/authorize',
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 (Canva Connect docs)',
+    description:
+      "Canva's authorization page. In production it must be on www.canva.com; loopback is for the tests' fake Canva.",
+  }),
+  define({
+    key: 'canva.api_base_url',
+    schema: z.url(),
+    default: 'https://api.canva.com/rest',
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 (Canva Connect docs)',
+    description:
+      "Canva's Connect API, the token endpoint included. In production it must be on api.canva.com.",
+  }),
+  define({
+    key: 'canva.export_hosts',
+    schema: z.array(z.string().regex(/^[a-z0-9.-]{1,253}$/u)).max(10),
+    default: ['export-download.canva.com'],
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177',
+    description: 'The hosts a Canva export may be downloaded from (https, no redirects).',
+  }),
+  define({
+    key: 'canva.export_max_bytes',
+    schema: z.int().min(65_536).max(52_428_800),
+    default: 10_485_760,
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 working default',
+    description:
+      "The largest Canva export downloaded; the upload's own image limit then applies too.",
+  }),
+  define({
+    key: 'canva.export_wait_seconds',
+    schema: z.int().min(2).max(60),
+    default: 20,
+    scope: 'global',
+    source: 'PRD EVT-18; PRD §12 q1286 — TASK-177 working default',
+    description: 'How long an import waits for Canva\'s export job before answering "try again".',
+  }),
+  define({
     key: 'rsvp.max_questions',
     schema: z.int().min(0).max(100),
     default: 10,
@@ -5605,8 +5666,8 @@ const authKeys = [
   define({
     key: 'auth.otp_voice_fallback_enabled',
     schema: z.boolean(),
-    // On: `AUTH-2` names the fallback, and a deployment with no
-    // `TWILIO_VOICE_FROM_NUMBER` reports it unavailable on its own, so this row
+    // On: `AUTH-2` names the fallback, and a deployment without the Telnyx
+    // voice connection and caller id reports it unavailable on its own, so this row
     // is the product switch rather than the deployment one.
     default: true,
     scope: 'brand',
@@ -8901,10 +8962,11 @@ const receptionistKeys = [
       .refine((keys) => new Set(keys).size === keys.length, {
         message: 'A provider is listed twice.',
       }),
-    default: ['twilio'],
+    // `['twilio']` until TASK-111 (ADR-175); `TelnyxProvider` moved the seeded row.
+    default: ['telnyx'],
     scope: 'global',
     source:
-      'Feature map §23 (Super Admin: "telephony provider"); PDD §2 (Twilio SMS/voice) — ADR-133',
+      'Feature map §23 (Super Admin: "telephony provider"); PDD §2 (Telnyx SMS/voice) — ADR-133, ADR-175',
     description:
       'Which Programmable Voice adapters may give a business its number, first preferred. Empty: no number can be provisioned; numbers already given keep answering.',
   }),
@@ -8933,7 +8995,7 @@ const receptionistKeys = [
     // on the call, and the answer still has to be rendered and sent back.
     default: 8_000,
     scope: 'global',
-    source: 'ADR-133 working default (Twilio webhook timeout, 15 s)',
+    source: 'ADR-133 working default (a provider waits about 15 s for a webhook)',
     description:
       'How long one turn waits for the model before the caller is asked to leave a message instead.',
   }),
@@ -8965,21 +9027,24 @@ const receptionistKeys = [
         key: 'warm',
         label: 'Warm',
         voices: {
-          'en-US': { twilio: 'Polly.Joanna-Neural' },
-          'es-US': { twilio: 'Polly.Lupe-Neural' },
+          'en-US': { telnyx: 'Telnyx.Ultra.Clara' },
+          'es-US': { telnyx: 'Polly.Lupe-Neural' },
         },
       },
       {
         key: 'calm',
         label: 'Calm',
         voices: {
-          'en-US': { twilio: 'Polly.Matthew-Neural' },
-          'es-US': { twilio: 'Polly.Pedro-Neural' },
+          'en-US': { telnyx: 'Telnyx.Ultra.Asher' },
+          'es-US': { telnyx: 'Polly.Pedro-Neural' },
         },
       },
     ],
     scope: 'global',
-    source: 'Feature map §23 ("voice", Super Admin: "voice catalog") — ADR-133 working default',
+    // TASK-111 (ADR-175 §5): en-US is Telnyx's own Ultra voices, es-US Amazon
+    // Polly Neural through TeXML — Telnyx publishes no native Spanish voice id.
+    source:
+      'Feature map §23 ("voice", Super Admin: "voice catalog") — ADR-133 working default, ADR-175 §5',
     description:
       'The voices a business may choose, and per language the provider’s own text-to-speech voice. A voice must speak every language the business chose.',
   }),

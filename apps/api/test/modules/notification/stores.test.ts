@@ -688,7 +688,7 @@ describe('NotificationMetrics', () => {
     const meter = new FakeMeter();
     new NotificationMetrics(meter as never).recordProviderDuration(42, {
       channel: 'sms',
-      provider: 'twilio',
+      provider: 'telnyx',
       outcome: 'sent',
     });
     expect(meter.recorded[0]).toMatchObject({

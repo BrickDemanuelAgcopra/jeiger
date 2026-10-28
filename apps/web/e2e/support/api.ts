@@ -15,7 +15,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 
 /** Where `apps/api` is expected to be. Matches `apps/web/.env.example`. */
-const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
+export const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
 
 /**
  * The API mounts everything under `/api/v1` — URI versioning (CLAUDE.md).

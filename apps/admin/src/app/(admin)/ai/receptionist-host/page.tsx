@@ -276,9 +276,10 @@ export default async function AiReceptionistHostPage({
             <p className="text-sm text-foreground-muted">
               The list is <Key>receptionist.telephony_providers</Key>, below. Credentials and the
               public webhook base are <strong>environment values, never config rows</strong> — for
-              Twilio, <Key>TWILIO_ACCOUNT_SID</Key> / <Key>TWILIO_AUTH_TOKEN</Key> and{' '}
-              <Key>TWILIO_VOICE_WEBHOOK_BASE_URL</Key>, the address the provider posts every call to
-              and signs. &ldquo;Credentials&rdquo; means present, not valid: nothing here calls the
+              Telnyx, <Key>TELNYX_API_KEY</Key>, <Key>TELNYX_PUBLIC_KEY</Key> and{' '}
+              <Key>TELNYX_OUTBOUND_VOICE_PROFILE_ID</Key>, and{' '}
+              <Key>TELNYX_VOICE_WEBHOOK_BASE_URL</Key>, the address the provider posts every call
+              to. &ldquo;Credentials&rdquo; means present, not valid: nothing here calls the
               provider. A provider taken off the list sells no new number, while the numbers it
               already gave keep answering through it — which is why an unlisted adapter with live
               numbers stays in this table.

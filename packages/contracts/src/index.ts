@@ -25,6 +25,7 @@ export * from './event-wire.js';
 /* TASK-170 · `EVT-11`: the in-app invitee picker's wire. */
 export * from './event-cohosts.js';
 export * from './event-invitees.js';
+export * from './canva.js';
 /* P87b · `EVT-10`: after `event-wire.js`, whose `EventHostSchema` a template's
    content embeds. */
 export * from './event-templates.js';

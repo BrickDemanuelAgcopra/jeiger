@@ -121,11 +121,15 @@ describe('login → feed → like → collection', () => {
       .toBeVisible()
       .withTimeout(TIMEOUT);
 
-    // Like, Wishlist, Rate, Gift this — and Create Meetup (q1250).
-    for (const action of ['like', 'wishlist', 'rate', 'gift', 'create-meetup-event']) {
+    // Like, Wishlist, Rate, Gift this — and Create Event, which expands to
+    // Create Meetup Event (q1290).
+    for (const action of ['like', 'wishlist', 'rate', 'gift', 'create-event']) {
       // oxlint-disable-next-line no-await-in-loop -- Detox drives one device, one query at a time.
       await detoxExpect(element(by.id(`card-action-${action}`))).toBeVisible();
     }
+    await detoxExpect(element(by.id('card-action-create-meetup-event'))).not.toExist();
+    await element(by.id('card-action-create-event')).tap();
+    await detoxExpect(element(by.id('card-action-create-meetup-event'))).toBeVisible();
     // A fresh account has Date Mode off, so the server hides the Date Event
     // (`mode` → `hide`, so no Set Up a Date), and the tile's own actions are not repeated.
     await detoxExpect(element(by.id('card-action-create-date-event'))).not.toExist();
@@ -155,9 +159,11 @@ describe('login → feed → like → collection', () => {
     await element(by.id('card-action-like')).tap();
 
     // The notice is the app's own confirmation, and it is a live region — so
-    // this also asserts the screen reader would have announced it.
+    // this also asserts the screen reader would have announced it. Its TEXT,
+    // because a parse failure draws the same notice with an error in it
+    // (TASK-180: every card action said "cannot read" after a good write).
     await waitFor(element(by.id('home-notice')))
-      .toBeVisible()
+      .toHaveText('Liked.')
       .withTimeout(TIMEOUT);
   });
 
@@ -175,7 +181,7 @@ describe('login → feed → like → collection', () => {
     await element(by.id('card-action-wishlist')).tap();
 
     await waitFor(element(by.id('home-notice')))
-      .toBeVisible()
+      .toHaveText('Saved to your wishlist.')
       .withTimeout(TIMEOUT);
 
     // Through the tab bar and the profile hub, which is the route a person

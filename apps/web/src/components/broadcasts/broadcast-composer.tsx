@@ -31,9 +31,17 @@
  * dropped connection must not send it twice — and replaced when the audience
  * or the copy changes, because the API answers a reused key with a different
  * body as a conflict (P56's rule: the key belongs to the decision).
+ *
+ * ## A refusal keeps what was typed
+ *
+ * The throttle's answer is "try again later", so the words must still be there
+ * when it says so. React 19 resets a `<form action>` once its action settles,
+ * which emptied the title on WebKit (run 40461496668; TASK-199c), so the form
+ * dispatches from `onSubmit` in a transition; `action` stays for a browser with
+ * no JavaScript.
  */
 
-import { useActionState, useId, useRef, useState } from 'react';
+import { startTransition, useActionState, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 import {
@@ -99,11 +107,21 @@ export function BroadcastComposer({
       : (audiences.find((choice) => choice.kind === audience)?.count ?? null);
   const empty = count === 0;
   const titleId = useId();
+  const submit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => action(data));
+  };
   const bodyId = useId();
   const bodyError = errorFor(result, 'body');
 
   return (
-    <form action={action} className="flex flex-col gap-5" data-testid="broadcast-composer">
+    <form
+      action={action}
+      onSubmit={submit}
+      className="flex flex-col gap-5"
+      data-testid="broadcast-composer"
+    >
       <CsrfField token={csrf} />
       <input type="hidden" name={BROADCAST_FIELDS.subjectId} value={eventId} />
 

@@ -91,9 +91,6 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
   "STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}" \
   "STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}" \
   "STRIPE_CONNECT_CLIENT_ID=${STRIPE_CONNECT_CLIENT_ID}" \
-  "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
-  "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
-  "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
   "NOTIFICATION_UNSUBSCRIBE_SECRET=$(openssl rand -hex 32)" \
   "GAME_SERVICE_TOKEN=${GAME_SERVICE_TOKEN}"
 
@@ -111,9 +108,6 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
   "STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}" \
   "STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}" \
   "STRIPE_CONNECT_CLIENT_ID=${STRIPE_CONNECT_CLIENT_ID}" \
-  "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
-  "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
-  "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
   "NOTIFICATION_UNSUBSCRIBE_SECRET=${UNSUBSCRIBE_SECRET}" \
   "CMS_REVALIDATE_SECRET=${CMS_REVALIDATE_SECRET}"
 
@@ -130,9 +124,6 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
   "STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}" \
   "STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}" \
   "STRIPE_CONNECT_CLIENT_ID=${STRIPE_CONNECT_CLIENT_ID}" \
-  "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
-  "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
-  "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
   "NOTIFICATION_UNSUBSCRIBE_SECRET=${UNSUBSCRIBE_SECRET}"
 
 # --- indexer ------------------------------------------------------------
@@ -185,7 +176,7 @@ readers only when the web's `cacheLife` runs out.
 `api-core` verifies it. Generate it once into `$UNSUBSCRIBE_SECRET` and use that
 variable in all three.
 
-Third-party credentials (`STRIPE_*`, `TWILIO_*`) come from those providers'
+Third-party credentials (`STRIPE_*`, and `TELNYX_*` below) come from those providers'
 dashboards and differ between staging and production — a staging deployment
 holding a live Stripe key is a real charge away from being a problem.
 
@@ -232,9 +223,72 @@ and `kubectl -n "$NS" rollout restart deployment/api-core deployment/api-worker
 deployment/notification-worker`. Live keys later replace the sandbox's the
 same way.
 
+Telnyx SMS and voice (TASK-111, ADR-175, PRD §12 q1221) are merged in the same
+way, and only then: the recipe above seals no SMS credential, because every
+`TELNYX_*` is optional and an environment runs with SMS, the voice OTP, inbound
+texts and the receptionist each reporting unavailable.
+
+```sh
+sudo infra/k8s/bootstrap/seal-app-secrets.sh "$NS" --telnyx   # ssh -t: it asks for up to seven
+```
+
+It reads every value at a hidden prompt (`read -s`: never echoed, never an
+argument, written only to its 0700 work directory) and refuses one not shaped
+like its key:
+
+| Key                                | From Mission Control                                               | Into                                      | Enables                     |
+| ---------------------------------- | ------------------------------------------------------------------ | ----------------------------------------- | --------------------------- |
+| `TELNYX_API_KEY`                   | API Keys (v2)                                                      | api-core, api-worker, notification-worker | every outbound call         |
+| `TELNYX_MESSAGING_PROFILE_ID`      | Messaging ▸ the profile's ID (Advanced Opt-Out on)                 | api-core, api-worker, notification-worker | SMS                         |
+| `TELNYX_PUBLIC_KEY`                | Keys & Credentials ▸ Public Key                                    | api-core, api-worker                      | every inbound webhook       |
+| `TELNYX_VOICE_CONNECTION_ID`       | the voice OTP's TeXML application (with an outbound voice profile) | api-core, api-worker                      | the voice OTP               |
+| `TELNYX_VOICE_FROM_NUMBER`         | its caller id, `+E.164`                                            | api-core, api-worker                      | the voice OTP               |
+| `TELNYX_OUTBOUND_VOICE_PROFILE_ID` | Voice ▸ Outbound Voice Profiles                                    | api-core, api-worker                      | receptionist, tracked calls |
+| `TELNYX_VOICE_WEBHOOK_BASE_URL`    | `https://<API host>/api/v1/webhooks/voice/telnyx`                  | api-core, api-worker                      | receptionist, tracked calls |
+
+The first three must be answered; each voice pair may be skipped with Enter,
+both halves or neither. As `--stripe` does, it first checks that every key of
+each committed file is the ciphertext the live SealedSecret holds, merges on
+copies, and writes the three committed files only after all of them passed.
+Point the Messaging Profile's inbound webhook at
+`https://<API host>/api/v1/webhooks/sms/telnyx`. Then a sealed-manifest PR,
+`kubectl apply` of the three files from the merge commit, and
+`kubectl -n "$NS" rollout restart deployment/api-core deployment/api-worker
+deployment/notification-worker`.
+
+**Keep the `TWILIO_*` entries the first sealing wrote.** No release since
+TASK-111 reads them, but every release before it (v0.7.x up to v0.7.9)
+_requires_ `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+`TWILIO_MESSAGING_SERVICE_SID`. A `helm rollback` to one of those releases boots
+only because the three ciphertexts are still in the Secrets. They come out in
+TASK-111a (`docs/tasks/pending/`), and only once no rollback target in that
+environment predates TASK-111. A fresh `seal-app-secrets.sh <env>` bootstrap no
+longer writes them, so an environment sealed from scratch can't roll back to a
+pre-TASK-111 release.
+
 The _publishable_ key is not a Secret. It is public by definition and baked
 into the web bundle at build time: see `docs/RELEASE.md`, "Three repository
 variables".
+
+`CANVA_CLIENT_SECRET` (TASK-177, PRD §12 q1269, q1286) is the Canva Connect app's
+client secret and lives in `api-core` only — it does every token call, and the
+web's `/api/canva/callback` only forwards the code and state. It is optional and
+not in `api-core.secretKeys`: absent, Design with Canva reports unavailable. The
+secret comes from the owner's password manager and is typed at a hidden prompt
+(`read -s`), twice; it reaches `kubectl` through a pipe — never an argument,
+never echoed, never written to disk:
+
+```sh
+sudo infra/k8s/bootstrap/seal-app-secrets.sh "$NS" --canva-secret   # ssh -t: it asks
+```
+
+First the committed `jeiger-api-core` is held to the live SealedSecret key by key,
+as `--stripe` does (one shared `held_to_cluster`): any key that differs refuses,
+and nothing is sealed. The merge is `--smtp-url`'s (a copy, the one line spliced
+in, every other key's ciphertext checked unchanged). Then a sealed-manifest PR,
+`kubectl apply` from the merge commit, and
+`kubectl -n "$NS" rollout restart deployment/api-core`. The client id is
+configuration (`canva.client_id`), not a secret.
 
 Store billing (P78, ADR-086) is optional per store and `api-core` only. The
 identifiers (`APPLE_BUNDLE_ID`, `APPLE_APP_APPLE_ID`, `APPLE_API_ISSUER_ID`,

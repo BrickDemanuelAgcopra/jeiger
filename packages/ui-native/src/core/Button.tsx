@@ -36,6 +36,12 @@ export interface ButtonProps {
   /** Required when `children` is not a plain string — an icon-only button has no name otherwise. */
   accessibilityLabel?: string;
   /**
+   * For a button that opens and closes a group below it (the card sheet's
+   * Create Event, q1290): announced as expanded or collapsed. Left out, the
+   * button states nothing about it.
+   */
+  expanded?: boolean;
+  /**
    * Forces the opaque fallback. Left out, the device's Reduce Transparency
    * setting decides; a prop so a test can drive both without a native module.
    */
@@ -90,6 +96,7 @@ export function Button({
   onPress,
   style,
   accessibilityLabel,
+  expanded,
   reducedTransparency,
   testID,
 }: ButtonProps) {
@@ -111,7 +118,11 @@ export function Button({
       disabled={inert}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: inert, busy }}
+      accessibilityState={{
+        disabled: inert,
+        busy,
+        ...(expanded === undefined ? {} : { expanded }),
+      }}
       // A small button's visual height is 32; the touch target must still
       // reach 44 (WCAG 2.5.5, Apple HIG).
       hitSlop={Math.max(0, (theme.control.hitTarget - theme.control[size]) / 2)}

@@ -89,6 +89,7 @@ import {
   buildDeepLinks,
   decodeCursor,
   encodeCursor,
+  gateOutcome,
   rankMasonryCandidates,
   type ConfigContext,
   type Decision,
@@ -113,6 +114,10 @@ import {
   type FeedAnchor,
   type ProductFeedPort,
 } from '../business/products/product-feed.port.js';
+import {
+  PAYOUT_ACCOUNTS,
+  type PayoutAccountsPort,
+} from '../commerce/connect/payout-accounts.port.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import {
   drawableUnasked,
@@ -189,6 +194,12 @@ export class MasonryService {
      * the ads module; the feed then simply carries no advertising.
      */
     @Optional() @Inject(SPONSORED_UNITS) private readonly ads?: SponsoredUnitsPort,
+    /*
+     * TASK-193 · `HOME-3`, PRD §12 q1302. `@Optional()` for a composition root
+     * without commerce; the page then carries no payability set, and Gift this
+     * behaves as it did before (the checkout's worded 409).
+     */
+    @Optional() @Inject(PAYOUT_ACCOUNTS) private readonly payouts?: PayoutAccountsPort,
   ) {}
 
   async page(request: MasonryRequest): Promise<MasonryPage> {
@@ -228,6 +239,7 @@ export class MasonryService {
       }),
     ]);
     const items = interleaveSponsored(organic, await this.sponsoredCards(request, organic, region));
+    const payableBusinessIds = await this.payableBusinessesFor(items, actions, request.flagContext);
 
     const last = window.at(-1);
     const hasMore = start + window.length < order.length;
@@ -245,6 +257,7 @@ export class MasonryService {
       actions,
       sections,
       region,
+      ...(payableBusinessIds === undefined ? {} : { payableBusinessIds }),
     };
   }
 
@@ -456,6 +469,40 @@ export class MasonryService {
       );
     }
     return actions as MasonryActions;
+  }
+
+  /**
+   * TASK-193 (PRD §12 q1302, q1304): the businesses on this page that can be
+   * paid for a gift, so a card draws Gift this disabled with a sentence for the
+   * rest instead of the checkout refusing with 409 `business_not_payable`.
+   *
+   * One read for the page — a set, like `actions`, never a question per card.
+   * Absent (not an empty list) when it would mean nothing or when it cannot be
+   * answered: Gift this hidden for this caller, the `gift_payable_shops` flag
+   * off, no commerce in this composition root, or the read failing. A client
+   * treats absent as "unknown" and draws Gift this as before, so the release
+   * before this field parses the page whenever the flag is off (q1304).
+   */
+  private async payableBusinessesFor(
+    items: readonly MasonryCard[],
+    actions: MasonryActions,
+    flagContext: FlagContext,
+  ): Promise<string[] | undefined> {
+    if (this.payouts === undefined || items.length === 0) return undefined;
+    if (gateOutcome(actions.gift) === 'hide') return undefined;
+    if (!(await this.flags.isOn('gift_payable_shops', flagContext))) return undefined;
+
+    const ids = [...new Set(items.map((card) => card.businessId))];
+    try {
+      const payable = await this.payouts.payableOwners('business', ids);
+      return ids.filter((id) => payable.has(id)).toSorted();
+    } catch (error) {
+      // The home page must not fail because the payout read did.
+      this.logger.warn(
+        `payable businesses unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return undefined;
+    }
   }
 
   /**

@@ -76,3 +76,15 @@ jest.mock('react-native-webview', () => {
     WebView: ({ testID }: { testID?: string }) => React.createElement(RNView, { testID }),
   };
 });
+
+/*
+ * Reanimated and its worklets runtime, as their own Jest mocks (TASK-180).
+ * The worklets module installs native unpackers when it loads, which Jest has
+ * no runtime for (`Cannot read properties of undefined (reading
+ * 'loadUnpackers')`), so any screen that draws `CardActionsSheet` — the feed,
+ * the product screen — failed to load. The mocks run animations to their end
+ * at once, which is what these tests want: they assert what is drawn, not how
+ * it eases in.
+ */
+jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
+jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));

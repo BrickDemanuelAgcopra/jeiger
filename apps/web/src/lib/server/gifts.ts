@@ -12,6 +12,7 @@ import 'server-only';
  */
 
 import {
+  GiftPayableBusinessesSchema,
   GiftQuoteSchema,
   ReceivedGiftListSchema,
   ReceivedGiftSchema,
@@ -70,6 +71,27 @@ async function read<T>(route: string, path: string, schema: z.ZodType<T>): Promi
     throw new Error(`The API answered ${route} with a shape this app does not recognise.`);
   }
   return parsed.data;
+}
+
+/**
+ * TASK-193 (PRD §12 q1302, q1304): whether this shop can be paid for a gift.
+ * `true` when it can **or when that is unknown** — signed out, the flag off
+ * (`null` from the API), or any failure — because q1304's rule is that unknown
+ * draws Gift this exactly as before, with the checkout's worded 409. Only a
+ * known answer that leaves the shop out is `false`.
+ */
+export async function giftPayable(businessId: string): Promise<boolean> {
+  try {
+    const answer = await read(
+      'GET /gifts/payable-businesses',
+      `/gifts/payable-businesses?${new URLSearchParams({ businessId }).toString()}`,
+      GiftPayableBusinessesSchema,
+    );
+    if (answer === null || isGiftRefused(answer)) return true;
+    return answer.payableBusinessIds === null || answer.payableBusinessIds.includes(businessId);
+  } catch {
+    return true;
+  }
 }
 
 /** What gifting this product costs where the viewer is. */

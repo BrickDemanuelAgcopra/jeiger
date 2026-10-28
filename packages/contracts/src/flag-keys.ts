@@ -72,6 +72,16 @@ const phaseOneKeys = [
     gates: ['gift.send'],
   }),
   define({
+    key: 'gift_payable_shops',
+    description:
+      'The masonry page names which of its businesses can be paid for a gift, so Gift this is ' +
+      'drawn disabled ("This shop isn’t set up for gifts yet") for the rest. Off: the ' +
+      'field is absent and Gift this behaves as before. Turned on once every client parses it.',
+    source: 'PRD §12 q1302, q1304 (TASK-193); feature map §6',
+    // A page-envelope field, not a capability: Gift this itself is `gift_this`.
+    gates: [],
+  }),
+  define({
     key: 'masonry_home_v2',
     description:
       'The Pinterest-style product masonry home feed. PDD §19 rolls it out 10% → 100%, so this ' +
@@ -595,6 +605,15 @@ const sectionGatedKeys = [
       'PRD EVT-13; PRD §12 q1267; ' +
       'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
     gates: [],
+  }),
+  define({
+    key: 'canva',
+    description:
+      'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +
+      'back through the upload pipeline (TASK-177). Off in production until Canva approves the app.',
+    source:
+      'PRD EVT-18; PRD §12 q1269, q1286; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['canva.design'],
   }),
   define({
     key: 'meetup_cohosts',

@@ -159,6 +159,11 @@ export {
   type ProductCardAvailability,
   type ProductCardProps,
 } from './components/product-card.js';
+export {
+  CreateEventMenu,
+  type CreateEventMenuChild,
+  type CreateEventMenuProps,
+} from './components/create-event-menu.js';
 export { RatingStars, type RatingStarsProps } from './components/rating-stars.js';
 
 /* --- Analytics (P89 · ANA-1, HOME-6) -------------------------------------- */

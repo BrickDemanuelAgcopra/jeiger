@@ -1,6 +1,8 @@
 # ADR-133 — The AI Receptionist / Host: a call is a pure state machine, the model proposes, a provider renders
 
 - **Status:** Accepted
+- **Superseded in part by:** [ADR-175](ADR-175-telnyx-sms-and-voice.md) — §2's adapter only:
+  Telnyx TeXML replaces `TwilioVoiceAdapter` (TASK-111). The registry, the port and the webhook route stand.
 - **Date:** 2026-09-29
 - **Task:** P99a · TASK-099a
 - **Refs:** PRD `AIP-1`, `AI-1`, `TAX-4`, `PLAN-1`, `AUTH-6`, `ANA-1` · feature map §23, §29, §33, §34, §40 ·
