@@ -494,6 +494,18 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'MyInvitationController', handlers: ['respond'], reason: 'universal' },
   /*
+   * TASK-171 · `EVT-14`. Accepting or declining an invitation to co-host, and
+   * leaving: a person answering for themself, the rule above. The creator's own
+   * routes (invite, remove, hand over) carry `@Requires('event.cohosts')`; these
+   * ask `meetup_cohosts` in `CohostService` and are a 404 without a pending or
+   * accepted row of the caller's own.
+   */
+  {
+    controller: 'CohostsController',
+    handlers: ['accept', 'decline', 'leave'],
+    reason: 'universal',
+  },
+  /*
    * P48 · `RSVP-1`. Saying Yes, Maybe or cancelling is a person acting on their
    * own attendance, which §29 sells no tier of (the `GroupMembersController.join`
    * waiver); adding, removing and editing guest counts manage a list the

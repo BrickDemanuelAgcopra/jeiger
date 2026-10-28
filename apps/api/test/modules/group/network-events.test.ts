@@ -134,6 +134,8 @@ function build() {
     rbac,
     groupPort,
     rules,
+    { isAccepted: async () => false, isLive: async () => false } as never,
+    { isOn: async () => false } as never,
   );
   return { access, rules, networks, groups };
 }

@@ -1085,7 +1085,25 @@ NegotiationService.send                    unchanged — terms, links, the Sent 
 
 **Planned schema (TASK-171–177; additive, reversible, migrations 1789012500000–1789012599999).**
 
-- `event_cohosts(event_id, user_id, status pending|accepted|declined|removed, invited_by, invited_at, answered_at)` — `UNIQUE (event_id, user_id)`; `EventAccess.canEdit` admits `accepted`; `events.organizer_user_id` moves on a hand-over, audited (TASK-171).
+- `event_cohosts(event_id, user_id, status pending|accepted|declined|removed, invited_by, invited_at, answered_at)` — primary key `(event_id, user_id)`, `CHECK ((status = 'pending') = (answered_at IS NULL))`; `EventAccess.canEdit` admits `accepted` on a Meetup while `meetup_cohosts` is on; `events.organizer_user_id` moves on a hand-over, audited (TASK-171, migration `1789012500000`).
+
+**Co-hosts (`EVT-14`, TASK-171, q1268, q1271).** Event module, `cohosts/`:
+
+```
+GET    /events/:eventId/cohosts                     an editor: everyone pending or accepted, named
+POST   /events/:eventId/cohosts {userId}            the creator · @Requires('event.cohosts') · Idempotency-Key
+                                                     someone the picker offers (friends, past guests, group
+                                                     members; never blocked), pending + accepted ≤ event.max_cohosts
+POST   /events/:eventId/cohosts/me/accept|decline   the invitee · no @Requires (waived universal, as the in-app
+                                                     invitation answer) · the flag asked in the service
+DELETE /events/:eventId/cohosts/:userId             the creator removes anyone; a co-host removes themself (leave)
+POST   /events/:eventId/cohosts/:userId/creator     the creator hands over to an accepted co-host · cost share a
+                                                     Draft only (q1271) · under the event row lock · the old
+                                                     creator becomes an accepted co-host
+GET    /me/cohost-invitations                       the caller's pending invitations, for the in-app answer
+```
+
+Creator-only whatever `canEdit` says: inviting and removing co-hosts, the hand-over, and deleting a draft. A cancel by a co-host tells the creator. Audit actions `event.cohost.invite`, `.accept`, `.decline`, `.remove`, `.leave`, `event.creator.handover`. Notifications (after commit, best-effort, keyed): `events.cohost_invited` to the invitee, `events.cohost_answered` and `events.cancelled_by_cohost` to the creator. Somebody asked to co-host may **see** the draft they are deciding about (`EventAccess.canView`), not edit it. Erasure deletes the account's own `event_cohosts` rows and nulls `invited_by` where it asked somebody, so the people it asked keep co-hosting; export lists the account's rows. The web asks people through the invitee picker's route, so `meetup_cohosts` goes on with `event_invitee_picker`.
 - `event_invitation_styles(event_id PK, poster_media_id, template_id, palette, custom_hue, font, effect, updated_by, updated_at)` with `palette`, `font` and `effect` CHECKed against contracts catalogues written literally (TASK-172); `invitation_style_templates(id, occasion, moods[], poster_media_id, palette, font, effect, status)` seeded from CMS/config.
 - `event_guests(id, event_id, user_id NULL, name, email_encrypted, email_index, phone_encrypted, phone_index, source invitee|share_link|in_app|import, status, plus_ones, first_rsvp_at, approved_by, …)` — one row per guest, the cost-share participants included by reference (`participant_id`), so "who is coming" has one table (TASK-173); a share-link visitor's email code is an identity-module challenge, not a column here.
 - `event_guest_deliveries(guest_id, channel, status sent|send_error|delivery_error|unsubscribed, provider_message_id, at)` and the SES SNS webhook's idempotency key (TASK-174).

@@ -1071,7 +1071,8 @@
         "cost-share": "Cost sharing",
         "send": "Send invitations",
         "rsvps": "RSVPs",
-        "registration-form": "Registration form"
+        "registration-form": "Registration form",
+        "cohosts": "Co-hosts"
       },
       "unnamed": "A friend",
       "notEditable": "This event can no longer be edited."
@@ -1957,6 +1958,35 @@
         "required": "Please answer this question."
       },
       "checkAbove": "Check the answer marked above, then try again."
+    },
+    "cohosts": {
+      "hint": "Co-hosts change the details, invite guests and send updates with you. Up to {max}.",
+      "empty": "Nobody co-hosts this event yet.",
+      "listLabel": "Co-hosts",
+      "full": "This event has {max} co-hosts, the most it can have.",
+      "status": {
+        "pending": "Invited",
+        "accepted": "Co-host"
+      },
+      "handOver": "Make {name} the creator",
+      "handOverShort": "Make creator",
+      "withdraw": "Withdraw the invitation to {name}",
+      "withdrawShort": "Withdraw",
+      "remove": "Remove {name} as a co-host",
+      "removeShort": "Remove",
+      "leave": "Stop co-hosting",
+      "pickerHeading": "Ask someone to co-host",
+      "pickerSearchLabel": "Find a friend or past guest",
+      "pickerSearching": "Searching…",
+      "pickerEmpty": "Friends, past guests and people in your groups appear here.",
+      "pickerNoMatch": "Nobody by that name.",
+      "pickerListLabel": "People you can ask",
+      "ask": "Ask {name} to co-host",
+      "askShort": "Ask",
+      "invitationHeading": "{name} asked you to co-host",
+      "invitationHint": "As a co-host you can change the details, invite guests and send updates.",
+      "accept": "Accept",
+      "decline": "Decline"
     }
   },
   "messages": {

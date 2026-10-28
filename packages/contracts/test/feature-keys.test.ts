@@ -28,9 +28,13 @@ describe('FEATURE_KEYS', () => {
     // feature map §22 "Entitlement (Guest Manager plan)"; PRD §12 q867).
     // P101b · `ADS-3` added `enterprise.routing` and `enterprise.feeds` (§27 row 1).
     // P101c · `ADS-3` added `enterprise.ads` (§26 row 4).
-    // TASK-177 · `EVT-18` added `canva.design`.
+    // TASK-177 · `EVT-18` added `canva.design`; TASK-171 · `EVT-14` added `event.cohosts` (PDD §8.13).
     // TASK-210 · `PAY-2` added `wallet.purchase`.
-    expect(FEATURE_KEYS).toHaveLength(70);
+    expect(FEATURE_KEYS).toHaveLength(71);
+    expect(FEATURE_KEY_META['event.cohosts']).toEqual({
+      kind: 'boolean',
+      audience: ['consumer', 'organizer'],
+    });
     expect(FEATURE_KEY_META.guest_manager).toEqual({ kind: 'boolean', audience: ['business'] });
     expect(FEATURE_KEY_META.early_access).toEqual({
       kind: 'boolean',

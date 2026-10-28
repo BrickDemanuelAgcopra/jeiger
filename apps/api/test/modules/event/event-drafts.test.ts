@@ -497,6 +497,7 @@ describe('EventDraftDataRightsContributor', () => {
       } as never,
       events as never,
       { deleteForOwner: async () => 0, listFor: async () => ({ rows: [], total: 0 }) } as never,
+      { eraseUser: async () => 0, forUser: async () => [] } as never,
       dataSource as never,
     );
     subject.onModuleInit();
@@ -527,6 +528,7 @@ describe('EventDraftDataRightsContributor', () => {
         event_drafts: 2,
         event_participants: 0,
         event_hosts: 0,
+        event_cohosts: 0,
         // P87b · `EVT-10`. A blueprint is wholly one person's, so it goes.
         event_templates: 0,
         events: 0,
@@ -547,6 +549,7 @@ describe('EventDraftDataRightsContributor', () => {
         event_drafts: 0,
         event_participants: 0,
         event_hosts: 0,
+        event_cohosts: 0,
         event_templates: 0,
         events: 0,
       },
@@ -563,6 +566,7 @@ describe('EventDraftDataRightsContributor', () => {
       .exportFor;
 
     expect(await exportFor(USER)).toEqual({
+      cohostings: [],
       eventDrafts: [
         {
           id: 'a',

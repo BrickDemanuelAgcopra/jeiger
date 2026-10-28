@@ -131,7 +131,14 @@ describe('publish-and-send (EVT-12, q1263)', () => {
       } as never,
       groups as never,
     );
-    const access = new EventAccess(eventStore, rbac as never, groups as never, networkRules);
+    const access = new EventAccess(
+      eventStore,
+      rbac as never,
+      groups as never,
+      networkRules,
+      { isAccepted: async () => false, isLive: async () => false } as never,
+      { isOn: async () => false } as never,
+    );
     const bus = {
       published: vi.fn(async () => undefined),
       updated: vi.fn(async () => undefined),
