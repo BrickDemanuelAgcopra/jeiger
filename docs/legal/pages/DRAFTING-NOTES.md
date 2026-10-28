@@ -49,6 +49,7 @@ Each item below is the prod operator's numbered point. Citations are against ori
      - the outage fallback is an equal split that also needs both people's confirmation.
        RPS is back in the cost-share schemes ("a game result on its own binds no one") and in the list of things not to manipulate (games, leaderboards).
    - Privacy: restored the "Game records" line (an append-only log, `rps_game_log`), "Leaderboards" with its opt-out, and the game in the intro and the "provide the Service" purpose.
+   - Revised again for TASK-211 as the owner confirmed it to the prod operator (2026-10-28 ~17:15Z, design 1736fb21 plus amendments): the loser is asked whether they will pay; a No keeps the date open and the loser may propose another split, at least half theirs (100/0 … 50/50), which the winner must confirm; the loser may also cancel the date (no charge, both told).
    - This describes **TASK-211**, not today's code. Today an RPS result moves straight to Confirmed and a settlement charge (PDD §8; `packages/contracts/src/cost-share.ts:88` `RPS_CHALLENGE`). So publishing waits until TASK-211 is in prod, and happens the same day as D2's flag flip.
    - Prod: `GET https://api.jeiger.com/api/v1/flags/evaluate` (2026-10-28) answers `"rps_challenge":false`.
 2. **Coins and wallet.** Terms unchanged ("JEIGER does not offer coins…").
