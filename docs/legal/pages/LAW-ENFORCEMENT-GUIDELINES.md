@@ -23,13 +23,13 @@ Before producing anything, we may verify the request by calling the agency on a 
 
 What we hold depends on what a user did, and on how long ago. We may hold:
 
-- account information: email address, phone number, sign-up date, sign-in method, and keyed hashes of sign-in IP addresses (we do not keep users' IP addresses in readable form in their account history);
+- account information: email address, phone number, sign-up date, sign-in method, and keyed hashes of sign-in IP addresses (we do not keep users' IP addresses in readable form in their account history; our server logs hold the IP address of each request for 7 days);
 - profile, business, group and event pages, reviews, questions and answers, RSVPs and invitations;
 - messages exchanged between users and photos they shared;
 - records of payments and refunds made through JEIGER. **We do not hold card numbers or bank details.** Payments are processed by Stripe, Inc., Apple and Google, and requests for payment-instrument records should be directed to them;
-- the outcome of identity checks. Identity documents are checked by our verification provider and are not held by us.
+- the outcome of identity checks, where offered. Identity documents are checked by our verification provider and are not held by us.
 
-We do not hold users' passwords in readable form. When a user deletes an account, it can be restored for 28 days and is then erased from our systems; after erasure we cannot produce its content. The periods for which we keep each kind of information are set out in our Privacy Policy at jeiger.com/legal/privacy.
+We do not hold users' passwords in readable form. When a user deletes an account, it can be restored for 28 days and is then erased from our systems; after erasure we cannot produce its content. Erased information remains in our database backups for up to 30 days until they are overwritten; we do not restore backups to answer individual requests. The periods for which we keep each kind of information are set out in our Privacy Policy at jeiger.com/legal/privacy.
 
 Our servers are located in Japan. This does not change the US legal process required to request information from us.
 

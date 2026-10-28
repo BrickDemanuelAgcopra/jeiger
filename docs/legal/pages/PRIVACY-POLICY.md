@@ -4,7 +4,7 @@
 
 This policy explains what personal information Jeiger LLC, a Wyoming limited liability company, of 30 N Gould St #60637, Sheridan, WY 82801 ("JEIGER", "we", "us"), collects when you use jeiger.com, our iOS and Android apps, the JEIGER business dashboard and any other service that links to this policy (together, the "Service"), why we collect it, who we share it with, how long we keep it, and the choices and rights you have.
 
-JEIGER brings several things together in one place: discovering local businesses and their products, reviews and questions, groups and Meetup Events, a dating mode with Date Events, sharing the cost of an event, a Rock-Paper-Scissors game that can decide who pays for a date, gifts, and tools for businesses and organizers. Not every feature is available in every country, and some are switched off while we prepare them. This policy describes each feature as it works when it is available to you.
+JEIGER brings several things together in one place: discovering local businesses and their products, reviews and questions, groups and Meetup Events, a dating mode with Date Events, sharing the cost of an event, gifts, and tools for businesses and organizers. Not every feature is available in every country, and some are switched off while we prepare them. This policy describes each feature as it works when it is available to you.
 
 If you are an invited guest who has no JEIGER account, the section "If you were invited and have no account" applies to you in particular.
 
@@ -14,7 +14,7 @@ If you are an invited guest who has no JEIGER account, the section "If you were 
 - We do not sell your personal information, and we do not share it with other companies for their own advertising.
 - Card details go straight to our payment processor. They never reach our servers.
 - Dating details such as orientation, religion, political views and ethnicity are optional, hidden unless you choose to show them, and never used to rank you.
-- When you delete your account you have 28 days to change your mind. After that we erase your information from every system we run, apart from the limited records described under "How long we keep information".
+- When you delete your account you have 28 days to change your mind. After that we erase your information from every system we run, apart from database backups, which are overwritten within 30 days, and the limited records described under "How long we keep information".
 - You can see, download, correct and delete your information from your settings, and you can contact us at legal@jeiger.com about anything in this policy.
 
 ## Information we collect
@@ -35,9 +35,8 @@ If you are an invited guest who has no JEIGER account, the section "If you were 
 ### Information the Service records when you use it
 
 - **Usage:** pages and screens you view, searches you make, products and businesses you like, save or share, events you view or answer, and swipes in Date Mode.
-- **Device and connection:** device type, operating system, app version, language, and a keyed hash of your IP address that we keep with your session. We do not keep your IP address in your account's activity history.
-- **Location:** if you allow it, the location your device reports (GPS) so we can show what is near you, power Travel Mode and check that a location has not been faked. We also work out your country from your connection. Where the law of your region does not give us a basis to do so, we do not keep a history of your locations; we keep at most your last reported position.
-- **Game records:** the moves, timings and results of each Rock-Paper-Scissors game, kept as a log that cannot be edited so that results can be checked.
+- **Device and connection:** device type, operating system, app version, language, and a keyed hash of your IP address that we keep with your session. We do not keep your IP address in your account's activity history. Our server logs record the IP address of each request and are kept for 7 days.
+- **Location:** if you allow it, the location your device reports (GPS) so we can show what is near you, power Travel Mode and check that a location has not been faked. Where the law of your region does not give us a basis to do so, we do not keep a history of your locations; we keep at most your last reported position.
 - **Calls:** where in-app calls are available, the time a call was set up and whether it was relayed. We do not record the call.
 - **Cookies and similar technology:** see "Cookies and similar technology".
 
@@ -47,7 +46,7 @@ If you are an invited guest who has no JEIGER account, the section "If you were 
 - **Businesses:** a business you book, order from or contact may share with us what is needed to complete that request.
 - **Sign-in providers:** Google, Apple and Facebook confirm who you are when you choose to sign in with them.
 - **Payment providers:** Stripe, Apple and Google tell us whether a payment succeeded, was refunded or was disputed, and Stripe tells us whether a business's payout account is ready.
-- **Verification provider:** if you take an identity document check, our provider (currently Veriff, where offered) tells us the outcome, the type and issuing country of the document, and whether it shows you are under 18. The document itself stays with the provider; we do not store its number or the date of birth on it.
+- **Verification provider:** if you take an identity document check, our provider (currently Veriff, where offered) tells us the outcome and the type and issuing country of the document. The document itself stays with the provider; we do not store its number or the date of birth on it.
 - **Connected services:** if you connect Canva, we receive the designs you choose to bring back to JEIGER and the tokens needed to keep the connection, stored encrypted. If you connect Spotify, we receive your top artists.
 
 ## Sensitive information
@@ -58,15 +57,15 @@ Some information is especially sensitive, and we give it extra protection.
 - **Photo verification.** Where selfie verification is offered, the selfie is stored privately and reviewed by a trained member of our team who compares it with your profile photos. It is never shown on your profile. We do not currently create a face template or use automated face matching. If we introduce automated face comparison, we will tell you first and ask for your consent where the law requires it.
 - **Identity documents.** Document checks are performed by our verification provider, which keeps the document under its own policy. We keep only the outcome and the limited details listed above.
 - **Precise location.** We collect it only with your device's permission, and you can turn it off at any time; features that need it will then ask you to choose a place instead.
-- **Messages.** Your messages are visible to the people you send them to and are processed by us to deliver them and to keep the Service safe (see "Automated processing, moderation and AI").
+- **Messages.** Your messages are visible to the people you send them to and are processed by us to deliver them and to keep the Service safe (see "Automated processing, moderation and AI"). Members of our support team who hold a specific permission can open a conversation when handling a report or a support request; they must give a reason, and every such read is recorded in a log that cannot be edited.
 
 ## How we use information
 
 We use information for the purposes below. In brackets is the reason the law allows each use, where the law of your province or state asks for one.
 
-- **To provide the Service you ask for:** create and secure your account, show your profile, run searches and feeds, deliver messages, run events, RSVPs, invitations and reminders, run cost-share proposals and the game that decides who pays, process payments, gifts and payouts, and provide business and organizer tools. (Contract.)
+- **To provide the Service you ask for:** create and secure your account, show your profile, run searches and feeds, deliver messages, run events, RSVPs, invitations and reminders, run cost-share proposals, process payments, gifts and payouts, and provide business and organizer tools. (Contract.)
 - **To match and recommend:** show you businesses, products, events, groups and, in Date Mode, people you may like, using your activity, interests, location and preferences, never your optional sensitive dating details. (Contract; legitimate interests in making the Service relevant.)
-- **To keep people safe and the Service honest:** verify accounts, detect spam, scams, fake profiles, faked locations and abuse, moderate content, investigate reports, enforce our Terms and Community Guidelines, and prevent people who were banned from returning. (Legitimate interests in protecting users and the Service; legal obligation where the law requires it.)
+- **To keep people safe and the Service honest:** verify accounts, detect spam, scams, fake profiles, faked locations and abuse, moderate content, investigate reports, enforce our Terms and Community Guidelines, and act on accounts that break them. (Legitimate interests in protecting users and the Service; legal obligation where the law requires it.)
 - **To communicate with you:** send codes, receipts, security alerts, reminders and replies to your requests (these are part of the Service and cannot be switched off), and, only if you opt in, news and offers. (Contract; consent for marketing.)
 - **To show advertising on JEIGER:** businesses can promote their pages, products and events on JEIGER. We choose which promotion to show using the context of the page, your search, your approximate location, the platform you use and interests you show publicly. Advertisers do not receive your identity; they receive totals such as views and clicks. (Legitimate interests; consent where the law requires it.)
 - **To improve and develop the Service:** understand how features are used, fix problems, test changes and build new features, using our own analytics. (Legitimate interests.)
@@ -77,9 +76,9 @@ We use information for the purposes below. In brackets is the reason the law all
 
 We use automated tools, some of them based on machine learning, to keep JEIGER safe and useful.
 
-- **Safety tools.** Where switched on, tools check uploaded photos and videos for nudity, weapons, QR codes and impersonation of well-known people; can blur a likely explicit image until you choose to view it; can ask you to reconsider a message that looks harmful before you send it ("Review Before Send"); and look for patterns typical of spam, scams and fake profiles. These tools see a reduced copy of an image with its hidden data (EXIF) removed, not the original.
+- **Safety tools.** Where switched on, tools check uploaded photos and videos for nudity, weapons, QR codes and impersonation of well-known people; can blur a likely explicit image until you choose to view it; can ask you to reconsider a message that looks harmful before you send it ("Review Before Send"); and look for patterns typical of spam, scams and fake profiles. Some of these checks use the AI providers named below: Review Before Send sends the text of the message you are about to send, the spam and scam checks send the text being checked (for example a message, a profile or a review), and photo checks send a reduced copy of the image with its hidden data (EXIF) removed, never the original.
 - **Decisions about you.** An automated signal can lead to content being held for review or an account being limited. Serious decisions, such as a ban, are confirmed by a person. You can appeal any decision, and you will be told the reason where the law requires it.
-- **AI features.** Some features use AI models, for example natural-language and voice search, summaries of reviews, an event planner, gift suggestions, tips on improving your profile, and an assistant for businesses that can answer the phone. These features use OpenAI's API. We send only what a feature needs and remove personal details where we can; for example, profile tips use your bio and which fields you have filled in, not your name, birthday, location or the values of your sensitive fields. Under OpenAI's terms for its API, what we send is not used to train OpenAI's models, and OpenAI may keep it for up to 30 days to detect abuse before deleting it. We do not use your messages to train AI models, and we do not keep the prompts we send or the answers we receive; we keep only a record that a request was made.
+- **AI features.** Some features use AI models, for example natural-language and voice search, summaries of reviews, an event planner, gift suggestions, tips on improving your profile, and an assistant for businesses that can answer the phone. These features, and the AI safety checks above, use the APIs of Anthropic, OpenAI and Google (Gemini); which provider handles a feature can change. We send only what a feature needs and remove personal details where we can; for example, profile tips use your bio, your photos if you ask for photo feedback, and which fields you have filled in, not your name, birthday, location or the values of your sensitive fields. We use these providers' paid API services, under whose terms what we send is not used to train their models; each provider may keep it for a limited period to detect abuse. We do not use your messages to train AI models. We keep the result of an AI feature where the feature shows it, for example a summary of a business's reviews, a summary of guest survey answers, a conversation summary, or the transcript and summary of a call answered by a business's phone assistant, together with a record that a request was made.
 
 ## What other people can see
 
@@ -88,7 +87,6 @@ We use automated tools, some of them based on machine learning, to keep JEIGER s
 - **Reviews, ratings, photos, questions and answers** you post about a business are public, show your display name and profile photo, and can be seen by the business.
 - **Events:** hosts and co-hosts see who was invited, who answered and how, +1s, and answers to their questions. Guests see the event details, and the exact address only after they answer. Whether guests can see each other depends on the host's settings. Comments and photos shared on an event page are visible to that event's hosts and guests.
 - **Groups:** members and organizers see each other's display names and what is posted in the group.
-- **Leaderboards:** your game results can appear on leaderboards unless you opt out in your privacy settings.
 - **Businesses** you book, order from, message or call see what is needed to deal with you, such as your name, booking details and your message.
 
 Information you share with other people can be copied or kept by them, and we cannot control what they do with it after it leaves JEIGER.
@@ -109,10 +107,13 @@ We share information only in these cases:
 Our service providers are:
 
 - Payments and payouts: Stripe; in-app purchases: Apple and Google.
-- Email delivery: Amazon Web Services (Simple Email Service); text messages and voice codes: Telnyx; push notifications: Apple and Google.
+- Email delivery: Amazon Web Services (Simple Email Service), with SendGrid and Brevo as fallbacks; text messages and voice codes: Telnyx; push notifications: Apple and Google.
 - Identity verification: Veriff, where offered.
-- AI processing: OpenAI.
-- Hosting: our servers are run by Contabo; our domain is served through Cloudflare's DNS.
+- AI processing: Anthropic, OpenAI and Google (Gemini).
+- Hosting and storage: our servers and database backups are run by Contabo in Japan; our domain is served through Cloudflare's DNS, and public images are delivered through Cloudflare's network (img.brisrania.com).
+- Address search and maps: Mapbox, Google or OpenStreetMap's Nominatim, as we configure them; we send the address or place being searched for.
+- GIFs in messages: GIPHY, which receives your GIF search terms.
+- Password safety: Have I Been Pwned, which receives only the first five characters of a one-way hash of a new password, never the password itself, so that we can refuse passwords known from data breaches.
 - Services you connect yourself, such as Canva, Spotify, Google Calendar and Zoom, which receive what you choose to send them under their own privacy policies.
 - Providers we may use from time to time for security checks (CAPTCHA), maps and place search, and customer support.
 
@@ -129,8 +130,8 @@ A host may invite you to an event by typing in or importing your name, email add
 - we use your details to send that host's invitation, reminders and updates about that event, and to let you answer;
 - you can answer without creating an account, using the link in your invitation or a code we email to you;
 - we keep a guest record for that event only, with your contact details encrypted, and you are not added to any marketing list;
-- you can tell us to stop sending you invitations from that host, or from JEIGER altogether, from the link in any invitation; we will keep a scrambled (hashed) copy of your address only so that we remember not to contact you;
-- you can ask us to delete your guest records at any time at legal@jeiger.com; otherwise we delete them 90 days after the event.
+- you can stop all emails from JEIGER, including invitations from any host, with the unsubscribe link in any invitation; we keep a scrambled (hashed) copy of your address only so that we remember not to contact you. We cannot yet stop invitations from a single host only;
+- your guest record is kept until the host deletes the event or removes you from it, or until you ask us to delete it at legal@jeiger.com.
 
 Hosts must have your permission, or another lawful reason, to give us your contact details (see our Terms).
 
@@ -138,7 +139,7 @@ Hosts must have your permission, or another lawful reason, to give us your conta
 
 - **Service messages,** such as sign-in codes, receipts, security alerts, invitations you were sent and reminders for events you answered, are part of the Service.
 - **Marketing** is sent only if you opt in, and every marketing email has an unsubscribe link.
-- **Texts:** message and data rates may apply. Reply STOP to stop texts from JEIGER, or HELP for help. Stopping texts does not close your account; you can still sign in by email.
+- **Texts and voice codes,** where available, are sent through our provider Telnyx. Message and data rates may apply. Reply STOP to stop texts from JEIGER, or HELP for help; our provider handles these replies for us. Stopping texts does not close your account; you can still sign in by email.
 - **Push notifications** can be turned off in your device settings or in the app.
 
 ## Cookies and similar technology
@@ -148,7 +149,10 @@ On the web we use a small number of cookies that are needed for the Service to w
 - sign-in cookies that keep you signed in and protect your session;
 - a security cookie that protects forms against cross-site request forgery;
 - preference cookies that remember your language and your phone number's country;
-- an affiliate cookie that records that you arrived from a partner's link, so that the partner can be credited for a purchase; each entry expires after the partner's window of up to 90 days.
+- an affiliate cookie that records that you arrived from a partner's link, so that the partner can be credited for a purchase; each entry expires after the partner's window of up to 90 days;
+- on the business dashboard, a kiosk cookie that keeps a business's counter tablet signed in to its kiosk screen for up to 365 days, until the business revokes the kiosk.
+
+On pages where you enter card details, Stripe's payment form (Stripe.js) sets its own cookies to prevent fraud, under Stripe's privacy policy.
 
 The website also stores in your browser which announcements you have dismissed. Our apps store your sign-in tokens in your device's secure storage. We do not use third-party advertising or analytics cookies. If that changes, we will update this section and ask for your consent where the law requires it.
 
@@ -156,13 +160,12 @@ The website also stores in your browser which announcements you have dismissed. 
 
 We keep information for as long as your account is open and as needed for the purposes above, then delete or anonymise it. In particular:
 
-- **When you delete your account,** it is hidden at once and you are signed out everywhere. You can restore it within 28 days using the link we email to you. After 28 days, or sooner if you ask for immediate erasure after deleting, we erase your information from our databases, search indexes, message stores and file storage in a nightly process. Deleted files may remain in storage for up to one more day before they are gone.
+- **When you delete your account,** it is hidden at once and you are signed out everywhere. You can restore it within 28 days using the link we email to you. After 28 days, or sooner if you ask for immediate erasure after deleting, we erase your information from our databases, search indexes, message stores and file storage in a nightly process. Deleted files may remain in storage for up to one more day before they are gone. Our database backups let us restore the Service to any point in the last 30 days, so erased information remains in those backups, on our servers in Japan, for up to 30 days until they are overwritten.
 
 After erasure we keep only:
 
 - payment and tax records, separated from your profile, for as long as tax and accounting law requires (invoices for 7 years);
-- records of reports and moderation cases, to protect other users: for 1 year after a case is closed with no action, or for 2 years after a suspension or ban, after which only the ban record below remains; if you made a report, your link to it is removed when your account is erased;
-- if an account was banned, a minimal ban record so that the person cannot simply sign up again: keyed hashes (scrambled values that cannot be turned back into the original) of the account's email address, phone number and device identifier, with the date, reason category and severity of the ban. It holds no name, photos, messages or face data, and is kept while the ban lasts and for no more than 10 years;
+- records of moderation cases about an account, with their evidence and the action taken, so that a decision and its reasons can still be checked and other users protected; they no longer point to an existing account, and if you made a report, your link to it is removed when your account is erased;
 - a scrambled (hashed) copy of addresses that asked not to be contacted;
 - a record that an erasure took place, holding counts only;
 - information we are required to keep by law, or that is subject to a legal hold or valid legal process, for as long as that requirement lasts.
@@ -173,7 +176,7 @@ Other periods:
 - **Server logs** are kept for 7 days and diagnostic traces for 3 days.
 - **Read notifications** in your inbox are kept for a year.
 - **Call recordings made by a business's phone assistant** are deleted by the telephony provider after 30 days, and their transcripts and the caller's number after 90 days.
-- **Guest records** for people without an account (name, contact details, RSVP and answers) are deleted 90 days after the event ends, straight away if the host deletes the event before it takes place, or sooner if you ask us; only attendance totals that identify no one are kept.
+- **Guest records** for people without an account (name, contact details, RSVP and answers) are kept until the host deletes the event or removes the guest, or until the guest asks us to delete them.
 - **Messages** are kept until the account that sent them is erased. Erasing your account removes every message you sent, including from the other person's side of the conversation; messages other people sent you stay with their accounts.
 
 ## Your choices and rights
@@ -183,7 +186,7 @@ You can do most things yourself in the app or on the website:
 - see and edit your profile and settings;
 - choose who can see each part of your profile and turn off sensitive dating fields;
 - turn off location access, marketing and push notifications;
-- opt out of leaderboards and out of data licensing;
+- opt out of data licensing;
 - download a copy of your information (Settings ▸ Privacy ▸ Download your data; the link lasts 72 hours, and you can ask once a day);
 - delete your account (Settings ▸ Account ▸ Delete account).
 

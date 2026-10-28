@@ -52,14 +52,14 @@ If you create an event, run a group or co-host, you agree to these rules in addi
 - **Be honest.** Describe the event, its costs and any business or sponsor behind it accurately. Do not inflate attendance, RSVPs or member numbers.
 - **Be present or name someone.** Each in-person event needs a host or co-host who attends and can be contacted by guests.
 - **Invite only people you are allowed to contact.** When you give us someone's email address or phone number, you confirm that you know them and have their permission, or another lawful reason, to invite them. You are responsible for that promise. Do not import contact lists you obtained from elsewhere.
-- **Use guests' information only for your event or group.** You may not export, sell or reuse guests' details or answers for marketing or any other purpose, or contact guests about unrelated matters. Do not ask guests for sensitive information such as health details, religion, sexual orientation or identity document numbers. Delete any guest information you keep outside JEIGER when you no longer need it for the event.
+- **Use guests' information only for your event or group.** The Service lets you download guests' answers and message your guests; you may use what you download or send only for that event or group, never for unrelated purposes, and you may not sell guests' details or answers or use them for marketing. Ask guests only for what the event needs; if you ask for sensitive information, such as health or dietary needs, use it only to run the event. Delete any guest information you keep outside JEIGER when you no longer need it for the event.
 - **Messages to guests must be about the event.** Reminders and announcements must stay within the limits the Service sets. No spam.
 - **Co-hosts** you add can edit and manage the event with you. Choose them carefully; you remain responsible for the event.
-- **If you collect money,** the rules in "Payments, cost sharing and the game" apply, and you must refund guests if you cancel.
+- **If you collect money,** the rules in "Payments and cost sharing" apply, and you must refund guests if you cancel.
 
 ## Guests
 
-If you answer an invitation, keep the event's details private if the host asks, respect the host's and venue's rules, and do not bring +1s the host has not allowed. You can stop invitations from a host, or from JEIGER, at any time from the link in an invitation.
+If you answer an invitation, keep the event's details private if the host asks, respect the host's and venue's rules, and do not bring +1s the host has not allowed. You can stop all emails from JEIGER, including invitations, at any time with the unsubscribe link in an invitation.
 
 ## Date Mode
 
@@ -90,13 +90,13 @@ We show reviews in an order chosen by our software, which considers factors such
 - Payouts are made through Stripe Connect, and you must accept Stripe's terms and complete its checks. JEIGER deducts its fees, shown before you agree to them, before paying out.
 - Promotions and ads must be accurate, lawful and clearly identifiable as ads. We may refuse or remove any promotion. Ad charges follow the campaign settings and budget you set. You may not use customers' information obtained through JEIGER for anything other than serving them.
 
-## Payments, cost sharing and the game
+## Payments and cost sharing
 
 **General.** Prices and fees are shown before you pay. Payments are processed by Stripe, or by Apple or Google for purchases in our apps; their terms also apply. You authorise us and our processors to charge the payment method you choose for amounts you agree to, including later charges you agreed to in advance (for example a share of an event that is charged when the event is confirmed or shortly before it starts). If a payment fails, we may retry it, ask you to pay by link, or limit features until it is paid. You are responsible for any taxes that apply to amounts you receive.
 
-**Cost sharing.** An event's organizer can propose how its cost will be shared: the organizer pays everything, everyone pays an equal share, a custom split, or, for a Date Event, the result of a Rock-Paper-Scissors game. Invitees can accept or make a counter-proposal, up to the number of rounds the Service allows. **When you accept a proposal that sets your share, you agree to pay that share** as described in it, on the date and in the way it states. A game result is different: it binds no one (see below). An invitation that is not agreed within the allowed rounds or time expires without cost.
+**Cost sharing.** An event's organizer can propose how its cost will be shared: the organizer pays everything, everyone pays an equal share, or a custom split. Invitees can accept or make a counter-proposal, up to the number of rounds the Service allows. **When you accept a proposal that sets your share, you agree to pay that share** as described in it, on the date and in the way it states. An invitation that is not agreed within the allowed rounds or time expires without cost.
 
-**Rock-Paper-Scissors.** For a Date Event, you and the other person can choose to play a game of Rock-Paper-Scissors to suggest who pays for the date. **The game is just for fun.** Nobody pays to play, there is no prize, and nothing of value is won or lost by playing. **The result is a suggestion, not an obligation:** after the game, the person it picks to pay is free to go ahead with the date on that basis, to agree a different split with the other person, or not to go ahead at all, and nobody is charged anything because of a result unless they confirm that they want to go ahead. Either person may decline to play. Results are decided by our servers, not by your device. If you do not play within the time allowed, the round is decided as set out in the game's rules, and if the game cannot be played because of a problem on our side, the Service suggests an equal split instead, which you are equally free to accept or decline. If you think a result is wrong, report it to us.
+**Rock-Paper-Scissors.** A Rock-Paper-Scissors game for Date Events is not available yet. Before it becomes available we will update these Terms to describe how it works.
 
 **Refunds.** If an organizer or business cancels a paid event or booking, you will be refunded as stated at checkout or in the event's terms. Where a business has accepted a booking and the organizer then cancels, the business may keep a deposit if this was shown before booking. Payments received after an event was cancelled or closed are refunded. Except as stated in these Terms, at checkout, or as required by law, payments are not refundable. We may also issue refunds where we find fraud or misuse.
 
@@ -147,7 +147,7 @@ You must not:
 - collect information about other users, by scraping or otherwise, or use it for anything other than the purpose the Service allows;
 - use bots or automated means to access the Service, except for public search engines that follow our robots.txt;
 - interfere with the Service, try to access accounts or systems you are not authorised to use, probe our security, or reverse engineer the Service except where the law allows it;
-- manipulate games, rankings, reviews, ratings, RSVPs, leaderboards or advertising results.
+- manipulate rankings, reviews, ratings, RSVPs or advertising results.
 
 ## Moderation, enforcement and appeals
 
