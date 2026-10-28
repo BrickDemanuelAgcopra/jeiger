@@ -9,10 +9,11 @@
  *   ones a spend would see (ADR-076 §3).
  * - `GET /me/wallet/skus` — the packs on sale, priced where the caller is.
  * - `POST /me/wallet/purchases` — buy one. `@RequiresIdempotencyKey()` and
- *   no `@Requires()`: the sweep waives it `acquisition`, because buying
- *   credits is how an account acquires a capability, and gating it on a plan
- *   locks the door to the purchase. Spending is `modules/dating`'s, through
- *   `WALLET`.
+ *   `@Requires('wallet.purchase')`, behind the `consumables` flag (TASK-210,
+ *   PRD §12 q1337): until the legal pages describe paid credits, nobody can
+ *   buy them, while balances, allowances and spending stay as they are. It
+ *   was waived as `acquisition` until then. Spending is `modules/dating`'s,
+ *   through `WALLET`.
  */
 
 import {
@@ -44,6 +45,7 @@ import {
   buildEntitlementContext,
   type EntitlementRequest,
 } from '../../entitlement/can/entitlement-context.js';
+import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { mapBillingError } from '../billing/me-billing.controller.js';
@@ -100,6 +102,7 @@ export class MeWalletController {
   }
 
   @Post('purchases')
+  @Requires('wallet.purchase')
   @RequiresIdempotencyKey()
   @ApiHeader({
     name: 'Idempotency-Key',
@@ -115,7 +118,10 @@ export class MeWalletController {
   })
   @ApiCreatedResponse({ type: WalletPurchaseResponse })
   @ApiBadRequestResponse({ description: 'The card was declined (`reason: "card_declined"`).' })
-  @ApiForbiddenResponse({ description: 'Payments are frozen on this account.' })
+  @ApiForbiddenResponse({
+    description:
+      'Buying packs is switched off (`flag`) or not granted, or payments are frozen on this account.',
+  })
   @ApiNotFoundResponse({
     description:
       'No such pack on sale (`not_found`), not sold where you are (`not_sold_here`), or not your payment method (`unknown_method`).',

@@ -10,7 +10,9 @@
  *    price `GET /me/wallet/skus` quotes, and pressing Buy reaches the API —
  *    locally Stripe is not configured, so the answer is the 503 the screen
  *    words as "nothing was charged" (any of the three answers the screen is
- *    built for passes, never a validation refusal).
+ *    built for passes, never a validation refusal). Buying is gated since
+ *    TASK-210: the suite turns `consumables` on and grants `wallet.purchase`,
+ *    and puts both back.
  * 2. Organizer verification is reached from `/settings/verification`; two
  *    scans go up as the account's own `verification` media and the request is
  *    **stored** pending, about the account, naming exactly those two media —
@@ -38,9 +40,14 @@ import {
   cleanUpStoreSubscriptions,
   DATABASE_REQUIRED,
   databaseIsLocal,
+  enableFlag,
+  flagStateOf,
+  grantConsumerCapability,
   organizerVerificationsOf,
   plantConsumableSku,
   plantStoreSubscription,
+  restoreFlagState,
+  revokeConsumerCapability,
   userIdByDisplayName,
 } from './support/fixtures';
 
@@ -96,6 +103,7 @@ test.describe('PAY-2 / VER-2 — the wallet, organizer verification and erasure 
 
   let page: Page;
   let userId = '';
+  let consumablesFound = '';
 
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
     test.setTimeout(120_000);
@@ -105,17 +113,23 @@ test.describe('PAY-2 / VER-2 — the wallet, organizer verification and erasure 
     await cleanUpConsumableSkus(PREFIX);
     await cleanUpAccounts(PREFIX);
     await plantConsumableSku({ code: SKU, kind: 'superswipe', quantity: 5, amountMinor: 499 });
+    // TASK-210: buying a pack is `wallet.purchase`, behind `consumables` (off by default).
+    consumablesFound = await flagStateOf('consumables');
+    await enableFlag('consumables');
 
     page = await (await browser.newContext()).newPage();
     const account = freshAccount();
     account.displayName = `${PREFIX} ${account.displayName}`;
     await registerThroughForm(page, account);
     userId = await userIdByDisplayName(account.displayName);
+    await grantConsumerCapability('wallet.purchase', true, userId);
   });
 
   test.afterAll(async () => {
     if (!(await databaseIsLocal())) return;
     await page?.context().close();
+    if (consumablesFound !== '') await restoreFlagState('consumables', consumablesFound);
+    await revokeConsumerCapability('wallet.purchase', userId === '' ? undefined : userId);
     if (userId !== '') {
       await cleanUpStoreSubscriptions([userId]);
       await cleanUpOrganizerVerifications([userId]);
