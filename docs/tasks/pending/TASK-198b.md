@@ -3,5 +3,6 @@
   - Show the prod operator the design before any code.
   - Any migration must be backward-compatible with the release before it.
   - After TASK-198 and TASK-199b.
+  - **Design proposed 2026-10-28: `docs/adr/ADR-176-business-capabilities-resolve-from-the-business.md`** (plan holder on `EntitlementContext`, written by the business and organization subject guards; steps 4 and 6 read the holder for business-audience keys, step 5 stays the caller's; `GET /me/can?businessId=` for scoped members; flag `business_plan_holder` default off; no migration). Awaiting the prod operator's design approval; no code before it.
 
 Part: Part I
