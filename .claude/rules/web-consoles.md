@@ -1365,3 +1365,8 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   it — a generic "could not be submitted" with no field marked is what made Add a business unusable on prod.
   Convert what people type (a local phone, a bare domain, a pasted maps link) before the strict schema sees it;
   never loosen the shared schema to accept it.
+- **A value carried out of a submitted form is read from the `FormData`, not from `onChange` state
+  (TASK-198c, `AUTH-1`).** A field typed or autofilled before hydration reaches the form data but fires no change
+  handler, so state tracked by `onChange` stays empty while the submit sends the value. Linux WebKit under CI load
+  did exactly that to `/signup`'s inline sign-in. Take what the next screen needs from `new FormData(form)` in the
+  `onSubmit` handler; the unit test sets the control's `value` with no event and submits.

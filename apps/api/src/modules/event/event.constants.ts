@@ -53,6 +53,15 @@ export const INVITE_THROTTLE_PREFIX = 'event:invites';
 /** One UTC day, the window `event.participant_invites_per_day` is stated in. */
 export const INVITE_WINDOW_SECONDS = 86_400;
 
+/**
+ * TASK-179 · the Redis prefix of a rendered link-preview PNG. The key carries
+ * the event and its cover, so a new cover is a new key and the old one expires.
+ */
+export const PREVIEW_IMAGE_CACHE_PREFIX = 'event:preview:v1';
+
+/** How long a rendered preview is kept; a crawler re-asks well within it. */
+export const PREVIEW_IMAGE_CACHE_SECONDS = 86_400;
+
 /** What a calendar page holds when the caller does not say. */
 export const CALENDAR_DEFAULT_LIMIT = 25;
 

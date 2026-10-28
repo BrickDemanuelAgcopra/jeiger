@@ -93,6 +93,15 @@ test.describe('the consumer AI surfaces (P84e)', () => {
     await cleanUpEvents(PREFIX);
     await cleanUp(PREFIX);
     listing = await seedListing({ prefix: PREFIX, open: true });
+    /*
+     * Into the search index here, under this hook's budget, not inside the
+     * digest test: the reindex is a synchronous child process of ~15–18 s on
+     * CI, and inline it took the 30 s test timeout down with whichever
+     * assertion came next (run 40461496668, chromium and webkit; TASK-199c).
+     * The card reads its digest at query time, so indexing before the digest
+     * exists changes nothing the test checks.
+     */
+    reindexBusinesses();
   });
 
   test.afterAll(async () => {
@@ -168,9 +177,9 @@ test.describe('the consumer AI surfaces (P84e)', () => {
      * than indexed, so the listing only has to *be* in the index. The summary
      * **replaces** the matched fragments, which is what `SearchResultCard`'s
      * `snippet` has said it would since P21, and the offerings ride the
-     * `business` block beside it.
+     * `business` block beside it. The listing went into the index in
+     * `beforeAll`.
      */
-    reindexBusinesses();
     await page.goto(`/search?q=${encodeURIComponent(listing.name)}`);
     // `BusinessCard` is a `Card`, not an `<article>` — the masonry's product
     // cards are the ones with that role.
