@@ -1,0 +1,101 @@
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-216 · DR · docs/ops/FIRST-RELEASE.md §7 — an off-site copy of PROD's PostgreSQL backups.
+# v1 (2026-10-28).
+#
+# WHY: a read on 2026-10-28 found that prod's `pg-backups` bucket (prod-data minio-0) replicates
+# NOWHERE. `mc replicate ls v/pg-backups` → "replication configuration not set". The bucket holds
+# 144 MiB in 851 objects, with versioning enabled. configure-offsite.sh prod has never run, so a
+# provider suspension or a loss of the Japan hosts takes the database and every backup together
+# (infra/k8s/data/docs/RUNBOOK.md, "What this backup is NOT").
+#
+# THE OWNER CHOOSES the region and the plan; this file does not choose them. Ordering is an owner
+# step in the Contabo Customer Control Panel (O0).
+#   Region: whatever the panel offers when ordering Object Storage. Third-party trackers list
+#     United States, European Union and Singapore. FIRST-RELEASE.md §7 notes Singapore (sin1) as
+#     the closest to the Japan hosts.
+#   Cost: Contabo's object-storage page lists 250 GB from €2.49/month, flat, transfer included.
+#     A third-party tracker shows Singapore priced about 20% above the US and EU. Confirm the
+#     figure in the panel; none of these numbers is verified here.
+#   Size: 250 GB is far above today's 144 MiB.
+#   Privacy: the region becomes a line in the Privacy Policy ("backups … and an off-site copy
+#     in <region>"). That is a new legal-page hash and a new operator ack.
+#
+# KEYS: the access key and secret key are typed only at configure-offsite.sh's two hidden prompts
+# (read -s). They reach the MinIO pod on stdin, never as an argument, and appear nowhere: not in
+# chat, a file or this block. The endpoint and bucket name are not secret.
+#
+# Shape: R1 read-only → O0 owner order + keys → A1 apply (hidden prompts) → V1 verify (about an
+# hour later). X1 removes the rule if V1 fails or the owner changes their mind.
+# Every command runs as the owner on jeiger-1 over `ssh -t brick@84.247.158.100`, in ONE shell
+# session, in ~/jeiger-k8s/data. It writes nothing to any repository.
+
+cd ~/jeiger-k8s/data
+
+# ==================================================================================================
+# R1 · read-only: the scripts are the reviewed ones, and nothing replicates yet
+# ==================================================================================================
+sha256sum configure-offsite.sh lib.sh
+# EXPECT exactly:
+#   79cb8b6bfaf34caf26e584fe1a53100723d6299a5cbe4c5d5dc8ebdf19b9b33e  configure-offsite.sh
+#     (= origin/main d2f0e5c2's blob; unchanged since 8eb55d7e)
+#   5b2204aa35fa2e31c4d48f92a01f04d0b01033954968e8eb8cb2c226e228df2c  lib.sh
+#     (= 17302bba's blob; main has only ADDED functions since, none of which configure-offsite.sh
+#     calls)
+# Any other hash: STOP and paste it. (Pre-run 2026-10-28: both match; the egress label below is true.)
+sudo ./configure-offsite.sh prod --status 2>&1 | head -5
+# EXPECT: "replication configuration not set" (the 2026-10-28 state). A listed rule means
+# someone already configured a target: STOP, because the script refuses a second rule.
+sudo k3s kubectl -n prod-data get pod minio-0 -o jsonpath='{.metadata.labels.jeiger\.com/egress-internet}{"\n"}'
+# EXPECT: true (the only pod allowed to reach 443 off the cluster).
+
+# ==================================================================================================
+# O0 · OWNER, Contabo Customer Control Panel (no command)
+# ==================================================================================================
+# 1. Order Object Storage in the region you chose. Note its endpoint, e.g. https://<region>.contabostorage.com
+# 2. Object Storage → Access keys: keep the access key and secret key in your password manager.
+#    They go ONLY into A1's hidden prompts. A key containing @ : or / is refused by the
+#    script; generate another.
+
+# ==================================================================================================
+# A1 · apply (hidden prompts)
+# ==================================================================================================
+sudo ./configure-offsite.sh prod
+#   Endpoint URL: https://<the region's endpoint>   (https://host, no path)
+#   Remote bucket [jeiger-prod-pg-backups]: Enter
+#   Access key (not echoed) / Secret key (not echoed): from the password manager
+# It creates the remote bucket, turns versioning on, and adds ONE rule on pg-backups:
+# delete-marker plus existing-objects, NOT delete, so a local deletion never erases the remote
+# copy. Then it prints `mc replicate status`.
+# EXPECT the last line: "pg-backups now replicates to https://…/jeiger-prod-pg-backups". On any
+# error, nothing else has been changed locally: paste the output and STOP.
+
+# ==================================================================================================
+# V1 · verify, about an hour after A1 (851 existing objects, 144 MiB)
+# ==================================================================================================
+sudo ./configure-offsite.sh prod --status
+# EXPECT: one rule with the remote bucket and endpoint from A1; replicated counts rising to the
+# bucket's object count; Failed 0.
+sudo k3s kubectl -n prod-data exec minio-0 -- sh -c '
+  export MC_CONFIG_DIR=/tmp/.mc
+  export MC_HOST_v="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@127.0.0.1:9000"
+  obj="$(mc ls --recursive v/pg-backups | awk "NR==1 {print \$NF}")"
+  printf "object|%s\n" "$obj"
+  mc stat "v/pg-backups/$obj" | grep -i "replication"'
+# EXPECT: object|<one object name> and a line "Replication Status: COMPLETED". Pre-run before A1
+# (2026-10-28): object|pg-jeiger/base/20261011T021257/backup.info and NO replication line, which is
+# the "not replicated" answer. PENDING, or no line, an hour in: wait and re-run. FAILED: paste the
+# output and run X1.
+
+# ==================================================================================================
+# X1 · remove the rule (only if V1 fails, or on the owner's decision; the local backups are untouched)
+# ==================================================================================================
+sudo k3s kubectl -n prod-data exec minio-0 -- sh -c '
+  export MC_CONFIG_DIR=/tmp/.mc
+  export MC_HOST_v="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@127.0.0.1:9000"
+  mc replicate rm --all --force v/pg-backups && mc replicate ls v/pg-backups'
+# EXPECT: "replication configuration not set". The remote bucket and its objects stay; delete them
+# in the Contabo panel if the owner wants them gone.
+#
+# AFTER V1: window 4 adds one Privacy Policy line naming the off-site region (new hash, new ack),
+# and TASK-216's record gets V1's output.
