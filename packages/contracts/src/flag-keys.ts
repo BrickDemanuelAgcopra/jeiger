@@ -607,6 +607,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'consumables',
+    description:
+      'Buying consumables packs (SuperSwipes, Spotlights, Notes) for the wallet with a card ' +
+      '(TASK-210). Off: `POST /me/wallet/purchases` refuses; balances, allowances and spending ' +
+      'are unaffected. Off in production until the legal pages describe it (PRD §12 q1336, q1337).',
+    source:
+      'PRD PAY-2; PRD §12 q1336, q1337; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['wallet.purchase'],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

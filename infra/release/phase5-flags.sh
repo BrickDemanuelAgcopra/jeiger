@@ -74,6 +74,7 @@ readonly HELD=(
   virtual_goods ai_receptionist data_licensing calls menu_vision bee_pilot
   enterprise_data_feeds ads_syndication email_ads product_comments
   event_invitee_picker event_link_previews gift_payable_shops canva meetup_cohosts
+  consumables
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

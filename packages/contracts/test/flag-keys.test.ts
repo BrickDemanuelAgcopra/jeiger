@@ -166,6 +166,8 @@ const TASK193_FLAG_KEYS = ['gift_payable_shops'];
 /** TASK-177 · `EVT-18` (PRD §12 q1269, q1286). */
 const TASK177_FLAG_KEYS = ['canva'];
 const TASK171_FLAG_KEYS = ['meetup_cohosts'];
+/** TASK-210 · `PAY-2`: buying consumables packs (PRD §12 q1337). */
+const TASK210_FLAG_KEYS = ['consumables'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -224,6 +226,7 @@ describe('FLAG_KEYS', () => {
         ...TASK193_FLAG_KEYS,
         ...TASK177_FLAG_KEYS,
         ...TASK171_FLAG_KEYS,
+        ...TASK210_FLAG_KEYS,
       ].toSorted(),
     );
   });
