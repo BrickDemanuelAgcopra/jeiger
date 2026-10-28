@@ -18,6 +18,13 @@
  *
  * It submits from `onSubmit`, not `<form action>`, so a refusal keeps what was
  * typed (`.claude/rules/web-consoles.md`).
+ *
+ * ## The address carried is the one submitted
+ *
+ * It is read from the submitted `FormData`, not tracked by `onChange`: an
+ * address typed or autofilled before hydration reaches the form data but no
+ * change handler, so the inline sign-in came up empty. Linux WebKit did that
+ * under load on main (runs 40520872259, 40644408856, 40647159692; TASK-198c).
  */
 
 import Link from 'next/link';
@@ -66,6 +73,8 @@ export function SignUpForm({
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const sent = data.get('email');
+    setEmail(typeof sent === 'string' ? sent : '');
     startTransition(() => action(data));
   };
 
@@ -85,8 +94,6 @@ export function SignUpForm({
         label={t('email')}
         autoComplete="email"
         required
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
         error={errorFor('email')}
       />
       <Input
