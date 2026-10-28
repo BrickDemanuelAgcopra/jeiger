@@ -1,9 +1,10 @@
 # JEIGER legal pages: drafting notes
 
-The owner set the business terms and accepts the legal risk (2026-10-26). On 2026-10-28 the owner decided two more things (PRD §12 q1330–q1336):
+The owner set the business terms and accepts the legal risk (2026-10-26). On 2026-10-28 the owner decided three more things (PRD §12 q1330–q1336):
 
 1. Every product claim must be **true on the day it is published**. The text is tightened as each feature ships, never ahead of it.
 2. All three AI providers are named.
+3. RPS (D1, D2, through the prod operator): the result is non-binding, and the loser is charged only after confirming; `rps_challenge` goes on in prod the day TASK-211 is live there (q1335).
 
 These notes cover the files, the owner's decisions, the 2026-10-28 rewrite (each change with the code it rests on), what must be true before publishing, and the product changes the pages point to.
 
@@ -23,29 +24,36 @@ These notes cover the files, the owner's decisions, the 2026-10-28 rewrite (each
 
 ## Owner decisions applied
 
-| Topic   | Decision                                                                                                                                                                     | Where          |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Company | Jeiger LLC, a Wyoming LLC (Articles filed 2026-01-27, ID 2026-001877393), 30 N Gould St #60637, Sheridan, WY 82801. Registered agent: Northwest Registered Agent Service Inc | All three      |
-| Contact | legal@jeiger.com for everything                                                                                                                                              | All three      |
-| Law     | Wyoming law. Sheridan County, WY courts or the D. Wyo. NAM consumer arbitration with a 30-day opt-out. Quebec carve-out                                                      | Terms          |
-| Age     | Eligibility: 18+ and old enough to contract. The pages do not claim that we check or verify age                                                                              | Terms, Privacy |
-| Europe  | Not offered in the EEA, UK or Switzerland, stated as an eligibility term. United States and Canada assumed                                                                   | Terms, Privacy |
-| AI      | Anthropic, OpenAI and Google (Gemini), on their paid API terms                                                                                                               | Privacy        |
-| RPS     | Not available yet. When 3a ships, the "just for fun, non-binding" terms come back                                                                                            | Terms          |
-| Coins   | No coins, wallet or stored balance in the first release. True only once 3i gates the wallet route (see "Before publishing")                                                  | Terms          |
+| Topic   | Decision                                                                                                                                                                                                                                                                                                | Where          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Company | Jeiger LLC, a Wyoming LLC (Articles filed 2026-01-27, ID 2026-001877393), 30 N Gould St #60637, Sheridan, WY 82801. Registered agent: Northwest Registered Agent Service Inc                                                                                                                            | All three      |
+| Contact | legal@jeiger.com for everything                                                                                                                                                                                                                                                                         | All three      |
+| Law     | Wyoming law. Sheridan County, WY courts or the D. Wyo. NAM consumer arbitration with a 30-day opt-out. Quebec carve-out                                                                                                                                                                                 | Terms          |
+| Age     | Eligibility: 18+ and old enough to contract. The pages do not claim that we check or verify age                                                                                                                                                                                                         | Terms, Privacy |
+| Europe  | Not offered in the EEA, UK or Switzerland, stated as an eligibility term. United States and Canada assumed                                                                                                                                                                                              | Terms, Privacy |
+| AI      | Anthropic, OpenAI and Google (Gemini), on their paid API terms                                                                                                                                                                                                                                          | Privacy        |
+| RPS     | D1 and D2 (owner, via the prod operator, 2026-10-28; PRD §12 q1335): the result is non-binding; the loser pays only after confirming; the outage 50/50 also needs both people's confirmation. The Terms describe TASK-211's behaviour, and the pages are published the same day `rps_challenge` goes on | Terms, Privacy |
+| Coins   | No coins, wallet or stored balance in the first release. True once TASK-210 gates the wallet route (see "Before publishing")                                                                                                                                                                            | Terms          |
 
 ## Rewrite of 2026-10-28: every claim true today
 
 Each item below is the prod operator's numbered point. Citations are against origin/main d2f0e5c2 unless marked as a live prod read.
 
-1. **RPS.**
-   - Terms: the RPS paragraph now says only that the game is not available yet and that the Terms will describe it before it is. RPS is dropped from the cost-share schemes, from "the game" in the payments heading, and from the list of things not to manipulate.
-   - Privacy: the game-records and leaderboard lines and the "game that decides who pays" mentions are removed.
-   - Why: today an RPS result leads to Confirmed and then a settlement charge (PDD §8; `packages/contracts/src/cost-share.ts:88` `RPS_CHALLENGE`).
-   - Prod: `GET https://api.jeiger.com/api/v1/flags/evaluate` (2026-10-28) answers `"rps_challenge":false`, `"rps_trash_talk":false`.
+1. **RPS (revised 2026-10-28 ~06:30Z, the owner's D1 and D2; supersedes the "not available" wording of 2963de2f).**
+   - Terms, "Payments and cost sharing": RPS is restored for Date Events, "where available", worded from D1:
+     - the game is for fun and its result is non-binding;
+     - the loser may choose to pay as the proposal describes, and is charged only after confirming;
+     - otherwise the two agree another split or do not go ahead;
+     - a result nobody answers expires without cost;
+     - JEIGER's servers decide results, never a device;
+     - the outage fallback is an equal split that also needs both people's confirmation.
+       RPS is back in the cost-share schemes ("a game result on its own binds no one") and in the list of things not to manipulate (games, leaderboards).
+   - Privacy: restored the "Game records" line (an append-only log, `rps_game_log`), "Leaderboards" with its opt-out, and the game in the intro and the "provide the Service" purpose.
+   - This describes **TASK-211**, not today's code. Today an RPS result moves straight to Confirmed and a settlement charge (PDD §8; `packages/contracts/src/cost-share.ts:88` `RPS_CHALLENGE`). So publishing waits until TASK-211 is in prod, and happens the same day as D2's flag flip.
+   - Prod: `GET https://api.jeiger.com/api/v1/flags/evaluate` (2026-10-28) answers `"rps_challenge":false`.
 2. **Coins and wallet.** Terms unchanged ("JEIGER does not offer coins…").
-   - It is true only after 3i: `POST /me/wallet/purchases` (`apps/api/src/modules/commerce/wallet/me-wallet.controller.ts:102`) charges through Stripe and has no `@Requires` (its header, `:11–12`).
-   - **Choice: 3i gates the route first.** The pages are published only once 3i is merged and deployed to prod with its key off.
+   - It is true only after TASK-210 (3i): `POST /me/wallet/purchases` (`apps/api/src/modules/commerce/wallet/me-wallet.controller.ts:102`) charges through Stripe and has no `@Requires` (its header, `:11–12`).
+   - **Choice: TASK-210 gates the route first** (option A, approved): a new flag `consumables` gating a new capability `wallet.purchase`. The pages are published only once TASK-210 is in prod with `consumables` off.
    - Prod: `virtual_goods` already evaluates false.
 3. **AI (Privacy).**
    - Names Anthropic, OpenAI and Google (Gemini). The adapters are registered at `apps/api/src/modules/ai/ai.module.ts:91–96`.
@@ -92,27 +100,29 @@ Each item below is the prod operator's numbered point. Citations are against ori
 
 ## Before publishing (all must be true on the day)
 
-- [ ] The prod operator has acked the six sha256s of this commit.
-- [ ] **3i is merged and deployed to prod** with its key off, so `POST /me/wallet/purchases` refuses. Until then the "Coins and stored balances" section is untrue.
-- [ ] **3e: legal@jeiger.com receives mail.** All three pages name it as the only contact, and the law-enforcement page makes it the only channel for emergency requests.
-- [ ] Google's Gemini key belongs to a project with billing enabled. On the free tier Google may use what we send to improve its models, which would make the "paid API services" line untrue.
-- [ ] `rps_challenge` still evaluates false on prod.
+- [ ] The prod operator has acked the six sha256s of the commit being published.
+- [ ] **TASK-211 is in prod.** The Terms describe its RPS behaviour (D1).
+- [ ] **Publishing and D2's `rps_challenge` flip happen on the same day.** The owner flips the flag with the click path window 4 provides.
+- [ ] **TASK-210 is in prod with `consumables` off**, so `POST /me/wallet/purchases` refuses.
+- [ ] `virtual_goods` and `consumables` evaluate false on prod.
+- [ ] **legal@jeiger.com receives a test mail** (Cloudflare Email Routing). All three pages name it as the only contact, and the law-enforcement page makes it the only channel for emergency requests.
+- [ ] Google's Gemini key belongs to a project with billing on. On the free tier Google may use what we send to improve its models, which would make the "paid API services" line untrue.
 - [ ] Re-check against the deployed release: which of SMS (Telnyx), push, Veriff, the AI features and calls are live; hosting still Contabo in Japan; cookie names; analytics 90 days, logs 7 days, traces 3 days; the 72-hour export link; the 28-day restore window.
 
-## Product changes the pages point to (prod operator's lanes, window 4, in this order)
+## Product changes the pages point to (prod operator's order, window 4)
 
-Each one is a small PR with its PRD IDs cited; the CI run is the evidence. When one ships, a matching legal-page text update goes to the operator for an ack.
+Each one is a small PR with its PRD IDs cited; the CI run is the evidence. When one ships, a matching legal-page text update goes to the operator for an ack. Any change to a feature's scope, rules or public wording needs the owner's explicit approval through the prod operator.
 
-- **3i** `@Requires` on `POST /me/wallet/purchases`, gated by the existing `virtual_goods` / consumables key, default off. First, right after this rewrite.
-- **3a** RPS confirm step. This changes RPS-5 ("loser pays"), so the feature map, PRD RPS-5 and PDD §9 change first, citing the owner's q. After a result, and after the 50/50 fallback, the picked person confirms, renegotiates or cancels, before Confirmed and before any settlement charge. `rps_challenge` stays off on prod until it ships and the operator approves. Then the Terms get the "just for fun, non-binding" text back.
-- **3b** Non-account guest records deleted 90 days after the event (a sweep, plus `rsvp.attendance_retention_days` / `answer_retention_days` = 90). Part H. Then point 6's guest wording becomes "90 days".
-- **3c** Ban record: keyed HMACs of email, phone and device, plus date, reason and severity; at most 10 years; checked at sign-up; kept through erasure. Plus a 1-year/2-year case-retention sweep. Trust; additive, backward-compatible migrations. Then point 6's ban and case wording.
-- **3d** AI: `store: false` set explicitly on OpenAI calls; prompts and answers never logged (verify the pino redaction); `ai.providers` set explicitly.
-- **3f** Host-invite permission checkbox, and a warning on sensitive RSVP questions. Part H.
-- **3g** Footer links to /legal/terms, /legal/privacy and /p/law-enforcement in all three apps. It can ride with the docs PR.
-- **3h** Spanish versions, after the English pages are published.
-- **3e** legal@jeiger.com inbound: the owner's job (SES only sends). The options go to the owner separately.
-- Not in a lane yet: the off-site backup copy (point 8). `configure-offsite.sh prod` has never run, so prod's PostgreSQL backups live only on the cluster. Raised with the operator.
+- **TASK-210** wallet gate: `@Requires('wallet.purchase')` behind the `consumables` flag (default off, in no phase list), and the sweep waiver removed. First.
+- **TASK-211** the RPS result needs the loser's confirmation (D1). The result generates a cost-share proposal, "loser pays 100%", addressed to the loser through the existing proposal engine. Accepting it confirms the event and settles it. A counter goes through the existing rounds. Declining or expiry charges nothing. The outage fallback generates a 50/50 proposal that both people accept. A docs-only design commit comes first (feature map, PRD RPS-5, PDD §9 and §6), the owner approves it through the operator, and then the code. D2's flag flip waits on it.
+- **TASK-212** non-account guest records deleted 90 days after the event. Then point 6's guest wording becomes "90 days".
+- **TASK-213** ban record (keyed HMACs, at most 10 years, checked at sign-up, kept through erasure) and 1-year/2-year case retention. Then point 6's ban and case wording.
+- **TASK-214** AI: `store: false` on OpenAI calls; prompts and answers never logged; `ai.providers` set explicitly.
+- **TASK-215** host-invite permission checkbox and the sensitive-question warning.
+- **TASK-216** DR: an off-site copy of the PostgreSQL backups (`configure-offsite.sh prod`, a DRAFT for the owner). Then Privacy gains one line naming the off-site region.
+- **TASK-217** Spanish pages, after the English pages are published.
+- Footer links to /legal/terms, /legal/privacy and /p/law-enforcement in all three apps ride with the docs PR.
+- legal@jeiger.com inbound: the owner's job (Cloudflare Email Routing; the click path is with the owner).
 
 ## Research sources (official pages, read 2026-10-26)
 

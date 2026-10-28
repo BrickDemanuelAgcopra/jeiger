@@ -4,7 +4,7 @@
 
 This policy explains what personal information Jeiger LLC, a Wyoming limited liability company, of 30 N Gould St #60637, Sheridan, WY 82801 ("JEIGER", "we", "us"), collects when you use jeiger.com, our iOS and Android apps, the JEIGER business dashboard and any other service that links to this policy (together, the "Service"), why we collect it, who we share it with, how long we keep it, and the choices and rights you have.
 
-JEIGER brings several things together in one place: discovering local businesses and their products, reviews and questions, groups and Meetup Events, a dating mode with Date Events, sharing the cost of an event, gifts, and tools for businesses and organizers. Not every feature is available in every country, and some are switched off while we prepare them. This policy describes each feature as it works when it is available to you.
+JEIGER brings several things together in one place: discovering local businesses and their products, reviews and questions, groups and Meetup Events, a dating mode with Date Events, sharing the cost of an event, a Rock-Paper-Scissors game whose result is a non-binding suggestion of who pays for a date, gifts, and tools for businesses and organizers. Not every feature is available in every country, and some are switched off while we prepare them. This policy describes each feature as it works when it is available to you.
 
 If you are an invited guest who has no JEIGER account, the section "If you were invited and have no account" applies to you in particular.
 
@@ -37,6 +37,7 @@ If you are an invited guest who has no JEIGER account, the section "If you were 
 - **Usage:** pages and screens you view, searches you make, products and businesses you like, save or share, events you view or answer, and swipes in Date Mode.
 - **Device and connection:** device type, operating system, app version, language, and a keyed hash of your IP address that we keep with your session. We do not keep your IP address in your account's activity history. Our server logs record the IP address of each request and are kept for 7 days.
 - **Location:** if you allow it, the location your device reports (GPS) so we can show what is near you, power Travel Mode and check that a location has not been faked. Where the law of your region does not give us a basis to do so, we do not keep a history of your locations; we keep at most your last reported position.
+- **Game records:** the moves, timings and results of each Rock-Paper-Scissors game, kept in a log that cannot be edited so that results can be checked.
 - **Calls:** where in-app calls are available, the time a call was set up and whether it was relayed. We do not record the call.
 - **Cookies and similar technology:** see "Cookies and similar technology".
 
@@ -63,7 +64,7 @@ Some information is especially sensitive, and we give it extra protection.
 
 We use information for the purposes below. In brackets is the reason the law allows each use, where the law of your province or state asks for one.
 
-- **To provide the Service you ask for:** create and secure your account, show your profile, run searches and feeds, deliver messages, run events, RSVPs, invitations and reminders, run cost-share proposals, process payments, gifts and payouts, and provide business and organizer tools. (Contract.)
+- **To provide the Service you ask for:** create and secure your account, show your profile, run searches and feeds, deliver messages, run events, RSVPs, invitations and reminders, run cost-share proposals and the Rock-Paper-Scissors game, process payments, gifts and payouts, and provide business and organizer tools. (Contract.)
 - **To match and recommend:** show you businesses, products, events, groups and, in Date Mode, people you may like, using your activity, interests, location and preferences, never your optional sensitive dating details. (Contract; legitimate interests in making the Service relevant.)
 - **To keep people safe and the Service honest:** verify accounts, detect spam, scams, fake profiles, faked locations and abuse, moderate content, investigate reports, enforce our Terms and Community Guidelines, and act on accounts that break them. (Legitimate interests in protecting users and the Service; legal obligation where the law requires it.)
 - **To communicate with you:** send codes, receipts, security alerts, reminders and replies to your requests (these are part of the Service and cannot be switched off), and, only if you opt in, news and offers. (Contract; consent for marketing.)
@@ -87,6 +88,7 @@ We use automated tools, some of them based on machine learning, to keep JEIGER s
 - **Reviews, ratings, photos, questions and answers** you post about a business are public, show your display name and profile photo, and can be seen by the business.
 - **Events:** hosts and co-hosts see who was invited, who answered and how, +1s, and answers to their questions. Guests see the event details, and the exact address only after they answer. Whether guests can see each other depends on the host's settings. Comments and photos shared on an event page are visible to that event's hosts and guests.
 - **Groups:** members and organizers see each other's display names and what is posted in the group.
+- **Leaderboards:** your game results can appear on leaderboards unless you opt out in your privacy settings.
 - **Businesses** you book, order from, message or call see what is needed to deal with you, such as your name, booking details and your message.
 
 Information you share with other people can be copied or kept by them, and we cannot control what they do with it after it leaves JEIGER.
@@ -186,7 +188,7 @@ You can do most things yourself in the app or on the website:
 - see and edit your profile and settings;
 - choose who can see each part of your profile and turn off sensitive dating fields;
 - turn off location access, marketing and push notifications;
-- opt out of data licensing;
+- opt out of leaderboards and out of data licensing;
 - download a copy of your information (Settings ▸ Privacy ▸ Download your data; the link lasts 72 hours, and you can ask once a day);
 - delete your account (Settings ▸ Account ▸ Delete account).
 

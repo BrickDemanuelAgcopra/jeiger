@@ -94,9 +94,9 @@ We show reviews in an order chosen by our software, which considers factors such
 
 **General.** Prices and fees are shown before you pay. Payments are processed by Stripe, or by Apple or Google for purchases in our apps; their terms also apply. You authorise us and our processors to charge the payment method you choose for amounts you agree to, including later charges you agreed to in advance (for example a share of an event that is charged when the event is confirmed or shortly before it starts). If a payment fails, we may retry it, ask you to pay by link, or limit features until it is paid. You are responsible for any taxes that apply to amounts you receive.
 
-**Cost sharing.** An event's organizer can propose how its cost will be shared: the organizer pays everything, everyone pays an equal share, or a custom split. Invitees can accept or make a counter-proposal, up to the number of rounds the Service allows. **When you accept a proposal that sets your share, you agree to pay that share** as described in it, on the date and in the way it states. An invitation that is not agreed within the allowed rounds or time expires without cost.
+**Cost sharing.** An event's organizer can propose how its cost will be shared: the organizer pays everything, everyone pays an equal share, a custom split, or, for a Date Event where available, a game of Rock-Paper-Scissors (see below). Invitees can accept or make a counter-proposal, up to the number of rounds the Service allows. **When you accept a proposal that sets your share, you agree to pay that share** as described in it, on the date and in the way it states. A game result on its own binds no one (see below). An invitation that is not agreed within the allowed rounds or time expires without cost.
 
-**Rock-Paper-Scissors.** A Rock-Paper-Scissors game for Date Events is not available yet. Before it becomes available we will update these Terms to describe how it works.
+**Rock-Paper-Scissors.** Where available, you and the other person in a Date Event can choose to play a game of Rock-Paper-Scissors about who pays. **The game is just for fun, and its result is not binding.** Nobody pays to play and there is no prize. After a game, the person who lost may choose to pay for the products or the date as the proposal describes, and **is charged only after confirming that they want to**. Otherwise the two of you can agree a different split, or not go ahead at all, and nobody is charged because of a result without that confirmation. A result that nobody answers in time expires without cost. Either person may decline to play. Results are decided by JEIGER's servers, never by your device. If the game cannot be played because of a problem on our side, we suggest an equal split, which also needs both people's confirmation. If you think a result is wrong, report it to us.
 
 **Refunds.** If an organizer or business cancels a paid event or booking, you will be refunded as stated at checkout or in the event's terms. Where a business has accepted a booking and the organizer then cancels, the business may keep a deposit if this was shown before booking. Payments received after an event was cancelled or closed are refunded. Except as stated in these Terms, at checkout, or as required by law, payments are not refundable. We may also issue refunds where we find fraud or misuse.
 
@@ -147,7 +147,7 @@ You must not:
 - collect information about other users, by scraping or otherwise, or use it for anything other than the purpose the Service allows;
 - use bots or automated means to access the Service, except for public search engines that follow our robots.txt;
 - interfere with the Service, try to access accounts or systems you are not authorised to use, probe our security, or reverse engineer the Service except where the law allows it;
-- manipulate rankings, reviews, ratings, RSVPs or advertising results.
+- manipulate games, rankings, reviews, ratings, RSVPs, leaderboards or advertising results.
 
 ## Moderation, enforcement and appeals
 

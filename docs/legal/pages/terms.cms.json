@@ -198,11 +198,11 @@
         },
         {
           "type": "paragraph",
-          "text": "Cost sharing. An event's organizer can propose how its cost will be shared: the organizer pays everything, everyone pays an equal share, or a custom split. Invitees can accept or make a counter-proposal, up to the number of rounds the Service allows. When you accept a proposal that sets your share, you agree to pay that share as described in it, on the date and in the way it states. An invitation that is not agreed within the allowed rounds or time expires without cost."
+          "text": "Cost sharing. An event's organizer can propose how its cost will be shared: the organizer pays everything, everyone pays an equal share, a custom split, or, for a Date Event where available, a game of Rock-Paper-Scissors (see below). Invitees can accept or make a counter-proposal, up to the number of rounds the Service allows. When you accept a proposal that sets your share, you agree to pay that share as described in it, on the date and in the way it states. A game result on its own binds no one (see below). An invitation that is not agreed within the allowed rounds or time expires without cost."
         },
         {
           "type": "paragraph",
-          "text": "Rock-Paper-Scissors. A Rock-Paper-Scissors game for Date Events is not available yet. Before it becomes available we will update these Terms to describe how it works."
+          "text": "Rock-Paper-Scissors. Where available, you and the other person in a Date Event can choose to play a game of Rock-Paper-Scissors about who pays. The game is just for fun, and its result is not binding. Nobody pays to play and there is no prize. After a game, the person who lost may choose to pay for the products or the date as the proposal describes, and is charged only after confirming that they want to. Otherwise the two of you can agree a different split, or not go ahead at all, and nobody is charged because of a result without that confirmation. A result that nobody answers in time expires without cost. Either person may decline to play. Results are decided by JEIGER's servers, never by your device. If the game cannot be played because of a problem on our side, we suggest an equal split, which also needs both people's confirmation. If you think a result is wrong, report it to us."
         },
         {
           "type": "paragraph",
@@ -299,7 +299,7 @@
             "collect information about other users, by scraping or otherwise, or use it for anything other than the purpose the Service allows;",
             "use bots or automated means to access the Service, except for public search engines that follow our robots.txt;",
             "interfere with the Service, try to access accounts or systems you are not authorised to use, probe our security, or reverse engineer the Service except where the law allows it;",
-            "manipulate rankings, reviews, ratings, RSVPs or advertising results."
+            "manipulate games, rankings, reviews, ratings, RSVPs, leaderboards or advertising results."
           ]
         },
         {
