@@ -1,0 +1,111 @@
+DRAFT — DO NOT RUN until the prod operator's ack (sha256 <of this file, sent separately>)
+
+Box A runner placement (jeiger-ci, 109.199.124.54) — 2026-10-28
+================================================================
+
+Why: main went red at baccb231 on WebKit timeouts only (admin a11y.spec:399/:363, web
+a11y.spec:156, analytics-beacon.spec:90). The same specs passed first try at the same sha
+in the other run (push 40644408856 vs schedule 40647159692). Both failing jobs ran on
+jeiger-ci-1 while ci-2..4 carried heavy jobs. Operator's cross-check: box A Playwright
+failures 9/67 (13%) vs box B 4/104 (4%). Box A also serves ci-turbo-cache to box B
+(wg0, 10.251.0.1:3300).
+
+Facts from infra/ci-runner (main):
+  * 12 vCPU / 48 GB; RUNNERS defaults to (MemTotal GiB - HOST_RESERVE_GIB 6) / INSTANCE_MEMORY_GIB 10 = 4.
+  * Each instance is ci-runner-<n>.slice: MemoryMax=INSTANCE_MEMORY_GIB G, MemorySwapMax=0,
+    AllowedCPUs = nproc / RUNNERS cores (3 each at 4 runners, 4 each at 3).
+  * `RUNNERS=<n> ./ci-runner.sh host` disables any instance above n (it keeps its registration);
+    every other step of `host` is idempotent and skips when unchanged.
+  * The script has no "unregister": that's the GitHub API (part A step 4).
+
+Every command runs from the owner's PowerShell (Git Bash's ssh has no agent on Windows).
+Nothing in R writes anything.
+
+
+---------------------------------------------------------------------------
+R — read-only. Run first; send the whole output. It decides A.
+---------------------------------------------------------------------------
+
+From the repo root, in PowerShell. The script travels on stdin as bytes, so no argv newline
+and no CRLF reaches the box:
+
+  Get-Content -Raw -AsByteStream infra\ci-runner\evidence\box-a-r.sh | ssh brick@109.199.124.54 'bash -s' 2>&1 | Tee-Object $env:TEMP\box-a-r.out
+
+box-a-r.sh is part of this change (same commit; its sha256 is listed with this file's).
+Its first lines print the clock and time zone, because the journal window below is UTC.
+
+The same three files on main (main 6c3f34ae; unchanged since 1492e0b0); R's last
+section must print exactly these:
+  66167053e75749c1ff530230454f05b8b6d97bd4527004450ad51d58b352b40a  ci-runner.sh
+  1e33bd74e10580483946f5bb0e1e6a9fcb6e8e61df312079dd550eb8d99fd9e5  instance.sh
+  6130fa3dedbb60b324c00dfe8917c0d2c0e58056905df521b31d752594785049  versions.env
+
+What decides A:
+  * oom_kill > 0 in a slice's memory.events, or OOM lines in the window → memory-bound:
+    A-1 with INSTANCE_MEMORY_GIB=13 (3 × 13 = 39, within MemTotal minus the 6 GiB reserve;
+    R's free -m shows the real MemTotal, and 14 fits only if it is ≥ 48 GiB).
+  * no OOM, but high CPU PSI / sar load (≳ 12) in the window → CPU-bound: A-1 (4 cores per
+    instance instead of 3) with INSTANCE_MEMORY_GIB=12, leaving headroom for the shared services.
+  * neither → the cause isn't on the host as measured; no A, report back.
+  * a box script whose sums differ from main → stop. Copy main's directory first (README,
+    "Operating it") as its own acked step, because `host` would otherwise apply an old layout.
+
+
+---------------------------------------------------------------------------
+A — apply (only after the operator acks this file AND has read R's output).
+---------------------------------------------------------------------------
+
+Choice: A-1, box A 4 → 3 runners. Reasons:
+  * It's host-only. The label route (A-2) needs a ci.yml PR and 2 labelled runners per box. That
+    halves Playwright capacity on box B too, where the failure rate is 4% and the shared
+    services don't run.
+  * The script supports it (`RUNNERS=3 … host`), and raising it back is the same command
+    with RUNNERS=4 (the disabled instance keeps its registration until step 4 removes it).
+  * Each remaining instance gets 4 cores instead of 3 (AllowedCPUs follows RUNNERS) and,
+    with INSTANCE_MEMORY_GIB, more memory per slice.
+  Cost: 7 runners instead of 8. Queue time rises at peak; job run time should fall.
+
+Step 1 — drain. Only when no box A runner is busy (the owner, from the repo):
+  gh api repos/BrickDemanuelAgcopra/jeiger/actions/runners -q '.runners[]|select(.name|test("^jeiger-ci-[0-9]$"))|"\(.name) \(.status) busy=\(.busy)"'
+  All four "busy=false". If not, wait; don't stop a running job.
+
+Step 2 — apply on the box (INSTANCE_MEMORY_GIB from R's verdict: 13 or 12):
+  ssh brick@109.199.124.54 'cd /root/ci-runner && sudo RUNNERS=3 INSTANCE_MEMORY_GIB=<13|12> ./ci-runner.sh host'
+  Expect: "instance 4 is beyond 3: disabled"; slices 1..3 rewritten (AllowedCPUs 0-3, 4-7, 8-11).
+
+Step 3 — restart 1..3 so the new slices apply now (idle instances only; they're drained):
+  ssh brick@109.199.124.54 'sudo systemctl restart ci-runner@1 ci-runner@2 ci-runner@3; systemctl is-active ci-runner@1 ci-runner@2 ci-runner@3; systemctl is-enabled ci-runner@4 || true'
+  Expect: active ×3; ci-runner@4 "disabled". (A restarted runner shows offline for a few
+  minutes, "A session for this runner already exists", until GitHub drops the old session.)
+
+Step 4 — unregister jeiger-ci-4 cleanly (the owner, from the repo; runner id 24 as listed
+2026-10-28 17:55Z, re-read it first):
+  gh api repos/BrickDemanuelAgcopra/jeiger/actions/runners -q '.runners[]|select(.name=="jeiger-ci-4")|"\(.id) \(.status) busy=\(.busy)"'
+  gh api -X DELETE repos/BrickDemanuelAgcopra/jeiger/actions/runners/<id from the line above>
+  Then on the box, retire its local credential so nothing can start it:
+  ssh brick@109.199.124.54 'sudo systemctl disable --now ci-runner@4 2>/dev/null; sudo mv /srv/ci-runner/4 /srv/ci-runner/4.retired-2026-10-28'
+  (Reversal: RUNNERS=4 … host, then `ci-runner.sh register` with a new token. The retired
+  directory is kept until A is verified, then deleted by hand.)
+
+Rollback of steps 2–3: `sudo RUNNERS=4 INSTANCE_MEMORY_GIB=10 ./ci-runner.sh host` and restart
+1..4 (before step 4; after step 4 instance 4 also needs register).
+
+
+---------------------------------------------------------------------------
+V — verify.
+---------------------------------------------------------------------------
+
+V1 — the runner list (owner, from the repo):
+  gh api repos/BrickDemanuelAgcopra/jeiger/actions/runners -q '.runners[]|"\(.name) \(.status) busy=\(.busy) \([.labels[].name]|join(","))"'
+  Expect: jeiger-ci-1..3 and jeiger-ci-b-1..4 online, all labelled self-hosted,Linux,X64,jeiger-ci;
+  no jeiger-ci-4.
+
+V2 — the box:
+  ssh brick@109.199.124.54 'for i in 1 2 3; do systemctl show ci-runner-$i.slice -p Id -p MemoryMax -p AllowedCPUs | paste -sd" "; done; systemctl is-enabled ci-runner@4 || true'
+
+V3 — the next full main run (the schedule, or the operator's next gate dispatch): Playwright
+  job durations on box A vs 95e0444e (40506628350): admin 1/2 webkit 18.7 m, web 1/2 webkit 33.2 m.
+  I read these from the API:
+  gh api "repos/BrickDemanuelAgcopra/jeiger/actions/runs/<run>/jobs?per_page=100" -q '.jobs[]|select(.name|test("Playwright"))|"\(.name) \(.runner_name) \(.started_at) \(.completed_at) \(.conclusion)"'
+  Pass: box A's WebKit Playwright jobs within ~1.2× those durations and no timeout failures.
+  Plus the 13% vs 4% rate re-counted over the next 40 runs.
