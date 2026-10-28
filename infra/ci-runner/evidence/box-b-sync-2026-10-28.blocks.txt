@@ -1,0 +1,30 @@
+DRAFT — DO NOT RUN until the prod operator's ack (sha256 <of this file, sent separately>)
+
+Box B (jeiger-ci-b, 173.212.240.35): /root/ci-runner back to main — TASK-166c
+=============================================================================
+
+Runs only after TASK-166c's PR has merged. It copies main's infra/ci-runner. Only
+ci-runner.sh actually changes on box B (e2b7494e… → main's new 06729547…): box B lacks the
+turbo-cache uid fix, which it never runs. No `host` run, no runner restart. instance.sh on
+box B already equals the new main (22867cbc…), and ci-runner.sh is read only when invoked.
+
+From the owner's PowerShell, in a checkout of main at the merge commit (README, "Operating it";
+Git Bash's ssh has no agent on Windows):
+
+S1 — the checkout is main's merge commit, and the files carry main's hashes (read-only):
+  git fetch origin; git checkout --detach origin/main; git log -1 --format=%H
+  git ls-files -s infra/ci-runner    # mode 100755 on the .sh files
+  (I send the expected sha256 of each file with the merge commit.)
+
+S2 — copy, modes restored (the README's recipe, with the host and path for box B):
+  cd infra; tar -cf $env:TEMP\ci-runner.tar ci-runner; cd ..
+  Get-Content -Raw -AsByteStream $env:TEMP\ci-runner.tar |
+    ssh brick@173.212.240.35 'sudo rm -rf /root/ci-runner && sudo tar -C /root -xf - && sudo chmod 0755 /root/ci-runner /root/ci-runner/*.sh && sudo chmod 0644 /root/ci-runner/Dockerfile /root/ci-runner/versions.env /root/ci-runner/README.md'
+  (tar also carries evidence/: harmless on the box, nothing reads it.)
+
+S3 — verify (read-only), both boxes, pasted into TASK-166c as its acceptance:
+  foreach ($ip in '109.199.124.54','173.212.240.35') { "== $ip"; ssh brick@$ip "sudo bash -c 'cd /root/ci-runner && sha256sum ci-runner.sh instance.sh versions.env && stat -c ""%a %n"" ci-runner.sh instance.sh'" }
+  Expect, on both: main's three sums, and 755 on both scripts.
+
+Rollback: none needed. The previous box B copy differs only by the turbo-cache owner line,
+which box B never runs. Re-running S2 from an older checkout restores it.
