@@ -8,6 +8,7 @@
 #   sudo ./seal-app-secrets.sh staging --smtp-url      # the SES relay, merged in (asks)
 #   sudo ./seal-app-secrets.sh staging --stripe        # real Stripe keys, merged in (asks)
 #   sudo ./seal-app-secrets.sh staging --telnyx        # Telnyx SMS and voice, merged in (asks)
+#   sudo ./seal-app-secrets.sh staging --canva-secret  # Canva's client secret, merged in (asks)
 #
 # The application-plane twin of infra/k8s/data/seal-secrets.sh, and it runs
 # where that one does: on a server node, as root, AFTER the data plane is up —
@@ -65,9 +66,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 ENV_NAME="${1-}"
 MODE="${2-secrets}"
 [[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
-  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx]'
+  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret]'
 case "$MODE" in
-  secrets | --ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx) ;;
+  secrets | --ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret) ;;
   *) die "unknown argument: ${MODE}" ;;
 esac
 
@@ -100,6 +101,26 @@ seal() {
 # variables, never from the command line.
 put() { printf '%s' "$2" >"$1"; }
 hex32() { openssl rand -hex 32 | tr -d '\n' >"$1"; }
+
+# The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
+sealed_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
+
+# held_to_cluster <name> — the committed ${NS}/<name> is what the cluster runs:
+# every key it seals has the ciphertext the live SealedSecret has, so a merge
+# never lands a stale file over a newer Secret. Refuses, sealing nothing, on
+# the first key that differs (TASK-191's --stripe check; --canva-secret too).
+held_to_cluster() {
+  local name="$1" file line key live
+  file="$(sealed_path "$NS" "$name")"
+  while IFS= read -r line; do
+    key="${line#    }"
+    key="${key%%:*}"
+    live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
+      die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
+    [[ "    ${key}: ${live}" == "$line" ]] ||
+      die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
+  done < <(sealed_entries "$file")
+}
 
 # --- --print-smoke ------------------------------------------------------------
 # STAGING_ACCOUNTS' two gate accounts (packages/contracts: consumer-primary,
@@ -297,20 +318,9 @@ if [[ $MODE == --stripe ]]; then
       die "$(sealed_path "$NS" "$name") does not exist; this mode adds to the Secrets the secrets mode sealed."
   done
 
-  # The `encryptedData` entries of a sealed manifest, one `    KEY: value` line each.
-  stripe_entries() { awk '/^  encryptedData:$/ { inside = 1; next } /^  [^ ]/ { inside = 0 } inside && /^    [A-Za-z0-9_.-]+: / { print }' "$1"; }
-
   # 1. The committed files are what the cluster runs.
   for name in "${STRIPE_TARGETS[@]}"; do
-    file="$(sealed_path "$NS" "$name")"
-    while IFS= read -r line; do
-      key="${line#    }"
-      key="${key%%:*}"
-      live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||
-        die "could not read the live SealedSecret ${NS}/${name}; nothing was sealed."
-      [[ "    ${key}: ${live}" == "$line" ]] ||
-        die "${file}'s ${key} is not the ciphertext the cluster runs; nothing was sealed. Start from the commit the cluster was applied from."
-    done < <(stripe_entries "$file")
+    held_to_cluster "$name"
   done
 
   # 2. The values, at hidden prompts.
@@ -343,14 +353,14 @@ if [[ $MODE == --stripe ]]; then
     set -o pipefail
 
     pattern="^    ($(IFS='|' && printf '%s' "${keys[*]}")): "
-    stripe_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
+    sealed_entries "${WORK}/${name}.merged.yaml" | grep -E "$pattern" >"${WORK}/${name}.new" || true
     for key in "${keys[@]}"; do
       [[ $(grep -cE "^    ${key}: Ag[A-Za-z0-9+/=]+$" "${WORK}/${name}.new") == 1 ]] ||
         die "the merged ${name} has no single sealed ${key}; the committed files are unchanged."
     done
     [[ $(grep -c . "${WORK}/${name}.new") == "${#keys[@]}" ]] ||
       die "the merged ${name} has more Stripe lines than keys; the committed files are unchanged."
-    [[ "$(stripe_entries "$file" | grep -Ev "$pattern")" == "$(stripe_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
+    [[ "$(sealed_entries "$file" | grep -Ev "$pattern")" == "$(sealed_entries "${WORK}/${name}.merged.yaml" | grep -Ev "$pattern")" ]] ||
       die "the merge changed another key of ${name}; the committed files are unchanged."
 
     # Splice: drop the old lines of these keys and put each new one where
@@ -372,7 +382,7 @@ if [[ $MODE == --stripe ]]; then
       { print }
       END { if (inside) while (i <= n) print add[i++] }
     ' "$file" >"${WORK}/${name}.spliced.yaml"
-    [[ "$(stripe_entries "${WORK}/${name}.spliced.yaml")" == "$(stripe_entries "${WORK}/${name}.merged.yaml")" ]] ||
+    [[ "$(sealed_entries "${WORK}/${name}.spliced.yaml")" == "$(sealed_entries "${WORK}/${name}.merged.yaml")" ]] ||
       die "the spliced ${name} does not match the merged one; the committed files are unchanged."
   done
 
@@ -544,6 +554,88 @@ if [[ $MODE == --telnyx ]]; then
   a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
   kubectl apply -f <each of the three files>
   kubectl -n ${NS} rollout restart deployment/api-core deployment/api-worker deployment/notification-worker"
+  exit 0
+fi
+
+# --- --canva-secret -----------------------------------------------------------
+# TASK-177 (PRD §12 q1269, q1286): the Canva Connect app's client secret, as
+# `CANVA_CLIENT_SECRET`, MERGED into api-core's existing SealedSecret — the one
+# deployable that does Canva's token calls. The secrets mode never seals it:
+# absent, Design with Canva reports unavailable.
+#
+# The value is typed at a hidden prompt, twice (a typo in a value nobody can
+# see would only show as a refused connection), and reaches kubectl through
+# a pipe (`printf` is a builtin, so it is in no process's argv) — never an
+# argument, never echoed, never in history, never written to disk: only its
+# sealed ciphertext is. First the committed file is held to the cluster
+# (held_to_cluster, --stripe's check): a key whose ciphertext differs from the
+# live SealedSecret's refuses, and nothing is sealed. Then the merge is the
+# --smtp-url mode's: on a copy, only the new line spliced in, every other key's
+# ciphertext checked byte-identical first.
+if [[ $MODE == --canva-secret ]]; then
+  [[ -t 0 ]] || die '--canva-secret reads the secret from a terminal: run it with ssh -t.'
+  require_cmd awk
+  file="$(sealed_path "$NS" jeiger-api-core)"
+  [[ -s $file ]] || die "${file} does not exist; this mode adds to the Secret the secrets mode sealed."
+  # The committed file is what the cluster runs, key by key, before anything is
+  # asked: a stale checkout would otherwise roll another key back (--stripe's check).
+  held_to_cluster jeiger-api-core
+
+  read -rsp "Canva client secret for ${ENV_NAME} (the developer portal's; not echoed): " canva_secret
+  printf '\n'
+  read -rsp 'The same again (not echoed): ' canva_again
+  printf '\n'
+  [[ -n $canva_secret ]] || die 'no secret given.'
+  [[ $canva_secret == "$canva_again" ]] || die 'the two did not match; nothing was sealed.'
+  [[ $canva_secret =~ ^[[:graph:]]{16,512}$ ]] ||
+    die 'that does not look like a client secret (16–512 printable characters, no spaces).'
+  unset canva_again
+
+  cp -- "$file" "${WORK}/merged.yaml"
+  # Any failure in the pipe (kubectl's included) leaves no sealed line, which
+  # the check below refuses before the committed file is touched.
+  set +o pipefail
+  printf '%s' "$canva_secret" |
+    kubectl create secret generic jeiger-api-core \
+      --namespace "$NS" --dry-run=client -o yaml \
+      --from-file=CANVA_CLIENT_SECRET=/dev/stdin |
+    kubeseal \
+      --controller-namespace "$SEALED_SECRETS_NAMESPACE" \
+      --controller-name sealed-secrets-controller \
+      --namespace "$NS" \
+      --scope strict \
+      --format yaml \
+      --merge-into "${WORK}/merged.yaml"
+  set -o pipefail
+  unset canva_secret
+
+  new_line="$(sealed_entries "${WORK}/merged.yaml" | grep '^    CANVA_CLIENT_SECRET: ' || true)"
+  [[ $(grep -c . <<<"$new_line") == 1 && $new_line =~ ^\ {4}CANVA_CLIENT_SECRET:\ Ag[A-Za-z0-9+/=]+$ ]] ||
+    die 'the merged manifest has no single sealed CANVA_CLIENT_SECRET; the committed file is unchanged.'
+  [[ "$(sealed_entries "$file" | grep -v '^    CANVA_CLIENT_SECRET: ')" == "$(sealed_entries "${WORK}/merged.yaml" | grep -v '^    CANVA_CLIENT_SECRET: ')" ]] ||
+    die 'the merge changed another key; the committed file is unchanged.'
+
+  # Splice: drop any previous CANVA_CLIENT_SECRET line and put the new one where
+  # kubeseal's sorted order would, before the first key that sorts after it.
+  NEW_LINE="$new_line" awk '
+    /^  encryptedData:$/ { inside = 1; print; next }
+    inside && /^  [^ ]/ { if (!done) print ENVIRON["NEW_LINE"]; done = 1; inside = 0 }
+    inside && /^    CANVA_CLIENT_SECRET: / { next }
+    inside && !done && /^    [A-Za-z0-9_.-]+: / {
+      key = $1; sub(/:$/, "", key)
+      if (key > "CANVA_CLIENT_SECRET") { print ENVIRON["NEW_LINE"]; done = 1 }
+    }
+    { print }
+  ' "$file" >"${WORK}/spliced.yaml"
+  [[ "$(sealed_entries "${WORK}/spliced.yaml")" == "$(sealed_entries "${WORK}/merged.yaml")" ]] ||
+    die 'the spliced manifest does not match the merged one; the committed file is unchanged.'
+  cat -- "${WORK}/spliced.yaml" >"$file"
+
+  log "sealed CANVA_CLIENT_SECRET into ${file}. Next:
+  git diff -- ${file}      # one added (or changed) CANVA_CLIENT_SECRET line, nothing else
+  a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
+  kubectl apply -f ${file}
+  kubectl -n ${NS} rollout restart deployment/api-core"
   exit 0
 fi
 

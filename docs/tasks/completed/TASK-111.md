@@ -33,7 +33,7 @@
       - `seal-app-secrets.sh` asks for no SMS key at bootstrap and gains `--telnyx`, the `--stripe` procedure: held to the cluster, hidden `read -rsp` prompts, shape checks, both-or-neither voice pairs, `--from-file`, strict, merged on copies, committed files written last. Its test is extended.
       - SECRETS.md, `docker-compose.apps.yml`, `fleet-secrets.sh` (skips `TELNYX_*`) and `rehearse.sh`.
       - `ci.yml`: an Ed25519 pair made up per run, the private half in a 0600 file under `RUNNER_TEMP`, the public half as `TELNYX_PUBLIC_KEY`, plus a made-up API key and outbound voice profile and an `.invalid` base.
-      - The `TWILIO_*` ciphertexts already in the committed SealedSecrets are now read by nothing; they're left for a later re-seal.
+      - The `TWILIO_*` ciphertexts already in the committed SealedSecrets are now read by nothing. They stay, because every pre-TASK-111 release requires them to boot after a `helm rollback` (prod operator, #165 review, 2026-10-26). Removing them is TASK-111a.
   11. `twilio` 6.1.2 removed from `apps/api`. The lockfile loses only its own entries and its unique transitive ones. pnpm also flipped one unrelated jsdom variant; that line was put back, and `pnpm install --frozen-lockfile` passes.
 
   ### Telnyx documentation verified (2026-10-25; nothing from memory)

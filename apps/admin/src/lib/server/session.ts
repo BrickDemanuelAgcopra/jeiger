@@ -16,9 +16,10 @@ import 'server-only';
  *
  * ## Refresh is a route handler's job, not a page's
  *
- * A Server Component cannot set a cookie, so it cannot rotate a token. The
+ * A Server Component cannot set a cookie, so it cannot rotate a token, and a
+ * Server Action never receives the refresh cookie (`Path=/api/auth`). The
  * `jga_at_exp` cookie is readable by script precisely so the client knows when
- * to call `POST /api/auth/refresh` *before* a request fails. Rotation is a
+ * to call `POST /api/auth/refresh` *before* a request fails (TASK-199b). Rotation is a
  * reuse-detected family on the API side (ADR-017), so a refresh token presented
  * twice revokes the family; that is why exactly one place calls it.
  */
@@ -33,6 +34,7 @@ import {
   cookiesAreSecure,
   EXPIRES_COOKIE,
   httpOnlyFlags,
+  IMPERSONATION_COOKIE,
   readableFlags,
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
@@ -67,6 +69,12 @@ export async function hasSessionCookie(): Promise<boolean> {
   return (await accessToken()) !== undefined;
 }
 
+/** Whether this browser's session is an impersonation — see `IMPERSONATION_COOKIE`. */
+export async function isImpersonating(): Promise<boolean> {
+  const store = await cookies();
+  return store.has(IMPERSONATION_COOKIE);
+}
+
 /**
  * Write a session to cookies.
  *
@@ -99,6 +107,8 @@ export async function writeSession(session: ApiSession): Promise<Operator> {
     String(Date.parse(session.tokens.accessTokenExpiresAt)),
     readableFlags({ secure, maxAge: refreshMaxAge }),
   );
+  // The operator's own session again, so the refresh route may rotate it.
+  store.delete({ name: IMPERSONATION_COOKIE, path: REFRESH_COOKIE_PATH });
 
   return toOperator(session);
 }
@@ -141,14 +151,24 @@ export async function adoptImpersonation(tokens: {
     String(Date.parse(tokens.accessTokenExpiresAt)),
     readableFlags({ secure, maxAge }),
   );
+  // Until it ends, no refresh may run: see `IMPERSONATION_COOKIE`.
+  store.set(
+    IMPERSONATION_COOKIE,
+    '1',
+    httpOnlyFlags({ secure, path: REFRESH_COOKIE_PATH, maxAge }),
+  );
 }
 
 /**
  * Put the operator back after an impersonation ends.
  *
  * Their refresh cookie survived {@link adoptImpersonation} — see its note — so
- * this is an ordinary rotation. It returns `false` when there is nothing to
- * rotate, which the action turns into "you are signed out; sign in again"
+ * this is an ordinary rotation. **Only a route handler under `/api/auth` can
+ * call it**: the refresh cookie is sent to that path alone, so from a Server
+ * Action `refreshToken()` is always `undefined` and this always answered
+ * `false` (TASK-199b; `POST /api/auth/end-impersonation`). It returns `false`
+ * when there is nothing to rotate, which the route turns into "you are signed
+ * out; sign in again"
  * rather than into an error: being left at the sign-in page is a correct, if
  * annoying, end state, and pretending otherwise would leave somebody clicking a
  * console that cannot answer.
@@ -180,6 +200,7 @@ export async function clearSession(): Promise<void> {
   store.delete(ACCESS_COOKIE);
   store.delete({ name: REFRESH_COOKIE, path: REFRESH_COOKIE_PATH });
   store.delete(EXPIRES_COOKIE);
+  store.delete({ name: IMPERSONATION_COOKIE, path: REFRESH_COOKIE_PATH });
 }
 
 /** The API's payload, narrowed to what may be rendered. */

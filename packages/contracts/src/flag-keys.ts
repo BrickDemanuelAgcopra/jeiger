@@ -607,6 +607,15 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'canva',
+    description:
+      'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +
+      'back through the upload pipeline (TASK-177). Off in production until Canva approves the app.',
+    source:
+      'PRD EVT-18; PRD §12 q1269, q1286; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['canva.design'],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +

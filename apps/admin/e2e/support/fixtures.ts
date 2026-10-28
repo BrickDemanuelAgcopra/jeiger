@@ -4751,3 +4751,23 @@ export async function sdkKeyRow(
     await client.end();
   }
 }
+
+/* ------------------------------------------- session revocations (TASK-199b) */
+
+/**
+ * The `revoked_reason` of every session the account holds, oldest first;
+ * `null` for a live one. TASK-199b's two-tab spec asserts no
+ * `reuse_detected`: two tabs refreshing with one token revoke the family.
+ */
+export async function sessionRevocations(userId: string): Promise<readonly (string | null)[]> {
+  const client = await connect();
+  try {
+    const result = await client.query<{ revoked_reason: string | null }>(
+      `SELECT revoked_reason FROM user_sessions WHERE user_id = $1 ORDER BY created_at`,
+      [userId],
+    );
+    return result.rows.map((row) => row.revoked_reason);
+  } finally {
+    await client.end();
+  }
+}

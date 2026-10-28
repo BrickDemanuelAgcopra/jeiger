@@ -1116,6 +1116,18 @@
       "coverSet": "A cover photo is set. Upload another to replace it.",
       "uploading": "Uploading…",
       "uploadFailed": "That photo could not be uploaded.",
+      "canva": {
+        "heading": "Design with Canva",
+        "hint": "Make a 1080×1080 cover in Canva, then bring it back here. It is checked like any upload.",
+        "connect": "Connect Canva",
+        "reconnect": "Connect Canva again",
+        "design": "Design in Canva",
+        "open": "Open your design in Canva (new tab)",
+        "import": "Use my Canva design",
+        "imported": "Your Canva design is the cover.",
+        "importedPending": "Your Canva design is the cover; it shows once it has been checked.",
+        "disconnect": "Disconnect Canva"
+      },
       "ai": {
         "prompt": "Describe the event in a sentence",
         "button": "Write a description for me"

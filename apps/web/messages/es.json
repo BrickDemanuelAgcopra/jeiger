@@ -1116,6 +1116,18 @@
       "coverSet": "Hay una foto de portada. Sube otra para sustituirla.",
       "uploading": "Subiendo…",
       "uploadFailed": "No se pudo subir esa foto.",
+      "canva": {
+        "heading": "Diseñar con Canva",
+        "hint": "Crea una portada de 1080×1080 en Canva y tráela aquí. Se revisa como cualquier imagen subida.",
+        "connect": "Conectar Canva",
+        "reconnect": "Volver a conectar Canva",
+        "design": "Diseñar en Canva",
+        "open": "Abrir tu diseño en Canva (pestaña nueva)",
+        "import": "Usar mi diseño de Canva",
+        "imported": "Tu diseño de Canva es la portada.",
+        "importedPending": "Tu diseño de Canva es la portada; se verá en cuanto se revise.",
+        "disconnect": "Desconectar Canva"
+      },
       "ai": {
         "prompt": "Describe el evento en una frase",
         "button": "Escribir una descripción por mí"
