@@ -70,6 +70,8 @@ import {
 import { translateAnalyticsError } from './analytics.errors.js';
 import { AnalyticsIngestService } from './ingest/analytics-ingest.service.js';
 import { AnalyticsReadService } from './read/analytics-read.service.js';
+import { WithBusinessCategoryContext } from '../business/category-context.guard.js';
+import { WithOrganizationContext } from '../business/organizations/organization-context.guard.js';
 
 interface IngestRequest {
   geo?: { country?: string };
@@ -125,6 +127,7 @@ async function csvFile(name: string, csv: Promise<string>): Promise<StreamableFi
 
 @ApiTags('analytics')
 @ApiBearerAuth()
+@WithBusinessCategoryContext()
 @Controller({ path: 'businesses/:businessId/analytics', version: '1' })
 export class BusinessAnalyticsController {
   constructor(private readonly read: AnalyticsReadService) {}
@@ -260,6 +263,7 @@ export class NetworkAnalyticsController {
  */
 @ApiTags('analytics')
 @ApiBearerAuth()
+@WithOrganizationContext()
 @Controller({ path: 'organizations/:organizationId/analytics', version: '1' })
 export class OrganizationAnalyticsController {
   constructor(private readonly read: AnalyticsReadService) {}

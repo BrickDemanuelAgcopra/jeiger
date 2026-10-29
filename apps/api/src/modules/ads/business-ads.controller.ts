@@ -66,6 +66,7 @@ import { CampaignService } from './campaigns/campaign.service.js';
 import { AD_OPTIMIZER, type AdOptimizerPort } from './optimizer/ad-optimizer.port.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { AdStatsService } from './stats/ad-stats.service.js';
+import { WithBusinessCategoryContext } from '../business/category-context.guard.js';
 
 const MARKETING = 'permission.marketing.manage';
 const BILLING = 'permission.billing.manage';
@@ -73,6 +74,7 @@ const SCOPE = { scopeParam: 'businessId' } as const;
 
 @ApiTags('business-ads')
 @ApiBearerAuth()
+@WithBusinessCategoryContext()
 @Controller({ path: 'businesses/:businessId/ads', version: '1' })
 export class BusinessAdsController {
   constructor(

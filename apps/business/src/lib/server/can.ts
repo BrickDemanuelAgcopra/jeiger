@@ -43,9 +43,11 @@ import { accessToken } from '@/lib/server/session';
  * `cache()` gives one instance per request, which is what makes the SDK's
  * request coalescing work across components that never meet.
  */
-const clientForRequest = cache((): EntitlementClient => {
+const clientForRequest = cache((businessId?: string): EntitlementClient => {
   return createEntitlementClient({
     baseUrl: apiBaseUrl(),
+    // ADR-176: a client per business, so the memo never mixes two answers.
+    ...(businessId === undefined ? {} : { businessId }),
     /*
      * An adapter rather than `globalThis.fetch` itself.
      *
@@ -76,6 +78,16 @@ const clientForRequest = cache((): EntitlementClient => {
 /** One capability, for this request's viewer. */
 export async function can(key: FeatureKey): Promise<Decision> {
   return clientForRequest().can(key);
+}
+
+/**
+ * One capability, answered for the business a dashboard page acts on (ADR-176):
+ * the business's plans when the viewer holds the key's route permission there,
+ * the viewer's own otherwise. The route's answer, so the page and the write
+ * agree.
+ */
+export async function canAt(businessId: string, key: FeatureKey): Promise<Decision> {
+  return clientForRequest(businessId).can(key);
 }
 
 /** Several at once — one round trip, whatever the component tree looks like. */

@@ -27,8 +27,8 @@
  *
  * ## What is planted, and put back
  *
- * P81b's three (`allowReservations`: the account promoted, the `restaurant`
- * flag on), one dietary attribute in the taxonomy's `dietary` group, the
+ * P81b's plantings (`openRestaurant`: the plan cells, the `restaurant` flag
+ * and the plan holder; the owner stays `consumer`, ADR-176), one dietary attribute in the taxonomy's `dietary` group, the
  * `menu_vision` flag and cell — each read first and restored — and the menu
  * rows, which reference no business and so are removed by id.
  */
@@ -38,7 +38,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { signIn } from './support/dashboard';
 import {
-  allowReservations,
+  openRestaurant,
+  restoreRestaurant,
+  type RestaurantFlags,
   apiAs,
   apiIsUp,
   apiPublic,
@@ -72,7 +74,7 @@ interface Fixtures {
   readonly owner: Account;
   readonly host: Account;
   readonly businessId: string;
-  readonly previousRestaurant: string;
+  readonly previousRestaurant: RestaurantFlags;
   readonly previousVisionFlag: string;
   readonly previousVisionCell: unknown;
 }
@@ -127,7 +129,7 @@ test.beforeAll(async () => {
     role: 'business.restaurant_host',
   });
 
-  const previousRestaurant = await allowReservations(owner.userId);
+  const previousRestaurant = await openRestaurant(owner.userId);
   await plantDietaryMark(MARK, MARK_LABEL);
   const previousVisionCell = await defaultPlanCell('menu_vision');
   await setDefaultPlanCell('menu_vision', true, [owner.userId]);
@@ -152,10 +154,7 @@ test.afterAll(async () => {
     'menu_vision',
     fixtures.previousVisionFlag === 'enabled' ? 'enabled' : 'disabled',
   );
-  await setFlagState(
-    'restaurant',
-    fixtures.previousRestaurant === 'enabled' ? 'enabled' : 'disabled',
-  );
+  await restoreRestaurant(fixtures.previousRestaurant);
   await cleanUp(PREFIX);
 });
 

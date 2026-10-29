@@ -42,7 +42,7 @@ import {
 import { can } from '@/lib/membership';
 import { campaigns as readCampaigns } from '@/lib/server/ads';
 import { emailBookings, emailSlots } from '@/lib/server/ads-placements';
-import { can as canDo } from '@/lib/server/can';
+import { canAt } from '@/lib/server/can';
 import { membership } from '@/lib/server/memberships';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -66,7 +66,7 @@ export default async function EmailPlacementsPage({
     getTranslations('ads.email'),
     getTranslations('ads'),
     getLocale(),
-    canDo('ads.campaigns'),
+    canAt(businessId, 'ads.campaigns'),
     emailSlots(businessId),
     emailBookings(businessId),
     readCampaigns(businessId),

@@ -21,12 +21,14 @@ import type { Principal } from '../../identity/identity.types.js';
 import type { AdsHttpRequest } from '../ads.controller.js';
 import { answer } from '../ads.errors.js';
 import { SyndicationService } from './syndication.service.js';
+import { WithBusinessCategoryContext } from '../../business/category-context.guard.js';
 
 const MARKETING = 'permission.marketing.manage';
 const SCOPE = { scopeParam: 'businessId' } as const;
 
 @ApiTags('business-ads')
 @ApiBearerAuth()
+@WithBusinessCategoryContext()
 @Controller({ path: 'businesses/:businessId/ads', version: '1' })
 export class BusinessNetworkReachController {
   constructor(private readonly syndication: SyndicationService) {}

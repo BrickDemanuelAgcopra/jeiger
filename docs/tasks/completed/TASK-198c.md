@@ -5,5 +5,6 @@
   - **Fix:** the email control is uncontrolled; `onSubmit` reads the address from the `FormData` it dispatches and keeps that for the inline sign-in. The PII rule is unchanged: the address still never enters a URL.
   - **Tests:** unit `sign-up-form.test.tsx` sets the control's value with no change event, submits, and expects the inline sign-in to hold that address; it is not run locally, so its first run is the PR's CI. The e2e is unchanged.
   - **Verification:** locally only format, lint and typecheck (owner ruling 2026-10-25). Unit and e2e: the PR's CI run.
+  - **WebKit, first try (prod operator confirmed 2026-10-29):** main push run 40736678806 (bd51004f), "Playwright (business 2/2, webkit)" job 123023350080: `sign-up.spec.ts:77` ✓ 7.9 s, expected 122, flaky 0, unexpected 0. PR #178 CI: run 40669916571.
 
 Part: Part I

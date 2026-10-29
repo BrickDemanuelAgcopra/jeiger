@@ -210,6 +210,7 @@ import {
 } from './organizations/organizations.controller.js';
 // P101b · `ADS-3` — lead routing and the port feeds, surveys and analytics read.
 import { ORGANIZATION_LOCATIONS } from './organizations/organization-locations.port.js';
+import { BUSINESS_SUBJECTS } from '../entitlement/can/business-subject.js';
 import { OrganizationLocationsProvider } from './organizations/organization-locations.provider.js';
 import { OrganizationLeadRoutingController } from './organizations/routing/lead-routing.controller.js';
 import { LeadRoutingFactsRegistry } from './organizations/routing/lead-routing-facts.registry.js';
@@ -495,6 +496,8 @@ export class BusinessModule {
         LeadRoutingFactsRegistry,
         OrganizationLocationsProvider,
         { provide: ORGANIZATION_LOCATIONS, useExisting: OrganizationLocationsProvider },
+        // TASK-198b · ADR-176: the listing's owner and categories for `GET /me/can?businessId=`.
+        { provide: BUSINESS_SUBJECTS, useExisting: BusinessService },
         /*
          * The listener only where the facts are: `api-worker` builds
          * `ServicesModule`, whose contributor answers a quote request's category
@@ -531,6 +534,7 @@ export class BusinessModule {
         // P101b · `ADS-3`.
         ORGANIZATION_LOCATIONS,
         LeadRoutingFactsRegistry,
+        BUSINESS_SUBJECTS,
       ],
     };
   }

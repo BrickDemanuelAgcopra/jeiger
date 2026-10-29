@@ -612,40 +612,33 @@ export async function claimAndApprove(options: {
 /* ------------------------------------------------------------- restaurants */
 
 /**
- * Everything a restaurant needs before it can take a booking (P81b).
+ * Everything a restaurant needs before it can take a booking (P81b; TASK-198b).
  *
- * Three things a fresh database will not give anybody, all written the way an
- * administrator would and all recorded:
+ * Written the way an administrator would and all recorded:
  *
- * - **`user_type = 'business'` for the account working the console.** PDD §6
- *   step 4 resolves a principal's plans by their `userType`
- *   (`entitlement-context.ts`: `context.audience = user.userType`), and
- *   `reservations`/`kiosk` are business-audience keys — so a **consumer**
- *   account is refused `reason: 'plan'` whatever the matrix says. Registration
- *   hard-codes `'consumer'` and nothing in the API ever promotes an account,
- *   so today a business-audience account only comes from a team invitation.
- *   This is the sibling of q219's organizer case and of q216's key-audience
- *   one, and it is recorded in PRD §12 rather than worked around in silence.
- *   Set **before** the first sign-in, so the token and every principal read
- *   after it carry it.
  * - **`reservations` and `kiosk` on the business audience's default plan.**
  *   `entitlements` ships empty by design, so on a fresh database every
  *   `@Requires()` denies with `reason: 'plan'` — the pipeline working.
  * - **The `restaurant` flag on.** Every flag ships off (`FLAG-1`), and this one
  *   gates both capabilities, so without it `can()` refuses at step 1 and the
  *   guest's routes answer `disabled`.
+ * - **`business_plan_holder` on** (ADR-176). The owner's account stays
+ *   `consumer`, as registration made it: on a business route a business key
+ *   reads the listing owner's plans with the business audience, so the
+ *   business default plan applies with no promotion. Until TASK-198b this
+ *   fixture promoted the account to `user_type = 'business'` by hand (PRD §12
+ *   q543), which nothing in the product does.
  *
- * Returns the flag's previous state so the spec can put it back — a flag left
- * on would silently change what the next suite sees.
+ * Returns both flags' previous states so the spec can put them back with
+ * `restoreRestaurant` — a flag left on would silently change what the next
+ * suite sees.
  */
-export async function allowReservations(userId: string): Promise<string> {
-  const client = await connect();
-  try {
-    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [userId]);
-  } finally {
-    await client.end();
-  }
+export interface RestaurantFlags {
+  readonly restaurant: string;
+  readonly planHolder: string;
+}
 
+export async function openRestaurant(userId: string): Promise<RestaurantFlags> {
   for (const featureKey of ['reservations', 'kiosk']) {
     // oxlint-disable-next-line no-await-in-loop -- two writes, in order.
     await grantEntitlementOnDefaultPlan({
@@ -655,7 +648,19 @@ export async function allowReservations(userId: string): Promise<string> {
       userId,
     });
   }
-  return setFlagState('restaurant', 'enabled');
+  return {
+    restaurant: await setFlagState('restaurant', 'enabled'),
+    planHolder: await setFlagState('business_plan_holder', 'enabled'),
+  };
+}
+
+/** Both flags back where `openRestaurant` found them. */
+export async function restoreRestaurant(previous: RestaurantFlags): Promise<void> {
+  await setFlagState('restaurant', previous.restaurant === 'enabled' ? 'enabled' : 'disabled');
+  await setFlagState(
+    'business_plan_holder',
+    previous.planHolder === 'enabled' ? 'enabled' : 'disabled',
+  );
 }
 
 /**
@@ -1487,9 +1492,10 @@ export async function removePlantedAnalytics(planted: PlantedAnalytics | undefin
 }
 
 /**
- * The q543 promotion `allowReservations` also makes: a business-audience plan
- * cell only answers for an account whose `user_type` is `business`. Before the
- * account's first sign-in, so the principal carries it.
+ * The q543 promotion: with `business_plan_holder` off, a business-audience
+ * plan cell only answers for an account whose `user_type` is `business`.
+ * Before the account's first sign-in, so the principal carries it. The
+ * restaurant specs no longer need it (`openRestaurant`, ADR-176).
  */
 export async function promoteToBusiness(userId: string): Promise<void> {
   const client = await connect();

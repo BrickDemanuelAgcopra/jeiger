@@ -20,7 +20,9 @@
  * queue. Nothing is planted by SQL except the two things a fresh database
  * cannot give anybody — the plan's capabilities and the `restaurant` flag,
  * both written the way an administrator would and both recorded in
- * `allowReservations`.
+ * `openRestaurant`. The owner's account is never promoted: it stays
+ * `consumer`, and the business's plans apply through the plan holder
+ * (ADR-176, TASK-198b).
  *
  * ## The fee assertion that is not there
  *
@@ -34,7 +36,9 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { signIn } from './support/dashboard';
 import {
-  allowReservations,
+  openRestaurant,
+  restoreRestaurant,
+  type RestaurantFlags,
   apiIsUp,
   claimAndApprove,
   cleanUp,
@@ -43,7 +47,6 @@ import {
   seedCategory,
   seedStaff,
   seedUnclaimedBusiness,
-  setFlagState,
   STACK_REQUIRED,
   type Account,
 } from './support/fixtures';
@@ -56,7 +59,7 @@ interface Fixtures {
   readonly guest: Account;
   readonly businessId: string;
   readonly slug: string;
-  readonly previousFlag: string;
+  readonly previousFlag: RestaurantFlags;
 }
 
 let fixtures: Fixtures | undefined;
@@ -100,7 +103,7 @@ test.beforeAll(async () => {
   });
 
   await claimAndApprove({ claimant: owner, operator, businessId: listing.id });
-  const previousFlag = await allowReservations(owner.userId);
+  const previousFlag = await openRestaurant(owner.userId);
 
   fixtures = {
     owner,
@@ -114,7 +117,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (fixtures === undefined) return;
   // A flag left on would silently change what the next suite sees.
-  await setFlagState('restaurant', fixtures.previousFlag === 'enabled' ? 'enabled' : 'disabled');
+  await restoreRestaurant(fixtures.previousFlag);
   await cleanUp(PREFIX);
 });
 

@@ -93,6 +93,28 @@ describe('createEntitlementClient', () => {
     expect(urls[0]).toContain('/api/v1/me/can?keys=event.create.date');
   });
 
+  it('names the business it answers for on every request (ADR-176)', async () => {
+    const { doFetch, urls } = stubFetch({});
+    const client = createEntitlementClient({
+      ...OPTIONS,
+      fetch: doFetch,
+      businessId: '0f9c1d2e-3b4a-4c5d-8e6f-7a8b9c0d1e2f',
+    });
+
+    await client.can('reservations');
+    expect(urls[0]).toContain(
+      '/api/v1/me/can?keys=reservations&businessId=0f9c1d2e-3b4a-4c5d-8e6f-7a8b9c0d1e2f',
+    );
+  });
+
+  it('names no business when it was not given one', async () => {
+    const { doFetch, urls } = stubFetch({});
+    const client = createEntitlementClient({ ...OPTIONS, fetch: doFetch });
+
+    await client.can('reservations');
+    expect(urls[0]).not.toContain('businessId');
+  });
+
   it('trims a trailing slash from the base URL rather than doubling it', async () => {
     const { doFetch, urls } = stubFetch({});
     const client = createEntitlementClient({

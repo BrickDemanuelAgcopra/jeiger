@@ -35,12 +35,22 @@
  * The first rule of `entitlement-context.ts`: pipeline input comes from the
  * server. A caller who could name their own category could unlock a
  * category-gated capability by claiming to be a restaurant.
+ *
+ * ## It also writes the plan holder (ADR-176, TASK-198b)
+ *
+ * The same read gives the listing's owner, written as `request.planHolder`:
+ * whose plans steps 4 and 6 read for a business-audience key. A missing listing
+ * is `{ userId: null }` (no plans, so `plan`), and a database it cannot reach
+ * leaves it absent with the categories, which keeps the caller's plans — a
+ * consumer's plans hold no business key, so that denies at `plan` as well. One
+ * query for both: every gated dashboard write pays for it.
  */
 
 import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { UseGuards, applyDecorators } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
 
+import type { PlanHolder } from '../entitlement/can/entitlement-context.js';
 import { BusinessService } from './listing/business.service.js';
 
 /** The route parameter this guard reads. */
@@ -50,6 +60,7 @@ export const BUSINESS_ID_PARAM = 'businessId';
 interface CategoryContextRequest {
   params?: Record<string, string | undefined>;
   categoryIds?: readonly string[];
+  planHolder?: PlanHolder;
 }
 
 @Injectable()
@@ -68,7 +79,9 @@ export class BusinessCategoryContextGuard implements CanActivate {
     if (businessId === undefined || request.categoryIds !== undefined) return true;
 
     try {
-      request.categoryIds = await this.businesses.categoryIdsOf(businessId);
+      const subject = await this.businesses.subjectOf(businessId);
+      request.categoryIds = subject?.categoryIds ?? [];
+      request.planHolder = { userId: subject?.ownerUserId ?? null };
     } catch (error) {
       // Left absent, which denies exactly as the empty list does. See the header.
       this.logger.debug?.(
@@ -82,7 +95,8 @@ export class BusinessCategoryContextGuard implements CanActivate {
 }
 
 /**
- * Put the listing's categories on the request before anything gated reads them.
+ * Put the listing's categories and its owner on the request before anything
+ * gated reads them.
  *
  * Applied **at the class**, so it runs before the route-level `RequiresGuard`
  * that `@Requires()` attaches. A controller with a `:businessId` parameter and

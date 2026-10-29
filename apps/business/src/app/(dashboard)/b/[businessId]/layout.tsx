@@ -21,6 +21,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Badge, glassFrames } from '@jeiger/ui';
 
+import { CanProvider } from '@/components/can/can-provider';
 import { glassAs } from '@/components/glass';
 import { LocationSwitcher } from '@/components/shell/location-switcher';
 import { Sidebar } from '@/components/shell/sidebar';
@@ -81,7 +82,10 @@ export default async function BusinessLayout({
         </div>
 
         <main id="main" className="min-w-0 flex-1 space-y-6 px-1 py-3 md:px-3">
-          {children}
+          {/* ADR-176: gates below answer for this business, as its routes do. */}
+          <CanProvider key={businessId} businessId={businessId}>
+            {children}
+          </CanProvider>
         </main>
       </div>
     </div>

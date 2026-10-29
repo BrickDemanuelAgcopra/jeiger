@@ -228,6 +228,18 @@ export class FakeBusinessStore {
     return (this.categories.get(businessId) ?? []).map((row) => row.categoryId);
   }
 
+  /** Counted, so a test can hold the subject guard to one read. */
+  subjectReads = 0;
+
+  async subjectOf(
+    businessId: string,
+  ): Promise<{ ownerUserId: string | null; categoryIds: string[] } | undefined> {
+    this.subjectReads += 1;
+    const row = this.businesses.get(businessId);
+    if (row === undefined) return undefined;
+    return { ownerUserId: row.ownerUserId, categoryIds: await this.categoryIdsOf(businessId) };
+  }
+
   async categoriesOf(businessId: string): Promise<BusinessCategoryRow[]> {
     return this.categories.get(businessId) ?? [];
   }

@@ -37,12 +37,14 @@ import { parseOrRefuse } from '../business-ads.controller.js';
 import { plain } from '../syndication/admin-ad-networks.controller.js';
 import { EmailAdBookingsService } from './email-ad-bookings.service.js';
 import { EmailAdBookingRequestDto } from './email-ads.dto.js';
+import { WithBusinessCategoryContext } from '../../business/category-context.guard.js';
 
 const MARKETING = 'permission.marketing.manage';
 const SCOPE = { scopeParam: 'businessId' } as const;
 
 @ApiTags('business-ads')
 @ApiBearerAuth()
+@WithBusinessCategoryContext()
 @Controller({ path: 'businesses/:businessId/ads/email', version: '1' })
 export class BusinessEmailAdsController {
   constructor(private readonly bookings: EmailAdBookingsService) {}

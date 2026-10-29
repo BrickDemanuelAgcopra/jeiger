@@ -15,7 +15,12 @@
  */
 
 import type { INestApplication } from '@nestjs/common';
-import { METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
+import {
+  GUARDS_METADATA,
+  METHOD_METADATA,
+  PATH_METADATA,
+  ROUTE_ARGS_METADATA,
+} from '@nestjs/common/constants';
 import { ModulesContainer } from '@nestjs/core';
 import type { FeatureKey } from '@jeiger/contracts';
 import type { PermissionKey } from '@jeiger/contracts';
@@ -84,6 +89,12 @@ export interface SweptRoute {
    * reliable way to recognise one — see `public-routes.e2e.test.ts`.
    */
   readonly paramFactories: readonly unknown[];
+  /**
+   * Every guard class attached by `@UseGuards()`, controller first, then the
+   * handler's in the order Nest runs them. The plan-holder sweep reads the
+   * subject guards from it (ADR-176).
+   */
+  readonly guards: readonly unknown[];
 }
 
 /** Every feature key a route may resolve to, in declaration order. */
@@ -159,6 +170,10 @@ export const sweepRoutes = (app: INestApplication): SweptRoute[] => {
             controller,
           ),
           paramFactories: customParamFactories(controller, name),
+          guards: [
+            ...((Reflect.getMetadata(GUARDS_METADATA, controller) as unknown[] | undefined) ?? []),
+            ...((Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[] | undefined) ?? []),
+          ],
         });
       }
     }

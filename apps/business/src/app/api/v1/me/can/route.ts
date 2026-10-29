@@ -36,7 +36,12 @@ const MAX_KEYS = 50;
 
 export async function GET(request: Request): Promise<NextResponse> {
   return unguarded(async () => {
-    const keys = new URL(request.url).searchParams.get('keys') ?? '';
+    const params = new URL(request.url).searchParams;
+    const keys = params.get('keys') ?? '';
+    // ADR-176: the business a dashboard page acts on. Passed through as it came;
+    // the API validates it and honours it only for a member holding the key's
+    // route permission there.
+    const businessId = params.get('businessId');
 
     // Bounded here as well as on the API, so a client cannot make this pod
     // build a 10 000-key query string before the API refuses it.
@@ -53,7 +58,9 @@ export async function GET(request: Request): Promise<NextResponse> {
 
     const token = await accessToken();
     const response = await rawApiFetch({
-      path: `/me/can?keys=${encodeURIComponent(keys)}`,
+      path:
+        `/me/can?keys=${encodeURIComponent(keys)}` +
+        (businessId === null ? '' : `&businessId=${encodeURIComponent(businessId)}`),
       accessToken: token,
       forward: forwardedFrom(request),
     });

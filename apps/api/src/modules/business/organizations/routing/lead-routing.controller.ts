@@ -26,12 +26,14 @@ import { OrganizationParamDto } from '../organization.dto.js';
 import { translateOrganizationError } from '../organization.errors.js';
 import { LeadRoutesQueryDto, LeadRoutingDto } from './lead-routing.dto.js';
 import { LeadRoutingService } from './lead-routing.service.js';
+import { WithOrganizationContext } from '../organization-context.guard.js';
 
 const AT_ORGANIZATION = { scopeParam: 'organizationId' } as const;
 const DEFAULT_LIMIT = 50;
 
 @ApiTags('organizations')
 @ApiBearerAuth()
+@WithOrganizationContext()
 @Controller({ path: 'organizations', version: '1' })
 export class OrganizationLeadRoutingController {
   constructor(private readonly routing: LeadRoutingService) {}

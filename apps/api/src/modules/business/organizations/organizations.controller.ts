@@ -80,6 +80,7 @@ import {
 import { translateOrganizationError } from './organization.errors.js';
 import { OrganizationImportService, type Importer } from './organization-import.service.js';
 import { OrganizationService } from './organization.service.js';
+import { WithOrganizationContext } from './organization-context.guard.js';
 
 const AT_ORGANIZATION = { scopeParam: 'organizationId' } as const;
 const AT_BUSINESS = { scopeParam: 'businessId' } as const;
@@ -90,6 +91,7 @@ function importerOf(principal: Principal, request: EntitlementRequest): Importer
 
 @ApiTags('organizations')
 @ApiBearerAuth()
+@WithOrganizationContext()
 @Controller({ path: 'organizations', version: '1' })
 export class OrganizationsController {
   constructor(

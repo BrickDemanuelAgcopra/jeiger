@@ -67,12 +67,14 @@ import {
 } from './partners.dto.js';
 import { parse, run } from './partners.http.js';
 import { ReferralJobsService } from './referral-jobs.service.js';
+import { WithBusinessCategoryContext } from '../../business/category-context.guard.js';
 
 const PERMISSION = 'permission.billing.manage' as const;
 const SCOPE = { scopeParam: 'businessId' } as const;
 
 @ApiTags('businesses/certifications')
 @ApiBearerAuth()
+@WithBusinessCategoryContext()
 @Controller({ path: 'businesses/:businessId', version: '1' })
 export class BusinessCertificationsController {
   constructor(

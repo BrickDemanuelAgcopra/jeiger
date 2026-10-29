@@ -40,7 +40,7 @@ import { campaign as readCampaign, campaignReport, campaignSuggestions } from '@
 import { networkReach } from '@/lib/server/ads-placements';
 import { adSubjectOptions } from '@/lib/server/ads-subjects';
 import { businessDetail } from '@/lib/server/business';
-import { can as canDo } from '@/lib/server/can';
+import { canAt } from '@/lib/server/can';
 import { gallery, toPhotoOptions } from '@/lib/server/media';
 import { membership } from '@/lib/server/memberships';
 import { businessAds } from '@/lib/ads-owner';
@@ -70,7 +70,7 @@ export default async function CampaignPage({
   const [t, locale, decision] = await Promise.all([
     getTranslations('ads'),
     getLocale(),
-    canDo('ads.campaigns'),
+    canAt(businessId, 'ads.campaigns'),
   ]);
   const outcome = gateOutcome(decision);
 

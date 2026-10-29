@@ -30,7 +30,7 @@ import { can } from '@/lib/membership';
 import { adPackages, campaigns } from '@/lib/server/ads';
 import { adSubjectOptions } from '@/lib/server/ads-subjects';
 import { businessDetail } from '@/lib/server/business';
-import { can as canDo } from '@/lib/server/can';
+import { canAt } from '@/lib/server/can';
 import { stripePublishableKey } from '@/lib/server/env';
 import { gallery, toPhotoOptions } from '@/lib/server/media';
 import { membership } from '@/lib/server/memberships';
@@ -57,7 +57,7 @@ export default async function PromotionsPage({
   const [t, locale, decision, list, packages, detail, photos] = await Promise.all([
     getTranslations('ads'),
     getLocale(),
-    canDo('ads.campaigns'),
+    canAt(businessId, 'ads.campaigns'),
     campaigns(businessId),
     adPackages(mine.country),
     businessDetail(businessId),

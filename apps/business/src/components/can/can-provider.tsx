@@ -50,13 +50,26 @@ interface CanContextValue {
 
 const CanContext = createContext<CanContextValue | undefined>(undefined);
 
-export function CanProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
+/**
+ * `businessId`: the business a dashboard subtree acts on (ADR-176). The
+ * listing layout nests a second provider with it, keyed by the id, so every
+ * gate under `/b/:businessId` gets the route's answer and the memo is never
+ * shared between two businesses.
+ */
+export function CanProvider({
+  children,
+  businessId,
+}: {
+  readonly children: ReactNode;
+  readonly businessId?: string;
+}): React.JSX.Element {
   // `JITLESS` is read here for the same reason it exists: to pin the import.
   void JITLESS;
 
   const [client] = useState<EntitlementClient>(() =>
     createEntitlementClient({
       baseUrl: BFF_BASE_URL,
+      ...(businessId === undefined ? {} : { businessId }),
       /*
        * An adapter rather than `fetch` itself: `EntitlementFetch` is declared
        * structurally with `signal: unknown` so `@jeiger/contracts` stays

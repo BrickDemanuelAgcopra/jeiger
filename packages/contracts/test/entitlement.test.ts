@@ -63,6 +63,12 @@ describe('/me/can contract', () => {
     expect(query.keys).toHaveLength(2);
   });
 
+  it('takes an optional businessId, and only a UUID (ADR-176)', () => {
+    const businessId = '0f9c1d2e-3b4a-4c5d-8e6f-7a8b9c0d1e2f';
+    expect(CanQuerySchema.parse({ keys: ['raq'], businessId }).businessId).toBe(businessId);
+    expect(CanQuerySchema.safeParse({ keys: ['raq'], businessId: 'shop-1' }).success).toBe(false);
+  });
+
   it('rejects an empty batch and an unknown key', () => {
     expect(CanQuerySchema.safeParse({ keys: [] }).success).toBe(false);
     expect(CanQuerySchema.safeParse({ keys: ['event.create.wedding'] }).success).toBe(false);

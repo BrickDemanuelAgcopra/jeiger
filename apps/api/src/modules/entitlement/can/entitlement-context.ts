@@ -42,6 +42,22 @@ export interface EntitlementContext {
    * (`TAX-4`). Step 3 reads them; P19 establishes them.
    */
   readonly categoryIds?: readonly string[] | undefined;
+  /**
+   * Whose plans steps 4 and 6 read for a business-audience key (ADR-176,
+   * TASK-198b). Written by the business and organization subject guards from
+   * the subject's owner; absent when the request is about no business.
+   */
+  readonly planHolder?: PlanHolder | undefined;
+}
+
+/**
+ * The account a business's capabilities are bought by (ADR-176).
+ *
+ * `userId: null` is an unclaimed or ownerless subject: nobody's plans apply,
+ * so a business-audience key is refused at `plan`.
+ */
+export interface PlanHolder {
+  readonly userId: string | null;
 }
 
 /**
@@ -78,6 +94,13 @@ export interface EntitlementRequest {
    * restaurant.
    */
   categoryIds?: readonly string[];
+  /**
+   * The subject's owner, written by the guard that looked the subject up
+   * (`BusinessCategoryContextGuard`, `OrganizationContextGuard`). Never a query
+   * parameter, for the reason `categoryIds` is not one: a caller who could name
+   * the holder could borrow anybody's plans.
+   */
+  planHolder?: PlanHolder;
 }
 
 /** Merge a request into the context the pipeline reads. */
@@ -92,6 +115,7 @@ export function buildEntitlementContext(request: EntitlementRequest): Entitlemen
   if (geo?.city !== undefined) context.city = geo.city;
   if (request.ageYears !== undefined) context.ageYears = request.ageYears;
   if (request.categoryIds !== undefined) context.categoryIds = request.categoryIds;
+  if (request.planHolder !== undefined) context.planHolder = request.planHolder;
 
   return context;
 }
