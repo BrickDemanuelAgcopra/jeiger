@@ -25,7 +25,7 @@
  * four is drawn disabled **with** its explanation (`cardCreateEventReasons`).
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -88,6 +88,11 @@ export default function ProductScreen() {
   const [liked, setLiked] = useState(false);
   const [wished, setWished] = useState(false);
   const [likeCount, setLikeCount] = useState<number | null>(null);
+  // TASK-183: a toggle whose call is in flight takes no second press — a
+  // double tap would send PUT and DELETE at once, and they can land out of
+  // order. The ref answers within one tick; the state draws the button inert.
+  const inFlight = useRef(new Set<'like' | 'wishlist'>());
+  const [pending, setPending] = useState<ReadonlySet<'like' | 'wishlist'>>(new Set());
   const [myRating, setMyRating] = useState<number | null>(null);
   const [rating, setRating] = useState(false);
   const [savingRating, setSavingRating] = useState(false);
@@ -180,6 +185,9 @@ export default function ProductScreen() {
    * failure, with a selection tick. The like count is the server's answer.
    */
   const toggle = async (kind: 'like' | 'wishlist'): Promise<void> => {
+    if (inFlight.current.has(kind)) return;
+    inFlight.current.add(kind);
+    setPending(new Set(inFlight.current));
     const was = kind === 'like' ? liked : wished;
     const set = kind === 'like' ? setLiked : setWished;
     set(!was);
@@ -196,6 +204,9 @@ export default function ProductScreen() {
     } catch (caught) {
       set(was);
       setNotice(describeError(caught));
+    } finally {
+      inFlight.current.delete(kind);
+      setPending(new Set(inFlight.current));
     }
   };
 
@@ -271,6 +282,7 @@ export default function ProductScreen() {
                 fill={liked ? theme.colors.brandForeground : 'none'}
               />
             }
+            disabled={pending.has('like')}
             onPress={() => void toggle('like')}
             testID="product-like"
           >
@@ -299,6 +311,7 @@ export default function ProductScreen() {
                 fill={wished ? theme.colors.foreground : 'none'}
               />
             }
+            disabled={pending.has('wishlist')}
             onPress={() => void toggle('wishlist')}
             testID="product-wishlist"
           >

@@ -118,8 +118,13 @@ export function RateDialog({
               in `@jeiger/ui`): the fill fades and scales in — transform and
               opacity only — 30 ms after the star to its left, so a rating
               fills left to right; none of it under Reduce Motion (TASK-182).
+              `--jg-star-count` shortens that step on a long scale, so the
+              whole fill stays within 300 ms (TASK-183).
             */}
-            <div className="flex flex-row-reverse justify-end gap-1">
+            <div
+              className="flex flex-row-reverse justify-end gap-1"
+              style={{ '--jg-star-count': scaleMax } as React.CSSProperties}
+            >
               {Array.from({ length: scaleMax }, (_, index) => {
                 const value = scaleMax - index;
                 const id = `${groupId}-${value}`;

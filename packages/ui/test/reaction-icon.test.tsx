@@ -89,4 +89,21 @@ describe('the reaction motion (tokens.css)', () => {
       expect(Number(match[1])).toBeLessThanOrEqual(300);
     }
   });
+
+  // TASK-183: `review.rating_scale_max` may exceed 5, and at 30 ms a star the
+  // last one's fill would end past 300 ms. The step is capped from the count.
+  it('fills the last star within 300 ms on any scale', () => {
+    const start = css.indexOf('.jg-star-fill {', css.indexOf('.jg-star-fill {') + 1);
+    const rule = css.slice(start, css.indexOf('\n  }\n', start));
+    const fillMs = Number(/opacity (\d+)ms/u.exec(rule)?.[1]);
+    const delay = /min\((\d+)ms, (\d+)ms \/ max\(var\(--jg-star-count, 5\) - 1, 1\)\)/u.exec(rule);
+    expect(delay, rule).not.toBeNull();
+    const [cap, budget] = [Number(delay?.[1]), Number(delay?.[2])];
+    for (const count of [1, 2, 5, 6, 7, 10, 20]) {
+      const step = Math.min(cap, budget / Math.max(count - 1, 1));
+      expect(fillMs + (count - 1) * step, `${count} stars`).toBeLessThanOrEqual(300);
+    }
+    // Five stars keep the 30 ms step TASK-182 shipped.
+    expect(Math.min(cap, budget / 4)).toBe(30);
+  });
 });

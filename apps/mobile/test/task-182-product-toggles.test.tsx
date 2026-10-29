@@ -143,6 +143,34 @@ describe('the product screen’s Like and Wishlist (q1292)', () => {
     expect(screen.getByRole('button', { name: 'In your wishlist' })).toBeOnTheScreen();
   });
 
+  // TASK-183: a double tap sent PUT and DELETE at once, free to land out of order.
+  it('takes no second press while a toggle’s call is in flight', async () => {
+    // The first call's answer, held until the test sends it.
+    const reply: { send?: (value: { liked: boolean; likeCount: number }) => void } = {};
+    mockFeed.setProductLike.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          reply.send = resolve;
+        }),
+    );
+    await draw();
+
+    await fireEvent.press(screen.getByTestId('product-like'));
+    await fireEvent.press(screen.getByTestId('product-like'));
+
+    expect(mockFeed.setProductLike).toHaveBeenCalledTimes(1);
+    expect(mockFeed.setProductLike).toHaveBeenCalledWith(PRODUCT, false);
+    expect(screen.getByTestId('product-like')).toBeDisabled();
+    // Only the toggle in flight is locked.
+    expect(screen.getByTestId('product-wishlist')).not.toBeDisabled();
+
+    reply.send?.({ liked: false, likeCount: 2 });
+    await waitFor(() => expect(screen.getByTestId('product-like')).not.toBeDisabled());
+    await fireEvent.press(screen.getByTestId('product-like'));
+    expect(mockFeed.setProductLike).toHaveBeenCalledTimes(2);
+    expect(mockFeed.setProductLike).toHaveBeenLastCalledWith(PRODUCT, true);
+  });
+
   it('reverts a refused toggle and shows the refusal, not a success', async () => {
     mockFeed.setProductWishlist.mockRejectedValue(
       new ApiError(403, {

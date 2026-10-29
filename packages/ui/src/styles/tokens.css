@@ -750,7 +750,9 @@
  * A star is an outline with a filled copy over it, as a reaction is. Shown by
  * the caller's own selectors (checked, hovered); here only the motion: each
  * star's fill fades and scales in 30 ms after the one to its left, from
- * `--jg-star-index`.
+ * `--jg-star-index`. On a scale of six stars or more
+ * (`review.rating_scale_max`, `--jg-star-count`) the step shrinks, so the
+ * last star still ends by 300 ms: 160 ms + 140 ms of stagger (TASK-183).
  */
 .jg-star-fill {
   position: absolute;
@@ -764,7 +766,9 @@
     transition:
       opacity 160ms ease-out,
       transform 160ms ease-out;
-    transition-delay: calc(var(--jg-star-index, 0) * 30ms);
+    transition-delay: calc(
+      var(--jg-star-index, 0) * min(30ms, 140ms / max(var(--jg-star-count, 5) - 1, 1))
+    );
   }
 }
 
