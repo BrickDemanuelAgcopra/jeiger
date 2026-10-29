@@ -72,7 +72,7 @@ readonly WAVE_B=(
 readonly HELD=(
   ai_business_qa ai_event_planner ai_gift_suggestions ai_business_digest
   ai_lead_summaries rps_trash_talk media_ai_moderation trust_detectors
-  marketing_campaigns outbound_webhooks virtual_goods
+  marketing_campaigns outbound_webhooks virtual_goods consumables
 )
 # Decided by an earlier phase's step or pilot, or owned by a later phase's task
 # (Phase 5's are phase5-flags.sh's, PRD §12 q1204).
@@ -89,7 +89,7 @@ readonly EARLIER=(
   enterprise_lead_routing enterprise_data_feeds enterprise_ads ads_offline_attribution
   ads_audiences ads_creative_engine certified_partners affiliates data_licensing
   ads_syndication email_ads white_label sdk_licensing product_comments
-  event_invitee_picker event_link_previews gift_payable_shops
+  event_invitee_picker event_link_previews gift_payable_shops canva meetup_cohosts
 )
 
 readonly HELD_WHY='PRD §12 q864'

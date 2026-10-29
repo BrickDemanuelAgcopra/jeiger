@@ -26,7 +26,10 @@ export type CredentialField =
   /** P91c: an outbound webhook's signing secret — sealed, not hashed, because every delivery signs with it. */
   | 'webhook_endpoints.secret'
   /** P101d: an organization's Conversion API key — sealed, because every report is verified with it. */
-  | 'ad_conversion_keys.secret';
+  | 'ad_conversion_keys.secret'
+  /** TASK-177: a Canva connection's OAuth tokens (q1286), used again to export a design. */
+  | 'canva_connections.access_token'
+  | 'canva_connections.refresh_token';
 
 export interface CredentialVault {
   /** `version || iv || tag || ciphertext`, for a `bytea` column. */

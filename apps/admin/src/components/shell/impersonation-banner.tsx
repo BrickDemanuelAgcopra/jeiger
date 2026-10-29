@@ -19,14 +19,15 @@
  *
  * `DELETE /me/impersonation` is reached with the impersonation's own token; the
  * `imp` claim on it is what authorises the stop and names the operator on the
- * closing audit row. The action then refreshes the operator's own session back
- * into place with the cookie `adoptImpersonation` never touched.
+ * closing audit row. `POST /api/auth/end-impersonation` then refreshes the
+ * operator's own session back into place with the cookie `adoptImpersonation`
+ * never touched. It is a route handler and a native form post, not a Server
+ * Action: only a request under `/api/auth` receives that cookie (TASK-199b).
  */
 
 import { Button } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
-import { endImpersonationAction } from '@/actions/session.actions';
 
 export function ImpersonationBanner({
   subjectId,
@@ -56,7 +57,7 @@ export function ImpersonationBanner({
         </p>
       </div>
 
-      <form action={endImpersonationAction}>
+      <form method="post" action="/api/auth/end-impersonation">
         <CsrfField />
         <Button type="submit">End impersonation and return to the console</Button>
       </form>

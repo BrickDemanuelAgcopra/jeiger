@@ -607,6 +607,35 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'consumables',
+    description:
+      'Buying consumables packs (SuperSwipes, Spotlights, Notes) for the wallet with a card ' +
+      '(TASK-210). Off: `POST /me/wallet/purchases` refuses; balances, allowances and spending ' +
+      'are unaffected. Off in production until the legal pages describe it (PRD §12 q1336, q1337).',
+    source:
+      'PRD PAY-2; PRD §12 q1336, q1337; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['wallet.purchase'],
+  }),
+  define({
+    key: 'canva',
+    description:
+      'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +
+      'back through the upload pipeline (TASK-177). Off in production until Canva approves the app.',
+    source:
+      'PRD EVT-18; PRD §12 q1269, q1286; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['canva.design'],
+  }),
+  define({
+    key: 'meetup_cohosts',
+    description:
+      'The creator of a Meetup Event invites co-hosts from friends and past guests; an accepted ' +
+      'co-host edits the event (TASK-171). Off: no co-host list, and nobody edits as a co-host.',
+    source:
+      'PRD EVT-14; PRD §12 q1268, q1271; ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: ['event.cohosts'],
+  }),
+  define({
     key: 'page_upgrades',
     description:
       'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +

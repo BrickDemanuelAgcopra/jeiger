@@ -52,10 +52,11 @@ export function securityHeaders(options: SecurityHeaderOptions): Record<string, 
     'Referrer-Policy': 'strict-origin-when-cross-origin',
 
     /*
-     * Deny by default and grant nothing. The two capabilities this platform
-     * will actually want — the camera for a profile photo, geolocation for
-     * "near me" — are granted per feature when those features ship, because a
-     * blanket grant here is a permission prompt nobody asked for.
+     * Deny by default and grant per feature, because a blanket grant here is
+     * a permission prompt nobody asked for. Geolocation is the one grant, to
+     * this origin only: Add a business's "Use my current location" fills the
+     * map pin from where the owner is standing (TASK-195b), which needs no
+     * geocoding provider.
      */
     'Permissions-Policy': [
       'accelerometer=()',
@@ -64,7 +65,7 @@ export function securityHeaders(options: SecurityHeaderOptions): Record<string, 
       'display-capture=()',
       'encrypted-media=()',
       'fullscreen=(self)',
-      'geolocation=()',
+      'geolocation=(self)',
       'gyroscope=()',
       'microphone=()',
       'payment=()',

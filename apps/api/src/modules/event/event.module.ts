@@ -155,6 +155,12 @@ import { MeEventsController } from './me-events.controller.js';
 import { GroupEventsController } from './group-events.controller.js';
 import { EVENT_NEGOTIATION } from './negotiation/event-negotiation.port.js';
 import { EventInviteeSource } from './invitees/event-invitee.source.js';
+import { CohostAnnouncer } from './cohosts/cohost-announcer.js';
+import { CohostCancelListener } from './cohosts/cohost-cancel.listener.js';
+import { CohostService } from './cohosts/cohost.service.js';
+import { CohostsController, MeCohostInvitationsController } from './cohosts/cohosts.controller.js';
+import { EventCohostRow } from './cohosts/event-cohost.entity.js';
+import { EventCohostStore } from './cohosts/event-cohost.store.js';
 import { EventPreviewImageController } from './preview/event-preview-image.controller.js';
 import { EventPreviewImageService } from './preview/event-preview-image.service.js';
 import { InviteeSourceRegistry } from './invitees/invitee-source.registry.js';
@@ -186,6 +192,7 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
       EventThemeRow,
       EventParticipantRow,
       EventHostRow,
+      EventCohostRow,
       EventTypeRuleRow,
       EventSeriesRow,
       SavedEventRow,
@@ -216,6 +223,9 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     InviteeSuggestionsController,
     // TASK-170 · `EVT-13`: a shared link's picture, its own segment under `/events/:eventId`.
     EventPreviewImageController,
+    // TASK-171 · `EVT-14`: co-hosts, their own segment under `/events/:eventId`, and `/me`'s list.
+    CohostsController,
+    MeCohostInvitationsController,
     // P87b · `EVT-10`. Under `/me`, so no literal competes with `GET /events/:eventId`.
     MeEventTemplatesController,
     MeEventsController,
@@ -258,6 +268,11 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     InviteeSuggestionsService,
     EventInviteeSource,
     EventPreviewImageService,
+    // TASK-171 · `EVT-14`.
+    EventCohostStore,
+    CohostService,
+    CohostAnnouncer,
+    CohostCancelListener,
     // P87b · `EVT-10`.
     EventTemplateStore,
     EventTemplateService,

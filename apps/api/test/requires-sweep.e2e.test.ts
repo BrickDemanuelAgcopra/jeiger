@@ -199,6 +199,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   // cannot strand anybody in a city they left. `PUT` carries `@Requires('geo.travel_mode')`.
   { controller: 'MeDatingTravelController', handlers: ['clear'], reason: 'self-service' },
   { controller: 'MeAppealsController', handlers: 'all', reason: 'self-service' },
+  // TASK-177 · `EVT-18`: disconnecting your own Canva account is never gated.
+  { controller: 'CanvaController', handlers: ['disconnect'], reason: 'self-service' },
   /*
    * P76 · `HOME-5`. The recipient issuing a fresh code for a gift somebody
    * else paid for, and the sender cancelling their own unredeemed gift under
@@ -396,8 +398,6 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeBillingController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MePayoutsController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MeSubscriptionsController', handlers: 'all', reason: 'acquisition' },
-  // P68 · `PAY-2`. Buying a consumable pack is how an account acquires credits.
-  { controller: 'MeWalletController', handlers: 'all', reason: 'acquisition' },
   // P78: recording what the App Store or Play already sold — a plan or a pack.
   { controller: 'MeStoreController', handlers: 'all', reason: 'acquisition' },
   // P70 · `VER-2`. Being verified as an organizer is standing an account
@@ -493,6 +493,18 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * name a participant on the event, or it is a 404.
    */
   { controller: 'MyInvitationController', handlers: ['respond'], reason: 'universal' },
+  /*
+   * TASK-171 · `EVT-14`. Accepting or declining an invitation to co-host, and
+   * leaving: a person answering for themself, the rule above. The creator's own
+   * routes (invite, remove, hand over) carry `@Requires('event.cohosts')`; these
+   * ask `meetup_cohosts` in `CohostService` and are a 404 without a pending or
+   * accepted row of the caller's own.
+   */
+  {
+    controller: 'CohostsController',
+    handlers: ['accept', 'decline', 'leave'],
+    reason: 'universal',
+  },
   /*
    * P48 · `RSVP-1`. Saying Yes, Maybe or cancelling is a person acting on their
    * own attendance, which §29 sells no tier of (the `GroupMembersController.join`

@@ -254,12 +254,41 @@ Point the Messaging Profile's inbound webhook at
 `https://<API host>/api/v1/webhooks/sms/telnyx`. Then a sealed-manifest PR,
 `kubectl apply` of the three files from the merge commit, and
 `kubectl -n "$NS" rollout restart deployment/api-core deployment/api-worker
-deployment/notification-worker`. The `TWILIO_*` entries the first sealing wrote
-are read by nothing since TASK-111 and can be dropped in any later re-seal.
+deployment/notification-worker`.
+
+**Keep the `TWILIO_*` entries the first sealing wrote.** No release since
+TASK-111 reads them, but every release before it (v0.7.x up to v0.7.9)
+_requires_ `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+`TWILIO_MESSAGING_SERVICE_SID`. A `helm rollback` to one of those releases boots
+only because the three ciphertexts are still in the Secrets. They come out in
+TASK-111a (`docs/tasks/pending/`), and only once no rollback target in that
+environment predates TASK-111. A fresh `seal-app-secrets.sh <env>` bootstrap no
+longer writes them, so an environment sealed from scratch can't roll back to a
+pre-TASK-111 release.
 
 The _publishable_ key is not a Secret. It is public by definition and baked
 into the web bundle at build time: see `docs/RELEASE.md`, "Three repository
 variables".
+
+`CANVA_CLIENT_SECRET` (TASK-177, PRD §12 q1269, q1286) is the Canva Connect app's
+client secret and lives in `api-core` only — it does every token call, and the
+web's `/api/canva/callback` only forwards the code and state. It is optional and
+not in `api-core.secretKeys`: absent, Design with Canva reports unavailable. The
+secret comes from the owner's password manager and is typed at a hidden prompt
+(`read -s`), twice; it reaches `kubectl` through a pipe — never an argument,
+never echoed, never written to disk:
+
+```sh
+sudo infra/k8s/bootstrap/seal-app-secrets.sh "$NS" --canva-secret   # ssh -t: it asks
+```
+
+First the committed `jeiger-api-core` is held to the live SealedSecret key by key,
+as `--stripe` does (one shared `held_to_cluster`): any key that differs refuses,
+and nothing is sealed. The merge is `--smtp-url`'s (a copy, the one line spliced
+in, every other key's ciphertext checked unchanged). Then a sealed-manifest PR,
+`kubectl apply` from the merge commit, and
+`kubectl -n "$NS" rollout restart deployment/api-core`. The client id is
+configuration (`canva.client_id`), not a secret.
 
 Store billing (P78, ADR-086) is optional per store and `api-core` only. The
 identifiers (`APPLE_BUNDLE_ID`, `APPLE_APP_APPLE_ID`, `APPLE_API_ISSUER_ID`,

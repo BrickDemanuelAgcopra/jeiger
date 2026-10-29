@@ -126,7 +126,13 @@ export type PiiField =
   | 'integration_providers.credential'
   | 'webhook_endpoints.secret'
   /** P101d, `ADS-3`. A Conversion API key's secret, needed in clear to verify each report. */
-  | 'ad_conversion_keys.secret';
+  | 'ad_conversion_keys.secret'
+  /**
+   * TASK-177, `EVT-18`. A Canva connection's OAuth tokens (q1286), sealed
+   * through `CREDENTIAL_VAULT`; one AAD per token kind, as for P49's.
+   */
+  | 'canva_connections.access_token'
+  | 'canva_connections.refresh_token';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

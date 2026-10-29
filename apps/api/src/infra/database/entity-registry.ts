@@ -44,6 +44,7 @@ import {
   ProductStatsRow,
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
+import { EventCohostRow } from '../../modules/event/cohosts/event-cohost.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
 import {
   EventHostRow,
@@ -187,6 +188,7 @@ import {
   ProductCommentLikeRow,
   ProductCommentRow,
 } from '../../modules/content/product-comments/entities/product-comment.entity.js';
+import { CanvaConnectionRow, CanvaDesignRow } from '../../modules/content/canva/canva.entities.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
@@ -369,6 +371,8 @@ export const ENTITIES = [
   EventThemeRow,
   EventParticipantRow,
   EventHostRow,
+  // TASK-171 · `EVT-14`.
+  EventCohostRow,
   EventTypeRuleRow,
   // P87b · `EVT-10`: the reusable blueprint and its versions.
   EventTemplateRow,
@@ -421,6 +425,9 @@ export const ENTITIES = [
   // TASK-132 · `HOME-9`.
   ProductCommentRow,
   ProductCommentLikeRow,
+  // TASK-177 · `EVT-18`.
+  CanvaConnectionRow,
+  CanvaDesignRow,
   GroupDiscussionRow,
   GroupDiscussionReplyRow,
   GroupDiscussionLikeRow,

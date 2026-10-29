@@ -156,6 +156,8 @@ describe('P49 recurrence, saved events and calendars', () => {
           { can: vi.fn(async () => false) } as never,
           groups as never,
           {} as never,
+          { isAccepted: async () => false, isLive: async () => false } as never,
+          { isOn: async () => false } as never,
         ),
         {} as never,
         fakeConfig({ 'event.recurrence_horizon_days': 30 }),

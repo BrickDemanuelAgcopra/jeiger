@@ -39,6 +39,7 @@ import type { ParameterisedQuery } from '../../config/seed/config-defaults.js';
 import { ACCOUNT_COPY } from './account-copy.js';
 import { BUSINESS_COPY } from './business-copy.js';
 import { CONTENT_COPY } from './content-copy.js';
+import { COHOST_COPY } from './cohost-copy.js';
 import { EVENT_COPY } from './event-copy.js';
 import { GROUP_COPY } from './group-copy.js';
 import { INVITATION_COPY } from './invitation-copy.js';
@@ -133,6 +134,8 @@ const SEEDED_COPY = {
   ...ORGANIZATION_COPY,
   // q1012 · `ADS-3`: an organization asks a listing to co-brand an advertisement.
   ...CO_BRAND_COPY,
+  // TASK-171 · `EVT-14`: the co-host invitation, its answer and a co-host's cancel.
+  ...COHOST_COPY,
 };
 
 /**

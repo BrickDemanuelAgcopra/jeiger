@@ -37,6 +37,8 @@ import {
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
+  CohostInvitationListSchema,
+  EventCohostListSchema,
   InviteeSuggestionListSchema,
   ProductSchema,
   RegistrationFormRulesViewSchema,
@@ -62,6 +64,8 @@ import {
   type RsvpSettingsView,
   type RsvpView,
   type VenueBooking,
+  type CohostInvitationList,
+  type EventCohostList,
   type InviteeSuggestionList,
 } from '@jeiger/contracts';
 
@@ -214,6 +218,28 @@ export async function inviteeSuggestions(eventId: string): Promise<InviteeSugges
     )) ?? { open: false, items: [] }
   );
 }
+
+/**
+ * Who co-hosts this Meetup (TASK-171 · `EVT-14`), for an editor. Closed while
+ * `meetup_cohosts` is off, on any other kind, and for anybody who may not
+ * change the event.
+ */
+export async function eventCohosts(eventId: string): Promise<EventCohostList> {
+  return (
+    (await readSignedIn(`${eventPath(eventId)}/cohosts`, EventCohostListSchema)) ?? {
+      open: false,
+      manage: false,
+      max: 1,
+      items: [],
+    }
+  );
+}
+
+/** The caller's unanswered invitations to co-host (TASK-171). Empty when signed out. */
+export const myCohostInvitations = cache(
+  async (): Promise<CohostInvitationList> =>
+    (await readSignedIn('/me/cohost-invitations', CohostInvitationListSchema)) ?? { items: [] },
+);
 
 /**
  * The apportionment table (`CS-3`). For the organizer and for somebody on the

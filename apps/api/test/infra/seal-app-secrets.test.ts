@@ -10,8 +10,10 @@
  * to `values.yaml` here, in both directions.
  */
 
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -71,6 +73,17 @@ function modeBlock(flag: string): string[] {
   expect(start, `seal-app-secrets.sh has no ${flag} mode`).toBeGreaterThan(-1);
   return logicalLines.slice(start + 1, end).map((line) => line.trim());
 }
+
+/** A top-level shell function's definition, as written: one line, or through its closing `}`. */
+function shellFunction(name: string): string {
+  const start = logicalLines.findIndex((line) => line.startsWith(`${name}() {`));
+  expect(start, `seal-app-secrets.sh defines no ${name}()`).toBeGreaterThan(-1);
+  if (logicalLines[start]!.endsWith('}')) return logicalLines[start]!;
+  const end = logicalLines.findIndex((line, index) => index > start && line === '}');
+  return logicalLines.slice(start, end + 1).join('\n');
+}
+
+const hasBash = spawnSync('bash', ['-c', 'exit 0']).status === 0;
 
 /** A `readonly NAME=(…)` array in a block, as its words. */
 function arrayIn(block: readonly string[], name: string): string[] {
@@ -163,6 +176,62 @@ describe('seal-app-secrets.sh', () => {
     // Both credentials reach python3 as file paths, never as argv values.
     expect(encode).toContain('"${WORK}/smtp-user" "${WORK}/smtp-password"');
     expect(encode).not.toMatch(/\$smtp_password|\$\{smtp_password\}/u);
+  });
+
+  // TASK-177 (q1286): Canva's client secret goes to api-core alone, the way
+  // SMTP_URL goes to the notification-worker — merged, strict scope — but from
+  // the pipe rather than a file: the plaintext is never on disk.
+  it('merges CANVA_CLIENT_SECRET, and nothing else, into the api-core Secret', () => {
+    const mode = modeBlock('--canva-secret');
+    const create = mode.filter((line) => line.startsWith('kubectl create secret generic '));
+    expect(create).toHaveLength(1);
+    expect(create[0]).toMatch(/^kubectl create secret generic jeiger-api-core /u);
+    expect(
+      [...create[0]!.matchAll(/--from-(\w+)=([A-Za-z0-9_.]+)=(\S+)/gu)].map((m) => m.slice(1)),
+    ).toEqual([['file', 'CANVA_CLIENT_SECRET', '/dev/stdin']]);
+    expect(create[0]).toContain('--dry-run=client');
+
+    const seal = mode[mode.indexOf(create[0]!) + 1] ?? '';
+    expect(seal).toMatch(/^kubeseal /u);
+    expect(seal).toContain('--scope strict');
+    expect(seal).toContain('--merge-into "${WORK}/merged.yaml"');
+
+    const write = mode.indexOf('cat -- "${WORK}/spliced.yaml" >"$file"');
+    expect(mode.filter((line) => line.includes('>"$file"'))).toHaveLength(1);
+    const refusals = mode
+      .map((line, index) => ({ line, index }))
+      .filter(({ line }) => line.includes('the committed file is unchanged.'));
+    expect(refusals).toHaveLength(3);
+    for (const { index } of refusals) expect(index).toBeLessThan(write);
+  });
+
+  it('reads the Canva secret twice at hidden prompts, never in argv, never on disk', () => {
+    const mode = modeBlock('--canva-secret');
+    const prompts = mode.filter((line) => line.startsWith('read '));
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) expect(prompt).toMatch(/^read -rsp /u);
+    // Past its checks, the value is named once: by the builtin piping it to kubectl.
+    const uses = mode.filter(
+      (line) => /\$canva_secret|\$\{canva_secret\}/u.test(line) && !line.startsWith('[['),
+    );
+    expect(uses).toEqual([`printf '%s' "$canva_secret" |`]);
+    expect(mode).toContain('unset canva_secret');
+    expect(mode).toContain('unset canva_again');
+    expect(mode.join(' ')).not.toMatch(/\bput "|canva-secret"/u);
+  });
+
+  // The prod operator's #158 review: like --stripe, the committed api-core file
+  // must be what the cluster runs, key by key, or a stale checkout's merge would
+  // roll another key back — and that is known before the secret is typed.
+  it('holds the committed api-core file to the live SealedSecret before it asks', () => {
+    const mode = modeBlock('--canva-secret');
+    const held = mode.indexOf('held_to_cluster jeiger-api-core');
+    expect(held).toBeGreaterThan(-1);
+    expect(held).toBeLessThan(mode.findIndex((line) => line.startsWith('read ')));
+    expect(held).toBeLessThan(mode.indexOf('cp -- "$file" "${WORK}/merged.yaml"'));
+    // One helper, shared with --stripe, not a second copy of it.
+    expect(logicalLines.filter((line) => line.startsWith('held_to_cluster() {'))).toHaveLength(1);
+    expect(mode.join(' ')).not.toContain('get sealedsecret');
   });
 
   // Review of PR #23: an unanswered STRIPE_WEBHOOK_SECRET sealed as the literal
@@ -299,9 +368,91 @@ describe('seal-app-secrets.sh', () => {
           .filter((index) => index >= 0),
       );
       expect(lastRefusal).toBeLessThan(write);
-      expect(mode).toContain(
-        'live="$(kube -n "$NS" get sealedsecret "$name" -o "jsonpath={.spec.encryptedData.${key}}")" ||',
+      const held = mode.indexOf('held_to_cluster "$name"');
+      expect(held).toBeGreaterThan(-1);
+      expect(held).toBeLessThan(mode.findIndex((line) => line.startsWith('read ')));
+    });
+  });
+
+  // The check --stripe and --canva-secret share, run for real: the script's own
+  // two functions, with `kube` answering from a file instead of a cluster.
+  describe.runIf(hasBash)('held_to_cluster', () => {
+    const helper = [shellFunction('sealed_entries'), shellFunction('held_to_cluster')];
+    const committed = [
+      'apiVersion: bitnami.com/v1alpha1',
+      'kind: SealedSecret',
+      'spec:',
+      '  encryptedData:',
+      '    DATABASE_URL: AgDatabase',
+      '    STRIPE_SECRET_KEY: AgStripe',
+      '  template:',
+      '    metadata:',
+      '      name: jeiger-api-core',
+    ].join('\n');
+
+    /** Runs `held_to_cluster jeiger-api-core` with `live` as the cluster's KEY=value lines. */
+    function hold(live: string[] | 'unreachable'): {
+      status: number | null;
+      stdout: string;
+      stderr: string;
+    } {
+      const dir = mkdtempSync(join(tmpdir(), 'held-to-cluster-'));
+      const work = dir.replaceAll(String.fromCharCode(92), '/');
+      try {
+        writeFileSync(join(dir, 'jeiger-api-core.yaml'), `${committed}\n`);
+        if (live !== 'unreachable') writeFileSync(join(dir, 'live'), `${live.join('\n')}\n`);
+        const run = spawnSync('bash', [], {
+          encoding: 'utf8',
+          input: [
+            'set -euo pipefail',
+            `W='${work}'`,
+            'NS=staging',
+            'die() { printf "%s" "$*" >&2; exit 3; }',
+            'sealed_path() { printf "%s/%s.yaml" "$W" "$2"; }',
+            // kube -n NS get sealedsecret NAME -o jsonpath={.spec.encryptedData.KEY}
+            'kube() {',
+            '  [[ -f $W/live && $1 == -n && $2 == "$NS" && $5 == jeiger-api-core ]] || return 1',
+            '  local key; key="$(printf "%s" "$7" | sed "s/.*encryptedData[.]//; s/}$//")"',
+            '  sed -n "s/^${key}=//p" "$W/live"',
+            '}',
+            ...helper,
+            'held_to_cluster jeiger-api-core',
+            'printf held',
+          ].join('\n'),
+        });
+        return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    it('passes when every committed key is the live ciphertext', () => {
+      const run = hold(['DATABASE_URL=AgDatabase', 'STRIPE_SECRET_KEY=AgStripe']);
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toBe('held');
+    });
+
+    it('refuses, sealing nothing, when any one key differs', () => {
+      const run = hold(['DATABASE_URL=AgDatabase', 'STRIPE_SECRET_KEY=AgNewer']);
+      expect(run.status).toBe(3);
+      expect(run.stdout).toBe('');
+      expect(run.stderr).toContain(
+        'STRIPE_SECRET_KEY is not the ciphertext the cluster runs; nothing was sealed.',
       );
+    });
+
+    it('refuses when the live object has a key missing', () => {
+      const run = hold(['DATABASE_URL=AgDatabase']);
+      expect(run.status).toBe(3);
+      expect(run.stdout).toBe('');
+      expect(run.stderr).toContain('STRIPE_SECRET_KEY is not the ciphertext the cluster runs');
+    });
+
+    it('refuses when the live SealedSecret cannot be read', () => {
+      const run = hold('unreachable');
+      expect(run.status).toBe(3);
+      expect(run.stdout).toBe('');
+      expect(run.stderr).toContain('could not read the live SealedSecret staging/jeiger-api-core');
     });
   });
 

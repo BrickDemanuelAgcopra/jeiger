@@ -14,16 +14,22 @@
  * point of use rather than at the point of display.
  */
 
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
+import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
 import { SignInForm } from '@/components/auth/sign-in-form';
 import { CsrfField } from '@/components/csrf-field';
-import { RETURN_TO_PARAM } from '@/lib/routes';
+import { RETURN_TO_PARAM, SIGN_UP_PATH } from '@/lib/routes';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('auth');
-  return { title: t('title') };
+  // `same-origin`: `?next=` names a dashboard path, which is nobody else's
+  // business, so no other origin is sent it. Not `no-referrer`: sign-in moves
+  // on without reloading the page, the policy outlives this page, and under it
+  // Chrome sends `Origin: null` on the dashboard's native form posts, which
+  // `assertSameOrigin` refuses (sign-out then revoked nothing).
+  return { title: t('title'), referrer: 'same-origin' };
 }
 
 export default async function LoginPage({
@@ -31,7 +37,11 @@ export default async function LoginPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const [params, t] = await Promise.all([searchParams, getTranslations('auth')]);
+  const [params, t, tSignUp] = await Promise.all([
+    searchParams,
+    getTranslations('auth'),
+    getTranslations('signUp'),
+  ]);
   const raw = params[RETURN_TO_PARAM];
   const next = typeof raw === 'string' ? raw : undefined;
 
@@ -48,6 +58,14 @@ export default async function LoginPage({
        * Client Component cannot read those.
        */}
       <SignInForm next={next} csrfField={<CsrfField />} />
+
+      {/* TASK-198 (PRD §12 q1305): the way in for somebody with no account yet. */}
+      <p className="text-sm">
+        {tSignUp('newHere')}{' '}
+        <Link href={SIGN_UP_PATH as Route} className="font-medium underline underline-offset-2">
+          {tSignUp('createLink')}
+        </Link>
+      </p>
     </div>
   );
 }

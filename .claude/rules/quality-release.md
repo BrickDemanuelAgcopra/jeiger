@@ -91,3 +91,10 @@ Loaded only when Claude works with files matching the paths above.
   DST) moves `Date` and keeps it ticking; unset, it does nothing. `clock-shift.yml` runs the unit suites weekly.
   **Not the integration suite**: only Node's clock moves, its stores keep theirs, and PostgreSQL `now()` against a
   shifted window failed 39 tests that are not product bombs (TASK-169a).
+- **Slow fixtures go in a hook, and a random input a test depends on is fixed (TASK-199c).** A Playwright test's
+  30 s budget is for what it asserts: `reindexBusinesses()` / `reindexProducts()` are synchronous child processes of
+  ~15–18 s on CI, so they run in `beforeAll` (with its own `test.setTimeout`), never inline. Inline in `ai.spec.ts`
+  they timed out whichever assertion came next (run 40461496668). Never raise the global timeout instead. A unit
+  test that compares two random draws (two masonry seeds) is not a test of difference: it passes by chance. FNV-1a
+  orders are correlated across seeds (132 of 20,000 random pairs gave the same 60-product order), so it uses two
+  fixed seeds checked to differ.

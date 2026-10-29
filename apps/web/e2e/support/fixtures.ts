@@ -1671,6 +1671,27 @@ export async function clearConfig(key: string): Promise<void> {
 }
 
 /**
+ * TASK-177: an event's cover as the database holds it — the media row
+ * `events.cover_media_id` names, its moderation status and its variants.
+ */
+export async function eventCoverMedia(
+  eventId: string,
+): Promise<{ id: string; status: string; variants: string[] } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; status: string; variants: string[] }>(
+      `SELECT m.id, m.status, ARRAY(SELECT jsonb_object_keys(m.variants_json)) AS variants
+         FROM events e JOIN media m ON m.id = e.cover_media_id
+        WHERE e.id = $1`,
+      [eventId],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/**
  * A capability on the **consumer** default plan, for an account that holds it.
  *
  * `entitlements` ships empty, so on a fresh database every `@Requires()` denies
@@ -4977,5 +4998,25 @@ export async function retireStorefronts(prefix: string): Promise<void> {
   } finally {
     await client.end();
     await redisDel(keys);
+  }
+}
+
+/* ------------------------------------------- session revocations (TASK-199b) */
+
+/**
+ * The `revoked_reason` of every session the account holds, oldest first;
+ * `null` for a live one. TASK-199b's two-tab spec asserts no
+ * `reuse_detected`: two tabs refreshing with one token revoke the family.
+ */
+export async function sessionRevocations(userId: string): Promise<readonly (string | null)[]> {
+  const client = await connect();
+  try {
+    const result = await client.query<{ revoked_reason: string | null }>(
+      `SELECT revoked_reason FROM user_sessions WHERE user_id = $1 ORDER BY created_at`,
+      [userId],
+    );
+    return result.rows.map((row) => row.revoked_reason);
+  } finally {
+    await client.end();
   }
 }

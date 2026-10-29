@@ -183,6 +183,8 @@ function build() {
         (await groups.member(groupId, userId))?.status === 'active',
     } as never,
     {} as never,
+    { isAccepted: async () => false, isLive: async () => false } as never,
+    { isOn: async () => false } as never,
   );
 
   /** Bring A and B into the network the way people would, and approve it. */

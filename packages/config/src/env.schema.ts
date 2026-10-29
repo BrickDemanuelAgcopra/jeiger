@@ -466,6 +466,18 @@ export const conferencingEnv = {
   ZOOM_OAUTH_CLIENT_SECRET: secret().optional(),
 } as const;
 
+/**
+ * Design with Canva (`EVT-18`, TASK-177, PRD §12 q1269, q1286).
+ *
+ * The Canva Connect app's client secret, in `api-core` and nowhere else: it
+ * does every token call, and the web's `/api/canva/callback` only forwards the
+ * code and state. The client id is the `canva.client_id` config row. Optional:
+ * absent, Design with Canva reports unavailable.
+ */
+export const canvaEnv = {
+  CANVA_CLIENT_SECRET: secret().optional(),
+} as const;
+
 /** How a service reaches the Colyseus RPS server (PDD §9). */
 export const gameClientEnv = {
   COLYSEUS_URL: z.url(),
@@ -627,6 +639,7 @@ export const apiEnvSchema = z.object({
   ...chatExtrasEnv,
   ...callsEnv,
   ...conferencingEnv,
+  ...canvaEnv,
   ...gameClientEnv,
   ...cmsRevalidationEnv,
   ...webhooksEnv,
