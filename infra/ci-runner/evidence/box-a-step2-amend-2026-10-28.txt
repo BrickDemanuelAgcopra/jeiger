@@ -1,0 +1,37 @@
+DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file, sent separately)
+
+Box A Part A, Step 2 amendment (jeiger-ci, 109.199.124.54), 2026-10-28
+
+What happened at the acked block (0e0a441f):
+  * Step 0: all three sums equal 455447d6's. Step 1: jeiger-ci-1..4 busy=false.
+  * Step 2 as written failed twice and changed nothing:
+      'cd /root/ci-runner && sudo …'      -> cd: /root/ci-runner: Permission denied (cd ran as brick)
+      "sudo bash -c 'cd … && RUNNERS=3 INSTANCE_MEMORY_GIB=13 ./ci-runner.sh host'"
+                                          -> xx ADMIN_SSH_KEYS is empty (host's first step, admin_user, dies)
+    Both are defects in my block, not on the box.
+  * Steps 3, 4 and V1/V2 then ran anyway: 1..3 restarted (active x3), jeiger-ci-4 (id 24) deleted on
+    GitHub, ci-runner@4 disabled, /srv/ci-runner/4 -> 4.retired-2026-10-28.
+  * Box A now: 3 runners on the OLD slices: AllowedCPUs 0-2 / 3-5 / 6-8, MemoryMax 10 GiB each,
+    cores 9-11 unused. jeiger-ci-1..3 back online (read 2026-10-28 after V1).
+  * Also seen: /srv/ci-runner/5 and /6 (Oct 22, .credentials only, no .runner), ci-runner@5/@6 disabled
+    and inactive. Leftovers of an earlier sizing; they can't start (no .runner). Left as they are.
+
+Step 2' — apply the size (replaces Step 2). ADMIN_SSH_KEYS is fed from brick's own authorized_keys
+(2 lines, both ssh-ed25519), so admin_user only prints "key present" twice; host never touches sshd
+or registration. sudo env sets the variables after sudo's env reset:
+  ssh brick@109.199.124.54 'sudo env RUNNERS=3 INSTANCE_MEMORY_GIB=13 ADMIN_SSH_KEYS="$(cat ~/.ssh/authorized_keys)" bash -c "cd /root/ci-runner && ./ci-runner.sh host"'
+  Expect: "key present" x2, "systemd: 3 instance(s), 13 GiB and 4 cores each", slices 1..3 rewritten,
+  "instance 4 is beyond 3: disabled". Any "xx" line: stop, send it.
+
+Step 3' — Step 1's busy check again (all three jeiger-ci-1..3 busy=false; wait otherwise, never stop a job), then:
+  ssh brick@109.199.124.54 'sudo systemctl restart ci-runner@1 ci-runner@2 ci-runner@3; systemctl is-active ci-runner@1 ci-runner@2 ci-runner@3; systemctl is-enabled ci-runner@4 || true'
+  Expect: active x3, disabled.
+
+V2 again — expect AllowedCPUs 0-3 / 4-7 / 8-11 and MemoryMax=13958643712 on each, then disabled:
+  ssh brick@109.199.124.54 'for i in 1 2 3; do systemctl show ci-runner-$i.slice -p Id -p MemoryMax -p AllowedCPUs | paste -sd" "; done; systemctl is-enabled ci-runner@4 || true'
+
+Rollback: sudo env RUNNERS=3 INSTANCE_MEMORY_GIB=10 ADMIN_SSH_KEYS="$(cat ~/.ssh/authorized_keys)" … host,
+then restart 1..3 (the current state). Instance 4 stays retired either way.
+
+Until TASK-166d merges and /etc/ci-runner/host.env is on box A, EVERY host or register there passes
+RUNNERS=3 INSTANCE_MEMORY_GIB=13.
