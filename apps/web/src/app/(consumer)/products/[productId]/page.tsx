@@ -57,7 +57,12 @@ import { business } from '@/lib/server/business';
 import { canAll } from '@/lib/server/can';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
-import { cardAvailability, SIGNED_OUT_AVAILABILITY } from '@/lib/server/feed';
+import {
+  cardAvailability,
+  cardCreateEventDenials,
+  SIGNED_OUT_AVAILABILITY,
+} from '@/lib/server/feed';
+import { CREATE_PARAM, createEventReasons, resumeOf } from '@/lib/create-event-view';
 import { giftPayable } from '@/lib/server/gifts';
 import { cachedImages } from '@/lib/server/media';
 import { productById, productCommentReplies, productComments } from '@/lib/server/product-page';
@@ -98,6 +103,8 @@ export default async function ProductPage({
   const sort = toSort(query['sort']);
   const offset = toOffset(query['offset']);
   const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
+  // q1254: back from sign-in to the create flow a card's child started.
+  const resume = resumeOf(query[CREATE_PARAM]);
 
   const [t, locale, signedIn, csrf, shop, summary, page, comments, images] = await Promise.all([
     getTranslations('products'),
@@ -118,7 +125,7 @@ export default async function ProductPage({
       signedIn ? myReview('product', product.id) : Promise.resolve(null),
       signedIn ? reportReasons('review') : Promise.resolve([]),
       signedIn && comments.open ? reportReasons('comment') : Promise.resolve([]),
-      signedIn ? availabilityForViewer() : Promise.resolve(SIGNED_OUT_AVAILABILITY),
+      signedIn ? availabilityForViewer() : Promise.resolve(SIGNED_OUT_VIEWER),
       repliesOf(comments.items),
       cachedImages(page.items.flatMap((review) => review.mediaIds)),
       // TASK-193 (q1302): unknown (signed out, flag off, a failure) is `true`.
@@ -219,7 +226,11 @@ export default async function ProductPage({
             signedIn={signedIn}
             productId={product.id}
             productName={product.name}
-            availability={availability}
+            availability={availability.availability}
+            createUnavailable={createEventReasons(availability.createDenials, (key) =>
+              tFeed(`createUnavailable.${key}`),
+            )}
+            {...(signedIn && resume !== undefined ? { resume } : {})}
             share={{ url: shareUrl, appUrl: shareUrl }}
             visitUrl={visitUrl}
             signInHref={signInHref}
@@ -302,7 +313,7 @@ export default async function ProductPage({
  * quota key (TASK-127: Meetup is marked Upgrade only once `events.per_month`
  * is used), in one never-consuming `canAll`.
  */
-async function availabilityForViewer(): Promise<ReturnType<typeof cardAvailability>> {
+async function availabilityForViewer(): Promise<ViewerAvailability> {
   const keys = [
     ...new Set<FeatureKey>([
       ...Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS),
@@ -320,8 +331,23 @@ async function availabilityForViewer(): Promise<ReturnType<typeof cardAvailabili
       quotaKey === undefined ? undefined : decisions[quotaKey],
     );
   }
-  return cardAvailability(actions);
+  return {
+    availability: cardAvailability(actions),
+    createDenials: cardCreateEventDenials(actions),
+  };
 }
+
+/** The action bar's availability, and why a Create Event child is refused (q1254). */
+interface ViewerAvailability {
+  readonly availability: ReturnType<typeof cardAvailability>;
+  readonly createDenials: ReturnType<typeof cardCreateEventDenials>;
+}
+
+/** Signed out there is nobody for `can()` to refuse, so nothing is disabled. */
+const SIGNED_OUT_VIEWER: ViewerAvailability = {
+  availability: SIGNED_OUT_AVAILABILITY,
+  createDenials: {},
+};
 
 /**
  * Replies, two levels down (`product.comment_thread_max_depth` ships 2): the

@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { ICON_NAMES } from '../src/components/icon.js';
+
 /**
  * The acceptance test for TASK-004b: `packages/config/src/tailwind-preset.ts`
  * is the *only* place a design value is written down.
@@ -177,17 +179,23 @@ describe('every utility the source names resolves', () => {
      * Kebab-case string literals that are domain vocabulary, not classes. Each
      * is a member of a typed union or a declared prop name, so a typo in one of
      * these is a compile error already — a stronger guarantee than this test
-     * gives. `wifi-off` is an `IconName`, `fifty-fifty` an RPS history outcome,
-     * and `data-testid` a prop key that the optional-marker `?:` keeps out of
-     * the object-key lookahead above.
+     * gives. `fifty-fifty` is an RPS history outcome, and `data-testid` a prop
+     * key that the optional-marker `?:` keeps out of the object-key lookahead
+     * above. Icon names need no entry: see `iconNames` below.
      */
     const DOMAIN_LITERALS = new Set([
       'create-meetup-event',
       'create-date-event',
-      'wifi-off',
       'fifty-fifty',
       'data-testid',
     ]);
+
+    // The value of an `icon:` key (`icon: 'calendar-heart'`) is an `IconName`,
+    // not a class list, when the icon registry knows it. Only that exact
+    // shape is excused: a cva `icon:` variant (`icon: 'size-10 …'`) names no
+    // registered icon and is still compiled, and so is any icon name used as
+    // a class anywhere else.
+    const iconNames: ReadonlySet<string> = new Set(ICON_NAMES);
 
     const candidates = new Set<string>();
     const utilityish =
@@ -231,11 +239,12 @@ describe('every utility the source names resolves', () => {
       // them inside `cn(…)` and `cva` arrays, where the negative lookahead
       // drops object keys (`'more-horizontal': MoreHorizontal`) and property
       // access (`props['aria-label']`, `masonry['col-min']`).
-      for (const [, plainClassName, single] of source.matchAll(
-        /className="([^"\n]*)"|'([^'\n]*)'(?!\s*[:\]])/g,
+      for (const [, plainClassName, iconKey, single] of source.matchAll(
+        /className="([^"\n]*)"|(\bicon:\s*)?'([^'\n]*)'(?!\s*[:\]])/g,
       )) {
         const literal = plainClassName ?? single;
         if (literal === undefined) continue;
+        if (iconKey !== undefined && iconNames.has(literal)) continue;
         // A class string is whitespace-separated tokens. Prose is excluded by
         // requiring *every* token in the literal to look like a utility.
         const parts = literal.trim().split(/\s+/).filter(Boolean);

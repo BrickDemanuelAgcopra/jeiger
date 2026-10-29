@@ -511,6 +511,13 @@
     "quotaUsedUntil": "You've used what your plan allows for this. More from {at, date, medium} {at, time, short}.",
     "upgradeLabel": "Upgrade",
     "giftUnavailable": "This shop isn’t set up for gifts yet",
+    "createUnavailable": {
+      "flag": "Not available yet",
+      "geo": "Not available where you are yet",
+      "role": "Your account can’t create events",
+      "meetupMode": "Not available in your current mode",
+      "dateMode": "Turn on Date Mode to set up a date"
+    },
     "dateInvitee": {
       "title": "A date around {name}",
       "description": "Who is the date with? Your matches can be invited straight away.",
@@ -4825,7 +4832,11 @@
       "gift": "Gift this",
       "createEvent": "Create Event",
       "meetup": "Create Meetup Event",
-      "date": "Set Up a Date"
+      "date": "Set Up a Date",
+      "resumeMeetup": "Create a Meetup Event for {product}?",
+      "resumeDate": "Set up a date with {product}?",
+      "resumeContinue": "Continue",
+      "resumeDismiss": "Not now"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comments} one {# comment} other {# comments}}",

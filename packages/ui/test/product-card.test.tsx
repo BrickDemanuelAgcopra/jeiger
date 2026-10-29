@@ -264,6 +264,46 @@ describe('the meatball menu', () => {
     );
   });
 
+  // TASK-200 (PRD §12 q1254): everyone sees Create Event; a refused child is
+  // drawn with its reason, like an unpayable Gift this.
+  it('draws a refused child disabled with its reason, focusable, and fires nothing', async () => {
+    const onAction = vi.fn();
+    renderCard({
+      available: { 'create-date-event': 'hide' },
+      createEventUnavailable: { 'create-date-event': 'Turn on Date Mode to set up a date' },
+      onAction,
+    });
+    await openMenu();
+    await openEventSubmenu();
+
+    const date = screen.getByRole('menuitem', { name: /^set up a date/iu });
+    expect(date).toHaveAttribute('aria-disabled', 'true');
+    expect(date).toHaveAccessibleName(/Turn on Date Mode to set up a date/u);
+    expect(date).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: /^create meetup event$/iu })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+
+    await userEvent.setup().click(date);
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps Create Event when both children are refused, each with its reason', async () => {
+    renderCard({
+      available: { 'create-meetup-event': 'hide', 'create-date-event': 'hide' },
+      createEventUnavailable: {
+        'create-meetup-event': 'Not available yet',
+        'create-date-event': 'Not available yet',
+      },
+    });
+    await openMenu();
+    await openEventSubmenu();
+
+    for (const name of [/^create meetup event/iu, /^set up a date/iu]) {
+      expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+  });
+
   it('fires each child with its own action', async () => {
     const onAction = vi.fn();
     renderCard({ onAction });

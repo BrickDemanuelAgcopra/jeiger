@@ -17,13 +17,14 @@
  * (the phone's product screen's reasoning).
  */
 
-import { useId, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import type { ProductCardAction, ProductCardAvailability } from '@jeiger/ui';
-import { Button, CreateEventMenu, Icon } from '@jeiger/ui';
+import type { CreateEventAction, ProductCardAction, ProductCardAvailability } from '@jeiger/ui';
+import { Button, CreateEventMenu, Icon, type CreateEventMenuChild } from '@jeiger/ui';
 
 import { createEventDraft, dateInvitees, recordProductAction } from '@/actions/product.actions';
+import { createSignInHref } from '@/lib/create-event-view';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { DateInviteeDialog, type DateInviteeChoice } from '@/components/feed/date-invitee-dialog';
 import { FeedStatus } from '@/components/feed/feed-status';
@@ -47,7 +48,23 @@ export interface ProductActionsProps {
    * Gift this is drawn as before.
    */
   readonly giftUnavailable?: string;
+  /**
+   * TASK-200 (PRD §12 q1254): why `can()` refused a Create Event child for a
+   * reason no upgrade reaches. Given, the child is drawn disabled with it.
+   */
+  readonly createUnavailable?: Partial<Record<CreateEventAction, string>>;
+  /**
+   * The child a signed-out press asked for: `?create=` after sign-in (q1254).
+   * Arriving with it **creates nothing**: a GET must not spend a Free plan's
+   * `events.per_month` on a draft (prod operator, #171 review). It draws a
+   * one-press prompt — "Set up a date with <product>? [Continue]" — and the
+   * press runs the child, its own gate first.
+   */
+  readonly resume?: CreateEventAction;
 }
+
+/** No Create Event child refused: one object, so the default is stable. */
+const NONE_REFUSED: Partial<Record<CreateEventAction, string>> = {};
 
 export function ProductActions({
   csrf,
@@ -59,6 +76,8 @@ export function ProductActions({
   visitUrl,
   signInHref,
   giftUnavailable,
+  createUnavailable = NONE_REFUSED,
+  resume,
 }: ProductActionsProps): React.JSX.Element {
   const giftReasonId = useId();
   const t = useTranslations('products.actions');
@@ -77,11 +96,19 @@ export function ProductActions({
   const shows = (action: ProductCardAction): boolean => availability[action] !== 'hide';
   const upgrades = (action: ProductCardAction): boolean => availability[action] === 'upgrade';
 
-  /** `upgrade`: an account signed out, the plan's sentence signed in. */
+  /**
+   * `upgrade`: an account signed out, the plan's sentence signed in. A Create
+   * Event child signs in to come back to its own create flow (q1254).
+   */
   const blocked = (action: ProductCardAction): boolean => {
     if (!upgrades(action)) return false;
-    if (!signedIn) router.push(signInHref as Parameters<typeof router.push>[0]);
-    else setStatus({ text: tFeed('upgradeToCreate'), tone: 'error' });
+    if (!signedIn) {
+      const href =
+        action === 'create-meetup-event' || action === 'create-date-event'
+          ? createSignInHref(productId, action)
+          : signInHref;
+      router.push(href as Parameters<typeof router.push>[0]);
+    } else setStatus({ text: tFeed('upgradeToCreate'), tone: 'error' });
     return true;
   };
 
@@ -141,6 +168,9 @@ export function ProductActions({
 
   const startDate = (): void => {
     if (blocked('create-date-event')) return;
+    // Unreachable from the menu, which draws a refused child inert; `resume`
+    // can still name one, and says why rather than doing nothing.
+    if (refused('create-date-event')) return;
     startTransition(async () => {
       const invitees = await dateInvitees();
       if (invitees.length === 0) {
@@ -149,6 +179,42 @@ export function ProductActions({
       }
       setChoosing({ productId, productName, invitees });
     });
+  };
+
+  /** A child `can()` refused outright: its sentence, in the status line. */
+  const refused = (action: CreateEventAction): boolean => {
+    const reason = createUnavailable[action];
+    if (reason === undefined) return false;
+    setStatus({ text: reason, tone: 'error' });
+    return true;
+  };
+
+  const startMeetup = (): void => {
+    if (blocked('create-meetup-event') || refused('create-meetup-event')) return;
+    startEvent('meetup');
+  };
+
+  /*
+   * q1254: back from sign-in with `?create=`, the child is one press away —
+   * never run on arrival, because creating a draft spends quota and a link
+   * must not. The parameter is dropped at once, so a reload does not prompt
+   * again.
+   */
+  const [prompting, setPrompting] = useState<CreateEventAction | null>(resume ?? null);
+  const replaced = useRef(false);
+  useEffect(() => {
+    if (resume === undefined || replaced.current) return;
+    replaced.current = true;
+    router.replace(
+      `/products/${encodeURIComponent(productId)}` as Parameters<typeof router.replace>[0],
+    );
+  }, [resume, productId, router]);
+
+  const continuePrompt = (): void => {
+    const action = prompting;
+    setPrompting(null);
+    if (action === 'create-meetup-event') startMeetup();
+    else if (action === 'create-date-event') startDate();
   };
 
   /**
@@ -160,6 +226,17 @@ export function ProductActions({
     upgrades(action) && signedIn ? (
       <span className="type-caption text-foreground-muted">{tFeed('upgradeLabel')}</span>
     ) : null;
+
+  /** A Create Event child: refused (with its reason), offered, or absent. */
+  const child = (
+    action: CreateEventAction,
+    label: string,
+    onSelect: () => void,
+  ): CreateEventMenuChild | null => {
+    const unavailable = createUnavailable[action];
+    if (unavailable !== undefined) return { label, unavailable, onSelect };
+    return shows(action) ? { label, mark: mark(action), onSelect } : null;
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -255,29 +332,36 @@ export function ProductActions({
           </Button>
         ) : null}
         {/* q1290: one Create Event menu, as on the card; each child keeps its
-          own gate and mark, and the menu is absent when neither shows. */}
+          own gate and mark. q1254: every viewer sees it, and a child `can()`
+          refused outright is drawn disabled with its reason. */}
         <CreateEventMenu
           label={t('createEvent')}
           disabled={pending}
-          meetup={
-            shows('create-meetup-event')
-              ? {
-                  label: t('meetup'),
-                  mark: mark('create-meetup-event'),
-                  onSelect: () => {
-                    if (blocked('create-meetup-event')) return;
-                    startEvent('meetup');
-                  },
-                }
-              : null
-          }
-          date={
-            shows('create-date-event')
-              ? { label: t('date'), mark: mark('create-date-event'), onSelect: startDate }
-              : null
-          }
+          meetup={child('create-meetup-event', t('meetup'), startMeetup)}
+          date={child('create-date-event', t('date'), startDate)}
         />
       </div>
+
+      {prompting === null ? null : (
+        <div
+          data-slot="create-resume"
+          className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3"
+        >
+          <p className="text-sm">
+            {prompting === 'create-date-event'
+              ? t('resumeDate', { product: productName })
+              : t('resumeMeetup', { product: productName })}
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={pending} onClick={continuePrompt}>
+              {t('resumeContinue')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setPrompting(null)}>
+              {t('resumeDismiss')}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <FeedStatus message={status.text} tone={status.tone} />
 

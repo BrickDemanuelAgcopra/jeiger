@@ -37,6 +37,10 @@ export async function pickCreateEvent(
  * From the home page, open a product card's Create Event ▸ `entry` once the
  * viewer's grants are decided afresh (`untilDecided`), then press it. For a
  * spec that grants Date access and then expects the entry at once.
+ *
+ * "Decided" is the entry drawn **and not disabled**: since q1254 (TASK-200) a
+ * child `can()` refuses outright is drawn with its reason, so being visible no
+ * longer means it may be pressed.
  */
 export async function pickFromCardOnceDecided(
   page: Page,
@@ -50,6 +54,7 @@ export async function pickFromCardOnceDecided(
     await card.getByRole('button', { name: `More actions for ${productName}` }).click();
     await openCreateEvent(page);
     await expect(child).toBeVisible({ timeout: 5_000 });
+    await expect(child).not.toHaveAttribute('aria-disabled', 'true', { timeout: 5_000 });
   });
   await child.focus();
   await expect(child).toBeFocused();

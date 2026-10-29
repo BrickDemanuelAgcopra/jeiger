@@ -13,6 +13,10 @@
  * defines, and the reason `flag`, `geo`, `mode` and `role` denials *hide*
  * rather than disable: a disabled button with no explanation advertises an
  * unreleased feature or names a country restriction.
+ *
+ * Create Event is the exception (owner, 2026-10-26, PRD §12 q1254, TASK-200):
+ * everyone sees it and both its children, and a child refused for one of those
+ * four is drawn disabled **with** its explanation (`cardCreateEventReasons`).
  */
 
 import { useCallback, useState } from 'react';
@@ -22,6 +26,8 @@ import * as WebBrowser from 'expo-web-browser';
 import {
   AD_UNIT_PARAM,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
+  gateOutcome,
+  type Decision,
   type FeatureKey,
   type GateOutcome,
   type Product,
@@ -33,9 +39,14 @@ import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { product } from '@/lib/api/discovery';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
-import { createEventDraft, recordProductAction } from '@/lib/api/feed';
+import {
+  cardCreateEventReasons,
+  createEventDraft,
+  recordProductAction,
+  type CreateEventAction,
+} from '@/lib/api/feed';
 import { rememberAdHandoff } from '@/lib/ad-handoff';
-import { gateAll } from '@/lib/can';
+import { canAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
 
@@ -57,6 +68,8 @@ export default function ProductScreen() {
 
   const [item, setItem] = useState<Product | null>(null);
   const [gates, setGates] = useState<Partial<Record<FeatureKey, GateOutcome>>>({});
+  // q1254: why a Create Event child is refused outright, drawn under it.
+  const [refusals, setRefusals] = useState<Partial<Record<CreateEventAction, string>>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // q1290: Create Event expands to Create Meetup Event and Set Up a Date.
@@ -70,14 +83,26 @@ export default function ProductScreen() {
       // One round trip for every gate, which is what `can.ts`'s memo and
       // coalescing are for — a `Gate` per control resolving its own key would
       // be six requests for one screen.
-      const [next, outcomes] = await Promise.all([
+      const [next, decisions] = await Promise.all([
         product(productId),
-        gateAll(GATED_KEYS).catch(() => ({})),
+        canAll(GATED_KEYS).catch((): Partial<Record<FeatureKey, Decision>> => ({})),
       ]);
       // q987 · a sponsored press's unit id, for the listing's Website button.
       rememberAdHandoff(next.businessId, unitParam);
       setItem(next);
+      const outcomes: Partial<Record<FeatureKey, GateOutcome>> = {};
+      for (const [key, decision] of Object.entries(decisions) as [FeatureKey, Decision][]) {
+        outcomes[key] = gateOutcome(decision);
+      }
       setGates(outcomes);
+      const meetup = decisions['event.create.meetup'];
+      const date = decisions['event.create.date'];
+      setRefusals(
+        cardCreateEventReasons({
+          ...(meetup === undefined ? {} : { 'create-meetup-event': meetup }),
+          ...(date === undefined ? {} : { 'create-date-event': date }),
+        }),
+      );
     } catch (caught) {
       setError(describeError(caught));
     }
@@ -199,10 +224,12 @@ export default function ProductScreen() {
             Share
           </Button>
 
-          {/* q1290: one Create Event, drawn when a child would be (a `Gate`
-            draws nothing for `hide` or an unresolved outcome); each child keeps
-            its own gate and upgrade message. */}
-          {offered(gates['event.create.meetup']) || offered(gates['event.create.date']) ? (
+          {/* q1290: one Create Event; each child keeps its own gate and upgrade
+            message. q1254: a child refused outright is drawn disabled with its
+            reason, so Create Event shows whenever either child has an answer. */}
+          {offered(gates['event.create.meetup']) ||
+          offered(gates['event.create.date']) ||
+          Object.keys(refusals).length > 0 ? (
             <Button
               variant="secondary"
               fullWidth
@@ -224,35 +251,53 @@ export default function ProductScreen() {
 
           {creating ? (
             <>
-              <Gate
-                outcome={gates['event.create.meetup']}
-                upgradeMessage="Creating Meetup Events needs a different plan."
-                testID="gate-meetup"
-              >
-                <Button
+              {refusals['create-meetup-event'] === undefined ? (
+                <Gate
+                  outcome={gates['event.create.meetup']}
+                  upgradeMessage="Creating Meetup Events needs a different plan."
+                  testID="gate-meetup"
+                >
+                  <Button
+                    variant="secondary"
+                    fullWidth
+                    onPress={() => void draft('meetup')}
+                    testID="product-meetup"
+                  >
+                    Create Meetup Event
+                  </Button>
+                </Gate>
+              ) : (
+                <RefusedChild
+                  label="Create Meetup Event"
+                  reason={refusals['create-meetup-event']}
                   variant="secondary"
-                  fullWidth
-                  onPress={() => void draft('meetup')}
                   testID="product-meetup"
-                >
-                  Create Meetup Event
-                </Button>
-              </Gate>
+                />
+              )}
 
-              <Gate
-                outcome={gates['event.create.date']}
-                upgradeMessage="Creating Date Events needs a different plan."
-                testID="gate-date"
-              >
-                <Button
-                  variant="uv"
-                  fullWidth
-                  onPress={() => void draft('date')}
-                  testID="product-date"
+              {refusals['create-date-event'] === undefined ? (
+                <Gate
+                  outcome={gates['event.create.date']}
+                  upgradeMessage="Creating Date Events needs a different plan."
+                  testID="gate-date"
                 >
-                  Set Up a Date
-                </Button>
-              </Gate>
+                  <Button
+                    variant="uv"
+                    fullWidth
+                    onPress={() => void draft('date')}
+                    testID="product-date"
+                  >
+                    Set Up a Date
+                  </Button>
+                </Gate>
+              ) : (
+                <RefusedChild
+                  label="Set Up a Date"
+                  reason={refusals['create-date-event']}
+                  variant="uv"
+                  testID="product-date"
+                />
+              )}
             </>
           ) : null}
 
@@ -291,5 +336,42 @@ export default function ProductScreen() {
         )}
       </View>
     </Screen>
+  );
+}
+
+/**
+ * A Create Event child `can()` refused outright (q1254): drawn, explained and
+ * inert — never hidden, never a press that silently fails.
+ */
+function RefusedChild({
+  label,
+  reason,
+  variant,
+  testID,
+}: {
+  readonly label: string;
+  readonly reason: string;
+  readonly variant: 'secondary' | 'uv';
+  readonly testID: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.space[1] }}>
+      <Button
+        variant={variant}
+        fullWidth
+        disabled
+        accessibilityLabel={`${label} — ${reason}`}
+        testID={testID}
+      >
+        {label}
+      </Button>
+      <Text
+        style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+        testID={`${testID}-reason`}
+      >
+        {reason}
+      </Text>
+    </View>
   );
 }

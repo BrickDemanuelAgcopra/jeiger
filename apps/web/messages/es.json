@@ -511,6 +511,13 @@
     "quotaUsedUntil": "Ya has usado lo que tu plan permite para esto. Podrás volver a usarlo a partir del {at, date, medium} a las {at, time, short}.",
     "upgradeLabel": "Mejorar",
     "giftUnavailable": "Esta tienda aún no está preparada para regalos",
+    "createUnavailable": {
+      "flag": "Aún no disponible",
+      "geo": "Aún no disponible en tu zona",
+      "role": "Tu cuenta no puede crear eventos",
+      "meetupMode": "No disponible en tu modo actual",
+      "dateMode": "Activa el Modo Cita para organizar una cita"
+    },
     "dateInvitee": {
       "title": "Una cita en torno a {name}",
       "description": "¿Con quién es la cita? Tus coincidencias pueden ser invitadas de inmediato.",
@@ -4825,7 +4832,11 @@
       "gift": "Regalar",
       "createEvent": "Crear evento",
       "meetup": "Crear evento Meetup",
-      "date": "Organizar una cita"
+      "date": "Organizar una cita",
+      "resumeMeetup": "¿Crear un evento Meetup para {product}?",
+      "resumeDate": "¿Organizar una cita con {product}?",
+      "resumeContinue": "Continuar",
+      "resumeDismiss": "Ahora no"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comentarios} one {# comentario} other {# comentarios}}",
