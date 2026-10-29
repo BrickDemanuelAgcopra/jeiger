@@ -24,6 +24,7 @@ import { CollectionRejectedError, CollectionService } from './collections/collec
 import { CollectionStore } from './collections/collection.store.js';
 import type { ContentQuickActions } from './quick-actions.port.js';
 import { ReviewService } from './reviews/review.service.js';
+import { ReviewStore } from './reviews/review.store.js';
 
 @Injectable()
 export class QuickActionsService implements ContentQuickActions {
@@ -31,6 +32,7 @@ export class QuickActionsService implements ContentQuickActions {
     private readonly collections: CollectionService,
     private readonly collectionStore: CollectionStore,
     private readonly reviews: ReviewService,
+    private readonly reviewStore: ReviewStore,
   ) {}
 
   /**
@@ -45,7 +47,7 @@ export class QuickActionsService implements ContentQuickActions {
     principal: Principal,
     entityType: CollectionEntityType,
     entityId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     await this.collections.ensureDefaults(principal.id);
 
     const wishlist = await this.collectionStore.findDefault(principal.id, 'wishlist');
@@ -58,7 +60,60 @@ export class QuickActionsService implements ContentQuickActions {
       );
     }
 
+    // Read before the add, so the answer says whether this call added it. Two
+    // racing saves may both answer `true`; the row is still one
+    // (`ON CONFLICT DO NOTHING`), and the cost is one extra log row.
+    const held = await this.collectionStore.findItem(wishlist.id, entityType, entityId);
     await this.collections.addItem(wishlist.id, principal, { entityType, entityId });
+    return held === null;
+  }
+
+  /**
+   * Take it out of the Wishlist, through `CollectionService.removeItem` so the
+   * item count and the `collection.updated` event move as they do from the
+   * collection page. A row a racing call removed first is `false`, not a 404.
+   */
+  async unsave(
+    principal: Principal,
+    entityType: CollectionEntityType,
+    entityId: string,
+  ): Promise<boolean> {
+    const wishlist = await this.collectionStore.findDefault(principal.id, 'wishlist');
+    if (wishlist === null) return false;
+
+    const item = await this.collectionStore.findItem(wishlist.id, entityType, entityId);
+    if (item === null) return false;
+
+    try {
+      await this.collections.removeItem(wishlist.id, item.id, principal);
+      return true;
+    } catch (error) {
+      if (error instanceof CollectionRejectedError && error.reason === 'not_found') return false;
+      throw error;
+    }
+  }
+
+  async wishedAmong(
+    principal: Principal,
+    entityType: CollectionEntityType,
+    entityIds: readonly string[],
+  ): Promise<Set<string>> {
+    if (entityIds.length === 0) return new Set();
+    const wishlist = await this.collectionStore.findDefault(principal.id, 'wishlist');
+    if (wishlist === null) return new Set();
+    return this.collectionStore.entityIdsIn(wishlist.id, entityType, entityIds);
+  }
+
+  async wishlistCount(entityType: CollectionEntityType, entityId: string): Promise<number> {
+    return this.collectionStore.wishlistOwnerCount(entityType, entityId);
+  }
+
+  async ratingsAmong(
+    principal: Principal,
+    entityType: ReviewEntityType,
+    entityIds: readonly string[],
+  ): Promise<Map<string, number>> {
+    return this.reviewStore.ratingsByAuthor(entityType, entityIds, principal.id);
   }
 
   /**

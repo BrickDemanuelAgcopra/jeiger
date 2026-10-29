@@ -29,6 +29,7 @@ import {
   ProductActionResultSchema,
   dateInviteeMatches,
   gateOutcome,
+  hiddenBecause,
   type Decision,
   type EventDraft,
   type EventDraftWrite,
@@ -214,6 +215,50 @@ export function cardAvailability(
   return availability;
 }
 
+/** The two children of Create Event. */
+export type CreateEventAction = Extract<
+  ProductCardAction,
+  'create-meetup-event' | 'create-date-event'
+>;
+
+/**
+ * The sentence a Create Event child refused outright is drawn with (TASK-200,
+ * PRD §12 q1254). The web's `feed.createUnavailable.*` in English: this app has
+ * no message catalogue yet, like every other string on its screens.
+ */
+const CREATE_UNAVAILABLE = {
+  flag: 'Not available yet',
+  geo: 'Not available where you are yet',
+  role: 'Your account can’t create events',
+} as const;
+
+/**
+ * Why each Create Event child `can()` refused outright is refused, as the
+ * sentence the sheet and the product screen draw it disabled with.
+ *
+ * The owner's rule (2026-10-26, q1254): everyone sees Create Event and both its
+ * children. `plan` and `quota` are already drawn (padlocked, TASK-127);
+ * `flag`, `geo`, `mode` and `role` used to hide the child and now disable it
+ * with a reason. `can()` still decides whether a create happens.
+ */
+export function cardCreateEventReasons(
+  actions: Partial<Record<ProductCardAction, Decision>>,
+): Partial<Record<CreateEventAction, string>> {
+  const reasons: Partial<Record<CreateEventAction, string>> = {};
+  for (const action of ['create-meetup-event', 'create-date-event'] as const) {
+    const decision = actions[action];
+    const reason = decision === undefined ? undefined : hiddenBecause(decision);
+    if (reason === undefined) continue;
+    reasons[action] =
+      reason === 'mode'
+        ? action === 'create-date-event'
+          ? 'Turn on Date Mode to set up a date'
+          : 'Not available in your current mode'
+        : CREATE_UNAVAILABLE[reason];
+  }
+  return reasons;
+}
+
 /**
  * What a signed-out visitor gets.
  *
@@ -222,14 +267,20 @@ export function cardAvailability(
  * session to ask about, so a logged-out feed makes no entitlement call before
  * it can render. `open`, `share` and `visit` stay: a directory a visitor cannot
  * share is not a directory.
+ *
+ * Create Event's two children are `upgrade` (owner, 2026-10-26, PRD §12 q1254,
+ * TASK-200: everyone sees Create Event), as on the web, where a press goes to
+ * sign-in. The phone has no signed-out feed today — `(tabs)/_layout.tsx`
+ * redirects a visitor to sign-in before the feed renders — so this is the
+ * answer for the day it does.
  */
 export const SIGNED_OUT_AVAILABILITY: Partial<Record<ProductCardAction, GateOutcome>> = {
   like: 'hide',
   wishlist: 'hide',
   rate: 'hide',
   gift: 'hide',
-  'create-meetup-event': 'hide',
-  'create-date-event': 'hide',
+  'create-meetup-event': 'upgrade',
+  'create-date-event': 'upgrade',
 };
 
 /** One match a card's Date Event can name as the invitee (PRD §12 q450). */

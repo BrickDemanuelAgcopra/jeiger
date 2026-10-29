@@ -41,7 +41,9 @@
  */
 
 import { z } from 'zod';
+import { MAX_PAGE_SIZE } from './pagination.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
+import { RatingSchema } from './reviews.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -129,9 +131,18 @@ export function isProductActionType(value: string): value is ProductActionType {
   return (PRODUCT_ACTION_TYPES as readonly string[]).includes(value);
 }
 
-/** Ratings are one to five whole stars (`HOME-3`, feature map §6 "1–5 + text + media"). */
-export const PRODUCT_RATING_MIN = 1;
-export const PRODUCT_RATING_MAX = 5;
+/**
+ * The two log types that record a toggle being taken back (q1292).
+ *
+ * Like and Wishlist are toggles, and `product_action_log` keeps a row per
+ * change, so an un-like is a row too. They are **not** `ProductActionType`s:
+ * nobody sends them to `POST /products/:id/actions`, and they move no
+ * `product_stats` tap total — `isProductActionType` refuses them, which is what
+ * makes the roll-up skip them.
+ */
+export const PRODUCT_REVERSAL_LOG_TYPES = { like: 'unlike', wishlist: 'unwishlist' } as const;
+export type ProductReversalLogType =
+  (typeof PRODUCT_REVERSAL_LOG_TYPES)[keyof typeof PRODUCT_REVERSAL_LOG_TYPES];
 
 /** Whether this action carries a rating. True of `rate` and of nothing else. */
 export function productActionRequiresRating(type: ProductActionType): boolean {
@@ -311,11 +322,13 @@ export type ProductSummary = z.infer<typeof ProductSummarySchema>;
 export const ProductActionSchema = z
   .object({
     type: ProductActionTypeSchema,
-    rating: z.int().min(PRODUCT_RATING_MIN).max(PRODUCT_RATING_MAX).optional(),
+    // The scale is `review.rating_scale_max`, a config row the API checks; the
+    // schema holds only the bounds no configured scale can leave (q1292).
+    rating: RatingSchema.optional(),
   })
   .strict()
   .refine((input) => productActionRequiresRating(input.type) === (input.rating !== undefined), {
-    message: 'A rate action carries a rating from 1 to 5, and no other action carries one',
+    message: 'A rate action carries a rating, and no other action carries one',
     path: ['rating'],
   });
 export type ProductAction = z.infer<typeof ProductActionSchema>;
@@ -368,6 +381,84 @@ export const PRODUCT_STAT_FIELDS = {
 
 /** The counter one action type increments. */
 export type ProductStatField = (typeof PRODUCT_STAT_FIELDS)[ProductActionType];
+
+/*
+ * ---------------------------------------------------------------------------
+ * Like, Wishlist and Rate as the viewer's own state (q1292)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `PUT /products/:id/rating` — the caller's one rating of a product.
+ *
+ * An upsert of their review, as the card's Rate always was; the scale is
+ * `review.rating_scale_max`, checked by the API.
+ */
+export const ProductRatingWriteSchema = z.object({ rating: RatingSchema }).strict();
+export type ProductRatingWrite = z.infer<typeof ProductRatingWriteSchema>;
+
+/** What `PUT|DELETE /products/:id/like` answers: the state after the call, and the people count. */
+export const ProductLikeResultSchema = z
+  .object({ liked: z.boolean(), likeCount: z.int().nonnegative() })
+  .strict();
+export type ProductLikeResult = z.infer<typeof ProductLikeResultSchema>;
+
+/** What `PUT|DELETE /products/:id/wishlist` answers. */
+export const ProductWishlistResultSchema = z
+  .object({ wished: z.boolean(), wishlistCount: z.int().nonnegative() })
+  .strict();
+export type ProductWishlistResult = z.infer<typeof ProductWishlistResultSchema>;
+
+/** What `PUT /products/:id/rating` answers. */
+export const ProductRatingResultSchema = z.object({ myRating: RatingSchema }).strict();
+export type ProductRatingResult = z.infer<typeof ProductRatingResultSchema>;
+
+/** One product's state for the signed-in viewer. `myRating` is null until they rate it. */
+export const ProductViewerStateSchema = z
+  .object({
+    productId: IdSchema,
+    liked: z.boolean(),
+    wished: z.boolean(),
+    myRating: RatingSchema.nullable(),
+  })
+  .strict();
+export type ProductViewerState = z.infer<typeof ProductViewerStateSchema>;
+
+/**
+ * How many ids one `GET /products/viewer-state` call takes: a feed page's worth,
+ * so a page is one call.
+ */
+export const PRODUCT_VIEWER_STATE_MAX_IDS = MAX_PAGE_SIZE;
+
+/**
+ * `GET /products/viewer-state?ids=…` — one row per requested id, in the order
+ * asked, and the rating scale the stars draw.
+ */
+export const ProductViewerStatePageSchema = z
+  .object({
+    items: z.array(ProductViewerStateSchema).max(PRODUCT_VIEWER_STATE_MAX_IDS),
+    ratingScaleMax: RatingSchema,
+  })
+  .strict();
+export type ProductViewerStatePage = z.infer<typeof ProductViewerStatePageSchema>;
+
+/**
+ * The fields `GET /products/:id` adds to the product (q1292).
+ *
+ * `likeCount` and `wishlistCount` are **people** — the rows in `product_likes`
+ * and the distinct owners of a Wishlist holding it — not the `product_stats`
+ * tap totals. The three viewer fields are present only when the request is
+ * signed in; a visitor gets none rather than three falses.
+ */
+export const ProductViewFieldsSchema = z.object({
+  likeCount: z.int().nonnegative(),
+  wishlistCount: z.int().nonnegative(),
+  ratingScaleMax: RatingSchema,
+  liked: z.boolean().optional(),
+  wished: z.boolean().optional(),
+  myRating: RatingSchema.nullable().optional(),
+});
+export type ProductViewFields = z.infer<typeof ProductViewFieldsSchema>;
 
 /*
  * ---------------------------------------------------------------------------

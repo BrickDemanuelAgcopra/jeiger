@@ -155,7 +155,14 @@ describe('an add by account across a block (EVT-6, the #146 review)', () => {
       isActiveMember: vi.fn(async () => false),
     };
     const rbac = { can: vi.fn(async () => false) };
-    const access = new EventAccess(store, rbac as never, groups as never, {} as never);
+    const access = new EventAccess(
+      store,
+      rbac as never,
+      groups as never,
+      {} as never,
+      { isAccepted: async () => false, isLive: async () => false } as never,
+      { isOn: async () => false } as never,
+    );
     const config = fakeConfig({ 'event.participant_invites_per_day': 1_000 });
     const graph = new SocialGraphService(
       new BlockStore(

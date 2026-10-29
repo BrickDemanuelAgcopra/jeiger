@@ -13,7 +13,10 @@
  * Co-Organizers, Assistant Organizers and Event Organizers events, so an event
  * whose organizer went quiet is still somebody's to run. A host is *not* an
  * editor; a host runs the day (`permission.event.host`), and P48 gives them the
- * attendee list.
+ * attendee list. **An accepted co-host of a Meetup Event** (TASK-171 ·
+ * `EVT-14`) is an editor while `meetup_cohosts` is on; a pending one is not.
+ * What only the creator may do — the co-host list, the hand-over, deleting a
+ * draft — is `isCreator`, not this.
  *
  * **An official community event is the community team's** (P88c): anybody
  * holding `permission.community.manage` may change it, and nobody else — not
@@ -27,7 +30,7 @@
  *
  * | status | who |
  * |---|---|
- * | `draft` | whoever may change it, and its hosts |
+ * | `draft` | whoever may change it, its hosts, and (TASK-171) whoever was asked to co-host it |
  * | `published`, `cancelled`, `archived` | everybody — unless the group is private, not approved, or the kind is never public |
  *
  * A published event in a **private** group is visible to the group's active
@@ -56,6 +59,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { UNINDEXED_EVENT_TYPES } from '@jeiger/contracts';
 
 import { RbacService } from '../../config/rbac/rbac.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
+import { EventCohostStore } from '../cohosts/event-cohost.store.js';
 import { GROUP_EVENTS, type GroupEventsPort } from '../../group/group-events.port.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventRejectedError } from '../event-errors.js';
@@ -76,6 +81,8 @@ export class EventAccess {
     private readonly rbac: RbacService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
     private readonly networks: NetworkEventRules,
+    private readonly cohosts: EventCohostStore,
+    private readonly flags: FlagsService,
   ) {}
 
   /** The event, if it exists. A 404 otherwise. */
@@ -91,9 +98,43 @@ export class EventAccess {
       return this.rbac.can(userId, COMMUNITY_MANAGE_PERMISSION);
     }
     if (event.organizerUserId === userId) return true;
+    if (await this.isAcceptedCohost(userId, event)) return true;
     if (isNetworkEvent(event)) return this.networks.mayEdit(userId, event);
     if (event.groupId === null) return false;
     return this.rbac.can(userId, EVENT_EDIT_PERMISSION, event.groupId);
+  }
+
+  /** The creator — the organizer of record — and nobody else, whatever `canEdit` says. */
+  isCreator(userId: string, event: EventRow): boolean {
+    return event.organizerUserId === userId;
+  }
+
+  /**
+   * TASK-171: may this account edit the event **only** because it co-hosts it?
+   * What stays the creator's (deleting a draft) is refused to exactly them —
+   * a group's event editors keep what they had.
+   */
+  async editsOnlyAsCohost(userId: string, event: EventRow): Promise<boolean> {
+    if (event.organizerUserId === userId) return false;
+    if (!(await this.isAcceptedCohost(userId, event))) return false;
+    if (event.type === OFFICIAL_EVENT_TYPE) return false;
+    if (isNetworkEvent(event)) return !(await this.networks.mayEdit(userId, event));
+    if (event.groupId === null) return true;
+    return !(await this.rbac.can(userId, EVENT_EDIT_PERMISSION, event.groupId));
+  }
+
+  /** TASK-171: a pending or accepted co-host of a Meetup Event, while co-hosts are on. */
+  private async isLiveCohost(userId: string, event: EventRow): Promise<boolean> {
+    if (event.type !== 'meetup') return false;
+    if (!(await this.cohosts.isLive(event.id, userId))) return false;
+    return this.flags.isOn('meetup_cohosts');
+  }
+
+  /** TASK-171: an accepted co-host of a Meetup Event, while co-hosts are on. */
+  private async isAcceptedCohost(userId: string, event: EventRow): Promise<boolean> {
+    if (event.type !== 'meetup') return false;
+    if (!(await this.cohosts.isAccepted(event.id, userId))) return false;
+    return this.flags.isOn('meetup_cohosts');
   }
 
   /** The event, if this account may change it. A 404 otherwise — see the header. */
@@ -109,6 +150,8 @@ export class EventAccess {
   async canView(userId: string | null, event: EventRow): Promise<boolean> {
     if (userId !== null && (await this.canEdit(userId, event))) return true;
     if (userId !== null && (await this.store.isHost(event.id, userId))) return true;
+    // TASK-171: somebody asked to co-host sees what they are deciding about.
+    if (userId !== null && (await this.isLiveCohost(userId, event))) return true;
 
     if (event.status === 'draft') return false;
 

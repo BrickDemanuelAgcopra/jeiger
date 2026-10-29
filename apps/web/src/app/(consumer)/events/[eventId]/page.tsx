@@ -75,6 +75,7 @@ import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
 import { cachedPublicFlags } from '@/lib/server/cached';
+import { CohostInvitationPrompt } from '@/components/events/cohost-invitation-prompt';
 import { csrfToken } from '@/lib/server/csrf';
 import { dateShare, isRefused } from '@/lib/server/dating';
 import {
@@ -85,6 +86,7 @@ import {
   eventRpsPayment,
   eventVenueBooking,
   eventView,
+  myCohostInvitations,
   myRsvp,
   myWaitlistEntry,
   publicEventView,
@@ -318,6 +320,12 @@ export default async function EventPage({
     photoList.map((photo) => ({ key: photo.id, mediaId: photo.id, sensitive: photo.sensitive })),
   );
 
+  // TASK-171 · `EVT-14`: somebody asked to co-host answers here.
+  const cohostInvitation =
+    signedIn && event.type === 'meetup'
+      ? (await myCohostInvitations()).items.find((item) => item.eventId === event.id)
+      : undefined;
+
   return (
     // TASK-117s PR-2: the kit's surfaces. The header is the page's one hero
     // panel (`shadow-float`); every section below it is a floating glass panel.
@@ -500,6 +508,10 @@ export default async function EventPage({
           idempotencyKey={`rps-payment:${event.id}:${crypto.randomUUID()}`}
           returnTo={pagePath}
         />
+      )}
+
+      {cohostInvitation === undefined ? null : (
+        <CohostInvitationPrompt csrf={csrf} invitation={cohostInvitation} />
       )}
 
       {organizer ? (

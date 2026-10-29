@@ -31,6 +31,7 @@ import { BUSINESS, FakeBusinessStore, OWNER, businessRow } from './support/fakes
 import {
   ACTOR,
   FakeCassandra,
+  FakeLikeStore,
   FakeProductStore,
   PRODUCT,
   productRow,
@@ -161,8 +162,13 @@ describe('erasure of the card-action log (AUTH-6)', () => {
     const cassandra = new FakeCassandra();
     cassandra.rowsToReturn = entries;
     const registry = new FakeRegistry();
-    const built = new ProductDataRightsContributor(cassandra as never, registry as never);
-    return { cassandra, registry, contributor: built, rights: built as never as DataRights };
+    const likes = new FakeLikeStore();
+    const built = new ProductDataRightsContributor(
+      cassandra as never,
+      registry as never,
+      likes as never,
+    );
+    return { cassandra, registry, likes, contributor: built, rights: built as never as DataRights };
   }
 
   it('registers under its own name, not folded into the listing’s', () => {
@@ -180,7 +186,11 @@ describe('erasure of the card-action log (AUTH-6)', () => {
 
     const outcome = await rights.erase(ACTOR);
 
-    expect(outcome.removed).toEqual({ product_action_log: 2, product_actions_by_user: 2 });
+    expect(outcome.removed).toEqual({
+      product_action_log: 2,
+      product_actions_by_user: 2,
+      product_likes: 0,
+    });
     // The log rows go in a batch…
     expect(cassandra.batches).toHaveLength(1);
     expect(cassandra.batches[0]).toHaveLength(2);
@@ -210,8 +220,33 @@ describe('erasure of the card-action log (AUTH-6)', () => {
 
     const outcome = await rights.erase(ACTOR);
 
-    expect(outcome.removed).toEqual({ product_action_log: 0, product_actions_by_user: 0 });
+    expect(outcome.removed).toEqual({
+      product_action_log: 0,
+      product_actions_by_user: 0,
+      product_likes: 0,
+    });
     expect(cassandra.batches).toHaveLength(0);
+  });
+
+  it('erases the person’s likes and only theirs (TASK-181)', async () => {
+    const { rights, likes } = build([]);
+    await likes.like(PRODUCT, ACTOR);
+    await likes.like(PRODUCT, 'someone-else');
+
+    const outcome = await rights.erase(ACTOR);
+
+    expect(outcome.removed.product_likes).toBe(1);
+    expect(await likes.likedAmong(ACTOR, [PRODUCT])).toEqual(new Set());
+    expect(await likes.count(PRODUCT)).toBe(1);
+  });
+
+  it('exports the products the person likes now', async () => {
+    const { rights, likes } = build([]);
+    await likes.like(PRODUCT, ACTOR);
+
+    const section = (await rights.exportFor(ACTOR)) as { likes: unknown[] };
+
+    expect(section.likes).toEqual([{ productId: PRODUCT, likedAt: '2026-06-02T00:00:00.000Z' }]);
   });
 
   it('exports the history as the person’s own record', async () => {

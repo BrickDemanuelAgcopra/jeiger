@@ -48,7 +48,11 @@
 import { useCallback, useId, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Icon, cn } from '@jeiger/ui';
-import { PRODUCT_RATING_MAX, REVIEW_TEXT_CEILING, type ReviewEntityType } from '@jeiger/contracts';
+import {
+  DEFAULT_RATING_SCALE_MAX,
+  REVIEW_TEXT_CEILING,
+  type ReviewEntityType,
+} from '@jeiger/contracts';
 
 import { CSRF_FIELD, CSRF_HEADER } from '@/lib/csrf-field';
 import { readCsrfCookie } from '@/lib/client/csrf-client';
@@ -214,8 +218,8 @@ export function ReviewComposer({
         {/* The same reversed radio row the feed's Rate dialog uses, and for
             the same reason — see `components/feed/rate-dialog.tsx`. */}
         <div className="flex flex-row-reverse justify-end gap-1">
-          {Array.from({ length: PRODUCT_RATING_MAX }, (_, index) => {
-            const value = PRODUCT_RATING_MAX - index;
+          {Array.from({ length: DEFAULT_RATING_SCALE_MAX }, (_, index) => {
+            const value = DEFAULT_RATING_SCALE_MAX - index;
             const id = `${ratingName}-${value}`;
 
             return (

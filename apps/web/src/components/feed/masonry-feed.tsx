@@ -53,6 +53,7 @@ import {
   MasonryGrid,
   ProductCard,
   Skeleton,
+  type CreateEventAction,
   type ProductCardAction,
   type ProductCardAvailability,
 } from '@jeiger/ui';
@@ -65,11 +66,13 @@ import {
   withAdUnit,
   withTrafficSource,
   type FeedProduct,
+  type HiddenReason,
   type MasonryCard,
   type MasonryColumnLadder,
 } from '@jeiger/contracts';
 
 import { reportAdClick } from '@/lib/client/ad-click';
+import { createEventReasons, createSignInHref } from '@/lib/create-event-view';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { createEventDraft, dateInvitees, recordProductAction } from '@/actions/product.actions';
 import { DateInviteeDialog, type DateInviteeChoice } from '@/components/feed/date-invitee-dialog';
@@ -99,12 +102,20 @@ export interface MasonryFeedProps {
    * with a sentence; every later page adds its own answer.
    */
   readonly initialUnpayable?: readonly string[];
+  /**
+   * TASK-200 (PRD §12 q1254): the Create Event children `can()` refused this
+   * signed-in caller for a reason no upgrade reaches (`cardCreateEventDenials`).
+   * Every card draws them disabled with a sentence rather than dropping them.
+   */
+  readonly createDenials?: Partial<Record<CreateEventAction, HiddenReason>>;
 }
 
 /** No action refused for a spent allowance: one object, so the default is stable. */
 const NO_QUOTA_RESETS: Partial<Record<ProductCardAction, string | null>> = {};
 /** No business known to be unpayable: one array, so the default is stable. */
 const NO_BUSINESSES: readonly string[] = [];
+/** No Create Event child refused: one object, so the default is stable. */
+const NO_DENIALS: Partial<Record<CreateEventAction, HiddenReason>> = {};
 
 /** How many skeleton tiles stand in for a page being fetched. */
 const SKELETON_COUNT = 8;
@@ -128,6 +139,7 @@ export function MasonryFeed({
   quotaResets = NO_QUOTA_RESETS,
   categoryId,
   initialUnpayable = NO_BUSINESSES,
+  createDenials = NO_DENIALS,
 }: MasonryFeedProps): React.JSX.Element {
   const t = useTranslations('feed');
   const tAds = useTranslations('ads.slot');
@@ -347,6 +359,12 @@ export function MasonryFeed({
     [startEvent],
   );
 
+  /** q1254: each refused Create Event child's sentence, the same on every card. */
+  const createUnavailable = useMemo(
+    () => createEventReasons(createDenials, (key) => t(`createUnavailable.${key}`)),
+    [createDenials, t],
+  );
+
   /** `MasonryCard` → the presentational shape `packages/ui` renders. */
   const cards = useMemo(
     () =>
@@ -376,8 +394,15 @@ export function MasonryFeed({
       // error tells the person nothing about what to do. The prompt does.
       if (availability[action] === 'upgrade') {
         // Signed out, `upgrade` means "an account" (`SIGNED_OUT_AVAILABILITY`):
-        // sign in and come back to this page.
+        // sign in and come back to this page — or, for a Create Event child,
+        // to that product's create flow (q1254, `createResumeHref`).
         if (!signedIn) {
+          if (action === 'create-meetup-event' || action === 'create-date-event') {
+            router.push(
+              createSignInHref(card.productId, action) as Parameters<typeof router.push>[0],
+            );
+            return;
+          }
           const here = `${globalThis.location.pathname}${globalThis.location.search}`;
           router.push(`/login?next=${encodeURIComponent(here)}`);
           return;
@@ -503,6 +528,7 @@ export function MasonryFeed({
             // carries no mark (owner, TASK-144).
             upgradeLabel={signedIn ? t('upgradeLabel') : null}
             {...(unpayable.has(card.businessId) ? { giftUnavailable: t('giftUnavailable') } : {})}
+            createEventUnavailable={createUnavailable}
             liked={liked.has(card.productId)}
             wishlisted={wishlisted.has(card.productId)}
             onAction={onAction}

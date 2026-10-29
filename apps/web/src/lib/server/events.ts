@@ -37,8 +37,11 @@ import {
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
+  CohostInvitationListSchema,
+  EventCohostListSchema,
   InviteeSuggestionListSchema,
   ProductSchema,
+  ProductViewFieldsSchema,
   RegistrationFormRulesViewSchema,
   RsvpSettingsViewSchema,
   RsvpViewSchema,
@@ -64,6 +67,8 @@ import {
   type RsvpSettingsView,
   type RsvpView,
   type VenueBooking,
+  type CohostInvitationList,
+  type EventCohostList,
   type InviteeSuggestionList,
 } from '@jeiger/contracts';
 
@@ -80,10 +85,13 @@ export const COMMENT_PAGE_SIZE = 50;
 /**
  * A product as a Theme renders it. `ProductResponse` carries `moderationNote`
  * beside the contract's fields; it is always `null` on the public read and the
- * page has no use for it.
+ * page has no use for it. Since TASK-181 (q1292) the read also carries the
+ * people counts and, signed in, the viewer's own state — named here, so the
+ * parse stays strict about everything else and an event page keeps its Theme.
  */
-const ThemeProductSchema = ProductSchema.extend({
+export const ThemeProductSchema = ProductSchema.extend({
   moderationNote: z.string().nullable().optional(),
+  ...ProductViewFieldsSchema.partial().shape,
 });
 export type ThemeProduct = z.infer<typeof ThemeProductSchema>;
 
@@ -216,6 +224,28 @@ export async function inviteeSuggestions(eventId: string): Promise<InviteeSugges
     )) ?? { open: false, items: [] }
   );
 }
+
+/**
+ * Who co-hosts this Meetup (TASK-171 · `EVT-14`), for an editor. Closed while
+ * `meetup_cohosts` is off, on any other kind, and for anybody who may not
+ * change the event.
+ */
+export async function eventCohosts(eventId: string): Promise<EventCohostList> {
+  return (
+    (await readSignedIn(`${eventPath(eventId)}/cohosts`, EventCohostListSchema)) ?? {
+      open: false,
+      manage: false,
+      max: 1,
+      items: [],
+    }
+  );
+}
+
+/** The caller's unanswered invitations to co-host (TASK-171). Empty when signed out. */
+export const myCohostInvitations = cache(
+  async (): Promise<CohostInvitationList> =>
+    (await readSignedIn('/me/cohost-invitations', CohostInvitationListSchema)) ?? { items: [] },
+);
 
 /**
  * The apportionment table (`CS-3`). For the organizer and for somebody on the

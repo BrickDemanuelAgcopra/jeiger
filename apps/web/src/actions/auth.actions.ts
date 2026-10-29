@@ -251,6 +251,10 @@ export async function resendPhoneOtpAction(
     challengeId: field(form, 'challengeId'),
     // `voice` is `AUTH-2`'s fallback and only ever on a deliberate press.
     channel: field(form, 'channel') ?? 'sms',
+    // `otp_resend` is in `security.captcha_required_on` by default (`AUTH-4`).
+    ...(field(form, 'captchaToken') === undefined
+      ? {}
+      : { captchaToken: field(form, 'captchaToken') }),
   });
   if (!parsed.success) return fromZod(parsed.error, 'That code could not be re-sent.');
 

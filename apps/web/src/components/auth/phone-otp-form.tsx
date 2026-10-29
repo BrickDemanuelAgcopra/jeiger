@@ -171,13 +171,20 @@ export function PhoneOtpForm({ csrf }: { readonly csrf: string }): React.JSX.Ele
             {t('resendIn', { seconds: secondsLeft })}
           </p>
         ) : (
-          <button
-            type="submit"
-            className="text-foreground self-start text-sm underline underline-offset-2"
-            disabled={challenge.resendsRemaining === 0}
-          >
-            {t('resend')}
-          </button>
+          <>
+            {/* `otp_resend` is in `security.captcha_required_on` by default
+                (`AUTH-4`), for both buttons below. Mounted only once a copy may
+                be asked for, so each countdown ends with a fresh widget — a
+                token is single-use. */}
+            <CaptchaField />
+            <button
+              type="submit"
+              className="text-foreground self-start text-sm underline underline-offset-2"
+              disabled={challenge.resendsRemaining === 0}
+            >
+              {t('resend')}
+            </button>
+          </>
         )}
 
         {/* `AUTH-2`'s voice fallback — only ever on a deliberate press, which

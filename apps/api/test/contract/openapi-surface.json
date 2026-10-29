@@ -16609,6 +16609,128 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/cohosts": {
+    "get": {
+      "operationId": "CohostsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CohostListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "CohostsController_invite_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CohostInviteDto!",
+      "responses": {
+        "201": "application/json:CohostResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/cohosts/{userId}": {
+    "delete": {
+      "operationId": "CohostsController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/cohosts/{userId}/creator": {
+    "post": {
+      "operationId": "CohostsController_handOver_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/cohosts/me": {
+    "delete": {
+      "operationId": "CohostsController_leave_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/cohosts/me/accept": {
+    "post": {
+      "operationId": "CohostsController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/cohosts/me/decline": {
+    "post": {
+      "operationId": "CohostsController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/comments": {
     "get": {
       "operationId": "EventCommentsController_list_v1",
@@ -20704,6 +20826,20 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/cohost-invitations": {
+    "get": {
+      "operationId": "MeCohostInvitationsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CohostInvitationListResponse",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -25278,7 +25414,7 @@
       ],
       "requestBody": null,
       "responses": {
-        "200": "application/json:ProductResponse",
+        "200": "application/json:ProductViewResponse",
         "404": "application/json:ErrorResponseDto"
       }
     }
@@ -25333,6 +25469,54 @@
       }
     }
   },
+  "/api/v1/products/{productId}/like": {
+    "put": {
+      "operationId": "ProductsController_like_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductLikeResponse",
+        "401": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "ProductsController_unlike_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductLikeResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/products/{productId}/rating": {
+    "put": {
+      "operationId": "ProductsController_rate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": "application/json:ProductRatingDto!",
+      "responses": {
+        "200": "application/json:ProductRatingResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/products/{productId}/stats": {
     "get": {
       "operationId": "ProductsController_stats_v1",
@@ -25343,6 +25527,36 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:ProductStatsResponse"
+      }
+    }
+  },
+  "/api/v1/products/{productId}/wishlist": {
+    "put": {
+      "operationId": "ProductsController_wish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductWishlistResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "ProductsController_unwish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductWishlistResponse",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -25362,6 +25576,22 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:ProductSearchResponse"
+      }
+    }
+  },
+  "/api/v1/products/viewer-state": {
+    "get": {
+      "operationId": "ProductsController_viewerState_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:ids!:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductViewerStatePageResponse",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

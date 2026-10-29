@@ -23,8 +23,9 @@
  * `/` is public in `lib/routes.ts`, which is why `/flags/evaluate` is
  * `@Public()` on the API. A visitor with no session sees the feed and a prompt
  * to create an account; they do not see a redirect. What changes is the card
- * menu: `SIGNED_OUT_AVAILABILITY` leaves open, share and visit and hides the
- * six that write something.
+ * menu: `SIGNED_OUT_AVAILABILITY` leaves open, share and visit as they are and
+ * draws the six that write something unmarked, each leading to sign-in (Create
+ * Event's two children since q1254, TASK-200).
  *
  * ## No `<Suspense>` around the feed, deliberately
  *
@@ -53,6 +54,7 @@ import { reviewOfTheDay } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 import {
   cardAvailability,
+  cardCreateEventDenials,
   cardQuotaResets,
   FEED_DISABLED,
   masonryPage,
@@ -142,6 +144,8 @@ export default async function HomePage(): Promise<React.JSX.Element> {
          */
         availability={signedIn ? cardAvailability(page.actions) : SIGNED_OUT_AVAILABILITY}
         quotaResets={signedIn ? cardQuotaResets(page.actions) : {}}
+        // q1254: signed out there is nobody to refuse, so nothing is disabled.
+        createDenials={signedIn ? cardCreateEventDenials(page.actions) : {}}
         initialUnpayable={unpayableBusinessIds(page)}
       />
     </div>

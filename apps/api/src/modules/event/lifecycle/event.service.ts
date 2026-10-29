@@ -807,6 +807,10 @@ export class EventService {
   /** Remove a draft for real (PDD §8.1, "delete ▶ removed"). A published event is cancelled instead. */
   async delete(userId: string, eventId: string): Promise<void> {
     const existing = await this.access.loadEditable(userId, eventId);
+    // TASK-171 · `EVT-14`: a co-host edits, but a draft is the creator's to throw away.
+    if (await this.access.editsOnlyAsCohost(userId, existing)) {
+      throw new EventRejectedError('not_permitted', 'Only the creator can delete this draft.');
+    }
     if (existing.status !== 'draft') {
       throw new EventRejectedError(
         'illegal_transition',

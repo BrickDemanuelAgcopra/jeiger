@@ -175,7 +175,14 @@ function build(store: FakeEventStore, options: Options = {}) {
     delete: vi.fn(async () => undefined),
   };
 
-  const access = new EventAccess(store as never, rbac as never, groups as never, networkRules);
+  const access = new EventAccess(
+    store as never,
+    rbac as never,
+    groups as never,
+    networkRules,
+    { isAccepted: async () => false, isLive: async () => false } as never,
+    { isOn: async () => false } as never,
+  );
   const service = new EventService(
     fakeDataSource(),
     store as never,
@@ -1353,7 +1360,14 @@ describe('official community events (P88c, SOC-4)', () => {
     it('makes a Community Manager an editor, which is what the RSVP consoles and broadcasts ask', async () => {
       const row = official();
       const { rbac, groups } = build(store, team);
-      const access = new EventAccess(store as never, rbac as never, groups as never, {} as never);
+      const access = new EventAccess(
+        store as never,
+        rbac as never,
+        groups as never,
+        {} as never,
+        { isAccepted: async () => false, isLive: async () => false } as never,
+        { isOn: async () => false } as never,
+      );
       expect(await access.canEdit(MEMBER, row)).toBe(true);
       expect(await access.canEdit(OUTSIDER, row)).toBe(false);
       expect(rbac.can).toHaveBeenCalledWith(MEMBER, COMMUNITY_MANAGE_PERMISSION);

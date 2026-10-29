@@ -13,7 +13,7 @@ import {
 import { cn } from '../lib/cn.js';
 import { formatMoney } from '../lib/money.js';
 import { Badge } from './badge.js';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 import { IconButton } from './icon-button.js';
 
 /**
@@ -45,6 +45,12 @@ export type { FeedProduct, ProductCardAction };
  * so one menu can hold nine entries with nine different answers.
  */
 export type ProductCardAvailability = Partial<Record<ProductCardAction, GateOutcome>>;
+
+/** The two children of the card's Create Event submenu. */
+export type CreateEventAction = Extract<
+  ProductCardAction,
+  'create-meetup-event' | 'create-date-event'
+>;
 
 export interface ProductCardProps {
   product: FeedProduct;
@@ -81,6 +87,15 @@ export interface ProductCardProps {
    * a press fires nothing. Ignored while `available.gift` is `hide`.
    */
   giftUnavailable?: string;
+  /**
+   * TASK-200 (PRD §12 q1254): why a Create Event child cannot be used by this
+   * viewer — "Turn on Date Mode to set up a date". Everyone sees Create Event
+   * and both its children (owner, 2026-10-26); a child `can()` refused for a
+   * reason the viewer cannot pay their way past is drawn like an unpayable
+   * Gift this: `aria-disabled`, focusable, the sentence inside it, and a press
+   * that fires nothing. Given, it wins over `available`'s `hide` for that child.
+   */
+  createEventUnavailable?: Partial<Record<CreateEventAction, string>>;
   /** Reflected on the Like item, so the card can show server state. */
   liked?: boolean;
   /** Reflected on the Wishlist item. */
@@ -143,6 +158,7 @@ export function ProductCard({
   available,
   upgradeLabel = 'Upgrade',
   giftUnavailable,
+  createEventUnavailable,
   liked,
   wishlisted,
   revealed,
@@ -187,7 +203,10 @@ export function ProductCard({
   const shown = revealed || menuOpen;
   const price = formatMoney(product.priceMinor, product.currency);
   const marker = product.sponsored ? 'Sponsored' : product.featured ? 'Featured' : null;
-  const createEvent = shows('create-meetup-event') || shows('create-date-event');
+  /** A Create Event child is drawn when it shows, or when it has a reason not to work. */
+  const offers = (action: CreateEventAction): boolean =>
+    createEventUnavailable?.[action] !== undefined || shows(action);
+  const createEvent = offers('create-meetup-event') || offers('create-date-event');
   /*
    * Any menu entry this viewer will see. With none, the trigger is not drawn:
    * a button that opens an empty menu is a control that does nothing.
@@ -386,9 +405,10 @@ export function ProductCard({
 
                     {/* q1290 (owner, 2026-10-25): one Create Event submenu, each
                       child gated on its own key and carrying its own Upgrade
-                      mark. The submenu is absent when neither child shows,
-                      rather than opening onto nothing. Radix gives the keys:
-                      ArrowRight opens it, ArrowLeft and Escape close it. */}
+                      mark. q1254 (owner, 2026-10-26): every viewer sees it, so
+                      a child the caller gives a reason for is drawn disabled
+                      rather than dropped. Radix gives the keys: ArrowRight
+                      opens it, ArrowLeft and Escape close it. */}
                     {createEvent ? (
                       <DropdownMenu.Sub>
                         <DropdownMenu.SubTrigger className="jg-menu-item">
@@ -398,26 +418,38 @@ export function ProductCard({
                         </DropdownMenu.SubTrigger>
                         <DropdownMenu.Portal>
                           <DropdownMenu.SubContent sideOffset={4} className="jg-menu">
-                            {shows('create-meetup-event') ? (
-                              <DropdownMenu.Item
-                                onSelect={fire('create-meetup-event')}
-                                className="jg-menu-item"
-                              >
-                                <Icon name="users" className="size-4" />
-                                Create Meetup Event
-                                {mark('create-meetup-event')}
-                              </DropdownMenu.Item>
-                            ) : null}
-                            {shows('create-date-event') ? (
-                              <DropdownMenu.Item
-                                onSelect={fire('create-date-event')}
-                                className="jg-menu-item text-uv"
-                              >
-                                <Icon name="calendar-heart" className="size-4" />
-                                Set Up a Date
-                                {mark('create-date-event')}
-                              </DropdownMenu.Item>
-                            ) : null}
+                            {CREATE_EVENT_CHILDREN.map(({ action, label, icon, tone }) => {
+                              const reason = createEventUnavailable?.[action];
+                              if (reason !== undefined) {
+                                // q1254: drawn with its reason and inert, as an
+                                // unpayable Gift this is (q1302).
+                                return (
+                                  <DropdownMenu.Item
+                                    key={action}
+                                    aria-disabled="true"
+                                    onSelect={(event) => event.preventDefault()}
+                                    className="jg-menu-item"
+                                  >
+                                    <Icon name={icon} className="size-4" />
+                                    <span className="flex flex-col">
+                                      <span>{label}</span>
+                                      <span className="type-caption">{reason}</span>
+                                    </span>
+                                  </DropdownMenu.Item>
+                                );
+                              }
+                              return shows(action) ? (
+                                <DropdownMenu.Item
+                                  key={action}
+                                  onSelect={fire(action)}
+                                  className={cn('jg-menu-item', tone)}
+                                >
+                                  <Icon name={icon} className="size-4" />
+                                  {label}
+                                  {mark(action)}
+                                </DropdownMenu.Item>
+                              ) : null;
+                            })}
                           </DropdownMenu.SubContent>
                         </DropdownMenu.Portal>
                       </DropdownMenu.Sub>
@@ -490,6 +522,17 @@ export function ProductCard({
     </article>
   );
 }
+
+/** Create Event's children, in menu order. Set Up a Date wears Date Mode's UV. */
+const CREATE_EVENT_CHILDREN: readonly {
+  readonly action: CreateEventAction;
+  readonly label: string;
+  readonly icon: IconName;
+  readonly tone?: string;
+}[] = [
+  { action: 'create-meetup-event', label: 'Create Meetup Event', icon: 'users' },
+  { action: 'create-date-event', label: 'Set Up a Date', icon: 'calendar-heart', tone: 'text-uv' },
+];
 
 /**
  * The marker on a menu entry the viewer would have to upgrade for.

@@ -34,6 +34,13 @@
  * the only thing that makes the obligation satisfiable, and erasure is a
  * background job with a legal deadline measured in days rather than
  * milliseconds.
+ *
+ * ## And `product_likes` (TASK-181 · q1292)
+ *
+ * A like is a Postgres row now, one per person per product, and it is as
+ * personal as the log. Erased after the log — a failure in the Cassandra half
+ * leaves the likes for the retry, and the likes are one indexed statement —
+ * and exported beside the card actions.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
@@ -41,6 +48,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { CassandraService } from '../../../infra/cassandra/cassandra.service.js';
 import { DataRightsRegistry } from '../../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../../infra/data-rights/data-rights.types.js';
+import { ProductLikeStore } from './product-like.store.js';
 
 /** One recorded card action, as an export renders it. */
 export interface ProductActionExport {
@@ -53,6 +61,8 @@ export interface ProductActionExport {
 
 export interface ProductExportSection {
   readonly cardActions: ProductActionExport[];
+  /** The products this person likes now, and since when. */
+  readonly likes: { readonly productId: string; readonly likedAt: string }[];
 }
 
 /** Rows deleted per statement batch. Bounded so one batch cannot time out. */
@@ -66,6 +76,7 @@ export class ProductDataRightsContributor implements OnModuleInit {
   constructor(
     private readonly cassandra: CassandraService,
     private readonly registry: DataRightsRegistry,
+    private readonly likes: ProductLikeStore,
   ) {}
 
   onModuleInit(): void {
@@ -109,17 +120,26 @@ export class ProductDataRightsContributor implements OnModuleInit {
     // partition delete, because `user_id` is the whole partition key.
     await core.execute(`DELETE FROM product_actions_by_user WHERE user_id = ?`, [userId]);
 
+    const likes = await this.likes.deleteLikesBy(userId);
+
     return {
-      removed: { product_action_log: removed, product_actions_by_user: entries.length },
+      removed: {
+        product_action_log: removed,
+        product_actions_by_user: entries.length,
+        product_likes: likes,
+      },
     };
   }
 
   private async exportFor(userId: string): Promise<ProductExportSection> {
-    const rows = await this.cassandra.for('core').rows(
-      `SELECT ts, product_id, business_id, type, rating
-           FROM product_actions_by_user WHERE user_id = ? LIMIT ?`,
-      [userId, EXPORT_LIMIT],
-    );
+    const [rows, likes] = await Promise.all([
+      this.cassandra.for('core').rows(
+        `SELECT ts, product_id, business_id, type, rating
+             FROM product_actions_by_user WHERE user_id = ? LIMIT ?`,
+        [userId, EXPORT_LIMIT],
+      ),
+      this.likes.likesBy(userId),
+    ]);
 
     return {
       cardActions: rows.map((row) => {
@@ -133,6 +153,10 @@ export class ProductDataRightsContributor implements OnModuleInit {
           rating: typeof rating === 'number' ? rating : null,
         };
       }),
+      likes: likes.map((like) => ({
+        productId: like.productId,
+        likedAt: like.createdAt.toISOString(),
+      })),
     };
   }
 }

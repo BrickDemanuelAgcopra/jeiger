@@ -34,11 +34,13 @@ import 'server-only';
 import {
   MasonryPageSchema,
   gateOutcome,
+  hiddenBecause,
   type Decision,
+  type HiddenReason,
   type MasonryPage,
   type ProductCardAction,
 } from '@jeiger/contracts';
-import type { ProductCardAvailability } from '@jeiger/ui';
+import type { CreateEventAction, ProductCardAvailability } from '@jeiger/ui';
 
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
@@ -135,6 +137,28 @@ export function cardQuotaResets(
 }
 
 /**
+ * Why each Create Event child this caller was refused is refused, for the ones
+ * `gateOutcome` would hide (TASK-200, PRD §12 q1254).
+ *
+ * The owner's rule (2026-10-26): every visitor sees Create Event and both its
+ * children. A child refused for `plan` or `quota` is already drawn, marked
+ * Upgrade; one refused for `flag`, `geo`, `mode` or `role` is drawn disabled
+ * with the sentence this reason picks (`createEventReasons`), never dropped and
+ * never a press that fails. `can()` still decides whether a create happens.
+ */
+export function cardCreateEventDenials(
+  actions: Partial<Record<ProductCardAction, Decision>>,
+): Partial<Record<CreateEventAction, HiddenReason>> {
+  const denials: Partial<Record<CreateEventAction, HiddenReason>> = {};
+  for (const action of ['create-meetup-event', 'create-date-event'] as const) {
+    const decision = actions[action];
+    const reason = decision === undefined ? undefined : hiddenBecause(decision);
+    if (reason !== undefined) denials[action] = reason;
+  }
+  return denials;
+}
+
+/**
  * The availability a signed-out visitor gets.
  *
  * `open`, `share` and `visit` render as they are. Like, Wishlist and Rate are
@@ -145,10 +169,13 @@ export function cardQuotaResets(
  * TASK-144): the press already says it. Gift this joins them (PRD §12 q1301,
  * TASK-191): `gift_this` is on for everyone in production (q1300), so the
  * entry a visitor would see signed in is offered the same way, unmarked, and
- * leads to sign-in. Create Meetup and Set Up a Date stay hidden: each is
- * gated by geo, mode or a targeted flag (`date_events`) this page cannot
- * resolve for a visitor, and offering them would promise what may be refused.
- * This is not a duplicate of the `can()` pipeline — an anonymous caller
+ * leads to sign-in. Create Meetup Event and Set Up a Date join them too (owner,
+ * 2026-10-26, PRD §12 q1254, TASK-200: "everyone sees Create Event on every
+ * product card", superseding q1290's signed-out hidden): unmarked, and a press
+ * goes to sign-in and comes back to that product's create flow
+ * (`/products/:id?create=`), where `can()` answers for the person — a refusal
+ * then is drawn disabled with its reason (`cardCreateEventDenials`), not
+ * hidden. This is not a duplicate of the `can()` pipeline — an anonymous caller
  * resolves every gated key to denied there too — it is what the page uses when
  * there is no session to ask about, so a logged-out home feed makes no request
  * at all before it can render.
@@ -161,6 +188,6 @@ export const SIGNED_OUT_AVAILABILITY: ProductCardAvailability = {
   wishlist: 'upgrade',
   rate: 'upgrade',
   gift: 'upgrade',
-  'create-meetup-event': 'hide',
-  'create-date-event': 'hide',
+  'create-meetup-event': 'upgrade',
+  'create-date-event': 'upgrade',
 };

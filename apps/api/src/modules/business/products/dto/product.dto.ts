@@ -26,6 +26,7 @@ import { Type } from 'class-transformer';
 import { QueryArray } from '../../../../common/decorators/query-array.decorator.js';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -41,9 +42,10 @@ import {
 } from 'class-validator';
 import {
   PRODUCT_ACTION_TYPES,
-  PRODUCT_RATING_MAX,
-  PRODUCT_RATING_MIN,
   PRODUCT_STATUSES,
+  PRODUCT_VIEWER_STATE_MAX_IDS,
+  RATING_CEILING,
+  RATING_FLOOR,
   STOCK_STATUSES,
   type ProductActionType,
   type ProductStatus,
@@ -195,25 +197,55 @@ export class DecideProductDto {
 /**
  * One card action (`HOME-3`).
  *
- * `rating` is validated as an integer 1–5 here and *paired* with `rate` by
- * `ProductActionSchema` in the service — the pairing is a refinement, which
- * `class-validator` has no clean way to state and which every client already
- * validates against the shared schema.
+ * `rating` is validated here only against the bounds no configured scale can
+ * leave (`RATING_FLOOR`…`RATING_CEILING`); the scale itself is
+ * `review.rating_scale_max`, which the review write checks (q1292). It is
+ * *paired* with `rate` by `ProductActionSchema` in the controller — the pairing
+ * is a refinement, which `class-validator` has no clean way to state and which
+ * every client already validates against the shared schema.
  */
 export class ProductActionDto {
   @ApiProperty({ enum: PRODUCT_ACTION_TYPES })
   @IsIn(PRODUCT_ACTION_TYPES)
   type!: ProductActionType;
 
-  @ApiPropertyOptional({ minimum: PRODUCT_RATING_MIN, maximum: PRODUCT_RATING_MAX })
+  @ApiPropertyOptional({ minimum: RATING_FLOOR, maximum: RATING_CEILING })
   @IsOptional()
   @IsInt()
-  @Min(PRODUCT_RATING_MIN)
-  @Max(PRODUCT_RATING_MAX)
+  @Min(RATING_FLOOR)
+  @Max(RATING_CEILING)
   rating?: number;
 }
 
+/** `PUT /products/:id/rating` — the scale is `review.rating_scale_max`, checked by the write. */
+export class ProductRatingDto {
+  @ApiProperty({
+    minimum: RATING_FLOOR,
+    maximum: RATING_CEILING,
+    description: 'Whole stars, 1 to `review.rating_scale_max`.',
+  })
+  @IsInt()
+  @Min(RATING_FLOOR)
+  @Max(RATING_CEILING)
+  rating!: number;
+}
+
 /* ----------------------------------------------------------------- queries */
+
+/** `GET /products/viewer-state` — a feed page of ids, at most one page's worth. */
+export class ProductViewerStateQueryDto {
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    description: `Repeated or comma-separated; at most ${PRODUCT_VIEWER_STATE_MAX_IDS}.`,
+  })
+  @QueryArray()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(PRODUCT_VIEWER_STATE_MAX_IDS)
+  @IsUUID('4', { each: true })
+  ids!: string[];
+}
 
 /** `GET /products/search` — `BIZ-3`'s Theme search, `EVT-5`'s picker. */
 export class ProductSearchQueryDto {
@@ -320,10 +352,17 @@ export class ProductListQueryDto {
 
 /* --------------------------------------------------------------- responses */
 
+/**
+ * `HOME-6`'s tap totals: how many times each action was pressed, not how many
+ * people hold a like or a Wishlist entry now — those are the product view's
+ * `likeCount` and `wishlistCount` (q1292).
+ */
 export class ProductStatsResponse {
   @ApiProperty() productId!: string;
-  @ApiProperty() likes!: number;
-  @ApiProperty() wishlists!: number;
+  @ApiProperty({ description: 'Like taps (an un-like does not subtract).' })
+  likes!: number;
+  @ApiProperty({ description: 'Wishlist taps (a removal does not subtract).' })
+  wishlists!: number;
   @ApiProperty() rates!: number;
   @ApiProperty() gifts!: number;
   @ApiProperty() createEvents!: number;
@@ -351,6 +390,47 @@ export class ProductResponse {
   @ApiProperty({ nullable: true }) moderationNote!: string | null;
   @ApiProperty() createdAt!: string;
   @ApiProperty() updatedAt!: string;
+}
+
+/**
+ * `GET /products/:id` — the product, the people counts, and the signed-in
+ * viewer's own state (q1292). A visitor gets no viewer fields.
+ */
+export class ProductViewResponse extends ProductResponse {
+  @ApiProperty({ description: 'People who like it — not taps.' }) likeCount!: number;
+  @ApiProperty({ description: 'People with it in their Wishlist — not taps.' })
+  wishlistCount!: number;
+  @ApiProperty({ description: '`review.rating_scale_max`.' }) ratingScaleMax!: number;
+  @ApiPropertyOptional({ description: 'Signed in only.' }) liked?: boolean;
+  @ApiPropertyOptional({ description: 'Signed in only.' }) wished?: boolean;
+  @ApiPropertyOptional({ nullable: true, description: 'Signed in only; null until rated.' })
+  myRating?: number | null;
+}
+
+export class ProductLikeResponse {
+  @ApiProperty() liked!: boolean;
+  @ApiProperty({ description: 'People who like it.' }) likeCount!: number;
+}
+
+export class ProductWishlistResponse {
+  @ApiProperty() wished!: boolean;
+  @ApiProperty({ description: 'People with it in their Wishlist.' }) wishlistCount!: number;
+}
+
+export class ProductRatingResponse {
+  @ApiProperty() myRating!: number;
+}
+
+export class ProductViewerStateResponse {
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() liked!: boolean;
+  @ApiProperty() wished!: boolean;
+  @ApiProperty({ type: Number, nullable: true }) myRating!: number | null;
+}
+
+export class ProductViewerStatePageResponse {
+  @ApiProperty({ type: [ProductViewerStateResponse] }) items!: ProductViewerStateResponse[];
+  @ApiProperty({ description: '`review.rating_scale_max`.' }) ratingScaleMax!: number;
 }
 
 /** The masonry card and one Theme-search hit. */

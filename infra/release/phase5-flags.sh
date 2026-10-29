@@ -47,6 +47,8 @@
 #     wave.
 #   · `canva` — TASK-177, the same way (PRD EVT-18, §12 q1269, q1286); production waits for
 #     Canva's review of the app, and staging needs the client id and CANVA_CLIENT_SECRET.
+#   · `meetup_cohosts` — TASK-171, the same way (PRD EVT-14, §12 q1268, q1271);
+#     it needs `event_invitee_picker` on too, whose picker is how co-hosts are asked.
 #   · `menu_vision`, `bee_pilot` — model-backed: no model vendor is configured
 #     in staging, so on proves only that a disabled path answers.
 #   · `enterprise_data_feeds`, `ads_syndication`, `email_ads` — each sends to
@@ -71,7 +73,8 @@ readonly WAVE_B=(
 readonly HELD=(
   virtual_goods ai_receptionist data_licensing calls menu_vision bee_pilot
   enterprise_data_feeds ads_syndication email_ads product_comments
-  event_invitee_picker event_link_previews gift_payable_shops canva consumables
+  event_invitee_picker event_link_previews gift_payable_shops canva meetup_cohosts
+  consumables
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

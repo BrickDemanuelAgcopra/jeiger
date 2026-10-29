@@ -39,11 +39,13 @@ import {
   HolidayTemplateRow,
 } from '../../modules/business/entities/holiday-template.entity.js';
 import { VerificationRow } from '../../modules/business/entities/verification.entity.js';
+import { ProductLikeRow } from '../../modules/business/products/entities/product-like.entity.js';
 import {
   ProductStatsDailyRow,
   ProductStatsRow,
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
+import { EventCohostRow } from '../../modules/event/cohosts/event-cohost.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
 import {
   EventHostRow,
@@ -351,6 +353,8 @@ export const ENTITIES = [
   ProductRow,
   ProductStatsRow,
   ProductStatsDailyRow,
+  // TASK-181 · q1292: a like is a row.
+  ProductLikeRow,
   // P82 · `PAGE-1`: business posts, the portfolio and sponsors.
   BusinessPostRow,
   BusinessDigestRow,
@@ -371,6 +375,8 @@ export const ENTITIES = [
   EventThemeRow,
   EventParticipantRow,
   EventHostRow,
+  // TASK-171 · `EVT-14`.
+  EventCohostRow,
   EventTypeRuleRow,
   // P87b · `EVT-10`: the reusable blueprint and its versions.
   EventTemplateRow,

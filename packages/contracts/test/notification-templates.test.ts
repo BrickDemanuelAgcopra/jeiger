@@ -196,6 +196,10 @@ describe('placeholder and transactional flags', () => {
       // P48's attendee notices fire from `modules/rsvp`.
       'events.updated',
       'events.cancelled',
+      // TASK-171 · `EVT-14`: the co-host notices fire from `modules/event`.
+      'events.cohost_invited',
+      'events.cohost_answered',
+      'events.cancelled_by_cohost',
       'events.reminder',
       'events.rsvp_confirmed',
       // P86a's waitlist notices fire from `modules/rsvp` (`RSVP-2`).

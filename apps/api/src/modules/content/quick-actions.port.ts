@@ -37,6 +37,13 @@
  * somebody hit the star, and `REV-1` averages what they said. Folding one into
  * the other would make "how popular is this card" unanswerable the moment a
  * person changed their rating.
+ *
+ * ## Wishlist is a toggle (TASK-181 · q1292)
+ *
+ * So the port can take a save back ({@link ContentQuickActions.unsave}) and
+ * answer the viewer's own state for a page of cards in one call per question —
+ * which of these are in my Wishlist, what did I rate each — and the count of
+ * people who hold one. Still no reads of this module's tables from outside it.
  */
 
 import type { CollectionEntityType, ReviewEntityType } from '@jeiger/contracts';
@@ -55,8 +62,41 @@ export interface ContentQuickActions {
    *
    * Idempotent: saving something already saved answers normally. Throws when a
    * limit refuses it, so the caller can tell the user.
+   *
+   * @returns whether this call added it — false when it was already saved. The
+   * caller logs a change only; the state is right either way.
    */
-  save(principal: Principal, entityType: CollectionEntityType, entityId: string): Promise<void>;
+  save(principal: Principal, entityType: CollectionEntityType, entityId: string): Promise<boolean>;
+
+  /**
+   * Take an entity out of the caller's Wishlist. Idempotent: an entity that is
+   * not there answers `false` rather than a 404, and an account with no
+   * Wishlist yet is not given one.
+   *
+   * @returns whether this call removed it.
+   */
+  unsave(
+    principal: Principal,
+    entityType: CollectionEntityType,
+    entityId: string,
+  ): Promise<boolean>;
+
+  /** Of these entities, the ones in the caller's Wishlist. */
+  wishedAmong(
+    principal: Principal,
+    entityType: CollectionEntityType,
+    entityIds: readonly string[],
+  ): Promise<Set<string>>;
+
+  /** How many people hold this entity in their Wishlist — people, not taps. */
+  wishlistCount(entityType: CollectionEntityType, entityId: string): Promise<number>;
+
+  /** The caller's rating of each of these entities they have rated. */
+  ratingsAmong(
+    principal: Principal,
+    entityType: ReviewEntityType,
+    entityIds: readonly string[],
+  ): Promise<Map<string, number>>;
 
   /**
    * Record a rating with no words — `REV-1`, through the masonry card.

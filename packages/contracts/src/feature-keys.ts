@@ -36,6 +36,8 @@ export const FEATURE_KEYS = [
   'event.create.elite_only',
   // TASK-177 · `EVT-18`: Design with Canva; behind `canva`.
   'canva.design',
+  // TASK-171 · `EVT-14`: inviting, removing and handing over to co-hosts; behind `meetup_cohosts`.
+  'event.cohosts',
   'rps.challenge',
   // P102a · `RPS-8`: buy, gift and equip cosmetics; behind `virtual_goods`.
   'rps.cosmetics',
@@ -176,6 +178,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.create.community': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.create.elite_only': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'canva.design': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.cohosts': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
   'rps.cosmetics': { kind: 'boolean', audience: ['consumer'] },
   'gift.send': { kind: 'boolean', audience: ['consumer'] },

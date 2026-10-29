@@ -77,6 +77,8 @@ function build(
       isActiveMember: vi.fn(),
     } as never,
     {} as never,
+    { isAccepted: async () => false, isLive: async () => false } as never,
+    { isOn: async () => false } as never,
   );
   const registry = new EventAttendanceRegistry();
   registry.register({

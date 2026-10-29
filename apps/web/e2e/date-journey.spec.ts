@@ -475,9 +475,10 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
    * which until now no spec walked — the one above starts from the match
    * because, before P94j, the card's draft could not name one.
    *
-   * It also pins the `can()` decisions that hide the entry: in the pilot, with
+   * It also pins the `can()` decisions that refuse the entry: in the pilot, with
    * Date Mode on but no verified photo, *Set Up a Date* is refused at the mode
-   * step and is absent while *Create Meetup* is offered (q1239's gating, kept).
+   * step — drawn disabled with its reason since q1254 (TASK-200), no longer
+   * absent — while *Create Meetup* is offered (q1239's gating, kept).
    */
   test('card → Set Up a Date → who is the date with → RPS → Confirmed → settlement', async ({
     browser,
@@ -515,7 +516,11 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
           cara.page.getByRole('menuitem', { name: /^Create Meetup Event/u }),
         ).toBeVisible({ timeout: 5_000 });
       });
-      await expect(cara.page.getByRole('menuitem', { name: /^Set Up a Date/u })).toHaveCount(0);
+      // q1254: refused for `mode`, so drawn disabled with its reason, not hidden.
+      await expect(cara.page.getByRole('menuitem', { name: /^Set Up a Date/u })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       await cara.page.keyboard.press('Escape');
       await cara.page.keyboard.press('Escape');
 
@@ -656,6 +661,10 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
         await expect(ana.page.getByRole('menuitem', { name: /^Set Up a Date/u })).toBeVisible({
           timeout: 5_000,
         });
+        // q1254: a refused child is drawn too; decided means it is not disabled.
+        await expect(
+          ana.page.getByRole('menuitem', { name: /^Set Up a Date/u }),
+        ).not.toHaveAttribute('aria-disabled', 'true', { timeout: 5_000 });
       });
       await expect(ana.page.getByRole('button', { name: /^Set Up a Date/u })).toHaveCount(0);
       await expect(ana.page.getByRole('menuitem', { name: /^Create Meetup Event/u })).toBeVisible();

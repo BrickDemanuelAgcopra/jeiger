@@ -71,7 +71,11 @@ const publicController = (parts: {
   new ProductsController(
     (parts.products ?? {}) as never,
     (parts.search ?? {}) as never,
-    (parts.actions ?? {}) as never,
+    // `GET :productId` adds the people counts (TASK-181); the reads here are about the product.
+    {
+      viewFor: async () => ({ likeCount: 0, wishlistCount: 0, ratingScaleMax: 5 }),
+      ...parts.actions,
+    } as never,
   );
 
 describe('the public product search', () => {
@@ -132,7 +136,7 @@ describe('the public product read', () => {
       products: { getPublic: async () => productRow() },
     });
 
-    const product = await controller.get({ productId: 'p1' } as never);
+    const product = await controller.get({} as never, { productId: 'p1' } as never);
 
     expect(product).toMatchObject({
       id: 'p1',
@@ -303,7 +307,7 @@ describe('recording a card action', () => {
           type: 'rate',
         } as never,
       ),
-    ).rejects.toThrow(/a rating from 1 to 5/);
+    ).rejects.toThrow(/A rate action carries a rating/);
   });
 });
 
@@ -315,7 +319,7 @@ describe('translate()', () => {
           throw error;
         },
       },
-    }).get({ productId: 'p1' } as never);
+    }).get({} as never, { productId: 'p1' } as never);
 
   it('maps a missing product to 404', async () => {
     await expect(run(new ProductRejectedError('not_found', 'gone'))).rejects.toBeInstanceOf(

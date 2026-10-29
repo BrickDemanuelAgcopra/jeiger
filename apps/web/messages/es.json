@@ -511,6 +511,13 @@
     "quotaUsedUntil": "Ya has usado lo que tu plan permite para esto. Podrás volver a usarlo a partir del {at, date, medium} a las {at, time, short}.",
     "upgradeLabel": "Mejorar",
     "giftUnavailable": "Esta tienda aún no está preparada para regalos",
+    "createUnavailable": {
+      "flag": "Aún no disponible",
+      "geo": "Aún no disponible en tu zona",
+      "role": "Tu cuenta no puede crear eventos",
+      "meetupMode": "No disponible en tu modo actual",
+      "dateMode": "Activa el Modo Cita para organizar una cita"
+    },
     "dateInvitee": {
       "title": "Una cita en torno a {name}",
       "description": "¿Con quién es la cita? Tus coincidencias pueden ser invitadas de inmediato.",
@@ -1071,7 +1078,8 @@
         "cost-share": "Reparto del coste",
         "send": "Enviar invitaciones",
         "rsvps": "Asistencia",
-        "registration-form": "Formulario de registro"
+        "registration-form": "Formulario de registro",
+        "cohosts": "Coanfitriones"
       },
       "unnamed": "Un amigo",
       "notEditable": "Este evento ya no se puede editar."
@@ -1957,6 +1965,35 @@
         "required": "Responde a esta pregunta."
       },
       "checkAbove": "Revisa la respuesta marcada arriba y vuelve a intentarlo."
+    },
+    "cohosts": {
+      "hint": "Los coanfitriones cambian los detalles, invitan y envían novedades contigo. Hasta {max}.",
+      "empty": "Todavía nadie es coanfitrión de este evento.",
+      "listLabel": "Coanfitriones",
+      "full": "Este evento tiene {max} coanfitriones, el máximo posible.",
+      "status": {
+        "pending": "Invitado",
+        "accepted": "Coanfitrión"
+      },
+      "handOver": "Hacer creador a {name}",
+      "handOverShort": "Hacer creador",
+      "withdraw": "Retirar la invitación a {name}",
+      "withdrawShort": "Retirar",
+      "remove": "Quitar a {name} como coanfitrión",
+      "removeShort": "Quitar",
+      "leave": "Dejar de ser coanfitrión",
+      "pickerHeading": "Pide a alguien que sea coanfitrión",
+      "pickerSearchLabel": "Busca a un amigo o a un invitado anterior",
+      "pickerSearching": "Buscando…",
+      "pickerEmpty": "Aquí aparecen tus amigos, invitados anteriores y personas de tus grupos.",
+      "pickerNoMatch": "No hay nadie con ese nombre.",
+      "pickerListLabel": "Personas a las que puedes pedírselo",
+      "ask": "Pedir a {name} que sea coanfitrión",
+      "askShort": "Pedir",
+      "invitationHeading": "{name} te pidió que seas coanfitrión",
+      "invitationHint": "Como coanfitrión puedes cambiar los detalles, invitar y enviar novedades.",
+      "accept": "Aceptar",
+      "decline": "Rechazar"
     }
   },
   "messages": {
@@ -4823,7 +4860,11 @@
       "gift": "Regalar",
       "createEvent": "Crear evento",
       "meetup": "Crear evento Meetup",
-      "date": "Organizar una cita"
+      "date": "Organizar una cita",
+      "resumeMeetup": "¿Crear un evento Meetup para {product}?",
+      "resumeDate": "¿Organizar una cita con {product}?",
+      "resumeContinue": "Continuar",
+      "resumeDismiss": "Ahora no"
     },
     "comments": {
       "heading": "{n, plural, =0 {Comentarios} one {# comentario} other {# comentarios}}",
