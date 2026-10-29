@@ -48,6 +48,26 @@ for `event.online` / `event.hybrid` / `event.ticketing`, `assertEventKind`, `ass
 `RsvpSettingsService` for `registration.forms`, the AI planner for `event.ai_generate`). Those are the same
 question as the route gate and move with it.
 
+## Product scope — needs the owner's OK, not the operator's
+
+Marked because it changes **who can use what was bought**, not only how the gate is computed:
+
+- **P1 (this task). A group's purchases reach its organizing team on the group's routes.** Today a
+  Co-organizer editing the group's branding or sponsors, or anyone with `permission.group.analytics` exporting
+  its analytics, needs `branding` / `sponsors` / `analytics.pro` on **their own** plan. With the holder, the
+  **Primary Organizer's** plan answers for every member holding the route's scoped permission. The page
+  already renders branding and sponsors from the Primary Organizer's plan (`GroupUpgradesService`), so this
+  aligns the edit with the display, but it is still a change in what a co-organizer can do without paying.
+- **P2 (this task). A network's purchases reach its Network Admins on the network's routes.** Network
+  sponsors and the network analytics export answer from the **founder's** plan for every Network Admin.
+- **P3 (TASK-217b, not built). An event team spends the group's allowance and features.** Whose
+  `events.per_month` a co-organizer spends and whether event roles get the Primary Organizer's
+  `event.online` / `event.ticketing`.
+
+The rest (the guards, the resolver, the sweep, `/me/can`, the flag) is mechanism, the operator's to approve.
+If the owner declines P1/P2, nothing here ships: the route gates stay the caller's, and the follow-up is to
+make the **display** agree with the gate instead.
+
 ## Decision
 
 ### 1. This task: group A, the route-parameter subjects
@@ -137,6 +157,7 @@ The same argument as ADR-176 §5:
 
 ## Open questions (for the prod operator)
 
+0. **Product scope P1 and P2 are the owner's call** (above). The operator's approval covers the mechanism only.
 1. **One flag or two.** Recommended: `organizer_plan_holder`, separate from `business_plan_holder`.
 2. **Events (groups C and D).** File TASK-217b now as design only, or wait until the owner answers whose
    `events.per_month` and `event.online` / `event.ticketing` a group's event team uses?
