@@ -90,6 +90,7 @@ readonly EARLIER=(
   ads_audiences ads_creative_engine certified_partners affiliates data_licensing
   ads_syndication email_ads white_label sdk_licensing product_comments
   event_invitee_picker event_link_previews gift_payable_shops canva meetup_cohosts
+  business_plan_holder
 )
 
 readonly HELD_WHY='PRD §12 q864'
