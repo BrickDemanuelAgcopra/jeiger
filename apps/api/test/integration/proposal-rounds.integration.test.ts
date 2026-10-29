@@ -30,6 +30,7 @@ import { DateEventMatchRegistry } from '../../src/modules/event/participants/dat
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
 import { CostSharePlannedHeadcount1789012300000 } from '../../src/migrations/1789012300000-CostSharePlannedHeadcount.js';
+import { CreateRpsPaymentConfirmations1789012580000 } from '../../src/migrations/1789012580000-CreateRpsPaymentConfirmations.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
@@ -156,6 +157,8 @@ describe('proposal rounds', () => {
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
       await new ProposalRoundDecisions1789002900000().up(runner);
       await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
+      // TASK-211: the export reads the loser's "will you pay?" questions.
+      await new CreateRpsPaymentConfirmations1789012580000().up(runner);
     } finally {
       await runner.release();
     }
