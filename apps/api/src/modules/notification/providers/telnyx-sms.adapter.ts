@@ -15,15 +15,18 @@
  * sender (an alphanumeric id) sends it as `from` beside the profile, which
  * Telnyx requires for one.
  *
- * **The voice OTP is one TeXML call** through the connection-scoped endpoint
- * (`POST /v2/texml/calls/{connection_id}` with `From`, `To` and inline
- * `Texml`), so no webhook has to be reachable for it. The spoken text is
+ * **The voice OTP is one TeXML call** through the account-scoped endpoint
+ * (`POST /v2/texml/Accounts/{account_sid}/Calls` with `ApplicationSid`, `From`,
+ * `To`, inline `Texml` and `Timeout`), so no webhook has to be reachable for it.
+ * Account-scoped since TASK-111c: the connection-scoped call documents no ring
+ * timeout, and its 30 s default cancelled the failover to a second carrier on
+ * the route to the Philippines (Telnyx support, 2026-10-29). The spoken text is
  * escaped into TeXML ({@link otpTexml}): it is an administrator-editable
  * template, untrusted markup as far as XML is concerned.
  *
  * Every key is optional (ADR-175 §1). Without the API key and the profile,
  * `isConfigured()` is false and the registry reports SMS unavailable; without
- * the connection and the caller id, `canCall()` is false and the client offers
+ * the application, the caller id or the account, `canCall()` is false and the client offers
  * "resend the text" instead.
  */
 
@@ -87,12 +90,16 @@ export class TelnyxAdapter implements SmsProvider, VoiceProvider {
     );
   }
 
-  /** The voice OTP also needs the TeXML connection it is placed through and a caller id. */
+  /**
+   * The voice OTP also needs the TeXML application it is placed through, a
+   * caller id and the account whose Calls endpoint takes the ring timeout.
+   */
   canCall(): boolean {
     return (
       this.env.optional('TELNYX_API_KEY') !== undefined &&
       this.env.optional('TELNYX_VOICE_CONNECTION_ID') !== undefined &&
-      this.env.optional('TELNYX_VOICE_FROM_NUMBER') !== undefined
+      this.env.optional('TELNYX_VOICE_FROM_NUMBER') !== undefined &&
+      this.env.optional('TELNYX_ACCOUNT_SID') !== undefined
     );
   }
 
@@ -113,19 +120,30 @@ export class TelnyxAdapter implements SmsProvider, VoiceProvider {
   }
 
   async call(message: OutboundVoice): Promise<ProviderSendResult> {
-    const connection = this.env.optional('TELNYX_VOICE_CONNECTION_ID');
+    const application = this.env.optional('TELNYX_VOICE_CONNECTION_ID');
     const from = this.env.optional('TELNYX_VOICE_FROM_NUMBER');
-    if (connection === undefined || from === undefined) {
+    const account = this.env.optional('TELNYX_ACCOUNT_SID');
+    if (application === undefined || from === undefined || account === undefined) {
       throw new Error(
-        'TELNYX_VOICE_CONNECTION_ID or TELNYX_VOICE_FROM_NUMBER is not set, so the voice OTP fallback is unavailable.',
+        'TELNYX_VOICE_CONNECTION_ID, TELNYX_VOICE_FROM_NUMBER or TELNYX_ACCOUNT_SID is not set, so the voice OTP fallback is unavailable.',
       );
     }
     const answer = await this.telnyx().request(
       'POST',
-      `/texml/calls/${encodeURIComponent(connection)}`,
-      { json: { From: from, To: message.to, Texml: otpTexml(message.message) } },
+      `/texml/Accounts/${encodeURIComponent(account)}/Calls`,
+      {
+        json: {
+          ApplicationSid: application,
+          From: from,
+          To: message.to,
+          Texml: otpTexml(message.message),
+          Timeout: message.ringSeconds,
+        },
+      },
     );
-    // The connection-scoped call answers flat: `{ call_sid, from, to, status }`.
+    // Documented as `{ from, to, status }` — no call id, so the log row has none
+    // and the call is found in the CDRs by time and number (TASK-111c). Read
+    // defensively in case Telnyx does send one.
     return { messageId: idOf(answer, 'call_sid') };
   }
 

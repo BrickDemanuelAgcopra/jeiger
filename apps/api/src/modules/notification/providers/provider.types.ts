@@ -59,6 +59,8 @@ export interface OutboundVoice {
   readonly to: string;
   /** Already-rendered text; the adapter turns it into speech. */
   readonly message: string;
+  /** How long the call rings before the vendor gives up (`notification.voice_otp_ring_seconds`). */
+  readonly ringSeconds: number;
 }
 
 /**

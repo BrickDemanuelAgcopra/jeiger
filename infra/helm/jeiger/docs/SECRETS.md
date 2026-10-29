@@ -243,11 +243,15 @@ like its key:
 | `TELNYX_PUBLIC_KEY`                | Keys & Credentials ▸ Public Key                                    | api-core, api-worker                      | every inbound webhook       |
 | `TELNYX_VOICE_CONNECTION_ID`       | the voice OTP's TeXML application (with an outbound voice profile) | api-core, api-worker                      | the voice OTP               |
 | `TELNYX_VOICE_FROM_NUMBER`         | its caller id, `+E.164`                                            | api-core, api-worker                      | the voice OTP               |
+| `TELNYX_ACCOUNT_SID`               | the account's ID (a UUID; `AccountSid` in a TeXML webhook)         | api-core, api-worker                      | the voice OTP (TASK-111c)   |
 | `TELNYX_OUTBOUND_VOICE_PROFILE_ID` | Voice ▸ Outbound Voice Profiles                                    | api-core, api-worker                      | receptionist, tracked calls |
 | `TELNYX_VOICE_WEBHOOK_BASE_URL`    | `https://<API host>/api/v1/webhooks/voice/telnyx`                  | api-core, api-worker                      | receptionist, tracked calls |
 
 The first three must be answered; each voice pair may be skipped with Enter,
-both halves or neither. As `--stripe` does, it first checks that every key of
+both halves or neither. A voice OTP pair needs `TELNYX_ACCOUNT_SID` in the same run
+(TASK-111c: the call is placed through the account's Calls endpoint, the one
+with a ring timeout); the account alone may be given to complete a pair
+already sealed. As `--stripe` does, it first checks that every key of
 each committed file is the ciphertext the live SealedSecret holds, merges on
 copies, and writes the three committed files only after all of them passed.
 Point the Messaging Profile's inbound webhook at

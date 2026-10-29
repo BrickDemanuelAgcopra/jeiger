@@ -622,6 +622,7 @@ deployables:
       - STRIPE_WEBHOOK_SECRET
       # TASK-111 (ADR-175): Telnyx, every key optional — merged in by
       # `seal-app-secrets.sh <env> --telnyx`; until then SMS is unavailable.
+      - TELNYX_ACCOUNT_SID
       - TELNYX_API_KEY
       - TELNYX_MESSAGING_PROFILE_ID
       - TELNYX_OUTBOUND_VOICE_PROFILE_ID
@@ -823,6 +824,7 @@ deployables:
       - STRIPE_WEBHOOK_SECRET
       # TASK-111 (ADR-175): Telnyx, every key optional — merged in by
       # `seal-app-secrets.sh <env> --telnyx`; until then SMS is unavailable.
+      - TELNYX_ACCOUNT_SID
       - TELNYX_API_KEY
       - TELNYX_MESSAGING_PROFILE_ID
       - TELNYX_OUTBOUND_VOICE_PROFILE_ID

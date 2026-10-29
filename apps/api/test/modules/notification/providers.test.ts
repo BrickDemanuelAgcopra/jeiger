@@ -524,38 +524,72 @@ describe('TelnyxAdapter', () => {
     await expect(failure).rejects.not.toThrow(/secret code|\+1415/u);
   });
 
+  const ACCOUNT = '00000000-0000-4000-8000-000000000001';
+  const voiceEnv = {
+    TELNYX_API_KEY: 'KEY-test',
+    TELNYX_VOICE_CONNECTION_ID: '1234567890',
+    TELNYX_VOICE_FROM_NUMBER: '+15550000000',
+    TELNYX_ACCOUNT_SID: ACCOUNT,
+  };
+
   it('cannot place a call without the voice connection and a caller id', async () => {
     const adapter = new TelnyxAdapter(fakeEnv({ ...env, TELNYX_VOICE_CONNECTION_ID: 'c1' }));
     expect(adapter.canCall()).toBe(false);
-    await expect(adapter.call({ to: '+1', message: 'x' })).rejects.toThrow(
+    await expect(adapter.call({ to: '+1', message: 'x', ringSeconds: 60 })).rejects.toThrow(
       /TELNYX_VOICE_FROM_NUMBER/u,
     );
   });
 
-  it('places a voice OTP call as one connection-scoped TeXML call', async () => {
-    const telnyx = fakeTelnyx(() => ({
-      call_sid: 'v3:call-1',
-      from: '+15550000000',
-      to: '+1',
-      status: 'queued',
-    }));
+  it('cannot place a call without the account, the path of the endpoint that takes a ring timeout (TASK-111c)', async () => {
+    const telnyx = fakeTelnyx();
     const adapter = new TelnyxAdapter(
-      fakeEnv({
-        TELNYX_API_KEY: 'KEY-test',
-        TELNYX_VOICE_CONNECTION_ID: '1234567890',
-        TELNYX_VOICE_FROM_NUMBER: '+15550000000',
-      }),
+      fakeEnv({ ...voiceEnv, TELNYX_ACCOUNT_SID: undefined }),
       telnyx.fetchFn,
     );
+    expect(adapter.canCall()).toBe(false);
+    await expect(adapter.call({ to: '+1', message: 'x', ringSeconds: 60 })).rejects.toThrow(
+      /TELNYX_ACCOUNT_SID/u,
+    );
+    // No silent fallback to the connection-scoped call, which cannot ring long enough.
+    expect(telnyx.requests).toHaveLength(0);
+  });
+
+  it('places a voice OTP call as one account-scoped TeXML call that rings for ringSeconds (TASK-111c)', async () => {
+    // Documented as `{ from, to, status }`: no call id.
+    const telnyx = fakeTelnyx(() => ({ from: '+15550000000', to: '+1', status: 'queued' }));
+    const adapter = new TelnyxAdapter(fakeEnv(voiceEnv), telnyx.fetchFn);
 
     expect(adapter.canCall()).toBe(true);
-    expect(await adapter.call({ to: '+14155550123', message: 'Your code is 1 2 3' })).toEqual({
-      messageId: 'v3:call-1',
-    });
+    expect(
+      await adapter.call({ to: '+14155550123', message: 'Your code is 1 2 3', ringSeconds: 60 }),
+    ).toEqual({ messageId: undefined });
     expect(telnyx.requests[0]).toMatchObject({
-      url: 'https://api.telnyx.com/v2/texml/calls/1234567890',
+      url: `https://api.telnyx.com/v2/texml/Accounts/${ACCOUNT}/Calls`,
       method: 'POST',
-      body: { From: '+15550000000', To: '+14155550123', Texml: otpTexml('Your code is 1 2 3') },
+      body: {
+        ApplicationSid: '1234567890',
+        From: '+15550000000',
+        To: '+14155550123',
+        Texml: otpTexml('Your code is 1 2 3'),
+        Timeout: 60,
+      },
+    });
+    // The "With TeXML" shape: inline instructions, never a Url beside them.
+    expect(telnyx.requests[0]?.body).not.toHaveProperty('Url');
+  });
+
+  it('sends whatever ring time it is given', async () => {
+    const telnyx = fakeTelnyx(() => ({ status: 'queued' }));
+    const adapter = new TelnyxAdapter(fakeEnv(voiceEnv), telnyx.fetchFn);
+    await adapter.call({ to: '+14155550123', message: 'x', ringSeconds: 90 });
+    expect(telnyx.requests[0]?.body).toMatchObject({ Timeout: 90 });
+  });
+
+  it('keeps a call id if Telnyx sends one after all', async () => {
+    const telnyx = fakeTelnyx(() => ({ call_sid: 'v3:call-1', status: 'queued' }));
+    const adapter = new TelnyxAdapter(fakeEnv(voiceEnv), telnyx.fetchFn);
+    expect(await adapter.call({ to: '+1', message: 'x', ringSeconds: 60 })).toEqual({
+      messageId: 'v3:call-1',
     });
   });
 
@@ -647,15 +681,16 @@ describe('SmsProviderRegistry', () => {
     expect(meter.recorded[0]?.attributes).toMatchObject({ channel: 'sms', provider: 'console' });
   });
 
-  it('places the voice OTP call when the connection and a caller id are configured', async () => {
+  it('places the voice OTP call when the connection, a caller id and the account are configured', async () => {
     const { registry: sms } = build(true, {
       ...env,
       TELNYX_VOICE_CONNECTION_ID: '1234567890',
       TELNYX_VOICE_FROM_NUMBER: '+15550000000',
+      TELNYX_ACCOUNT_SID: '00000000-0000-4000-8000-000000000001',
     });
     expect(sms.canCall()).toBe(true);
     // The fake answers every call with `data.id`; the call endpoint answers flat.
-    expect(await sms.call({ to: '+1', message: 'Your code is 1 2 3' })).toEqual({
+    expect(await sms.call({ to: '+1', message: 'Your code is 1 2 3', ringSeconds: 60 })).toEqual({
       provider: 'telnyx',
       messageId: undefined,
     });
@@ -668,7 +703,7 @@ describe('SmsProviderRegistry', () => {
     await expect(sms.send({ to: '+1', body: 'x' })).rejects.toBeInstanceOf(
       NoProviderConfiguredError,
     );
-    expect(await sms.call({ to: '+1', message: 'x' })).toBeUndefined();
+    expect(await sms.call({ to: '+1', message: 'x', ringSeconds: 60 })).toBeUndefined();
     expect(sent).toHaveLength(0);
   });
 
@@ -690,7 +725,7 @@ describe('SmsProviderRegistry', () => {
   it('returns undefined from a voice call when no caller id is configured', async () => {
     const { registry: sms } = build(true);
     // P11 offers "resend the SMS" rather than failing.
-    expect(await sms.call({ to: '+1', message: 'x' })).toBeUndefined();
+    expect(await sms.call({ to: '+1', message: 'x', ringSeconds: 60 })).toBeUndefined();
   });
 });
 

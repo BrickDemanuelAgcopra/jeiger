@@ -2294,3 +2294,4 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 | `canva.export_hosts` | `["export-download.canva.com"]` | The hosts an export may be downloaded from (`https`, no redirects) — TASK-177 (q1286) |
 | `canva.export_max_bytes` | 10485760 | The largest export downloaded; then the upload's own `upload.max_image_bytes` applies — TASK-177 (q1286, working default) |
 | `canva.export_wait_seconds` | 20 | How long an import waits for Canva's export job before answering "try again" — TASK-177 (q1286, working default) |
+| `notification.voice_otp_ring_seconds` | 60 | How long the voice OTP call rings before Telnyx gives up (its `Timeout`, 5–120 s); 60 lets a failed first carrier fail over to the next — TASK-111c (ADR-175 §4) |

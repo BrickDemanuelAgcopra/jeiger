@@ -425,7 +425,7 @@ if [[ $MODE == --telnyx ]]; then
   readonly TELNYX_TARGETS=(jeiger-api-core jeiger-api-worker jeiger-notification-worker)
   readonly TELNYX_SMS=(TELNYX_API_KEY TELNYX_MESSAGING_PROFILE_ID)
   readonly TELNYX_VOICE=(TELNYX_PUBLIC_KEY TELNYX_VOICE_CONNECTION_ID TELNYX_VOICE_FROM_NUMBER
-    TELNYX_OUTBOUND_VOICE_PROFILE_ID TELNYX_VOICE_WEBHOOK_BASE_URL)
+    TELNYX_ACCOUNT_SID TELNYX_OUTBOUND_VOICE_PROFILE_ID TELNYX_VOICE_WEBHOOK_BASE_URL)
   readonly TELNYX_REQUIRED=' TELNYX_API_KEY TELNYX_MESSAGING_PROFILE_ID TELNYX_PUBLIC_KEY '
   # What each answer must look like — env.schema.ts's own shapes where it has
   # one; Telnyx documents no API key format, so that one is only "printable, no
@@ -436,6 +436,7 @@ if [[ $MODE == --telnyx ]]; then
     [TELNYX_PUBLIC_KEY]='^[A-Za-z0-9+/]{43}=$'
     [TELNYX_VOICE_CONNECTION_ID]='^[0-9]{1,32}$'
     [TELNYX_VOICE_FROM_NUMBER]='^\+[1-9][0-9]{1,14}$'
+    [TELNYX_ACCOUNT_SID]='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     [TELNYX_OUTBOUND_VOICE_PROFILE_ID]='^[0-9A-Za-z-]{1,64}$'
     [TELNYX_VOICE_WEBHOOK_BASE_URL]='^https://[a-z0-9.-]+/api/v1/webhooks/voice/telnyx$'
   )
@@ -445,6 +446,7 @@ if [[ $MODE == --telnyx ]]; then
     [TELNYX_PUBLIC_KEY]='Keys & Credentials > Public Key (base64, 44 characters)'
     [TELNYX_VOICE_CONNECTION_ID]='the voice OTP TeXML application'"'"'s ID (digits); Enter = no voice OTP'
     [TELNYX_VOICE_FROM_NUMBER]='its caller id (+E.164); Enter = no voice OTP'
+    [TELNYX_ACCOUNT_SID]='the Telnyx account'"'"'s ID (a UUID, the AccountSid of a TeXML webhook); Enter = no voice OTP'
     [TELNYX_OUTBOUND_VOICE_PROFILE_ID]='Voice > Outbound Voice Profiles > the ID; Enter = no receptionist'
     [TELNYX_VOICE_WEBHOOK_BASE_URL]='https://<this environment'"'"'s API host>/api/v1/webhooks/voice/telnyx; Enter = no receptionist'
   )
@@ -493,6 +495,11 @@ if [[ $MODE == --telnyx ]]; then
       die "${first} and ${second} go together; give both or neither. Nothing was sealed."
     fi
   done
+  # The voice OTP is placed through the account's Calls endpoint (TASK-111c), so
+  # a voice pair sealed without the account would leave it unavailable. The
+  # account alone is fine: it completes a pair already sealed.
+  [[ -e ${WORK}/TELNYX_VOICE_CONNECTION_ID && ! -e ${WORK}/TELNYX_ACCOUNT_SID ]] &&
+    die "TELNYX_VOICE_CONNECTION_ID needs TELNYX_ACCOUNT_SID in the same run; the voice OTP is placed through the account. Nothing was sealed."
 
   # 3. Merge, check and splice each Secret, on copies.
   for name in "${TELNYX_TARGETS[@]}"; do

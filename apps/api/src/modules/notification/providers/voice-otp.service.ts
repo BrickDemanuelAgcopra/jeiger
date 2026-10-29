@@ -28,6 +28,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 
+import { ConfigStore } from '../../config/config-store.service.js';
 import { addressHash } from '../address.js';
 import { NotificationLogService, newNotificationId } from '../notification-log.service.js';
 import { renderBody } from '../pipeline/renderer.js';
@@ -76,6 +77,7 @@ export class VoiceOtpService {
     private readonly templates: TemplateStore,
     private readonly sms: SmsProviderRegistry,
     private readonly log: NotificationLogService,
+    private readonly config: ConfigStore,
   ) {}
 
   /** True when a call can actually be placed — the client renders the button on it. */
@@ -119,7 +121,8 @@ export class VoiceOtpService {
     );
 
     try {
-      const outcome = await this.sms.call({ to: request.to, message: rendered.body });
+      const ringSeconds = await this.config.get('notification.voice_otp_ring_seconds');
+      const outcome = await this.sms.call({ to: request.to, message: rendered.body, ringSeconds });
       if (outcome === undefined) {
         // `canCall()` said yes and the registry then said no: the caller id was
         // removed between the two. Reported as the same refusal, so the client
