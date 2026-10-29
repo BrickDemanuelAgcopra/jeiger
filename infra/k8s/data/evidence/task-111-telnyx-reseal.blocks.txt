@@ -1,0 +1,194 @@
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-111 · AUTH-1 · AUTH-2 · NOT-1 · PRD §12 q1221 · ADR-175 — RESEAL the Telnyx API key in PROD.
+# Why: after A1 (sealed-manifest PR #180, merge bd51004f), every OTP SMS got
+# "Telnyx answered 401 (10009: Authentication failed)" — notification-worker jobs 1 and 2
+# dead-lettered at 22:15:00Z and 22:29:50Z on 2026-10-28. The sealed TELNYX_API_KEY is not a key
+# Telnyx accepts. The operator (2026-10-28 ~22:40Z): a 401 is a reseal, not an R1 revert.
+#
+# Why this is a new DRAFT rather than task-111-telnyx-sealing.blocks.txt (ec6fcd6b, 264b2b5f…)
+# run again: that block is the FIRST seal and would STOP on a reseal — its step 1 fetches from
+# GitHub (the node has no access; it ran from a bundle clone), its step 3 expects 503/503 (prod now
+# answers 403/403), and its step 5 expects added lines only (a reseal replaces lines).
+#
+# What changes: only the three REQUIRED Telnyx keys are answered — TELNYX_API_KEY (the NEW key),
+# TELNYX_MESSAGING_PROFILE_ID and TELNYX_PUBLIC_KEY (the same values as before; the script requires
+# all three). The four voice prompts are answered with Enter: seal-app-secrets.sh --telnyx then
+# leaves those keys' committed lines untouched (it replaces only the keys it was given). So
+# api-core and api-worker change 3 lines each, notification-worker 2. TWILIO_* is untouched.
+# Every value is typed only at the script's hidden `read -s` prompts, or at P0's hidden prompt on
+# the owner's own PC — never in chat, a file, an argument or this block. Neither Claude ever sees
+# the key. No flag moves here.
+#
+# Shape: P0 key pre-check (owner's PC) → 1–2 read-only checks → 3 probe → 4 reseal → 5 diff →
+# 6 copy back; local Claude opens the 3-file sealed-manifest PR; operator review; merge →
+# A1 apply + restart + read-back → V1 → V2. R1 below.
+
+# ==================================================================================================
+# P0 · the NEW key works (owner, Git Bash on the owner's PC — not on jeiger-1)
+# ==================================================================================================
+# Create the key in Telnyx Mission Control ▸ API Keys ▸ Create API Key; copy it whole (it is shown
+# once). Then, in Git Bash:
+#   read -rsp 'new TELNYX_API_KEY: ' K; printf '\n'
+#   printf '%s' "$K" | wc -c
+#   printf 'Authorization: Bearer %s' "$K" | curl -s -o /dev/null -w 'balance|%{http_code}\n' -H @- https://api.telnyx.com/v2/balance
+#   unset K
+# The key reaches curl through printf '%s' on stdin (no echo, no trailing newline, not in argv).
+# EXPECT: a character count (report the number only) and balance|200. Anything other than 200:
+# STOP — a wrong key type, or a space/newline picked up in the copy. Do not continue with that key.
+
+# Every step from here runs as the owner on jeiger-1 over
+#   ssh -o ServerAliveInterval=20 -o ServerAliveCountMax=6 -t brick@84.247.158.100
+# inside `tmux new -s reseal` (reattach after a drop with `tmux attach -d -t reseal`), in ONE
+# shell. Set the environment once:
+ENV=prod
+API=api.jeiger.com
+SEALED=bd51004f34a71b626be80da0bab705d989844365   # #180's merge: what the cluster was applied from
+cd ~/jeiger-180
+
+# ==================================================================================================
+# 1 · the checkout is #180's merge, clean, and has --telnyx (read-only)
+# ==================================================================================================
+git status --porcelain | wc -l | sed 's/^/dirty|/'
+git checkout -q --detach "$SEALED" && git rev-parse HEAD | sed 's/^/head|/'
+git merge-base --is-ancestor ed32cb2dfb61038bf5681b08cb51d3e7656acf5f HEAD && echo 'head-contains-165|yes'
+grep -c '^if \[\[ \$MODE == --telnyx \]\]; then$' infra/k8s/bootstrap/seal-app-secrets.sh | sed 's/^/telnyx-mode|/'
+for n in api-core api-worker notification-worker; do
+  grep -c '^    TELNYX_' "infra/k8s/secrets/${ENV}/jeiger-$n.sealedsecret.yaml" | sed "s/^/${n}-telnyx-lines|/"
+done
+# EXPECT: dirty|0, head|bd51004f34a71b626be80da0bab705d989844365, head-contains-165|yes,
+# telnyx-mode|1, api-core-telnyx-lines|7, api-worker-telnyx-lines|7,
+# notification-worker-telnyx-lines|2. Anything else: STOP and paste it.
+
+# ==================================================================================================
+# 2 · prod runs a tag containing #165, and the live SealedSecrets still match #180 (read-only)
+# ==================================================================================================
+IMG="$(sudo k3s kubectl -n "$ENV" get deployment api-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
+REF="${IMG%%@*}"; TAG="${REF##*:}"
+printf 'image|%s\ntag|%s\n' "$IMG" "$TAG"
+sudo k3s kubectl -n "$ENV" rollout status deployment/api-core --timeout=120s
+for n in api-core api-worker notification-worker; do
+  sudo k3s kubectl -n "$ENV" get sealedsecret "jeiger-$n" -o jsonpath='{.metadata.name} {.metadata.generation} {.status.conditions[?(@.type=="Synced")].status}'; echo
+done
+# EXPECT: tag|v0.7.10 or a later v* tag, "successfully rolled out", and the three names with
+# generations 3 / 3 / 4 and Synced True (A1's read-back). A different generation means something
+# was applied after A1: STOP and paste it (step 4's check would refuse anyway).
+
+# ==================================================================================================
+# 3 · probe (writes nothing): the routes hold the public key and refuse unsigned deliveries
+# ==================================================================================================
+curl -sS -o /dev/null -w 'inbound|%{http_code}\n' -X POST -H 'content-type: application/json' \
+  --data-binary '{}' "https://${API}/api/v1/webhooks/sms/telnyx"
+curl -sS -o /dev/null -w 'voice|%{http_code}\n' -X POST "https://${API}/api/v1/webhooks/voice/telnyx/incoming"
+# EXPECT: inbound|403 and voice|403 (V1's result). Any other code: STOP and paste it.
+
+# ==================================================================================================
+# 4 · reseal: three hidden values, four Enters
+# ==================================================================================================
+sudo infra/k8s/bootstrap/seal-app-secrets.sh "$ENV" --telnyx
+# It first holds each committed manifest to the LIVE SealedSecret key by key; a mismatch or an
+# unreadable live object: it refuses and asks nothing — STOP and paste the output.
+# Then, at hidden prompts, in this order (nothing is echoed):
+#   TELNYX_API_KEY               → the NEW key from P0 (the one that gave balance|200)
+#   TELNYX_MESSAGING_PROFILE_ID  → the same profile ID as before (Messaging ▸ jeiger-mesaging)
+#   TELNYX_PUBLIC_KEY            → the same public key as before (Keys & Credentials ▸ Public Key)
+#   TELNYX_VOICE_CONNECTION_ID, TELNYX_VOICE_FROM_NUMBER,
+#   TELNYX_OUTBOUND_VOICE_PROFILE_ID, TELNYX_VOICE_WEBHOOK_BASE_URL → press Enter at each
+#     (each prints "… not given; left out": the committed line for that key stays as it is)
+# Success ends "sealed TELNYX_API_KEY TELNYX_MESSAGING_PROFILE_ID TELNYX_PUBLIC_KEY into
+# jeiger-api-core jeiger-api-worker jeiger-notification-worker (prod); …".
+
+# ==================================================================================================
+# 5 · only those TELNYX_* lines changed, in exactly those three files
+# ==================================================================================================
+git status --porcelain
+git diff --numstat
+git diff -- "infra/k8s/secrets/${ENV}/" | grep '^[-+]    ' | sed 's/: .*//' | sort | uniq -c
+git diff -- "infra/k8s/secrets/${ENV}/" | grep '^[-+]    ' | grep -vEc '^[-+]    TELNYX_(API_KEY|MESSAGING_PROFILE_ID|PUBLIC_KEY): Ag'
+# EXPECT: three " M infra/k8s/secrets/prod/jeiger-{api-core,api-worker,notification-worker}…";
+# numstat "3 3" api-core, "3 3" api-worker, "2 2" notification-worker; the uniq list shows a "-"
+# and a "+" line for TELNYX_API_KEY and TELNYX_MESSAGING_PROFILE_ID (3 each) and TELNYX_PUBLIC_KEY
+# (2 each), nothing else; the last count is 0. Anything else: STOP and paste it;
+# `git checkout -- infra/k8s/secrets` restores the files.
+
+# ==================================================================================================
+# 6 · copy back (owner, PowerShell on the PC), then reset the node's checkout
+# ==================================================================================================
+#   $s = "<the scratchpad path local Claude gives you>"
+#   foreach ($n in 'api-core','api-worker','notification-worker') {
+#     scp "brick@84.247.158.100:/home/brick/jeiger-180/infra/k8s/secrets/prod/jeiger-$n.sealedsecret.yaml" "$s\jeiger-$n.prod.resealed.yaml"
+#   }
+#   ssh brick@84.247.158.100 "cd /home/brick/jeiger-180 && git checkout -- infra/k8s/secrets && git status --porcelain | wc -l"   # must print 0
+# Local Claude checks each copy against main (only the 3/3/2 TELNYX_* lines replaced, every other
+# line byte-identical) and opens the 3-file sealed-manifest PR from main with steps P0–5's output
+# (P0: the count and the code only). The operator reviews; local Claude merges after VERDICT:
+# approve, pinned to the approved head.
+
+# ==================================================================================================
+# A1 · apply + restart + read-back (owner on jeiger-1, from the reseal PR's merge commit)
+# ==================================================================================================
+# The node cannot reach GitHub: local Claude builds a git bundle containing the merge commit and
+# gives its sha256 and the three files' sha256 at that commit. The owner copies it with scp,
+# then in tmux:
+#   sha256sum ~/jeiger-reseal.bundle          # must equal local Claude's value, else STOP
+#   git clone -q ~/jeiger-reseal.bundle ~/jeiger-reseal && cd ~/jeiger-reseal
+#   MERGE=<the reseal PR's merge sha, from git rev-parse, given by local Claude>
+#   git checkout -q --detach "$MERGE" && git rev-parse HEAD     # must equal $MERGE
+#   sha256sum infra/k8s/secrets/prod/jeiger-{api-core,api-worker,notification-worker}.sealedsecret.yaml
+#                                             # each must equal local Claude's value, else STOP
+#   for n in api-core api-worker notification-worker; do
+#     sudo k3s kubectl apply -f "infra/k8s/secrets/${ENV}/jeiger-$n.sealedsecret.yaml"
+#   done
+#   sleep 20   # the controller unseals asynchronously; A1's first read raced it
+#   for n in api-core api-worker notification-worker; do
+#     sudo k3s kubectl -n "$ENV" get sealedsecret "jeiger-$n" -o jsonpath='{.metadata.name} gen={.metadata.generation} observed={.status.observedGeneration} synced={.status.conditions[?(@.type=="Synced")].status}'; echo
+#     sudo k3s kubectl -n "$ENV" get secret "jeiger-$n" -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}' | tr ' ' '\n' | grep -c '^TELNYX_' | sed "s/^/${n}-telnyx-keys|/"
+#   done
+#   # EXPECT: gen 4 / 4 / 5, observed equal to gen, synced True; telnyx-keys 7 / 7 / 2 (names
+#   # only, never a value). Anything else: STOP and paste it.
+#   sudo k3s kubectl -n "$ENV" rollout restart deployment/api-core deployment/api-worker deployment/notification-worker
+#   for d in api-core api-worker notification-worker; do sudo k3s kubectl -n "$ENV" rollout status "deployment/$d" --timeout=10m; done
+#   # Every running container started after its Secret was last written:
+#   for d in api-core api-worker notification-worker; do
+#     SECRET_T="$(sudo k3s kubectl -n "$ENV" get secret "jeiger-$d" -o jsonpath='{.metadata.managedFields[*].time}' | tr ' ' '\n' | sort | tail -1)"
+#     sudo k3s kubectl -n "$ENV" get pods -l "app.kubernetes.io/name=$d" --field-selector=status.phase=Running \
+#       -o jsonpath='{range .items[*]}{.metadata.name} {.status.containerStatuses[0].state.running.startedAt} {.status.containerStatuses[0].restartCount}{"\n"}{end}' |
+#       while read -r pod started restarts; do
+#         [[ $started > $SECRET_T ]] && ok=after || ok=BEFORE
+#         printf '%s|secret=%s|started=%s|%s|restarts=%s\n' "$pod" "$SECRET_T" "$started" "$ok" "$restarts"
+#       done
+#   done
+#   # EXPECT: every line "after" with restarts=0. Any "BEFORE": STOP and paste it.
+
+# ==================================================================================================
+# V1 · verify (owner on jeiger-1; writes nothing)
+# ==================================================================================================
+#   for d in api-core api-worker notification-worker; do
+#     sudo k3s kubectl -n "$ENV" logs -l "app.kubernetes.io/name=$d" --all-containers --tail=-1 --since=30m |
+#       grep -c -e 'Environment validation failed' -e 'TELNYX_' | sed "s/^/${d}-config-errors|/"
+#   done
+#   curl -sS -o /dev/null -w 'inbound-unsigned|%{http_code}\n' -X POST -H 'content-type: application/json' \
+#     --data-binary '{}' "https://${API}/api/v1/webhooks/sms/telnyx"
+#   curl -sS -o /dev/null -w 'voice-unsigned|%{http_code}\n' -X POST "https://${API}/api/v1/webhooks/voice/telnyx/incoming"
+#   # EXPECT: each *-config-errors|0, inbound-unsigned|403, voice-unsigned|403.
+
+# ==================================================================================================
+# V2 · owner acceptance on PROD, in this order (the operator's 2026-10-28 ~22:40Z list)
+# ==================================================================================================
+#   a. A FRESH phone/start for the PH phone (never replay the dead-lettered jobs; their codes
+#      expired). The SMS OTP, then, within the code's 10 minutes, "Call me with the code instead".
+#   b. V2c: the owner calls the 718 number; local Claude reads, read-only, the status code of the
+#      POST to /webhooks/voice/telnyx/incoming and only the header NAMES.
+#   c. US SMS OTP. A carrier filter: record the Telnyx error code and stop (10DLC gap, not code).
+#   d. PH SMS stays pending until Telnyx registers the JEIGER alpha sender.
+#   Record only status codes, header NAMES, delivery states and timestamps. Any 5xx, or an api log
+#   line at level ≥ 50 that is not a health check: stop and send the operator the time.
+
+# ==================================================================================================
+# R1 · rollback of the reseal only
+# ==================================================================================================
+#   The reseal replaces one broken key, so reverting it restores a key Telnyx already refuses.
+#   If V1 fails, local Claude opens a PR reverting the reseal PR (`git revert -m 1 <its merge sha>`)
+#   for the operator's review and builds a bundle with that merge; the owner applies the three
+#   files from it as in A1 and restarts the three deployments; V1 then expects the same 403/403.
+#   Removing Telnyx entirely stays the first DRAFT's R1 (revert #180 as well).
