@@ -12,7 +12,7 @@ application fixes in §4 and §5, each with its own test.
 ## 1. Dependencies (`pnpm audit`)
 
 `pnpm audit --audit-level=high` passes on the branch (2026-10-14): 10 advisories, 8 moderate and 2 high, both
-highs on the accepted list (`package.json` `pnpm.auditConfig.ignoreGhsas`, five GHSAs, each with its row and
+highs on the accepted list (`package.json` `pnpm.auditConfig.ignoreGhsas`, six GHSAs, each with its row and
 reachability in `docs/security/dependency-exceptions.md`). CI runs the same command (`ci.yml`, job `audit`).
 
 ## 2. Container images (Trivy)

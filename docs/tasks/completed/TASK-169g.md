@@ -1,0 +1,7 @@
+- [x] TASK-169g · 2026-10-29 · CLAUDE.md (`pnpm audit` in CI: no unresolved high/critical) · **GHSA-qr28-fpjm-wq7f (`decode-uri-component <=0.5.0`, high) turned every branch's `Dependency audit` job red.** First seen on #188's run 40931894630 and #189's run 40932222767, 2026-10-29. The advisory was published at 16:41Z. Its only patched release, 0.5.1, is ESM-only, and the one consumer, CommonJS `query-string@7.1.3`, `require`s it as a function. 7.1.3 is the newest 7.x, and `expo-router` up to 57.0.29 depends on `query-string ^7.1.3`, so no override or bump inside Expo SDK 57 fixes it. Accepted as a recorded exception, the same path as TASK-162's `zod` 3:
+  - `GHSA-qr28-fpjm-wq7f` added to `pnpm.auditConfig.ignoreGhsas`;
+  - a row and a reachability paragraph in `docs/security/dependency-exceptions.md`. It's on-device only: a crafted multi-hundred-KB deep link can stall the app's JS thread on the device that opens it. `apps/mobile` is in no image, and no server depends on the package. It's removed by the Expo SDK 58 bump (expo-router 58 drops `query-string`);
+  - `docs/security/prod-hardening.md` count five → six.
+  - Verified: `pnpm audit --audit-level=high` exit 1 on main (one unignored high, this one) and exit 0 on this branch ("3 high (3 ignored)"); prettier clean. Files: `package.json`, `docs/security/dependency-exceptions.md`, `docs/security/prod-hardening.md`.
+
+Part: Part G
