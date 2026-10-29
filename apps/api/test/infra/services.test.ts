@@ -12,12 +12,14 @@ import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readCaCertificate } from '../../src/infra/database/ca-certificate.js';
 import { DatabaseHealthIndicator } from '../../src/infra/database/database.health.js';
 import { DatabaseService } from '../../src/infra/database/database.service.js';
+import { STORE_HEALTH_TIMEOUT_MS } from '../../src/infra/health-timeouts.js';
 import { CassandraService } from '../../src/infra/cassandra/cassandra.service.js';
 import { OpenSearchService } from '../../src/infra/opensearch/opensearch.service.js';
 import {
@@ -51,12 +53,21 @@ describe('readCaCertificate', () => {
 });
 
 /** A `DataSource` that never touches a network. */
-function fakeDataSource(initialize: () => Promise<unknown>, isInitialized = false): DataSource {
+function fakeDataSource(
+  initialize: () => Promise<unknown>,
+  isInitialized = false,
+  query: () => Promise<unknown> = () => Promise.resolve([{ '?column?': 1 }]),
+): DataSource {
   return {
     isInitialized,
     initialize,
     destroy: vi.fn().mockResolvedValue(undefined),
-    query: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+    query: vi.fn(query),
+    createQueryRunner: () => ({
+      connect: vi.fn().mockResolvedValue(undefined),
+      query: vi.fn(query),
+      release: vi.fn().mockResolvedValue(undefined),
+    }),
   } as unknown as DataSource;
 }
 
@@ -138,6 +149,80 @@ describe('DatabaseService', () => {
     await expect(
       new DatabaseHealthIndicator(broken, healthIndicatorService()).check(),
     ).resolves.toEqual({ postgres: expect.objectContaining({ status: 'down' }) });
+  });
+
+  describe('readiness failure log (TASK-169e)', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('logs connect and query timings apart when SELECT 1 fails', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const service = new DatabaseService(
+        fakeDataSource(vi.fn(), true, () => Promise.reject(new Error('terminating connection'))),
+      );
+
+      await expect(
+        new DatabaseHealthIndicator(service, healthIndicatorService()).check(),
+      ).resolves.toEqual({ postgres: expect.objectContaining({ status: 'down' }) });
+
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(
+        {
+          indicator: 'postgres',
+          connectMs: expect.any(Number),
+          queryMs: null,
+          elapsedMs: expect.any(Number),
+        },
+        'PostgreSQL readiness probe failed',
+      );
+    });
+
+    it('logs at the timeout, with the phase still running left null', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const service = new DatabaseService(
+        fakeDataSource(vi.fn(), true, () => new Promise(() => undefined)),
+      );
+
+      await expect(
+        new DatabaseHealthIndicator(service, healthIndicatorService()).check(),
+      ).resolves.toEqual({
+        postgres: expect.objectContaining({
+          status: 'down',
+          message: `timeout of ${STORE_HEALTH_TIMEOUT_MS}ms exceeded`,
+        }),
+      });
+
+      expect(warn).toHaveBeenCalledOnce();
+      const [timings] = warn.mock.calls[0] ?? [];
+      expect(timings).toMatchObject({ indicator: 'postgres', queryMs: null });
+      expect((timings as { connectMs: number }).connectMs).toBeTypeOf('number');
+      expect((timings as { elapsedMs: number }).elapsedMs).toBeGreaterThanOrEqual(
+        STORE_HEALTH_TIMEOUT_MS - 50,
+      );
+    });
+
+    it('logs nothing when the probe succeeds', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const service = new DatabaseService(fakeDataSource(vi.fn(), true));
+
+      await new DatabaseHealthIndicator(service, healthIndicatorService()).check();
+
+      // Terminus aborts the signal after every settled attempt; the listener
+      // must be gone by then.
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('never puts the connection string in the line', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const service = new DatabaseService(
+        fakeDataSource(vi.fn(), true, () =>
+          Promise.reject(new Error('postgresql://jeiger_api:pw@10.0.0.1/jeiger refused')),
+        ),
+      );
+
+      await new DatabaseHealthIndicator(service, healthIndicatorService()).check();
+
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/postgresql:|jeiger_api|pw@/u);
+    });
   });
 });
 

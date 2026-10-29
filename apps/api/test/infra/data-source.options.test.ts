@@ -53,6 +53,26 @@ describe('dataSourceOptionsFrom', () => {
     });
   });
 
+  it('passes the pool floor and idle timeout through to pg-pool (TASK-169e)', () => {
+    const options = dataSourceOptionsFrom({
+      ...env,
+      DATABASE_POOL_MIN: 2,
+      DATABASE_POOL_IDLE_TIMEOUT_MS: 60_000,
+    });
+
+    expect(options).toMatchObject({ extra: { min: 2, idleTimeoutMillis: 60_000 } });
+  });
+
+  it('never asks for a floor above the pool bound', () => {
+    const options = dataSourceOptionsFrom({ ...env, DATABASE_POOL_MAX: 1, DATABASE_POOL_MIN: 2 });
+
+    expect(options).toMatchObject({ extra: { min: 1 } });
+  });
+
+  it("leaves pg-pool's own defaults when neither is given", () => {
+    expect((dataSourceOptionsFrom(env) as { extra: object }).extra).toEqual({});
+  });
+
   it('logs schema and migration activity but never queries or their parameters', () => {
     // A logged query carries its bound values, and those values are the user's
     // email, phone and tokens. pino's redaction keys on field names and cannot
