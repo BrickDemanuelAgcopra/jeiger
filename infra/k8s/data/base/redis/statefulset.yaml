@@ -355,8 +355,11 @@ spec:
               # StatefulSet reports `FailedCreate` about a limit range rather than
               # anything to do with Redis.
               memory: 64Mi
+            # 250m, not 100m (TASK-169f): at 100m it was throttled in ~90 % of
+            # CFS periods (10 days to 2026-10-29), so this readiness probe's
+            # /metrics timed out. The request stays 10m.
             limits:
-              cpu: 100m
+              cpu: 250m
               memory: 96Mi
       volumes:
         - name: config-template

@@ -183,8 +183,13 @@ spec:
             requests:
               cpu: 25m
               memory: 64Mi
+            # 500m, not 200m (TASK-169f): at 200m the proxy was throttled in
+            # ~23 % of CFS periods on every node (10 days to 2026-10-29), and
+            # its probes timed out. Every Redis command from the API passes
+            # through it. A limit is not a reservation; the request stays 25m.
+            # Both data quotas hold it (data-plane-quota.test.ts).
             limits:
-              cpu: 200m
+              cpu: 500m
               memory: 128Mi
       volumes:
         - name: config
