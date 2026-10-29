@@ -184,8 +184,11 @@ test.describe('the masonry home feed', () => {
     await openMenu();
     await page.getByRole('menuitem', { name: /^Rate$/u }).click();
     const dialog = page.getByRole('dialog', { name: `Rate ${listing.productName}` });
-    // The radios are visually hidden behind their star labels.
-    await dialog.getByRole('radio', { name: '4 stars' }).check({ force: true });
+    // The radios are visually hidden behind their star labels, so a person —
+    // and this test — presses the star; a forced check() clicks wherever the
+    // 1 px radio sits, which another star's label covers.
+    await dialog.locator('label').filter({ hasText: '4 stars' }).click();
+    await expect(dialog.getByRole('radio', { name: '4 stars' })).toBeChecked();
     await dialog.getByRole('button', { name: 'Save rating' }).click();
     await expect(page.getByText('Thanks — your rating was saved.')).toBeVisible();
 

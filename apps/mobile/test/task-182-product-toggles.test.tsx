@@ -36,7 +36,8 @@ jest.mock('expo-haptics', () => ({
   selectionAsync: (...args: unknown[]) => mockHaptics.selectionAsync(...(args as [])),
 }));
 jest.mock('@/lib/use-analytics-view', () => ({ useAnalyticsView: () => undefined }));
-jest.mock('@/lib/can', () => ({ gateAll: jest.fn(async () => ({})) }));
+// The screen reads every gate with one `canAll` (since TASK-200's q1254 refusals).
+jest.mock('@/lib/can', () => ({ canAll: jest.fn(async () => ({})) }));
 
 const mockDiscovery = { product: jest.fn() };
 jest.mock('@/lib/api/discovery', () => ({
