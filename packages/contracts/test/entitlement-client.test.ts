@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createEntitlementClient,
   gateOutcome,
+  hiddenBecause,
   parseDecision,
   type EntitlementFetch,
 } from '../src/entitlement-client.js';
@@ -64,6 +65,20 @@ describe('gateOutcome', () => {
     for (const reason of ['flag', 'geo', 'mode', 'role'] as const) {
       expect(gateOutcome(deny(reason))).toBe('hide');
     }
+  });
+});
+
+describe('hiddenBecause (TASK-200, q1254)', () => {
+  it('names the reason for each of the four that hide', () => {
+    for (const reason of ['flag', 'geo', 'mode', 'role'] as const) {
+      expect(hiddenBecause(deny(reason))).toBe(reason);
+    }
+  });
+
+  it('is undefined for an allow and for the two an upgrade reaches', () => {
+    expect(hiddenBecause(allow())).toBeUndefined();
+    expect(hiddenBecause(deny('plan', { upgradePath: 'premium' }))).toBeUndefined();
+    expect(hiddenBecause(deny('quota', { resetsAt: '2026-09-14T00:00:00Z' }))).toBeUndefined();
   });
 });
 

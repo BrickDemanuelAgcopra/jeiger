@@ -67,7 +67,9 @@ import {
   cardForProduct,
   FEED_DISABLED,
   cardAvailability,
+  cardCreateEventReasons,
   createEventDraft,
+  type CreateEventAction,
   masonryPage,
   recordProductAction,
   toFeedProduct,
@@ -81,6 +83,8 @@ interface FeedState {
   readonly sections: readonly FeedSection[];
   readonly ladder: MasonryColumnLadder | null;
   readonly actions: Partial<Record<ProductCardAction, GateOutcome>>;
+  /** q1254: why a Create Event child is refused outright (TASK-200). */
+  readonly createUnavailable: Partial<Record<CreateEventAction, string>>;
   readonly cursor: string | null;
   readonly phase: 'loading' | 'ready' | 'disabled';
 }
@@ -90,6 +94,7 @@ const INITIAL: FeedState = {
   sections: [],
   ladder: null,
   actions: {},
+  createUnavailable: {},
   cursor: null,
   phase: 'loading',
 };
@@ -125,6 +130,7 @@ export default function HomeScreen() {
       sections: page.sections,
       ladder: page.columns,
       actions: cardAvailability(page.actions),
+      createUnavailable: cardCreateEventReasons(page.actions),
       cursor: page.hasMore ? page.nextCursor : null,
       phase: 'ready',
     }));
@@ -149,7 +155,7 @@ export default function HomeScreen() {
     void load();
   }, [load]);
 
-  const { cards, sections, ladder, actions, cursor, phase } = feed;
+  const { cards, sections, ladder, actions, createUnavailable, cursor, phase } = feed;
   const columns = ladder === null ? 2 : columnsFor(ladder, width);
   const columnWidth = columnWidthFor(ladder, width, columns);
 
@@ -377,6 +383,7 @@ export default function HomeScreen() {
       <CardActionsSheet
         product={sheetFor}
         availability={actions}
+        createUnavailable={createUnavailable}
         onAction={(action, product) => void act(action, product)}
         onClose={() => setSheetFor(null)}
       />

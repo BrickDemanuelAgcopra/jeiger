@@ -2,14 +2,23 @@
  * TASK-117d · feature map §6, §12, §13: the masonry's More sheet is the
  * design's five — Like, Wishlist, Rate, Gift this, and Create Event ▸ Create
  * Meetup Event / Set Up a Date (a row that expands, PRD §12 q1290, TASK-180) —
- * drawn from the server's availability map.
+ * drawn from the server's availability map. TASK-200 (PRD §12 q1254): everyone
+ * sees Create Event, and a child `can()` refused outright is drawn disabled
+ * with its reason.
  */
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { PRODUCT_CARD_ACTIONS, type FeedProduct, type GateOutcome } from '@jeiger/contracts';
+import {
+  PRODUCT_CARD_ACTIONS,
+  allow,
+  deny,
+  type FeedProduct,
+  type GateOutcome,
+} from '@jeiger/contracts';
 import { ThemeProvider } from '@jeiger/ui-native';
 
 import { CardActionsSheet, PLACEMENT, sheetActionsFor } from '@/components/CardActionsSheet';
+import { cardCreateEventReasons, SIGNED_OUT_AVAILABILITY } from '@/lib/api/feed';
 
 const PRODUCT: FeedProduct = {
   id: 'p-1',
@@ -24,12 +33,14 @@ const ALLOWED: Partial<Record<(typeof PRODUCT_CARD_ACTIONS)[number], GateOutcome
 async function draw(
   availability = ALLOWED,
   onAction: (action: string, product: FeedProduct) => void = () => undefined,
+  createUnavailable: Partial<Record<'create-meetup-event' | 'create-date-event', string>> = {},
 ) {
   return render(
     <ThemeProvider>
       <CardActionsSheet
         product={PRODUCT}
         availability={availability}
+        createUnavailable={createUnavailable}
         onAction={onAction}
         onClose={() => undefined}
       />
@@ -124,5 +135,78 @@ describe('CardActionsSheet', () => {
     expect(screen.queryByTestId('card-action-create-event')).toBeNull();
     expect(screen.queryByTestId('card-action-create-meetup-event')).toBeNull();
     await view.unmount();
+  });
+});
+
+describe('Create Event for everyone (TASK-200, q1254)', () => {
+  const DATE_MODE = 'Turn on Date Mode to set up a date';
+
+  it('keeps a refused child in the sheet', () => {
+    expect(
+      sheetActionsFor({ 'create-date-event': 'hide' }, { 'create-date-event': DATE_MODE }).create,
+    ).toEqual(['create-meetup-event', 'create-date-event']);
+  });
+
+  it('draws a refused child disabled, with its reason, and a press does nothing', async () => {
+    const pressed: string[] = [];
+    const view = await draw({ 'create-date-event': 'hide' }, (action) => pressed.push(action), {
+      'create-date-event': DATE_MODE,
+    });
+    await fireEvent.press(screen.getByTestId('card-action-create-event'));
+
+    const date = screen.getByTestId('card-action-create-date-event');
+    expect(date).toBeDisabled();
+    expect(screen.getByRole('button', { name: `Set Up a Date — ${DATE_MODE}` })).toBeOnTheScreen();
+    expect(screen.getByTestId('card-action-create-date-event-reason')).toHaveTextContent(DATE_MODE);
+    await fireEvent.press(date);
+    expect(pressed).toEqual([]);
+
+    expect(screen.getByTestId('card-action-create-meetup-event')).not.toBeDisabled();
+    await view.unmount();
+  });
+
+  it('keeps Create Event when both children are refused', async () => {
+    const view = await draw(
+      { 'create-meetup-event': 'hide', 'create-date-event': 'hide' },
+      () => undefined,
+      { 'create-meetup-event': 'Not available yet', 'create-date-event': 'Not available yet' },
+    );
+    expect(screen.getByTestId('card-action-create-event')).toBeOnTheScreen();
+    await view.unmount();
+  });
+});
+
+describe('cardCreateEventReasons (TASK-200, q1254)', () => {
+  it('words each refusal no upgrade reaches, Date Mode for a date', () => {
+    expect(
+      cardCreateEventReasons({
+        'create-meetup-event': deny('role'),
+        'create-date-event': deny('mode'),
+      }),
+    ).toEqual({
+      'create-meetup-event': 'Your account can’t create events',
+      'create-date-event': 'Turn on Date Mode to set up a date',
+    });
+    expect(cardCreateEventReasons({ 'create-date-event': deny('flag') })).toEqual({
+      'create-date-event': 'Not available yet',
+    });
+    expect(cardCreateEventReasons({ 'create-date-event': deny('geo') })).toEqual({
+      'create-date-event': 'Not available where you are yet',
+    });
+  });
+
+  it('says nothing for an allowed child or one an upgrade reaches', () => {
+    expect(
+      cardCreateEventReasons({
+        'create-meetup-event': allow(),
+        'create-date-event': deny('plan'),
+        gift: deny('flag'),
+      }),
+    ).toEqual({});
+  });
+
+  it('offers both children to a signed-out visitor, as the web does', () => {
+    expect(SIGNED_OUT_AVAILABILITY['create-meetup-event']).toBe('upgrade');
+    expect(SIGNED_OUT_AVAILABILITY['create-date-event']).toBe('upgrade');
   });
 });

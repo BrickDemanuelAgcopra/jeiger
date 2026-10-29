@@ -79,6 +79,22 @@ export function gateOutcome(decision: Decision): GateOutcome {
   return ACTIONABLE_REASONS.has(decision.reason) ? 'upgrade' : 'hide';
 }
 
+/** The deny reasons `gateOutcome` turns into `hide`. */
+export type HiddenReason = Exclude<DenyReason, 'plan' | 'quota'>;
+
+/**
+ * Why `gateOutcome` would hide this decision, or `undefined` when it would not.
+ *
+ * TASK-200 (PRD §12 q1254, owner 2026-10-26): Create Event's two children are
+ * drawn for every viewer, so a child `can()` refused for `flag`, `geo`, `mode`
+ * or `role` may not vanish. It is drawn disabled with a sentence, and this is
+ * what picks the sentence. Every other control keeps the header's rule.
+ */
+export function hiddenBecause(decision: Decision): HiddenReason | undefined {
+  if (decision.allowed || ACTIONABLE_REASONS.has(decision.reason)) return undefined;
+  return decision.reason as HiddenReason;
+}
+
 /**
  * The transport the SDK needs.
  *

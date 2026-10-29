@@ -157,6 +157,7 @@ export {
   type FeedProduct,
   type ProductCardAction,
   type ProductCardAvailability,
+  type CreateEventAction,
   type ProductCardProps,
 } from './components/product-card.js';
 export {
