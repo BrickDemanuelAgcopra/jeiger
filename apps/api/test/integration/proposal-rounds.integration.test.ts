@@ -494,8 +494,9 @@ describe('proposal rounds', () => {
         world.store,
       );
       expect((await contributor.exportFor(ORGANIZER)).proposalDecisions).toHaveLength(1);
+      // TASK-211: erasure also deletes the person's RPS payment questions (none here).
       expect(await contributor.erase(ORGANIZER)).toEqual({
-        removed: {},
+        removed: { postgres: 0 },
         retained: { postgres: 1 },
       });
       const [after] = await dataSource.query<{ status: string; decided_by: string | null }[]>(
