@@ -54,12 +54,14 @@ import { AttributionStore } from './attribution.store.js';
 import { toAttributionReport, toConversionKey, toTrackingNumber } from './attribution.views.js';
 import { CallTrackingService } from './call-tracking.service.js';
 import { ConversionKeysService } from './conversion-keys.service.js';
+import { WithOrganizationContext } from '../../business/organizations/organization-context.guard.js';
 
 const MARKETING = 'permission.marketing.manage';
 const AT_ORGANIZATION = { scopeParam: 'organizationId' } as const;
 
 @ApiTags('organizations')
 @ApiBearerAuth()
+@WithOrganizationContext()
 @Controller({ path: 'organizations/:organizationId/ads', version: '1' })
 export class OrganizationAttributionController {
   constructor(

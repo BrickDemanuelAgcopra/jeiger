@@ -20,7 +20,7 @@
  *
  * ## What is planted, and put back
  *
- * P81b's three (`allowReservations`) and the `guest_manager` cell — read first
+ * P81b's plantings (`openRestaurant`; the owner stays `consumer`, ADR-176) and the `guest_manager` cell — read first
  * and restored after, because the default plan is every account's (P89b).
  */
 
@@ -29,7 +29,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { signIn } from './support/dashboard';
 import {
-  allowReservations,
+  openRestaurant,
+  restoreRestaurant,
+  type RestaurantFlags,
   apiAs,
   apiIsUp,
   claimAndApprove,
@@ -41,7 +43,6 @@ import {
   seedStaff,
   seedUnclaimedBusiness,
   setDefaultPlanCell,
-  setFlagState,
   STACK_REQUIRED,
   waitlistPartyRow,
   type Account,
@@ -63,7 +64,7 @@ const toGoQuery = (): string => (toGoDay === undefined ? '' : `?date=${toGoDay}`
 interface Fixtures {
   readonly owner: Account;
   readonly businessId: string;
-  readonly previousFlag: string;
+  readonly previousFlag: RestaurantFlags;
   readonly previousCell: unknown;
 }
 
@@ -90,7 +91,7 @@ test.beforeAll(async () => {
   });
   await claimAndApprove({ claimant: owner, operator, businessId: listing.id });
 
-  const previousFlag = await allowReservations(owner.userId);
+  const previousFlag = await openRestaurant(owner.userId);
   const previousCell = await defaultPlanCell('guest_manager');
   await setDefaultPlanCell('guest_manager', true, [owner.userId]);
 
@@ -100,7 +101,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (fixtures === undefined) return;
   await setDefaultPlanCell('guest_manager', fixtures.previousCell, [fixtures.owner.userId]);
-  await setFlagState('restaurant', fixtures.previousFlag === 'enabled' ? 'enabled' : 'disabled');
+  await restoreRestaurant(fixtures.previousFlag);
   await cleanUp(PREFIX);
 });
 

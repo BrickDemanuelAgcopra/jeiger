@@ -1,7 +1,7 @@
 # ADR-176 — Business capabilities resolve from the business acted on, not from the caller's account type
 
-- **Status:** Proposed (design for the prod operator's review; no code until it is approved)
-- **Date:** 2026-10-28
+- **Status:** Accepted (prod operator, 2026-10-29), built in TASK-198b behind `business_plan_holder`
+- **Date:** 2026-10-28 (proposed), 2026-10-29 (accepted)
 - **Task:** TASK-198b
 - **Refs:** PRD §12 q543, q868, q1306 (Option A) · PDD §6 · ADR-130 §2 (the owner's plan asked at every setup
   act) · `apps/api/src/modules/entitlement/can/{entitlement-context.ts, requires.guard.ts,
@@ -85,10 +85,17 @@ Steps 1–3 are unchanged:
 - Step 3 (mode) uses the subject's `categoryIds`.
 
 **Step 5 (role) stays the caller's roles.** Who may act on a business is `RolesGuard`'s scoped check
-(`@RequiresPermission(…, { scopeParam: 'businessId' })`, `user_roles.scope_id`). That check is unchanged and
-still runs first. The plan holder answers _what the business bought_; the scoped role answers _whether this
-person may act for it_. Moving step 5 to the owner would let any authenticated caller borrow the owner's
-roles.
+(`@RequiresPermission(…, { scopeParam: 'businessId' })`, `user_roles.scope_id`). The plan holder answers
+_what the business bought_; the scoped role answers _whether this person may act for it_. Moving step 5 to the
+owner would let any authenticated caller borrow the owner's roles.
+
+**The scoped check runs before the pipeline (corrected while building).** The proposal said it "still runs
+first". It did not: `@RequiresPermission` and `@Requires` both attach their guard at the method, Nest runs
+method guards in the order the decorators are applied (bottom-up), and on 62 of the 68 routes
+`@RequiresPermission` sits above `@Requires`, so `RequiresGuard` ran first. So `RequiresGuard` now runs
+`RolesGuard` itself, before `can()`, whenever the holder applies; `RolesGuard` memoises its verdict, so its own
+run afterwards costs nothing. A stranger is refused with `RolesGuard`'s 403 before any plan or quota is read,
+whatever the decorator order. With the flag off nothing is reordered.
 
 ### 2. Who writes it
 
@@ -102,8 +109,14 @@ roles.
     doc comment says what it now writes.
 - **The five `:businessId` controllers that lack it get it:** ads, network reach, email ads, the business
   analytics export, certifications.
+  - **Side effect, with the flag off too:** on those five, step 3 now sees the listing's real categories
+    instead of none. Of their keys only `raq` (certifications) is category-gated (`CATEGORY_ELIGIBILITY_KEYS`),
+    and its rule ships empty. With a non-empty `raq` rule, a certification used to be refused for every
+    listing; now only for a listing outside the rule, which is what the rule says.
 - **An organization subject guard** (`@WithOrganizationContext()`, in `business/organizations`) does the same
-  from `organizations.owner_user_id` for the `organizations/:organizationId/…` controllers. `POST
+  from `organizations.owner_user_id` for the `organizations/:organizationId/…` controllers: attribution,
+  audiences, organization ads, organizations (imports), lead routing, organization webhooks and the
+  organization analytics export. It reads through the existing `ORGANIZATION_LOCATIONS` port. `POST
 organizations` has no subject yet and keeps the caller. Creating an organization is the caller's own
   purchase.
 - **Groups and networks (organizer audience) are out of scope.** Their service-side check
@@ -115,11 +128,22 @@ organizations` has no subject yet and keeps the caller. Creating an organization
 The dashboards gate their UI with the client SDK, so the SDK must get the route's answer. `GET /me/can` gains
 an optional `businessId`.
 
-- The server first checks that the caller holds a role scoped to that business, using the same
-  `RbacService.can(userId, permission, businessId)` the team routes use. Then it writes the plan holder
-  through the same subject read.
-- Without that role, the parameter is ignored and the answer is the caller's own. One business's purchases
-  are not readable by naming its id.
+- **The exact permission, per key** (prod operator: "not any scoped role"). A key is answered for the
+  business only when the caller holds, at that business, the scoped permission **that key's business routes
+  require**: `BUSINESS_KEY_PERMISSIONS` (`entitlement/can/business-subject.ts`), checked with
+  `RbacService.can(userId, permission, businessId)`. The route sweep derives the same table from the router
+  and fails when they differ. `venue.book` lists two (`permission.business.edit` for the venue settings,
+  `permission.reservation.manage` for the booking inbox) and `raq` two (`permission.inbox.manage`,
+  `permission.billing.manage` for certifications); either is enough for the screen, and the route checks its
+  own. A key no business route gates is always the caller's own answer.
+- Then the subject is read once (`BUSINESS_SUBJECTS`, provided by `BusinessModule`) and the key resolves with
+  the plan holder and the listing's categories, `consume: false`.
+- Without the permission, the parameter is ignored and the answer is the caller's own. One business's
+  purchases are not readable by naming its id.
+- The business dashboard sends it: the SDK takes a `businessId` option, the `/b/:businessId` layout nests a
+  `CanProvider` for that business, and the ads pages ask `canAt(businessId, 'ads.campaigns')`.
+- Organizations get no `organizationId` here: the organization console's gates stay the caller's (a
+  follow-up if a member, not the founder, works it).
 
 ### 4. What does not change
 
@@ -190,12 +214,15 @@ prod, by the operator's DRAFT block, with an instant way back that needs no depl
   indexed read by primary key it did not do before. The 37 that already had the guard keep one read
   (categories and owner together).
 
-## Open questions (for the prod operator)
+## Open questions — answered (prod operator, 2026-10-29)
 
-1. **The flag.** Recommended: ship behind `business_plan_holder`, default off. The alternative is to ship
-   it on, since it only widens toward the services' answer.
-2. **`api.access` quota.** When it gets a `@Requires`, should it count per owner (today's key, `quota:v1:{userId}:…`)
-   or per business (a new key shape, so a migration-free dual-read window)? Not needed for this task.
-3. **Groups and networks.** Bring their four organizer route gates in line in a follow-up task?
-4. **The cache refill** for owners who switch surfaces: accept it (recommended), or key the matrix by
-   `(userId, audience)` in a later release with dual invalidation for one release?
+1. **The flag:** ship behind `business_plan_holder`, default off, seeded by `db:seed` (the catalogue's
+   `ON CONFLICT DO NOTHING` seeder). Turning it on is the operator's DRAFT block, per environment.
+2. **`api.access` quota:** deferred. It has no `@Requires` today.
+3. **Groups and networks:** a follow-up task, TASK-217 (the organizer holder for their four route gates).
+4. **The cache refill:** accepted.
+
+The operator also asked for (a) a route sweep that fails when a route whose subject guard writes the holder
+has neither a scoped `@RequiresPermission(…, { scopeParam })` nor a named ownership check in its service
+(`apps/api/test/plan-holder-sweep.e2e.test.ts`), and (b) `GET /me/can?businessId=` to name the exact
+permission it checks (§3).

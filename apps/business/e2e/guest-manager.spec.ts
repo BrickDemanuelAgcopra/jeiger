@@ -19,8 +19,8 @@
  * ## What is planted, and put back
  *
  * The same three things a fresh database gives nobody, as P81b's spec plants
- * them (`allowReservations`: the business audience, the plan cells, the
- * `restaurant` flag), plus the `guest_manager` cell — read first and restored
+ * them (`openRestaurant`: the plan cells, the `restaurant` flag and the plan
+ * holder — the owner stays a `consumer` account, ADR-176), plus the `guest_manager` cell — read first and restored
  * after, because the default plan is every account's (the P89b rule).
  */
 
@@ -29,7 +29,9 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { signIn } from './support/dashboard';
 import {
-  allowReservations,
+  openRestaurant,
+  restoreRestaurant,
+  type RestaurantFlags,
   apiAs,
   apiIsUp,
   claimAndApprove,
@@ -41,7 +43,6 @@ import {
   seedStaff,
   seedUnclaimedBusiness,
   setDefaultPlanCell,
-  setFlagState,
   STACK_REQUIRED,
   waitlistPartyRow,
   type Account,
@@ -55,7 +56,7 @@ const BASE_URL =
 interface Fixtures {
   readonly owner: Account;
   readonly businessId: string;
-  readonly previousFlag: string;
+  readonly previousFlag: RestaurantFlags;
   readonly previousCell: unknown;
 }
 
@@ -82,7 +83,7 @@ test.beforeAll(async () => {
   });
   await claimAndApprove({ claimant: owner, operator, businessId: listing.id });
 
-  const previousFlag = await allowReservations(owner.userId);
+  const previousFlag = await openRestaurant(owner.userId);
   const previousCell = await defaultPlanCell('guest_manager');
   await setDefaultPlanCell('guest_manager', true, [owner.userId]);
 
@@ -92,7 +93,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (fixtures === undefined) return;
   await setDefaultPlanCell('guest_manager', fixtures.previousCell, [fixtures.owner.userId]);
-  await setFlagState('restaurant', fixtures.previousFlag === 'enabled' ? 'enabled' : 'disabled');
+  await restoreRestaurant(fixtures.previousFlag);
   await cleanUp(PREFIX);
 });
 

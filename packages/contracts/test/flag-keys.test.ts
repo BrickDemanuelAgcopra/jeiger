@@ -168,6 +168,8 @@ const TASK177_FLAG_KEYS = ['canva'];
 const TASK171_FLAG_KEYS = ['meetup_cohosts'];
 /** TASK-210 · `PAY-2`: buying consumables packs (PRD §12 q1337). */
 const TASK210_FLAG_KEYS = ['consumables'];
+/** TASK-198b · `PLAN-2`: business capabilities resolve from the business (ADR-176). */
+const TASK198B_FLAG_KEYS = ['business_plan_holder'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -227,6 +229,7 @@ describe('FLAG_KEYS', () => {
         ...TASK177_FLAG_KEYS,
         ...TASK171_FLAG_KEYS,
         ...TASK210_FLAG_KEYS,
+        ...TASK198B_FLAG_KEYS,
       ].toSorted(),
     );
   });

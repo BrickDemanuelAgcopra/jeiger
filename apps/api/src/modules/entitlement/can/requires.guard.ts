@@ -62,12 +62,15 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  Optional,
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { isFeatureKey, type Decision, type FeatureKey } from '@jeiger/contracts';
 
+import { RbacService } from '../../config/rbac/rbac.service.js';
+import { RolesGuard } from '../../config/rbac/roles.guard.js';
 import type { QuotaRequest } from '../quota/quota.service.js';
 import { buildEntitlementContext, type EntitlementRequest } from './entitlement-context.js';
 import { EntitlementResolver } from './entitlement-resolver.service.js';
@@ -127,9 +130,16 @@ export interface GatedRequest extends EntitlementRequest, SelectableRequest {
 export class RequiresGuard implements CanActivate {
   private readonly logger = new Logger(RequiresGuard.name);
 
+  /**
+   * @param rbac For the scoped role check that must precede a plan-holder
+   * decision (ADR-176). `@Optional()` so the tests that build this guard with
+   * two arguments still can; without it, a decision the holder would answer is
+   * refused rather than taken unchecked.
+   */
   constructor(
     private readonly reflector: Reflector,
     private readonly resolver: EntitlementResolver,
+    @Optional() private readonly rbac?: RbacService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -153,11 +163,34 @@ export class RequiresGuard implements CanActivate {
     // double-attachment `RolesGuard` memoises for, with a worse consequence.
     if (request[ENTITLEMENT_DECISION] !== undefined) return true;
 
-    const { decision, consumed } = await this.resolver.decide(
-      buildEntitlementContext(request),
-      featureKey,
-      { consume: true },
-    );
+    const entitlementContext = buildEntitlementContext(request);
+
+    /*
+     * ADR-176: when the pipeline is about to read the business owner's plans,
+     * whether *this caller* may act for the business is decided first. The
+     * route's `@RequiresPermission(…, { scopeParam })` attaches `RolesGuard` at
+     * the method too, and on most routes it sits above `@Requires()`, which
+     * makes Nest run it *after* this guard. Running it here puts the scoped
+     * check first on every route, whatever the decorator order; `RolesGuard`
+     * memoises its verdict, so its own run afterwards is free. A refusal throws
+     * its own 403, before any plan or quota is read.
+     */
+    if (
+      request.planHolder !== undefined &&
+      (await this.resolver.usesPlanHolder(entitlementContext, featureKey))
+    ) {
+      if (this.rbac === undefined) {
+        throw new ForbiddenException({
+          message: 'You do not have access to this capability.',
+          reason: 'role',
+        });
+      }
+      await new RolesGuard(this.reflector, this.rbac).canActivate(context);
+    }
+
+    const { decision, consumed } = await this.resolver.decide(entitlementContext, featureKey, {
+      consume: true,
+    });
 
     if (!decision.allowed) {
       this.logger.debug?.(`${featureKey} refused: ${decision.reason}`);

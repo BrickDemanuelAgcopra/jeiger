@@ -51,7 +51,7 @@ import { AttributeService } from '../../taxonomy/attributes/attribute.service.js
 import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
 import { BusinessEvents } from '../business.events.js';
-import { BusinessStore } from '../business.store.js';
+import { BusinessStore, type BusinessSubject } from '../business.store.js';
 import type { BusinessRow } from '../entities/business.entity.js';
 
 /** A refusal the caller can act on. Mapped to a 400/404/409 by the controller. */
@@ -144,6 +144,11 @@ export class BusinessService {
   /** What `BusinessCategoryContextGuard` reads to fill `request.categoryIds`. */
   async categoryIdsOf(businessId: string): Promise<string[]> {
     return this.store.categoryIdsOf(businessId);
+  }
+
+  /** Owner and categories in one read, for the subject guard (ADR-176). */
+  async subjectOf(businessId: string): Promise<BusinessSubject | undefined> {
+    return this.store.subjectOf(businessId);
   }
 
   /*

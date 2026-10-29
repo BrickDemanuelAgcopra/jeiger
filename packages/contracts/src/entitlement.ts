@@ -89,6 +89,11 @@ export function deny(
 export const CanQuerySchema = z
   .object({
     keys: z.array(FeatureKeySchema).min(1).max(50),
+    /**
+     * The business a dashboard acts on (ADR-176). The API honours it per key
+     * only for a caller holding the key's route permission there.
+     */
+    businessId: z.uuid().optional(),
   })
   .strict();
 export type CanQuery = z.infer<typeof CanQuerySchema>;

@@ -31,7 +31,9 @@ import { expect, test } from '@playwright/test';
 
 import { signIn } from './support/dashboard';
 import {
-  allowReservations,
+  openRestaurant,
+  restoreRestaurant,
+  type RestaurantFlags,
   apiIsUp,
   claimAndApprove,
   cleanUp,
@@ -53,7 +55,7 @@ interface Fixtures {
   readonly owner: Account;
   readonly businessId: string;
   readonly previousFlag: string;
-  readonly previousReservations: string;
+  readonly previousReservations: RestaurantFlags;
 }
 
 let fixtures: Fixtures | undefined;
@@ -89,9 +91,9 @@ test.beforeAll(async () => {
    * **Reading it** is `permission.reservation.manage`, and that permission
    * `gates: ['reservations', 'kiosk', 'receptionist']` — so `RolesGuard`
    * refuses an owner whose plan does not carry the Reservations cell, before
-   * the survey service is reached at all. `allowReservations` is what grants
-   * it, and it also promotes the account to `user_type = 'business'` (q543),
-   * without which every business-audience capability denies at `plan`.
+   * the survey service is reached at all. `openRestaurant` is what grants it,
+   * through the plan holder (ADR-176): the owner stays a `consumer` account and
+   * the business default plan applies on the business's routes.
    *
    * That is the honest shape rather than an accident of the fixtures: a venue
    * reading what its guests said about a visit is a venue that takes bookings.
@@ -99,7 +101,7 @@ test.beforeAll(async () => {
    * "You do not hold the permission this section reads with" — which was
    * true, and was the API refusing exactly as it should.
    */
-  const previousReservations = await allowReservations(owner.userId);
+  const previousReservations = await openRestaurant(owner.userId);
   const previousFlag = await setFlagState('guest_survey', 'enabled');
 
   // One answered visit and one that nobody answered. The second is the half a
@@ -125,10 +127,7 @@ test.afterAll(async () => {
   // Both flags back where they were: one left on would silently change what
   // the next suite sees.
   await setFlagState('guest_survey', fixtures.previousFlag === 'enabled' ? 'enabled' : 'disabled');
-  await setFlagState(
-    'restaurant',
-    fixtures.previousReservations === 'enabled' ? 'enabled' : 'disabled',
-  );
+  await restoreRestaurant(fixtures.previousReservations);
   await cleanUp(PREFIX);
 });
 

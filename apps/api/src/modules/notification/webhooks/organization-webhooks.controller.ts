@@ -68,6 +68,7 @@ import {
   WebhookEndpointWithSecretResponse,
   WebhookTopicResponse,
 } from './webhook.dto.js';
+import { WithOrganizationContext } from '../../business/organizations/organization-context.guard.js';
 
 const PERMISSION = 'permission.developer.manage';
 const SCOPE = { scopeParam: 'organizationId' } as const;
@@ -76,6 +77,7 @@ const owner = (organizationId: string) => ({ type: 'organization' as const, orga
 
 @ApiTags('developer')
 @ApiBearerAuth()
+@WithOrganizationContext()
 @Controller({ path: 'organizations/:organizationId/developer', version: '1' })
 export class OrganizationWebhooksController {
   constructor(private readonly endpoints: WebhookEndpointService) {}

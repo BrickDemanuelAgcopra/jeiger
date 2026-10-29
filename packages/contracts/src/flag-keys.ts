@@ -606,6 +606,22 @@ const sectionGatedKeys = [
       'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
     gates: [],
   }),
+  /*
+   * TASK-198b · `PLAN-2`, ADR-176. A platform switch, not a feature: on, a
+   * business-audience key on a business or organization route resolves steps 4
+   * and 6 against the subject's owner instead of the caller. Gates no feature
+   * key; the resolver asks it. Turned on per environment by the operator.
+   */
+  define({
+    key: 'business_plan_holder',
+    description:
+      'Business capabilities resolve from the business acted on: on a business or organization ' +
+      'route, a business-audience key reads the owner’s plans (the business default plan and what ' +
+      'the owner bought), not the caller’s. Off: every key reads the caller’s plans, as before.',
+    source:
+      'ADR-176; PRD §12 q543, q868, q1306; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
   define({
     key: 'consumables',
     description:

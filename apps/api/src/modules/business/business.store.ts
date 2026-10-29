@@ -140,6 +140,13 @@ interface PinRow {
  */
 export const ACTIVITY_ENTITY_LIMIT = 1_000;
 
+/** A listing as a gated request sees it (`subjectOf`). */
+export interface BusinessSubject {
+  /** `null` while the listing is unclaimed. */
+  readonly ownerUserId: string | null;
+  readonly categoryIds: readonly string[];
+}
+
 @Injectable()
 export class BusinessStore {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -603,6 +610,30 @@ export class BusinessStore {
       .getRepository(BusinessCategoryRow)
       .find({ where: { businessId }, order: { isPrimary: 'DESC', categoryId: 'ASC' } });
     return rows.map((row) => row.categoryId);
+  }
+
+  /**
+   * What a gated request about this listing needs, in one read: its owner and
+   * its categories, primary first (ADR-176, TASK-198b). `undefined` for a
+   * listing that does not exist.
+   */
+  async subjectOf(businessId: string): Promise<BusinessSubject | undefined> {
+    const rows = (await this.manager().query(
+      `SELECT b.owner_user_id,
+              COALESCE(
+                array_agg(c.category_id::text ORDER BY c.is_primary DESC, c.category_id)
+                  FILTER (WHERE c.category_id IS NOT NULL),
+                '{}'
+              ) AS category_ids
+         FROM businesses b
+         LEFT JOIN business_categories c ON c.business_id = b.id
+        WHERE b.id = $1
+        GROUP BY b.id`,
+      [businessId],
+    )) as { owner_user_id: string | null; category_ids: string[] }[];
+    const row = rows[0];
+    if (row === undefined) return undefined;
+    return { ownerUserId: row.owner_user_id, categoryIds: row.category_ids };
   }
 
   async categoriesOf(businessId: string, manager?: EntityManager): Promise<BusinessCategoryRow[]> {

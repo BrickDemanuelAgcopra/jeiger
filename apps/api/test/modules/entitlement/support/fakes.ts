@@ -41,6 +41,17 @@ export class FakeFlags {
     if (this.throws) throw new Error('flags are down');
     return this.on;
   }
+
+  /** `business_plan_holder` (ADR-176); off, as it ships. */
+  planHolderOn = false;
+  planHolderThrows = false;
+  readonly switchesAsked: string[] = [];
+
+  async isOn(key: string): Promise<boolean> {
+    this.switchesAsked.push(key);
+    if (this.planHolderThrows) throw new Error('flags are down');
+    return key === 'business_plan_holder' && this.planHolderOn;
+  }
 }
 
 /** Step 2 — `GeoEligibilityRegistry.eligible`. */
@@ -82,8 +93,12 @@ export class FakeMatrix {
 
   constructor(private readonly log: StepLog) {}
 
-  async resolveKey(_userId: string, _audience: string, key: FeatureKey): Promise<MatrixResolution> {
+  /** Whose plans step 4 read, in order (ADR-176). */
+  readonly resolvedFor: { userId: string; audience: string }[] = [];
+
+  async resolveKey(userId: string, audience: string, key: FeatureKey): Promise<MatrixResolution> {
     this.log.record('plan');
+    this.resolvedFor.push({ userId, audience });
     if (this.throws) throw new Error('PostgreSQL is unreachable');
     return this.byKey.get(key) ?? this.resolution;
   }
@@ -103,8 +118,12 @@ export class FakeRbac {
 
   constructor(private readonly log: StepLog) {}
 
-  allows(): boolean {
+  /** The roles step 5 was handed, in order. */
+  readonly rolesAsked: (readonly string[])[] = [];
+
+  allows(roles: readonly string[] = []): boolean {
     this.log.record('role');
+    this.rolesAsked.push(roles);
     return this.allowsResult;
   }
 }

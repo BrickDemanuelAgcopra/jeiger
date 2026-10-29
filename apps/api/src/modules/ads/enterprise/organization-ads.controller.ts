@@ -58,6 +58,7 @@ import {
   OrganizationInvoiceParamsDto,
 } from './enterprise-ads.dto.js';
 import { EnterpriseCampaignService } from './enterprise-campaign.service.js';
+import { WithOrganizationContext } from '../../business/organizations/organization-context.guard.js';
 
 const MARKETING = 'permission.marketing.manage';
 const BILLING = 'permission.billing.manage';
@@ -65,6 +66,7 @@ const AT_ORGANIZATION = { scopeParam: 'organizationId' } as const;
 
 @ApiTags('organizations')
 @ApiBearerAuth()
+@WithOrganizationContext()
 @Controller({ path: 'organizations/:organizationId/ads', version: '1' })
 export class OrganizationAdsController {
   constructor(

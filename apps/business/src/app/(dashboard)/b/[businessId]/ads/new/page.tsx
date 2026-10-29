@@ -25,7 +25,7 @@ import { PermissionRequired } from '@/components/section';
 import { can } from '@/lib/membership';
 import { adSubjectOptions } from '@/lib/server/ads-subjects';
 import { businessDetail } from '@/lib/server/business';
-import { can as canDo } from '@/lib/server/can';
+import { canAt } from '@/lib/server/can';
 import { gallery, toPhotoOptions } from '@/lib/server/media';
 import { membership } from '@/lib/server/memberships';
 
@@ -48,7 +48,7 @@ export default async function NewCampaignPage({
 
   const [t, decision, detail, photos] = await Promise.all([
     getTranslations('ads'),
-    canDo('ads.campaigns'),
+    canAt(businessId, 'ads.campaigns'),
     businessDetail(businessId),
     gallery(businessId),
   ]);

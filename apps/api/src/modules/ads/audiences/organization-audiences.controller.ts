@@ -63,12 +63,14 @@ import {
   OrganizationVariantParamsDto,
 } from './audiences.dto.js';
 import { toAudience, toCreativeVariant } from './audiences.views.js';
+import { WithOrganizationContext } from '../../business/organizations/organization-context.guard.js';
 
 const MARKETING = 'permission.marketing.manage';
 const AT_ORGANIZATION = { scopeParam: 'organizationId' } as const;
 
 @ApiTags('organizations')
 @ApiBearerAuth()
+@WithOrganizationContext()
 @Controller({ path: 'organizations/:organizationId/ads', version: '1' })
 export class OrganizationAudiencesController {
   constructor(

@@ -37,7 +37,7 @@ import { adsCampaignPath, adsTabPath } from '@/lib/ads-nav';
 import { splitCampaigns } from '@/lib/ads-view';
 import { can } from '@/lib/membership';
 import { advertiser, campaigns } from '@/lib/server/ads';
-import { can as canDo } from '@/lib/server/can';
+import { canAt } from '@/lib/server/can';
 import { membership } from '@/lib/server/memberships';
 import { businessAds } from '@/lib/ads-owner';
 
@@ -65,7 +65,7 @@ export default async function AdsPage({
     getLocale(),
     campaigns(businessId),
     advertiser(businessId),
-    canDo('ads.campaigns'),
+    canAt(businessId, 'ads.campaigns'),
   ]);
   const outcome = gateOutcome(decision);
   const canStart = outcome === 'allow';

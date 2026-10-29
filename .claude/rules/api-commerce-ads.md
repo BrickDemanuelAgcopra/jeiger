@@ -473,3 +473,13 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   `StripeClient` over a key that is not one (refused at construction, so nothing reaches
   api.stripe.com) and assert zero ledger and zero gift rows; never test the 401 path with a
   well-formed key, which would call Stripe.
+- **A business capability is bought by the business: the subject guard writes the plan holder (TASK-198b,
+  ADR-176).** A controller with a `:businessId` or `:organizationId` parameter and a business-audience
+  `@Requires()` carries `@WithBusinessCategoryContext()` / `@WithOrganizationContext()` at the class; the guard
+  writes `request.planHolder` (the owner) from one read, and with `business_plan_holder` on, `can()` steps 4
+  and 6 read `(owner, 'business')`. The route also needs `@RequiresPermission(…, { scopeParam })` on the same
+  parameter (or a named service ownership check): `RequiresGuard` runs that `RolesGuard` check before the
+  pipeline whenever the holder applies, because decorator order alone puts it after. A key a business route
+  gates also goes in `BUSINESS_KEY_PERMISSIONS` with that route's permission, which is what
+  `GET /me/can?businessId=` checks. `plan-holder-sweep.e2e.test.ts` fails on any of the three missing. Never
+  promote `users.user_type` in a fixture to reach a business plan; turn the flag on (`openRestaurant`).

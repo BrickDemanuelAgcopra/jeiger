@@ -115,6 +115,12 @@ export interface EntitlementClientOptions {
   readonly ttlMs?: number;
   /** Injected in tests so the TTL can be exercised without waiting. Default `Date.now`. */
   readonly now?: () => number;
+  /**
+   * The business this client answers for (ADR-176): sent as `businessId` on
+   * every request, so a dashboard gets the route's answer. One client per
+   * business, because the memo is keyed by feature key alone.
+   */
+  readonly businessId?: string;
 }
 
 /**
@@ -151,8 +157,9 @@ export interface EntitlementClient {
 const MAX_KEYS_PER_REQUEST = 50;
 
 export function createEntitlementClient(options: EntitlementClientOptions): EntitlementClient {
-  const { baseUrl, fetch: doFetch, headers, ttlMs = 30_000, now = Date.now } = options;
+  const { baseUrl, fetch: doFetch, headers, ttlMs = 30_000, now = Date.now, businessId } = options;
   const endpoint = `${baseUrl.replace(/\/+$/u, '')}/me/can`;
+  const subject = businessId === undefined ? '' : `&businessId=${encodeURIComponent(businessId)}`;
 
   const memo = new Map<FeatureKey, MemoEntry>();
   /** Keys asked for in this tick, waiting for the batch to be sent. */
@@ -188,7 +195,7 @@ export function createEntitlementClient(options: EntitlementClientOptions): Enti
 
     let payload: unknown;
     try {
-      const response = await doFetch(`${endpoint}?${query}`, init);
+      const response = await doFetch(`${endpoint}?${query}${subject}`, init);
       if (!response.ok) return {};
       payload = await response.json();
     } catch {

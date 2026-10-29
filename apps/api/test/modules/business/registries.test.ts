@@ -336,12 +336,59 @@ describe('request.categoryIds — PDD §6 step 3’s input', () => {
     const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
     expect(await guardOver(new FakeBusinessStore()).canActivate(contextOf(request))).toBe(true);
     expect(request['categoryIds']).toEqual([]);
+    expect(request['planHolder']).toEqual({ userId: null });
   });
 
   it('does nothing on a route with no businessId', async () => {
     const request: Record<string, unknown> = { params: {} };
     expect(await guardOver(new FakeBusinessStore()).canActivate(contextOf(request))).toBe(true);
     expect(request['categoryIds']).toBeUndefined();
+    expect(request['planHolder']).toBeUndefined();
+  });
+
+  it('writes the owner as the plan holder, from the same single read (ADR-176)', async () => {
+    const store = new FakeBusinessStore();
+    store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER }));
+    store.categories.set(BUSINESS, [
+      { businessId: BUSINESS, categoryId: RESTAURANT, isPrimary: true } as never,
+    ]);
+
+    const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
+    await guardOver(store).canActivate(contextOf(request));
+    expect(request['planHolder']).toEqual({ userId: OWNER });
+    expect(request['categoryIds']).toEqual([RESTAURANT]);
+    expect(store.subjectReads).toBe(1);
+  });
+
+  it('writes a null holder for an unclaimed listing', async () => {
+    const store = new FakeBusinessStore();
+    store.put(businessRow({ id: BUSINESS, ownerUserId: null }));
+
+    const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
+    await guardOver(store).canActivate(contextOf(request));
+    expect(request['planHolder']).toEqual({ userId: null });
+  });
+
+  it('leaves both absent when the store cannot answer, and still allows through', async () => {
+    const store = new FakeBusinessStore();
+    store.subjectOf = async () => {
+      throw new Error('connection refused');
+    };
+
+    const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
+    expect(await guardOver(store).canActivate(contextOf(request))).toBe(true);
+    expect(request['categoryIds']).toBeUndefined();
+    expect(request['planHolder']).toBeUndefined();
+  });
+
+  it('a second attachment reads nothing', async () => {
+    const store = new FakeBusinessStore();
+    store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER }));
+    const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
+
+    await guardOver(store).canActivate(contextOf(request));
+    await guardOver(store).canActivate(contextOf(request));
+    expect(store.subjectReads).toBe(1);
   });
 
   it('does not overwrite a value already on the request', async () => {

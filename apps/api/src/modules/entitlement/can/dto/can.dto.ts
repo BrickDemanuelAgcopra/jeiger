@@ -19,6 +19,8 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsOptional,
+  IsUUID,
   Validate,
   ValidatorConstraint,
   type ValidationArguments,
@@ -63,6 +65,17 @@ export class CanQueryDto {
   @ArrayMaxSize(50)
   @Validate(IsFeatureKeyListConstraint)
   keys!: FeatureKey[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'The business a dashboard is acting on (ADR-176). Honoured per key only when the caller ' +
+      'holds, at that business, the permission the key’s business routes require; then a ' +
+      'business-audience key is answered from the business’s plans. Otherwise ignored.',
+  })
+  @IsOptional()
+  @IsUUID()
+  businessId?: string;
 }
 
 /** The allowance behind an allowed decision. */

@@ -61,9 +61,22 @@
  * whole module leans: a capability that becomes reachable because a store was
  * briefly unreachable is a security failure, and a capability that becomes
  * unreachable for the same reason is an outage. The two are not equally bad.
+ *
+ * ## Whose plans (ADR-176, TASK-198b)
+ *
+ * Steps 4 and 6 read the caller's plans, except for a **business-audience key
+ * on a request about a business**: the subject guard wrote the owner as the
+ * `planHolder`, and with `business_plan_holder` on, those steps read
+ * `(owner, 'business')`. The business default plan and the owner's purchases
+ * apply, and the upgrade path is a business plan. An ownerless subject is
+ * refused at `plan`. Steps 1–3 and step 5 stay the caller's: who may act for
+ * the business is the scoped `RolesGuard` check, which `RequiresGuard` runs
+ * before this pipeline whenever the holder applies. A flag that cannot be read
+ * leaves the caller's plans, which is the answer before this change.
  */
 
 import {
+  FEATURE_KEY_META,
   allow,
   deny,
   isFeatureKey,
@@ -84,6 +97,9 @@ import { EntitlementMatrixService } from '../matrix/entitlement-matrix.service.j
 import { QuotaService, type QuotaOutcome, type QuotaRequest } from '../quota/quota.service.js';
 import type { EntitlementContext } from './entitlement-context.js';
 import { EntitlementMetrics } from './entitlement-metrics.js';
+
+/** The switch ADR-176 ships behind, default off. */
+export const PLAN_HOLDER_FLAG = 'business_plan_holder';
 
 export interface ResolveOptions {
   /**
@@ -206,8 +222,14 @@ export class EntitlementResolver {
       return { decision: deny('plan') };
     }
 
-    const audience: FeatureAudience = context.audience;
-    const userId = context.userId;
+    let audience: FeatureAudience = context.audience;
+    let userId = context.userId;
+    if (await this.usesPlanHolder(context, featureKey)) {
+      const holder = context.planHolder?.userId ?? null;
+      if (holder === null) return { decision: deny('plan') };
+      userId = holder;
+      audience = 'business';
+    }
 
     const entitlement = await this.stepOr('plan', undefined, () =>
       this.matrix.resolveKey(userId, audience, featureKey),
@@ -282,6 +304,22 @@ export class EntitlementResolver {
       decisions[key] = await this.can(context, key, { consume: false });
     }
     return decisions;
+  }
+
+  /**
+   * Whether steps 4 and 6 read the subject's owner for this key (ADR-176).
+   *
+   * True only for a business-audience key, on a request whose subject guard
+   * wrote a holder, with `business_plan_holder` on. `RequiresGuard` asks it to
+   * put the scoped role check before the pipeline. A flag that cannot be read
+   * answers false: the caller's plans, which is the behaviour before the flag.
+   */
+  async usesPlanHolder(context: EntitlementContext, featureKey: FeatureKey): Promise<boolean> {
+    if (context.planHolder === undefined) return false;
+    if (!FEATURE_KEY_META[featureKey].audience.includes('business')) return false;
+    return this.stepOr('plan', false, () =>
+      this.flags.isOn(PLAN_HOLDER_FLAG, buildFlagContext(flagRequestOf(context))),
+    );
   }
 
   /** Release a quota a guarded handler failed to earn. */
