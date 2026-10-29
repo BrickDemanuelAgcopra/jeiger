@@ -25343,7 +25343,7 @@
       ],
       "requestBody": null,
       "responses": {
-        "200": "application/json:ProductResponse",
+        "200": "application/json:ProductViewResponse",
         "404": "application/json:ErrorResponseDto"
       }
     }
@@ -25398,6 +25398,54 @@
       }
     }
   },
+  "/api/v1/products/{productId}/like": {
+    "put": {
+      "operationId": "ProductsController_like_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductLikeResponse",
+        "401": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "ProductsController_unlike_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductLikeResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/products/{productId}/rating": {
+    "put": {
+      "operationId": "ProductsController_rate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": "application/json:ProductRatingDto!",
+      "responses": {
+        "200": "application/json:ProductRatingResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/products/{productId}/stats": {
     "get": {
       "operationId": "ProductsController_stats_v1",
@@ -25408,6 +25456,36 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:ProductStatsResponse"
+      }
+    }
+  },
+  "/api/v1/products/{productId}/wishlist": {
+    "put": {
+      "operationId": "ProductsController_wish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductWishlistResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "ProductsController_unwish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductWishlistResponse",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -25427,6 +25505,22 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:ProductSearchResponse"
+      }
+    }
+  },
+  "/api/v1/products/viewer-state": {
+    "get": {
+      "operationId": "ProductsController_viewerState_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:ids!:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductViewerStatePageResponse",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

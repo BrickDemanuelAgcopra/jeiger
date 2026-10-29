@@ -33,6 +33,7 @@ import {
   ACTOR_PRINCIPAL,
   FakeQuickActions,
   FakeCassandra,
+  FakeLikeStore,
   FakeProductStore,
   FakeQueue,
   FakeRedisCounter,
@@ -40,6 +41,9 @@ import {
 } from './support/product-fakes.js';
 
 const DAY = utcDay(new Date());
+
+/** A second person, for the rules that are per account. */
+const OTHER_PRINCIPAL = { ...ACTOR_PRINCIPAL, id: 'ffffffff-2222-4333-8444-555555555555' };
 
 /** A `ProductService` narrowed to the one method `ProductActionService` calls. */
 class FakeProducts {
@@ -77,6 +81,7 @@ function build(configOverrides: Record<string, unknown> = {}) {
   const redis = new FakeRedisCounter();
   const businesses = new FakeBusinesses();
   const content = new FakeQuickActions();
+  const likes = new FakeLikeStore();
   const actions = new ProductActionService(
     cassandra as never,
     queue as never,
@@ -85,8 +90,9 @@ function build(configOverrides: Record<string, unknown> = {}) {
     new FakeProducts(store) as never,
     businesses as never,
     content as never,
+    likes as never,
   );
-  return { store, cassandra, queue, redis, businesses, actions, content };
+  return { store, cassandra, queue, redis, businesses, actions, content, likes };
 }
 
 /** The roll-up worker, with a `QueueService` narrowed to the dead-letter call. */
@@ -332,7 +338,8 @@ describe('the debounce', () => {
 
     await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
     queue.drain(); // what running the delayed job does to its id
-    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    // Somebody else: the same person's second like is not a new like (q1292).
+    await actions.record(product.id, { type: 'like' }, OTHER_PRINCIPAL, null);
 
     expect(queue.jobs).toHaveLength(2);
   });
@@ -365,13 +372,16 @@ describe('the debounce', () => {
 });
 
 describe('the daily like ceiling', () => {
+  // Three products, because one person's second like of one product is not a
+  // new like and spends nothing (q1292) — see `the toggles` below.
   it('allows likes up to `product.likes_per_user_per_day`', async () => {
     const { actions, store } = build({ 'product.likes_per_user_per_day': 2 });
-    const product = liveProduct(store);
+    const first = liveProduct(store, { id: 'first' });
+    const second = liveProduct(store, { id: 'second', slug: 'second' });
 
-    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    await actions.record(first.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
     await expect(
-      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+      actions.record(second.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
     ).resolves.toMatchObject({
       recorded: true,
     });
@@ -379,13 +389,15 @@ describe('the daily like ceiling', () => {
 
   it('refuses the one past it', async () => {
     const { actions, store } = build({ 'product.likes_per_user_per_day': 2 });
-    const product = liveProduct(store);
+    const first = liveProduct(store, { id: 'first' });
+    const second = liveProduct(store, { id: 'second', slug: 'second' });
+    const third = liveProduct(store, { id: 'third', slug: 'third' });
 
-    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
-    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    await actions.record(first.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    await actions.record(second.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
     await expect(
-      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+      actions.record(third.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
     ).rejects.toMatchObject({
       reason: 'rate_limited',
     });
@@ -443,6 +455,231 @@ describe('the daily like ceiling', () => {
       reason: 'rate_limited',
     });
     expect(cassandra.batches).toHaveLength(0);
+  });
+});
+
+/*
+ * TASK-181 · PRD §12 q1292. Like and Wishlist are toggles; Rate is the
+ * caller's one rating. Idempotent in their side effects, not only their state.
+ */
+/** What the daily like ceiling has spent, across every key. */
+const spent = (redis: FakeRedisCounter): number =>
+  [...redis.counts.values()].reduce((sum, value) => sum + value, 0);
+
+describe('the toggles', () => {
+  it('likes once however often it is pressed: one row, one charge, one log row', async () => {
+    const { actions, store, likes, redis, cassandra } = build();
+    const product = liveProduct(store);
+
+    expect(await actions.setLike(product.id, ACTOR_PRINCIPAL, 'GB', true)).toEqual({
+      liked: true,
+      likeCount: 1,
+    });
+    expect(await actions.setLike(product.id, ACTOR_PRINCIPAL, 'GB', true)).toEqual({
+      liked: true,
+      likeCount: 1,
+    });
+
+    expect(likes.rows.size).toBe(1);
+    expect(spent(redis)).toBe(1);
+    expect(cassandra.batches).toHaveLength(1);
+  });
+
+  it('treats the old POST like the same way, for v0.7.6 clients', async () => {
+    const { actions, store, likes, redis, cassandra } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+
+    expect(likes.rows.size).toBe(1);
+    expect(spent(redis)).toBe(1);
+    expect(cassandra.batches).toHaveLength(1);
+  });
+
+  it('un-likes, logging an `unlike` row, and a second un-like changes nothing', async () => {
+    const { actions, store, likes, cassandra } = build();
+    const product = liveProduct(store);
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, true);
+
+    expect(await actions.setLike(product.id, ACTOR_PRINCIPAL, null, false)).toEqual({
+      liked: false,
+      likeCount: 0,
+    });
+    expect(await actions.setLike(product.id, ACTOR_PRINCIPAL, null, false)).toEqual({
+      liked: false,
+      likeCount: 0,
+    });
+
+    expect(likes.rows.size).toBe(0);
+    expect(cassandra.batches).toHaveLength(2);
+    expect(cassandra.batches[1]?.[0]?.params).toContain('unlike');
+  });
+
+  it('spends the ceiling again for a like after an un-like — it is a new like', async () => {
+    const { actions, store, redis } = build();
+    const product = liveProduct(store);
+
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, true);
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, false);
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, true);
+
+    expect(spent(redis)).toBe(2);
+  });
+
+  it('keeps no like the ceiling refused', async () => {
+    const { actions, store, likes, cassandra } = build({ 'product.likes_per_user_per_day': 0 });
+    const product = liveProduct(store);
+
+    await expect(actions.setLike(product.id, ACTOR_PRINCIPAL, null, true)).rejects.toMatchObject({
+      reason: 'rate_limited',
+    });
+
+    expect(likes.rows.size).toBe(0);
+    expect(cassandra.batches).toHaveLength(0);
+  });
+
+  it('keeps no like whose log write failed, so a retry starts clean', async () => {
+    const { actions, store, likes, cassandra } = build();
+    const product = liveProduct(store);
+    cassandra.failing = true;
+
+    await expect(actions.setLike(product.id, ACTOR_PRINCIPAL, null, true)).rejects.toThrow();
+    expect(likes.rows.size).toBe(0);
+
+    cassandra.failing = false;
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, true);
+    expect(likes.rows.size).toBe(1);
+    expect(cassandra.batches).toHaveLength(1);
+  });
+
+  it('counts people, not presses', async () => {
+    const { actions, store } = build();
+    const product = liveProduct(store);
+
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, true);
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, true);
+    const result = await actions.setLike(product.id, OTHER_PRINCIPAL, null, true);
+
+    expect(result.likeCount).toBe(2);
+  });
+
+  it('un-likes a product archived since, and 404s an un-like of one nobody may see', async () => {
+    const { actions, store, likes } = build();
+    const product = liveProduct(store);
+    await actions.setLike(product.id, ACTOR_PRINCIPAL, null, true);
+    store.put({ ...product, status: 'archived' });
+
+    await expect(actions.setLike(product.id, ACTOR_PRINCIPAL, null, false)).resolves.toEqual({
+      liked: false,
+      likeCount: 0,
+    });
+    expect(likes.rows.size).toBe(0);
+
+    await expect(actions.setLike(product.id, ACTOR_PRINCIPAL, null, false)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+
+  it('refuses a like of a product that is not live', async () => {
+    const { actions, store, likes } = build();
+    const product = liveProduct(store, { status: 'draft' });
+
+    await expect(actions.setLike(product.id, ACTOR_PRINCIPAL, null, true)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    expect(likes.rows.size).toBe(0);
+  });
+
+  it('wishes and un-wishes through content, logging a change only', async () => {
+    const { actions, store, content, cassandra } = build();
+    const product = liveProduct(store);
+
+    expect(await actions.setWishlist(product.id, ACTOR_PRINCIPAL, null, true)).toEqual({
+      wished: true,
+      wishlistCount: 1,
+    });
+    await actions.setWishlist(product.id, ACTOR_PRINCIPAL, null, true);
+    expect(cassandra.batches).toHaveLength(1);
+
+    expect(await actions.setWishlist(product.id, ACTOR_PRINCIPAL, null, false)).toEqual({
+      wished: false,
+      wishlistCount: 0,
+    });
+    await actions.setWishlist(product.id, ACTOR_PRINCIPAL, null, false);
+    expect(cassandra.batches).toHaveLength(2);
+    expect(cassandra.batches[1]?.[0]?.params).toContain('unwishlist');
+    expect(content.wishlist.size).toBe(0);
+  });
+
+  it('does not spend the like ceiling on a wishlist', async () => {
+    const { actions, store, redis } = build({ 'product.likes_per_user_per_day': 0 });
+    const product = liveProduct(store);
+
+    await actions.setWishlist(product.id, ACTOR_PRINCIPAL, null, true);
+
+    expect(spent(redis)).toBe(0);
+  });
+
+  it('rates through content and answers the rating', async () => {
+    const { actions, store, content } = build();
+    const product = liveProduct(store);
+
+    expect(await actions.rate(product.id, ACTOR_PRINCIPAL, null, 4)).toEqual({ myRating: 4 });
+    expect(content.rated).toEqual([
+      { entityType: 'product', entityId: product.id, userId: ACTOR, rating: 4 },
+    ]);
+  });
+
+  it('answers a mixed page in the order asked, once per id, with the scale', async () => {
+    const { actions, store } = build({ 'review.rating_scale_max': 7 });
+    const liked = liveProduct(store, { id: 'liked' });
+    const wished = liveProduct(store, { id: 'wished', slug: 'wished' });
+    const rated = liveProduct(store, { id: 'rated', slug: 'rated' });
+    await actions.setLike(liked.id, ACTOR_PRINCIPAL, null, true);
+    await actions.setWishlist(wished.id, ACTOR_PRINCIPAL, null, true);
+    await actions.rate(rated.id, ACTOR_PRINCIPAL, null, 6);
+    // Somebody else's like is not this viewer's.
+    await actions.setLike(wished.id, OTHER_PRINCIPAL, null, true);
+
+    const page = await actions.viewerState(ACTOR_PRINCIPAL, [
+      'rated',
+      'liked',
+      'wished',
+      'liked',
+      'untouched',
+    ]);
+
+    expect(page).toEqual({
+      ratingScaleMax: 7,
+      items: [
+        { productId: 'rated', liked: false, wished: false, myRating: 6 },
+        { productId: 'liked', liked: true, wished: false, myRating: null },
+        { productId: 'wished', liked: false, wished: true, myRating: null },
+        { productId: 'untouched', liked: false, wished: false, myRating: null },
+      ],
+    });
+  });
+
+  it('gives the product view the people counts, and viewer fields only when signed in', async () => {
+    const { actions, store } = build();
+    const product = liveProduct(store);
+    await actions.setLike(product.id, OTHER_PRINCIPAL, null, true);
+    await actions.setWishlist(product.id, ACTOR_PRINCIPAL, null, true);
+
+    expect(await actions.viewFor(product.id, null)).toEqual({
+      likeCount: 1,
+      wishlistCount: 1,
+      ratingScaleMax: 5,
+    });
+    expect(await actions.viewFor(product.id, ACTOR_PRINCIPAL)).toEqual({
+      likeCount: 1,
+      wishlistCount: 1,
+      ratingScaleMax: 5,
+      liked: false,
+      wished: true,
+      myRating: null,
+    });
   });
 });
 

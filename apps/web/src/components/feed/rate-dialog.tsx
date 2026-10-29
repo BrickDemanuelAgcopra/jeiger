@@ -38,7 +38,7 @@ import {
   Icon,
   cn,
 } from '@jeiger/ui';
-import { PRODUCT_RATING_MAX, PRODUCT_RATING_MIN } from '@jeiger/contracts';
+import { DEFAULT_RATING_SCALE_MAX, RATING_FLOOR } from '@jeiger/contracts';
 
 import { recordProductAction, type ProductActionOutcome } from '@/actions/product.actions';
 import type { ActionResult } from '@/actions/action-result';
@@ -106,8 +106,8 @@ export function RateDialog({
               the labels in different subtrees and `~` would stop reaching them.
             */}
             <div className="flex flex-row-reverse justify-end gap-1">
-              {Array.from({ length: PRODUCT_RATING_MAX }, (_, index) => {
-                const value = PRODUCT_RATING_MAX - index;
+              {Array.from({ length: DEFAULT_RATING_SCALE_MAX }, (_, index) => {
+                const value = DEFAULT_RATING_SCALE_MAX - index;
                 const id = `${groupId}-${value}`;
 
                 return (
@@ -118,8 +118,8 @@ export function RateDialog({
                       name="rating"
                       value={value}
                       required
-                      min={PRODUCT_RATING_MIN}
-                      max={PRODUCT_RATING_MAX}
+                      min={RATING_FLOOR}
+                      max={DEFAULT_RATING_SCALE_MAX}
                       className="peer sr-only"
                     />
                     <label

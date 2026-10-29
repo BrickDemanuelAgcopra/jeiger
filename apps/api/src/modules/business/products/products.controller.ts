@@ -31,12 +31,23 @@
  * rating outside the configured scale. Neither is an entitlement denial, and
  * neither needs a `@Requires`: `collection.max_items` and
  * `review.rating_scale_max` are config rows, not plan capabilities.
+ *
+ * ## Like, Wishlist and Rate as state (TASK-181 · q1292)
+ *
+ * `PUT|DELETE :productId/like`, `PUT|DELETE :productId/wishlist` and
+ * `PUT :productId/rating` set the viewer's own state and answer it, each
+ * idempotent; `GET viewer-state` reads it back for a feed page in one call.
+ * The same posture as the actions route — signed in, no `@Requires`, the
+ * default throttler bucket and the daily like ceiling. `GET :productId` stays
+ * public and adds the people counts, and the viewer's state when the request
+ * carries a session (`@Req()`, never `@CurrentUser()` on a public route).
  */
 
 import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -45,6 +56,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -59,16 +71,22 @@ import {
 import { ProductActionSchema } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
-import { CurrentUser } from '../../identity/current-user.decorator.js';
+import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import {
   ProductActionDto,
   ProductActionResponse,
+  ProductLikeResponse,
   ProductParamDto,
-  ProductResponse,
+  ProductRatingDto,
+  ProductRatingResponse,
   ProductSearchQueryDto,
   ProductSearchResponse,
   ProductStatsResponse,
+  ProductViewerStatePageResponse,
+  ProductViewerStateQueryDto,
+  ProductViewResponse,
+  ProductWishlistResponse,
 } from './dto/product.dto.js';
 import { ProductActionRejectedError, ProductActionService } from './product-action.service.js';
 import { ProductSearchService } from './product-search.service.js';
@@ -125,15 +143,43 @@ export class ProductsController {
     });
   }
 
+  /**
+   * `GET /products/viewer-state?ids=…` — the viewer's like, Wishlist and rating
+   * for a feed page (q1292). Declared before `:productId` for the reason
+   * `search` is. Signed in: a visitor has no state to ask about.
+   */
+  @Get('viewer-state')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "The viewer's like, Wishlist and rating for a page of products.",
+    description: 'One row per id, in the order asked; `myRating` is null until rated.',
+  })
+  @ApiOkResponse({ type: ProductViewerStatePageResponse })
+  async viewerState(
+    @CurrentUser() principal: Principal,
+    @Query() query: ProductViewerStateQueryDto,
+  ): Promise<ProductViewerStatePageResponse> {
+    return this.actions.viewerState(principal, query.ids);
+  }
+
   @Get(':productId')
   @Public()
-  @ApiOperation({ summary: 'One live product, on a published listing.' })
-  @ApiOkResponse({ type: ProductResponse })
+  @ApiOperation({
+    summary: 'One live product, on a published listing.',
+    description:
+      'With the people who like it and have it in a Wishlist, and — signed in — the ' +
+      "viewer's own like, Wishlist and rating.",
+  })
+  @ApiOkResponse({ type: ProductViewResponse })
   @ApiNotFoundResponse({ description: 'No such product, or it is not live.' })
-  async get(@Param() params: ProductParamDto): Promise<ProductResponse> {
-    return translate(async () =>
-      toProductResponse(await this.products.getPublic(params.productId)),
-    );
+  async get(
+    @Req() request: RequestWithPrincipal,
+    @Param() params: ProductParamDto,
+  ): Promise<ProductViewResponse> {
+    return translate(async () => {
+      const product = toProductResponse(await this.products.getPublic(params.productId));
+      return { ...product, ...(await this.actions.viewFor(product.id, request.user ?? null)) };
+    });
   }
 
   /**
@@ -145,7 +191,12 @@ export class ProductsController {
    */
   @Get(':productId/stats')
   @Public()
-  @ApiOperation({ summary: 'Likes, wishlists, ratings, gifts, events, shares and visits.' })
+  @ApiOperation({
+    summary: 'Taps: likes, wishlists, ratings, gifts, events, shares and visits.',
+    description:
+      'How many times each was pressed (`HOME-6`). The people who like a product or hold it in ' +
+      'a Wishlist now are `likeCount` and `wishlistCount` on the product itself.',
+  })
   @ApiOkResponse({ type: ProductStatsResponse })
   async stats(@Param() params: ProductParamDto): Promise<ProductStatsResponse> {
     return translate(async () => {
@@ -194,12 +245,95 @@ export class ProductsController {
     });
     if (!parsed.success) {
       throw new BadRequestException(
-        'A rate action carries a rating from 1 to 5, and no other action carries one.',
+        'A rate action carries a rating, and no other action carries one.',
       );
     }
 
     return translate(async () =>
       this.actions.record(params.productId, parsed.data, principal, request.geo?.country ?? null),
+    );
+  }
+
+  /** `PUT /products/:productId/like` — like it; a second press is a no-op (q1292). */
+  @Put(':productId/like')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Like a product. Idempotent.',
+    description: 'Only a new like spends `product.likes_per_user_per_day` and writes a log row.',
+  })
+  @ApiOkResponse({ type: ProductLikeResponse })
+  @ApiTooManyRequestsResponse({ description: 'The daily like limit is spent.' })
+  async like(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+    @Param() params: ProductParamDto,
+  ): Promise<ProductLikeResponse> {
+    return translate(async () =>
+      this.actions.setLike(params.productId, principal, request.geo?.country ?? null, true),
+    );
+  }
+
+  /** `DELETE /products/:productId/like` — take the like back. Idempotent. */
+  @Delete(':productId/like')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Un-like a product. Idempotent.' })
+  @ApiOkResponse({ type: ProductLikeResponse })
+  async unlike(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+    @Param() params: ProductParamDto,
+  ): Promise<ProductLikeResponse> {
+    return translate(async () =>
+      this.actions.setLike(params.productId, principal, request.geo?.country ?? null, false),
+    );
+  }
+
+  /** `PUT /products/:productId/wishlist` — into the default Wishlist. Idempotent. */
+  @Put(':productId/wishlist')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Add a product to the viewer's Wishlist. Idempotent." })
+  @ApiOkResponse({ type: ProductWishlistResponse })
+  async wish(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+    @Param() params: ProductParamDto,
+  ): Promise<ProductWishlistResponse> {
+    return translate(async () =>
+      this.actions.setWishlist(params.productId, principal, request.geo?.country ?? null, true),
+    );
+  }
+
+  /** `DELETE /products/:productId/wishlist` — out of the default Wishlist. Idempotent. */
+  @Delete(':productId/wishlist')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Take a product out of the viewer's Wishlist. Idempotent." })
+  @ApiOkResponse({ type: ProductWishlistResponse })
+  async unwish(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+    @Param() params: ProductParamDto,
+  ): Promise<ProductWishlistResponse> {
+    return translate(async () =>
+      this.actions.setWishlist(params.productId, principal, request.geo?.country ?? null, false),
+    );
+  }
+
+  /** `PUT /products/:productId/rating` — the caller's one rating, upserted. */
+  @Put(':productId/rating')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Set the viewer's rating of a product.",
+    description: 'An upsert of their review; the scale is `review.rating_scale_max`.',
+  })
+  @ApiOkResponse({ type: ProductRatingResponse })
+  async rate(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+    @Param() params: ProductParamDto,
+    @Body() body: ProductRatingDto,
+  ): Promise<ProductRatingResponse> {
+    return translate(async () =>
+      this.actions.rate(params.productId, principal, request.geo?.country ?? null, body.rating),
     );
   }
 }

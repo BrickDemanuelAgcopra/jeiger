@@ -157,6 +157,24 @@ export class ReviewStore {
     });
   }
 
+  /**
+   * This author's rating of each of these entities that they have rated — the
+   * viewer-state page's stars (TASK-181), one query for a feed page. Every
+   * status counts, as {@link findByAuthor} does: it is their own review.
+   */
+  async ratingsByAuthor(
+    entityType: ReviewEntityType,
+    entityIds: readonly string[],
+    userId: string,
+  ): Promise<Map<string, number>> {
+    if (entityIds.length === 0) return new Map();
+    const rows = await this.repository(ReviewRow).find({
+      select: { entityId: true, rating: true },
+      where: { entityType, userId, entityId: In([...entityIds]) },
+    });
+    return new Map(rows.map((row) => [row.entityId, row.rating]));
+  }
+
   /** "Reviews I have written" — the profile tab, and the export. */
   async listByAuthor(userId: string, manager?: EntityManager): Promise<ReviewRow[]> {
     return this.repository(ReviewRow, manager).find({

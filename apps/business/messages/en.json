@@ -2035,8 +2035,8 @@
         "created": "Reviews"
       },
       "product": {
-        "likes": "Product likes",
-        "wishlists": "Wishlist adds",
+        "likes": "Product like taps",
+        "wishlists": "Wishlist taps",
         "ratings": "Product ratings",
         "gifts": "Products gifted",
         "event_creates": "Events created from a product",
