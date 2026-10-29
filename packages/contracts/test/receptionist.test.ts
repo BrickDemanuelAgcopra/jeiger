@@ -496,7 +496,7 @@ describe('settings and catalogues', () => {
   const catalogue = {
     languages: [EN, ES],
     voices: [
-      { key: 'warm', label: 'Warm', voices: { 'en-US': { twilio: 'Polly.Joanna-Neural' } } },
+      { key: 'warm', label: 'Warm', voices: { 'en-US': { telnyx: 'Polly.Joanna-Neural' } } },
     ],
   };
 
@@ -557,8 +557,8 @@ describe('receptionistCatalogueOf (P99c)', () => {
         key: 'warm',
         label: 'Warm',
         voices: {
-          'en-US': { twilio: 'Polly.Joanna-Neural' },
-          'fr-CA': { twilio: 'Polly.Gabrielle' },
+          'en-US': { telnyx: 'Polly.Joanna-Neural' },
+          'fr-CA': { telnyx: 'Polly.Gabrielle' },
         },
       },
     ],
@@ -610,21 +610,21 @@ describe('what the admin console reads (P99d)', () => {
     const voice = {
       key: 'warm',
       label: 'Warm',
-      voices: { 'en-US': { twilio: 'Polly.Joanna-Neural' }, 'es-US': { other: 'x' } },
+      voices: { 'en-US': { telnyx: 'Polly.Joanna-Neural' }, 'es-US': { other: 'x' } },
     };
-    expect(receptionistVoiceIdFor(voice, 'EN-us', 'twilio')).toBe('Polly.Joanna-Neural');
+    expect(receptionistVoiceIdFor(voice, 'EN-us', 'telnyx')).toBe('Polly.Joanna-Neural');
     // A voice is language-specific: es-MX never borrows es-US.
     expect(receptionistVoiceIdFor(voice, 'es-MX', 'other')).toBeUndefined();
     // Listed for the language but not for this provider: the provider's default voice.
-    expect(receptionistVoiceIdFor(voice, 'es-US', 'twilio')).toBeUndefined();
-    expect(receptionistVoiceIdFor(undefined, 'en-US', 'twilio')).toBeUndefined();
+    expect(receptionistVoiceIdFor(voice, 'es-US', 'telnyx')).toBeUndefined();
+    expect(receptionistVoiceIdFor(undefined, 'en-US', 'telnyx')).toBeUndefined();
   });
 
   it('is a strict wire schema that carries no business', () => {
     const status = {
       providers: [
         {
-          key: 'twilio',
+          key: 'telnyx',
           listed: true,
           implemented: true,
           credentials: true,

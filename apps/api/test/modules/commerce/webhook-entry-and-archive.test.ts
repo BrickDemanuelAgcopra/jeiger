@@ -168,8 +168,17 @@ describe('the Stripe Connect webhook route (TASK-191)', () => {
       STRIPE_WEBHOOK_SECRET: PLATFORM,
       STRIPE_CONNECT_WEBHOOK_SECRET: connect,
     };
+    // Shaped like EnvService: `get` throws on an unset key as `getOrThrow`
+    // does, which is what let TASK-191's `get` answer 500 in prod (TASK-194).
     const controller = new StripeWebhookController(
-      { get: (key: string) => secrets[key] } as never,
+      {
+        get: (key: string) => {
+          const value = secrets[key];
+          if (value === undefined) throw new TypeError(`Configuration key "${key}" does not exist`);
+          return value;
+        },
+        optional: (key: string) => secrets[key],
+      } as never,
       {
         dispatch: async (event: unknown) => {
           dispatched.push(event);

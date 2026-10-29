@@ -34,6 +34,10 @@ export const FEATURE_KEYS = [
   'event.create.template',
   'event.create.community',
   'event.create.elite_only',
+  // TASK-177 · `EVT-18`: Design with Canva; behind `canva`.
+  'canva.design',
+  // TASK-171 · `EVT-14`: inviting, removing and handing over to co-hosts; behind `meetup_cohosts`.
+  'event.cohosts',
   'rps.challenge',
   // P102a · `RPS-8`: buy, gift and equip cosmetics; behind `virtual_goods`.
   'rps.cosmetics',
@@ -46,6 +50,8 @@ export const FEATURE_KEYS = [
   'dating.superswipe',
   'dating.spotlight',
   'dating.note',
+  // TASK-210 · `PAY-2`: buying a consumables pack; behind `consumables` (PRD §12 q1337).
+  'wallet.purchase',
   'dating.backtrack',
   'dating.extend',
   'dating.rematch',
@@ -171,6 +177,8 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.create.template': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.create.community': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.create.elite_only': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'canva.design': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.cohosts': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
   'rps.cosmetics': { kind: 'boolean', audience: ['consumer'] },
   'gift.send': { kind: 'boolean', audience: ['consumer'] },
@@ -214,6 +222,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'dating.superswipe': { kind: 'quota', audience: ['consumer'] },
   'dating.spotlight': { kind: 'quota', audience: ['consumer'] },
   'dating.note': { kind: 'quota', audience: ['consumer'] },
+  'wallet.purchase': { kind: 'boolean', audience: ['consumer'] },
   'dating.backtrack': { kind: 'boolean', audience: ['consumer'] },
   'dating.extend': { kind: 'quota', audience: ['consumer'] },
   'dating.rematch': { kind: 'quota', audience: ['consumer'] },

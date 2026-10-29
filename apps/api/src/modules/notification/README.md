@@ -33,26 +33,26 @@ there is how a checkout times out.
 
 ## What it owns
 
-| File                          | Role                                                                          |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| `notifications.service.ts`    | `trigger()` — the whole public surface (`NotificationSender`)                 |
-| `template-store.service.ts`   | lookup, the locale ladder, and the audited admin writes                       |
-| `preferences.service.ts`      | per-category channel toggles; transactional templates bypass them             |
-| `suppression.service.ts`      | bounces, complaints, unsubscribes — nothing overrides these                   |
-| `inbox.service.ts`            | the in-app channel, and the API behind `/me/notifications`                    |
-| `notification-log.service.ts` | the two Cassandra delivery-log tables                                         |
-| `notification-metrics.ts`     | delivery success by provider (PDD §17)                                        |
-| `address.ts`                  | address normalisation, hashing, and the recipient key                         |
-| `unsubscribe-token.ts`        | the signed, non-expiring, address-free one-click token                        |
-| `pipeline/audience.ts`        | AND across dimensions, OR within one, unknown does not match                  |
-| `pipeline/renderer.ts`        | Handlebars in an isolated environment, then MJML; the compiled-template cache |
-| `pipeline/deep-links.ts`      | one stored path → `jeiger://…` and `https://jeiger.com/…`                     |
-| `pipeline/delay-policy.ts`    | immediate / scheduled / batched, and the job id that makes batching real      |
-| `pipeline/throttle.ts`        | the two Redis fixed-window counters                                           |
-| `providers/`                  | SMTP, SendGrid, Brevo, Twilio (SMS + voice), the console sink, FCM, APNs      |
-| `devices/`                    | `device_tokens` — where a push goes, and `/me/devices` (P34)                  |
-| `processors/`                 | the dispatch processor and the four channel processors                        |
-| `seed/`                       | the catalogue as rows: Account with copy and enabled, everything else off     |
+| File                          | Role                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| `notifications.service.ts`    | `trigger()` — the whole public surface (`NotificationSender`)                     |
+| `template-store.service.ts`   | lookup, the locale ladder, and the audited admin writes                           |
+| `preferences.service.ts`      | per-category channel toggles; transactional templates bypass them                 |
+| `suppression.service.ts`      | bounces, complaints, unsubscribes — nothing overrides these                       |
+| `inbox.service.ts`            | the in-app channel, and the API behind `/me/notifications`                        |
+| `notification-log.service.ts` | the two Cassandra delivery-log tables                                             |
+| `notification-metrics.ts`     | delivery success by provider (PDD §17)                                            |
+| `address.ts`                  | address normalisation, hashing, and the recipient key                             |
+| `unsubscribe-token.ts`        | the signed, non-expiring, address-free one-click token                            |
+| `pipeline/audience.ts`        | AND across dimensions, OR within one, unknown does not match                      |
+| `pipeline/renderer.ts`        | Handlebars in an isolated environment, then MJML; the compiled-template cache     |
+| `pipeline/deep-links.ts`      | one stored path → `jeiger://…` and `https://jeiger.com/…`                         |
+| `pipeline/delay-policy.ts`    | immediate / scheduled / batched, and the job id that makes batching real          |
+| `pipeline/throttle.ts`        | the two Redis fixed-window counters                                               |
+| `providers/`                  | SMTP, SendGrid, Brevo, Telnyx (SMS + voice, ADR-175), the console sink, FCM, APNs |
+| `devices/`                    | `device_tokens` — where a push goes, and `/me/devices` (P34)                      |
+| `processors/`                 | the dispatch processor and the four channel processors                            |
+| `seed/`                       | the catalogue as rows: Account with copy and enabled, everything else off         |
 
 The **catalogue** — which templates exist, which family each belongs to, which channels it fans out
 to, which variables a trigger must supply, and whether it is transactional — lives in

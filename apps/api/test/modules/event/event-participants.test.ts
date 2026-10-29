@@ -93,7 +93,14 @@ function build(
     activeMemberIds: vi.fn(),
     isActiveMember: vi.fn(),
   };
-  const access = new EventAccess(store as never, rbac as never, groups as never, {} as never);
+  const access = new EventAccess(
+    store as never,
+    rbac as never,
+    groups as never,
+    {} as never,
+    { isAccepted: async () => false, isLive: async () => false } as never,
+    { isOn: async () => false } as never,
+  );
   const throttle = new InviteThrottle(redis as never);
   const configStore = fakeConfig(config);
   const matches = new DateEventMatchRegistry(configStore);

@@ -1,6 +1,7 @@
 # ADR-018 — Phone and OTP, social identity, CAPTCHA, and what a mode is
 
 **Status:** Accepted · **Date:** 2026-09-07 · **Prompt:** P11 · TASK-011
+**Superseded in part by:** [ADR-175](ADR-175-telnyx-sms-and-voice.md) — §4's vendor only: the voice OTP is a Telnyx TeXML call logged as `telnyx-voice` (TASK-111); the rest of §4 stands.
 **Requirements:** PRD `AUTH-1` (phone and social paths), `AUTH-2`, `AUTH-4` (CAPTCHA), `AUTH-5` · **Design:** PDD §5.1 `otp_codes`, §5.2 `profiles`, §6 step 3, §15 · **Feature map:** §1
 
 ## Context

@@ -42,6 +42,7 @@ import { DataSource } from 'typeorm';
 
 import { DataRightsRegistry } from '../../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../../infra/data-rights/data-rights.types.js';
+import { EventCohostStore } from '../cohosts/event-cohost.store.js';
 import { EventStore } from '../event.store.js';
 import { EventTemplateStore } from '../templates/event-template.store.js';
 import { EventDraftStore } from './event-draft.store.js';
@@ -87,7 +88,16 @@ export interface EventTemplateExport {
   readonly createdAt: string;
 }
 
+/** TASK-171 · `EVT-14`: an event this account co-hosts, or was asked to. */
+export interface CohostingExport {
+  readonly eventId: string;
+  readonly status: string;
+  readonly invitedAt: string;
+  readonly answeredAt: string | null;
+}
+
 export interface EventExportSection {
+  readonly cohostings: CohostingExport[];
   readonly eventDrafts: EventDraftExport[];
   readonly eventTemplates: EventTemplateExport[];
   readonly organizedEvents: OrganizedEventExport[];
@@ -109,6 +119,7 @@ export class EventDraftDataRightsContributor implements OnModuleInit {
     private readonly registry: DataRightsRegistry,
     private readonly events: EventStore,
     private readonly templates: EventTemplateStore,
+    private readonly cohosts: EventCohostStore,
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
@@ -126,6 +137,8 @@ export class EventDraftDataRightsContributor implements OnModuleInit {
       const drafts = await this.store.deleteForUser(userId, manager);
       const participations = await this.events.deleteParticipationsFor(userId, manager);
       const hostings = await this.events.deleteHostingsFor(userId, manager);
+      // TASK-171: their co-host rows go; the rows they invited stop naming them.
+      const cohostings = await this.cohosts.eraseUser(userId, manager);
       // P87b. Cascades to `event_template_versions` and `_applications`.
       const templates = await this.templates.deleteForOwner(userId, manager);
 
@@ -170,6 +183,7 @@ export class EventDraftDataRightsContributor implements OnModuleInit {
           event_drafts: drafts,
           event_participants: participations,
           event_hosts: hostings,
+          event_cohosts: cohostings,
           event_templates: templates,
           events: deletedDrafts,
         },
@@ -179,14 +193,21 @@ export class EventDraftDataRightsContributor implements OnModuleInit {
   }
 
   private async exportFor(userId: string): Promise<EventExportSection> {
-    const [drafts, organized, participations, templates] = await Promise.all([
+    const [drafts, organized, participations, templates, cohostings] = await Promise.all([
       this.store.allForUser(userId),
       this.events.organizedBy(userId),
       this.events.participationsOf(userId),
       this.templates.listFor(userId, { limit: EXPORT_TEMPLATE_LIMIT, offset: 0 }),
+      this.cohosts.forUser(userId),
     ]);
 
     return {
+      cohostings: cohostings.map((row) => ({
+        eventId: row.eventId,
+        status: row.status,
+        invitedAt: row.invitedAt.toISOString(),
+        answeredAt: row.answeredAt?.toISOString() ?? null,
+      })),
       eventTemplates: templates.rows.map((row) => ({
         id: row.id,
         name: row.name,

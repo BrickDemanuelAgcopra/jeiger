@@ -152,7 +152,7 @@ const accountTemplates = [
     category: 'account',
     description:
       'One-time passcode for phone verification and login. The SMS channel is the primary ' +
-      'delivery and P11 adds the Twilio voice fallback on top of the same template.',
+      'delivery and P11 adds the voice fallback (Telnyx since TASK-111) on top of the same template.',
     source: 'P09 prompt ("Twilio (SMS + voice OTP)"); PRD AUTH-1, AUTH-2',
     channels: ['sms', 'email'],
     variables: ['code', 'expiresInMinutes'],
@@ -902,6 +902,41 @@ const eventTemplates = [
     channels: ['email', 'sms', 'push', 'inbox'],
     // P48 fires it to Yes and Maybe attendees on `event.cancelled`.
     variables: ['eventTitle', 'startsAt', 'reason', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
+   * TASK-171 · `EVT-14`. A co-host invitation and its answer, and a cancel by
+   * a co-host, which the creator hears about (PRD EVT-14: "a cancel notifies
+   * the creator").
+   */
+  define({
+    key: 'events.cohost_invited',
+    category: 'events',
+    description: 'Somebody asked you to co-host their event.',
+    source: 'PRD EVT-14; PDD §8.13',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'invitedByName'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.cohost_answered',
+    category: 'events',
+    description: 'Somebody you asked to co-host accepted or declined.',
+    source: 'PRD EVT-14; PDD §8.13',
+    channels: ['push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'cohostName', 'answer'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'events.cancelled_by_cohost',
+    category: 'events',
+    description: 'A co-host cancelled your event.',
+    source: 'PRD EVT-14 ("a cancel notifies the creator"); PDD §8.13',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'cohostName', 'reason'],
     transactional: false,
     placeholder: false,
   }),

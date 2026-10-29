@@ -42,6 +42,11 @@ const SENSITIVE_KEYS = [
   'clientSecret',
   'client_secret',
   'access_token',
+  // TASK-177 · Canva's OAuth (q1286): the refresh token in a token answer, and the
+  // PKCE verifier in a token request — either one is a credential while it lives.
+  'refresh_token',
+  'code_verifier',
+  'codeVerifier',
   // P91c · a provider's credential stored in the integration registry
   // (`PUT /admin/integrations/providers/:key/credential`). A webhook's signing
   // secret is `secret`, above.

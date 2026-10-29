@@ -29,9 +29,10 @@
  *
  * ## No provider credential is involved
  *
- * The call is signed with a token **the test chose**, given to `api-core` as
- * `TWILIO_AUTH_TOKEN` beside a made-up account SID and an `.invalid` webhook
- * base (see `VOICE_WEBHOOK_REQUIRED`). The number is planted because buying one
+ * The call is signed as Telnyx signs one (TASK-111, ADR-175) with an Ed25519
+ * key **the test was given**, whose public half `api-core` holds as
+ * `TELNYX_PUBLIC_KEY` beside a made-up API key and an `.invalid` webhook base
+ * (see `VOICE_WEBHOOK_REQUIRED`). The number is planted because buying one
  * is a purchase; the purchase this spec presses is refused before any provider
  * is asked. Nothing leaves the machine.
  *
@@ -311,20 +312,20 @@ test('a call to the number lands in the log; the owner filters it, reads it and 
   const sid = callSid();
   const menu = await ringVoiceWebhook('incoming', { CallSid: sid, From: CALLER, To: number });
   expect(menu.status).toBe(200);
-  expect(menu.twiml).toContain('Thanks for calling the House. Nora speaking.');
-  expect(menu.twiml).toContain('Para Español');
-  const call = nextTurnQuery(menu.twiml);
+  expect(menu.texml).toContain('Thanks for calling the House. Nora speaking.');
+  expect(menu.texml).toContain('Para Español');
+  const call = nextTurnQuery(menu.texml);
   const english = await ringVoiceWebhook('turn', { CallSid: sid, Digits: '1' }, call);
-  expect(english.twiml).toContain('input="speech"');
+  expect(english.texml).toContain('input="speech"');
   const asked = await ringVoiceWebhook(
     'turn',
     { CallSid: sid, SpeechResult: 'Are you open on Sundays?' },
     call,
   );
-  expect(asked.twiml).toMatch(/message/u);
+  expect(asked.texml).toMatch(/message/u);
   const message = 'This is Ana, please call me back about a leaking boiler.';
   const taken = await ringVoiceWebhook('turn', { CallSid: sid, SpeechResult: message }, call);
-  expect(taken.twiml).toContain('<Hangup');
+  expect(taken.texml).toContain('<Hangup');
   await ringVoiceWebhook('status', { CallSid: sid, CallStatus: 'completed', CallDuration: '75' });
 
   const [row] = await receptionistCallRows(businessId);
@@ -363,7 +364,7 @@ test('a call to the number lands in the log; the owner filters it, reads it and 
     From: CALLER,
     To: number,
   });
-  expect(again.twiml).toContain('<Reject');
+  expect(again.texml).toContain('<Reject');
 
   await shown(page, 'receptionist-unblock').click();
   await expect(shown(page, 'receptionist-block')).toBeVisible();
@@ -386,7 +387,7 @@ test('without the add-on a call is refused, and the log, the call and blocking s
     From: OTHER_CALLER,
     To: number,
   });
-  expect(refused.twiml).toContain('not taking calls');
+  expect(refused.texml).toContain('not taking calls');
 
   const rows = await receptionistCallRows(businessId);
   expect(rows.map((row) => row.outcome)).toEqual(['message', 'spam', 'refused']);

@@ -53,7 +53,7 @@ import { LoginResultSchema, MfaVerifyRequestSchema } from '@jeiger/contracts';
 import { ApiError, apiFetch, CREDENTIAL_TIMEOUT_MS } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CsrfError } from '@/lib/server/csrf';
-import { clearSession, refreshToken, writeSession, type Viewer } from '@/lib/server/session';
+import { clearSession, writeSession, type Viewer } from '@/lib/server/session';
 import { CSRF_FIELD } from '@/lib/server/csrf';
 import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
 import {
@@ -463,31 +463,6 @@ export async function verifyMfaAction(
   }
 
   redirect(safeReturnTo(field(form, 'next')));
-}
-
-/** Sign out. A form post, so it works with scripting off. */
-export async function logoutAction(form: FormData): Promise<void> {
-  const blocked = await guard(form);
-  // Even a rejected sign-out clears locally: "log me out" must always end at
-  // "you are logged out", which is the API's own rule for its logout endpoint.
-  if (blocked === null) {
-    try {
-      const token = await refreshToken();
-      if (token !== undefined) {
-        await apiFetch({
-          forward: await forwardedFromHeaders(),
-          method: 'POST',
-          path: '/auth/logout',
-          body: { refreshToken: token },
-        });
-      }
-    } catch {
-      // Deliberately swallowed — see above.
-    }
-  }
-
-  await clearSession();
-  redirect('/login');
 }
 
 /** Re-exported so a form can render the hidden field without importing the guard. */

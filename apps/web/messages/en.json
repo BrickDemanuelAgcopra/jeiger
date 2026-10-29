@@ -510,6 +510,7 @@
     "quotaUsed": "You've used what your plan allows for this, for now.",
     "quotaUsedUntil": "You've used what your plan allows for this. More from {at, date, medium} {at, time, short}.",
     "upgradeLabel": "Upgrade",
+    "giftUnavailable": "This shop isn’t set up for gifts yet",
     "dateInvitee": {
       "title": "A date around {name}",
       "description": "Who is the date with? Your matches can be invited straight away.",
@@ -1070,7 +1071,8 @@
         "cost-share": "Cost sharing",
         "send": "Send invitations",
         "rsvps": "RSVPs",
-        "registration-form": "Registration form"
+        "registration-form": "Registration form",
+        "cohosts": "Co-hosts"
       },
       "unnamed": "A friend",
       "notEditable": "This event can no longer be edited."
@@ -1115,6 +1117,18 @@
       "coverSet": "A cover photo is set. Upload another to replace it.",
       "uploading": "Uploading…",
       "uploadFailed": "That photo could not be uploaded.",
+      "canva": {
+        "heading": "Design with Canva",
+        "hint": "Make a 1080×1080 cover in Canva, then bring it back here. It is checked like any upload.",
+        "connect": "Connect Canva",
+        "reconnect": "Connect Canva again",
+        "design": "Design in Canva",
+        "open": "Open your design in Canva (new tab)",
+        "import": "Use my Canva design",
+        "imported": "Your Canva design is the cover.",
+        "importedPending": "Your Canva design is the cover; it shows once it has been checked.",
+        "disconnect": "Disconnect Canva"
+      },
       "ai": {
         "prompt": "Describe the event in a sentence",
         "button": "Write a description for me"
@@ -1944,6 +1958,35 @@
         "required": "Please answer this question."
       },
       "checkAbove": "Check the answer marked above, then try again."
+    },
+    "cohosts": {
+      "hint": "Co-hosts change the details, invite guests and send updates with you. Up to {max}.",
+      "empty": "Nobody co-hosts this event yet.",
+      "listLabel": "Co-hosts",
+      "full": "This event has {max} co-hosts, the most it can have.",
+      "status": {
+        "pending": "Invited",
+        "accepted": "Co-host"
+      },
+      "handOver": "Make {name} the creator",
+      "handOverShort": "Make creator",
+      "withdraw": "Withdraw the invitation to {name}",
+      "withdrawShort": "Withdraw",
+      "remove": "Remove {name} as a co-host",
+      "removeShort": "Remove",
+      "leave": "Stop co-hosting",
+      "pickerHeading": "Ask someone to co-host",
+      "pickerSearchLabel": "Find a friend or past guest",
+      "pickerSearching": "Searching…",
+      "pickerEmpty": "Friends, past guests and people in your groups appear here.",
+      "pickerNoMatch": "Nobody by that name.",
+      "pickerListLabel": "People you can ask",
+      "ask": "Ask {name} to co-host",
+      "askShort": "Ask",
+      "invitationHeading": "{name} asked you to co-host",
+      "invitationHint": "As a co-host you can change the details, invite guests and send updates.",
+      "accept": "Accept",
+      "decline": "Decline"
     }
   },
   "messages": {

@@ -275,33 +275,52 @@ export const paymentsEnv = {
 } as const;
 
 /** Notification channel adapters (PDD §12). */
+/*
+ * Telnyx SMS and voice (TASK-111, ADR-175, PRD §12 q1221) — every key optional,
+ * like every other provider's: a capability without its keys reports itself
+ * unavailable, and `api-core` and both workers boot with none of them.
+ */
 export const messagingEnv = {
-  TWILIO_ACCOUNT_SID: z.string().min(1),
-  TWILIO_AUTH_TOKEN: secret(),
-  TWILIO_MESSAGING_SERVICE_SID: z.string().min(1),
+  /** API v2 key (`Authorization: Bearer`): every outbound Telnyx call. */
+  TELNYX_API_KEY: secret().optional(),
   /**
-   * Caller id for the voice OTP fallback (`AUTH-1`, P09/P11). Optional because
-   * a Messaging Service covers SMS on its own and a deployment without voice
-   * should not be forced to buy a number to boot.
+   * The account's Ed25519 public key, base64 of 32 bytes (Mission Control ▸
+   * Keys & Credentials ▸ Public Key), that every webhook's
+   * `telnyx-signature-ed25519` is checked against. Unset, every Telnyx webhook
+   * answers 503 — inbound texting is one-way.
    */
-  TWILIO_VOICE_FROM_NUMBER: z.string().min(1).optional(),
+  TELNYX_PUBLIC_KEY: z
+    .string()
+    .regex(/^[A-Za-z0-9+/]{43}=$/u, 'base64 of a 32-byte Ed25519 public key')
+    .optional(),
   /**
-   * The exact public URL Twilio posts inbound SMS to (`RST-2` two-way texting,
-   * P97b) — `/api/v1/webhooks/sms/twilio` behind this deployment's host.
-   * Twilio signs the URL it called, so it cannot be derived from a request that
-   * crossed a proxy. Optional: unset, inbound texts are refused with 503 and
-   * the Guest Manager's texting is one-way.
+   * The Messaging Profile whose number pool sends every SMS (`from` omitted);
+   * its Advanced Opt-Out answers STOP/HELP. With the API key, SMS is available.
    */
-  TWILIO_SMS_INBOUND_URL: z.url().optional(),
+  TELNYX_MESSAGING_PROFILE_ID: z.string().min(1).optional(),
   /**
-   * The public base Twilio calls the AI receptionist's voice webhooks under
-   * (`AIP-1`, P99a) — `…/api/v1/webhooks/voice/twilio` behind this
-   * deployment's host, without a trailing slash; the route appends
-   * `/incoming`, `/turn`… Signed like the SMS URL, so it cannot be derived from
-   * a request. Optional: unset, no number can be provisioned and every voice
-   * webhook is refused with 503.
+   * The voice OTP fallback (`AUTH-2`): the TeXML application (with an outbound
+   * voice profile) the call is placed through, and the caller id it shows.
+   * Either unset, "call me instead" is not offered.
    */
-  TWILIO_VOICE_WEBHOOK_BASE_URL: z
+  TELNYX_VOICE_CONNECTION_ID: z.string().min(1).optional(),
+  TELNYX_VOICE_FROM_NUMBER: z
+    .string()
+    .regex(/^\+[1-9]\d{1,14}$/u, 'E.164')
+    .optional(),
+  /**
+   * The outbound voice profile each receptionist or call-tracking number's own
+   * TeXML application is created with, so its `<Dial>` can reach the PSTN.
+   */
+  TELNYX_OUTBOUND_VOICE_PROFILE_ID: z.string().min(1).optional(),
+  /**
+   * The public base Telnyx calls the AI receptionist's voice webhooks under
+   * (`AIP-1`) — `…/api/v1/webhooks/voice/telnyx` behind this deployment's
+   * host, without a trailing slash; the route appends `/incoming`, `/turn`…
+   * Optional: unset, no number can be provisioned and every voice webhook is
+   * refused with 503.
+   */
+  TELNYX_VOICE_WEBHOOK_BASE_URL: z
     .url({ protocol: /^https$/u })
     .refine((value) => !value.endsWith('/'), 'No trailing slash')
     .optional(),
@@ -445,6 +464,18 @@ export const callsEnv = {
  */
 export const conferencingEnv = {
   ZOOM_OAUTH_CLIENT_SECRET: secret().optional(),
+} as const;
+
+/**
+ * Design with Canva (`EVT-18`, TASK-177, PRD §12 q1269, q1286).
+ *
+ * The Canva Connect app's client secret, in `api-core` and nowhere else: it
+ * does every token call, and the web's `/api/canva/callback` only forwards the
+ * code and state. The client id is the `canva.client_id` config row. Optional:
+ * absent, Design with Canva reports unavailable.
+ */
+export const canvaEnv = {
+  CANVA_CLIENT_SECRET: secret().optional(),
 } as const;
 
 /** How a service reaches the Colyseus RPS server (PDD §9). */
@@ -608,6 +639,7 @@ export const apiEnvSchema = z.object({
   ...chatExtrasEnv,
   ...callsEnv,
   ...conferencingEnv,
+  ...canvaEnv,
   ...gameClientEnv,
   ...cmsRevalidationEnv,
   ...webhooksEnv,

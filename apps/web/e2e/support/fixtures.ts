@@ -1671,6 +1671,27 @@ export async function clearConfig(key: string): Promise<void> {
 }
 
 /**
+ * TASK-177: an event's cover as the database holds it — the media row
+ * `events.cover_media_id` names, its moderation status and its variants.
+ */
+export async function eventCoverMedia(
+  eventId: string,
+): Promise<{ id: string; status: string; variants: string[] } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; status: string; variants: string[] }>(
+      `SELECT m.id, m.status, ARRAY(SELECT jsonb_object_keys(m.variants_json)) AS variants
+         FROM events e JOIN media m ON m.id = e.cover_media_id
+        WHERE e.id = $1`,
+      [eventId],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/**
  * A capability on the **consumer** default plan, for an account that holds it.
  *
  * `entitlements` ships empty, so on a fresh database every `@Requires()` denies
@@ -4406,6 +4427,45 @@ export async function restoreFlagRow(key: string, row: FlagRow): Promise<void> {
   await setFlag(key, row.state as 'enabled' | 'disabled' | 'beta', row.targeting);
 }
 
+/**
+ * TASK-193 (PRD §12 q1302): a business's Connect account with payouts enabled,
+ * as Stripe's onboarding would leave it — written directly, since a test has no
+ * Express account to finish. `stripe_account_id` is per business, so a re-run
+ * replaces rather than collides.
+ */
+export async function seedPayableBusiness(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM payout_accounts WHERE owner_type = 'business' AND owner_id = $1`,
+      [businessId],
+    );
+    await client.query(
+      `INSERT INTO payout_accounts
+         (owner_type, owner_id, stripe_account_id, country, default_currency, status,
+          charges_enabled, payouts_enabled, details_submitted)
+       VALUES ('business', $1, $2, 'GB', 'GBP', 'enabled', true, true, true)`,
+      [businessId, `acct_e2e_${businessId.replaceAll('-', '').slice(0, 16)}`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Take the accounts `seedPayableBusiness` wrote away again. */
+export async function cleanUpPayableBusinesses(businessIds: readonly string[]): Promise<void> {
+  if (businessIds.length === 0) return;
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM payout_accounts WHERE owner_type = 'business' AND owner_id = ANY($1::uuid[])`,
+      [[...businessIds]],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 /** Turn a flag on, untargeted — `enableFlag`, but leaving no targeting another spec wrote. */
 export async function enableFlagUntargeted(key: string): Promise<void> {
   await setFlag(key, 'enabled', {});
@@ -4938,5 +4998,25 @@ export async function retireStorefronts(prefix: string): Promise<void> {
   } finally {
     await client.end();
     await redisDel(keys);
+  }
+}
+
+/* ------------------------------------------- session revocations (TASK-199b) */
+
+/**
+ * The `revoked_reason` of every session the account holds, oldest first;
+ * `null` for a live one. TASK-199b's two-tab spec asserts no
+ * `reuse_detected`: two tabs refreshing with one token revoke the family.
+ */
+export async function sessionRevocations(userId: string): Promise<readonly (string | null)[]> {
+  const client = await connect();
+  try {
+    const result = await client.query<{ revoked_reason: string | null }>(
+      `SELECT revoked_reason FROM user_sessions WHERE user_id = $1 ORDER BY created_at`,
+      [userId],
+    );
+    return result.rows.map((row) => row.revoked_reason);
+  } finally {
+    await client.end();
   }
 }

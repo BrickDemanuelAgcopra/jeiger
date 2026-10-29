@@ -178,6 +178,8 @@ describe('POST /gifts', () => {
       // P84a: the suggestions service is a second constructor argument and is
       // not reached on this path.
       {} as never,
+      // TASK-193: the payability service, not reached on this path.
+      {} as never,
     );
     await expect(
       controller.send(

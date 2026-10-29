@@ -54,7 +54,7 @@ import { AdminNotificationTemplatesController } from './admin-notification-templ
 import { BroadcastAudienceRegistry } from './broadcasts/broadcast-audience.registry.js';
 import { SegmentRuleRegistry } from './broadcasts/segments/segment-rule.registry.js';
 import { InboundSmsRegistry } from './inbound/inbound-sms.registry.js';
-import { TwilioInboundController } from './inbound/twilio-inbound.controller.js';
+import { TelnyxInboundController } from './inbound/telnyx-inbound.controller.js';
 import {
   IsAudienceRuleConstraint,
   IsDelayPolicyConstraint,
@@ -97,7 +97,7 @@ import { PushAdapter } from './providers/push.adapter.js';
 import { SendGridEmailAdapter } from './providers/sendgrid-email.adapter.js';
 import { SmsProviderRegistry } from './providers/sms-provider.registry.js';
 import { SmtpEmailAdapter } from './providers/smtp-email.adapter.js';
-import { TwilioAdapter } from './providers/twilio-sms.adapter.js';
+import { TelnyxAdapter } from './providers/telnyx-sms.adapter.js';
 import { TemplateStore } from './template-store.service.js';
 import { VoiceOtpService } from './providers/voice-otp.service.js';
 import { UnsubscribeController } from './unsubscribe.controller.js';
@@ -152,7 +152,7 @@ export class NotificationModule {
         MeDevicesController,
         AdminNotificationTemplatesController,
         UnsubscribeController,
-        TwilioInboundController,
+        TelnyxInboundController,
       ],
       providers: [
         NotificationsService,
@@ -197,7 +197,7 @@ export class NotificationModule {
         SmtpEmailAdapter,
         SendGridEmailAdapter,
         BrevoEmailAdapter,
-        TwilioAdapter,
+        TelnyxAdapter,
         ConsoleSmsAdapter,
         // Two transports behind one fan-out: the *device* chooses the vendor,
         // so unlike email these are not interchangeable and there is no

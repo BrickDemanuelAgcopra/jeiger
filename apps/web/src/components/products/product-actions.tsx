@@ -17,7 +17,7 @@
  * (the phone's product screen's reasoning).
  */
 
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ProductCardAction, ProductCardAvailability } from '@jeiger/ui';
@@ -40,6 +40,13 @@ export interface ProductActionsProps {
   readonly visitUrl: string | null;
   /** This page as a sign-in destination, for an `upgrade` signed out. */
   readonly signInHref: string;
+  /**
+   * TASK-193 (PRD §12 q1302): why Gift this cannot be used for this shop. Given,
+   * the button is `aria-disabled`, still focusable, described by the sentence,
+   * and does nothing. Absent — including when payability is unknown (q1304) —
+   * Gift this is drawn as before.
+   */
+  readonly giftUnavailable?: string;
 }
 
 export function ProductActions({
@@ -51,7 +58,9 @@ export function ProductActions({
   share,
   visitUrl,
   signInHref,
+  giftUnavailable,
 }: ProductActionsProps): React.JSX.Element {
+  const giftReasonId = useId();
   const t = useTranslations('products.actions');
   const tFeed = useTranslations('feed');
   const router = useRouter();
@@ -212,7 +221,26 @@ export function ProductActions({
             {mark('rate')}
           </Button>
         ) : null}
-        {shows('gift') ? (
+        {shows('gift') && giftUnavailable !== undefined ? (
+          // q1302: drawn and explained, but inert. `aria-disabled` rather than
+          // `disabled`, which would take it out of the tab order with its reason.
+          <span className="inline-flex flex-col gap-1">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-disabled="true"
+              aria-describedby={giftReasonId}
+              className="cursor-default text-foreground-muted"
+              onClick={(event) => event.preventDefault()}
+            >
+              <Icon name="gift" />
+              {t('gift')}
+            </Button>
+            <span id={giftReasonId} className="type-caption text-foreground-muted">
+              {giftUnavailable}
+            </span>
+          </span>
+        ) : shows('gift') ? (
           <Button
             variant="secondary"
             size="sm"

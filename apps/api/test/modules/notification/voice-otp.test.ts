@@ -44,10 +44,10 @@ function build(
   );
 
   const call = vi.fn(async (_message: { to: string; message: string }) => {
-    if (options.callResult === 'throws') throw new Error('twilio is down');
+    if (options.callResult === 'throws') throw new Error('telnyx is down');
     return options.callResult === 'undefined'
       ? undefined
-      : { provider: 'twilio', messageId: 'CA1' };
+      : { provider: 'telnyx', messageId: 'v3:call-1' };
   });
 
   const service = new VoiceOtpService(
@@ -75,7 +75,7 @@ describe('placing the call', () => {
   it('speaks the administrator’s template, with the digits spaced', async () => {
     const { service, call, resolve } = build({ body: DEFAULT_BODY });
 
-    expect(await service.call(request)).toEqual({ placed: true, provider: 'twilio-voice' });
+    expect(await service.call(request)).toEqual({ placed: true, provider: 'telnyx-voice' });
     // The same key, channel and locale ladder the SMS uses — one piece of copy,
     // edited in one place.
     expect(resolve).toHaveBeenCalledWith('account.otp', 'sms', undefined);
@@ -99,10 +99,10 @@ describe('placing the call', () => {
     expect(entry).toMatchObject({
       templateKey: 'account.otp',
       channel: 'sms',
-      provider: 'twilio-voice',
+      provider: 'telnyx-voice',
       outcome: 'sent',
       recipientKey: 'u1',
-      providerMessageId: 'CA1',
+      providerMessageId: 'v3:call-1',
     });
     // The log service hashes it; what reaches it is the raw destination and
     // nothing else. `notification-log.service.ts` is where that is enforced.
@@ -150,7 +150,7 @@ describe('when the call cannot be placed', () => {
     expect(await service.call(request)).toEqual({ placed: false, reason: 'provider_failed' });
     expect(record.mock.calls[0]?.[0]).toMatchObject({
       outcome: 'failed',
-      error: 'twilio is down',
+      error: 'telnyx is down',
     });
   });
 });

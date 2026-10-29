@@ -58,6 +58,7 @@ import { canAll } from '@/lib/server/can';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
 import { cardAvailability, SIGNED_OUT_AVAILABILITY } from '@/lib/server/feed';
+import { giftPayable } from '@/lib/server/gifts';
 import { cachedImages } from '@/lib/server/media';
 import { productById, productCommentReplies, productComments } from '@/lib/server/product-page';
 import { hasSessionCookie } from '@/lib/server/session';
@@ -112,7 +113,7 @@ export default async function ProductPage({
   // A product whose listing is gone or hidden has nowhere to be bought.
   if (shop === null) notFound();
 
-  const [mine, reviewReasons, commentReasons, availability, replies, reviewImages] =
+  const [mine, reviewReasons, commentReasons, availability, replies, reviewImages, payable, tFeed] =
     await Promise.all([
       signedIn ? myReview('product', product.id) : Promise.resolve(null),
       signedIn ? reportReasons('review') : Promise.resolve([]),
@@ -120,6 +121,9 @@ export default async function ProductPage({
       signedIn ? availabilityForViewer() : Promise.resolve(SIGNED_OUT_AVAILABILITY),
       repliesOf(comments.items),
       cachedImages(page.items.flatMap((review) => review.mediaIds)),
+      // TASK-193 (q1302): unknown (signed out, flag off, a failure) is `true`.
+      signedIn ? giftPayable(product.businessId) : Promise.resolve(true),
+      getTranslations('feed'),
     ]);
 
   const photos = product.images
@@ -219,6 +223,7 @@ export default async function ProductPage({
             share={{ url: shareUrl, appUrl: shareUrl }}
             visitUrl={visitUrl}
             signInHref={signInHref}
+            {...(payable ? {} : { giftUnavailable: tFeed('giftUnavailable') })}
           />
 
           {product.description === null ? null : (

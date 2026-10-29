@@ -50,9 +50,13 @@
  * have an opinion about it.
  *
  * Only a **discriminated union** can be bitten by this — for an ordinary strict
- * object an `undefined`-valued optional key is recognised and accepted — so the
- * two invitation answer routes are the whole blast radius today.
- * `test/common/as-submitted.test.ts` pins both halves.
+ * object an `undefined`-valued optional key is recognised and accepted. The
+ * invitation answers were the first; `POST /gifts`, whose recipient union sits
+ * one level down, was the second (TASK-196: every send answered 400 on prod).
+ * A nested DTO is its own instance, so it needs its own call.
+ * `test/common/as-submitted.test.ts` pins both halves, and
+ * `test/modules/commerce/gifts/gift-send-pipe.test.ts` drives the gift route
+ * through the real pipe.
  */
 
 /**

@@ -3,14 +3,24 @@
 /**
  * Adding a business and claiming one (`BIZ-2`, feature map §8).
  *
- * ## The pin is two numbers, and it is required
+ * ## The pin is required, and there are three ways to give it
  *
  * `AddBusinessPayloadSchema` requires coordinates, and
  * `validateBusinessCoordinates` refuses `(0, 0)` at the API — because that is
- * exactly what a form submits when the map never loaded, and it would put a
- * shop in the Gulf of Guinea and into every "near me" search run from a browser
- * with no location. A map picker needs a tile provider and a key this
- * deployment may not have; PRD §12 carries it.
+ * exactly what a form submits when the map never loaded. Nobody knows their
+ * shop's latitude, so (TASK-195b) the one Map location field takes `lat, lng`
+ * or a maps link pasted from the address bar, "Use my current location" fills
+ * it from the browser, and an empty one is geocoded from the address when the
+ * deployment has a provider. Only when all three come up empty does the form
+ * ask — on the field, in words.
+ *
+ * ## A refusal keeps everything typed, and says which field
+ *
+ * The owner's first attempt on prod (2026-10-26) ended at one sentence: the
+ * errors were never bound to the controls, and a React 19 `<form action>`
+ * resets its fields after every submission, the failed ones included. So the
+ * form submits from `onSubmit` (no reset), and each control shows its own
+ * message.
  *
  * ## The email is verified before anybody reviews the submission
  *
@@ -27,71 +37,212 @@
  * insist.
  */
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import type { BusinessSubmission, Category } from '@jeiger/contracts';
-import { Button, Checkbox, Input } from '@jeiger/ui';
+import { Button, Checkbox, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { addBusinessAction, claimBusinessAction } from '@/actions/submission.actions';
 import { FormMessage } from '@/components/form-message';
 import { MediaUploader } from '@/components/media/media-uploader';
+import { controlFor } from '@/lib/add-business-form';
 
 export function AddBusinessForm({
   categories,
+  countries,
   csrfField,
 }: {
   readonly categories: readonly Category[];
+  /** ISO 3166-1 alpha-2 codes with their names in the viewer's language, sorted. */
+  readonly countries: readonly { readonly code: string; readonly name: string }[];
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
   const t = useTranslations('listing');
+  const tAdd = useTranslations('addBusiness');
   const tPicker = useTranslations('picker');
   const [state, action, pending] = useActionState<
     ActionResult<BusinessSubmission> | undefined,
     FormData
   >(addBusinessAction, IDLE);
+  const [, startTransition] = useTransition();
+  const [pin, setPin] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState<string | null>(null);
+
+  /** The control's message in words, or `undefined` while it is fine. */
+  const errorFor = (control: AddBusinessControl): string | undefined => {
+    if (state === undefined || state.ok) return undefined;
+    const hit = state.fieldErrors.some((error) => controlFor(error.path) === control);
+    return hit ? tAdd(`errors.${control}`) : undefined;
+  };
+
+  const submit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => action(data));
+  };
+
+  const locate = (): void => {
+    setLocateError(null);
+    const geolocation = globalThis.navigator?.geolocation;
+    if (geolocation === undefined) {
+      setLocateError(tAdd('locate.unsupported'));
+      return;
+    }
+    setLocating(true);
+    geolocation.getCurrentPosition(
+      (position) => {
+        setLocating(false);
+        setPin(`${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`);
+      },
+      (failure) => {
+        setLocating(false);
+        setLocateError(
+          tAdd(failure.code === failure.PERMISSION_DENIED ? 'locate.denied' : 'locate.failed'),
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
+  };
+
+  const roots = categories.filter((category) => category.parentId === null);
+  const childrenOf = (id: string): Category[] =>
+    categories.filter((category) => category.parentId === id);
+  const categoriesError = errorFor('categoryIds');
+  const countryError = errorFor('country');
 
   return (
-    <form action={action} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4" data-testid="add-business-form" noValidate>
       {csrfField}
 
-      <Input name="name" label={t('name')} required />
-      <Input name="contactEmail" type="email" label={t('email')} required />
-      <Input name="phone" label={t('phone')} />
-      <Input name="website" type="url" label={t('website')} />
+      <Input name="name" label={t('name')} required error={errorFor('name')} />
+      <Input
+        name="contactEmail"
+        type="email"
+        label={t('email')}
+        required
+        hint={tAdd('hints.email')}
+        error={errorFor('contactEmail')}
+      />
+      <Input
+        name="phone"
+        type="tel"
+        label={t('phone')}
+        hint={tAdd('hints.phone')}
+        error={errorFor('phone')}
+      />
+      <Input
+        name="website"
+        label={t('website')}
+        hint={tAdd('hints.website')}
+        error={errorFor('website')}
+      />
 
-      <fieldset className="space-y-2">
+      <fieldset className="space-y-3" aria-describedby="add-business-categories-hint">
         <legend className="type-label">{t('categories')}</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {categories.map((category) => (
-            <Checkbox
-              key={category.id}
-              name="categoryIds"
-              value={category.id}
-              label={category.name}
-            />
-          ))}
-        </div>
+        <p id="add-business-categories-hint" className="type-caption text-foreground-muted">
+          {tAdd('hints.categories')}
+        </p>
+        {roots.map((root) => {
+          const children = childrenOf(root.id);
+          return (
+            <div key={root.id} className="space-y-2" data-slot="category-group">
+              <Checkbox
+                name="categoryIds"
+                value={root.id}
+                label={<span className="font-medium">{root.name}</span>}
+              />
+              {children.length === 0 ? null : (
+                <div className="grid gap-2 ps-6 sm:grid-cols-2">
+                  {children.map((child) => (
+                    <Checkbox
+                      key={child.id}
+                      name="categoryIds"
+                      value={child.id}
+                      label={child.name}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {categoriesError === undefined ? null : (
+          <p role="alert" className="text-sm text-danger">
+            {categoriesError}
+          </p>
+        )}
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input name="line1" label={t('line1')} required />
-        <Input name="line2" label={t('line2')} />
-        <Input name="locality" label={t('locality')} />
-        <Input name="region" label={t('region')} />
-        <Input name="postalCode" label={t('postalCode')} />
-        <Input name="country" label={t('country')} maxLength={2} mono required />
-        <Input name="latitude" label={t('latitude')} mono inputMode="decimal" required />
-        <Input name="longitude" label={t('longitude')} mono inputMode="decimal" required />
+        <Input name="line1" label={t('line1')} required error={errorFor('line1')} />
+        <Input name="line2" label={t('line2')} error={errorFor('line2')} />
+        <Input name="locality" label={t('locality')} error={errorFor('locality')} />
+        <Input name="region" label={t('region')} error={errorFor('region')} />
+        <Input name="postalCode" label={t('postalCode')} error={errorFor('postalCode')} />
+        <div className="space-y-1.5">
+          <Select
+            name="country"
+            label={t('country')}
+            required
+            defaultValue=""
+            aria-invalid={countryError === undefined ? undefined : true}
+            options={[
+              { value: '', label: tAdd('chooseCountry') },
+              ...countries.map((country) => ({ value: country.code, label: country.name })),
+            ]}
+          />
+          {countryError === undefined ? null : (
+            <p role="alert" className="text-sm text-danger">
+              {countryError}
+            </p>
+          )}
+        </div>
       </div>
 
-      <FormMessage state={state} success={tPicker('submissions')} />
+      <div className="space-y-2">
+        <Input
+          name="pin"
+          label={tAdd('pin')}
+          mono
+          value={pin}
+          onChange={(event) => setPin(event.target.value)}
+          hint={tAdd('hints.pin')}
+          error={errorFor('pin')}
+        />
+        <Button type="button" variant="secondary" loading={locating} onClick={locate}>
+          {tAdd('locate.button')}
+        </Button>
+        {locateError === null ? null : (
+          <p role="alert" className="text-sm text-danger">
+            {locateError}
+          </p>
+        )}
+      </div>
+
+      <FormMessage state={state} success={tAdd('sent')} />
       <Button type="submit" loading={pending}>
         {tPicker('add')}
       </Button>
     </form>
   );
 }
+
+/** The controls `errorFor` names; each has an `addBusiness.errors.*` sentence. */
+type AddBusinessControl =
+  | 'name'
+  | 'contactEmail'
+  | 'phone'
+  | 'website'
+  | 'categoryIds'
+  | 'line1'
+  | 'line2'
+  | 'locality'
+  | 'region'
+  | 'postalCode'
+  | 'country'
+  | 'pin';
 
 export function ClaimBusinessForm({
   csrfField,

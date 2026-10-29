@@ -80,7 +80,8 @@ prepare)
       --volume "${TMP_DIR}:/tmp" \
       --log-opt max-size=20m --log-opt max-file=3 \
       "$DIND_IMAGE" \
-      dockerd --host=unix:///var/run/dind/docker.sock --group=2375       --registry-mirror=http://ci-registry-mirror:5000 >/dev/null
+      dockerd --host=unix:///var/run/dind/docker.sock --group=2375 \
+      --registry-mirror=http://ci-registry-mirror:5000 >/dev/null
   elif [[ $(docker inspect --format '{{.State.Running}}' "$DIND") != true ]]; then
     docker start "$DIND" >/dev/null
   fi

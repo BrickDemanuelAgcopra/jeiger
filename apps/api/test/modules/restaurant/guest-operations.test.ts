@@ -196,7 +196,7 @@ describe('two-way texting', () => {
       receivedAt: at('18:57'),
     };
     await expect(h.inbound.dispatch(reply)).resolves.toBe('restaurant.guest_texts');
-    // Twilio redelivers: the same message is claimed again and lands once.
+    // Telnyx redelivers: the same message is claimed again and lands once.
     await expect(h.inbound.dispatch(reply)).resolves.toBe('restaurant.guest_texts');
     const thread = await h.texts.thread(BUSINESS, {
       subjectType: 'reservation',

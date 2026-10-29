@@ -50,12 +50,14 @@ import { RegistrationFormBuilder } from '@/components/events/registration-form-b
 import { RsvpSettingsForm } from '@/components/events/rsvp-settings-form';
 import { eventAnswersExportHref } from '@/lib/registration-answers';
 import { OrganizerActions, SendPanel } from '@/components/events/organizer-actions';
+import { CohostsForm } from '@/components/events/cohosts-form';
 import { ParticipantsForm } from '@/components/events/participants-form';
 import { ThemePicker } from '@/components/events/theme-picker';
 import { VenuePicker } from '@/components/events/venue-picker';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
+import { canvaStatus } from '@/lib/server/canva';
 import { csrfToken } from '@/lib/server/csrf';
 import {
   eventCostShare,
@@ -63,6 +65,7 @@ import {
   eventParticipants,
   eventSchemes,
   eventView,
+  eventCohosts,
   inviteeSuggestions,
   rsvpFormRules,
   rsvpSettings,
@@ -129,6 +132,8 @@ export default async function EditEventPage({
       'event.recurring',
       'event.ai_generate',
       'registration.forms',
+      // TASK-177 · `EVT-18`: Design with Canva, behind the flag `canva`.
+      'canva.design',
     ]),
     /*
      * `null` where RSVPs have never been opened, which is every new event:
@@ -149,10 +154,20 @@ export default async function EditEventPage({
   ]);
 
   const negotiating = event.state !== 'Draft';
+  // TASK-171 · `EVT-14`: closed (and so not drawn) unless a Meetup with co-hosts on.
+  const cohosts =
+    event.type === 'meetup'
+      ? await eventCohosts(event.id)
+      : { open: false, manage: false, max: 1, items: [] };
   const editable = event.status === 'draft' || event.status === 'published';
   const missing = sendReadiness(event, participants, costShare);
   const timeZones = Intl.supportedValuesOf('timeZone');
 
+  // TASK-177: the Canva status is asked only where `can()` already allows it.
+  const canva =
+    editable && event.type === 'meetup' && gates['canva.design'] === 'allow'
+      ? await canvaStatus()
+      : null;
   const showPlanner = gates['event.ai_generate'] === 'allow' && editable && !negotiating;
   // The names the cost-sharing table already uses, so a suggested split and the
   // table underneath it name the same people. `null` for an event with no cost
@@ -238,6 +253,7 @@ export default async function EditEventPage({
             allowHybrid={gates['event.hybrid'] === 'allow'}
             allowRecurring={gates['event.recurring'] === 'allow' && costShareKind === null}
             allowAi={gates['event.ai_generate'] === 'allow'}
+            canva={canva}
           />
         ) : (
           <p className="text-sm text-foreground-muted">{t('edit.notEditable')}</p>
@@ -348,6 +364,22 @@ export default async function EditEventPage({
           }
         />
       </Section>
+
+      {cohosts.open ? (
+        <Section
+          id="cohosts"
+          title={t('edit.sections.cohosts')}
+          description={t('cohosts.hint', { max: cohosts.max })}
+        >
+          <CohostsForm
+            csrf={csrf}
+            eventId={event.id}
+            cohosts={cohosts}
+            invitees={cohosts.manage && editable ? (await inviteeSuggestions(event.id)).items : []}
+            handOverOpen={!negotiating && editable}
+          />
+        </Section>
+      ) : null}
 
       {costShareKind === null || costShare === null ? null : (
         <>

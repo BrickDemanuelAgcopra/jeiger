@@ -19,8 +19,8 @@
  * Plus the flag, which gates the whole thing.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
-import { MasonryCursorSchema, decodeCursor } from '@jeiger/contracts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MasonryCursorSchema, MasonryPageSchema, decodeCursor } from '@jeiger/contracts';
 
 import { FeedOrderCache } from '../../../src/modules/feed/feed-order.cache.js';
 import { FeedRulesService } from '../../../src/modules/feed/feed-rules.service.js';
@@ -37,6 +37,7 @@ import type {
   SponsoredUnitsPort,
   SponsoredUnitsRequest,
 } from '../../../src/modules/ads/serving/sponsored-units.port.js';
+import type { PayoutAccountsPort } from '../../../src/modules/commerce/connect/payout-accounts.port.js';
 import { fakeConfig } from '../business/support/fakes.js';
 import {
   BUSINESS_A,
@@ -99,6 +100,7 @@ function harness(
     config?: Record<string, unknown>;
     deniedKeys?: string[];
     ads?: SponsoredUnitsPort;
+    payouts?: PayoutAccountsPort;
   } = {},
 ): Harness {
   const config = fakeConfig(overrides.config ?? {});
@@ -120,10 +122,24 @@ function harness(
     entitlements as never,
     config,
     overrides.ads,
+    overrides.payouts,
   );
 
   return { service, products, media, flags, entitlements, seedCache, orderRedis };
 }
+
+/** A payout port whose only payable business is `payable`, counting its reads. */
+const payoutsWith = (payable: readonly string[]) => {
+  const asked: string[][] = [];
+  const port: PayoutAccountsPort = {
+    payableAccount: async () => null,
+    payableOwners: async (_type, ids) => {
+      asked.push([...ids]);
+      return new Set(ids.filter((id) => payable.includes(id)));
+    },
+  };
+  return { port, asked };
+};
 
 function request(overrides: Record<string, unknown> = {}): Parameters<MasonryService['page']>[0] {
   return {
@@ -252,8 +268,19 @@ describe('MasonryService', () => {
     });
 
     it('serves a different order under a different seed', async () => {
+      // Two fixed seeds, not two minted ones. `shuffleRank` is FNV-1a over
+      // `seed:productId`, and its orders are correlated across seeds: 132 of
+      // 20,000 random pairs give this pool the same order outright, which is
+      // how run 40440321632 failed here (TASK-199c). These two shuffle this
+      // pool differently from the first rank on.
+      await subject.service.page(request());
+      const [seedKey] = [...subject.seedCache.store.keys()];
+      if (seedKey === undefined) throw new Error('the first page minted no seed');
+
+      subject.seedCache.store.set(seedKey, '0123456789abcdef0123456789abcdef');
+      subject.orderRedis.store.clear();
       const first = await subject.service.page(request());
-      subject.seedCache.store.clear();
+      subject.seedCache.store.set(seedKey, 'fedcba9876543210fedcba9876543210');
       subject.orderRedis.store.clear();
       const second = await subject.service.page(request());
 
@@ -477,6 +504,66 @@ describe('MasonryService', () => {
       // One map on the envelope, not one per card.
       expect(page.items[0]).not.toHaveProperty('actions');
       expect(Object.keys(page.actions)).toHaveLength(9);
+    });
+  });
+
+  /* ------------------------------------------- gift payability (q1302) */
+
+  describe('payable businesses (TASK-193, PRD §12 q1302)', () => {
+    const withPayouts = (port: PayoutAccountsPort) => {
+      const subjectWith = harness({ payouts: port });
+      const { candidates, cards } = pool();
+      subjectWith.products.setCandidates(candidates);
+      subjectWith.products.setCards(cards);
+      return subjectWith;
+    };
+
+    it('names the page’s payable businesses, asked once for the page', async () => {
+      const { port, asked } = payoutsWith([BUSINESS_C, BUSINESS_A]);
+      const page = await withPayouts(port).service.page(request());
+
+      expect(page.payableBusinessIds).toEqual([BUSINESS_A, BUSINESS_C].toSorted());
+      expect(asked).toHaveLength(1);
+      expect(asked[0]?.toSorted()).toEqual(
+        [...new Set(page.items.map((card) => card.businessId))].toSorted(),
+      );
+      // The wire shape a client parses (the contract-drift rule).
+      expect(MasonryPageSchema.safeParse(page).success).toBe(true);
+    });
+
+    it('is absent, and nothing is read, while gift_payable_shops is off', async () => {
+      const { port, asked } = payoutsWith([BUSINESS_A]);
+      const off = withPayouts(port);
+      off.flags.turnOff('gift_payable_shops');
+
+      const page = await off.service.page(request());
+
+      expect(page).not.toHaveProperty('payableBusinessIds');
+      expect(asked).toEqual([]);
+    });
+
+    it('is absent without commerce in the composition root', async () => {
+      const page = await subject.service.page(request());
+
+      expect(page).not.toHaveProperty('payableBusinessIds');
+    });
+
+    it('is absent, and the page still served, when the payout read fails', async () => {
+      const failing = withPayouts({
+        payableAccount: async () => null,
+        payableOwners: async () => {
+          throw new Error('pool exhausted');
+        },
+      });
+      const logger = (failing.service as unknown as { logger: { warn: (m: string) => void } })
+        .logger;
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      const page = await failing.service.page(request());
+
+      expect(page.items.length).toBeGreaterThan(0);
+      expect(page).not.toHaveProperty('payableBusinessIds');
+      expect(warn).toHaveBeenCalledOnce();
     });
   });
 

@@ -156,6 +156,11 @@ import {
   ProductCommentsController,
 } from './product-comments/product-comments.controller.js';
 import { ProductComments } from './product-comments/product-comments.service.js';
+import { CanvaController } from './canva/canva.controller.js';
+import { CanvaDataRightsContributor } from './canva/canva-data-rights.contributor.js';
+import { CanvaConnectionRow, CanvaDesignRow } from './canva/canva.entities.js';
+import { CANVA_FETCH, CanvaHttp } from './canva/canva-http.js';
+import { CanvaService } from './canva/canva.service.js';
 import {
   BusinessAnswerRow,
   BusinessAnswerVoteRow,
@@ -234,6 +239,9 @@ export class ContentModule {
           BusinessQuestionFollowRow,
           // TASK-132 · `HOME-9`.
           ProductCommentRow,
+          // TASK-177 · `EVT-18`.
+          CanvaConnectionRow,
+          CanvaDesignRow,
           ProductCommentLikeRow,
         ]),
         MulterModule.registerAsync({
@@ -282,6 +290,8 @@ export class ContentModule {
          * hang off `product-comments/` — `route-shadowing.e2e.test.ts` holds both.
          */
         ProductCommentsController,
+        // TASK-177 · `EVT-18`: Design with Canva.
+        CanvaController,
         ProductCommentController,
         AdminProductCommentsController,
       ],
@@ -394,6 +404,10 @@ export class ContentModule {
         ProductCommentStore,
         ProductComments,
         ProductCommentDataRightsContributor,
+        { provide: CANVA_FETCH, useValue: globalThis.fetch.bind(globalThis) },
+        CanvaHttp,
+        CanvaService,
+        CanvaDataRightsContributor,
         ProductCommentEnforcementListener,
         // Claims `MEDIA_OWNER_TYPES`' `review`, which has denied every upload
         // since P17 because nobody had.

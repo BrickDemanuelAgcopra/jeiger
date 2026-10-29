@@ -84,7 +84,14 @@ function accessFor(
     activeMemberIds: vi.fn(),
     isActiveMember: vi.fn(async () => options.member ?? false),
   };
-  return new EventAccess(store as never, rbac as never, groups as never, {} as never);
+  return new EventAccess(
+    store as never,
+    rbac as never,
+    groups as never,
+    {} as never,
+    { isAccepted: async () => false, isLive: async () => false } as never,
+    { isOn: async () => false } as never,
+  );
 }
 
 describe('EventAccess', () => {
@@ -417,6 +424,7 @@ function buildErasure(store: FakeEventStore) {
     registry as never,
     events as never,
     { deleteForOwner: async () => 0, listFor: async () => ({ rows: [], total: 0 }) } as never,
+    { eraseUser: async () => 0, forUser: async () => [] } as never,
     fakeDataSource(),
   );
   contributor.onModuleInit();
@@ -454,6 +462,7 @@ describe('erasure and export (AUTH-6)', () => {
         event_drafts: 1,
         event_participants: 2,
         event_hosts: 1,
+        event_cohosts: 0,
         // P87b · `EVT-10`.
         event_templates: 0,
         events: 1,

@@ -20,7 +20,8 @@
  * **It still writes to `notification_log`.** ADR-016's rule is that every
  * outcome — including every refusal — is answerable from the log, and a voice
  * OTP that never arrived is exactly the question support gets. The row is
- * written on channel `sms` with provider `twilio-voice`: the channel column is a
+ * written on channel `sms` with provider `telnyx-voice` (`twilio-voice` until
+ * TASK-111, ADR-175): the channel column is a
  * closed set that a Cassandra table and four processors share, and the provider
  * column is the field that already distinguishes `smtp` from `sendgrid`.
  */
@@ -53,15 +54,15 @@ export type VoiceOtpResult =
 
 /** `account.otp` — the same key the SMS uses. */
 const TEMPLATE_KEY = 'account.otp';
-const PROVIDER_LABEL = 'twilio-voice';
+const PROVIDER_LABEL = 'telnyx-voice';
 
 /**
  * Space the digits so text-to-speech reads them out one at a time.
  *
  * `<Say>` pronounces `123456` as "one hundred twenty-three thousand four hundred
  * fifty-six", which is not a code anyone can write down. Spacing is done here
- * rather than in the Twilio adapter because only the caller knows which of the
- * rendered values is a code — `otpTwiml`'s own comment says so.
+ * rather than in the Telnyx adapter because only the caller knows which of the
+ * rendered values is a code — `otpTexml`'s own comment says so.
  */
 export function spellOut(code: string): string {
   return code.split('').join(' ');

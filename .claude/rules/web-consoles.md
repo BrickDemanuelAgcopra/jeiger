@@ -584,8 +584,8 @@ Loaded only when Claude works with files matching the paths above.
   resolving the catalogue as the write does** (`GET …/catalogue`: voices by the locales they speak, never
   provider ids; `numbersAvailable` from the registry the purchase asks — say why instead of drawing a
   button that always 503s). The first real data for a log is best made by **the real inbound path**: the
-  spec signs provider callbacks with HMAC over a token **the test chose**, given to a dedicated `api-core`
-  as the provider env beside a made-up account id and an `.invalid` webhook base — no real credential is
+  spec signs provider callbacks with a key **the test chose** (since TASK-111 an Ed25519 pair made up per
+  run, only its public half given to `api-core`), beside a made-up API key and an `.invalid` webhook base — no real credential is
   read, a REST call would fail auth rather than buy, and the rows are sealed and blind-indexed by the API
   itself (a fixture must never compute a seal). Plant only what is a purchase (the number). Mutation-check
   the acceptance's **never gated** half by routing it through the gated route.
@@ -764,7 +764,7 @@ permission: '…read' }`), or they inherit the section's `.manage` and hide from
   authorised at their listing. A subject another owner holds is named by its **address** and resolved through
   the public read as the actor; an edit that leaves the box empty keeps the subject it already names (a hidden
   current id), so nobody has to retype it. Never plant a provider-shaped reference a fixture's later action
-  will hand to a real adapter (a Twilio SID would have sent a request off the machine): plant a provider **no
+  will hand to a real adapter (a real vendor's number id would have sent a request off the machine): plant a provider **no
   adapter implements**, which the service releases locally. And in **WebKit**, `fill()` on a controlled input
   can set the value without React's onChange seeing it — the next re-render empties the box — so a spec types
   controlled boxes with `pressSequentially` and fills the one a later click re-renders **last**.
@@ -1329,3 +1329,44 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   is not ~1,170 live forms; closing unmounts them, so a reopened editor shows no earlier answer. The spec
   asserts the **stored row** after each save, never the "Saved" sentence a second save finds already on screen,
   and the axe sweep checks one row opened by keyboard.
+- **Never read the refresh cookie from a Server Action (TASK-199, `AUTH-3`).** All three apps path-scope the
+  refresh cookie to `/api/auth` (`REFRESH_COOKIE_PATH`), and a Server Action posts to the page it was rendered
+  on, so `refreshToken()` inside one is **always `undefined`**: the old Sign out actions never called
+  `/auth/logout`, and every sign-out left its refresh-token family alive on the API. Anything that needs the
+  refresh token (sign-out, refresh, restoring a session) is a **route handler under `/api/auth/*`**, which
+  `proxy.ts`'s matcher also excludes, so an expired access cookie cannot turn it into a bare redirect.
+  Sign out is a native `<form method="post" action="/api/auth/logout">` with the CSRF field: it always
+  clears every session cookie (the API failing and a failed CSRF check included; a refused check only skips
+  the API call), logs the failure without the token, and answers 303 → `/login`. The e2e proof is that
+  the refresh token taken before sign-out is **refused (401) by `POST /api/v1/auth/refresh`** afterwards,
+  not only that the cookies are gone.
+- **One silent refresh per app, and only a refusal signs out (TASK-199b, `AUTH-3`).** Every console that
+  writes an `*_at_exp` cookie mounts a `SessionRefresher` once per signed-in shell, and it alone calls
+  `POST /api/auth/refresh`: a refresh token presented twice revokes its family (ADR-017), so a second caller
+  signs the real user out — and two **tabs** are two callers, so the POST runs under
+  `navigator.locks.request('jeiger-session-refresh', …)` and is skipped when, inside the lock, `*_at_exp` has
+  already moved past the expiry the tick was scheduled from (`lib/client/cross-tab-refresh.ts`, all three
+  apps). It refreshes a minute before expiry, again at once when a hidden tab becomes visible
+  (timers stall in background tabs and on sleep), and shares one in-flight request. In business and admin
+  (`lib/refresh-status.ts`) a **4xx other than 408/429** from the route clears the cookies and goes to
+  `/login`; a 5xx, a 408/429 or no answer keeps the cookies and retries in 30 s, because the API never looked
+  at the token. Web still clears on both. In admin, while `jga_imp` is set (`adoptImpersonation`), the
+  refresh route answers **409 and touches no cookie**, and the refresher stops quietly. Rotating there would
+  swap the operator back in without `DELETE /me/impersonation`. Ending an impersonation is
+  `POST /api/auth/end-impersonation`, a route handler, for the same reason as sign-out. The e2e proof
+  shortens `security.access_token_ttl_minutes` to 2 and navigates after the first token has died.
+- **A form whose refusal must keep what was typed submits from `onSubmit`, not `<form action>` (TASK-195b,
+  `BIZ-2`).** React 19 resets a `<form action={…}>` after every submission, the refused ones included, so a
+  long form that fails validation comes back empty. `onSubmit` → `preventDefault()` →
+  `startTransition(() => action(new FormData(form)))` keeps the fields and still drives `useActionState`. And
+  **bind every `fieldErrors` path to its control**: the shared zod paths (`address.line1`, `coordinates`,
+  `categoryIds.0`, and the API's `payload.`-prefixed ones) map onto flat control names
+  (`controlFor` in `apps/business/src/lib/add-business-form.ts`), and each control shows a sentence written for
+  it — a generic "could not be submitted" with no field marked is what made Add a business unusable on prod.
+  Convert what people type (a local phone, a bare domain, a pasted maps link) before the strict schema sees it;
+  never loosen the shared schema to accept it.
+- **A value carried out of a submitted form is read from the `FormData`, not from `onChange` state
+  (TASK-198c, `AUTH-1`).** A field typed or autofilled before hydration reaches the form data but fires no change
+  handler, so state tracked by `onChange` stays empty while the submit sends the value. Linux WebKit under CI load
+  did exactly that to `/signup`'s inline sign-in. Take what the next screen needs from `new FormData(form)` in the
+  `onSubmit` handler; the unit test sets the control's `value` with no event and submits.

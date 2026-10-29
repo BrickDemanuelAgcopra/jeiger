@@ -43,6 +43,7 @@ import {
 } from '@nestjs/swagger';
 import { StorePurchaseRequestSchema, StoreRestoreRequestSchema } from '@jeiger/contracts';
 
+import { asSubmitted } from '../../../common/dto/as-submitted.js';
 import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -113,7 +114,10 @@ export class MeStoreController {
     @Req() request: CommerceRequestContext,
     @Body() body: StorePurchaseDto,
   ): Promise<StorePurchaseResponse> {
-    const parsed = StorePurchaseRequestSchema.safeParse(body);
+    // `asSubmitted`, not `body`: the DTO declares both stores' fields, so each
+    // request carried the other store's as own `undefined` keys, which the
+    // `.strict()` branch refused — every call a 400 until TASK-196.
+    const parsed = StorePurchaseRequestSchema.safeParse(asSubmitted(body));
     if (!parsed.success) throw new BadRequestException('That is not a purchase from this store.');
     try {
       return await this.store.purchase(principal.id, parsed.data, regionOf(request));
@@ -137,7 +141,10 @@ export class MeStoreController {
     @Req() request: CommerceRequestContext,
     @Body() body: StoreRestoreDto,
   ): Promise<StoreRestoreResponse> {
-    const parsed = StoreRestoreRequestSchema.safeParse(body);
+    // `asSubmitted`, not `body`: the DTO declares both stores' fields, so each
+    // request carried the other store's as own `undefined` keys, which the
+    // `.strict()` branch refused — every call a 400 until TASK-196.
+    const parsed = StoreRestoreRequestSchema.safeParse(asSubmitted(body));
     if (!parsed.success) throw new BadRequestException('That is not a restore for this store.');
     try {
       return await this.store.restore(principal.id, parsed.data, regionOf(request));

@@ -70,7 +70,10 @@ import { AdCountersService } from '../../../src/modules/ads/serving/ad-counters.
 import { AdServer } from '../../../src/modules/ads/serving/ad-server.service.js';
 import { ClickService } from '../../../src/modules/ads/serving/click.service.js';
 import { ViewerKeysService } from '../../../src/modules/ads/serving/viewer-keys.service.js';
-import type { TelephonyEvent } from '../../../src/modules/ai/receptionist/telephony/telephony.port.js';
+import type {
+  TelephonyDelivery,
+  TelephonyEvent,
+} from '../../../src/modules/ai/receptionist/telephony/telephony.port.js';
 import type { OrganizationLocationFacts } from '../../../src/modules/business/organizations/organization-locations.port.js';
 import type { CredentialField } from '../../../src/modules/identity/crypto/credential-vault.port.js';
 import { FakeTelephony, heard } from '../ai/receptionist/support/receptionist-fakes.js';
@@ -1197,11 +1200,8 @@ describe('Call tracking — a call counted against the campaign that showed the 
     const h = harness();
     const number = await h.calls.provision(BRAND, LOC_A);
     const signed = Object.assign(new FakeTelephony(), {
-      verify: (
-        url: string,
-        _params: Readonly<Record<string, string>>,
-        headers: Readonly<Record<string, string | string[] | undefined>>,
-      ): boolean => headers['x-fake-signature'] === `signed:${url}`,
+      verify: ({ url, headers }: TelephonyDelivery): boolean =>
+        headers['x-fake-signature'] === `signed:${url}`,
       parse: (): TelephonyEvent => ({
         type: 'incoming',
         callRef: 'CA-web',

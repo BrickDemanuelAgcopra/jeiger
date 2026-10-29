@@ -86,8 +86,10 @@ describe('the proxy path predicates', () => {
     expect(isUnguarded(`/b/${BUSINESS}`)).toBe(false);
   });
 
-  it('treats only sign-in as reachable without a session', () => {
+  it('treats only sign-in and sign-up as reachable without a session', () => {
     expect(isPublicPath('/login')).toBe(true);
+    // TASK-198: creating an account cannot need one.
+    expect(isPublicPath('/signup')).toBe(true);
     expect(isPublicPath('/start')).toBe(false);
     expect(isPublicPath(`/b/${BUSINESS}`)).toBe(false);
   });
@@ -97,6 +99,8 @@ describe('the proxy path predicates', () => {
     expect(isAuthPath('/login')).toBe(true);
     expect(isAuthPath('/login/mfa')).toBe(true);
     expect(isAuthPath('/loginsomething')).toBe(false);
+    expect(isAuthPath('/signup')).toBe(true);
+    expect(isAuthPath('/signupsomething')).toBe(false);
   });
 });
 

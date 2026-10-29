@@ -124,6 +124,7 @@
   ],
   "CALL_MEDIA": ["audio", "video"],
   "CALL_STATUSES": ["ringing", "active", "ended"],
+  "CANVA_CONNECTION_STATUSES": ["connected", "reconnect"],
   "CASE_ENTITY_TYPES": [
     "user",
     "business",
@@ -217,6 +218,7 @@
     "won",
     "lost"
   ],
+  "EVENT_COHOST_STATUSES": ["pending", "accepted", "declined", "removed"],
   "EVENT_DRAFT_TYPES": ["meetup", "date"],
   "EVENT_FORMATS": ["online", "in_person", "hybrid"],
   "EVENT_HOST_ROLES": ["host", "speaker"],
@@ -508,7 +510,7 @@
     "payments.stripe",
     "app_billing.apple",
     "app_billing.google_play",
-    "sms.twilio",
+    "sms.telnyx",
     "email.sendgrid",
     "email.brevo",
     "email.smtp",

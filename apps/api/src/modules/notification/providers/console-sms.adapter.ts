@@ -9,7 +9,8 @@
  * one-time code in a log line is a one-time code in the log aggregator, the
  * backup and everyone who can read either (CLAUDE.md, Security: PII
  * log-redacted). So the adapter reports itself unconfigured whenever
- * `NODE_ENV=production`, and the registry picks Twilio instead. If it is ever
+ * `NODE_ENV=production`, and the registry picks Telnyx instead (or reports SMS
+ * unavailable, ADR-175). If it is ever
  * reached in production anyway it throws rather than logging.
  *
  * The number is masked even in development: enough to tell two test devices
