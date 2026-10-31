@@ -36,6 +36,7 @@ import {
   PRODUCT_CARD_ACTION_QUOTA_KEYS,
   PRODUCT_CARD_ACTIONS,
   productCardActionDecision,
+  ProductEventCursorSchema,
   REVIEW_SORTS,
   withAdUnit,
   withTrafficSource,
@@ -112,7 +113,7 @@ export default async function ProductPage({
   const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
   // q1254: back from sign-in to the create flow a card's child started.
   const resume = resumeOf(query[CREATE_PARAM]);
-  const eventsAfter = toId(query[EVENTS_AFTER_PARAM]);
+  const eventsAfter = toEventCursor(query[EVENTS_AFTER_PARAM]);
 
   const [t, locale, signedIn, csrf, shop, summary, page, comments, images, events] =
     await Promise.all([
@@ -413,10 +414,12 @@ function toSort(value: string | string[] | undefined): ReviewSort {
     : 'default';
 }
 
-/** A hand-edited keyset that is not an id falls back to the first page. */
-function toId(value: string | string[] | undefined): string | undefined {
+/** A hand-edited keyset that is not the API's cursor falls back to the first page. */
+function toEventCursor(value: string | string[] | undefined): string | undefined {
   const first = Array.isArray(value) ? value[0] : value;
-  return first !== undefined && IdSchema.safeParse(first).success ? first : undefined;
+  return first !== undefined && ProductEventCursorSchema.safeParse(first).success
+    ? first
+    : undefined;
 }
 
 function toOffset(value: string | string[] | undefined): number {

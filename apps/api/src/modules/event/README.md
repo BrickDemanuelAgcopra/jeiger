@@ -272,10 +272,12 @@ response is a `GroupEventSummary`, which carries no per-viewer value (ADR-059).
 ## A product's events (TASK-132b)
 
 `GET /products/:productId/events?after=&limit=` (`product-events.controller.ts`, `EventStore.forProduct`): published
-events whose `event_themes` name the product, never `UNINDEXED_EVENT_TYPES`, keyset by id. Each row is asked
-`EventAccess.canView` for this viewer after the page is cut, so a page can be short with a `nextAfter`; a product
-nothing is themed on is an empty page, not a 404 (this module reads no product table). Same `GroupEventSummary`
-items. Order, past events and no flag are PRD §12 q1293's working defaults.
+events whose `event_themes` name the product, never `UNINDEXED_EVENT_TYPES`. Upcoming first, soonest start first,
+then past (a start before the request's clock), most recent first; 12 a page; no flag (PRD §12 q1293, the owner's
+ruling). The keyset is (bucket, `starts_at`, id), written `u|p.<epoch ms>.<id>` (`product-events.cursor.ts`), never
+an offset; the start is compared at the millisecond so a cursor always lands. Each row is asked `EventAccess.canView`
+for this viewer after the page is cut, so a page can be short with a `nextAfter`; a product nothing is themed on is an
+empty page, not a 404 (this module reads no product table). Same `GroupEventSummary` items.
 
 ## The event form's limits (P52)
 

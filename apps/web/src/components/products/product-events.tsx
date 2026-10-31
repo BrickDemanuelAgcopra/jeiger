@@ -8,7 +8,9 @@
  * eyebrow, the start in the event's own zone, format and paid in the corner,
  * and the card links to the event page, which asks the API again.
  *
- * The page is a keyset (`?eventsAfter=`), so "More events" goes forward and
+ * Upcoming first, the soonest first, then past, the most recent first (q1293,
+ * the owner's ruling) — the API's order, drawn as answered. The page is a
+ * keyset (`?eventsAfter=`, the API's cursor), so "More events" goes forward and
  * "From the start" goes back to the first page; there is no page number to show.
  */
 

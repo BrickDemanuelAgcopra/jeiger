@@ -13,8 +13,12 @@
  *    nor a Date Event (an unindexed kind) even when it is published.
  * 2. **A private group's event is its members'**: a visitor and a signed-in
  *    non-member never see it, an active member does.
- * 3. **The keyset walks every page once**, in id order, and a page whose hidden
- *    row was cut in is short but still says there is a next one.
+ * 3. **The order is the owner's ruling (q1293)**: upcoming first, the soonest
+ *    start first, then past, the most recent first, across a page boundary
+ *    (2 upcoming + 11 past at 12 a page: the 2 and the 10 newest past, then the
+ *    oldest past), the id breaking a tie on the start.
+ * 4. **The keyset walks every page once**, and a page whose hidden row was cut
+ *    in is short but still says there is a next one.
  *
  * Every migration is applied (the P89 rule).
  */
@@ -201,11 +205,53 @@ describe('the events themed on a product (TASK-132b)', () => {
     expect(ids(await list(MEMBER)).toSorted()).toEqual([open.id, members.id].toSorted());
   });
 
-  it('walks every page once in id order; a page with a hidden row is short, not the end', async () => {
+  it('lists upcoming soonest first, then past most recent first, across a page boundary', async () => {
+    // Inserted out of order, so the order is the query's and not the insert's.
+    const later = await event({ startsAt: new Date(Date.now() + 72 * HOUR) });
+    const past = [];
+    for (let day = 11; day >= 1; day -= 1) {
+      past.push(await event({ startsAt: new Date(Date.now() - day * 24 * HOUR) }));
+    }
+    const sooner = await event({ startsAt: new Date(Date.now() + 2 * HOUR) });
+    // `past` is oldest first; the page wants it newest first.
+    const newestFirst = past.toReversed().map((row) => row.id);
+
+    const first = await list(null, { limit: 12 });
+    expect(ids(first)).toEqual([sooner.id, later.id, ...newestFirst.slice(0, 10)]);
+    expect(first.nextAfter).toMatch(/^p\./u);
+
+    const second = await list(null, { limit: 12, after: first.nextAfter ?? '' });
+    expect(ids(second)).toEqual([past[0]?.id]);
+    expect(second.nextAfter).toBeNull();
+  });
+
+  it('crosses from upcoming to past at a page boundary, the id breaking a tie', async () => {
+    const at = new Date(Date.now() + 24 * HOUR);
+    const tied = [await event({ startsAt: at }), await event({ startsAt: at })];
+    const old = await event({ startsAt: new Date(Date.now() - 24 * HOUR) });
+    const order = [...tied.map((row) => row.id).toSorted(), old.id];
+
+    const first = await list(null, { limit: 1 });
+    expect(first.nextAfter).toMatch(/^u\./u);
+    const second = await list(null, { limit: 1, after: first.nextAfter ?? '' });
+    expect(second.nextAfter).toMatch(/^u\./u);
+    const third = await list(null, { limit: 1, after: second.nextAfter ?? '' });
+    expect([...ids(first), ...ids(second), ...ids(third)]).toEqual(order);
+    expect(third.nextAfter).toBeNull();
+  });
+
+  it('walks every page once; a page with a hidden row is short, not the end', async () => {
     const closed = await group('private');
-    const rows = [await event(), await event(), await event({ groupId: closed }), await event()];
+    const rows = [];
+    for (const [hours, groupId] of [
+      [1, null],
+      [2, null],
+      [3, closed],
+      [4, null],
+    ] as const) {
+      rows.push(await event({ startsAt: new Date(Date.now() + hours * HOUR), groupId }));
+    }
     const hidden = rows[2]?.id;
-    const order = rows.map((row) => row.id).toSorted();
 
     const seen: string[] = [];
     let after: string | undefined;
@@ -219,6 +265,6 @@ describe('the events themed on a product (TASK-132b)', () => {
     }
 
     expect(pages).toBe(4);
-    expect(seen).toEqual(order.filter((id) => id !== hidden));
+    expect(seen).toEqual(rows.map((row) => row.id).filter((id) => id !== hidden));
   });
 });

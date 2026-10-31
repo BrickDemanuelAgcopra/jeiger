@@ -27,6 +27,7 @@ import {
   EventThemeRow,
 } from './entities/event-children.entity.js';
 import { EventRow } from './entities/event.entity.js';
+import type { ProductEventCursor } from './product-events.cursor.js';
 
 /** A participant as the service hands it to the store: contacts already sealed. */
 export interface NewParticipant {
@@ -337,20 +338,27 @@ export class EventStore {
   }
 
   /**
-   * TASK-132b · `HOME-8`: a keyset page of the published events whose
-   * `event_themes` name this product, never an unindexed kind. Like
-   * `publicPage`, who may see each row is not decided here — the caller asks
-   * `EventAccess.canView` of every row this returns.
+   * TASK-132b · the published events themed on a product, upcoming first (the
+   * soonest start first), then past (the most recent first), one row more than
+   * the page is wanted for (q1293, the owner's ruling). "Past" is a start
+   * before `now`, the request's clock. The keyset is (bucket, start, id): the
+   * start ascends in the upcoming bucket and descends in the past one, and the
+   * id breaks ties in both. The start is compared at the millisecond, which a
+   * `Date` holds exactly, so a cursor read back from a page always lands.
+   * Like `publicPage`, who may see each row is not decided here — the caller
+   * asks `EventAccess.canView` of every row this returns.
    */
   async forProduct(
     query: {
       readonly productId: string;
-      readonly after: string | null;
+      readonly after: ProductEventCursor | null;
       readonly limit: number;
+      readonly now: Date;
       readonly excludedTypes: readonly EventType[];
     },
     manager?: EntityManager,
   ): Promise<EventRow[]> {
+    const start = `date_trunc('milliseconds', e.starts_at)`;
     const builder = this.manager(manager)
       .getRepository(EventRow)
       .createQueryBuilder('e')
@@ -358,14 +366,27 @@ export class EventStore {
         productId: query.productId,
       })
       .where('e.status = :status', { status: 'published' satisfies EventStatus })
-      .orderBy('e.id', 'ASC')
+      .setParameter('now', query.now)
+      .orderBy(`CASE WHEN ${start} >= :now THEN 0 ELSE 1 END`, 'ASC')
+      .addOrderBy(`CASE WHEN ${start} >= :now THEN ${start} END`, 'ASC')
+      .addOrderBy(`CASE WHEN ${start} < :now THEN ${start} END`, 'DESC')
+      .addOrderBy('e.id', 'ASC')
       // `limit`, not `take`: the join is one theme row per event (its key), so
       // there is no fan-out for `take`'s distinct sub-query to undo.
       .limit(query.limit);
     if (query.excludedTypes.length > 0) {
       builder.andWhere('e.type NOT IN (:...excluded)', { excluded: [...query.excludedTypes] });
     }
-    if (query.after !== null) builder.andWhere('e.id > :after', { after: query.after });
+    if (query.after !== null) {
+      const after = { afterStart: query.after.startsAt, afterId: query.after.id };
+      builder.andWhere(
+        query.after.bucket === 'upcoming'
+          ? `((${start} >= :now AND (${start} > :afterStart OR (${start} = :afterStart AND e.id > :afterId)))
+              OR ${start} < :now)`
+          : `(${start} < :now AND (${start} < :afterStart OR (${start} = :afterStart AND e.id > :afterId)))`,
+        after,
+      );
+    }
     return builder.getMany();
   }
 

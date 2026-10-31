@@ -790,14 +790,27 @@ export const GroupEventPageSchema = z
 export type GroupEventPage = z.infer<typeof GroupEventPageSchema>;
 
 /**
+ * TASK-132b · the keyset of a product's events (q1293, the owner's ruling):
+ * `u` (upcoming) or `p` (past), the start in epoch milliseconds, and the id of
+ * the last row of the page. Clients hand it back as they got it.
+ */
+export const PRODUCT_EVENT_CURSOR_PATTERN =
+  /^[up]\.\d{1,15}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+export const ProductEventCursorSchema = z.string().regex(PRODUCT_EVENT_CURSOR_PATTERN);
+
+/**
  * TASK-132b · `HOME-8`: the events that use a product as their Theme, a keyset
- * page. The group page's summary, for the same reason — nothing in it is decided
- * per viewer (no online link). A page can hold fewer than `limit` items: rows
- * this viewer may not see are dropped after the page is cut, and `nextAfter` is
- * what says whether there is more.
+ * page — upcoming first, the soonest start first, then past, the most recent
+ * first. The group page's summary, for the same reason — nothing in it is
+ * decided per viewer (no online link). A page can hold fewer than `limit`
+ * items: rows this viewer may not see are dropped after the page is cut, and
+ * `nextAfter` is what says whether there is more.
  */
 export const ProductEventPageSchema = z
-  .object({ items: z.array(GroupEventSummarySchema), nextAfter: IdSchema.nullable() })
+  .object({
+    items: z.array(GroupEventSummarySchema),
+    nextAfter: ProductEventCursorSchema.nullable(),
+  })
   .strict();
 export type ProductEventPage = z.infer<typeof ProductEventPageSchema>;
 

@@ -18,13 +18,16 @@
  * rule. Of those, the ones `EventAccess.canView` lets this viewer see, so an
  * event in a private group is listed to its members and to nobody else.
  *
- * ## Keyset, cut before the filter
+ * ## Order and keyset, cut before the filter
  *
- * The store returns `limit + 1` rows by id; the page is the first `limit` and
- * `nextAfter` is its last id when there was one more. Rows this viewer may not
- * see are dropped after the cut, so a page can be short and still have a next
- * one — the price of deciding group visibility outside the SQL, which is
- * `PublicEventsSource`'s too. The order is the id's (q1293).
+ * Upcoming first, the soonest start first, then past, the most recent first;
+ * past is a start before this request's clock (q1293, the owner's ruling). The
+ * store returns `limit + 1` rows in that order from the cursor (bucket, start,
+ * id — `product-events.cursor.ts`); the page is the first `limit` and
+ * `nextAfter` is its last row's cursor when there was one more. Never an
+ * offset. Rows this viewer may not see are dropped after the cut, so a page can
+ * be short and still have a next one — the price of deciding group visibility
+ * outside the SQL, which is `PublicEventsSource`'s too.
  */
 
 import { Controller, Get, Param, Query, Req } from '@nestjs/common';
@@ -36,14 +39,19 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
-import { UNINDEXED_EVENT_TYPES, type ProductEventPage } from '@jeiger/contracts';
+import { IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
+import {
+  PRODUCT_EVENT_CURSOR_PATTERN,
+  UNINDEXED_EVENT_TYPES,
+  type ProductEventPage,
+} from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
 import type { RequestWithPrincipal } from '../identity/current-user.decorator.js';
 import { EventAccess } from './access/event-access.service.js';
 import { CALENDAR_DEFAULT_LIMIT } from './event.constants.js';
 import { EventStore } from './event.store.js';
+import { bucketOf, decodeCursor, encodeCursor } from './product-events.cursor.js';
 import { GroupEventSummaryResponse, toGroupEventSummary } from './group-events.controller.js';
 
 export class ProductEventsParamDto {
@@ -53,9 +61,9 @@ export class ProductEventsParamDto {
 }
 
 export class ProductEventsQueryDto {
-  @ApiPropertyOptional({ format: 'uuid', description: 'The last id of the previous page.' })
+  @ApiPropertyOptional({ description: "The previous page's `nextAfter`, as it was answered." })
   @IsOptional()
-  @IsUUID('4')
+  @Matches(PRODUCT_EVENT_CURSOR_PATTERN)
   after?: string;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: CALENDAR_DEFAULT_LIMIT })
@@ -69,7 +77,7 @@ export class ProductEventsQueryDto {
 
 export class ProductEventPageResponse {
   @ApiProperty({ type: [GroupEventSummaryResponse] }) items!: GroupEventSummaryResponse[];
-  @ApiProperty({ format: 'uuid', nullable: true }) nextAfter!: string | null;
+  @ApiProperty({ type: String, nullable: true }) nextAfter!: string | null;
 }
 
 @ApiTags('events')
@@ -93,17 +101,28 @@ export class ProductEventsController {
   ): Promise<ProductEventPage> {
     const viewerId = request.user?.id ?? null;
     const limit = query.limit ?? CALENDAR_DEFAULT_LIMIT;
+    const now = new Date();
     const rows = await this.store.forProduct({
       productId: params.productId,
-      after: query.after ?? null,
+      // The DTO has already held it to the pattern, so this is never null here.
+      after: query.after === undefined ? null : decodeCursor(query.after),
       limit: limit + 1,
+      now,
       excludedTypes: UNINDEXED_EVENT_TYPES,
     });
     const page = rows.slice(0, limit);
     const visible = await Promise.all(page.map(async (row) => this.access.canView(viewerId, row)));
+    const last = page.at(-1);
     return {
       items: page.filter((_, index) => visible[index] === true).map(toGroupEventSummary),
-      nextAfter: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+      nextAfter:
+        rows.length > limit && last?.startsAt != null
+          ? encodeCursor({
+              bucket: bucketOf(last.startsAt, now),
+              startsAt: last.startsAt,
+              id: last.id,
+            })
+          : null,
     };
   }
 }
