@@ -235,6 +235,9 @@ export default async function ProductPage({
             visitUrl={visitUrl}
             signInHref={signInHref}
             {...(payable ? {} : { giftUnavailable: tFeed('giftUnavailable') })}
+            initialLiked={product.liked ?? false}
+            initialWished={product.wished ?? false}
+            likeCount={product.likeCount ?? null}
           />
 
           {product.description === null ? null : (
@@ -269,6 +272,9 @@ export default async function ProductPage({
               entityId={product.id}
               existing={mine}
               returnTo={path}
+              {...(product.ratingScaleMax === undefined
+                ? {}
+                : { scaleMax: product.ratingScaleMax })}
             />
           </div>
         ) : (

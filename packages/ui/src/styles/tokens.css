@@ -651,6 +651,123 @@
   background: var(--color-border);
 }
 
+/* --- Reactions: Like and Wishlist (TASK-182 · q1292) ---------------------
+ * `ReactionIcon`: an outline with a filled copy over it. The state is the
+ * fill's opacity; the motion is the fill's transform and the burst dots'
+ * transform and opacity — nothing that lays out or paints, and nothing over
+ * 300 ms. Every keyframe sits under `no-preference`, so with Reduce Motion on
+ * the fill just appears (WCAG 2.3.3).
+ */
+.jg-reaction {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.jg-reaction-fill {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.jg-reaction[data-active] .jg-reaction-fill {
+  opacity: 1;
+}
+
+.jg-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.jg-burst > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .jg-reaction-fill {
+    transition: opacity 150ms ease-out;
+  }
+
+  /* Like: the heart pops 1 → 1.25 → 1. */
+  .jg-reaction[data-kind='like'] .jg-reaction-fill[data-pop] {
+    animation: jg-like-pop 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* …and six dots fly out and fade. */
+  .jg-burst > span {
+    animation: jg-burst 300ms ease-out both;
+  }
+
+  /* Wishlist: the bookmark fills from the bottom up. */
+  .jg-reaction[data-kind='wishlist'] .jg-reaction-fill[data-pop] {
+    transform-origin: 50% 100%;
+    animation: jg-fill-sweep 260ms ease-out both;
+  }
+}
+
+@keyframes jg-like-pop {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes jg-burst {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--jg-dot)) translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--jg-dot)) translateY(-0.75rem) scale(0.4);
+  }
+}
+
+@keyframes jg-fill-sweep {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* --- Stars: the rating scale (TASK-182) -----------------------------------
+ * A star is an outline with a filled copy over it, as a reaction is. Shown by
+ * the caller's own selectors (checked, hovered); here only the motion: each
+ * star's fill fades and scales in 30 ms after the one to its left, from
+ * `--jg-star-index`.
+ */
+.jg-star-fill {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .jg-star-fill {
+    transition:
+      opacity 160ms ease-out,
+      transform 160ms ease-out;
+    transition-delay: calc(var(--jg-star-index, 0) * 30ms);
+  }
+}
+
 /* --- Stepper --------------------------------------------------------------
  * The ± controls on an editable apportionment row.
  */

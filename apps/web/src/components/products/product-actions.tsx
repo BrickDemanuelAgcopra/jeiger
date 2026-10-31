@@ -21,9 +21,14 @@ import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { CreateEventAction, ProductCardAction, ProductCardAvailability } from '@jeiger/ui';
-import { Button, CreateEventMenu, Icon, type CreateEventMenuChild } from '@jeiger/ui';
+import { Button, CreateEventMenu, Icon, ReactionIcon, type CreateEventMenuChild } from '@jeiger/ui';
 
-import { createEventDraft, dateInvitees, recordProductAction } from '@/actions/product.actions';
+import {
+  createEventDraft,
+  dateInvitees,
+  recordProductAction,
+  setProductToggle,
+} from '@/actions/product.actions';
 import { createSignInHref } from '@/lib/create-event-view';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { DateInviteeDialog, type DateInviteeChoice } from '@/components/feed/date-invitee-dialog';
@@ -61,6 +66,11 @@ export interface ProductActionsProps {
    * press runs the child, its own gate first.
    */
   readonly resume?: CreateEventAction;
+  /** The viewer's own state from the product view (q1292); false signed out. */
+  readonly initialLiked?: boolean;
+  readonly initialWished?: boolean;
+  /** The people who like it, or `null` when the view did not say. */
+  readonly likeCount?: number | null;
 }
 
 /** No Create Event child refused: one object, so the default is stable. */
@@ -78,6 +88,9 @@ export function ProductActions({
   giftUnavailable,
   createUnavailable = NONE_REFUSED,
   resume,
+  initialLiked = false,
+  initialWished = false,
+  likeCount: initialLikeCount = null,
 }: ProductActionsProps): React.JSX.Element {
   const giftReasonId = useId();
   const t = useTranslations('products.actions');
@@ -87,8 +100,9 @@ export function ProductActions({
     text: '',
     tone: 'info',
   });
-  const [liked, setLiked] = useState(false);
-  const [wishlisted, setWishlisted] = useState(false);
+  const [liked, setLiked] = useState(initialLiked);
+  const [wishlisted, setWishlisted] = useState(initialWished);
+  const [likeCount, setLikeCount] = useState(initialLikeCount);
   const [sharing, setSharing] = useState<ShareTarget | null>(null);
   const [choosing, setChoosing] = useState<DateInviteeChoice | null>(null);
   const [pending, startTransition] = useTransition();
@@ -120,15 +134,34 @@ export function ProductActions({
     return form;
   };
 
+  /**
+   * A real toggle (q1292): optimistic, `PUT` to turn it on and `DELETE` to take
+   * it back, reverted on failure. The like count is the server's answer, so it
+   * is people, not presses.
+   */
   const toggle = (type: 'like' | 'wishlist'): void => {
     if (blocked(type)) return;
     const set = type === 'like' ? setLiked : setWishlisted;
     const was = type === 'like' ? liked : wishlisted;
     set(!was);
+    const form = new FormData();
+    form.set(CSRF_FIELD, csrf);
+    form.set('productId', productId);
+    form.set('kind', type);
+    form.set('on', String(!was));
     startTransition(async () => {
-      const outcome = await recordProductAction(undefined, formFor(type));
+      const outcome = await setProductToggle(undefined, form);
       if (outcome.ok) {
-        setStatus({ text: type === 'like' ? tFeed('liked') : tFeed('wishlisted'), tone: 'info' });
+        if (outcome.data.kind === 'like') setLikeCount(outcome.data.likeCount);
+        const text =
+          type === 'like'
+            ? was
+              ? tFeed('unliked')
+              : tFeed('liked')
+            : was
+              ? tFeed('unwishlisted')
+              : tFeed('wishlisted');
+        setStatus({ text, tone: 'info' });
         return;
       }
       set(was);
@@ -265,10 +298,15 @@ export function ProductActions({
             disabled={pending}
             onClick={() => toggle('like')}
           >
-            <Icon name="heart" />
+            <ReactionIcon kind="like" active={liked} />
             {liked ? t('liked') : t('like')}
             {mark('like')}
           </Button>
+        ) : null}
+        {shows('like') && likeCount !== null ? (
+          <span className="self-center text-sm text-foreground-muted" data-slot="like-count">
+            {t('likeCount', { count: likeCount })}
+          </span>
         ) : null}
         {shows('wishlist') ? (
           <Button
@@ -278,7 +316,7 @@ export function ProductActions({
             disabled={pending}
             onClick={() => toggle('wishlist')}
           >
-            <Icon name="bookmark" />
+            <ReactionIcon kind="wishlist" active={wishlisted} />
             {wishlisted ? t('wishlisted') : t('wishlist')}
             {mark('wishlist')}
           </Button>

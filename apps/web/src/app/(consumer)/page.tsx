@@ -61,6 +61,7 @@ import {
   SIGNED_OUT_AVAILABILITY,
 } from '@/lib/server/feed';
 import { hasSessionCookie } from '@/lib/server/session';
+import { viewerStateFor } from '@/lib/server/viewer-state';
 
 /** The CMS's SEO entry for `/`, when an editor wrote one (P90b · §35 row 3). */
 export async function generateMetadata(): Promise<Metadata> {
@@ -91,6 +92,10 @@ export default async function HomePage(): Promise<React.JSX.Element> {
   if (page === FEED_DISABLED) {
     return <PreMasonryHome signedIn={signedIn} dayReview={dayReview} />;
   }
+
+  // TASK-182 (q1292): the viewer's like, Wishlist and rating for this page, in
+  // one call, so a liked card renders liked. Signed out it is not asked.
+  const viewer = signedIn ? await viewerStateFor(page.items.map((item) => item.productId)) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -147,6 +152,7 @@ export default async function HomePage(): Promise<React.JSX.Element> {
         // q1254: signed out there is nobody to refuse, so nothing is disabled.
         createDenials={signedIn ? cardCreateEventDenials(page.actions) : {}}
         initialUnpayable={unpayableBusinessIds(page)}
+        initialViewer={viewer}
       />
     </div>
   );

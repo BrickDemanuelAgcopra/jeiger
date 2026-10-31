@@ -40,6 +40,8 @@ import {
   CategorySchema,
   CertifiedProgramBadgeSchema,
   ProductSchema,
+  ProductViewFieldsSchema,
+  type ProductViewFields,
   ProductSummarySchema,
   SearchFilterPanelSchema,
   SearchResponseSchema,
@@ -338,10 +340,17 @@ export async function productSearch(input: {
   );
 }
 
-/** `GET /products/:productId` — the product sheet a card opens. */
-export async function product(productId: string): Promise<Product> {
-  return api({ path: `/products/${productId}` }, ProductSchema.loose());
+/**
+ * `GET /products/:productId` — the product sheet a card opens, with the view's
+ * people counts and, signed in, the viewer's own like, Wishlist and rating
+ * (TASK-182, q1292). Optional, so an API that predates them still opens it.
+ */
+export async function product(productId: string): Promise<ProductView> {
+  return api({ path: `/products/${productId}` }, ProductViewSchema);
 }
+
+const ProductViewSchema = ProductSchema.extend(ProductViewFieldsSchema.partial().shape).loose();
+export type ProductView = Product & Partial<ProductViewFields>;
 
 /**
  * `GET /businesses/venues` — venue-capable listings (`BIZ-5`, and P44's venue

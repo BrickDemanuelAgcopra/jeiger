@@ -1,9 +1,15 @@
 /**
  * A product, with every `HOME-3` card action as a real control.
  *
- * The screen a masonry card opens, and the one the `rate` action routes to:
- * a star picker inside a menu row would be a second, worse composer for the
- * same review, so both paths end here.
+ * The screen a masonry card opens, and the one the `rate` action routes to
+ * (with `?rate=1`, which opens the rating sheet at once).
+ *
+ * ## Like, Wishlist and Rate are the viewer's own state (TASK-182, q1292)
+ *
+ * The product view carries `liked`, `wished`, `myRating`, `likeCount` and
+ * `ratingScaleMax`, so the buttons start pressed or not, the like count is
+ * people, and a second press takes it back (`PUT`/`DELETE`). Rate opens
+ * `RatingSheet` — it used to send the person here and then offer nothing.
  *
  * ## `can()` decides what is offered, and this screen never reads a plan
  *
@@ -19,7 +25,7 @@
  * four is drawn disabled **with** its explanation (`cardCreateEventReasons`).
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -29,22 +35,27 @@ import {
   gateOutcome,
   type Decision,
   type FeatureKey,
+  DEFAULT_RATING_SCALE_MAX,
   type GateOutcome,
-  type Product,
 } from '@jeiger/contracts';
+import * as Haptics from 'expo-haptics';
 import { Badge, Button, formatMoney, GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
 
 import { Gate } from '@/components/Gate';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
-import { product } from '@/lib/api/discovery';
+import { product, type ProductView } from '@/lib/api/discovery';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
 import {
   cardCreateEventReasons,
   createEventDraft,
+  rateProduct,
   recordProductAction,
+  setProductLike,
+  setProductWishlist,
   type CreateEventAction,
 } from '@/lib/api/feed';
+import { RatingSheet } from '@/components/RatingSheet';
 import { rememberAdHandoff } from '@/lib/ad-handoff';
 import { canAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
@@ -59,14 +70,27 @@ const GATED_KEYS = Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS) as readonly F
 
 export default function ProductScreen() {
   const theme = useTheme();
-  const { productId, [AD_UNIT_PARAM]: unitParam } = useLocalSearchParams<{
+  const {
+    productId,
+    [AD_UNIT_PARAM]: unitParam,
+    rate: rateParam,
+  } = useLocalSearchParams<{
     productId: string;
     [AD_UNIT_PARAM]?: string;
+    /** `1` from the feed's Rate: open the rating sheet at once. */
+    rate?: string;
   }>();
   // P89 · `HOME-6`: one product view per visit (`product.view`).
   useAnalyticsView('product.view', productId);
 
-  const [item, setItem] = useState<Product | null>(null);
+  const [item, setItem] = useState<ProductView | null>(null);
+  // The viewer's own state (q1292), seeded from the product view.
+  const [liked, setLiked] = useState(false);
+  const [wished, setWished] = useState(false);
+  const [likeCount, setLikeCount] = useState<number | null>(null);
+  const [myRating, setMyRating] = useState<number | null>(null);
+  const [rating, setRating] = useState(false);
+  const [savingRating, setSavingRating] = useState(false);
   const [gates, setGates] = useState<Partial<Record<FeatureKey, GateOutcome>>>({});
   // q1254: why a Create Event child is refused outright, drawn under it.
   const [refusals, setRefusals] = useState<Partial<Record<CreateEventAction, string>>>({});
@@ -94,6 +118,10 @@ export default function ProductScreen() {
       for (const [key, decision] of Object.entries(decisions) as [FeatureKey, Decision][]) {
         outcomes[key] = gateOutcome(decision);
       }
+      setLiked(next.liked ?? false);
+      setWished(next.wished ?? false);
+      setLikeCount(next.likeCount ?? null);
+      setMyRating(next.myRating ?? null);
       setGates(outcomes);
       const meetup = decisions['event.create.meetup'];
       const date = decisions['event.create.date'];
@@ -113,6 +141,12 @@ export default function ProductScreen() {
       void read();
     }, [read]),
   );
+
+  // The feed's Rate lands here with `?rate=1`.
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- a route param, read once per arrival
+    if (rateParam === '1') setRating(true);
+  }, [rateParam]);
 
   if (error !== null) {
     return (
@@ -138,6 +172,44 @@ export default function ProductScreen() {
       setNotice(message);
     } catch (caught) {
       setNotice(describeError(caught));
+    }
+  };
+
+  /**
+   * A real toggle (q1292): optimistic, `PUT` on and `DELETE` off, reverted on
+   * failure, with a selection tick. The like count is the server's answer.
+   */
+  const toggle = async (kind: 'like' | 'wishlist'): Promise<void> => {
+    const was = kind === 'like' ? liked : wished;
+    const set = kind === 'like' ? setLiked : setWished;
+    set(!was);
+    void Haptics.selectionAsync().catch(() => undefined);
+    try {
+      if (kind === 'like') {
+        const answer = await setProductLike(item.id, !was);
+        setLikeCount(answer.likeCount);
+        setNotice(answer.liked ? 'Liked.' : 'Like removed.');
+      } else {
+        const answer = await setProductWishlist(item.id, !was);
+        setNotice(answer.wished ? 'Saved to your wishlist.' : 'Removed from your wishlist.');
+      }
+    } catch (caught) {
+      set(was);
+      setNotice(describeError(caught));
+    }
+  };
+
+  const saveRating = async (value: number): Promise<void> => {
+    setSavingRating(true);
+    try {
+      const answer = await rateProduct(item.id, value);
+      setMyRating(answer.myRating);
+      setRating(false);
+      setNotice('Thanks — your rating was saved.');
+    } catch (caught) {
+      setNotice(describeError(caught));
+    } finally {
+      setSavingRating(false);
     }
   };
 
@@ -190,24 +262,58 @@ export default function ProductScreen() {
         <View style={{ gap: theme.space[2] }}>
           <Button
             fullWidth
-            onPress={() => void act(() => recordProductAction(item.id, { type: 'like' }), 'Liked.')}
+            accessibilityLabel={liked ? 'Liked' : 'Like'}
+            iconLeft={
+              <Icon
+                name="heart"
+                size={16}
+                color={theme.colors.brandForeground}
+                fill={liked ? theme.colors.brandForeground : 'none'}
+              />
+            }
+            onPress={() => void toggle('like')}
             testID="product-like"
           >
-            Like
+            {liked ? 'Liked' : 'Like'}
+          </Button>
+          {likeCount === null ? null : (
+            <Text
+              style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+              testID="product-like-count"
+            >
+              {likeCount === 0
+                ? 'No likes yet'
+                : `${likeCount} ${likeCount === 1 ? 'like' : 'likes'}`}
+            </Text>
+          )}
+
+          <Button
+            variant="secondary"
+            fullWidth
+            accessibilityLabel={wished ? 'In your wishlist' : 'Save to wishlist'}
+            iconLeft={
+              <Icon
+                name="bookmark"
+                size={16}
+                color={theme.colors.foreground}
+                fill={wished ? theme.colors.foreground : 'none'}
+              />
+            }
+            onPress={() => void toggle('wishlist')}
+            testID="product-wishlist"
+          >
+            {wished ? 'In your wishlist' : 'Save to wishlist'}
           </Button>
 
           <Button
             variant="secondary"
             fullWidth
-            onPress={() =>
-              void act(
-                () => recordProductAction(item.id, { type: 'wishlist' }),
-                'Saved to your wishlist.',
-              )
-            }
-            testID="product-wishlist"
+            accessibilityLabel={myRating === null ? 'Rate' : `Your rating: ${myRating}`}
+            iconLeft={<Icon name="star" size={16} color={theme.colors.foreground} />}
+            onPress={() => setRating(true)}
+            testID="product-rate"
           >
-            Save to wishlist
+            {myRating === null ? 'Rate' : `Your rating: ${myRating}`}
           </Button>
 
           <Button
@@ -324,6 +430,18 @@ export default function ProductScreen() {
             </Button>
           </Gate>
         </View>
+
+        <RatingSheet
+          // A fresh sheet per opening, starting from the saved rating.
+          key={rating ? `open-${myRating ?? 'none'}` : 'closed'}
+          open={rating}
+          productName={item.name}
+          scaleMax={item.ratingScaleMax ?? DEFAULT_RATING_SCALE_MAX}
+          initialRating={myRating}
+          saving={savingRating}
+          onSave={(value) => void saveRating(value)}
+          onClose={() => setRating(false)}
+        />
 
         {notice === null ? null : (
           <Text

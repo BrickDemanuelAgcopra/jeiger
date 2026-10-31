@@ -136,6 +136,10 @@ export interface CardActionsSheetProps {
   createUnavailable?: Partial<Record<CreateAction, string>>;
   onAction: (action: ProductCardAction, product: FeedProduct) => void;
   onClose: () => void;
+  /** The viewer likes this product now (TASK-182, q1292): drawn filled, named "Liked". */
+  liked?: boolean;
+  /** The product is in the viewer's Wishlist now. */
+  wished?: boolean;
 }
 
 /** No Create Event child refused: one object, so the default is stable. */
@@ -147,6 +151,8 @@ export function CardActionsSheet({
   createUnavailable = NONE_REFUSED,
   onAction,
   onClose,
+  liked = false,
+  wished = false,
 }: CardActionsSheetProps) {
   const theme = useTheme();
   const { quick, create } = sheetActionsFor(availability, createUnavailable);
@@ -184,18 +190,31 @@ export function CardActionsSheet({
           <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
             {quick.map((action) => {
               const place = PLACEMENT[action];
+              // Like and Wishlist are the viewer's state: named and filled as it is.
+              const on = (action === 'like' && liked) || (action === 'wishlist' && wished);
+              const label =
+                action === 'like' && liked
+                  ? 'Liked'
+                  : action === 'wishlist' && wished
+                    ? 'Wishlisted'
+                    : place.label;
               return (
                 <Button
                   key={action}
                   variant="secondary"
                   size="lg"
                   style={{ flex: 1, paddingHorizontal: 0 }}
-                  accessibilityLabel={nameOf(action, place.label)}
+                  accessibilityLabel={nameOf(action, label)}
                   onPress={press(action)}
                   testID={`card-action-${action}`}
                   iconRight={padlock(action, theme.colors.foregroundSubtle)}
                 >
-                  <Icon name={place.icon} size={18} color={theme.colors.foreground} />
+                  <Icon
+                    name={place.icon}
+                    size={18}
+                    color={on ? theme.colors.brand : theme.colors.foreground}
+                    fill={on ? theme.colors.brand : 'none'}
+                  />
                 </Button>
               );
             })}

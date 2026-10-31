@@ -23,6 +23,7 @@ import {
   ProductCommentPageSchema,
   ProductCommentSchema,
   ProductSchema,
+  ProductViewFieldsSchema,
   type ProductComment,
   type ProductCommentPage,
 } from '@jeiger/contracts';
@@ -50,7 +51,15 @@ async function readAsViewer(path: string): Promise<unknown> {
   }
 }
 
-const PageProductSchema = z.object(ProductSchema.shape);
+/**
+ * With the view's people counts and, signed in, the viewer's own state
+ * (TASK-182, q1292) — optional, so an API that predates them still draws the
+ * page, with no count and nothing pressed.
+ */
+const PageProductSchema = z.object({
+  ...ProductSchema.shape,
+  ...ProductViewFieldsSchema.partial().shape,
+});
 export type PageProduct = z.infer<typeof PageProductSchema>;
 
 /** How many top-level comments the page shows at once. */

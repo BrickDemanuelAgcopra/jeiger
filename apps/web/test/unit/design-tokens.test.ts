@@ -67,6 +67,8 @@ const NON_UTILITY = new Set([
   'jg-menu-item',
   'jg-menu-separator',
   'jg-placeholder',
+  // TASK-182: a rating star's filled copy (`@jeiger/ui` tokens.css, `.jg-star-fill`).
+  'jg-star-fill',
 ]);
 
 describe('every utility apps/web names resolves', () => {

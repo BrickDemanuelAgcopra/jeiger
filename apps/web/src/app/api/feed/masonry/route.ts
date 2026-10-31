@@ -28,6 +28,7 @@ import { NextResponse } from 'next/server';
 
 import { unguarded } from '@/lib/server/bff';
 import { FEED_DISABLED, masonryPage } from '@/lib/server/feed';
+import { viewerStateFor } from '@/lib/server/viewer-state';
 
 /** Matches `MasonryQueryDto`. A larger page is refused rather than silently capped. */
 const MAX_LIMIT = 60;
@@ -62,11 +63,18 @@ export async function GET(request: Request): Promise<NextResponse> {
       );
     }
 
-    return NextResponse.json(page, {
-      status: 200,
-      // Personalised by `actions` and ordered by a per-region daily seed, so
-      // nothing in front of this pod may hold it.
-      headers: { 'Cache-Control': 'no-store, private' },
-    });
+    // TASK-182 (q1292): this page's viewer state, one call, read with the
+    // session; `null` signed out or when it could not be read.
+    const viewer = await viewerStateFor(page.items.map((item) => item.productId));
+
+    return NextResponse.json(
+      { ...page, viewer },
+      {
+        status: 200,
+        // Personalised by `actions` and ordered by a per-region daily seed, so
+        // nothing in front of this pod may hold it.
+        headers: { 'Cache-Control': 'no-store, private' },
+      },
+    );
   });
 }

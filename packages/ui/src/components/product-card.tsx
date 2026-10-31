@@ -15,6 +15,7 @@ import { formatMoney } from '../lib/money.js';
 import { Badge } from './badge.js';
 import { Icon, type IconName } from './icon.js';
 import { IconButton } from './icon-button.js';
+import { ReactionIcon } from './reaction-icon.js';
 
 /**
  * `FeedProduct` and `ProductCardAction` are the wire shapes from
@@ -186,6 +187,20 @@ export function ProductCard({
     [onAction, product],
   );
 
+  /**
+   * Like and Wishlist are toggles (q1292), so pressing one keeps the menu open:
+   * the person sees the heart pop or the bookmark fill where they pressed, and
+   * can press again to take it back. An `upgrade` entry leaves the menu as any
+   * other press does — it goes to sign-in or says what the plan lacks.
+   */
+  const toggleInPlace = useCallback(
+    (action: 'like' | 'wishlist') => (event: Event) => {
+      if (available?.[action] !== 'upgrade') event.preventDefault();
+      onAction?.(action, product);
+    },
+    [available, onAction, product],
+  );
+
   const handlePointerMove = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       if (!tilt || event.pointerType !== 'mouse' || !cardRef.current) return;
@@ -349,10 +364,10 @@ export function ProductCard({
                     {shows('like') ? (
                       <DropdownMenu.CheckboxItem
                         checked={liked ?? false}
-                        onSelect={fire('like')}
+                        onSelect={toggleInPlace('like')}
                         className="jg-menu-item"
                       >
-                        <Icon name="heart" className="size-4" />
+                        <ReactionIcon kind="like" active={liked ?? false} />
                         {liked ? 'Liked' : 'Like'}
                         {mark('like')}
                       </DropdownMenu.CheckboxItem>
@@ -360,10 +375,10 @@ export function ProductCard({
                     {shows('wishlist') ? (
                       <DropdownMenu.CheckboxItem
                         checked={wishlisted ?? false}
-                        onSelect={fire('wishlist')}
+                        onSelect={toggleInPlace('wishlist')}
                         className="jg-menu-item"
                       >
-                        <Icon name="bookmark" className="size-4" />
+                        <ReactionIcon kind="wishlist" active={wishlisted ?? false} />
                         {wishlisted ? 'Wishlisted' : 'Wishlist'}
                         {mark('wishlist')}
                       </DropdownMenu.CheckboxItem>

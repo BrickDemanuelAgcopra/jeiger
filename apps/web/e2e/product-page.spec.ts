@@ -223,5 +223,37 @@ test.describe('the product page', () => {
     await page.reload();
     await expect(page.getByText(words)).toBeVisible();
     await expect(page.getByText(reply)).toBeHidden();
+
+    // ---- the product's own Like (TASK-182, q1292): a toggle, counted in people,
+    // and still pressed after a reload. Other specs may like this product too,
+    // so the count is read before and compared, not assumed.
+    const main = page.getByRole('main');
+    const count = main.locator('[data-slot="like-count"]');
+    const people = async (): Promise<number> => {
+      const text = (await count.textContent()) ?? '';
+      return /^No likes yet$/u.test(text) ? 0 : Number(/^(\d+) likes?$/u.exec(text)?.[1]);
+    };
+    await hydrated(page, 'main button[aria-pressed]');
+    await expect(count).toBeVisible();
+    const before = await people();
+    await main.getByRole('button', { name: /^Like$/u }).click();
+    await expect(main.getByRole('button', { name: /^Liked$/u })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect.poll(people).toBe(before + 1);
+
+    await page.reload();
+    await expect(main.getByRole('button', { name: /^Liked$/u })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await hydrated(page, 'main button[aria-pressed]');
+    await main.getByRole('button', { name: /^Liked$/u }).click();
+    await expect(main.getByRole('button', { name: /^Like$/u })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect.poll(people).toBe(before);
   });
 });

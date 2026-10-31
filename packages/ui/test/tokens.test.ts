@@ -143,6 +143,11 @@ describe('every utility the source names resolves', () => {
       'jg-menu',
       'jg-menu-item',
       'jg-menu-separator',
+      // TASK-182: `ReactionIcon`'s layers and the Like burst.
+      'jg-reaction',
+      'jg-reaction-outline',
+      'jg-reaction-fill',
+      'jg-burst',
       'jg-stepper',
       'jg-spinner',
       'jg-skip-link',

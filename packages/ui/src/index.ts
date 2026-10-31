@@ -165,6 +165,7 @@ export {
   type CreateEventMenuChild,
   type CreateEventMenuProps,
 } from './components/create-event-menu.js';
+export { ReactionIcon, type ReactionIconProps } from './components/reaction-icon.js';
 export { RatingStars, type RatingStarsProps } from './components/rating-stars.js';
 
 /* --- Analytics (P89 · ANA-1, HOME-6) -------------------------------------- */
