@@ -387,6 +387,7 @@ test.describe('the Phase-4 consumer gate (P94j)', () => {
         const page = route.viewer === 'member' ? alice.page : visitor;
         await page.goto(path, { waitUntil: 'networkidle' });
         try {
+          if (route.landsOn !== undefined) await page.waitForURL(route.landsOn);
           await axe(page, `${path} (${route.state})`);
           await expect(page.locator('h1'), `h1 count on ${path}`).toHaveCount(1);
         } catch (error) {

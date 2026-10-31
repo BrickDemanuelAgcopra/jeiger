@@ -49,6 +49,12 @@ export interface Phase4Route {
   readonly state: Phase4State;
   /** For an `absent` or `empty` route: which spec sweeps its content state. */
   readonly contentSweptBy?: string;
+  /**
+   * A page that only redirects: where the browser ends up. WebKit can be handed
+   * Next's streamed meta-refresh stub (no title) first, so the gate waits until
+   * it lands and checks the page a person actually sees (CI 41219576767).
+   */
+  readonly landsOn?: RegExp;
 }
 
 /** An id no row has. */
@@ -204,6 +210,7 @@ export const PHASE4_ROUTES: readonly Phase4Route[] = [
     path: () => '/gifts',
     viewer: 'member',
     state: 'empty',
+    landsOn: /\/gifts\/received$/u,
     contentSweptBy: 'gifts.spec.ts',
   },
   {
