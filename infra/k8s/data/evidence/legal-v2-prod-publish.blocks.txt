@@ -1,14 +1,14 @@
 # DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
 #
 # LEGAL v2 · prod publish of the Terms of Service, the Privacy Policy and the Law Enforcement
-# Guidelines through the CMS. v1 of this publish DRAFT (2026-10-31). PROD ONLY.
+# Guidelines through the CMS. v2 of this publish DRAFT (2026-10-31). PROD ONLY.
 #
-# CONTENT: ops/legal-pages @ 2ac83e2e (the content the operator ACKED on 2026-10-28: c246d1c5's
+# CONTENT: ops/legal-pages @ b5178880 (2ac83e2e, the content the operator ACKED on 2026-10-28: c246d1c5's
 # RPS restoration plus 2ac83e2e's "Cancel the date" split). The operator's 2026-10-31 message names
 # 2963de2f, which is an older head of the same branch (before the RPS restoration); this DRAFT
-# publishes 2ac83e2e and refuses any other content. Three files, each held to its sha256:
+# publishes b5178880 (2ac83e2e + the owner's 2026-10-31 no-Gemini edit) and refuses any other content. Three files, each held to its sha256:
 #   a4519d6fe6d2330027242578f5db0c33537eac9d3b4ce5f27fa30d77d6e7b6db  docs/legal/pages/terms.cms.json
-#   ed72972e1fee1bcb5383c6970e7336846798515a4ba761945c7f88cf05220510  docs/legal/pages/privacy.cms.json
+#   ee872426a9cd7bf232c2cb3aca65953277958cde6f34db0c9912b770f2b8dca1  docs/legal/pages/privacy.cms.json
 #   efd7c4e389c86faf4241e8e64d3241727c076e5672648da130c7c25be8daae8e  docs/legal/pages/law-enforcement.page.cms.json
 # All three parse against @jeiger/contracts' CMS_BODY_SCHEMAS (legal, legal, page), checked by
 # local Claude 2026-10-31.
@@ -23,7 +23,6 @@
 #   G1  #181 (TASK-211, the loser confirms before paying) deployed to PROD: the Terms describe it.
 #   G2  legal@jeiger.com inbound tested: a mail from outside reaches the owner (Cloudflare Email
 #       Routing rule). The pages name that address.
-#   G3  Gemini billing as the operator set it (the Privacy Policy names the AI provider terms).
 #   G4  rps_challenge and virtual_goods both still OFF in prod. L2 reads them and refuses to write
 #       anything if either is not `disabled`.
 #
@@ -35,9 +34,9 @@
 # ==================================================================================================
 # L1 · read-only: the content is the acked commit, byte for byte, and nothing is live yet
 # ==================================================================================================
-git fetch origin --prune && git merge-base --is-ancestor 2ac83e2e origin/ops/legal-pages && echo 'acked-content-on-branch|yes'
+git fetch origin --prune && git merge-base --is-ancestor b5178880 origin/ops/legal-pages && echo 'acked-content-on-branch|yes'
 for f in terms.cms.json privacy.cms.json law-enforcement.page.cms.json; do
-  git show "2ac83e2e:docs/legal/pages/$f" | sha256sum | sed "s/ .*/  $f/"
+  git show "b5178880:docs/legal/pages/$f" | sha256sum | sed "s/ .*/  $f/"
 done
 for p in legal/terms legal/privacy pages/law-enforcement; do
   curl -sS -o /dev/null -w "live|$p|%{http_code}\n" "https://api.jeiger.com/api/v1/cms/$p"
@@ -50,7 +49,7 @@ done
 # L2 · publish (owner: password + authenticator code at hidden prompts)
 # ==================================================================================================
 D="$(mktemp -d)"; chmod 700 "$D"
-for f in terms.cms.json privacy.cms.json law-enforcement.page.cms.json; do git show "2ac83e2e:docs/legal/pages/$f" >"$D/$f"; done
+for f in terms.cms.json privacy.cms.json law-enforcement.page.cms.json; do git show "b5178880:docs/legal/pages/$f" >"$D/$f"; done
 read -rp 'owner email: ' OWNER_EMAIL
 OWNER_EMAIL="$OWNER_EMAIL" python3 -I - "$D" <<'PY'
 import os
@@ -59,7 +58,7 @@ D = sys.argv[1]
 API = "https://api.jeiger.com/api/v1"
 WANT = {
     "terms.cms.json": "a4519d6fe6d2330027242578f5db0c33537eac9d3b4ce5f27fa30d77d6e7b6db",
-    "privacy.cms.json": "ed72972e1fee1bcb5383c6970e7336846798515a4ba761945c7f88cf05220510",
+    "privacy.cms.json": "ee872426a9cd7bf232c2cb3aca65953277958cde6f34db0c9912b770f2b8dca1",
     "law-enforcement.page.cms.json": "efd7c4e389c86faf4241e8e64d3241727c076e5672648da130c7c25be8daae8e",
 }
 DOCS = [("legal", "terms", "terms.cms.json"), ("legal", "privacy", "privacy.cms.json"),
