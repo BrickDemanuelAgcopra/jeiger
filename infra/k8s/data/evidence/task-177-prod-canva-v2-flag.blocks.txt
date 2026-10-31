@@ -1,0 +1,95 @@
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-177 · EVT-18 · PRD §12 q1269 — V2: the `canva` flag ON FOR EVERYONE on PROD. v1 (2026-10-31).
+#
+# OWNER RULING 2026-10-31 (direct, relayed by the prod operator): "`canva` ON FOR EVERYONE on prod,
+# not owner-only. The owner accepts that people outside the dev@jeiger.com Canva team can't connect
+# until Canva approves. So NO resolve() code change and no new task."
+#
+# RUNS RIGHT AFTER the Canva prod DRAFT v1 (ops/task-177-prod-canva @ 11058b70, sha256
+# 28cad40d…5166) has finished: A1 applied, O1 written (canva.client_id, canva.redirect_uris
+# ["https://jeiger.com/api/canva/callback"], the canva.design cell), V1 green. Never before V1: with
+# no secret or no config, resolve() answers unavailable and the flag shows a panel that cannot work.
+#
+# Shape: F1 owner flips the flag → C1 checks (anonymous flag read, the owner's /me/canva, logs) →
+# W1 the walk in the owner's browser, with screenshots → R1 flag off.
+
+# ==================================================================================================
+# F1 · OWNER, prod admin console https://admin.jeiger.com
+# ==================================================================================================
+#   System ▸ Feature Flags ▸ canva:  State = enabled,  Targeting = {}  (empty: everyone),
+#   rollout % untouched (meaningful only in state rollout). Save. Note the time (UTC); C1c counts
+#   from it.
+
+# ==================================================================================================
+# C1 · checks (owner on jeiger-1 over `ssh -t brick@84.247.158.100`, ONE shell session), within 10 min of F1
+# ==================================================================================================
+#   a. Anonymous: the flag answers true.
+curl -sS https://api.jeiger.com/api/v1/flags/evaluate |
+  python3 -I -c 'import json, sys; print("anon-canva|%s" % json.load(sys.stdin)["flags"].get("canva"))'
+#   EXPECT: anon-canva|True (an admin write invalidates the flag's Redis entry, flags.service.ts).
+#   False: re-run after a minute. Still False after 5 minutes: STOP, run R1, paste.
+#   (c counts both lines logged under a Canva context and error lines for a /canva request URL,
+#   since an unhandled error is logged under context "AllExceptionsFilter".)
+#
+#   b. As the owner: /me/canva says available. Password and authenticator code at getpass prompts.
+read -rp 'owner email: ' OWNER_EMAIL
+OWNER_EMAIL="$OWNER_EMAIL" python3 -I - <<'PY'
+import getpass, json, os, sys, urllib.error, urllib.request
+API = "https://api.jeiger.com/api/v1"
+def call(method, path, body=None, token=None):
+    req = urllib.request.Request(API + path, data=None if body is None else json.dumps(body).encode(), method=method)
+    req.add_header("content-type", "application/json")
+    if token: req.add_header("authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r: return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"null")
+st, res = call("POST", "/auth/login", {"email": os.environ["OWNER_EMAIL"].strip(), "password": getpass.getpass("password (not echoed): ")})
+if st != 200: sys.exit(f"login|{st}")
+if res.get("mfaRequired"):
+    st, res = call("POST", "/auth/mfa/verify", {"mfaToken": res["mfaToken"], "method": "totp", "code": getpass.getpass("authenticator code (not echoed): ").strip()})
+    if st != 200: sys.exit(f"mfa|{st}")
+st, s = call("GET", "/me/canva", token=res["tokens"]["accessToken"])
+print(f"status|{st}")
+print("available|%s connected|%s" % (s.get("available"), s.get("connected")) if st == 200 else json.dumps(s)[:300])
+PY
+unset OWNER_EMAIL
+#   EXPECT: status|200 and available|True connected|False (True if the owner already connected).
+#   available|False: resolve() refused — a config row or the secret is wrong. Run C1c, which names
+#   it in the log, then R1. status|403: the canva.design cell is missing (O1).
+#
+#   c. No error-level Canva lines in the 10 minutes since F1 (pino level ≥ 50 = error, fatal).
+sudo k3s kubectl -n prod logs -l app.kubernetes.io/name=api-core --all-containers --tail=-1 --since=10m |
+  python3 -I -c '
+import json, sys
+ctx = url = 0
+for line in sys.stdin:
+    try: r = json.loads(line)
+    except ValueError: continue
+    if not isinstance(r, dict) or r.get("level", 0) < 50: continue
+    if "canva" in str(r.get("context", "")).lower(): ctx += 1
+    if "/canva" in str((r.get("req") or {}).get("url", "")).lower(): url += 1
+print("canva-context-errors|%d" % ctx); print("canva-route-errors|%d" % url)'
+#   EXPECT: canva-context-errors|0 and canva-route-errors|0. Any other count: paste the lines
+#   (local Claude reads them), then R1.
+
+# ==================================================================================================
+# W1 · the walk (owner, signed in at https://jeiger.com in a browser; local Claude may drive it
+#      in the owner's Chrome and take the screenshots)
+# ==================================================================================================
+#   1. Create (or open) a Meetup Event you host → edit → the "Design with Canva" panel under the
+#      cover photo. Screenshot.
+#   2. Connect → Canva's consent page (sign in as the dev@jeiger.com team) → allow → back on the
+#      event with "connected". Screenshot each.
+#   3. Open design → Canva opens a 1080×1080 design → add anything → return.
+#   4. Bring back as the cover → the event's cover is the exported image. Screenshot the event page.
+#   5. Re-run C1c: both counts 0.
+#   Someone outside the dev@jeiger.com team who presses Connect gets Canva's own refusal; the owner
+#   accepted that until Canva approves (q1269, 2026-10-31).
+
+# ==================================================================================================
+# R1 · rollback: the flag off (owner, admin ▸ System ▸ Feature Flags ▸ canva ▸ State = disabled)
+# ==================================================================================================
+#   Then C1a must answer anon-canva|False (after the cache TTL). The secret, the config rows and
+#   the cell stay; without the flag they do nothing. Existing Canva connections stay stored and
+#   unused; disconnect is never gated.
