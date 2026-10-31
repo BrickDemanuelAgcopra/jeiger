@@ -35,6 +35,7 @@ export type NewSettlement = Pick<
   | 'eventType'
   | 'organizerUserId'
   | 'venueBusinessId'
+  | 'payeeUserId'
   | 'region'
   | 'currency'
   | 'stream'

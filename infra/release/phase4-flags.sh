@@ -73,6 +73,7 @@ readonly HELD=(
   ai_business_qa ai_event_planner ai_gift_suggestions ai_business_digest
   ai_lead_summaries rps_trash_talk media_ai_moderation trust_detectors
   marketing_campaigns outbound_webhooks virtual_goods consumables
+  meetup_organizer_payee
 )
 # Decided by an earlier phase's step or pilot, or owned by a later phase's task
 # (Phase 5's are phase5-flags.sh's, PRD §12 q1204).

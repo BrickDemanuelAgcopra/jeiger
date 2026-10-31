@@ -56,7 +56,11 @@ import { RefundService } from '../refunds/refund.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
 import { CommerceMetrics } from '../webhooks/commerce-metrics.js';
 import { SettlementAnnouncer } from './settlement-announcer.js';
-import type { SettlementChargeRow, SettlementRow } from './settlement.entity.js';
+import {
+  settlementPayee,
+  type SettlementChargeRow,
+  type SettlementRow,
+} from './settlement.entity.js';
 import {
   SettlementRejectedError,
   SettlementService,
@@ -112,12 +116,17 @@ export class SettlementPayoutService {
 
     const [booking, payable] = await Promise.all([
       this.bookings.bookingFor(pre.eventId),
-      this.settlements.venuePayable(pre.venueBusinessId),
+      this.settlements.payeePayable(pre),
     ]);
     const decided = await this.store.transaction(async (manager) => {
       const settlement = await this.store.lockSettlement(manager, settlementId);
       if (settlement?.status !== 'collected' || settlement.payoutStatus !== 'none') return null;
-      if (booking?.status !== 'accepted' || booking.businessId !== settlement.venueBusinessId) {
+      // TASK-222: an organizer's settlement has no venue booking to wait for.
+      const organizerPaid = settlementPayee(settlement)?.ownerType === 'user';
+      if (
+        !organizerPaid &&
+        (booking?.status !== 'accepted' || booking.businessId !== settlement.venueBusinessId)
+      ) {
         await this.settlements.hold(manager, settlement, 'venue_booking_not_accepted');
         return { settlement, go: false };
       }
@@ -145,13 +154,14 @@ export class SettlementPayoutService {
    */
   async execute(settlementId: string, gross: number | null, now = new Date()): Promise<void> {
     const settlement = await this.store.findById(settlementId);
-    if (
-      settlement === null ||
-      settlement.payoutStatus === 'paid' ||
-      settlement.venueBusinessId === null
-    ) {
+    const payee = settlement === null ? null : settlementPayee(settlement);
+    if (settlement === null || settlement.payoutStatus === 'paid' || payee === null) {
       return;
     }
+    // TASK-222 (q1342): an organizer is paid what was collected less the
+    // `commission_costshare` fee already taken on each share — no venue commission.
+    const payoutStream =
+      payee.ownerType === 'business' ? 'commission_venue_booking' : settlement.stream;
     const charges = await this.store.chargesOf(settlementId);
     const held = charges.filter((charge) =>
       PAID_SETTLEMENT_CHARGE_STATUSES.includes(charge.status),
@@ -167,19 +177,22 @@ export class SettlementPayoutService {
       base = Math.max(0, base);
       let commission = 0;
       let feeScheduleId: string | null = null;
-      try {
-        const resolved = await this.fees.resolveFee(
-          { stream: 'commission_venue_booking', ...contextOf(settlement) },
-          base,
-          settlement.currency,
-        );
-        commission = resolved.feeAmount;
-        feeScheduleId = resolved.row?.id ?? null;
-      } catch (error) {
-        if (!(error instanceof FeeCurrencyMismatchError)) throw error;
-        this.logger.error(
-          `venue commission not priced in ${settlement.currency}: ${error.message}`,
-        );
+      // An organizer's payout (TASK-222) carries no venue commission.
+      if (payee.ownerType === 'business') {
+        try {
+          const resolved = await this.fees.resolveFee(
+            { stream: 'commission_venue_booking', ...contextOf(settlement) },
+            base,
+            settlement.currency,
+          );
+          commission = resolved.feeAmount;
+          feeScheduleId = resolved.row?.id ?? null;
+        } catch (error) {
+          if (!(error instanceof FeeCurrencyMismatchError)) throw error;
+          this.logger.error(
+            `venue commission not priced in ${settlement.currency}: ${error.message}`,
+          );
+        }
       }
       const payout = settlementPayoutFor({
         collected: base,
@@ -192,13 +205,13 @@ export class SettlementPayoutService {
         const row = await this.ledger.record({
           type: 'payout',
           payerId: null,
-          payeeId: settlement.venueBusinessId,
+          payeeId: payee.id,
           eventId: settlement.eventId,
           amount: payout.gross,
           feeAmount: payout.fee,
           taxAmount: 0,
           currency: settlement.currency,
-          stream: 'commission_venue_booking',
+          stream: payoutStream,
           surface: 'system',
           region: settlement.region,
           provider: 'stripe',
@@ -222,9 +235,9 @@ export class SettlementPayoutService {
 
       let transferId: string | undefined;
       if (payout.transfer > 0) {
-        const account = await this.connect.accountFor('business', settlement.venueBusinessId);
+        const account = await this.connect.accountFor(payee.ownerType, payee.id);
         if (account === null || !account.payoutsEnabled || !this.stripe.isConfigured()) {
-          throw new Error('the venue cannot be paid out now');
+          throw new Error('the payee cannot be paid out now');
         }
         const transfer = await this.stripe.createTransfer({
           destination: account.stripeAccountId,

@@ -48,6 +48,13 @@ export class SettlementRow {
   @Column({ name: 'venue_business_id', type: 'uuid', nullable: true })
   venueBusinessId!: string | null;
 
+  /**
+   * TASK-222 (PRD §12 q1341, q1342): the organizer, when a venueless Meetup
+   * pays them. At most one of this and `venueBusinessId` (a CHECK).
+   */
+  @Column({ name: 'payee_user_id', type: 'uuid', nullable: true })
+  payeeUserId!: string | null;
+
   /** The venue's country: where the fees and the consumer-law rules resolve. */
   @Column({ type: 'char', length: 2, nullable: true })
   region!: string | null;
@@ -229,3 +236,20 @@ export class SettlementTransitionRow {
 }
 
 export const SETTLEMENT_ENTITIES = [SettlementRow, SettlementChargeRow, SettlementTransitionRow];
+
+/** Whom a settlement pays: its venue, or the organizer of a venueless Meetup (TASK-222). */
+export interface SettlementPayee {
+  readonly ownerType: 'business' | 'user';
+  readonly id: string;
+}
+
+export function settlementPayee(
+  settlement: Pick<SettlementRow, 'venueBusinessId' | 'payeeUserId'>,
+): SettlementPayee | null {
+  if (settlement.venueBusinessId !== null) {
+    return { ownerType: 'business', id: settlement.venueBusinessId };
+  }
+  // `?? null`: a row read before the column existed, or a hand-built one, has none.
+  const organizer = settlement.payeeUserId ?? null;
+  return organizer === null ? null : { ownerType: 'user', id: organizer };
+}

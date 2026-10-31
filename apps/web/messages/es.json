@@ -1301,7 +1301,8 @@
         "scheme": "Elige cómo se reparte el coste.",
         "costShare": "Corrige los errores del reparto."
       },
-      "send": "Enviar invitaciones"
+      "send": "Enviar invitaciones",
+      "payoutNeeded": "Sin local, tus invitados te pagan su parte a ti, así que necesitas una cuenta de cobros antes de enviar."
     },
     "organizer": {
       "copy": "Copiar evento",

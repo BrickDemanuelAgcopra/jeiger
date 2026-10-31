@@ -42,6 +42,7 @@ import {
 } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { EventFormError } from '@/components/events/event-form-error';
+import { PayoutsForm } from '@/components/events/fundraising-money';
 import { errorFor, FormError } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 import type { ReadinessItem } from '@/lib/event-form';
@@ -62,36 +63,49 @@ export function SendPanel({
   const t = useTranslations('events.send');
   // Success is a redirect to the event page, made by the action itself.
   const [result, formAction, pending] = useActionState(sendInvitations, undefined);
+  // TASK-222 (q1342): a venueless Meetup pays its organizer, who sets payouts up here.
+  const needsPayout =
+    result !== undefined &&
+    !result.ok &&
+    result.fieldErrors.some((error) => error.code === 'payout_account_required');
 
   return (
-    <form action={formAction} aria-label={t('heading')} className="flex flex-col gap-3">
-      <EventFields csrf={csrf} eventId={eventId} />
-      <input type="hidden" name="eventType" value={eventType} />
-      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-      {missing.length === 0 ? (
-        <p className="text-sm">{t('ready')}</p>
-      ) : (
-        <div className="flex flex-col gap-1">
-          <p className="text-sm">{t('notReady')}</p>
-          <ul className="list-disc pl-5 text-sm text-foreground-muted" data-testid="send-missing">
-            {missing.map((item) => (
-              <li key={item}>{t(`missing.${item}`)}</li>
+    <div className="flex flex-col gap-3">
+      <form action={formAction} aria-label={t('heading')} className="flex flex-col gap-3">
+        <EventFields csrf={csrf} eventId={eventId} />
+        <input type="hidden" name="eventType" value={eventType} />
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+        {missing.length === 0 ? (
+          <p className="text-sm">{t('ready')}</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <p className="text-sm">{t('notReady')}</p>
+            <ul className="list-disc pl-5 text-sm text-foreground-muted" data-testid="send-missing">
+              {missing.map((item) => (
+                <li key={item}>{t(`missing.${item}`)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <EventFormError result={result} />
+        {result !== undefined && !result.ok && result.fieldErrors.length > 0 ? (
+          <ul role="alert" className="flex flex-col gap-1 text-sm text-danger">
+            {result.fieldErrors.map((error) => (
+              <li key={`${error.path}:${error.code}`}>{error.message}</li>
             ))}
           </ul>
-        </div>
-      )}
-      <EventFormError result={result} />
-      {result !== undefined && !result.ok && result.fieldErrors.length > 0 ? (
-        <ul role="alert" className="flex flex-col gap-1 text-sm text-danger">
-          {result.fieldErrors.map((error) => (
-            <li key={`${error.path}:${error.code}`}>{error.message}</li>
-          ))}
-        </ul>
-      ) : null}
-      <Button type="submit" loading={pending} disabled={missing.length > 0} className="self-start">
-        {t('send')}
-      </Button>
-    </form>
+        ) : null}
+        <Button
+          type="submit"
+          loading={pending}
+          disabled={missing.length > 0}
+          className="self-start"
+        >
+          {t('send')}
+        </Button>
+      </form>
+      {needsPayout ? <PayoutsForm csrf={csrf} needed={t('payoutNeeded')} /> : null}
+    </div>
   );
 }
 

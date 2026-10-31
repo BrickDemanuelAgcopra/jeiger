@@ -368,7 +368,7 @@ gifts(id, product_id, sender_id, recipient_user_id NULL, recipient_email, recipi
   --      redeemed_at, redeemed_by, closed_at; redeem_code_hash UNIQUE (SHA-256 of the code, never the code)
 gift_transitions(id, gift_id, from_status, to_status, actor_type, actor_id, reason, at)
   -- P76: append-only by trigger (only detaching actor_id for AUTH-6 passes)
-settlements(id, event_id UNIQUE, event_type, organizer_user_id, venue_business_id, region, currency,
+settlements(id, event_id UNIQUE, event_type, organizer_user_id, venue_business_id, payee_user_id, region, currency,
             total_amount, deposit_amount, retained_amount, stream commission_costshare|commission_rps,
             decided_by_rps, charge_policy, confirmed_at, event_starts_at, event_ends_at, charge_due_at,
             payout_due_at, status, hold_reason, held_from, close_reason, payout_status,
@@ -1637,6 +1637,13 @@ trigger event → template lookup → audience resolution → preference & suppr
     files a Trust & Safety case on the event (ADR-009 q2); an organizer's cancellation cancels unpaid shares and refunds paid
     ones, keeping the venue's deposit once it had accepted (`settlement.deposit_retained_on_cancel`). Finance: Money ▸
     Cost-Share Settlements (`/admin/settlements`: release, retry payout, refund, cancel — audited). PRD §12 q477–q488.
+  - **A venueless Meetup pays its organizer (TASK-222, PRD §12 q1341 B, q1342; flag `meetup_organizer_payee`).**
+    `settlements.payee_user_id` (migration `1789012850000`; `settlements_payee_check` is now "exactly one of venue and
+    organizer, or nothing to settle", `settlements_one_payee_check` at most one). `SettlementService.open` charges every
+    guest but the organizer; `settlementPayee()` answers whom a settlement pays and `payeePayable()` replaces the
+    venue-only check at the charge, the hold release and the payout; the payout transfers to the organizer's `user`
+    Connect account on the settlement's own stream with no venue commission and no booking check. Send asks
+    `PAYOUT_ACCOUNTS` before the lock (`organizerPayoutErrors`, `payout_account_required`).
 - **Donations (P103b, ADR-151):** a `donation` row on the donor-side `donation_fee` stream (charged on top of
   the gift, no fee row shipped — PRD §12 q1035), recorded `pending` before Stripe by `DONATION_BILLING` (on-session:
   the donor's card in Elements, no saved card), payee the event's organizer; refunds Stripe-first through

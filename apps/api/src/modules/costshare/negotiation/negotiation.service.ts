@@ -52,7 +52,7 @@
  * the result would bind to nothing.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
@@ -81,6 +81,10 @@ import {
 
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
+import {
+  PAYOUT_ACCOUNTS,
+  type PayoutAccountsPort,
+} from '../../commerce/connect/payout-accounts.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
 import { DateEventMatchRegistry } from '../../event/participants/date-event-match.registry.js';
@@ -89,6 +93,7 @@ import {
   type EventNegotiationPort,
   type NegotiationSnapshot,
 } from '../../event/negotiation/event-negotiation.port.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import { CostShareRejectedError } from '../costshare-errors.js';
 import { CostShareEvents } from '../cost-share.events.js';
 import { CostShareStore, type NewTransition } from '../cost-share.store.js';
@@ -189,6 +194,9 @@ export class NegotiationService {
     private readonly funnel: EventFunnelRecorder,
     private readonly notifier: ProposalNotifier,
     private readonly matches: DateEventMatchRegistry,
+    /** TASK-222: `meetup_organizer_payee` and the organizer's payout account. */
+    @Optional() private readonly flags?: FlagsService,
+    @Optional() @Inject(PAYOUT_ACCOUNTS) private readonly payouts?: PayoutAccountsPort,
   ) {}
 
   /*
@@ -325,6 +333,14 @@ export class NegotiationService {
     // Rule 7: before the lock — a match check reads another module's store.
     const matchErrors = await this.inviteeMatchErrors(unlocked);
     if (matchErrors.length > 0) throw invalid(matchErrors);
+    // TASK-222: so is the organizer's payout account (commerce).
+    const payoutErrors = await organizerPayoutErrors(
+      unlocked,
+      previous.schemeCode,
+      this.flags,
+      this.payouts,
+    );
+    if (payoutErrors.length > 0) throw invalid(payoutErrors);
 
     const outcome = await this.dataSource.transaction(async (manager) => {
       const event = await this.lock(eventId, manager);
@@ -1072,6 +1088,41 @@ function invitees(event: NegotiationSnapshot): NegotiationSnapshot['participants
  * Rule 7's first half: under the RPS Challenge every invitee is an account,
  * because the game's two seats are accounts (`RPS-1`, PDD §9.1).
  */
+/**
+ * TASK-222 (PRD §12 q1341 B, q1342): a Meetup with no venue whose guests share
+ * the cost pays its organizer, so Send waits until the organizer's payout
+ * account can receive money — the q462 rule, asked before anybody agrees to
+ * pay. Nothing is asked when the switch is off (or absent), for a Date Event,
+ * for a venue's event, or when the organizer covers everything.
+ */
+export async function organizerPayoutErrors(
+  event: Pick<NegotiationSnapshot, 'type' | 'venueBusinessId' | 'organizerUserId'>,
+  scheme: CostShareScheme,
+  flags: Pick<FlagsService, 'isOn'> | undefined,
+  payouts: Pick<PayoutAccountsPort, 'payableAccount'> | undefined,
+): Promise<CostShareFieldError[]> {
+  const organizer = event.organizerUserId;
+  if (
+    event.type !== 'meetup' ||
+    event.venueBusinessId !== null ||
+    organizer === null ||
+    scheme === 'ORGANIZER_ALL' ||
+    flags === undefined ||
+    payouts === undefined
+  ) {
+    return [];
+  }
+  if (!(await flags.isOn('meetup_organizer_payee', { userId: organizer }))) return [];
+  if ((await payouts.payableAccount('user', organizer)) !== null) return [];
+  return [
+    {
+      field: 'payout',
+      code: 'payout_account_required',
+      message: 'With no venue, the guests pay you. Set up your payout account before you send.',
+    },
+  ];
+}
+
 export function challengeAccountErrors(
   scheme: CostShareScheme,
   event: NegotiationSnapshot,

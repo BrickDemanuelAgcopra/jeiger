@@ -649,6 +649,16 @@ const sectionGatedKeys = [
     gates: ['wallet.purchase'],
   }),
   define({
+    key: 'meetup_organizer_payee',
+    description:
+      'A Meetup Event with no venue collects the shares of its guests for the organizer (TASK-222): ' +
+      'Send asks for a payouts-enabled account, every guest but the organizer is charged at ' +
+      '`event.charge_at`, and the organizer is paid out less the `commission_costshare` fee. ' +
+      'Off: a venueless Meetup settles nothing (`no_venue`), as before.',
+    source: 'PRD CS-8, PAY-3; PRD §12 q1341 (owner, 2026-10-31: option B), q1342',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

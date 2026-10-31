@@ -51,6 +51,7 @@ import {
 import { BusinessService } from '../../business/listing/business.service.js';
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import {
   COST_SHARE_SETTLEMENT,
   type CostShareSettlementPort,
@@ -80,7 +81,11 @@ import { CommerceMetrics } from '../webhooks/commerce-metrics.js';
 import { SettlementAnnouncer } from './settlement-announcer.js';
 import { mintPayToken } from './settlement-pay-token.js';
 import { SettlementScheduler } from './settlement-scheduler.js';
-import type { SettlementChargeRow, SettlementRow } from './settlement.entity.js';
+import {
+  settlementPayee,
+  type SettlementChargeRow,
+  type SettlementRow,
+} from './settlement.entity.js';
 import {
   SettlementStore,
   type ChargePatch,
@@ -169,6 +174,8 @@ export class SettlementService {
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Inject(COST_SHARE_SETTLEMENT) private readonly costShare: CostShareSettlementPort,
     @Optional() @Inject(TRUST_DETECTIONS) private readonly trust?: TrustDetectionsPort,
+    /** TASK-222: `meetup_organizer_payee`. Absent (a hand-built service) reads as off. */
+    @Optional() private readonly flags?: FlagsService,
   ) {}
 
   /*
@@ -204,7 +211,7 @@ export class SettlementService {
 
     const base: Omit<
       NewSettlement,
-      'status' | 'closeReason' | 'depositAmount' | 'venueBusinessId'
+      'status' | 'closeReason' | 'depositAmount' | 'venueBusinessId' | 'payeeUserId'
     > = {
       eventId,
       eventType: terms.type,
@@ -224,11 +231,36 @@ export class SettlementService {
 
     let settlement: NewSettlement;
     let charges: NewSettlementCharge[] = [];
-    if (venue === null) {
+    const organizerPayee = venue === null ? await this.organizerPayeeOf(terms) : null;
+    if (venue === null && organizerPayee !== null && base.totalAmount > 0) {
+      // TASK-222 (q1341 B, q1342): the organizer is paid; they are not charged
+      // their own share, so it is simply not collected.
+      settlement = {
+        ...base,
+        venueBusinessId: null,
+        payeeUserId: organizerPayee,
+        depositAmount: 0,
+        status: 'scheduled',
+        closeReason: null,
+      };
+      charges = (await this.pricedCharges(terms.parties, base.totalAmount, settlement)).filter(
+        (charge) => charge.party !== 'organizer' && charge.amount > 0,
+      );
+      if (charges.length === 0) {
+        settlement = {
+          ...settlement,
+          payeeUserId: null,
+          status: 'not_required',
+          closeReason: 'no_cost',
+        };
+        charges = [];
+      }
+    } else if (venue === null) {
       // Nobody to pay: the money would be held for a payee that does not exist (q462).
       settlement = {
         ...base,
         venueBusinessId: null,
+        payeeUserId: null,
         depositAmount: 0,
         status: 'not_required',
         closeReason: 'no_venue',
@@ -237,6 +269,7 @@ export class SettlementService {
       settlement = {
         ...base,
         venueBusinessId: venue.id,
+        payeeUserId: null,
         depositAmount: 0,
         status: 'not_required',
         closeReason: 'no_cost',
@@ -245,6 +278,7 @@ export class SettlementService {
       settlement = {
         ...base,
         venueBusinessId: venue.id,
+        payeeUserId: null,
         depositAmount: depositFor(base.totalAmount, venue.venuePricing?.depositPct ?? null),
         status: 'scheduled',
         closeReason: null,
@@ -261,6 +295,24 @@ export class SettlementService {
       if (row.status === 'scheduled') await this.scheduler.charge(row.id, row.chargeDueAt, now);
     }
     return row;
+  }
+
+  /**
+   * TASK-222: the organizer a venueless Meetup pays, or `null` — a Date Event,
+   * no organizer, or `meetup_organizer_payee` off for them. Whether their
+   * account can be paid is asked at the charge, like a venue's (q462).
+   */
+  private async organizerPayeeOf(terms: {
+    readonly type: string;
+    readonly organizerUserId: string | null;
+  }): Promise<string | null> {
+    if (terms.type !== 'meetup' || terms.organizerUserId === null || this.flags === undefined) {
+      return null;
+    }
+    const on = await this.flags
+      .isOn('meetup_organizer_payee', { userId: terms.organizerUserId })
+      .catch(() => false);
+    return on ? terms.organizerUserId : null;
   }
 
   /** Each party's share, with the settlement commission resolved for the venue's country. */
@@ -328,7 +380,7 @@ export class SettlementService {
     if (pre.chargeDueAt.getTime() > now.getTime()) return;
 
     // Reads with their own connections, before any lock (P60).
-    const payable = await this.venuePayable(pre.venueBusinessId);
+    const payable = await this.payeePayable(pre);
     const charges = await this.store.chargesOf(pre.id);
     const methods = new Map(
       await Promise.all(
@@ -438,7 +490,7 @@ export class SettlementService {
       transaction = await this.ledger.record({
         type: 'settlement',
         payerId: payer,
-        payeeId: settlement.venueBusinessId,
+        payeeId: settlementPayee(settlement)?.id ?? null,
         eventId: settlement.eventId,
         amount: money.amount,
         feeAmount: money.fee,
@@ -1083,7 +1135,7 @@ export class SettlementService {
     }
     for (const settlement of await this.store.heldForPayee(limit)) {
       // oxlint-disable-next-line no-await-in-loop
-      if (!(await this.venuePayable(settlement.venueBusinessId))) continue;
+      if (!(await this.payeePayable(settlement))) continue;
       touched += 1;
       // oxlint-disable-next-line no-await-in-loop
       await this.safely(`release ${settlement.id}`, () =>
@@ -1111,6 +1163,19 @@ export class SettlementService {
   async venuePayable(businessId: string | null): Promise<boolean> {
     if (businessId === null) return false;
     const account = await this.connect.accountFor('business', businessId);
+    return account !== null && account.payoutsEnabled;
+  }
+
+  /**
+   * Whether the settlement's payee — its venue, or the organizer of a
+   * venueless Meetup (TASK-222) — holds a payouts-enabled Connect account.
+   */
+  async payeePayable(
+    settlement: Pick<SettlementRow, 'venueBusinessId' | 'payeeUserId'>,
+  ): Promise<boolean> {
+    const payee = settlementPayee(settlement);
+    if (payee === null) return false;
+    const account = await this.connect.accountFor(payee.ownerType, payee.id);
     return account !== null && account.payoutsEnabled;
   }
 

@@ -436,7 +436,17 @@ function RefundForm({
   );
 }
 
-function PayoutsForm({ csrf }: { readonly csrf: string }): React.JSX.Element {
+/**
+ * Opening the caller's own payout account. `needed` replaces the sentence that
+ * says why — TASK-222's Send asks it for a venueless Meetup's organizer.
+ */
+export function PayoutsForm({
+  csrf,
+  needed,
+}: {
+  readonly csrf: string;
+  readonly needed?: string;
+}): React.JSX.Element {
   const t = useTranslations('settlements.event.donations.payouts');
   const {
     result,
@@ -451,7 +461,7 @@ function PayoutsForm({ csrf }: { readonly csrf: string }): React.JSX.Element {
       data-testid="donation-payouts"
     >
       <CsrfField token={csrf} />
-      <p className="text-sm">{t('needed')}</p>
+      <p className="text-sm">{needed ?? t('needed')}</p>
       <div className="flex flex-wrap items-end gap-2">
         <Input name="country" label={t('country')} required maxLength={2} pattern="[A-Za-z]{2}" />
         <Button type="submit" variant="secondary" loading={pending}>

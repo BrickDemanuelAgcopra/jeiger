@@ -179,6 +179,8 @@ const TASK173_FLAG_KEYS = ['meetup_rsvp'];
 const TASK175_FLAG_KEYS = ['meetup_guest_media'];
 /** TASK-176 · `EVT-17` (PRD §12 q1285). */
 const TASK176_FLAG_KEYS = ['greeting_cards'];
+/** TASK-222 · `CS-8`: a venueless Meetup pays its organizer (PRD §12 q1341, q1342). */
+const TASK222_FLAG_KEYS = ['meetup_organizer_payee'];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',
   'meetup_reminders',
@@ -251,6 +253,7 @@ describe('FLAG_KEYS', () => {
         ...TASK174_FLAG_KEYS,
         ...TASK175_FLAG_KEYS,
         ...TASK176_FLAG_KEYS,
+        ...TASK222_FLAG_KEYS,
       ].toSorted(),
     );
   });

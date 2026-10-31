@@ -403,6 +403,7 @@ function toAdminSettlement(
     ...common(row, title),
     organizerUserId: row.organizerUserId,
     venueBusinessId: row.venueBusinessId,
+    payeeUserId: row.payeeUserId,
     region: row.region,
     stream: row.stream,
     collectedAmount: collectedOf(charges),

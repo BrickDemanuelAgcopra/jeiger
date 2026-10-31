@@ -58,6 +58,7 @@ export function settlementRow(overrides: Partial<SettlementRow> = {}): Settlemen
     eventType: 'meetup',
     organizerUserId: ORGANIZER,
     venueBusinessId: VENUE,
+    payeeUserId: null,
     region: 'GB',
     currency: 'GBP',
     totalAmount: '10000',

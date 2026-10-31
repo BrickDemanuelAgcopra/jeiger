@@ -329,6 +329,8 @@ export const COST_SHARE_ERROR_CODES = [
   'invitee_not_a_match',
   // TASK-143 · a planned headcount above `event.max_participants`.
   'headcount_too_large',
+  // TASK-222 · a venueless Meetup pays its organizer, who must be payable first (q1342).
+  'payout_account_required',
 ] as const;
 export type CostShareErrorCode = (typeof COST_SHARE_ERROR_CODES)[number];
 

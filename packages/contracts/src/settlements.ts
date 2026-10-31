@@ -114,8 +114,11 @@ export const OPEN_SETTLEMENT_STATUSES: readonly SettlementStatus[] = [
  * Why a settlement is `on_hold` (non-null exactly then).
  *
  * - `dispute` — a card dispute opened on one of its charges (ADR-009 q2).
- * - `venue_not_payable` — the venue has no payouts-enabled Connect account,
- *   so nobody is charged for it (PRD §12 q462's rule, applied here).
+ * - `venue_not_payable` — the payee has no payouts-enabled Connect account,
+ *   so nobody is charged for it (PRD §12 q462's rule, applied here). The payee
+ *   is the venue, or the organizer of a venueless Meetup (TASK-222, q1342):
+ *   the name stays, because a phone already released parses this catalogue
+ *   with a strict enum.
  * - `venue_booking_not_accepted` — the payout came due and the venue never
  *   accepted (or cancelled) the booking; finance decides.
  */
@@ -694,6 +697,8 @@ export const AdminSettlementSchema = z
     ...settlementCommon,
     organizerUserId: IdSchema.nullable(),
     venueBusinessId: IdSchema.nullable(),
+    /** TASK-222 (q1342): the organizer, when a venueless Meetup pays them; else `null`. */
+    payeeUserId: IdSchema.nullable(),
     region: CountryCodeSchema.nullable(),
     stream: z.enum(['commission_costshare', 'commission_rps']),
     collectedAmount: MinorUnitsSchema.nonnegative(),

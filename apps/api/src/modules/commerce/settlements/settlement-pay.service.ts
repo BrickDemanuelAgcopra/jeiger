@@ -38,7 +38,11 @@ import { BillingService } from '../billing/billing.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
 import { hashPayToken } from './settlement-pay-token.js';
-import type { SettlementChargeRow, SettlementRow } from './settlement.entity.js';
+import {
+  settlementPayee,
+  type SettlementChargeRow,
+  type SettlementRow,
+} from './settlement.entity.js';
 import { SettlementRejectedError, SettlementService, chargeMoney } from './settlement.service.js';
 import { SettlementStore } from './settlement.store.js';
 
@@ -116,7 +120,7 @@ export class SettlementPayService {
     const transaction = await this.ledger.record({
       type: 'settlement',
       payerId: charge.payerUserId,
-      payeeId: settlement.venueBusinessId,
+      payeeId: settlementPayee(settlement)?.id ?? null,
       eventId: settlement.eventId,
       amount,
       feeAmount: chargeMoney(charge).fee,

@@ -1301,7 +1301,8 @@
         "scheme": "Choose how the cost is shared.",
         "costShare": "Fix the cost-sharing errors."
       },
-      "send": "Send invitations"
+      "send": "Send invitations",
+      "payoutNeeded": "With no venue, your guests pay their shares to you, so you need a payout account before you send."
     },
     "organizer": {
       "copy": "Copy event",
