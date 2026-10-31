@@ -1,0 +1,41 @@
+DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file, sent separately)
+
+Box A (jeiger-ci, 109.199.124.54): remove what is left of retired instance 4. TASK-166d, 2026-10-31.
+Run from the owner's PowerShell, as brick. Safe while box A runs jobs: nothing here touches
+instances 1..3, their slices or their containers.
+
+Read 2026-10-31 ~02:30Z (brick, read-only):
+  * ci-runner@4.service: disabled, failed (Result=exit-code, NRestarts=389), since 2026-10-29 02:49Z.
+  * ci-runner-4.slice is NOT empty. It is active (static, /etc/systemd/system/ci-runner-4.slice,
+    AllowedCPUs=9-11, MemoryMax=10G) and holds one container scope, docker-c073cf566d45…, which is
+    instance 4's private dockerd (`dockerd --host=unix:///var/run/dind/docker.sock`, pid 1117489,
+    started 2026-10-25 15:58Z, ~380 MB RSS, 45 tasks, ~3.9 % CPU average). instance.sh names it
+    ci-dind-4 (instance.sh:45); `stop` leaves the dind container up by design (instance.sh:9), so
+    `disable --now ci-runner@4` on 10-28 never removed it. Its cores 9-11 overlap instance 3's 8-11.
+  * /etc/systemd/system/ci-runner-5.slice and -6.slice (2026-10-22) exist but are not loaded
+    and hold nothing. Out of scope; left as they are.
+
+R — read-only, confirms the target before anything is removed. Expect the name ci-dind-4 with id
+c073cf566d45…, the two volumes, and the scope under ci-runner-4.slice. Anything else: stop, send it.
+  ssh brick@109.199.124.54 'sudo docker ps -a --filter name=^ci-dind-4$ --format "{{.ID}} {{.Names}} {{.Status}}"; sudo docker volume ls --filter name=^ci-dind-4- --format "{{.Name}}"; systemctl status ci-runner-4.slice --no-pager | sed -n "1,8p"; systemctl is-enabled ci-runner@4; systemctl is-active ci-runner@4 || true'
+
+S1 — remove instance 4's dockerd and its volumes (instance 4 has no runner, so no job is lost):
+  ssh brick@109.199.124.54 'sudo docker rm -f ci-dind-4 && sudo docker volume rm ci-dind-4-sock ci-dind-4-data'
+  Expect: ci-dind-4, then the two volume names.
+
+S2 — the unit: disable (already disabled; idempotent) and clear its failed state:
+  ssh brick@109.199.124.54 'sudo systemctl disable ci-runner@4.service; sudo systemctl reset-failed ci-runner@4.service; systemctl is-enabled ci-runner@4 || true; systemctl is-failed ci-runner@4 || true'
+  Expect: disabled, inactive.
+
+S3 — the slice: stop it (now empty), delete its file, reload:
+  ssh brick@109.199.124.54 'sudo systemctl stop ci-runner-4.slice && sudo rm /etc/systemd/system/ci-runner-4.slice && sudo systemctl daemon-reload'
+  Expect: no output.
+
+V — expect "ci-runner-4.slice: not-found", instances 1..3 active, their slices unchanged
+(0-3 / 4-7 / 8-11, MemoryMax=13958643712), and no ci-dind-4:
+  ssh brick@109.199.124.54 'systemctl list-units --all --no-legend "ci-runner*"; for i in 1 2 3; do systemctl show ci-runner-$i.slice -p Id -p MemoryMax -p AllowedCPUs | paste -sd" "; done; systemctl show ci-runner-4.slice -p LoadState; sudo docker ps -a --filter name=^ci-dind- --format "{{.Names}} {{.Status}}"'
+
+Rollback: none needed. Instance 4 is retired (2026-10-28) and has no runner registration; a later
+`RUNNERS=4 … ci-runner.sh host` would recreate the slice, the unit and ci-dind-4 from scratch.
+Until TASK-166d merges and /etc/ci-runner/host.env is on box A, EVERY host or register there passes
+RUNNERS=3 INSTANCE_MEMORY_GIB=13.
