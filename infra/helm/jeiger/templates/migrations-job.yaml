@@ -8,9 +8,9 @@ A failure here leaves the previous version serving and no new pod created at
 all, which is the property that matters: a schema the new code needs is either
 there before the code is, or the code never arrives.
 
-## Three steps, and why they are containers rather than `&&`
+## Four steps, and why they are containers rather than `&&`
 
-The steps run in order as two initContainers and the pod's main container.
+The steps run in order as three initContainers and the pod's main container.
 Containers in a pod start in parallel; initContainers do not — they run
 sequentially and each must succeed before the next begins, which is exactly the
 ordering required and the only way to get it inside one pod.
@@ -24,6 +24,16 @@ nothing else, and `kubectl describe` names the step that stopped.
 The order is not arbitrary:
 
   1. `db:migrate`         PostgreSQL. Everything else assumes its tables.
+  1b. `db:seed`           Reference data (owner ruling 2026-10-31): the catalogue
+                          rows added since the table was created — flags (off),
+                          config keys, plans, templates, schemes, RBAC. Every
+                          seeder is `ON CONFLICT DO NOTHING` or upserts a
+                          catalogue that is the truth (RBAC, event-type rules),
+                          so an administrator's value is never touched. Before
+                          this, production was seeded by hand and had drifted
+                          (80 of 89 flags on 2026-10-31). The staging fixture
+                          (`db:seed:staging`) is a different script and stays
+                          in `seed-job.yaml`, off in production.
   2. `db:migrate:cql`     Cassandra. A different cluster, failing for different
                           reasons — which is why `apps/api` keeps it a separate
                           command rather than a step inside the first.
@@ -148,6 +158,20 @@ spec:
           image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
           command: ["node", "dist/infra/database/scripts/migrate.js"]
+          envFrom:
+            {{- include "jeiger.envFrom" (dict "name" "jeiger-migrate" "d" $d) | nindent 12 }}
+          env:
+            {{- include "jeiger.migrationEnv" (dict "root" $) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "jeiger.volumeMounts" (dict "root" $ "d" $d) | nindent 12 }}
+        - name: seed-reference
+          image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["node", "dist/infra/database/scripts/seed.js"]
           envFrom:
             {{- include "jeiger.envFrom" (dict "name" "jeiger-migrate" "d" $d) | nindent 12 }}
           env:

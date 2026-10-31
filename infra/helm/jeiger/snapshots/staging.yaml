@@ -4154,6 +4154,42 @@ spec:
             - name: store-ca
               mountPath: /run/jeiger/certs
               readOnly: true
+        - name: seed-reference
+          image: ghcr.io/brickdemanuelagcopra/api-core:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          command: ["node", "dist/infra/database/scripts/seed.js"]
+          envFrom:
+            - configMapRef:
+                name: jeiger-migrate
+            - secretRef:
+                name: jeiger-api-core
+          env:
+            - name: ALLOW_REMOTE_MIGRATIONS
+              value: "true"
+            - name: OTEL_SERVICE_NAME
+              value: jeiger-migrate
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
         - name: migrate-cassandra
           image: ghcr.io/brickdemanuelagcopra/api-core:v0.0.0-snapshot
           imagePullPolicy: IfNotPresent
