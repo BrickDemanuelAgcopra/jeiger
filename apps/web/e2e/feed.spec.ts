@@ -23,7 +23,7 @@
  * role this suite has no business granting itself.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
 import {
@@ -116,14 +116,16 @@ test.describe('the masonry home feed', () => {
     await expect(page).toHaveURL(/\/login\?next=%2F$/u);
   });
 
-  test('like, wishlist and rate are the viewer’s own state, across reloads (q1292)', async ({
-    page,
-  }) => {
+  /*
+   * q1292's three toggles, one test each (TASK-182): together they spent the
+   * whole 30 s budget on WebKit before Rate was reached (CI 41219576767). Each
+   * starts signed in as a fresh account, so none depends on another's state.
+   */
+  const signedIn = async (page: Page) => {
     // Registered through the form, because every mutating BFF route checks
     // CSRF and the form is what carries the hidden field. `auth.spec.ts` covers
     // the registration UI itself; this only needs to end up signed in.
     await registerThroughForm(page, freshAccount());
-
     const card = () => page.getByRole('article').filter({ hasText: listing.productName }).first();
     const openMenu = async (): Promise<void> => {
       await card()
@@ -131,6 +133,11 @@ test.describe('the masonry home feed', () => {
         .click();
     };
     const toggle = (name: RegExp) => page.getByRole('menuitemcheckbox', { name });
+    return { openMenu, toggle };
+  };
+
+  test('like is the viewer’s own state, across reloads (q1292)', async ({ page }) => {
+    const { openMenu, toggle } = await signedIn(page);
 
     /* --- Like → reload → still liked → unlike → reload → not liked ------- */
     await page.goto('/');
@@ -152,6 +159,12 @@ test.describe('the masonry home feed', () => {
     await page.reload();
     await openMenu();
     await expect(toggle(/^Like$/u)).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('wishlist adds to the collection and removes from it (q1292)', async ({ page }) => {
+    const { openMenu, toggle } = await signedIn(page);
+    await page.goto('/');
+    await openMenu();
 
     /* --- Wishlist add shows in the collection; remove takes it out ------- */
     await toggle(/^Wishlist$/u).click();
@@ -178,6 +191,10 @@ test.describe('the masonry home feed', () => {
     await page.keyboard.press('Escape');
     await wishlistEntries();
     await expect(page.getByText(listing.productName)).toHaveCount(0);
+  });
+
+  test('a rating is the viewer’s own, across reloads (q1292)', async ({ page }) => {
+    const { openMenu } = await signedIn(page);
 
     /* --- Rate 4 → reopen shows 4 ------------------------------------------ */
     await page.goto('/');
