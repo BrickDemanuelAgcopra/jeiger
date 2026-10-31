@@ -107,6 +107,21 @@ describe('createEntitlementClient', () => {
     );
   });
 
+  it('sends the group or network it was built for (ADR-177)', async () => {
+    const id = '0f9c1d2e-3b4a-4c5d-8e6f-7a8b9c0d1e2f';
+    const group = stubFetch({});
+    await createEntitlementClient({ ...OPTIONS, fetch: group.doFetch, groupId: id }).can(
+      'branding',
+    );
+    expect(group.urls[0]).toContain(`/api/v1/me/can?keys=branding&groupId=${id}`);
+
+    const network = stubFetch({});
+    await createEntitlementClient({ ...OPTIONS, fetch: network.doFetch, networkId: id }).can(
+      'sponsors',
+    );
+    expect(network.urls[0]).toContain(`/api/v1/me/can?keys=sponsors&networkId=${id}`);
+  });
+
   it('names no business when it was not given one', async () => {
     const { doFetch, urls } = stubFetch({});
     const client = createEntitlementClient({ ...OPTIONS, fetch: doFetch });

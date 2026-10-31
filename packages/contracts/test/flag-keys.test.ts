@@ -170,6 +170,8 @@ const TASK171_FLAG_KEYS = ['meetup_cohosts'];
 const TASK210_FLAG_KEYS = ['consumables'];
 /** TASK-198b · `PLAN-2`: business capabilities resolve from the business (ADR-176). */
 const TASK198B_FLAG_KEYS = ['business_plan_holder'];
+/** TASK-217 · `PLAN-2`: group and network capabilities resolve from the organizer (ADR-177). */
+const TASK217_FLAG_KEYS = ['organizer_plan_holder'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -230,6 +232,7 @@ describe('FLAG_KEYS', () => {
         ...TASK171_FLAG_KEYS,
         ...TASK210_FLAG_KEYS,
         ...TASK198B_FLAG_KEYS,
+        ...TASK217_FLAG_KEYS,
       ].toSorted(),
     );
   });

@@ -67,7 +67,7 @@ export class OrganizationContextGuard implements CanActivate {
 
     try {
       const organization = await this.organizations.organizationOf(organizationId);
-      request.planHolder = { userId: organization?.ownerUserId ?? null };
+      request.planHolder = { userId: organization?.ownerUserId ?? null, audience: 'business' };
     } catch (error) {
       // Left absent. See the header.
       this.logger.debug?.(

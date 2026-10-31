@@ -336,7 +336,7 @@ describe('request.categoryIds — PDD §6 step 3’s input', () => {
     const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
     expect(await guardOver(new FakeBusinessStore()).canActivate(contextOf(request))).toBe(true);
     expect(request['categoryIds']).toEqual([]);
-    expect(request['planHolder']).toEqual({ userId: null });
+    expect(request['planHolder']).toEqual({ userId: null, audience: 'business' });
   });
 
   it('does nothing on a route with no businessId', async () => {
@@ -355,7 +355,7 @@ describe('request.categoryIds — PDD §6 step 3’s input', () => {
 
     const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
     await guardOver(store).canActivate(contextOf(request));
-    expect(request['planHolder']).toEqual({ userId: OWNER });
+    expect(request['planHolder']).toEqual({ userId: OWNER, audience: 'business' });
     expect(request['categoryIds']).toEqual([RESTAURANT]);
     expect(store.subjectReads).toBe(1);
   });
@@ -366,7 +366,7 @@ describe('request.categoryIds — PDD §6 step 3’s input', () => {
 
     const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
     await guardOver(store).canActivate(contextOf(request));
-    expect(request['planHolder']).toEqual({ userId: null });
+    expect(request['planHolder']).toEqual({ userId: null, audience: 'business' });
   });
 
   it('leaves both absent when the store cannot answer, and still allows through', async () => {

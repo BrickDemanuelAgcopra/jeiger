@@ -95,6 +95,8 @@ import { GROUP_EVENTS } from './group-events.port.js';
 import { GroupEventsProvider } from './group-events.provider.js';
 import { ORGANIZER_GROUPS } from './organizer-groups.port.js';
 import { OrganizerGroupsProvider } from './organizer-groups.provider.js';
+import { ORGANIZER_SUBJECTS } from '../entitlement/can/organizer-subject.js';
+import { OrganizerSubjectsProvider } from './organizer-subjects.provider.js';
 import { GroupListingController } from './group-listing.controller.js';
 import { MeGroupsController } from './me-groups.controller.js';
 import { GroupMembersController } from './group-members.controller.js';
@@ -291,6 +293,9 @@ import {
     // TASK-092f · `MON-2`: the group count a per-group organizer plan is billed at.
     OrganizerGroupsProvider,
     { provide: ORGANIZER_GROUPS, useExisting: OrganizerGroupsProvider },
+    // TASK-217 · ADR-177: who holds a group's or a network's plan, for the subject guards and `/me/can`.
+    OrganizerSubjectsProvider,
+    { provide: ORGANIZER_SUBJECTS, useExisting: OrganizerSubjectsProvider },
     // P50 · GRP-4: discussions, statistics, reputation, and the registry other modules feed.
     GroupSignalRegistry,
     DiscussionStore,
@@ -321,6 +326,8 @@ import {
     // P100h. A network's state, name and founder, for `monetization/public-api` (q922).
     NETWORK_API_OWNERS,
     ORGANIZER_GROUPS,
+    // TASK-217. Read by the group and network subject guards (`analytics`, `rsvp` too) and `/me/can`.
+    ORGANIZER_SUBJECTS,
     // P50. `modules/event` and `modules/rsvp` register signals; `GroupJobsModule` runs the refreshes.
     GroupSignalRegistry,
     GroupStatisticsService,

@@ -45,6 +45,7 @@ import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { WithGroupContext } from '../organizer-context.guard.js';
 import { GroupBrandingDto } from './group-branding.dto.js';
 import { GroupBrandingService } from './group-branding.service.js';
 import { SponsorService } from './sponsor.service.js';
@@ -54,6 +55,7 @@ const SCOPE = { scopeParam: 'groupId' } as const;
 
 @ApiTags('group-branding')
 @ApiBearerAuth()
+@WithGroupContext()
 @Controller({ path: 'groups/:groupId', version: '1' })
 export class GroupBrandingController {
   constructor(

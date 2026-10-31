@@ -67,6 +67,7 @@ import { RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import { Requires } from '../entitlement/can/requires.decorator.js';
+import { WithGroupContext } from '../group/organizer-context.guard.js';
 import {
   DuesChargeParamDto,
   DuesGroupParamDto,
@@ -186,6 +187,7 @@ export class GroupDuesController {
  */
 @ApiTags('groups')
 @ApiBearerAuth()
+@WithGroupContext()
 @Controller({ path: 'groups/:groupId/dues/manage', version: '1' })
 export class GroupDuesManageController {
   constructor(private readonly organizers: DuesOrganizerService) {}

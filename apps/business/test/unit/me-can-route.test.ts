@@ -1,5 +1,6 @@
 /**
- * `GET /api/v1/me/can` passes the dashboard's business on (ADR-176, TASK-198b).
+ * `GET /api/v1/me/can` passes the dashboard's business on (ADR-176, TASK-198b),
+ * and the organizer console's group or network (ADR-177, TASK-217).
  *
  * The BFF names the business a page acts on to the API, which honours it per
  * key only for a member holding the key's route permission there. Without one
@@ -34,6 +35,15 @@ describe('GET /api/v1/me/can', () => {
   it('forwards the business the page acts on', async () => {
     await GET(new Request(`http://localhost/api/v1/me/can?keys=reservations&businessId=${SHOP}`));
     expect(state.paths).toEqual([`/me/can?keys=reservations&businessId=${SHOP}`]);
+  });
+
+  it('forwards the group or network an organizer page acts on', async () => {
+    await GET(new Request(`http://localhost/api/v1/me/can?keys=sponsors&groupId=${SHOP}`));
+    await GET(new Request(`http://localhost/api/v1/me/can?keys=sponsors&networkId=${SHOP}`));
+    expect(state.paths).toEqual([
+      `/me/can?keys=sponsors&groupId=${SHOP}`,
+      `/me/can?keys=sponsors&networkId=${SHOP}`,
+    ]);
   });
 
   it('names no business when the page gave none', async () => {

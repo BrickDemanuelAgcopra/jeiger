@@ -94,8 +94,20 @@ export const CanQuerySchema = z
      * only for a caller holding the key's route permission there.
      */
     businessId: z.uuid().optional(),
+    /**
+     * The group or network an organizer console acts on (ADR-177), honoured
+     * the same way. At most one subject per request.
+     */
+    groupId: z.uuid().optional(),
+    networkId: z.uuid().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (query) =>
+      [query.businessId, query.groupId, query.networkId].filter((id) => id !== undefined).length <=
+      1,
+    { message: 'Name at most one of businessId, groupId and networkId.' },
+  );
 export type CanQuery = z.infer<typeof CanQuerySchema>;
 
 export const CanResponseSchema = z

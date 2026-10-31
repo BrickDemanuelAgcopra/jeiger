@@ -31,7 +31,7 @@ const ON_THE_FLOOR: EntitlementContext = {
   roles: ['business.restaurant_host'],
   country: 'US',
   categoryIds: ['restaurant'],
-  planHolder: { userId: OWNER },
+  planHolder: { userId: OWNER, audience: 'business' },
 };
 
 let flags: FakeFlags;
@@ -97,7 +97,7 @@ describe('the plan holder (ADR-176)', () => {
 
   it('refuses an ownerless listing at plan, without reading anybody’s plans', async () => {
     const decision = await resolver.can(
-      { ...ON_THE_FLOOR, planHolder: { userId: null } },
+      { ...ON_THE_FLOOR, planHolder: { userId: null, audience: 'business' } },
       'reservations',
     );
 
@@ -109,7 +109,10 @@ describe('the plan holder (ADR-176)', () => {
     flags.planHolderOn = false;
 
     await resolver.can(ON_THE_FLOOR, 'reservations');
-    await resolver.can({ ...ON_THE_FLOOR, planHolder: { userId: null } }, 'kiosk');
+    await resolver.can(
+      { ...ON_THE_FLOOR, planHolder: { userId: null, audience: 'business' } },
+      'kiosk',
+    );
 
     expect(matrix.resolvedFor).toEqual([
       { userId: HOST, audience: 'consumer' },
@@ -143,7 +146,7 @@ describe('the plan holder (ADR-176)', () => {
 
   it('still refuses an anonymous caller at plan, holder or not', async () => {
     const decision = await resolver.can(
-      { planHolder: { userId: OWNER }, categoryIds: [] },
+      { planHolder: { userId: OWNER, audience: 'business' }, categoryIds: [] },
       'reservations',
     );
 
@@ -151,10 +154,113 @@ describe('the plan holder (ADR-176)', () => {
     expect(matrix.resolvedFor).toEqual([]);
   });
 
+  it('never reads a business holder for an organizer-only key', async () => {
+    await resolver.can(ON_THE_FLOOR, 'sponsors');
+
+    expect(matrix.resolvedFor).toEqual([{ userId: HOST, audience: 'consumer' }]);
+    expect(flags.switchesAsked).toEqual([]);
+  });
+
   it('usesPlanHolder answers what RequiresGuard needs to order the role check', async () => {
     expect(await resolver.usesPlanHolder(ON_THE_FLOOR, 'reservations')).toBe(true);
     expect(await resolver.usesPlanHolder(ON_THE_FLOOR, 'gift.send')).toBe(false);
     flags.planHolderOn = false;
     expect(await resolver.usesPlanHolder(ON_THE_FLOOR, 'reservations')).toBe(false);
+  });
+});
+
+/**
+ * ADR-177, TASK-217: a group's Primary Organizer or a network's founder, with
+ * the `organizer` audience and a switch of its own.
+ */
+describe('the organizer holder (ADR-177)', () => {
+  const PRIMARY = '33333333-3333-4333-8333-333333333333';
+  /** A Co-organizer with no plan of their own, editing the group. */
+  const CO_ORGANIZER: EntitlementContext = {
+    userId: HOST,
+    audience: 'consumer',
+    roles: ['group.co_organizer'],
+    country: 'US',
+    planHolder: { userId: PRIMARY, audience: 'organizer' },
+  };
+
+  beforeEach(() => {
+    flags.planHolderOn = false;
+    flags.organizerPlanHolderOn = true;
+  });
+
+  it('reads (Primary Organizer, organizer) for an organizer-only key', async () => {
+    const decision = await resolver.can(CO_ORGANIZER, 'sponsors');
+
+    expect(decision.allowed).toBe(true);
+    expect(matrix.resolvedFor).toEqual([{ userId: PRIMARY, audience: 'organizer' }]);
+    expect(flags.switchesAsked).toEqual(['organizer_plan_holder']);
+  });
+
+  it('reads the holder for a key sold to both business and organizer plans', async () => {
+    await resolver.can(CO_ORGANIZER, 'branding');
+
+    expect(matrix.resolvedFor).toEqual([{ userId: PRIMARY, audience: 'organizer' }]);
+  });
+
+  it('keeps a consumer key as the caller’s', async () => {
+    await resolver.can(CO_ORGANIZER, 'gift.send');
+
+    expect(matrix.resolvedFor).toEqual([{ userId: HOST, audience: 'consumer' }]);
+    expect(flags.switchesAsked).toEqual([]);
+  });
+
+  it('keeps a business-only key as the caller’s on a group route', async () => {
+    await resolver.can(CO_ORGANIZER, 'reservations');
+
+    expect(matrix.resolvedFor).toEqual([{ userId: HOST, audience: 'consumer' }]);
+  });
+
+  it('refuses a group with no organizer at plan', async () => {
+    const decision = await resolver.can(
+      { ...CO_ORGANIZER, planHolder: { userId: null, audience: 'organizer' } },
+      'sponsors',
+    );
+
+    expect(decision).toEqual({ allowed: false, reason: 'plan' });
+    expect(matrix.resolvedFor).toEqual([]);
+  });
+
+  it('answers to its own switch, never to business_plan_holder', async () => {
+    flags.organizerPlanHolderOn = false;
+    flags.planHolderOn = true;
+
+    await resolver.can(CO_ORGANIZER, 'sponsors');
+
+    expect(matrix.resolvedFor).toEqual([{ userId: HOST, audience: 'consumer' }]);
+    expect(flags.switchesAsked).toEqual(['organizer_plan_holder']);
+  });
+
+  it('leaves business holders alone while only the organizer switch is on', async () => {
+    await resolver.can(ON_THE_FLOOR, 'reservations');
+
+    expect(matrix.resolvedFor).toEqual([{ userId: HOST, audience: 'consumer' }]);
+    expect(flags.switchesAsked).toEqual(['business_plan_holder']);
+  });
+
+  it('reads the caller when the switch cannot be read', async () => {
+    flags.planHolderThrows = true;
+
+    await resolver.can(CO_ORGANIZER, 'sponsors');
+
+    expect(matrix.resolvedFor).toEqual([{ userId: HOST, audience: 'consumer' }]);
+  });
+
+  it('hands step 5 the caller’s roles', async () => {
+    await resolver.can(CO_ORGANIZER, 'sponsors');
+
+    expect(rbac.rolesAsked).toEqual([['group.co_organizer']]);
+  });
+
+  it('usesPlanHolder follows the holder’s audience and switch', async () => {
+    expect(await resolver.usesPlanHolder(CO_ORGANIZER, 'sponsors')).toBe(true);
+    expect(await resolver.usesPlanHolder(CO_ORGANIZER, 'reservations')).toBe(false);
+    flags.organizerPlanHolderOn = false;
+    expect(await resolver.usesPlanHolder(CO_ORGANIZER, 'sponsors')).toBe(false);
   });
 });

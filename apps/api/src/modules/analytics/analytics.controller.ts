@@ -72,6 +72,7 @@ import { AnalyticsIngestService } from './ingest/analytics-ingest.service.js';
 import { AnalyticsReadService } from './read/analytics-read.service.js';
 import { WithBusinessCategoryContext } from '../business/category-context.guard.js';
 import { WithOrganizationContext } from '../business/organizations/organization-context.guard.js';
+import { WithGroupContext, WithNetworkContext } from '../group/organizer-context.guard.js';
 
 interface IngestRequest {
   geo?: { country?: string };
@@ -171,6 +172,7 @@ export class BusinessAnalyticsController {
 
 @ApiTags('analytics')
 @ApiBearerAuth()
+@WithGroupContext()
 @Controller({ path: 'groups/:groupId/analytics', version: '1' })
 export class GroupAnalyticsController {
   constructor(private readonly read: AnalyticsReadService) {}
@@ -213,6 +215,7 @@ export class GroupAnalyticsController {
 
 @ApiTags('analytics')
 @ApiBearerAuth()
+@WithNetworkContext()
 @Controller({ path: 'networks/:networkId/analytics', version: '1' })
 export class NetworkAnalyticsController {
   constructor(private readonly read: AnalyticsReadService) {}

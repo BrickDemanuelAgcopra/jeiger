@@ -13,9 +13,12 @@
  *
  * **`businessId` is honoured for a member, and only for one** (ADR-176 §3,
  * TASK-198b): the exact permission is the key's route permission, a stranger
- * and a member of another business get their own answer.
+ * and a member of another business get their own answer. **`groupId` and
+ * `networkId` the same** (ADR-177, TASK-217), from the Primary Organizer's and
+ * the founder's plans; two subjects at once are refused.
  */
 
+import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import type { Decision, FeatureKey } from '@jeiger/contracts';
@@ -27,6 +30,7 @@ import { BUSINESS_SUBJECTS } from '../../../src/modules/entitlement/can/business
 import { CanQueryDto } from '../../../src/modules/entitlement/can/dto/can.dto.js';
 import { EntitlementResolver } from '../../../src/modules/entitlement/can/entitlement-resolver.service.js';
 import { MeCanController } from '../../../src/modules/entitlement/can/me-can.controller.js';
+import { ORGANIZER_SUBJECTS } from '../../../src/modules/entitlement/can/organizer-subject.js';
 
 class FakeResolver {
   readonly calls: { context: unknown; keys: readonly FeatureKey[] }[] = [];
@@ -81,10 +85,32 @@ class FakeSubjects {
   }
 }
 
+const GROUP = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+const OTHER_GROUP = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
+const NETWORK = '4d5e6f7a-8b9c-4d0e-9f2a-3b4c5d6e7f8a';
+const PRIMARY = 'primary-1';
+const FOUNDER = 'founder-1';
+
+class FakeOrganizers {
+  reads = 0;
+  fails = false;
+  async primaryOrganizerOf(groupId: string) {
+    this.reads += 1;
+    if (this.fails) throw new Error('connection refused');
+    return groupId === GROUP ? PRIMARY : undefined;
+  }
+  async founderOf(networkId: string) {
+    this.reads += 1;
+    if (this.fails) throw new Error('connection refused');
+    return networkId === NETWORK ? FOUNDER : undefined;
+  }
+}
+
 async function controllerWith(
   resolver: FakeResolver,
   rbac: FakeRbac = new FakeRbac(),
   subjects: FakeSubjects = new FakeSubjects(),
+  organizers: FakeOrganizers = new FakeOrganizers(),
 ): Promise<MeCanController> {
   const moduleRef = await Test.createTestingModule({
     controllers: [MeCanController],
@@ -92,6 +118,7 @@ async function controllerWith(
       { provide: EntitlementResolver, useValue: resolver },
       { provide: RbacService, useValue: rbac },
       { provide: BUSINESS_SUBJECTS, useValue: subjects },
+      { provide: ORGANIZER_SUBJECTS, useValue: organizers },
     ],
   }).compile();
 
@@ -156,7 +183,7 @@ describe('GET /me/can?businessId= (ADR-176 §3)', () => {
 
     expect(resolver.single[0]?.context).toMatchObject({
       userId: 'host-1',
-      planHolder: { userId: OWNER },
+      planHolder: { userId: OWNER, audience: 'business' },
       categoryIds: ['restaurant'],
     });
     expect(resolver.single[0]?.options).toEqual({ consume: false });
@@ -201,7 +228,7 @@ describe('GET /me/can?businessId= (ADR-176 §3)', () => {
       'planHolder',
     );
     expect(resolver.single.find((call) => call.key === 'portfolio')?.context).toMatchObject({
-      planHolder: { userId: OWNER },
+      planHolder: { userId: OWNER, audience: 'business' },
     });
   });
 
@@ -229,9 +256,118 @@ describe('GET /me/can?businessId= (ADR-176 §3)', () => {
     await controller.can(HOST as never, { keys: ['reservations'], businessId: OTHER_SHOP });
 
     expect(resolver.single[0]?.context).toMatchObject({
-      planHolder: { userId: null },
+      planHolder: { userId: null, audience: 'business' },
       categoryIds: [],
     });
+  });
+});
+
+const CO_ORGANIZER = { user: { id: 'co-1', userType: 'consumer', roles: ['group.co_organizer'] } };
+
+describe('GET /me/can?groupId= and ?networkId= (ADR-177)', () => {
+  it('answers a key from the Primary Organizer for a member holding its route permission', async () => {
+    const resolver = new FakeResolver();
+    const rbac = new FakeRbac({ 'co-1': { [GROUP]: ['permission.group.edit'] } });
+    const controller = await controllerWith(resolver, rbac);
+
+    await controller.can(CO_ORGANIZER as never, { keys: ['sponsors'], groupId: GROUP });
+
+    expect(resolver.single[0]?.context).toMatchObject({
+      userId: 'co-1',
+      planHolder: { userId: PRIMARY, audience: 'organizer' },
+    });
+    expect(resolver.single[0]?.context).not.toHaveProperty('categoryIds');
+    expect(resolver.single[0]?.options).toEqual({ consume: false });
+    expect(rbac.asked).toEqual([
+      { userId: 'co-1', permission: 'permission.group.edit', scopeId: GROUP },
+    ]);
+  });
+
+  it('answers a network key from the founder for a Network Admin', async () => {
+    const resolver = new FakeResolver();
+    const rbac = new FakeRbac({ 'co-1': { [NETWORK]: ['permission.network.manage'] } });
+    const controller = await controllerWith(resolver, rbac);
+
+    await controller.can(CO_ORGANIZER as never, { keys: ['sponsors'], networkId: NETWORK });
+
+    expect(resolver.single[0]?.context).toMatchObject({
+      planHolder: { userId: FOUNDER, audience: 'organizer' },
+    });
+  });
+
+  it('gives a stranger their own answer, without reading the group', async () => {
+    const resolver = new FakeResolver();
+    const organizers = new FakeOrganizers();
+    const controller = await controllerWith(resolver, new FakeRbac(), undefined, organizers);
+
+    await controller.can(CO_ORGANIZER as never, { keys: ['sponsors'], groupId: GROUP });
+
+    expect(resolver.single[0]?.context).not.toHaveProperty('planHolder');
+    expect(organizers.reads).toBe(0);
+  });
+
+  it('gives a member of another group their own answer', async () => {
+    const resolver = new FakeResolver();
+    const rbac = new FakeRbac({ 'co-1': { [OTHER_GROUP]: ['permission.group.edit'] } });
+    const controller = await controllerWith(resolver, rbac);
+
+    await controller.can(CO_ORGANIZER as never, { keys: ['sponsors'], groupId: GROUP });
+
+    expect(resolver.single[0]?.context).not.toHaveProperty('planHolder');
+  });
+
+  it('does not honour a permission only another key’s group routes require', async () => {
+    // `analytics.pro` on a group needs `permission.group.analytics`, not edit.
+    const resolver = new FakeResolver();
+    const rbac = new FakeRbac({ 'co-1': { [GROUP]: ['permission.group.edit'] } });
+    const controller = await controllerWith(resolver, rbac);
+
+    await controller.can(CO_ORGANIZER as never, {
+      keys: ['analytics.pro', 'branding'],
+      groupId: GROUP,
+    });
+
+    expect(
+      resolver.single.find((call) => call.key === 'analytics.pro')?.context,
+    ).not.toHaveProperty('planHolder');
+    expect(resolver.single.find((call) => call.key === 'branding')?.context).toMatchObject({
+      planHolder: { userId: PRIMARY, audience: 'organizer' },
+    });
+  });
+
+  it('answers an unknown group as an ownerless one, and an unreadable store as the caller', async () => {
+    const resolver = new FakeResolver();
+    const rbac = new FakeRbac({ 'co-1': { [OTHER_GROUP]: ['permission.group.edit'] } });
+    const organizers = new FakeOrganizers();
+    const controller = await controllerWith(resolver, rbac, undefined, organizers);
+
+    await controller.can(CO_ORGANIZER as never, { keys: ['sponsors'], groupId: OTHER_GROUP });
+    expect(resolver.single[0]?.context).toMatchObject({
+      planHolder: { userId: null, audience: 'organizer' },
+    });
+
+    organizers.fails = true;
+    await controller.can(CO_ORGANIZER as never, { keys: ['sponsors'], groupId: OTHER_GROUP });
+    expect(resolver.single[1]?.context).not.toHaveProperty('planHolder');
+  });
+
+  it('refuses two subjects at once', async () => {
+    const controller = await controllerWith(new FakeResolver());
+
+    await expect(
+      controller.can(CO_ORGANIZER as never, {
+        keys: ['sponsors'],
+        groupId: GROUP,
+        networkId: NETWORK,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      controller.can(CO_ORGANIZER as never, {
+        keys: ['branding'],
+        groupId: GROUP,
+        businessId: SHOP,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
 
@@ -252,6 +388,12 @@ describe('CanQueryDto', () => {
     const dto = plainToInstance(CanQueryDto, { keys: 'gift.send' });
     expect(dto.keys).toEqual(['gift.send']);
     expect(await validate(dto)).toEqual([]);
+  });
+
+  it('takes groupId and networkId, and only as UUIDs', async () => {
+    expect(await errorsFor({ keys: ['sponsors'], groupId: GROUP })).toEqual([]);
+    expect(await errorsFor({ keys: ['sponsors'], networkId: NETWORK })).toEqual([]);
+    expect((await errorsFor({ keys: ['sponsors'], groupId: 'g-1' })).join(' ')).toMatch(/UUID/u);
   });
 
   it('refuses a key that is not catalogued', async () => {

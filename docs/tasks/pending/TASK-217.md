@@ -1,3 +1,0 @@
-- [ ] TASK-217 · PLAN-2 · PRD §12 q868 · ADR-176 open question 3 · **Group and network route gates resolve from the organizer who holds the plan** (prod operator, 2026-10-29). The four organizer-audience `@Requires` routes (`PATCH groups/:groupId/branding`, `GET groups/:groupId/analytics/export`, `GET networks/:networkId/analytics/export`, `POST networks` has no subject) still read the caller's plans, while `GroupUpgradesService` asks the organizer's. Design first (an organizer holder written by a group/network subject guard; whose plans a network's group reads), shown to the prod operator before code; behind a flag, default off; no migration.
-
-Part: Part I

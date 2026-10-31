@@ -622,6 +622,22 @@ const sectionGatedKeys = [
       'ADR-176; PRD §12 q543, q868, q1306; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
     gates: [],
   }),
+  /*
+   * TASK-217 · `PLAN-2`, ADR-177. `business_plan_holder`'s organizer twin, a
+   * flag of its own so the two roll out and back independently: on, an
+   * organizer-audience key on a group or network route reads the Primary
+   * Organizer's or the founder's plans. Gates no feature key.
+   */
+  define({
+    key: 'organizer_plan_holder',
+    description:
+      'Group and network capabilities resolve from the organizer who holds the plan: on a ' +
+      'group or network route, an organizer-audience key reads the Primary Organizer’s or the ' +
+      'network founder’s plans, not the caller’s. Off: every key reads the caller’s plans, as before.',
+    source:
+      'ADR-177; PRD §12 q868, q917; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
   define({
     key: 'consumables',
     description:

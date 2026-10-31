@@ -40,7 +40,7 @@ describe('OrganizationContextGuard', () => {
     const request: Record<string, unknown> = { params: { organizationId: ORGANIZATION } };
 
     expect(await guardOver(organizations).canActivate(contextOf(request))).toBe(true);
-    expect(request['planHolder']).toEqual({ userId: FOUNDER });
+    expect(request['planHolder']).toEqual({ userId: FOUNDER, audience: 'business' });
     expect(organizations.reads).toBe(1);
   });
 
@@ -50,7 +50,7 @@ describe('OrganizationContextGuard', () => {
     const request: Record<string, unknown> = { params: { organizationId: ORGANIZATION } };
 
     expect(await guardOver(organizations).canActivate(contextOf(request))).toBe(true);
-    expect(request['planHolder']).toEqual({ userId: null });
+    expect(request['planHolder']).toEqual({ userId: null, audience: 'business' });
   });
 
   it('writes a null holder once the founder is erased', async () => {
@@ -59,7 +59,7 @@ describe('OrganizationContextGuard', () => {
     const request: Record<string, unknown> = { params: { organizationId: ORGANIZATION } };
 
     await guardOver(organizations).canActivate(contextOf(request));
-    expect(request['planHolder']).toEqual({ userId: null });
+    expect(request['planHolder']).toEqual({ userId: null, audience: 'business' });
   });
 
   it('leaves the holder absent when the store cannot answer', async () => {
@@ -98,6 +98,6 @@ describe('OrganizationContextGuard', () => {
     };
 
     await guardOver(organizations).canActivate(contextOf(request));
-    expect(request['planHolder']).toEqual({ userId: FOUNDER });
+    expect(request['planHolder']).toEqual({ userId: FOUNDER, audience: 'business' });
   });
 });

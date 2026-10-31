@@ -47,6 +47,7 @@ import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { WithNetworkContext } from '../organizer-context.guard.js';
 import { SponsorService } from '../sponsors/sponsor.service.js';
 import { NETWORK_MANAGE } from './network.constants.js';
 
@@ -54,6 +55,7 @@ const AT_NETWORK = { scopeParam: 'networkId' } as const;
 
 @ApiTags('networks')
 @ApiBearerAuth()
+@WithNetworkContext()
 @Controller({ path: 'networks/:networkId/sponsors', version: '1' })
 export class NetworkSponsorsController {
   constructor(private readonly sponsors: SponsorService) {}
