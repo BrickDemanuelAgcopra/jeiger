@@ -43,21 +43,29 @@ export interface EntitlementContext {
    */
   readonly categoryIds?: readonly string[] | undefined;
   /**
-   * Whose plans steps 4 and 6 read for a business-audience key (ADR-176,
-   * TASK-198b). Written by the business and organization subject guards from
-   * the subject's owner; absent when the request is about no business.
+   * Whose plans steps 4 and 6 read for a key of the holder's audience (ADR-176,
+   * TASK-198b; ADR-177, TASK-217). Written by the business, organization, group
+   * and network subject guards from the subject's owner; absent when the
+   * request is about none of them.
    */
   readonly planHolder?: PlanHolder | undefined;
 }
 
 /**
- * The account a business's capabilities are bought by (ADR-176).
+ * The account a subject's capabilities are bought by (ADR-176, ADR-177).
  *
  * `userId: null` is an unclaimed or ownerless subject: nobody's plans apply,
- * so a business-audience key is refused at `plan`.
+ * so a key of the holder's audience is refused at `plan`.
  */
 export interface PlanHolder {
   readonly userId: string | null;
+  /**
+   * The plan audience the holder buys with: `business` for a business or an
+   * organization (its owner), `organizer` for a group (its Primary Organizer)
+   * or a network (its founder). Only a key whose catalogue audience includes
+   * it is read from the holder.
+   */
+  readonly audience: FeatureAudience;
 }
 
 /**
@@ -96,7 +104,8 @@ export interface EntitlementRequest {
   categoryIds?: readonly string[];
   /**
    * The subject's owner, written by the guard that looked the subject up
-   * (`BusinessCategoryContextGuard`, `OrganizationContextGuard`). Never a query
+   * (`BusinessCategoryContextGuard`, `OrganizationContextGuard`,
+   * `GroupContextGuard`, `NetworkContextGuard`). Never a query
    * parameter, for the reason `categoryIds` is not one: a caller who could name
    * the holder could borrow anybody's plans.
    */

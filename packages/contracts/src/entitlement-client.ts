@@ -137,6 +137,12 @@ export interface EntitlementClientOptions {
    * business, because the memo is keyed by feature key alone.
    */
   readonly businessId?: string;
+  /**
+   * The group or network an organizer console answers for (ADR-177), sent as
+   * `groupId` / `networkId`. One subject per client: name at most one of the three.
+   */
+  readonly groupId?: string;
+  readonly networkId?: string;
 }
 
 /**
@@ -169,13 +175,23 @@ export interface EntitlementClient {
   invalidate(): void;
 }
 
+/** The subject parameters, in a fixed order; the API refuses more than one. */
+const SUBJECT_PARAMS = ['businessId', 'groupId', 'networkId'] as const;
+
+function subjectQuery(options: EntitlementClientOptions): string {
+  return SUBJECT_PARAMS.map((name) => {
+    const id = options[name];
+    return id === undefined ? '' : `&${name}=${encodeURIComponent(id)}`;
+  }).join('');
+}
+
 /** `GET /me/can` allows at most this many keys per request (`CanQuerySchema`). */
 const MAX_KEYS_PER_REQUEST = 50;
 
 export function createEntitlementClient(options: EntitlementClientOptions): EntitlementClient {
-  const { baseUrl, fetch: doFetch, headers, ttlMs = 30_000, now = Date.now, businessId } = options;
+  const { baseUrl, fetch: doFetch, headers, ttlMs = 30_000, now = Date.now } = options;
   const endpoint = `${baseUrl.replace(/\/+$/u, '')}/me/can`;
-  const subject = businessId === undefined ? '' : `&businessId=${encodeURIComponent(businessId)}`;
+  const subject = subjectQuery(options);
 
   const memo = new Map<FeatureKey, MemoEntry>();
   /** Keys asked for in this tick, waiting for the batch to be sent. */

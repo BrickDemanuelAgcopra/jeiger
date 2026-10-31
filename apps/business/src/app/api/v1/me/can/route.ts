@@ -34,14 +34,20 @@ import { accessToken } from '@/lib/server/session';
 /** `CanQuerySchema` allows at most 50; the SDK chunks to the same number. */
 const MAX_KEYS = 50;
 
+/** The subjects `GET /me/can` takes, in the order the SDK sends them. */
+const SUBJECT_PARAMS = ['businessId', 'groupId', 'networkId'] as const;
+
 export async function GET(request: Request): Promise<NextResponse> {
   return unguarded(async () => {
     const params = new URL(request.url).searchParams;
     const keys = params.get('keys') ?? '';
-    // ADR-176: the business a dashboard page acts on. Passed through as it came;
-    // the API validates it and honours it only for a member holding the key's
-    // route permission there.
-    const businessId = params.get('businessId');
+    // ADR-176, ADR-177: the business, group or network a console page acts on.
+    // Passed through as it came; the API validates it (at most one) and honours
+    // it only for a member holding the key's route permission there.
+    const subject = SUBJECT_PARAMS.flatMap((name) => {
+      const id = params.get(name);
+      return id === null ? [] : [`&${name}=${encodeURIComponent(id)}`];
+    }).join('');
 
     // Bounded here as well as on the API, so a client cannot make this pod
     // build a 10 000-key query string before the API refuses it.
@@ -58,9 +64,7 @@ export async function GET(request: Request): Promise<NextResponse> {
 
     const token = await accessToken();
     const response = await rawApiFetch({
-      path:
-        `/me/can?keys=${encodeURIComponent(keys)}` +
-        (businessId === null ? '' : `&businessId=${encodeURIComponent(businessId)}`),
+      path: `/me/can?keys=${encodeURIComponent(keys)}${subject}`,
       accessToken: token,
       forward: forwardedFrom(request),
     });

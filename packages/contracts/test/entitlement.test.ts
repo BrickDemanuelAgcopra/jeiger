@@ -69,6 +69,16 @@ describe('/me/can contract', () => {
     expect(CanQuerySchema.safeParse({ keys: ['raq'], businessId: 'shop-1' }).success).toBe(false);
   });
 
+  it('takes an optional groupId or networkId, and at most one subject (ADR-177)', () => {
+    const id = '0f9c1d2e-3b4a-4c5d-8e6f-7a8b9c0d1e2f';
+    expect(CanQuerySchema.parse({ keys: ['branding'], groupId: id }).groupId).toBe(id);
+    expect(CanQuerySchema.parse({ keys: ['sponsors'], networkId: id }).networkId).toBe(id);
+    expect(CanQuerySchema.safeParse({ keys: ['sponsors'], networkId: 'n-1' }).success).toBe(false);
+    expect(
+      CanQuerySchema.safeParse({ keys: ['branding'], groupId: id, businessId: id }).success,
+    ).toBe(false);
+  });
+
   it('rejects an empty batch and an unknown key', () => {
     expect(CanQuerySchema.safeParse({ keys: [] }).success).toBe(false);
     expect(CanQuerySchema.safeParse({ keys: ['event.create.wedding'] }).success).toBe(false);

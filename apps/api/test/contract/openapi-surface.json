@@ -20691,11 +20691,14 @@
       ],
       "parameters": [
         "query:businessId?:string",
-        "query:keys!:string[]"
+        "query:groupId?:string",
+        "query:keys!:string[]",
+        "query:networkId?:string"
       ],
       "requestBody": null,
       "responses": {
         "200": "application/json:CanResponseDto",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
       }
     }

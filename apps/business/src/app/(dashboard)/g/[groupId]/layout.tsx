@@ -16,6 +16,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Badge, glassFrames } from '@jeiger/ui';
 
+import { CanProvider } from '@/components/can/can-provider';
 import { glassAs } from '@/components/glass';
 import { GroupSidebar } from '@/components/groups/group-sidebar';
 import { myGroup } from '@/lib/server/groups';
@@ -63,7 +64,10 @@ export default async function GroupConsoleLayout({
         </div>
 
         <main id="main" className="min-w-0 flex-1 space-y-6 px-1 py-3 md:px-3">
-          {children}
+          {/* ADR-177: gates below answer for this group, as its routes do. */}
+          <CanProvider key={groupId} groupId={groupId}>
+            {children}
+          </CanProvider>
         </main>
       </div>
     </div>

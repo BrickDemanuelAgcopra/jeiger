@@ -53,7 +53,7 @@ import {
 } from '@/components/groups/dues-forms';
 import { gateGroup } from '@/components/groups/group-gate';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
-import { can } from '@/lib/server/can';
+import { canForGroup } from '@/lib/server/can';
 import { duesRulesOf, duesSummaryOf, myPayoutAccount } from '@/lib/server/dues';
 import { groupDetail } from '@/lib/server/groups';
 
@@ -94,7 +94,7 @@ export default async function GroupDuesPage({
     getLocale(),
     duesSummaryOf(groupId),
     duesRulesOf(groupId),
-    can('group.dues'),
+    canForGroup(groupId, 'group.dues'),
     groupDetail(groupId),
     myPayoutAccount(),
   ]);

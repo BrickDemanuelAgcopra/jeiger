@@ -76,6 +76,28 @@ export class CanQueryDto {
   @IsOptional()
   @IsUUID()
   businessId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'The group an organizer console is acting on (ADR-177). Honoured per key only when the ' +
+      'caller holds, at that group, the permission the key’s group routes require; then an ' +
+      'organizer-audience key is answered from the Primary Organizer’s plans. Otherwise ignored. ' +
+      'At most one of businessId, groupId and networkId.',
+  })
+  @IsOptional()
+  @IsUUID()
+  groupId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'The network an organizer console is acting on (ADR-177), honoured the same way from the ' +
+      'founder’s plans. At most one of businessId, groupId and networkId.',
+  })
+  @IsOptional()
+  @IsUUID()
+  networkId?: string;
 }
 
 /** The allowance behind an allowed decision. */

@@ -10,12 +10,14 @@
  *
  * ## Two plans, and the screen names neither
  *
- * Adding or editing asks `can('sponsors')` of the **caller** (the API's
- * `@Requires('sponsors')`); what visitors see is asked of the network's
- * **founder** (q917). This page cannot read the founder's plan, so it reads its
- * effect: the network's own detail carries the sponsors a visitor sees, and
- * approved sponsors that are not among them mean the founder's plan does not
- * show them. Removing and reordering are never gated.
+ * Adding or editing asks `can('sponsors')` **for the network** (the API's
+ * `@Requires('sponsors')`): with `organizer_plan_holder` on, that is the
+ * network's **founder**'s plan, the one visitors see sponsors through (q917,
+ * ADR-177); off, the caller's own. This page cannot read the founder's plan
+ * directly, so for what visitors see it reads its effect: the network's own
+ * detail carries the sponsors a visitor sees, and approved sponsors that are
+ * not among them mean the founder's plan does not show them. Removing and
+ * reordering are never gated.
  *
  * `?sponsor=<id>` edits, checked against this network's sponsors rather than
  * echoed back.
@@ -38,7 +40,7 @@ import {
 import { gateNetwork } from '@/components/networks/network-gate';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { networkConsolePath } from '@/lib/network-nav';
-import { can } from '@/lib/server/can';
+import { canForNetwork } from '@/lib/server/can';
 import { toPhotoOptions } from '@/lib/server/media';
 import { networkDetail, networkGallery, networkSponsorsOf } from '@/lib/server/networks';
 
@@ -64,7 +66,7 @@ export default async function NetworkSponsorsPage({
     networkSponsorsOf(networkId),
     networkDetail(networkId),
     networkGallery(networkId),
-    can('sponsors'),
+    canForNetwork(networkId, 'sponsors'),
   ]);
 
   const owner = { type: 'network', id: networkId } as const;

@@ -1,6 +1,7 @@
 # ADR-177 — Group and network capabilities resolve from the organizer who holds the plan
 
-- **Status:** Proposed (design for the prod operator's review; no code until it is approved)
+- **Status:** Accepted (prod operator, 2026-10-31: "build it now"; product scope P1 and P2 the owner's OK),
+  built in TASK-217 behind `organizer_plan_holder`, default off
 - **Date:** 2026-10-29
 - **Task:** TASK-217 (ADR-176 open question 3)
 - **Refs:** ADR-176 · PRD §12 q543, q868, q917 · PDD §6 ·
@@ -156,6 +157,10 @@ The same argument as ADR-176 §5:
 - 11 routes gain a subject guard; each gated request does one primary-key read.
 
 ## Open questions (for the prod operator)
+
+**Answered at acceptance (TASK-217 built the recommendations):** 0 = P1 and P2 approved; 1 = a flag of its own,
+`organizer_plan_holder`; 2 = TASK-217b is **not** filed yet, it waits for the owner's pricing answers; 3 = no, a
+group route's holder is the group's; 4 = `api.access` stays the service's.
 
 0. **Product scope P1 and P2 are the owner's call** (above). The operator's approval covers the mechanism only.
 1. **One flag or two.** Recommended: `organizer_plan_holder`, separate from `business_plan_holder`.

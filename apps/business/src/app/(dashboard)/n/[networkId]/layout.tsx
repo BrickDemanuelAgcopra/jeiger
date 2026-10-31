@@ -14,6 +14,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Badge, glassFrames } from '@jeiger/ui';
 
+import { CanProvider } from '@/components/can/can-provider';
 import { glassAs } from '@/components/glass';
 import { NetworkSidebar } from '@/components/networks/network-sidebar';
 import { myNetwork } from '@/lib/server/networks';
@@ -58,7 +59,10 @@ export default async function NetworkConsoleLayout({
         </div>
 
         <main id="main" className="min-w-0 flex-1 space-y-6 px-1 py-3 md:px-3">
-          {children}
+          {/* ADR-177: gates below answer for this network, as its routes do. */}
+          <CanProvider key={networkId} networkId={networkId}>
+            {children}
+          </CanProvider>
         </main>
       </div>
     </div>

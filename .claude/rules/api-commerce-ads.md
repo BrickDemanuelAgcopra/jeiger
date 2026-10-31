@@ -483,3 +483,11 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   gates also goes in `BUSINESS_KEY_PERMISSIONS` with that route's permission, which is what
   `GET /me/can?businessId=` checks. `plan-holder-sweep.e2e.test.ts` fails on any of the three missing. Never
   promote `users.user_type` in a fixture to reach a business plan; turn the flag on (`openRestaurant`).
+- **A group's or a network's capability is bought by its organizer: the same rule with `audience: 'organizer'`
+  (TASK-217, ADR-177).** `:groupId` / `:networkId` controllers with an organizer-audience `@Requires()` carry
+  `@WithGroupContext()` / `@WithNetworkContext()` (`group/organizer-context.guard.ts`, reading the
+  `ORGANIZER_SUBJECTS` port, so `analytics` and `rsvp` controllers can carry them too), the scoped
+  `@RequiresPermission`, and an entry in `GROUP_KEY_PERMISSIONS` / `NETWORK_KEY_PERMISSIONS`. Every
+  `PlanHolder` names its audience; the resolver reads the holder only for a key sold to that audience, and
+  only with that audience's switch on (`PLAN_HOLDER_FLAGS`). A new holder audience needs its own flag there
+  and its own subject in the sweep, which picks a route's subject by the parameter that comes first in the path.

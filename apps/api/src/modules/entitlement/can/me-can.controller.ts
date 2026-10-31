@@ -30,11 +30,32 @@
  * routes require (`BUSINESS_KEY_PERMISSIONS`). For every other key, and for a
  * caller without that permission, the parameter changes nothing: one
  * business's purchases are not readable by naming its id.
+ *
+ * **`groupId` and `networkId` do the same for the organizer console**
+ * (ADR-177): an organizer-audience key is answered from the Primary
+ * Organizer's or the founder's plans for a caller holding there the permission
+ * the key's group or network routes require (`GROUP_KEY_PERMISSIONS`,
+ * `NETWORK_KEY_PERMISSIONS`). One subject per request; naming two is a 400.
  */
 
-import { Controller, Get, Inject, Logger, Optional, Query, Req } from '@nestjs/common';
-import { isFeatureKey, type Decision, type FeatureKey } from '@jeiger/contracts';
 import {
+  BadRequestException,
+  Controller,
+  Get,
+  Inject,
+  Logger,
+  Optional,
+  Query,
+  Req,
+} from '@nestjs/common';
+import {
+  isFeatureKey,
+  type Decision,
+  type FeatureKey,
+  type PermissionKey,
+} from '@jeiger/contracts';
+import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiOkResponse,
   ApiOperation,
@@ -51,8 +72,24 @@ import {
 } from './business-subject.js';
 import { buildEntitlementContext, type EntitlementContext } from './entitlement-context.js';
 import { EntitlementResolver } from './entitlement-resolver.service.js';
+import {
+  GROUP_KEY_PERMISSIONS,
+  NETWORK_KEY_PERMISSIONS,
+  ORGANIZER_SUBJECTS,
+  type OrganizerSubjectsPort,
+} from './organizer-subject.js';
 import { CanQueryDto, CanResponseDto } from './dto/can.dto.js';
 import type { GatedRequest } from './requires.guard.js';
+
+/** What a subject adds to the caller's context once the caller may act for it. */
+type SubjectContext = Pick<EntitlementContext, 'categoryIds' | 'planHolder'>;
+
+/** One subject of `GET /me/can`: where to check the caller, against which table, and its facts. */
+interface SubjectQuery {
+  readonly scopeId: string;
+  readonly permissions: Readonly<Partial<Record<FeatureKey, readonly PermissionKey[]>>>;
+  readonly load: () => Promise<SubjectContext | undefined>;
+}
 
 @ApiTags('entitlement')
 @ApiBearerAuth()
@@ -63,11 +100,15 @@ export class MeCanController {
   /**
    * @param subjects `@Optional()`: a root without `BusinessModule` serves no
    * dashboard, and there `businessId` is ignored rather than failing the boot.
+   * @param organizers The same for `GroupModule`, `groupId` and `networkId`.
    */
   constructor(
     private readonly resolver: EntitlementResolver,
     private readonly rbac: RbacService,
     @Optional() @Inject(BUSINESS_SUBJECTS) private readonly subjects?: BusinessSubjectsPort,
+    @Optional()
+    @Inject(ORGANIZER_SUBJECTS)
+    private readonly organizers?: OrganizerSubjectsPort,
   ) {}
 
   @Get('can')
@@ -81,40 +122,73 @@ export class MeCanController {
   })
   @ApiOkResponse({ type: CanResponseDto })
   @ApiUnauthorizedResponse({ description: 'No or invalid access token.' })
+  @ApiBadRequestResponse({ description: 'More than one of businessId, groupId and networkId.' })
   async can(@Req() request: GatedRequest, @Query() query: CanQueryDto): Promise<CanResponseDto> {
     const caller = buildEntitlementContext(request);
-    if (query.businessId === undefined) {
-      return { decisions: await this.resolver.canAll(caller, query.keys) };
+    const { businessId, groupId, networkId } = query;
+    const named = [businessId, groupId, networkId].filter((id) => id !== undefined).length;
+    if (named > 1) {
+      throw new BadRequestException('Name at most one of businessId, groupId and networkId.');
     }
-    return { decisions: await this.forBusiness(caller, query.businessId, query.keys) };
+
+    if (businessId !== undefined) {
+      return {
+        decisions: await this.forSubject(caller, query.keys, {
+          scopeId: businessId,
+          permissions: BUSINESS_KEY_PERMISSIONS,
+          load: async () => {
+            const subject = await this.businessOf(businessId);
+            return subject === undefined
+              ? undefined
+              : {
+                  categoryIds: subject.categoryIds,
+                  planHolder: { userId: subject.ownerUserId, audience: 'business' },
+                };
+          },
+        }),
+      };
+    }
+    if (groupId !== undefined) {
+      return {
+        decisions: await this.forSubject(caller, query.keys, {
+          scopeId: groupId,
+          permissions: GROUP_KEY_PERMISSIONS,
+          load: () => this.organizerOf(groupId, (port) => port.primaryOrganizerOf(groupId)),
+        }),
+      };
+    }
+    if (networkId !== undefined) {
+      return {
+        decisions: await this.forSubject(caller, query.keys, {
+          scopeId: networkId,
+          permissions: NETWORK_KEY_PERMISSIONS,
+          load: () => this.organizerOf(networkId, (port) => port.founderOf(networkId)),
+        }),
+      };
+    }
+    return { decisions: await this.resolver.canAll(caller, query.keys) };
   }
 
   /**
-   * `canAll`, with the business's plans for each key the caller may act on
+   * `canAll`, with the subject's plans for each key the caller may act on
    * there. Sequential for the reason `canAll` is, and never consuming.
    */
-  private async forBusiness(
+  private async forSubject(
     caller: EntitlementContext,
-    businessId: string,
     keys: readonly FeatureKey[],
+    subject: SubjectQuery,
   ): Promise<Partial<Record<FeatureKey, Decision>>> {
     const decisions: Partial<Record<FeatureKey, Decision>> = {};
-    let subject: BusinessSubjectFacts | undefined | null = null;
+    let facts: SubjectContext | undefined | null = null;
 
     for (const key of keys) {
       if (!isFeatureKey(key)) continue;
       let context = caller;
       // oxlint-disable-next-line no-await-in-loop -- one permission read per key, cached per user.
-      if (await this.actsFor(caller, key, businessId)) {
+      if (await this.actsFor(caller, subject.permissions[key], subject.scopeId)) {
         // oxlint-disable-next-line no-await-in-loop -- read once, on the first key that needs it.
-        if (subject === null) subject = await this.subjectOf(businessId);
-        if (subject !== undefined) {
-          context = {
-            ...caller,
-            categoryIds: subject.categoryIds,
-            planHolder: { userId: subject.ownerUserId },
-          };
-        }
+        if (facts === null) facts = await subject.load();
+        if (facts !== undefined) context = { ...caller, ...facts };
       }
       // oxlint-disable-next-line no-await-in-loop -- see `canAll`.
       decisions[key] = await this.resolver.can(context, key, { consume: false });
@@ -122,19 +196,41 @@ export class MeCanController {
     return decisions;
   }
 
-  /** Does the caller hold, at this business, a permission this key's routes require? */
+  /** Does the caller hold, at this subject, a permission this key's routes require? */
   private async actsFor(
     caller: EntitlementContext,
-    key: FeatureKey,
-    businessId: string,
+    permissions: readonly PermissionKey[] | undefined,
+    scopeId: string,
   ): Promise<boolean> {
-    const permissions = BUSINESS_KEY_PERMISSIONS[key];
     if (caller.userId === undefined || permissions === undefined) return false;
     for (const permission of permissions) {
       // oxlint-disable-next-line no-await-in-loop -- the first grant is the answer.
-      if (await this.rbac.can(caller.userId, permission, businessId)) return true;
+      if (await this.rbac.can(caller.userId, permission, scopeId)) return true;
     }
     return false;
+  }
+
+  /**
+   * A group's or a network's holder, with the `organizer` audience. Unknown is
+   * ownerless (refused at `plan`); a store that cannot answer leaves the
+   * caller's own context, as the subject guards do.
+   */
+  private async organizerOf(
+    id: string,
+    read: (port: OrganizerSubjectsPort) => Promise<string | null | undefined>,
+  ): Promise<SubjectContext | undefined> {
+    if (this.organizers === undefined) return undefined;
+    try {
+      return {
+        planHolder: { userId: (await read(this.organizers)) ?? null, audience: 'organizer' },
+      };
+    } catch (error) {
+      this.logger.debug?.(
+        `could not resolve the holder of ${id}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return undefined;
+    }
   }
 
   /**
@@ -142,7 +238,7 @@ export class MeCanController {
    * as an ownerless one (refused at `plan`); a store that cannot answer leaves
    * the caller's own context, as the subject guard does.
    */
-  private async subjectOf(businessId: string): Promise<BusinessSubjectFacts | undefined> {
+  private async businessOf(businessId: string): Promise<BusinessSubjectFacts | undefined> {
     if (this.subjects === undefined) return undefined;
     try {
       return (await this.subjects.subjectOf(businessId)) ?? { ownerUserId: null, categoryIds: [] };

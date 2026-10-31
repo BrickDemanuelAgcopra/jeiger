@@ -44,13 +44,16 @@ export class FakeFlags {
 
   /** `business_plan_holder` (ADR-176); off, as it ships. */
   planHolderOn = false;
+  /** `organizer_plan_holder` (ADR-177); off, as it ships. */
+  organizerPlanHolderOn = false;
   planHolderThrows = false;
   readonly switchesAsked: string[] = [];
 
   async isOn(key: string): Promise<boolean> {
     this.switchesAsked.push(key);
     if (this.planHolderThrows) throw new Error('flags are down');
-    return key === 'business_plan_holder' && this.planHolderOn;
+    if (key === 'business_plan_holder') return this.planHolderOn;
+    return key === 'organizer_plan_holder' && this.organizerPlanHolderOn;
   }
 }
 

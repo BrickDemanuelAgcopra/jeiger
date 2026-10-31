@@ -37,17 +37,20 @@ import {
 import { apiBaseUrl } from '@/lib/server/env';
 import { accessToken } from '@/lib/server/session';
 
+/** What a console page can name to `GET /me/can`: a business, a group or a network. */
+type SubjectParam = 'businessId' | 'groupId' | 'networkId';
+
 /**
  * The client for this render pass.
  *
  * `cache()` gives one instance per request, which is what makes the SDK's
  * request coalescing work across components that never meet.
  */
-const clientForRequest = cache((businessId?: string): EntitlementClient => {
+const clientForRequest = cache((subject?: SubjectParam, id?: string): EntitlementClient => {
   return createEntitlementClient({
     baseUrl: apiBaseUrl(),
-    // ADR-176: a client per business, so the memo never mixes two answers.
-    ...(businessId === undefined ? {} : { businessId }),
+    // ADR-176, ADR-177: a client per subject, so the memo never mixes two answers.
+    ...(subject === undefined || id === undefined ? {} : { [subject]: id }),
     /*
      * An adapter rather than `globalThis.fetch` itself.
      *
@@ -87,7 +90,21 @@ export async function can(key: FeatureKey): Promise<Decision> {
  * agree.
  */
 export async function canAt(businessId: string, key: FeatureKey): Promise<Decision> {
-  return clientForRequest(businessId).can(key);
+  return clientForRequest('businessId', businessId).can(key);
+}
+
+/**
+ * The same for the group an organizer console page acts on (ADR-177): the
+ * Primary Organizer's plans when the viewer holds the key's group route
+ * permission there.
+ */
+export async function canForGroup(groupId: string, key: FeatureKey): Promise<Decision> {
+  return clientForRequest('groupId', groupId).can(key);
+}
+
+/** The same for a network, from its founder's plans. */
+export async function canForNetwork(networkId: string, key: FeatureKey): Promise<Decision> {
+  return clientForRequest('networkId', networkId).can(key);
 }
 
 /** Several at once — one round trip, whatever the component tree looks like. */
