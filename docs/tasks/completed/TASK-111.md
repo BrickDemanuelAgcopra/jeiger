@@ -134,6 +134,10 @@
      - No 401, no 5xx, no level ≥50 (api-core ×3, api-worker ×2, notification-worker ×2, 14:30–15:41Z). No code entered and no account created.
      - **Owner ruling, 2026-10-29, verbatim:** "US SMS is DEFERRED until the Jeiger EIN application is complete and 10DLC has been applied for with Telnyx. Do not register, buy numbers, or change any sender or config." Recorded as PRD §12 q1340.
   8. **V2d, PH SMS via the alpha sender `JEIGER`:** pending Telnyx's confirmation of the SMART + m360 LOAs.
+     - **Telnyx support, 2026-10-31 (via the prod operator): `JEIGER` is still pending.** Telnyx gave no per-carrier status (SMART, Globe, DITO) and no date.
+     - This explains the `40008` on MDR `4031a187-7aa1-4c4e-a645-d0fbb3fa21f4` (run 2 above): the alpha sender was not active yet.
+     - **Every PH SMS test is HELD.** No sender, messaging-profile or config change.
+     - Once Telnyx confirms activation: one Globe number first, then the other carriers.
 
   Found during V2 and handled separately:
   - The web resend form sent no CAPTCHA while `otp_resend` is in `security.captcha_required_on`. Fixed in PR #186 (its test failed on main in run 40885228374).
