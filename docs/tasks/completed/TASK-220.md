@@ -1,0 +1,6 @@
+- [x] TASK-220 · 2026-10-31 · CLAUDE.md (`pnpm audit` in CI; no unresolved high/critical advisories) · PDD §18 · **`follow-redirects` 1.16.2 and `node-forge` 1.4.1 clear six high advisories published 2026-10-30 ~23:00Z that turned the Dependency audit red** on the reopened #189 (job 124398916224, run 41154621961) and, by the same lockfile, on every PR and on `main` 59aa8acc. Two `pnpm.overrides` entries scoped to the vulnerable ranges, the shape of TASK-128's: `"follow-redirects@>=1.16.0 <1.16.2": "1.16.2"` (replaces TASK-128's `<1.16.1` line; GHSA-mrwp-f3q8-3g9p, via `apps__api>@sendgrid/mail>@sendgrid/client>axios`) and `"node-forge@<1.4.1": "1.4.1"` (GHSA-7wch-p9px-956x, GHSA-jc66-7q78-782g, GHSA-8hrf-8g6f-7xwp, GHSA-hqq3-7jhf-c5jx, GHSA-5x38-2vff-x55p; via `apps__mobile>expo>@expo/cli`, a patch release). No ignore added. Files: `package.json`, `pnpm-lock.yaml`.
+
+  ### Evidence
+  - Local: `pnpm audit --audit-level=high` exit 0 (was 9 high, 3 ignored, so 6 unresolved). The lockfile moves only those two packages: follow-redirects 1.16.1 → 1.16.2, node-forge 1.4.0 → 1.4.1.
+  - Local: `prettier --check package.json` clean; lint, typecheck and format only (owner rule).
+  - The PR's CI run: "Dependency audit" green, plus the suites its paths select.
