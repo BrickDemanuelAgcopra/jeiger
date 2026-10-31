@@ -21,18 +21,24 @@
  * `now` is the instant the game was read, so the first countdown is the
  * server's window rather than the phone's clock (P53); the arena ticks from
  * there.
+ *
+ * TASK-211b · `RPS-5`: once the match is decided (or fell back), the loser is
+ * asked who pays — the pop-up shows here as well as on the event screen. A
+ * live match asks again when its result sheet closes, which is when the
+ * question has had time to exist (the web re-reads its page at that moment).
  */
 
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { ArenaPresentation, CosmeticItem, GameView } from '@jeiger/contracts';
+import type { ArenaPresentation, CosmeticItem, GameView, RpsPaymentView } from '@jeiger/contracts';
 import { Button, useTheme } from '@jeiger/ui-native';
 
 import { PlayArena } from '@/components/play/PlayArena';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { gameView, roomToken } from '@/lib/api/games';
+import { rpsPayment } from '@/lib/api/rps-payment';
 import { arenaCatalogue } from '@/lib/api/virtual-goods';
 import { gameBaseUrl } from '@/lib/env';
 import { presentationFor } from '@/lib/game/presentation';
@@ -56,6 +62,7 @@ export default function PlayScreen() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [missing, setMissing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [payment, setPayment] = useState<RpsPaymentView | null>(null);
 
   const read = useCallback(async (): Promise<void> => {
     if (gameId === undefined || session.status !== 'signed-in') return;
@@ -66,12 +73,16 @@ export default function PlayScreen() {
         setFailure(null);
         return;
       }
-      const [token, presentation, economy] = await Promise.all([
+      const decided = game.state === 'Finished' || game.state === 'Fallback';
+      const [token, presentation, economy, question] = await Promise.all([
         roomToken(gameId).catch(() => null),
         presentationFor(game),
         // Never fails the screen: without it the arena draws the defaults.
         arenaCatalogue(),
+        // Nor does who pays: the event screen asks it too.
+        decided ? rpsPayment(game.eventId).catch(() => null) : Promise.resolve(null),
       ]);
+      setPayment(question);
       setLoaded({
         game,
         presentation,
@@ -103,6 +114,18 @@ export default function PlayScreen() {
       }
     })();
   }, [gameId]);
+
+  const eventId = loaded?.game.eventId;
+  const readPayment = useCallback((): void => {
+    if (eventId === undefined) return;
+    void (async () => {
+      try {
+        setPayment(await rpsPayment(eventId));
+      } catch {
+        // Keeps what it has; the event screen asks the same question.
+      }
+    })();
+  }, [eventId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -195,6 +218,9 @@ export default function PlayScreen() {
           onRefresh={refreshGame}
           catalogue={loaded.catalogue}
           emoteIds={loaded.emoteIds}
+          onMatchSheetClosed={readPayment}
+          payment={payment}
+          onPaymentChanged={(next) => (next === null ? readPayment() : setPayment(next))}
         />
       </View>
     </Screen>

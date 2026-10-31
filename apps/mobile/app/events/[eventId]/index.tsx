@@ -23,6 +23,14 @@
  * cost share, so an RSVP beside that list would be a second answer to "are you
  * coming" that the cost share never sees. `rsvpSettings` answers `null` for
  * those kinds anyway; this screen draws whichever section the server filled in.
+ *
+ * ## Who pays after the match (TASK-211b · `RPS-5`, PRD §12 q1338)
+ *
+ * After a Rock-Paper-Scissors match the loser is asked whether they will pay,
+ * here until it is answered, so the pop-up follows the loser off the play
+ * screen. Asked only where the web asks it — a Date Event still
+ * `PartiallyAccepted`, for one of its two people — and the API says whether
+ * this viewer is asked, choosing or waiting.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -45,6 +53,7 @@ import {
   type InvitationView,
   type RsvpResponse,
   type RsvpSettingsView,
+  type RpsPaymentView,
   type RsvpView,
 } from '@jeiger/contracts';
 import { Badge, Button, CostShareTable, GlassSurface, useTheme } from '@jeiger/ui-native';
@@ -54,11 +63,13 @@ import { RegistrationQuestions } from '@/components/events/RegistrationQuestions
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
 import { WaitlistPanel } from '@/components/events/WaitlistPanel';
 import { FundraisingCard } from '@/components/giving/FundraisingCard';
+import { RpsPaymentSheet } from '@/components/play/RpsPaymentSheet';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { isRefused, myWaitlistEntry, ticketTiers } from '@/lib/api/attendance';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
 import { myInvitation } from '@/lib/api/invitations';
+import { rpsPayment } from '@/lib/api/rps-payment';
 import { dateShare } from '@/lib/api/share-date';
 import { answerProblemOf, ANSWER_PROBLEM_COPY, type AnswerProblem } from '@/lib/registration-copy';
 import { useSession } from '@/lib/session/use-session';
@@ -77,6 +88,7 @@ export default function EventScreen() {
   const [queueEntry, setQueueEntry] = useState<EventWaitlistEntryView | null>(null);
   const [onSale, setOnSale] = useState(false);
   const [liveShare, setLiveShare] = useState<DateShare | null>(null);
+  const [payment, setPayment] = useState<RpsPaymentView | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   /*
    * P100j · the registration form's answers, by question: Going, Maybe and a
@@ -126,6 +138,11 @@ export default function EventScreen() {
       setLiveShare(
         next !== null && shareable(next, state, terms !== null)
           ? await dateShare(next.id).catch(() => null)
+          : null,
+      );
+      setPayment(
+        next !== null && asksWhoPays(next, state, terms !== null)
+          ? await rpsPayment(next.id).catch(() => null)
           : null,
       );
       setFailure(null);
@@ -231,6 +248,17 @@ export default function EventScreen() {
           >
             {failure}
           </Text>
+        )}
+
+        {payment === null ? null : (
+          <RpsPaymentSheet
+            view={payment}
+            onChanged={(next) => {
+              // An answer can confirm or cancel the date, so the whole screen re-reads.
+              if (next !== null) setPayment(next);
+              void read();
+            }}
+          />
         )}
 
         <GlassSurface testID="event-summary">
@@ -506,6 +534,13 @@ export default function EventScreen() {
         ) : null}
       </View>
     </Screen>
+  );
+}
+
+/** Where the web's event page asks who pays after the match (TASK-211b). */
+function asksWhoPays(event: EventView, state: EventState | null, hasTerms: boolean): boolean {
+  return (
+    event.type === 'date' && state === 'PartiallyAccepted' && (isOrganizerEvent(event) || hasTerms)
   );
 }
 

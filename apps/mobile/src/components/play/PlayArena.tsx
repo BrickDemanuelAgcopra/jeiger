@@ -56,6 +56,7 @@ import {
   type CosmeticItem,
   type GameView,
   type RpsClientMessage,
+  type RpsPaymentView,
   type RpsRoomMatchDecided,
   type RpsRoomResolvedCycle,
   type RpsViewState,
@@ -77,6 +78,7 @@ import {
 } from '@jeiger/ui-native';
 
 import { RpsArena3D } from '@/components/play/RpsArena3D';
+import { RpsPaymentSheet } from '@/components/play/RpsPaymentSheet';
 import { useRpsRoom, type UseRpsRoomOptions } from '@/components/play/use-rps-room';
 import { describeError } from '@/lib/api/describe';
 import { commitPick, revealPick, roomToken } from '@/lib/api/games';
@@ -109,6 +111,17 @@ export interface PlayArenaProps {
    */
   readonly catalogue?: readonly CosmeticItem[] | null;
   readonly emoteIds?: readonly string[] | null;
+  /**
+   * TASK-211b · `RPS-5`: where this viewer stands on who pays once the match is
+   * decided (`GET /events/:id/rps/payment`); the arena draws the pop-up
+   * (`RpsPaymentSheet`) and keeps it shut while the result sheet is up, so two
+   * modals never stack — the web arena's `payment` slot. `null` draws nothing.
+   */
+  readonly payment?: RpsPaymentView | null;
+  /** An answer moved it on (`null`: re-read it). */
+  readonly onPaymentChanged?: (next: RpsPaymentView | null) => void;
+  /** The match's result sheet closed: a live match's question may be waiting now. */
+  readonly onMatchSheetClosed?: () => void;
   /** Test seams; the screen passes nothing. */
   readonly createClient?: UseRpsRoomOptions['createClient'];
   readonly retryDelaysMs?: UseRpsRoomOptions['retryDelaysMs'];
@@ -171,6 +184,9 @@ export function PlayArena({
   onRefresh,
   catalogue = null,
   emoteIds = null,
+  payment = null,
+  onPaymentChanged,
+  onMatchSheetClosed,
   createClient,
   retryDelaysMs,
   feedback,
@@ -597,11 +613,20 @@ export function PlayArena({
           onClose={() => {
             setSheetOpen(false);
             if (view.phase === 'cycle_result') setAnnounced(null);
+            if (view.phase === 'match_result') onMatchSheetClosed?.();
           }}
           testID="rps-result-sheet"
           actions={
             view.phase === 'match_result' ? (
-              <Button fullWidth onPress={openEvent} testID="rps-sheet-open-event">
+              <Button
+                fullWidth
+                onPress={() => {
+                  // A native modal outlives a push: shut it before the event screen opens.
+                  setSheetOpen(false);
+                  openEvent();
+                }}
+                testID="rps-sheet-open-event"
+              >
                 {COPY.sheet.openEvent}
               </Button>
             ) : (
@@ -619,6 +644,25 @@ export function PlayArena({
           }
         />
       ) : null}
+
+      {payment === null ? null : (
+        <View
+          testID="rps-payment-slot"
+          style={{
+            position: 'absolute',
+            left: theme.space[4],
+            right: theme.space[4],
+            bottom: theme.space[10],
+            alignItems: 'flex-start',
+          }}
+        >
+          <RpsPaymentSheet
+            view={payment}
+            suppressed={sheetPhase && sheetOpen}
+            onChanged={(next) => onPaymentChanged?.(next)}
+          />
+        </View>
+      )}
     </View>
   );
 }

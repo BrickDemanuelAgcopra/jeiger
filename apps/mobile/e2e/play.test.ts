@@ -229,10 +229,15 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
    * seat is played from Node (`RoomOpponent`: API move, then a room nudge —
    * ADR-067), and the phone plays the invitee's hand exactly as a person does:
    * the seal from the keychain, the reveal when the room asks, the next pick by
-   * a tap. Rock beats scissors twice, so the phone wins and the organizer pays.
+   * a tap. Rock beats scissors twice, so the organizer wins.
+   *
+   * TASK-211b · `RPS-5` (PRD §12 q1338): a decided match confirms nothing on
+   * its own any more — the loser is asked whether they will pay. So the phone
+   * plays scissors and loses, opens the event from the result sheet, and
+   * answers Yes in its pop-up; only then is the Date Event Confirmed.
    */
   itWhenReady(
-    'the organizer answers through the API; the phone plays the match to its result and the event is Confirmed',
+    'the organizer answers through the API; the phone loses the match, answers Yes in its pop-up, and the event is Confirmed',
     async () => {
       /*
        * A challenge of its own. The cold start above leaves the first game's
@@ -251,10 +256,10 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
       const opponent = new RoomOpponent(organizer, matchId);
       await opponent.join();
       try {
-        /* --- Cycle 1: the phone seals rock; the organizer seals scissors ------ */
-        await element(by.id('rps-tile-rock')).tap();
+        /* --- Cycle 1: the phone seals scissors; the organizer seals rock ------ */
+        await element(by.id('rps-tile-scissors')).tap();
         await element(by.id('rps-commit')).tap();
-        await opponent.commit('scissors', 1);
+        await opponent.commit('rock', 1);
         await cycleWhere(
           matchId,
           (c) => c.cycleNo === 1 && c.p1Commit !== null && c.p2Commit !== null,
@@ -287,7 +292,7 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
           throw new Error('No resolved cycle 1 to plant a line on.');
         }
         await cycleWhere(matchId, (c) => c.cycleNo === 2);
-        await opponent.commit('scissors', 2);
+        await opponent.commit('rock', 2);
         await waitFor(element(by.id('rps-banter')))
           .toBeVisible()
           .withTimeout(TIMEOUT);
@@ -312,10 +317,10 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
         await element(by.id('rps-next-cycle')).tap();
 
         /* --- Cycle 2 ----------------------------------------------------------- */
-        await waitFor(element(by.id('rps-tile-rock')))
+        await waitFor(element(by.id('rps-tile-scissors')))
           .toBeVisible()
           .withTimeout(TIMEOUT);
-        await element(by.id('rps-tile-rock')).tap();
+        await element(by.id('rps-tile-scissors')).tap();
         await element(by.id('rps-commit')).tap();
         await cycleWhere(
           matchId,
@@ -323,10 +328,23 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
         );
         await opponent.reveal(2);
 
-        /* --- The match is decided, and the Date Event is Confirmed (§7.1 step 6) - */
+        /* --- The match is decided; nothing is confirmed until the loser's Yes --- */
         await waitFor(element(by.id('rps-sheet-open-event')))
           .toBeVisible()
           .withTimeout(TIMEOUT);
+        const decided = await eventProgress(second.eventId);
+        if (decided.state === 'Confirmed') {
+          throw new Error('The Date Event was Confirmed before the loser answered (RPS-5).');
+        }
+
+        /* --- TASK-211b: the event screen asks the loser; Yes confirms (§7.1 step 6) */
+        await element(by.id('rps-sheet-open-event')).tap();
+        await waitFor(element(by.id('rps-pay-yes')))
+          .toBeVisible()
+          .withTimeout(TIMEOUT);
+        await detoxExpect(element(by.id('rps-pay-cancel'))).toBeVisible();
+        await element(by.id('rps-pay-yes')).tap();
+
         const deadline = Date.now() + TIMEOUT;
         let progress = await eventProgress(second.eventId);
         while (progress.state !== 'Confirmed' && Date.now() < deadline) {
