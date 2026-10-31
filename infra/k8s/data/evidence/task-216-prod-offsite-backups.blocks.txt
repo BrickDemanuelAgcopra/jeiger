@@ -1,13 +1,17 @@
 # DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
 #
 # TASK-216 · DR · docs/ops/FIRST-RELEASE.md §7 — an off-site copy of PROD's PostgreSQL backups.
-# v1 (2026-10-28).
+# v2 (2026-10-31): v1 (a4e989c7) re-read against prod and origin/main 59aa8acc. Nothing in the
+# blocks changed; the counts and pre-run dates did. Read-only checks re-run by local Claude on
+# 2026-10-31: script hashes match, `--status` still "replication configuration not set", minio-0
+# egress label true, pg-backups 160 MiB in 1019 objects.
 #
 # WHY: a read on 2026-10-28 found that prod's `pg-backups` bucket (prod-data minio-0) replicates
 # NOWHERE. `mc replicate ls v/pg-backups` → "replication configuration not set". The bucket holds
-# 144 MiB in 851 objects, with versioning enabled. configure-offsite.sh prod has never run, so a
-# provider suspension or a loss of the Japan hosts takes the database and every backup together
-# (infra/k8s/data/docs/RUNBOOK.md, "What this backup is NOT").
+# 160 MiB in 1019 objects (2026-10-31; 144 MiB / 851 on 2026-10-28), with versioning enabled.
+# configure-offsite.sh prod has never run, so a provider suspension or a loss of the Japan hosts
+# takes the database and every backup together (infra/k8s/data/docs/RUNBOOK.md, "What this backup
+# is NOT").
 #
 # THE OWNER CHOOSES the region and the plan; this file does not choose them. Ordering is an owner
 # step in the Contabo Customer Control Panel (O0).
@@ -17,7 +21,7 @@
 #   Cost: Contabo's object-storage page lists 250 GB from €2.49/month, flat, transfer included.
 #     A third-party tracker shows Singapore priced about 20% above the US and EU. Confirm the
 #     figure in the panel; none of these numbers is verified here.
-#   Size: 250 GB is far above today's 144 MiB.
+#   Size: 250 GB is far above today's 160 MiB.
 #   Privacy: the region becomes a line in the Privacy Policy ("backups … and an off-site copy
 #     in <region>"). That is a new legal-page hash and a new operator ack.
 #
@@ -38,13 +42,14 @@ cd ~/jeiger-k8s/data
 sha256sum configure-offsite.sh lib.sh
 # EXPECT exactly:
 #   79cb8b6bfaf34caf26e584fe1a53100723d6299a5cbe4c5d5dc8ebdf19b9b33e  configure-offsite.sh
-#     (= origin/main d2f0e5c2's blob; unchanged since 8eb55d7e)
+#     (= origin/main 59aa8acc's blob; unchanged since 8eb55d7e)
 #   5b2204aa35fa2e31c4d48f92a01f04d0b01033954968e8eb8cb2c226e228df2c  lib.sh
-#     (= 17302bba's blob; main has only ADDED functions since, none of which configure-offsite.sh
-#     calls)
-# Any other hash: STOP and paste it. (Pre-run 2026-10-28: both match; the egress label below is true.)
+#     (= 17302bba's blob; main has only ADDED functions since — source_commit, applied_commit,
+#     stamp_applied, require_held_roll — none of which configure-offsite.sh calls)
+# Any other hash: STOP and paste it. (Pre-run 2026-10-28 and 2026-10-31: both match; the egress
+# label below is true.)
 sudo ./configure-offsite.sh prod --status 2>&1 | head -5
-# EXPECT: "replication configuration not set" (the 2026-10-28 state). A listed rule means
+# EXPECT: "replication configuration not set" (the 2026-10-28 and 2026-10-31 state). A listed rule means
 # someone already configured a target: STOP, because the script refuses a second rule.
 sudo k3s kubectl -n prod-data get pod minio-0 -o jsonpath='{.metadata.labels.jeiger\.com/egress-internet}{"\n"}'
 # EXPECT: true (the only pod allowed to reach 443 off the cluster).
@@ -71,7 +76,7 @@ sudo ./configure-offsite.sh prod
 # error, nothing else has been changed locally: paste the output and STOP.
 
 # ==================================================================================================
-# V1 · verify, about an hour after A1 (851 existing objects, 144 MiB)
+# V1 · verify, about an hour after A1 (about 1019 existing objects, 160 MiB, on 2026-10-31)
 # ==================================================================================================
 sudo ./configure-offsite.sh prod --status
 # EXPECT: one rule with the remote bucket and endpoint from A1; replicated counts rising to the
