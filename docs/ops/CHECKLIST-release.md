@@ -7,20 +7,24 @@ it. This is neither: it is the sequence, in order, with the command on each line
 and **what a failure means** beside it, because the thing you need at the moment
 something goes wrong is not an explanation.
 
+**Since the owner ruling of 2026-10-31 nothing here is a gate** except the smoke suite
+`deploy.yml` runs after the upgrade: no pull-request review, no required CI run, no
+staging stage and no `prod` reviewer (ADR-174 superseded). The rows below are the
+local Claude's own checks before it tags.
+
 Copy it into the release issue and tick as you go.
 
 ---
 
 ## Before you tag
 
-|     | Step                                                                                                                                                 | If it fails                                                                                                                                                                                                                                                |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ☐   | `git switch main && git pull` — you are releasing what is on `main`, not what is open                                                                | —                                                                                                                                                                                                                                                          |
-| ☐   | A **full** CI run is green on the commit you are about to tag: the nightly one, or `gh workflow run ci.yml --ref <branch at that commit>` (TASK-148) | Do not tag. A pull request run skips WebKit and a push run skips integration; `deploy.yml` refuses a tag without a green `schedule` or `workflow_dispatch` run on its exact commit (`infra/release/full-run.sh --sha <commit>` says whether there is one). |
-| ☐   | `pnpm audit --audit-level=high`                                                                                                                      | A new advisory is a decision, not a formality. Either take the upgrade or add it to `pnpm.auditConfig.ignoreGhsas` **with a reason in the commit message**.                                                                                                |
-| ☐   | **Every migration in this release is backward-compatible with the release before it**                                                                | Stop. `helm rollback` runs no migration (the hook is `pre-install,pre-upgrade` only), so a release that cannot honour this **cannot be rolled back**. Ship it behind a flag instead — expand, deploy, contract in a later release.                         |
-| ☐   | Any new capability is behind a flag that defaults **off**                                                                                            | CLAUDE.md. A capability that ships on cannot be turned off without a deploy, which is the thing a flag exists to avoid.                                                                                                                                    |
-| ☐   | `infra/helm/jeiger/verify.sh` — the rendered chart matches its snapshot                                                                              | An unexpected diff is a values change nobody reviewed. Read the diff before `--update`.                                                                                                                                                                    |
+|     | Step                                                                                  | If it fails                                                                                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ☐   | `git switch main && git pull` — you are releasing what is on `main`, not what is open | —                                                                                                                                                                                                                                  |
+| ☐   | `pnpm audit --audit-level=high`                                                       | A new advisory is a decision, not a formality. Either take the upgrade or add it to `pnpm.auditConfig.ignoreGhsas` **with a reason in the commit message**.                                                                        |
+| ☐   | **Every migration in this release is backward-compatible with the release before it** | Stop. `helm rollback` runs no migration (the hook is `pre-install,pre-upgrade` only), so a release that cannot honour this **cannot be rolled back**. Ship it behind a flag instead — expand, deploy, contract in a later release. |
+| ☐   | Any new capability is behind a flag that defaults **off**                             | CLAUDE.md. A capability that ships on cannot be turned off without a deploy, which is the thing a flag exists to avoid.                                                                                                            |
+| ☐   | `infra/helm/jeiger/verify.sh` — the rendered chart matches its snapshot               | An unexpected diff is a values change nobody reviewed. Read the diff before `--update`.                                                                                                                                            |
 
 **Secrets, only when the release adds a key.** The chart creates no Secret by
 design (ADR-045), so a new `secretKeys` entry is a pod stuck in
@@ -32,11 +36,11 @@ has the recipes; `kubectl -n <env> get secret` is the check.
 
 ## Tag
 
-|     | Step                                                                                              | If it fails                                                                                                                                                           |
-| --- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ☐   | `git tag -a vX.Y.Z -m '…'` and push it                                                            | —                                                                                                                                                                     |
-| ☐   | A **full release** tag (`vX.Y.Z`): a tag push goes **straight to production** (owner, 2026-10-25) | Staging is a dispatch: `gh workflow run deploy.yml -f tag=… -f environment=staging`. A prerelease tag push stops in `release`; a prerelease never reaches production. |
-| ☐   | The tag message names the PRD phase or the requirement IDs this release ships                     | Not enforced. It is what somebody reads in `git tag -n` two months later.                                                                                             |
+|     | Step                                                                                                    | If it fails                                                                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ☐   | `git tag -a vX.Y.Z -m '…'` and push it                                                                  | —                                                                                                                                                          |
+| ☐   | A **full release** tag (`vX.Y.Z`): a tag push goes **straight to production** (owner ruling 2026-10-31) | No reviewer, no CI run and no staging stage stand in front of it; the smoke suite and its rollback are the gate. A prerelease tag push stops in `release`. |
+| ☐   | The tag message names the PRD phase or the requirement IDs this release ships                           | Not enforced. It is what somebody reads in `git tag -n` two months later.                                                                                  |
 
 ---
 

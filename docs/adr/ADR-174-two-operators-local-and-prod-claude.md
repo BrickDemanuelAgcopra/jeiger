@@ -1,6 +1,10 @@
 # ADR-174 — Two operators: the local Claude writes and merges, a Claude on a production node reviews and releases
 
-- **Status:** Accepted; amended 2026-10-16 (amendment 1, the local Claude's read-only cluster identity)
+- **Status:** **Superseded 2026-10-31 (owner ruling).** The two-operator model and every pre-deploy gate are
+  retired: the local Claude commits to `main` and tags `v*`, `deploy.yml` ships straight to prod, and the smoke
+  check rolls back. No pull-request review, no required CI run, no staging stage, no `prod` reviewer
+  (CLAUDE.md, Workflow; `docs/RELEASE.md`). Previously: Accepted; amended 2026-10-16 (amendment 1, the local
+  Claude's read-only cluster identity)
 - **Date:** 2026-10-09
 - **Task:** TASK-108d
 - **Refs:** CLAUDE.md (Workflow; GitHub Actions) · PDD §16, §19 · ADR-046 (release pipeline and rollback),

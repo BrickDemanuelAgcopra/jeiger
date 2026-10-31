@@ -11,10 +11,11 @@ git tag -s v0.1.0 -m 'Phase 1'
 git push origin v0.1.0
 ```
 
-That, and one click by a different person, is the whole procedure: **a tag goes
-straight to production** (owner, 2026-10-25; ADR-046 "Staging off the release
-path"). Staging is not on the way; it is one dispatch away when wanted
-([below](#staging-is-a-dispatch)).
+That is the whole procedure: **a tag goes straight to production** (owner ruling
+2026-10-31; ADR-174 superseded). No pull-request review, no required CI run, no
+staging stage and no reviewer on `prod`. The local Claude commits to `main` and
+tags; `deploy.yml` ships; the smoke check rolls back. `ci.yml` runs on every push
+to `main` for information only.
 
 ---
 
@@ -26,53 +27,25 @@ already on fire, [`docs/ops/RUNBOOK-incident.md`](ops/RUNBOOK-incident.md).
 
 `.github/workflows/deploy.yml`, on any `v*` tag:
 
-| Job              | What it does                                                                                                                                | Gate                                                                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release`        | Requires a green full CI run on the tag's commit, validates the tag, decides whether it is a prerelease, and computes the image matrix      | No green `schedule`/`workflow_dispatch` run of `ci.yml` on the commit (TASK-148), or a tag that is not `vMAJOR.MINOR.PATCH[-prerelease]`, fails here |
-| `images`         | Builds and pushes every image to GHCR with an SBOM and a signed provenance attestation                                                      | —                                                                                                                                                    |
-| `deploy-staging` | `infra/release/deploy.sh --environment staging` — **skipped on a tag push** since 2026-10-25; runs on a dispatch with `environment=staging` | Dispatch only                                                                                                                                        |
-| `deploy-prod`    | The same script against `prod`                                                                                                              | **Required reviewer**, and only for a full release                                                                                                   |
-| `notify`         | One message per release, whatever happened                                                                                                  | —                                                                                                                                                    |
+| Job           | What it does                                                                                                      | Gate                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `release`     | Validates the tag, decides whether it is a prerelease, and computes the image matrix                              | A prerelease, or a tag that is not `vMAJOR.MINOR.PATCH[-prerelease]`, stops here |
+| `images`      | Builds and pushes every image to GHCR with an SBOM and a signed provenance attestation                            | —                                                                                |
+| `deploy-prod` | `infra/release/deploy.sh --environment prod`: helm upgrade, smoke, and an automatic rollback when the smoke fails | None before it; the smoke suite after it                                         |
+| `notify`      | One message per release, whatever happened                                                                        | —                                                                                |
 
-### Before you tag: a full CI run on that commit
-
-Since TASK-148 (ADR-046 §6) a pull request runs Playwright on Chromium only and a
-push to `main` skips the integration suite, so the only run that proves a
-commit whole is the nightly one (01:30 UTC) or one you dispatch:
-
-```sh
-infra/release/full-run.sh --sha "$(git rev-parse HEAD)" --repo BrickDemanuelAgcopra/jeiger
-# none yet? dispatch one on a ref whose head IS that commit, then wait for it:
-gh workflow run ci.yml --ref main
-```
-
-`workflow_dispatch` runs the ref's head, so if `main` has moved past the commit
-you mean to tag, push a branch at it and dispatch on that branch. A tag push
-without a green full run on its exact commit fails in `release` before anything
-is built; a redeploy or rollback by hand (`deploy.yml`'s dispatch) does not ask.
-
-### Staging is a dispatch
-
-On a tag push, `release` sets `deploy_staging=false` and `deploy_prod=true`, the
-image matrix builds the `prod` web images only, `deploy-staging` is `skipped`
-and `deploy-prod` waits for nothing but its reviewer. The full-run gate above,
-the reviewer, the prod smoke and its automatic rollback are all unchanged.
-
-To put a tag on staging — a rehearsal, a release candidate — dispatch it:
-
-```sh
-gh workflow run deploy.yml -f tag=v0.1.0-rc.1 -f environment=staging
-```
+There is no `deploy-staging` job and no full-run gate any more (both removed
+2026-10-31). `ci.yml` gates nothing: no required status check on `main`, and no
+run is asked for before a tag. A redeploy or rollback by hand is
+`gh workflow run deploy.yml -f tag=<a release tag> -f environment=prod`.
 
 ### Prereleases never reach production
 
-`v0.1.0-rc.1` pushed as a tag **stops in `release`** with that instruction:
-production is the only thing a push deploys, and a release candidate is by
-definition not production. A pending approval that nobody should ever click is
-an approval that somebody eventually clicks. The rule is enforced twice: in the
-workflow (a dispatch with `environment=prod` refuses a prerelease too), and by
-the cluster — GitHub issues the `…:environment:prod` identity only to a job that
-named the `prod` environment, and that job cannot start until it is approved.
+`v0.1.0-rc.1` pushed as a tag **stops in `release`**: production is the only
+thing `deploy.yml` deploys, and a release candidate is by definition not
+production. The rule is enforced on a tag push and on a dispatch alike, and the
+cluster only trusts the `…:environment:prod` identity GitHub issues to a job that
+named the `prod` environment.
 
 ### The images, and why three of them are built twice
 
@@ -226,15 +199,13 @@ behind flags defaulting off".
 ## Hotfixes
 
 A hotfix is a normal release with a shorter path to the tag, not a different
-pipeline. There is no "skip staging" switch, on purpose: the ten minutes it
-takes is the only evidence anybody will have.
+pipeline. The smoke suite and its rollback are the evidence.
 
 ```sh
 git switch --detach v0.1.0            # the release that is live
 git cherry-pick <the fix>             # or commit it here
 git switch -c hotfix/0.1.1
-git tag -s v0.1.1-rc.1 && git push origin v0.1.1-rc.1   # staging proves it
-git tag -s v0.1.1     && git push origin v0.1.1         # then production
+git tag -s v0.1.1 && git push origin v0.1.1   # production, smoke, rollback on failure
 ```
 
 Then merge `hotfix/0.1.1` back into `main`. A fix that lives only on a tag is a
@@ -285,30 +256,18 @@ gh variable set STRIPE_PUBLISHABLE_KEY_PROD      # paste the pk_… at the promp
 gh variable set STRIPE_PUBLISHABLE_KEY_STAGING
 ```
 
-### 3. The environments and the approval
+### 3. The `prod` environment
 
 ```sh
-infra/release/environments.sh --reviewers <user>            # or org/team
-infra/release/environments.sh --show                        # what is set now
+infra/release/environments.sh          # prod: no reviewer, no wait, release tags only
+infra/release/environments.sh --show   # what is set now
 ```
 
-`staging` gets no reviewers and no wait. `prod` gets required reviewers, a wait
-timer, self-review prevented, and a policy that admits **tags only** — without
-which a `workflow_dispatch` from a branch could produce a production deployment
-of code that never had a release.
-
-This is deliberately not run by CI: a workflow that could grant itself its own
-approvers is not an approval gate.
-
-**This repository runs it with `--allow-self-review`** (ADR-174, PRD §12
-q1207): the production operator Claude on `jeiger-1` acts as the owner's own
-account, pushes the tag and approves `prod`, which GitHub refuses while
-self-review is prevented. What it checks before approving is
-[`docs/ops/PROD-OPERATOR.md`](ops/PROD-OPERATOR.md) §2.
-
-```sh
-infra/release/environments.sh --reviewers brickagcopra --allow-self-review
-```
+Since the owner ruling of 2026-10-31 `prod` has **no required reviewer and no
+wait timer**: a tag deploys at once. What the script keeps is the deployment
+policy that admits **tags only**, without which a `workflow_dispatch` from a
+branch could produce a production deployment of code that never had a release.
+The environment itself stays because the cluster's OIDC trust names it.
 
 ### 4. Smoke credentials, per environment
 
@@ -476,8 +435,10 @@ a rehearsal and not a test of production.
 ## What this pipeline cannot do for you
 
 - **It cannot make a bad migration reversible.** See the rule above.
-- **It cannot approve a release.** The production reviewer is a person, and
-  `prevent_self_review` means it is not the person who pushed the tag.
+- **It does not ask anybody before production.** There is no reviewer and no
+  required CI run (owner ruling 2026-10-31); the smoke suite after the upgrade,
+  and its automatic rollback, are the only check.
 - **It cannot tell you the release is good** — only that the environment
   answers. The smoke suite is four minutes of evidence, not a test suite. The
-  test suites ran in `ci.yml` before the tag existed.
+  test suites run in `ci.yml` on the push to `main`, for information only, and
+  nothing waits for them.

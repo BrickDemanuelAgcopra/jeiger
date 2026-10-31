@@ -338,16 +338,13 @@ describe('the workflows', () => {
     }
   });
 
-  it('runs the full set nightly and on demand, and never lets the nightly and a push cancel one another', () => {
+  it('runs on a push to main and on demand only, and never lets a dispatch and a push cancel one another', () => {
     const { on, concurrency } = parse(workflows.get('ci.yml') ?? '') as {
       on: Record<string, unknown>;
       concurrency: { group: string };
     };
-    expect(Object.keys(on).toSorted()).toEqual(
-      ['pull_request', 'push', 'schedule', 'workflow_dispatch'].toSorted(),
-    );
-    // 01:30 UTC: clear of the CI box's 06:00 security reboot.
-    expect(on['schedule']).toEqual([{ cron: '30 1 * * *' }]);
+    // Information only (owner ruling 2026-10-31): no pull requests, no nightly.
+    expect(Object.keys(on).toSorted()).toEqual(['push', 'workflow_dispatch']);
     expect(concurrency.group).toContain('github.event_name');
     // TASK-195: a dispatch is a release gate, keyed on its commit so a later
     // dispatch at another one cannot cancel it (runs 40262713810 / 40307997760).

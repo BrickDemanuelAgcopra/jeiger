@@ -11,7 +11,9 @@
  * Each assertion below is something somebody could remove in a hurry, with the
  * pipeline still green and the release still apparently working:
  *
- *   · production deploying without staging having deployed first;
+ *   · a production deploy that waits on anything but its images — no staging
+ *     stage, reviewer or CI run gates it (owner ruling 2026-10-31, ADR-174
+ *     superseded);
  *   · a release candidate reaching production;
  *   · a smoke suite that stops being a precondition of anything;
  *   · a `helm upgrade` written inline in YAML, which nobody can run at 03:00;
@@ -87,19 +89,17 @@ describe('deploy.yml', () => {
     expect(deploy).toContain('workflow_dispatch:');
   });
 
-  it('deploys to staging before production, never the other way round', () => {
-    const prod = jobBlock(deploy, 'deploy-prod');
-    expect(prod).toMatch(/needs: \[[^\]]*deploy-staging[^\]]*\]/u);
-
-    // And the reverse must not be true, or the two would deadlock — or worse,
-    // somebody would "fix" the deadlock by dropping the dependency that makes
-    // the production approval mean anything.
-    const stagingNeeds = /needs: \[([^\]]*)\]/u.exec(jobBlock(deploy, 'deploy-staging'));
-    expect(stagingNeeds?.[1] ?? '').not.toContain('deploy-prod');
+  it('deploys production straight after the images, with no staging stage (owner, 2026-10-31)', () => {
+    expect(deploy).not.toContain('\n  deploy-staging:\n');
+    expect(jobBlock(deploy, 'deploy-prod')).toContain('needs: [release, images]');
+    // No gate before the deploy but the build: the smoke suite and its
+    // rollback (deploy.sh) are the one check left.
+    expect(withoutComments(deploy)).not.toContain('full-run.sh');
+    expect(existsSync(resolve(repoRoot, 'infra/release/full-run.sh'))).toBe(false);
   });
 
   describe.skipIf(spawnSync('bash', ['--version']).status !== 0)(
-    "release's resolve step (owner, 2026-10-25: a tag goes straight to production)",
+    "release's resolve step (owner, 2026-10-31: a tag goes straight to production)",
     () => {
       interface Step {
         readonly id?: string;
@@ -133,32 +133,37 @@ describe('deploy.yml', () => {
         }
       };
 
-      it('a release tag push deploys production and not staging', () => {
+      it('a release tag push deploys production', () => {
         const r = resolveFor({ EVENT: 'push', REF_NAME: 'v1.2.3' });
         expect(r.status, r.log).toBe(0);
-        expect(r.outputs).toMatchObject({
-          tag: 'v1.2.3',
-          prerelease: 'false',
-          deploy_staging: 'false',
-          deploy_prod: 'true',
-        });
+        expect(r.outputs).toEqual({ tag: 'v1.2.3', prerelease: 'false', deploy_prod: 'true' });
       });
 
-      it('a prerelease tag push stops, and says how to reach staging', () => {
+      it('a prerelease tag push stops', () => {
         const r = resolveFor({ EVENT: 'push', REF_NAME: 'v1.2.3-rc.1' });
         expect(r.status).not.toBe(0);
-        expect(r.log).toContain('environment=staging');
+        expect(r.log).toContain('cannot be deployed to production');
         expect(r.outputs).not.toHaveProperty('deploy_prod');
       });
 
-      it('a dispatch to staging still deploys staging alone, prerelease or not', () => {
+      it('a dispatch re-deploys a release to production', () => {
         const r = resolveFor({
           EVENT: 'workflow_dispatch',
-          INPUT_TAG: 'v1.2.3-rc.1',
-          DISPATCH_ENVIRONMENT: 'staging',
+          INPUT_TAG: 'v1.2.3',
+          DISPATCH_ENVIRONMENT: 'prod',
         });
         expect(r.status, r.log).toBe(0);
-        expect(r.outputs).toMatchObject({ deploy_staging: 'true', deploy_prod: 'false' });
+        expect(r.outputs).toMatchObject({ deploy_prod: 'true' });
+      });
+
+      it('a dispatch to staging is refused: there is no staging stage', () => {
+        const r = resolveFor({
+          EVENT: 'workflow_dispatch',
+          INPUT_TAG: 'v1.2.3',
+          DISPATCH_ENVIRONMENT: 'staging',
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.log).toContain("unknown environment 'staging'");
       });
 
       it('a dispatch to production still refuses a prerelease', () => {
@@ -173,12 +178,10 @@ describe('deploy.yml', () => {
     },
   );
 
-  it('names a GitHub Environment on both deploy jobs', () => {
-    // The environment is where the approval, the reviewers and the tag policy
-    // live (`infra/release/environments.sh`). A job that deploys without
-    // naming one has no approval — and, because of the `sub` claim the cluster
-    // checks, no identity either.
-    expect(jobBlock(deploy, 'deploy-staging')).toMatch(/environment:\s*\n\s*name: staging/u);
+  it('names the prod GitHub Environment on the deploy job', () => {
+    // Not for an approval any more (owner ruling 2026-10-31): the cluster
+    // checks the token's `sub` claim, which names the environment, so a job
+    // that deploys without naming one has no identity.
     expect(jobBlock(deploy, 'deploy-prod')).toMatch(/environment:\s*\n\s*name: prod/u);
   });
 
@@ -195,7 +198,7 @@ describe('deploy.yml', () => {
     // A `helm upgrade` killed halfway leaves a release in `pending-upgrade`,
     // which the next run cannot upgrade and a human has to unpick. Queue, do
     // not cancel — the opposite of what `ci.yml` wants.
-    for (const job of ['deploy-staging', 'deploy-prod']) {
+    for (const job of ['deploy-prod']) {
       expect(jobBlock(deploy, job), `${job} must not cancel in progress`).toMatch(
         /concurrency:\s*\n\s*group: deploy-\w+\s*\n\s*cancel-in-progress: false/u,
       );
@@ -210,7 +213,7 @@ describe('deploy.yml', () => {
     expect(deploy).not.toMatch(/KUBECONFIG_/u);
     expect(deploy).not.toMatch(/secrets\.\w*KUBECONFIG/u);
 
-    for (const job of ['deploy-staging', 'deploy-prod']) {
+    for (const job of ['deploy-prod']) {
       expect(jobBlock(deploy, job), `${job} cannot request an OIDC token`).toContain(
         'id-token: write',
       );
@@ -244,23 +247,6 @@ describe('deploy.yml', () => {
     expect(withoutComments(deploy)).not.toMatch(/helm (upgrade|install|rollback)/u);
   });
 
-  it('releases a tag only on a green full CI run of its exact commit (TASK-148)', () => {
-    const release = jobBlock(deploy, 'release');
-    const permissions = (parse(deploy) as { jobs: Record<string, { permissions?: unknown }> }).jobs[
-      'release'
-    ]?.permissions;
-    expect(permissions).toEqual({ contents: 'read', actions: 'read' });
-    const gate = release.indexOf('- name: A green full CI run on this commit');
-    expect(gate, 'the gate step').toBeGreaterThan(-1);
-    // First after the checkout: a tag without one fails in seconds, before
-    // anything is built.
-    expect(gate).toBeLessThan(release.indexOf('- name: Set up Helm'));
-    const step = release.slice(gate, release.indexOf('- name: Set up Helm'));
-    // A push only: a dispatch is a redeploy or a rollback of a tag that passed.
-    expect(step).toContain("if: github.event_name == 'push'");
-    expect(step).toContain('infra/release/full-run.sh --sha "$(git rev-parse HEAD)"');
-  });
-
   it('tells somebody what happened, whatever happened', () => {
     const notify = jobBlock(deploy, 'notify');
     expect(notify).toContain('if: always()');
@@ -292,9 +278,6 @@ describe('infra/release', () => {
       // reason the others are commands: a rollout is driven by a person, at
       // three in the morning as often as not.
       'flag-rollout.sh',
-      // TASK-148. A tag needs a green nightly or dispatched ci.yml run on its
-      // commit — the only runs that schedule every suite on both engines.
-      'full-run.sh',
       'image-refs.sh',
       'kubeconfig.sh',
       'lib.sh',
@@ -401,13 +384,10 @@ describe('infra/release', () => {
       SLOW,
     );
 
-    it('is passed from repository variables by deploy.yml, and declared by the Dockerfile', () => {
+    it('is passed from a repository variable by deploy.yml, and declared by the Dockerfile', () => {
       const workflow = read('.github/workflows/deploy.yml');
       expect(workflow).toContain(
         'STRIPE_PUBLISHABLE_KEY_PROD: ${{ vars.STRIPE_PUBLISHABLE_KEY_PROD }}',
-      );
-      expect(workflow).toContain(
-        'STRIPE_PUBLISHABLE_KEY_STAGING: ${{ vars.STRIPE_PUBLISHABLE_KEY_STAGING }}',
       );
       const dockerfile = read('infra/docker/web.Dockerfile');
       // Both stages: the bundle at build time, the server half at request time.
@@ -417,68 +397,6 @@ describe('infra/release', () => {
           /NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=\$\{NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY\}/gu,
         ),
       ).toHaveLength(2);
-    });
-  });
-
-  describe.skipIf(!hasJq)('full-run.sh (TASK-148)', () => {
-    const SHA = 'a'.repeat(40);
-    /** Runs the script with `gh api … --jq F` answered by `runs` through the real jq. */
-    const check = (runs: { event: string; status?: string; conclusion: string | null }[]) => {
-      const body = JSON.stringify({
-        workflow_runs: runs.map((r, id) => ({
-          id,
-          html_url: `https://x/${String(id)}`,
-          status: 'completed',
-          ...r,
-        })),
-      });
-      const script = resolve(repoRoot, 'infra/release/full-run.sh').replaceAll('\\', '/');
-      const result = spawnSync('bash', [], {
-        input: [
-          `gh() { [[ $1 == api && $2 == 'repos/o/r/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=100' ]] || return 1; jq -r "$4" <<< "$GH_BODY"; }`,
-          'export -f gh',
-          `bash '${script}' --sha ${SHA} --repo o/r`,
-        ].join('\n'),
-        encoding: 'utf8',
-        env: { ...process.env, GH_BODY: body },
-      });
-      return { status: result.status, log: `${result.stdout}${result.stderr}` };
-    };
-
-    it.each(['schedule', 'workflow_dispatch'])(
-      'a green %s run on the commit: released',
-      (event) => {
-        const r = check([
-          { event: 'pull_request', conclusion: 'success' },
-          { event, conclusion: 'success' },
-        ]);
-        expect(r.status, r.log).toBe(0);
-        expect(r.log).toContain('a green full CI run on aaaaaaaa');
-      },
-    );
-
-    it('only pull request and push runs, however green: refused, with the command to run', () => {
-      const r = check([
-        { event: 'pull_request', conclusion: 'success' },
-        { event: 'push', conclusion: 'success' },
-        { event: 'schedule', conclusion: 'failure' },
-        { event: 'workflow_dispatch', status: 'in_progress', conclusion: null },
-      ]);
-      expect(r.status).toBe(1);
-      expect(r.log).toContain('no green full CI run (schedule or workflow_dispatch) on aaaaaaaa');
-      expect(r.log).toContain('gh workflow run ci.yml --ref');
-    });
-
-    it('a short or missing SHA: refused before asking anything', () => {
-      const result = spawnSync(
-        'bash',
-        [resolve(repoRoot, 'infra/release/full-run.sh'), '--sha', 'abc1234', '--repo', 'o/r'],
-        {
-          encoding: 'utf8',
-        },
-      );
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain('full 40-character commit SHA');
     });
   });
 
@@ -750,8 +668,9 @@ describe('infra/release', () => {
 
   it('gives each deploy job time for an upgrade, a rollback and two smoke runs', () => {
     // v0.6.0-rc.4's first staging install finished one second inside
-    // `--timeout 15m`: Helm waits for the post-install seed (7m48s).
-    for (const job of ['deploy-staging', 'deploy-prod']) {
+    // `--timeout 15m`: Helm waits for the post-install seed (7m48s). Staging
+    // is no longer a stage (owner ruling 2026-10-31); production renders no seed.
+    for (const job of ['deploy-prod']) {
       const block = jobBlock(deploy, job);
       const helm = Number(/--timeout (\d+)m/u.exec(block)?.[1]);
       const minutes = Number(/timeout-minutes: (\d+)/u.exec(block)?.[1]);
@@ -761,9 +680,6 @@ describe('infra/release', () => {
         `${job}: ${minutes} min cannot hold 2 × ${helm} min + smoke`,
       ).toBeGreaterThanOrEqual(2 * helm + 5);
     }
-    expect(
-      Number(/--timeout (\d+)m/u.exec(jobBlock(deploy, 'deploy-staging'))?.[1]),
-    ).toBeGreaterThanOrEqual(25);
   });
 
   it('always runs the smoke suite, and rolls back on its verdict', () => {

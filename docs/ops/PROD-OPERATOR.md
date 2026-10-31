@@ -1,5 +1,10 @@
 # The production operator — the Claude on `jeiger-1`
 
+> **RETIRED 2026-10-31 (owner ruling).** ADR-174 is superseded: there is no prod operator, no pull-request
+> review and no `VERDICT` to wait for. The local Claude commits to `main` and tags `v*`, `deploy.yml` ships to
+> prod, and the smoke check rolls back (CLAUDE.md, Workflow). This file is kept as a record only; nothing in
+> it is an instruction any more.
+
 TASK-108d · ADR-174 · `docs/RELEASE.md` · `docs/ops/CHECKLIST-release.md`
 
 JEIGER has two operators (ADR-174). The **local Claude**, on the owner's machine, writes code, commits,

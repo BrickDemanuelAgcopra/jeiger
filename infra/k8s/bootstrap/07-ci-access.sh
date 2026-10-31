@@ -384,7 +384,7 @@ none of them is one; making them secrets only hides them from review):
                          sudo base64 -w0 /var/lib/rancher/k3s/server/tls/server-ca.crt
 
 Then:  gh variable set KUBE_OIDC_AUDIENCE --body '${KUBE_OIDC_AUDIENCE}'
-       infra/release/environments.sh --reviewers <user-or-team>
+       infra/release/environments.sh
        ./07-ci-access.sh --verify
 
 docs/RELEASE.md — One-time setup — is the same list with the rest of it.

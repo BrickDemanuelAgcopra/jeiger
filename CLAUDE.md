@@ -11,12 +11,13 @@ RPS design, config keys), `docs/jeiger-feature-map.md` (41 sections, Consumer/Da
 If scope changes: update the feature map first, then PRD and PDD, then code. Never invent requirements —
 if a behaviour is not in these docs, ask or record it under PRD §12 Open Questions.
 
-## Workflow (two operators, ADR-174)
+## Workflow (one operator, owner ruling 2026-10-31)
 
-- **Local Claude** (owner's machine) writes code, commits, pushes a branch, opens a PR and merges it only after
-  the **prod Claude** (`claude-ops` on `jeiger-1`, `docs/ops/PROD-OPERATOR.md`) comments `VERDICT: approve`.
-  The prod Claude reviews, tags `v*`, approves the `prod` gate and rolls back; it never writes code.
-- The local Claude still self-reviews before opening a PR. Every task ends with a self-review pass: re-read the diff,
+- **Local Claude commits to `main` and tags `v*`; `deploy.yml` ships to prod; the smoke check rolls back.**
+  No pull-request review, no required CI before a deploy, no staging stage, no reviewer on `prod`. `ci.yml`
+  runs on every push to `main` for information only. ADR-174 (two operators) is superseded and
+  `docs/ops/PROD-OPERATOR.md` is retired.
+- Self-review before every commit. Every task ends with a self-review pass: re-read the diff,
   run `pnpm lint typecheck test`, confirm behaviour against the cited PRD ID, and hunt for hallucinations —
   verify every import, decorator, config key and CLI flag against installed `node_modules` or official docs.
 - Never mark a task done without executed proof (test output, build log, applied migration).
@@ -181,10 +182,10 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
 
 ## GitHub Actions (`.github/workflows`)
 
-- `ci.yml` on push/PR: pnpm install (cached) → lint → typecheck → unit → integration (service containers) →
-  build → `pnpm audit` → Docker build (no push). Turborepo remote cache.
-- `deploy.yml` on a `v*` tag: build & push to GHCR (SBOM + signed provenance) → Helm upgrade into staging
-  → smoke → prod behind a required reviewer. **`docs/RELEASE.md` is the procedure and ADR-046 the reasoning.**
+- `ci.yml` on a push to `main` (and by hand), information only — it gates nothing: pnpm install (cached) →
+  lint → typecheck → unit → integration (service containers) → build → `pnpm audit` → Docker build (no push).
+- `deploy.yml` on a `v*` tag: build & push to GHCR (SBOM + signed provenance) → Helm upgrade into prod
+  → smoke → automatic rollback on a smoke failure. **`docs/RELEASE.md` is the procedure and ADR-046 the reasoning.**
   Its logic is `infra/release/*.sh` so a rollback can be run by hand; the three web images are built **per
   environment** (`NEXT_PUBLIC_*` is baked in by `next build`) while the other five are promoted unchanged;
   a prerelease (`v0.1.0-rc.1`) never reaches production; the cluster is reached with a GitHub OIDC token and

@@ -6,13 +6,13 @@
 #   git tag -s v0.1.0 && git push origin v0.1.0
 #     → images built and pushed to GHCR with an SBOM and a signed provenance
 #       attestation
-#     → for a FULL release only (`v0.1.0`, no prerelease suffix), a production
-#       job that waits for a required reviewer, then helm upgrade --install
-#       into `prod`
-#     → smoke; a failure rolls the release back and the tag is not released
-#   Staging is not on that path (owner, 2026-10-25; ADR-046): it is a
-#   `workflow_dispatch` with environment=staging, and a prerelease tag push
-#   stops at `release` with that instruction.
+#     → for a FULL release only (`v0.1.0`, no prerelease suffix), helm upgrade
+#       --install straight into `prod`
+#     → smoke; a failure rolls the release back automatically
+#   That is the whole path (owner ruling 2026-10-31, ADR-174 superseded): no
+#   required CI run, no reviewer, no staging stage. `ci.yml` is information
+#   only, and the smoke suite with its rollback is the one gate. A prerelease
+#   tag push stops at `release`.
 #
 # `docs/RELEASE.md` is the procedure — tagging, approving, rolling back, and
 # what to do when a hotfix cannot wait. This file is the mechanism.
@@ -50,9 +50,9 @@ on:
       environment:
         description: 'Where to deploy it'
         required: true
-        default: staging
+        default: prod
         type: choice
-        options: [staging, prod]
+        options: [prod]
 
 permissions: {}
 
@@ -73,13 +73,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # The full-run gate below lists ci.yml's runs for the tag's commit.
-      actions: read
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       images: ${{ steps.matrix.outputs.images }}
-      deploy_staging: ${{ steps.resolve.outputs.deploy_staging }}
       deploy_prod: ${{ steps.resolve.outputs.deploy_prod }}
     steps:
       - name: Check out the tag
@@ -90,18 +87,6 @@ jobs:
           # code that tag names, never the default branch.
           ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
-
-      - name: A green full CI run on this commit
-        # TASK-148 (prod operator, 2026-10-22): a pull request run skips WebKit
-        # and a push to `main` skips the integration suite, so only a nightly
-        # or dispatched ci.yml run proves a commit whole — and a tag is released
-        # only on one of those, green, at exactly the commit it names. A tag
-        # push only: a dispatch re-deploys a tag that already passed this, and a
-        # rollback to a tag older than the gate must not be refused by it.
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: infra/release/full-run.sh --sha "$(git rev-parse HEAD)" --repo "$GITHUB_REPOSITORY"
 
       - name: Set up Helm
         uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
@@ -130,61 +115,39 @@ jobs:
           # docs/RELEASE.md and ADR-046 §4.
           if is_prerelease "$tag"; then prerelease=true; else prerelease=false; fi
 
-          if [ "$EVENT" = 'workflow_dispatch' ]; then
-            # A dispatch deploys exactly one environment, the one asked for —
-            # and prod still has to pass the same prerelease rule.
-            staging=false
-            prod=false
-            case "$DISPATCH_ENVIRONMENT" in
-              staging) staging=true ;;
-              prod)
-                [ "$prerelease" = 'false' ] ||
-                  die "$tag is a prerelease and cannot be deployed to production."
-                prod=true
-                ;;
-              *) die "unknown environment '$DISPATCH_ENVIRONMENT'." ;;
-            esac
-          else
-            # A TAG PUSH GOES STRAIGHT TO PRODUCTION (owner, 2026-10-25; ADR-046
-            # note): no staging install first. Staging stays one dispatch away
-            # (environment=staging). The full-run.sh gate, the prod reviewer,
-            # the prod smoke and its rollback all still apply. A prerelease has
-            # nowhere to go on a push any more, so it says so and stops.
-            [ "$prerelease" = 'false' ] ||
-              die "$tag is a prerelease: a tag push deploys production only. Dispatch deploy.yml with environment=staging to install it on staging."
-            staging=false
-            prod=true
+          # A TAG GOES STRAIGHT TO PRODUCTION (owner ruling 2026-10-31): no
+          # staging stage, no reviewer, no required CI run. Production is the
+          # only environment, so a prerelease has nowhere to go and stops.
+          if [ "$EVENT" = 'workflow_dispatch' ] && [ "$DISPATCH_ENVIRONMENT" != 'prod' ]; then
+            die "unknown environment '$DISPATCH_ENVIRONMENT'."
           fi
+          [ "$prerelease" = 'false' ] ||
+            die "$tag is a prerelease and cannot be deployed to production."
+          prod=true
 
           {
             echo "tag=$tag"
             echo "prerelease=$prerelease"
-            echo "deploy_staging=$staging"
             echo "deploy_prod=$prod"
           } >> "$GITHUB_OUTPUT"
 
-          echo "::notice title=Release::$tag (prerelease=$prerelease, staging=$staging, prod=$prod)"
+          echo "::notice title=Release::$tag (prerelease=$prerelease, prod=$prod)"
 
       - name: Resolve the image matrix
         id: matrix
         env:
           TAG: ${{ steps.resolve.outputs.tag }}
-          BUILD_STAGING: ${{ steps.resolve.outputs.deploy_staging }}
           BUILD_PROD: ${{ steps.resolve.outputs.deploy_prod }}
           SHA: ${{ github.sha }}
-          # TASK-191 (PRD §12 q475): Stripe's publishable keys, baked into
-          # web-consumer and web-business by web-build-args.sh. Repository
-          # variables, not `prod`/`staging` environment ones: this job declares
-          # no environment (it builds both), and an environment's variables
-          # reach only a job that does — which for `prod` means waiting on its
-          # required reviewer. Public by definition; unset keeps "payments are
-          # not available".
-          STRIPE_PUBLISHABLE_KEY_STAGING: ${{ vars.STRIPE_PUBLISHABLE_KEY_STAGING }}
+          # TASK-191 (PRD §12 q475): Stripe's publishable key, baked into
+          # web-consumer and web-business by web-build-args.sh. A repository
+          # variable, not a `prod` environment one: this job declares no
+          # environment, and an environment's variables reach only a job that
+          # does. Public by definition; unset keeps "payments are not available".
           STRIPE_PUBLISHABLE_KEY_PROD: ${{ vars.STRIPE_PUBLISHABLE_KEY_PROD }}
         run: |
           set -euo pipefail
           args=(--tag "$TAG" --sha "$SHA")
-          [ "$BUILD_STAGING" = 'true' ] && args+=(--staging)
           [ "$BUILD_PROD" = 'true' ] && args+=(--prod)
 
           images="$(infra/release/build-matrix.sh "${args[@]}")"
@@ -295,84 +258,16 @@ jobs:
           push-to-registry: true
 
   # -------------------------------------------------------------------------
-  # deploy-staging — automatic. No approval, because that is what staging is.
-  # -------------------------------------------------------------------------
-  deploy-staging:
-    name: Deploy to staging
-    needs: [release, images]
-    if: needs.release.outputs.deploy_staging == 'true'
-    runs-on: ubuntu-24.04
-    # 60 = Helm's 25m upgrade + a 25m rollback (deploy.sh reuses --timeout) +
-    # two smoke runs. 25m, not 15m: Helm waits for the post-install staging
-    # seed, which alone took 7m48s on v0.6.0-rc.4's first install, and that
-    # install finished one second inside 15m. Production renders no seed.
-    timeout-minutes: 60
-    environment:
-      name: staging
-      url: https://staging.jeiger.com
-    # Never cancel a deploy in flight: a `helm upgrade` killed halfway leaves a
-    # release in `pending-upgrade`, which the next run cannot upgrade and a
-    # human has to unpick. Queue instead.
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check out the tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.release.outputs.tag }}
-          persist-credentials: false
-
-      - name: Set up Helm
-        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
-        with:
-          version: v4.3.0
-
-      - name: Cluster credentials from the GitHub OIDC token
-        env:
-          KUBE_API_SERVER: ${{ vars.KUBE_API_SERVER }}
-          KUBE_CA_CERT: ${{ vars.KUBE_CA_CERT }}
-          KUBE_OIDC_AUDIENCE: ${{ vars.KUBE_OIDC_AUDIENCE }}
-        run: infra/release/kubeconfig.sh staging
-
-      - name: Release
-        env:
-          SMOKE_USER_EMAIL: ${{ secrets.SMOKE_USER_EMAIL }}
-          SMOKE_USER_PASSWORD: ${{ secrets.SMOKE_USER_PASSWORD }}
-          SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
-          SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
-          SMOKE_ADMIN_TOTP_SECRET: ${{ secrets.SMOKE_ADMIN_TOTP_SECRET }}
-          SMOKE_ALLOW_ANONYMOUS: ${{ vars.SMOKE_ALLOW_ANONYMOUS }}
-        run: |
-          infra/release/deploy.sh \
-            --environment staging \
-            --tag '${{ needs.release.outputs.tag }}' \
-            --timeout 25m \
-            --ingress
-
-  # -------------------------------------------------------------------------
-  # deploy-prod — the same script, behind a required reviewer.
-  #
-  # The approval is a property of the `prod` GitHub Environment, not of this
-  # file: `infra/release/environments.sh` configures the reviewers, the wait
-  # timer and the tag policy, and a change to them is a change an
-  # administrator makes deliberately rather than one that arrives in a pull
-  # request. `needs: deploy-staging` stays so that a dispatched staging deploy
-  # still precedes nothing by accident; on a tag push staging is `skipped`
-  # (owner, 2026-10-25) and production runs without waiting for it.
+  # deploy-prod — straight after the images, with no reviewer and no staging
+  # stage (owner ruling 2026-10-31, ADR-174 superseded). The smoke suite in
+  # deploy.sh is the gate that remains: a failure rolls the release back. The
+  # `prod` GitHub Environment stays because the cluster's OIDC `sub` claim
+  # names it; `infra/release/environments.sh` configures it with no reviewer.
   # -------------------------------------------------------------------------
   deploy-prod:
     name: Deploy to production
-    needs: [release, images, deploy-staging]
-    if: |
-      always()
-      && needs.release.outputs.deploy_prod == 'true'
-      && needs.release.outputs.prerelease == 'false'
-      && needs.images.result == 'success'
-      && (needs.deploy-staging.result == 'success' || needs.deploy-staging.result == 'skipped')
+    needs: [release, images]
+    if: needs.release.outputs.deploy_prod == 'true' && needs.release.outputs.prerelease == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment:
@@ -421,8 +316,8 @@ jobs:
   # -------------------------------------------------------------------------
   # notify — one message per release, whatever happened.
   #
-  # `if: always()` and it depends on every job, so a cancelled prod approval, a
-  # rolled-back staging deploy and a clean release all produce a line somewhere
+  # `if: always()` and it depends on every job, so a failed image build, a
+  # rolled-back prod deploy and a clean release all produce a line somewhere
   # a human reads. A pipeline whose failures are only visible to whoever
   # happens to open the Actions tab is a pipeline that fails silently at the
   # weekend.
@@ -433,7 +328,7 @@ jobs:
   # -------------------------------------------------------------------------
   notify:
     name: Notify
-    needs: [release, images, deploy-staging, deploy-prod]
+    needs: [release, images, deploy-prod]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -445,14 +340,13 @@ jobs:
           TAG: ${{ needs.release.outputs.tag || github.ref_name }}
           PRERELEASE: ${{ needs.release.outputs.prerelease }}
           RESULT_IMAGES: ${{ needs.images.result }}
-          RESULT_STAGING: ${{ needs.deploy-staging.result }}
           RESULT_PROD: ${{ needs.deploy-prod.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
 
           status=success
-          for result in "$RESULT_IMAGES" "$RESULT_STAGING" "$RESULT_PROD"; do
+          for result in "$RESULT_IMAGES" "$RESULT_PROD"; do
             case "$result" in
               success | skipped) ;;
               cancelled) [ "$status" = 'failure' ] || status=cancelled ;;
@@ -460,7 +354,7 @@ jobs:
             esac
           done
 
-          text="JEIGER ${TAG}: ${status} — images ${RESULT_IMAGES}, staging ${RESULT_STAGING}, prod ${RESULT_PROD}"
+          text="JEIGER ${TAG}: ${status} — images ${RESULT_IMAGES}, prod ${RESULT_PROD}"
           {
             echo "### ${text}"
             echo
@@ -478,9 +372,9 @@ jobs:
           payload="$(jq -nc \
             --arg text "$text" --arg tag "$TAG" --arg status "$status" \
             --arg prerelease "$PRERELEASE" --arg url "$RUN_URL" \
-            --arg images "$RESULT_IMAGES" --arg staging "$RESULT_STAGING" --arg prod "$RESULT_PROD" \
+            --arg images "$RESULT_IMAGES" --arg prod "$RESULT_PROD" \
             '{text: $text, tag: $tag, status: $status, prerelease: $prerelease,
-              run_url: $url, jobs: {images: $images, staging: $staging, prod: $prod}}')"
+              run_url: $url, jobs: {images: $images, prod: $prod}}')"
 
           # A webhook that is down must not fail a release that worked.
           curl -sS --max-time 20 --retry 2 -X POST \
