@@ -375,6 +375,8 @@
   "REVIEW_ENTITY_TYPES": ["business", "product", "event", "group"],
   "REVIEW_FEEDBACK_KINDS": ["liked", "went_wrong"],
   "REVIEW_STATUSES": ["published", "pending", "removed"],
+  "RPS_PAYMENT_ANSWERS": ["yes", "no", "cancel"],
+  "RPS_PAYMENT_QUESTION_KINDS": ["result", "split", "fallback"],
   "RPS_CHEAT_KINDS": ["mismatched_reveal", "timing_anomaly"],
   "RPS_GAME_STATES": ["Created", "InProgress", "Finished", "Cancelled", "Fallback"],
   "RSVP_STATUSES": ["going", "maybe", "not_going", "removed"],

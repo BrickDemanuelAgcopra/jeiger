@@ -12,6 +12,11 @@
  * event's terms were changed by it. Those rows are reported under `retained`,
  * the `RestaurantDataRightsContributor` arrangement for `venue_bookings`.
  *
+ * TASK-211 adds `rps_payment_confirmations`: who was asked, after a game, whether
+ * they would pay, and what they answered. Those rows are about the person, so
+ * erasure **removes** them (as asked, and as the loser named in a split);
+ * the event's terms and its append-only transition log keep what was decided.
+ *
  * `CostShareModule` is in `api-worker.module.ts` (for its processor), which is
  * what makes this registration reach the erasure sweep.
  */
@@ -33,8 +38,19 @@ export interface ProposalDecisionExport {
   readonly decidedAt: string | null;
 }
 
+/** TASK-211: one "will you pay?" question the person was asked after a game. */
+export interface RpsPaymentAnswerExport {
+  readonly eventId: string;
+  readonly kind: string;
+  readonly loserPct: number;
+  readonly answer: string | null;
+  readonly askedAt: string;
+  readonly answeredAt: string | null;
+}
+
 export interface CostShareExportSection {
   readonly proposalDecisions: ProposalDecisionExport[];
+  readonly rpsPaymentAnswers: RpsPaymentAnswerExport[];
 }
 
 @Injectable()
@@ -54,14 +70,18 @@ export class CostShareDataRightsContributor implements OnModuleInit {
   }
 
   async erase(userId: string): Promise<ErasureOutcome> {
-    const forgotten = await this.dataSource.transaction(async (manager) =>
-      this.store.forgetDecider(userId, manager),
-    );
-    return { removed: {}, retained: { postgres: forgotten } };
+    const { forgotten, removed } = await this.dataSource.transaction(async (manager) => ({
+      forgotten: await this.store.forgetDecider(userId, manager),
+      removed: await this.store.forgetPaymentQuestions(userId, manager),
+    }));
+    return { removed: { postgres: removed }, retained: { postgres: forgotten } };
   }
 
   async exportFor(userId: string): Promise<CostShareExportSection> {
-    const rows = await this.store.roundsDecidedBy(userId);
+    const [rows, questions] = await Promise.all([
+      this.store.roundsDecidedBy(userId),
+      this.store.paymentQuestionsOf(userId),
+    ]);
     return {
       proposalDecisions: rows.map((row) => ({
         roundId: row.id,
@@ -69,6 +89,14 @@ export class CostShareDataRightsContributor implements OnModuleInit {
         roundNo: row.roundNo,
         status: row.status,
         decidedAt: row.decidedAt?.toISOString() ?? null,
+      })),
+      rpsPaymentAnswers: questions.map((question) => ({
+        eventId: question.eventId,
+        kind: question.kind,
+        loserPct: question.loserPct,
+        answer: question.answer,
+        askedAt: question.askedAt.toISOString(),
+        answeredAt: question.answeredAt?.toISOString() ?? null,
       })),
     };
   }

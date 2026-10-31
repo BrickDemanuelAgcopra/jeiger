@@ -45,6 +45,8 @@ import {
   RegistrationFormRulesViewSchema,
   RsvpSettingsViewSchema,
   RsvpViewSchema,
+  rpsPaymentViewSchema,
+  type RpsPaymentView,
   VenueBookingSchema,
   type AttendanceHistory,
   type AttendanceList,
@@ -252,6 +254,15 @@ export const myCohostInvitations = cache(
 export const eventCostShare = cache(async (eventId: string): Promise<CostShareView | null> =>
   readSignedIn(`${eventPath(eventId)}/cost-share`, CostShareViewSchema),
 );
+
+/**
+ * TASK-211 · `RPS-5`: where this viewer stands on who pays after the match —
+ * asked, choosing a split, or waiting. `null` for anybody who is not one of
+ * the date's two people, and for an API that does not have the route yet.
+ */
+export async function eventRpsPayment(eventId: string): Promise<RpsPaymentView | null> {
+  return readSignedIn(`${eventPath(eventId)}/rps/payment`, rpsPaymentViewSchema);
+}
 
 /**
  * The schemes this organizer may choose (`CS-1`, `CS-2`). Already filtered by

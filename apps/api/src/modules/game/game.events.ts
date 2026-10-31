@@ -65,16 +65,20 @@ export function scoreTextFor(seat: RpsSeat, score: RpsScore): string {
   return `You ${String(mine)}, your opponent ${String(theirs)}`;
 }
 
-/** The sentence `new.rps_result` carries for one player. */
+/**
+ * The sentence `new.rps_result` carries for one player. TASK-211 (PRD §12
+ * q1335 D1): the result is a suggestion, so the loser is asked and nothing is
+ * charged until they confirm.
+ */
 export function outcomeTextFor(won: boolean, byForfeit: boolean): string {
   if (won) {
     return byForfeit
-      ? 'You won the match on a forfeit, so your opponent pays the full cost.'
-      : 'You won the match, so your opponent pays the full cost.';
+      ? 'You won the match on a forfeit. Your opponent decides whether they will pay for the date.'
+      : 'You won the match. Your opponent decides whether they will pay for the date.';
   }
   return byForfeit
-    ? 'You lost the match on a forfeit, so you pay the full cost.'
-    : 'You lost the match, so you pay the full cost.';
+    ? 'You lost the match on a forfeit. Will you pay for the date? Nothing is charged until you confirm.'
+    : 'You lost the match. Will you pay for the date? Nothing is charged until you confirm.';
 }
 
 @Injectable()

@@ -34,10 +34,12 @@ import { Button } from '@jeiger/ui';
 import type { GameView, RpsPlayer, RpsViewState } from '@jeiger/contracts';
 
 import { PlayArena } from '@/components/play/play-arena';
+import { RpsPaymentDialog } from '@/components/play/rps-payment-dialog';
 import { isGameUnavailable } from '@/lib/server/game-read';
 import type { ArenaPresentation } from '@/lib/game/view-state';
 import { publicEnv } from '@/lib/server/env';
-import { eventCostShare, eventParticipants, eventView } from '@/lib/server/events';
+import { csrfToken } from '@/lib/server/csrf';
+import { eventCostShare, eventParticipants, eventRpsPayment, eventView } from '@/lib/server/events';
 import { gameView, roomToken } from '@/lib/server/games';
 import { myInvitation } from '@/lib/server/invitations';
 import { myProfile } from '@/lib/server/profile';
@@ -106,11 +108,18 @@ export default async function PlayPage({
     );
   }
 
-  const [token, presentation, economy] = await Promise.all([
+  /*
+   * TASK-211 · `RPS-5`: once the match is decided (or fell back), the loser
+   * is asked who pays — the pop-up shows here as well as on the event page.
+   */
+  const decided = game.state === 'Finished' || game.state === 'Fallback';
+  const [token, presentation, economy, payment, csrf] = await Promise.all([
     // No token is not fatal: the arena asks for its own when it joins.
     roomToken(gameId).catch(() => null),
     presentationFor(game, t('you'), t('untitledEvent'), t('opponent')),
     arenaCatalogue(),
+    decided ? eventRpsPayment(game.eventId).catch(() => null) : Promise.resolve(null),
+    decided ? csrfToken() : Promise.resolve(''),
   ]);
   // Only what the scene draws by crosses to the client: SKU, kind, name, assets.
   const catalogue =
@@ -134,6 +143,16 @@ export default async function PlayPage({
         now={now}
         catalogue={catalogue}
         emoteIds={economy?.cosmetics.emotes ?? null}
+        payment={
+          payment === null ? null : (
+            <RpsPaymentDialog
+              view={payment}
+              csrf={csrf}
+              idempotencyKey={`rps-payment:${game.eventId}:${crypto.randomUUID()}`}
+              returnTo={playHref(gameId)}
+            />
+          )
+        }
       />
     </div>
   );

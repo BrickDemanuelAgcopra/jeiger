@@ -1255,7 +1255,7 @@
       "schemeLabel": "¿Cómo se reparte el coste?",
       "schemeNone": "Elige un esquema",
       "noSchemes": "No hay esquemas de reparto disponibles para este evento.",
-      "rpsNotice": "Reto de Piedra, Papel o Tijera: jugáis los dos, quien gana no paga y quien pierde paga.",
+      "rpsNotice": "Reto de Piedra, Papel o Tijera: jugáis los dos, solo por diversión. El resultado sugiere que pague quien pierde, y no se cobra nada hasta que lo confirme.",
       "estimate": "Coste estimado",
       "estimateIncomplete": "Algunos precios no se pudieron incluir, así que la estimación puede quedarse corta.",
       "overrideLabel": "Tu estimación ({currency})",
@@ -2642,6 +2642,34 @@
       "commitRefused": "No se pudo comprometer tu jugada.",
       "revealRefused": "No se pudo revelar tu jugada.",
       "noSeal": "Este navegador no guarda tu jugada sellada, así que no puede revelarla."
+    },
+    "payment": {
+      "result": {
+        "title": "Has perdido. ¿Pagarás la cita?",
+        "body": "La partida es solo por diversión, así que el resultado es solo una sugerencia. No se cobra nada hasta que lo confirmes.",
+        "yes": "Sí, pago yo"
+      },
+      "choosing": {
+        "title": "Elige otro reparto",
+        "body": "Pagas al menos la mitad. La otra persona confirma tu reparto antes de que se cobre nada.",
+        "legend": "Tu parte",
+        "option": "Tú pagas el {mine} % · la otra persona paga el {theirs} %",
+        "propose": "Proponer este reparto"
+      },
+      "split": {
+        "title": "Te han propuesto un reparto",
+        "body": "La otra persona paga el {theirs} % y tú el {mine} %. No se cobra nada hasta que lo confirmes."
+      },
+      "fallback": {
+        "title": "Confirma un reparto a partes iguales",
+        "body": "No hemos podido jugar la partida, así que te sugerimos repartir el coste a partes iguales. No se cobra nada hasta que lo confirméis los dos."
+      },
+      "yes": "Sí",
+      "no": "No",
+      "cancelDate": "Cancelar la cita",
+      "sending": "Enviando…",
+      "waiting": "Esperando a la otra persona",
+      "reopen": "Responder quién paga"
     }
   },
   "groups": {

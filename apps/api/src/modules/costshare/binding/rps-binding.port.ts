@@ -36,15 +36,26 @@ import type { EntityManager } from 'typeorm';
 import type { EventState, RpsFallbackReason } from '@jeiger/contracts';
 
 export interface RpsBindingResult {
-  /** The event's state after the binding. `Confirmed` on the happy path. */
+  /**
+   * The event's state after the binding. Since TASK-211 a binding never moves
+   * it: the event stays `PartiallyAccepted` until the loser (or, after a
+   * fallback, both people) confirm.
+   */
   readonly state: EventState;
   /** False when the binding had already been applied — a redelivered job. */
   readonly applied: boolean;
+  /**
+   * TASK-211: when the question expires unanswered (`event.invite_expiry_hours`
+   * from now). Present when `applied`; schedule it with `scheduleAnswerExpiry`
+   * after commit.
+   */
+  readonly answerBy?: Date;
 }
 
 export interface RpsBindingPort {
   /**
-   * `RPS-5` — winner 0%, loser 100%, then `rps_resolved` → `Confirmed`.
+   * `RPS-5` — winner 0%, loser 100%, **proposed** (TASK-211, PRD §12 q1338):
+   * the loser is asked, and `rps_resolved` → `Confirmed` waits for their yes.
    *
    * Runs inside the caller's transaction, which already holds the game row's
    * lock, so the cost share and the game reach their new states together or
@@ -61,7 +72,8 @@ export interface RpsBindingPort {
 
   /**
    * PDD §9.2 — the game server was unavailable, so the cost falls to
-   * `FIFTY_FIFTY` and the event confirms on that.
+   * `FIFTY_FIFTY`, proposed to both people; the event confirms when both say
+   * yes (TASK-211).
    *
    * The scheme change is the point: a 50-50 split is a decision anybody can
    * check, where leaving the shares null would leave an event nobody can
@@ -97,6 +109,13 @@ export interface RpsBindingPort {
    * throws: a failed publish is logged, as `CostShareEvents` does everywhere.
    */
   announceConfirmed(eventId: string): Promise<void>;
+
+  /**
+   * TASK-211 — enqueue the expiry of an unanswered result (the existing
+   * invite-expiry job, keyed on the event and the instant). **After commit**,
+   * with the `answerBy` of a binding that reported `applied: true`. Never throws.
+   */
+  scheduleAnswerExpiry(eventId: string, answerBy: Date): Promise<void>;
 }
 
 export const RPS_BINDING = Symbol.for('jeiger:costshare:rps-binding');

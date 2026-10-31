@@ -146,8 +146,9 @@ function noticeFor(state: RpsViewState, graceMinutes: number): Notice {
   if (state.phase === 'fallback') {
     return {
       kicker: 'settled without the game',
-      title: 'The cost is split fifty-fifty.',
-      body: 'The game server did not come back inside the grace period, so the event was confirmed on an even split rather than left waiting on a match.',
+      // TASK-211: the 50/50 is proposed; both people confirm it.
+      title: 'We suggest a fifty-fifty split.',
+      body: 'The game server did not come back inside the grace period, so we suggest an even split rather than waiting on a match. Nothing is charged until you both confirm.',
       icon: 'wifi-off',
       color: 'uv',
       showClock: false,

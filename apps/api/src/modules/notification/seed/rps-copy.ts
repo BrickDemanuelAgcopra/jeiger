@@ -79,9 +79,10 @@ const COUNTDOWN_SENTENCE =
   '{{minutesLeft}} minutes left to pick in round {{cycleNo}} of your match for {{eventTitle}}. ' +
   'If you do not pick, the round goes to your opponent.';
 
+// TASK-211 (PRD §12 q1338): the 50/50 is a suggestion both people confirm.
 const FALLBACK_SENTENCE =
-  'We could not run your Rock-Paper-Scissors match, so the cost of {{eventTitle}} ' +
-  'is being split evenly between you. The event is going ahead as planned.';
+  'We could not run your Rock-Paper-Scissors match, so we suggest splitting the cost of ' +
+  '{{eventTitle}} evenly. Nothing is charged until both of you confirm.';
 
 export const RPS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
   /*
@@ -207,7 +208,7 @@ export const RPS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCo
       subject: 'Your match for {{eventTitle}} is decided',
       body: rpsEmail(
         `        <mj-text>{{outcomeText}}</mj-text>
-        <mj-text>The cost share for {{eventTitle}} is now final and the event is confirmed.</mj-text>`,
+        <mj-text>Nothing is charged for {{eventTitle}} until the person who lost confirms.</mj-text>`,
         { label: 'See the event' },
       ),
       deepLinkTpl: EVENT,
@@ -219,13 +220,13 @@ export const RPS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCo
     },
     inbox: {
       subject: 'Your match for {{eventTitle}} is decided',
-      body: '{{outcomeText}} The event is confirmed.',
+      body: '{{outcomeText}}',
       deepLinkTpl: EVENT,
     },
   },
   'new.rps_fallback': {
     email: {
-      subject: 'Your match could not be played — {{eventTitle}} is now a 50/50 split',
+      subject: 'Your match could not be played — confirm a 50/50 split for {{eventTitle}}',
       body: `<mjml>
   <mj-head>
     <mj-title>{{subject}}</mj-title>
@@ -238,7 +239,7 @@ export const RPS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCo
     <mj-section background-color="#ffffff" padding="24px">
       <mj-column>
         <mj-text>${FALLBACK_SENTENCE}</mj-text>
-        <mj-text>Each of you pays half. Nothing else about {{eventTitle}} has changed.</mj-text>
+        <mj-text>Open the event to confirm the equal split. Nothing else about {{eventTitle}} has changed.</mj-text>
         <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">See the event</mj-button>
       </mj-column>
     </mj-section>
@@ -252,12 +253,12 @@ export const RPS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCo
       deepLinkTpl: '/events/{{eventId}}',
     },
     push: {
-      subject: 'Match not played — cost split 50/50',
-      body: '{{eventTitle}} is going ahead, and you each pay half.',
+      subject: 'Match not played — confirm a 50/50 split',
+      body: 'Confirm an equal split for {{eventTitle}}. Nothing is charged until you both do.',
       deepLinkTpl: '/events/{{eventId}}',
     },
     inbox: {
-      subject: 'Match not played — {{eventTitle}} is a 50/50 split',
+      subject: 'Match not played — confirm a 50/50 split for {{eventTitle}}',
       body: FALLBACK_SENTENCE,
       deepLinkTpl: '/events/{{eventId}}',
     },

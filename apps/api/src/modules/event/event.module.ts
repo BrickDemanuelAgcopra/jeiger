@@ -167,6 +167,8 @@ import { InviteeSourceRegistry } from './invitees/invitee-source.registry.js';
 import { InviteeSuggestionsController } from './invitees/invitee-suggestions.controller.js';
 import { InviteeSuggestionsService } from './invitees/invitee-suggestions.service.js';
 import { EVENT_SEND_PUBLICATION } from './negotiation/event-send-publication.port.js';
+import { EVENT_GAME_CANCEL } from './negotiation/event-game-cancel.port.js';
+import { EventGameCancelProvider } from './negotiation/event-game-cancel.provider.js';
 import { EventSendPublicationProvider } from './negotiation/event-send-publication.provider.js';
 import { EventNegotiationProvider } from './negotiation/event-negotiation.provider.js';
 import { EventParticipantService } from './participants/event-participant.service.js';
@@ -295,6 +297,9 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     // TASK-170 · `EVT-12`. A publish a send can take back (PRD §12 q1263).
     EventSendPublicationProvider,
     { provide: EVENT_SEND_PUBLICATION, useExisting: EventSendPublicationProvider },
+    // TASK-211 · `RPS-5`. The RPS loser's "Cancel the date" (PRD §12 q1338).
+    EventGameCancelProvider,
+    { provide: EVENT_GAME_CANCEL, useExisting: EventGameCancelProvider },
     // P48. What an RSVP needs to know about its event.
     EventRsvpsProvider,
     { provide: EVENT_RSVPS, useExisting: EventRsvpsProvider },
@@ -349,6 +354,7 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     EVENT_DATE_FACTS,
     EVENT_NEGOTIATION,
     EVENT_SEND_PUBLICATION,
+    EVENT_GAME_CANCEL,
     EVENT_RSVPS,
     EventAttendanceRegistry,
     // TASK-170: where social, group and rsvp register who the invitee picker may suggest.

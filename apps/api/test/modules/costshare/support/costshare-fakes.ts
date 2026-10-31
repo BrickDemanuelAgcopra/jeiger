@@ -430,6 +430,15 @@ export class FakeCostShareStore {
     return this.rounds.filter((row) => row.decidedBy === userId);
   }
 
+  /** TASK-211: no RPS payment questions are kept by this fake; erasure removes none. */
+  async forgetPaymentQuestions(_userId: string): Promise<number> {
+    return 0;
+  }
+
+  async paymentQuestionsOf(_userId: string): Promise<never[]> {
+    return [];
+  }
+
   async latestRound(participantId: string): Promise<ProposalRoundRow | undefined> {
     return this.rounds
       .filter((row) => row.participantId === participantId)

@@ -487,14 +487,14 @@ describe('RpsResultSheet — a cycle', () => {
 });
 
 describe('RpsResultSheet — the match (RPS-5)', () => {
-  it('says who pays', async () => {
+  it('says who lost', async () => {
     await renderThemed(<RpsResultSheet state={matchWon} open />);
-    expect(screen.getByText("The bill's on Ravi Menon.")).toBeOnTheScreen();
+    expect(screen.getByText('Ravi Menon lost the match.')).toBeOnTheScreen();
   });
 
   it('says the same from the losing side', async () => {
     await renderThemed(<RpsResultSheet state={matchLost} open />);
-    expect(screen.getByText("The bill's on you.")).toBeOnTheScreen();
+    expect(screen.getByText('You lost the match.')).toBeOnTheScreen();
   });
 
   it('reads the percentages off finalResult rather than deriving them from the outcome', async () => {
@@ -531,7 +531,7 @@ describe('RpsFallbackNotice', () => {
   it('says the cost was split once the grace expired', async () => {
     // PDD §9.2 — the fallback exists so event confirmation never blocks.
     await renderThemed(<RpsFallbackNotice state={fiftyFiftyFallback} now={RPS_NOW} />);
-    expect(screen.getByText('The cost is split fifty-fifty.')).toBeOnTheScreen();
+    expect(screen.getByText('We suggest a fifty-fifty split.')).toBeOnTheScreen();
     expect(screen.queryByTestId('rps-grace-ring')).toBeNull();
   });
 

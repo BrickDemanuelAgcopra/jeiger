@@ -466,13 +466,13 @@ describe('RpsResultSheet — a cycle', () => {
 });
 
 describe('RpsResultSheet — the match (RPS-5)', () => {
-  it('says who pays, from either side', () => {
+  it('says who lost, from either side', () => {
     const { unmount } = render(<RpsResultSheet state={matchWon} open />);
-    expect(screen.getByRole('heading', { name: "The bill's on Ravi Menon." })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ravi Menon lost the match.' })).toBeInTheDocument();
     unmount();
 
     render(<RpsResultSheet state={matchLost} open />);
-    expect(screen.getByRole('heading', { name: "The bill's on you." })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'You lost the match.' })).toBeInTheDocument();
   });
 
   it('reads the percentages off finalResult rather than deriving them from the outcome', () => {
@@ -518,7 +518,7 @@ describe('RpsFallbackNotice', () => {
     // PDD §9.2 — the fallback exists so event confirmation never blocks.
     render(<RpsFallbackNotice state={fiftyFiftyFallback} now={RPS_NOW} />);
     expect(
-      screen.getByRole('heading', { name: 'The cost is split fifty-fifty.' }),
+      screen.getByRole('heading', { name: 'We suggest a fifty-fifty split.' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('timer')).toBeNull();
   });

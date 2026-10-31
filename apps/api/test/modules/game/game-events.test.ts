@@ -198,7 +198,10 @@ describe('the sentences', () => {
   });
 
   it('never says who pays ambiguously', () => {
-    expect(outcomeTextFor(true, false)).toMatch(/opponent pays/u);
-    expect(outcomeTextFor(false, false)).toMatch(/you pay/u);
+    // TASK-211: a suggestion — the loser is asked, nothing is charged yet.
+    expect(outcomeTextFor(true, false)).toMatch(/opponent decides/u);
+    expect(outcomeTextFor(false, false)).toMatch(
+      /Will you pay.*Nothing is charged until you confirm/u,
+    );
   });
 });

@@ -34,6 +34,10 @@
  * what this spec reads — which needs `notification-worker` running beside
  * `api-core`.
  *
+ * Step 6 (TASK-211, PRD §12 q1338): the result only suggests who pays — the
+ * loser says Yes in the pop-up on the event page, and only then does the event
+ * confirm.
+ *
  * Step 7 (P77): `event.confirmed` opens the settlement — the loser owes 100%
  * and the organizer's 0% is no charge. The charge itself needs Stripe test
  * keys this repository does not have (PRD §12 q476), so the settlement is
@@ -214,6 +218,17 @@ async function commit(page: Page, hand: 'rock' | 'paper' | 'scissors'): Promise<
   await expect(page.getByTestId('rps-send-error')).toHaveCount(0);
 }
 
+/**
+ * TASK-211 · `RPS-5` (PRD §12 q1338): the result only suggests who pays; the
+ * loser confirms in the pop-up on the event page before anything confirms.
+ */
+async function loserSaysYes(page: Page, eventId: string): Promise<void> {
+  await page.goto(`/events/${eventId}`);
+  const ask = page.getByRole('dialog', { name: 'You lost — will you pay for the date?' });
+  await expect(ask).toBeVisible({ timeout: 20_000 });
+  await ask.getByRole('button', { name: "Yes, I'll pay" }).click();
+}
+
 async function confirmedState(eventId: string): Promise<Awaited<ReturnType<typeof costShareOf>>> {
   const deadline = Date.now() + 30_000;
   for (;;) {
@@ -388,12 +403,13 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       }
       await commit(ben.page, 'rock');
       await commit(alice.page, 'paper');
-      await expect(ben.page.getByRole('dialog')).toContainText("The bill's on you.", {
+      await expect(ben.page.getByRole('dialog')).toContainText('You lost the match.', {
         timeout: 20_000,
       });
       await expect(ben.page.getByRole('dialog')).toContainText('100%');
 
-      /* --- §7.1 step 6: loser 100%, Confirmed, the venue has the booking ----- */
+      /* --- §7.1 step 6: the loser confirms 100%; Confirmed; the venue booking --- */
+      await loserSaysYes(ben.page, eventId);
       const settled = await confirmedState(eventId);
       expect(settled.organizerPct).toBe(0);
       expect(settled.shares.find((share) => share.userId === ben.userId)?.pct).toBe(100);
@@ -597,11 +613,12 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       }
       await commit(dev.page, 'paper');
       await commit(cara.page, 'scissors');
-      await expect(dev.page.getByRole('dialog')).toContainText("The bill's on you.", {
+      await expect(dev.page.getByRole('dialog')).toContainText('You lost the match.', {
         timeout: 20_000,
       });
 
-      /* --- RPS-5, CS-7: the loser pays 100%; Confirmed; settlement (CS-8) --- */
+      /* --- RPS-5, CS-7: the loser confirms 100%; Confirmed; settlement (CS-8) --- */
+      await loserSaysYes(dev.page, eventId);
       const settled = await confirmedState(eventId);
       expect(settled.organizerPct).toBe(0);
       expect(settled.shares.find((share) => share.userId === dev.userId)?.pct).toBe(100);

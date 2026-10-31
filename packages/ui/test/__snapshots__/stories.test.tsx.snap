@@ -25688,12 +25688,12 @@ exports[`Game/Rock-Paper-Scissors > Interruptions > renders the markup it is com
     <h3
       class="type-h3 text-balance text-foreground"
     >
-      The cost is split fifty-fifty.
+      We suggest a fifty-fifty split.
     </h3>
     <p
       class="type-body-sm text-pretty text-foreground-muted"
     >
-      The game server did not come back inside the grace period, so the event was confirmed on an even split rather than left waiting on a match.
+      The game server did not come back inside the grace period, so we suggest an even split rather than waiting on a match. Nothing is charged until you both confirm.
     </p>
     <div
       class="flex w-full flex-col gap-2"

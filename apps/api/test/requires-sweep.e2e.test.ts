@@ -661,6 +661,18 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'GamesController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-211 · `RPS-5` (PRD §12 q1338, the operator's amendment e). Yes, No,
+   * a split and Cancel the date each **answer a result**, as a pick plays a
+   * game already started: `rps.challenge` would refuse the invitee — who never
+   * chose the scheme — the only way to decline paying. The service lets only
+   * the person a row names answer it (409 otherwise), with an Idempotency-Key.
+   */
+  {
+    controller: 'RpsPaymentController',
+    handlers: ['confirm', 'split', 'cancel'],
+    reason: 'universal',
+  },
+  /*
    * P80 · `SVC-1`. Asking for a quote or an appointment is something every
    * account may do: feature map §29 sells `raq` to *businesses*, so
    * `@Requires('raq')` would refuse every consumer at the plan step. The

@@ -71,6 +71,7 @@ import {
   EventCostShareRow,
   EventStateTransitionRow,
   ProposalRoundRow,
+  RpsPaymentConfirmationRow,
 } from '../../modules/costshare/entities/cost-share.entity.js';
 import { RpsCycleRow, RpsGameRow } from '../../modules/game/entities/rps-game.entity.js';
 import {
@@ -392,6 +393,8 @@ export const ENTITIES = [
   EventCostShareRow,
   EventStateTransitionRow,
   ProposalRoundRow,
+  // TASK-211 · `RPS-5`: the loser's "will you pay?" questions.
+  RpsPaymentConfirmationRow,
   // P48 · `RSVP-1`.
   RsvpSettingsRow,
   RsvpRow,

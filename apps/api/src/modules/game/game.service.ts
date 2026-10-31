@@ -836,7 +836,10 @@ export class GameService {
     };
   }
 
-  /** `RPS-5` — the match is decided, so the cost share binds and the event confirms. */
+  /**
+   * `RPS-5` — the match is decided, so the cost share binds the proposed shares
+   * and asks the loser (TASK-211: the event confirms on their yes, not here).
+   */
   private async decide(
     game: RpsGameRow,
     winner: RpsSeat,
@@ -896,6 +899,14 @@ export class GameService {
     bound: RpsBindingResult,
     manager: EntityManager,
   ): Promise<void> {
+    // TASK-211: a binding asks rather than confirms; its question expires on the
+    // existing invite-expiry job, enqueued once the asking has committed.
+    const { answerBy } = bound;
+    if (bound.applied && answerBy !== undefined) {
+      await this.afterCommit(manager, async () => {
+        await this.binding.scheduleAnswerExpiry(game.eventId, answerBy);
+      });
+    }
     if (!bound.applied || bound.state !== 'Confirmed') return;
     await this.afterCommit(manager, async () => {
       await this.binding.announceConfirmed(game.eventId);

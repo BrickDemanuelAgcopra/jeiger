@@ -284,23 +284,22 @@ function cycleKicker(state: RpsViewState): {
 }
 
 /**
- * The match headline — which is to say, who pays (`RPS-5`).
- *
- * Deliberately not "dinner"; a Date Event's theme can be a climbing pass or a
- * planetarium show, and the design's own copy names the meal only because its
- * mock happens to be a ramen counter.
+ * The match headline: who lost (`RPS-5`). Not who pays — the result is only a
+ * suggestion the loser confirms (TASK-211, PRD §12 q1338; headline
+ * owner-approved 2026-10-28).
  */
 function matchHeadline(state: RpsViewState): string {
-  if (state.finalResult?.outcome === 'win') return `The bill's on ${state.opponent.name}.`;
-  if (state.finalResult?.outcome === 'loss') return "The bill's on you.";
+  if (state.finalResult?.outcome === 'win') return `${state.opponent.name} lost the match.`;
+  if (state.finalResult?.outcome === 'loss') return 'You lost the match.';
   return 'Match over.';
 }
 
 function matchDetail(state: RpsViewState): string {
+  // TASK-211 (PRD §12 q1335 D1): the result is a suggestion the loser confirms.
   const won = state.finalResult?.outcome === 'win';
-  const who = won ? state.opponent.name : 'You';
-  const rest = won ? "Yours isn't touched." : `${state.opponent.name} pays nothing.`;
-  return `${state.eventTitle} is confirmed. ${who} ${won ? 'pays' : 'pay'} the full cost at check-in. ${rest}`;
+  return won
+    ? `${state.opponent.name} decides whether to pay for ${state.eventTitle}. Nothing is charged until they confirm.`
+    : `It's your call whether to pay for ${state.eventTitle}. Nothing is charged until you confirm.`;
 }
 
 function matchKicker(state: RpsViewState): {

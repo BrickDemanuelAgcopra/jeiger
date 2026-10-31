@@ -1,7 +1,7 @@
 /**
  * Every read and write of `cost_share_schemes`, `event_cost_shares`,
- * `event_state_transitions` and `proposal_rounds`. Nothing outside this module
- * reads them.
+ * `event_state_transitions`, `proposal_rounds` and (TASK-211)
+ * `rps_payment_confirmations`. Nothing outside this module reads them.
  *
  * Writes that belong to a negotiation move take the caller's `EntityManager`,
  * because the move is one transaction across two modules' tables: the event row
@@ -10,7 +10,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, In, type EntityManager } from 'typeorm';
+import { DataSource, In, IsNull, type EntityManager } from 'typeorm';
 import type { CostShareEventType, CostShareScheme } from '@jeiger/contracts';
 
 import {
@@ -18,6 +18,7 @@ import {
   EventCostShareRow,
   EventStateTransitionRow,
   ProposalRoundRow,
+  RpsPaymentConfirmationRow,
 } from './entities/cost-share.entity.js';
 
 export interface NewTransition {
@@ -47,6 +48,15 @@ export interface RoundDecision {
   readonly status: Exclude<ProposalRoundRow['status'], 'pending'>;
   readonly decidedBy: string | null;
   readonly decidedAt: Date;
+}
+
+/** TASK-211: one question to ask after a game. */
+export interface NewRpsPaymentQuestion {
+  readonly eventId: string;
+  readonly userId: string;
+  readonly kind: RpsPaymentConfirmationRow['kind'];
+  readonly loserUserId: string | null;
+  readonly loserPct: number;
 }
 
 export type SchemePatch = Partial<
@@ -268,5 +278,74 @@ export class CostShareStore {
         .getRepository(ProposalRoundRow)
         .findOne({ where: { participantId }, order: { roundNo: 'DESC' } })) ?? undefined
     );
+  }
+
+  /*
+   * ------------------------------------------- TASK-211: RPS payment questions
+   */
+
+  /**
+   * Ask. A person already asked an open question on this event is not asked
+   * again (the partial unique index), so a redelivered result job is harmless.
+   */
+  async askPayment(
+    questions: readonly NewRpsPaymentQuestion[],
+    at: Date,
+    manager: EntityManager,
+  ): Promise<void> {
+    if (questions.length === 0) return;
+    await manager.query(
+      `INSERT INTO rps_payment_confirmations
+              (event_id, user_id, kind, loser_user_id, loser_pct, asked_at)
+       SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::uuid[], $5::smallint[],
+                            $6::timestamptz[])
+       ON CONFLICT (event_id, user_id) WHERE answer IS NULL DO NOTHING`,
+      [
+        questions.map((question) => question.eventId),
+        questions.map((question) => question.userId),
+        questions.map((question) => question.kind),
+        questions.map((question) => question.loserUserId),
+        questions.map((question) => question.loserPct),
+        questions.map(() => at),
+      ],
+    );
+  }
+
+  /** Every question asked on this event, oldest first. */
+  async paymentQuestions(
+    eventId: string,
+    manager?: EntityManager,
+  ): Promise<RpsPaymentConfirmationRow[]> {
+    return this.manager(manager)
+      .getRepository(RpsPaymentConfirmationRow)
+      .find({ where: { eventId }, order: { askedAt: 'ASC', id: 'ASC' } });
+  }
+
+  /** Record an answer to an open question. Whether it was still open. */
+  async answerPayment(
+    id: string,
+    answer: NonNullable<RpsPaymentConfirmationRow['answer']>,
+    at: Date,
+    manager: EntityManager,
+  ): Promise<boolean> {
+    const result = await manager
+      .getRepository(RpsPaymentConfirmationRow)
+      .update({ id, answer: IsNull() }, { answer, answeredAt: at });
+    return (result.affected ?? 0) > 0;
+  }
+
+  /** Erasure: every question the person was asked, or lost. */
+  async forgetPaymentQuestions(userId: string, manager: EntityManager): Promise<number> {
+    const result = await manager
+      .getRepository(RpsPaymentConfirmationRow)
+      .delete([{ userId }, { loserUserId: userId }]);
+    return result.affected ?? 0;
+  }
+
+  /** Export: the questions the person was asked, with their answers. */
+  async paymentQuestionsOf(userId: string): Promise<RpsPaymentConfirmationRow[]> {
+    return this.dataSource
+      .getRepository(RpsPaymentConfirmationRow)
+      .find({ where: { userId }, order: { askedAt: 'ASC', id: 'ASC' } });
   }
 }

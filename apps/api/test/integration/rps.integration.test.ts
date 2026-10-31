@@ -18,8 +18,9 @@
  * 2. **the timer job resolves a window with no room connected.** PDD §9.2's
  *    central promise. `closeCycle` runs as the BullMQ job runs it, with no
  *    Colyseus server in the picture at all, and the cost share is bound: the
- *    loser at 100%, the winner at 0%, the event `Confirmed`;
- * 3. **the outage fallback confirms the event anyway.** A heartbeat older than
+ *    loser at 100%, the winner at 0%, proposed — TASK-211: the loser is asked,
+ *    and their Yes confirms the event;
+ * 3. **the outage fallback proposes a 50/50 both people confirm.** A heartbeat older than
  *    `rps.outage_grace_minutes` turns the same closed window into `Fallback`
  *    and `FIFTY_FIFTY` instead of a forfeit — punishing a player for the
  *    platform's outage would be the wrong answer, and an event that never
@@ -79,7 +80,9 @@ import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/178900
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { CreateRpsTables1789003300000 } from '../../src/migrations/1789003300000-CreateRpsTables.js';
 import { RpsCycleBanter1789006620000 } from '../../src/migrations/1789006620000-RpsCycleBanter.js';
+import { CreateRpsPaymentConfirmations1789012580000 } from '../../src/migrations/1789012580000-CreateRpsPaymentConfirmations.js';
 import { RpsBindingProvider } from '../../src/modules/costshare/binding/rps-binding.provider.js';
+import { RpsPaymentService } from '../../src/modules/costshare/binding/rps-payment.service.js';
 import { CostShareStore } from '../../src/modules/costshare/cost-share.store.js';
 import { EventStore } from '../../src/modules/event/event.store.js';
 import { EventNegotiationProvider } from '../../src/modules/event/negotiation/event-negotiation.provider.js';
@@ -136,6 +139,9 @@ function redisKv() {
 
 interface World {
   readonly games: GameService;
+  /** TASK-211: the answers to "will you pay?". */
+  readonly payments: RpsPaymentService;
+  readonly answerExpiry: { readonly scheduleInviteExpiry: ReturnType<typeof vi.fn> };
   readonly reminders: RpsReminders;
   readonly countdown: ReturnType<typeof vi.fn>;
   readonly queued: { name: string; data: unknown }[];
@@ -150,6 +156,8 @@ function build(config: Record<string, unknown> = {}): World {
     'rps.double_no_pick': 'replay',
     'rps.outage_grace_minutes': 60,
     'rps.reminders': [10, 1],
+    'event.invite_expiry_hours': 72,
+    'costshare.pct_steps': [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
     ...config,
   };
   const redis = redisKv();
@@ -165,12 +173,25 @@ function build(config: Record<string, unknown> = {}): World {
     } as never,
     { updated: vi.fn(async () => undefined) } as never,
   );
+  const costShares = new CostShareStore(dataSource);
+  const answerExpiry = { scheduleInviteExpiry: vi.fn(async () => undefined) };
   const binding = new RpsBindingProvider(
-    dataSource,
-    new CostShareStore(dataSource),
+    costShares,
     negotiation,
     { confirmed: vi.fn(async () => undefined) } as never,
     { record: vi.fn(async () => undefined) } as never,
+    { get: async (key: string) => values[key] } as never,
+    answerExpiry as never,
+  );
+  // TASK-211: the answers to "will you pay?".
+  const payments = new RpsPaymentService(
+    dataSource,
+    negotiation,
+    { cancelAsGameLoser: async () => 'cancelled' as const },
+    costShares,
+    binding,
+    { get: async (key: string) => values[key] } as never,
+    { rpsPayment: vi.fn(async () => undefined) } as never,
   );
 
   let lastSeen: Date | null = null;
@@ -218,6 +239,8 @@ function build(config: Record<string, unknown> = {}): World {
 
   return {
     games,
+    payments,
+    answerExpiry,
     reminders,
     countdown,
     queued,
@@ -334,6 +357,8 @@ describe('the RPS domain', () => {
         // drifts the first time another module adds a column to a table it
         // borrows — which is what the P57 gate exists to catch.
         RpsCycleBanter1789006620000,
+        // TASK-211: the loser's confirmation.
+        CreateRpsPaymentConfirmations1789012580000,
       ]) {
         await new Migration().up(runner);
       }
@@ -505,8 +530,25 @@ describe('the RPS domain', () => {
       expect(row?.winner_id).toBe(GUEST);
       expect(row?.forfeited_by).toBe(ORGANIZER);
 
-      // `RPS-5`: the loser pays all of it, and the event is decided.
+      // `RPS-5`, TASK-211: the loser's 100% is proposed, and the event waits for them.
       expect(await shares(eventId)).toEqual({ organizer: 100, guest: 0 });
+      expect(await eventState(eventId)).toBe('PartiallyAccepted');
+      expect(world.answerExpiry.scheduleInviteExpiry).toHaveBeenCalledTimes(1);
+      const [question] = await dataSource.query<
+        { user_id: string; kind: string; loser_pct: number; answer: string | null }[]
+      >(
+        `SELECT user_id, kind, loser_pct, answer FROM rps_payment_confirmations WHERE event_id = $1`,
+        [eventId],
+      );
+      expect(question).toEqual({
+        user_id: ORGANIZER,
+        kind: 'result',
+        loser_pct: 100,
+        answer: null,
+      });
+
+      // The organizer lost, and says Yes: now the event is decided.
+      await world.payments.confirm(ORGANIZER, eventId, true);
       expect(await eventState(eventId)).toBe('Confirmed');
 
       /*
@@ -630,7 +672,7 @@ describe('the RPS domain', () => {
   });
 
   describe('the outage fallback (PDD §9.2)', () => {
-    it('confirms the event on FIFTY_FIFTY rather than forfeiting an unplayable window', async () => {
+    it('proposes FIFTY_FIFTY to both rather than forfeiting an unplayable window', async () => {
       const world = build();
       const { eventId } = await seedDateEvent();
       const game = await world.games.create({
@@ -666,6 +708,11 @@ describe('the RPS domain', () => {
       expect(row?.winner_id).toBeNull();
 
       expect(await shares(eventId)).toEqual({ organizer: 50, guest: 50 });
+      // TASK-211: the 50/50 is proposed to both, and confirms on the second Yes.
+      expect(await eventState(eventId)).toBe('PartiallyAccepted');
+      await world.payments.confirm(GUEST, eventId, true);
+      expect(await eventState(eventId)).toBe('PartiallyAccepted');
+      await world.payments.confirm(ORGANIZER, eventId, true);
       expect(await eventState(eventId)).toBe('Confirmed');
       const [terms] = await dataSource.query<{ scheme_code: string }[]>(
         `SELECT scheme_code FROM event_cost_shares WHERE event_id = $1`,
@@ -693,7 +740,8 @@ describe('the RPS domain', () => {
       );
 
       expect(await world.games.sweepOutages(now)).toBe(1);
-      expect(await eventState(eventId)).toBe('Confirmed');
+      // TASK-211: proposed, not confirmed — both people are asked.
+      expect(await eventState(eventId)).toBe('PartiallyAccepted');
 
       // A second sweep finds nothing: the game is no longer live.
       expect(await world.games.sweepOutages(new Date(now.getTime() + MINUTE))).toBe(0);

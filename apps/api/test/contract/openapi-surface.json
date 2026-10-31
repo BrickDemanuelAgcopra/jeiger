@@ -17364,6 +17364,77 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/rps/cancel": {
+    "post": {
+      "operationId": "RpsPaymentController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RpsPaymentViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/rps/confirm": {
+    "post": {
+      "operationId": "RpsPaymentController_confirm_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:RpsPaymentConfirmDto!",
+      "responses": {
+        "200": "application/json:RpsPaymentViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/rps/payment": {
+    "get": {
+      "operationId": "RpsPaymentController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RpsPaymentViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/rps/split": {
+    "post": {
+      "operationId": "RpsPaymentController_split_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:RpsPaymentSplitDto!",
+      "responses": {
+        "200": "application/json:RpsPaymentViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/rsvp": {
     "get": {
       "operationId": "RsvpController_mine_v1",

@@ -317,10 +317,10 @@ describe('PlayArena', () => {
       );
       room.message('match_decided', { winner: 'challenger', forfeitedBy: null });
     });
-    await waitFor(() => expect(screen.getByText("The bill's on Ravi.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Ravi lost the match.')).toBeTruthy());
     expect(
       screen.getByText(
-        "Ramen is confirmed. Ravi pays the full cost at check-in. Yours isn't touched.",
+        'Ravi decides whether to pay for Ramen. Nothing is charged until they confirm.',
       ),
     ).toBeTruthy();
   });
@@ -391,7 +391,7 @@ describe('PlayArena', () => {
         }),
       ),
     );
-    await waitFor(() => expect(screen.getByText('The cost is split fifty-fifty.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('We suggest a fifty-fifty split.')).toBeTruthy());
     expect(screen.queryByTestId('rps-tile-rock')).toBeNull();
   });
 });
