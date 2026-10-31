@@ -26,7 +26,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Badge, Button, Input } from '@jeiger/ui';
-import type { MeetupAnswer, MeetupPublicGuests, MyMeetupGuest } from '@jeiger/contracts';
+import {
+  meetupGuestMayCheckIn,
+  type MeetupAnswer,
+  type MeetupPublicGuests,
+  type MyMeetupGuest,
+} from '@jeiger/contracts';
 
 import {
   answerMeetup,
@@ -35,6 +40,7 @@ import {
   verifyMeetupCode,
 } from '@/actions/meetup-rsvp.actions';
 import { EventFields } from '@/components/events/event-fields';
+import { MeetupAttendeeCode } from '@/components/events/meetup-check-in';
 import { glassPanel } from '@/components/events/panels';
 import {
   AnswersField,
@@ -80,6 +86,12 @@ export function MeetupRsvpCard({
         {t('heading')}
       </h2>
       {mine === null ? null : <MyStatus mine={mine} />}
+      {/* TASK-223 (q1343): a guest who is going has a code for the door. */}
+      {mine !== null &&
+      (mode === 'signed_in' || mode === 'pass') &&
+      meetupGuestMayCheckIn(mine.status) ? (
+        <MeetupAttendeeCode csrf={csrf} eventId={eventId} />
+      ) : null}
       <RegistrationAnswersProvider
         questions={view.questions}
         restrictedQuestionIds={view.restrictedQuestionIds}

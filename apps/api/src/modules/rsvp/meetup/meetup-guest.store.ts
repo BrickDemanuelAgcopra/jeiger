@@ -15,7 +15,12 @@ import { DataSource, type EntityManager, In, IsNull, LessThan, Not } from 'typeo
 
 import { MeetupGuestRow } from './meetup-guest.entity.js';
 
-export type NewMeetupGuest = Omit<MeetupGuestRow, 'id' | 'createdAt'>;
+/** TASK-223: the check-in columns start empty; only a QR or a host writes them. */
+type CheckInColumns =
+  'qrTokenHash' | 'qrIssuedAt' | 'checkedInAt' | 'checkedInBy' | 'checkInMethod';
+
+export type NewMeetupGuest = Omit<MeetupGuestRow, 'id' | 'createdAt' | CheckInColumns>;
+export type MeetupGuestPatch = Partial<Omit<MeetupGuestRow, 'id' | 'createdAt'>>;
 
 @Injectable()
 export class MeetupGuestStore {
@@ -67,6 +72,33 @@ export class MeetupGuestStore {
     );
   }
 
+  /** TASK-223: the guest whose current attendee QR hashes to this, on this event only. */
+  async byQrHash(
+    eventId: string,
+    qrTokenHash: string,
+    manager?: EntityManager,
+  ): Promise<MeetupGuestRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(MeetupGuestRow)
+        .findOne({ where: { eventId, qrTokenHash } })) ?? undefined
+    );
+  }
+
+  /** TASK-223: one guest, row-locked for the transaction that checks them in or out. */
+  async lockById(
+    eventId: string,
+    id: string,
+    manager: EntityManager,
+  ): Promise<MeetupGuestRow | undefined> {
+    return (
+      (await manager.getRepository(MeetupGuestRow).findOne({
+        where: { eventId, id },
+        lock: { mode: 'pessimistic_write' },
+      })) ?? undefined
+    );
+  }
+
   /** A live guest pass: the hash matches, and it has not expired. */
   async byPass(eventId: string, passHash: string, now: Date): Promise<MeetupGuestRow | undefined> {
     const row = await this.dataSource
@@ -81,7 +113,7 @@ export class MeetupGuestStore {
     return repository.save(repository.create(row));
   }
 
-  async update(id: string, patch: Partial<NewMeetupGuest>, manager: EntityManager): Promise<void> {
+  async update(id: string, patch: MeetupGuestPatch, manager: EntityManager): Promise<void> {
     await manager.getRepository(MeetupGuestRow).update({ id }, patch);
   }
 

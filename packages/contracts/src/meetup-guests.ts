@@ -69,6 +69,19 @@ export const PUBLIC_LIST_STATUSES = [
   'maybe',
 ] as const satisfies readonly MeetupGuestStatus[];
 
+/**
+ * TASK-223 (q1343): the statuses that have an attendee QR and may be checked
+ * in. A guest's +1s arrive with them, so the row is checked in once.
+ */
+export const MEETUP_CHECK_IN_STATUSES = [
+  'going',
+  'approved',
+] as const satisfies readonly MeetupGuestStatus[];
+
+export function meetupGuestMayCheckIn(status: MeetupGuestStatus): boolean {
+  return (MEETUP_CHECK_IN_STATUSES as readonly MeetupGuestStatus[]).includes(status);
+}
+
 /** What a guest answers. */
 export const MEETUP_ANSWERS = ['going', 'maybe', 'declined'] as const;
 export const MeetupAnswerSchema = z.enum(MEETUP_ANSWERS);
@@ -148,9 +161,24 @@ export const MeetupGuestRowSchema = z
     lastSentAt: IsoDateTimeSchema.nullable(),
     firstRsvpAt: IsoDateTimeSchema.nullable(),
     waitlistPosition: z.int().min(1).nullable(),
+    /** TASK-223 (q1343): when the hosts checked them in; null until then, and for a participant. */
+    checkedInAt: IsoDateTimeSchema.nullable(),
   })
   .strict();
 export type MeetupGuestRow = z.infer<typeof MeetupGuestRowSchema>;
+
+/**
+ * TASK-223 (q1343): a scan or a manual Check in. `alreadyCheckedIn` is a
+ * second scan of somebody already in — nothing changed, and `checkedInAt` is
+ * the first time.
+ */
+export const MeetupCheckInSchema = z
+  .object({
+    guest: MeetupGuestRowSchema,
+    alreadyCheckedIn: z.boolean(),
+  })
+  .strict();
+export type MeetupCheckIn = z.infer<typeof MeetupCheckInSchema>;
 
 export const MeetupGuestCountsSchema = z
   .object({

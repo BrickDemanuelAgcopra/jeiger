@@ -77,6 +77,8 @@ export interface MeetupGuestExport {
   readonly plusOnes: number;
   readonly answers: unknown;
   readonly firstRsvpAt: string;
+  /** TASK-223 (q1343): when the hosts checked them in, if they did. */
+  readonly checkedInAt: string | null;
 }
 
 export interface RsvpExportSection {
@@ -127,6 +129,7 @@ export class RsvpDataRightsContributor implements OnModuleInit {
         plusOnes: row.plusOnes,
         answers: row.answers,
         firstRsvpAt: row.firstRsvpAt.toISOString(),
+        checkedInAt: row.checkedInAt?.toISOString() ?? null,
       })),
       rsvps: rows.map((row) => ({
         eventId: row.eventId,

@@ -30,6 +30,10 @@ vi.mock('@/actions/meetup-rsvp.actions', () => ({
   verifyMeetupCode: vi.fn(async () => ({ ok: true, data: null })),
   decideMeetupGuest: vi.fn(async () => ({ ok: true, data: null })),
   saveMeetupRsvpSettings: vi.fn(async () => ({ ok: true, data: null })),
+  // TASK-223: the door.
+  mintMeetupCode: vi.fn(async () => ({ ok: true, data: null })),
+  scanMeetupCode: vi.fn(async () => ({ ok: true, data: null })),
+  checkInMeetupGuest: vi.fn(async () => ({ ok: true, data: null })),
 }));
 
 // Radix's checkbox measures itself; jsdom has no ResizeObserver.
@@ -133,6 +137,26 @@ describe('the RSVP card', () => {
     expect(screen.getByRole('button', { name: 'Change my answer' })).toBeTruthy();
   });
 
+  it('offers the door code to a guest who is going, and to nobody else (TASK-223)', () => {
+    const mine = (status: MyMeetupGuest['status']): MyMeetupGuest => ({
+      guestId: '1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d',
+      status,
+      plusOnes: 0,
+      plusOneNames: [],
+      waitlistPosition: status === 'waitlist' ? 1 : null,
+    });
+    for (const status of ['going', 'approved'] as const) {
+      card('pass', {}, mine(status));
+      expect(screen.getByRole('button', { name: 'Show my code for the door' })).toBeTruthy();
+      cleanup();
+    }
+    for (const status of ['maybe', 'waitlist', 'pending_approval', 'declined'] as const) {
+      card('signed_in', {}, mine(status));
+      expect(screen.queryByRole('button', { name: 'Show my code for the door' })).toBeNull();
+      cleanup();
+    }
+  });
+
   it('asks a visitor for a name and an email — or to sign in when the link may not answer', () => {
     card('visitor');
     expect(screen.getByLabelText('Your name')).toBeTruthy();
@@ -206,6 +230,7 @@ const GUESTS: MeetupGuestList = {
       firstRsvpAt: null,
       waitlistPosition: null,
       lastSentAt: null,
+      checkedInAt: null,
     },
     {
       id: 'c3b2a1f0-9e8d-4c7b-a6f5-0e1d2c3b4a59',
@@ -218,6 +243,7 @@ const GUESTS: MeetupGuestList = {
       firstRsvpAt: '2026-10-24T10:00:00.000Z',
       waitlistPosition: null,
       lastSentAt: null,
+      checkedInAt: null,
     },
     {
       id: '0f1e2d3c-4b5a-4968-8776-655443322110',
@@ -230,6 +256,7 @@ const GUESTS: MeetupGuestList = {
       firstRsvpAt: '2026-10-24T11:00:00.000Z',
       waitlistPosition: 1,
       lastSentAt: null,
+      checkedInAt: null,
     },
   ],
 };
@@ -280,6 +307,41 @@ describe('the hosts’ panel', () => {
     expect(screen.getByText('#1 in line')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Download the answers (CSV)' })).toBeTruthy();
   });
+
+  it('draws the door: a scanner, Check in for a guest who is going, Undo once in (TASK-223)', () => {
+    const going = {
+      ...GUESTS.items[2]!,
+      id: '2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b',
+      name: 'Gus',
+      status: 'going' as const,
+      waitlistPosition: null,
+    };
+    const inside = {
+      ...going,
+      id: '3f4a5b6c-7d8e-4f9a-8b1c-2d3e4f5a6b7c',
+      name: 'Ida',
+      checkedInAt: '2026-11-03T23:05:00.000Z',
+    };
+    render(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <MeetupGuestsPanel
+          csrf="csrf"
+          eventId={EVENT}
+          timezone="America/Toronto"
+          settings={SETTINGS}
+          guests={{ ...GUESTS, items: [...GUESTS.items, going, inside] }}
+          exportHref="/export.csv"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByLabelText('Guest’s code', { exact: false })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check in Gus' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo the check-in of Ida' })).toBeTruthy();
+    // Nobody waiting, pending or mirrored from the cost share is at this door.
+    for (const name of ['Cara', 'Femi', 'Vee']) {
+      expect(screen.queryByRole('button', { name: `Check in ${name}` })).toBeNull();
+    }
+  });
 });
 
 describe('inviting by email (TASK-174)', () => {
@@ -294,6 +356,7 @@ describe('inviting by email (TASK-174)', () => {
     firstRsvpAt: null,
     waitlistPosition: null,
     lastSentAt: '2026-10-24T10:00:00.000Z',
+    checkedInAt: null,
   };
 
   function panel(status: 'sent' | 'unsubscribed' | 'going') {

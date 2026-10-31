@@ -2189,6 +2189,21 @@
         "resend": "Reenviar"
       }
     },
+    "meetupCheckIn": {
+      "showCode": "Mostrar mi código para la entrada",
+      "codeExplain": "Los anfitriones escanean este código cuando llegas. Si lo pides de nuevo, se reemplaza.",
+      "scanHeading": "Registrar la llegada de invitados",
+      "codeLabel": "Código del invitado",
+      "codeHint": "Escanéalo con la cámara o escribe el código que aparece bajo el QR del invitado.",
+      "check": "Registrar llegada",
+      "checkedIn": "{name} ya está registrado.",
+      "alreadyIn": "{name} ya se había registrado.",
+      "checkIn": "Registrar llegada",
+      "undo": "Deshacer registro",
+      "checkInFor": "Registrar la llegada de {name}",
+      "undoFor": "Deshacer el registro de {name}",
+      "inAt": "Llegó a las {at, time, short}"
+    },
     "meetupInvite": {
       "heading": "Invitar por correo",
       "checkLabel": "Revisar una lista de invitados",

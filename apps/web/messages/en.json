@@ -2189,6 +2189,21 @@
         "resend": "Resend"
       }
     },
+    "meetupCheckIn": {
+      "showCode": "Show my code for the door",
+      "codeExplain": "The hosts scan this code when you arrive. Asking again replaces it.",
+      "scanHeading": "Check guests in",
+      "codeLabel": "Guest’s code",
+      "codeHint": "Scan it with the camera, or type the code under the guest’s QR.",
+      "check": "Check in",
+      "checkedIn": "{name} is checked in.",
+      "alreadyIn": "{name} was already checked in.",
+      "checkIn": "Check in",
+      "undo": "Undo check-in",
+      "checkInFor": "Check in {name}",
+      "undoFor": "Undo the check-in of {name}",
+      "inAt": "Checked in {at, time, short}"
+    },
     "meetupInvite": {
       "heading": "Invite by email",
       "checkLabel": "Check a guest list",

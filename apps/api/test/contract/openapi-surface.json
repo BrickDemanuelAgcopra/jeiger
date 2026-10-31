@@ -17073,6 +17073,38 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/guests/{guestId}/check-in": {
+    "post": {
+      "operationId": "MeetupGuestsController_checkIn_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "MeetupGuestsController_undoCheckIn_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:guestId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/guests/{guestId}/decline": {
     "post": {
       "operationId": "MeetupGuestsController_decline_v1",
@@ -17142,6 +17174,23 @@
         "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/check-ins": {
+    "post": {
+      "operationId": "MeetupGuestsController_scan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CheckInScanDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -17235,6 +17284,20 @@
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/guests/me/qr": {
+    "post": {
+      "operationId": "MeetupGuestsController_qr_v1",
+      "security": [],
+      "parameters": [
+        "header:x-jeiger-guest-pass!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
       }
     }
   },

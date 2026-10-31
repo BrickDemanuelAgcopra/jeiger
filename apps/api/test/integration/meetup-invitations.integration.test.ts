@@ -47,6 +47,7 @@ import { CreateRsvpTables1789003000000 } from '../../src/migrations/178900300000
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { MeetupInvitations1789012540000 } from '../../src/migrations/1789012540000-MeetupInvitations.js';
 import { MeetupGuestUploads1789012550000 } from '../../src/migrations/1789012550000-MeetupGuestUploads.js';
+import { MeetupGuestCheckIns1789012800000 } from '../../src/migrations/1789012800000-MeetupGuestCheckIns.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { SuppressionEntry } from '../../src/modules/notification/entities/suppression-entry.entity.js';
@@ -110,6 +111,8 @@ describe('a Meetup’s invitations, delivery, reminders and blasts (NOT-3, NOT-4
       await new BroadcastSegments1789009800000().up(runner);
       await new MeetupInvitations1789012540000().up(runner);
       await new MeetupGuestUploads1789012550000().up(runner);
+      // TASK-223: the check-in columns the entity now selects.
+      await new MeetupGuestCheckIns1789012800000().up(runner);
     } finally {
       await runner.release();
     }

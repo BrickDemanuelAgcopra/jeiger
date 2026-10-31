@@ -5,7 +5,12 @@
  * mirrored on read (PRD §12 q1274).
  */
 
-import type { FormAnswer, MeetupGuestSource, MeetupGuestStatus } from '@jeiger/contracts';
+import type {
+  CheckInMethod,
+  FormAnswer,
+  MeetupGuestSource,
+  MeetupGuestStatus,
+} from '@jeiger/contracts';
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 import { answersColumn } from '../forms/form-columns.js';
@@ -80,6 +85,25 @@ export class MeetupGuestRow {
   /** When the invitation last went out (enqueued). */
   @Column({ name: 'last_sent_at', type: 'timestamptz', nullable: true })
   lastSentAt!: Date | null;
+
+  /** TASK-223 (q1343): SHA-256 of the guest's attendee QR, replaced on every ask. */
+  @Column({ name: 'qr_token_hash', type: 'text', nullable: true })
+  qrTokenHash!: string | null;
+
+  @Column({ name: 'qr_issued_at', type: 'timestamptz', nullable: true })
+  qrIssuedAt!: Date | null;
+
+  /** TASK-223: when the hosts checked the guest in; null until then, or after an undo. */
+  @Column({ name: 'checked_in_at', type: 'timestamptz', nullable: true })
+  checkedInAt!: Date | null;
+
+  /** The host who last scanned, marked or undid. */
+  @Column({ name: 'checked_in_by', type: 'uuid', nullable: true })
+  checkedInBy!: string | null;
+
+  /** `qr` or `manual`; set exactly when `checked_in_at` is. */
+  @Column({ name: 'check_in_method', type: 'text', nullable: true })
+  checkInMethod!: CheckInMethod | null;
 
   @Column({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

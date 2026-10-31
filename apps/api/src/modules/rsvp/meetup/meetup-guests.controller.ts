@@ -12,6 +12,9 @@
  * | `POST …/guests/pass` | a visitor with `x-jeiger-guest-pass` (`@Public()`) | the `otp` throttle |
  * | `GET  …/guests` | the hosts (editors and hosts) | a read |
  * | `POST …/guests/:guestId/approve`, `/decline`, `/admit` | an editor | `@Requires('event.create.meetup')` |
+ * | `POST …/guests/me/qr` | a Going/Approved guest, signed in or by `x-jeiger-guest-pass` (`@Public()`) | the `invitation` throttle; `qr_checkin` asked (TASK-223) |
+ * | `POST …/guests/check-ins` | the hosts (editors and hosts) | **no `@Requires()`, waived `universal`** (`RSVP-3`'s door); `qr_checkin` asked |
+ * | `POST`/`DELETE …/guests/:guestId/check-in` | the hosts | **no `@Requires()`, waived `universal`** (`RSVP-3`'s manual mark) |
  *
  * The guest pass travels in the `x-jeiger-guest-pass` header, never a query string
  * (it would land in logs and `Referer`); the web BFF reads it from the
@@ -21,6 +24,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -39,11 +43,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  CheckInScanSchema,
   MEETUP_ANSWERS,
   MeetupAnswerWriteSchema,
   MeetupEmailCodeRequestSchema,
   MeetupRsvpSettingsWriteSchema,
+  type AttendeeQr,
   type MeetupAnswer,
+  type MeetupCheckIn,
   type MeetupGuestList,
   type MeetupGuestPass,
   type MeetupGuestRow,
@@ -74,13 +81,20 @@ import type { Request } from 'express';
 import { z } from 'zod';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
-import { OtpThrottle as OtpBucket } from '../../../security/throttle-buckets.js';
+import {
+  InvitationThrottle,
+  OtpThrottle as OtpBucket,
+} from '../../../security/throttle-buckets.js';
+import { buildEntitlementContext } from '../../entitlement/can/entitlement-context.js';
+import { buildFlagContext } from '../../flags/flag-context.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { RsvpAnswerDto, RsvpEventParamDto, RsvpQuestionDto } from '../dto/rsvp.dto.js';
+import { CheckInScanDto } from '../dto/waitlist.dto.js';
 import { actorOf, parse, type ActorRequest } from '../rsvp.controller.js';
-import { translateRsvpError } from '../rsvp-errors.js';
+import { RsvpRejectedError, translateRsvpError } from '../rsvp-errors.js';
+import { MeetupCheckInService } from './meetup-check-in.service.js';
 import { MeetupGuestService } from './meetup-guest.service.js';
 
 /** The header a visitor's guest pass rides in. */
@@ -193,7 +207,7 @@ const VerifySchema = MeetupEmailCodeRequestSchema.extend({
   answer: MeetupAnswerWriteSchema,
 }).strict();
 
-type GuestRequest = RequestWithPrincipal & Request;
+type GuestRequest = RequestWithPrincipal & Request & ActorRequest;
 
 function countryOf(request: Request): string | undefined {
   const value = request.headers['cf-ipcountry'];
@@ -203,7 +217,10 @@ function countryOf(request: Request): string | undefined {
 @ApiTags('events')
 @Controller({ path: 'events/:eventId/guests', version: '1' })
 export class MeetupGuestsController {
-  constructor(private readonly guests: MeetupGuestService) {}
+  constructor(
+    private readonly guests: MeetupGuestService,
+    private readonly checkIns: MeetupCheckInService,
+  ) {}
 
   @Get('public')
   @Public()
@@ -394,6 +411,105 @@ export class MeetupGuestsController {
   ): Promise<MeetupGuestRow> {
     return translateRsvpError(async () =>
       this.guests.decide(principal.id, params.eventId, params.guestId, 'admit'),
+    );
+  }
+
+  /*
+   * TASK-223 · `RSVP-3` for a Meetup's guests (q1343). `me/qr` and
+   * `:guestId/check-in` differ from the decision routes in their last segment
+   * and `check-ins` in its length, so none shadows another (P54).
+   */
+
+  @Post('me/qr')
+  @Public()
+  @InvitationThrottle()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Your attendee code for this Meetup, signed in or with your guest pass (RSVP-3).',
+    description:
+      'Going and approved guests only. A POST because it **mints**: every ask replaces the code, ' +
+      'so a forwarded screenshot stops working. Only its SHA-256 is stored.',
+  })
+  @ApiOkResponse({ description: 'The code, shown once, and the scanner window.' })
+  async qr(
+    @Req() request: GuestRequest,
+    @Param() params: RsvpEventParamDto,
+    @Headers(GUEST_PASS_HEADER) pass?: string,
+  ): Promise<AttendeeQr> {
+    const identity =
+      request.user !== undefined
+        ? ({ kind: 'user', userId: request.user.id } as const)
+        : typeof pass === 'string' && pass.length > 0
+          ? ({ kind: 'pass', pass } as const)
+          : null;
+    if (identity === null) {
+      // Nobody we know: the same refusal a guest who is not going gets.
+      return translateRsvpError(async () => {
+        throw new RsvpRejectedError(
+          'checkin_not_attending',
+          'Only a guest who is going has a code for this event.',
+        );
+      });
+    }
+    const country = buildEntitlementContext(request).country;
+    return translateRsvpError(async () =>
+      this.checkIns.mintQr(
+        identity,
+        params.eventId,
+        buildFlagContext(request),
+        country === undefined ? {} : { region: country },
+      ),
+    );
+  }
+
+  @Post('check-ins')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Check a guest in from their scanned code (the hosts).',
+    description:
+      'Inside `RSVP-3`’s window only. A code that names no guest **of this Meetup** answers the ' +
+      'same as one that never existed; a guest already in answers `alreadyCheckedIn`.',
+  })
+  @ApiOkResponse({ description: 'The guest, as the hosts now see them.' })
+  async scan(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: RsvpEventParamDto,
+    @Body() body: CheckInScanDto,
+  ): Promise<MeetupCheckIn> {
+    const write = parse(CheckInScanSchema, { token: body.token });
+    return translateRsvpError(async () =>
+      this.checkIns.scan(actorOf(principal, request), params.eventId, write.token),
+    );
+  }
+
+  @Post(':guestId/check-in')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Check a guest in by hand, from the hosts’ list.' })
+  @ApiOkResponse({ description: 'The guest, as the hosts now see them.' })
+  async checkIn(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: MeetupGuestParamDto,
+  ): Promise<MeetupCheckIn> {
+    return translateRsvpError(async () =>
+      this.checkIns.checkIn(actorOf(principal, request), params.eventId, params.guestId),
+    );
+  }
+
+  @Delete(':guestId/check-in')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Undo a check-in made by mistake.' })
+  @ApiOkResponse({ description: 'The guest, as the hosts now see them.' })
+  async undoCheckIn(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: MeetupGuestParamDto,
+  ): Promise<MeetupCheckIn> {
+    return translateRsvpError(async () =>
+      this.checkIns.undo(actorOf(principal, request), params.eventId, params.guestId),
     );
   }
 }

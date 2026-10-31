@@ -104,6 +104,7 @@ describe('the shapes the API answers', () => {
         firstRsvpAt: null,
         waitlistPosition: null,
         lastSentAt: '2026-10-24T10:00:00.000Z',
+        checkedInAt: null,
       }).status,
     ).toBe('unsubscribed');
   });

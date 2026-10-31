@@ -268,7 +268,7 @@ function useCanScan(): boolean {
  * makes `getUserMedia` reject with no console entry and no prompt, which is
  * exactly the silent failure P83d found on the microphone and geolocation.
  */
-function CameraScanner({
+export function CameraScanner({
   onDetected,
 }: {
   readonly onDetected: (token: string) => void;

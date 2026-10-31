@@ -12,7 +12,12 @@
  *   `HttpOnly` cookie, never shown — and changes it later
  *   (`answerMeetupWithPass`), which sends the pass from that cookie;
  * - the hosts approve, decline or admit (`decideMeetupGuest`) and set the
- *   RSVP settings (`saveMeetupRsvpSettings`).
+ *   RSVP settings (`saveMeetupRsvpSettings`);
+ * - TASK-223 (q1343), the door: a Going guest asks for their attendee code
+ *   (`mintMeetupCode`, signed in or with the pass), and the hosts scan it
+ *   (`scanMeetupCode`) or check a guest in or out by hand (`checkInMeetupGuest`).
+ *   Like `mintAttendeeCode`, the code comes back only in the action's own
+ *   result — never revalidated into a cache, redirected or logged.
  *
  * Every one checks the origin and the CSRF token. A refusal comes back as the
  * API's sentence, on the field it names.
@@ -20,13 +25,18 @@
 
 import { revalidatePath } from 'next/cache';
 import {
+  AttendeeQrSchema,
+  CheckInScanSchema,
   FormAnswerSchema,
   IdSchema,
   MeetupAnswerSchema,
+  MeetupCheckInSchema,
   MeetupGuestPassSchema,
   MeetupRsvpSettingsWriteSchema,
   zonedLocalToIso,
+  type AttendeeQr,
   type MeetupAnswerWrite,
+  type MeetupCheckIn,
   type MyMeetupGuest,
 } from '@jeiger/contracts';
 import { z } from 'zod';
@@ -344,5 +354,107 @@ export async function saveMeetupRsvpSettings(
     return success(null);
   } catch (error) {
     return refusalFrom(error, 'Those settings could not be saved.');
+  }
+}
+
+/* --------------------------------------------------------------- the door */
+
+/**
+ * A Going guest's attendee code (`POST …/guests/me/qr`), signed in or with the
+ * guest pass this page's cookie holds. Every ask replaces the last code.
+ */
+export async function mintMeetupCode(
+  _previous: ActionResult<AttendeeQr> | undefined,
+  form: FormData,
+): Promise<ActionResult<AttendeeQr>> {
+  const refused = await guardOrigin(form);
+  if (refused !== null) return refused;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.', { code: 'not_found' });
+  const [token, pass] = await Promise.all([accessToken(), guestPassFor()]);
+  if (token === undefined && pass === undefined)
+    return failure('Please sign in to do that.', { code: 'unauthenticated' });
+  try {
+    return success(
+      AttendeeQrSchema.parse(
+        await apiFetch<unknown>({
+          forward: await forwardedFromHeaders(),
+          method: 'POST',
+          path: `${guestsPath(eventId)}/me/qr`,
+          ...(token === undefined ? { guestPass: pass } : { accessToken: token }),
+        }),
+      ),
+    );
+  } catch (error) {
+    return refusalFrom(error, 'Your code could not be made.');
+  }
+}
+
+/** The hosts scan a guest's code (`POST …/guests/check-ins`). */
+export async function scanMeetupCode(
+  _previous: ActionResult<MeetupCheckIn> | undefined,
+  form: FormData,
+): Promise<ActionResult<MeetupCheckIn>> {
+  const refused = await guardOrigin(form);
+  if (refused !== null) return refused;
+  const token = await accessToken();
+  if (token === undefined)
+    return failure('Please sign in to do that.', { code: 'unauthenticated' });
+  const eventId = eventIdOf(form);
+  const scan = CheckInScanSchema.safeParse({ token: text(form, 'token') });
+  if (eventId === null) return failure('That event could not be found.', { code: 'not_found' });
+  if (!scan.success) {
+    return failure('Scan or type the guest’s code.', {
+      fieldErrors: [{ path: 'token', code: 'invalid', message: 'Scan or type the guest’s code.' }],
+    });
+  }
+  try {
+    const result = MeetupCheckInSchema.parse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'POST',
+        path: `${guestsPath(eventId)}/check-ins`,
+        body: scan.data,
+        accessToken: token,
+      }),
+    );
+    revalidateEvent(eventId);
+    return success(result);
+  } catch (error) {
+    return refusalFrom(error, 'That code could not be checked in.');
+  }
+}
+
+const CheckInModeSchema = z.enum(['in', 'undo']);
+
+/** The hosts check a guest in by hand, or undo it (`POST`/`DELETE …/guests/:id/check-in`). */
+export async function checkInMeetupGuest(
+  _previous: ActionResult<MeetupCheckIn> | undefined,
+  form: FormData,
+): Promise<ActionResult<MeetupCheckIn>> {
+  const refused = await guardOrigin(form);
+  if (refused !== null) return refused;
+  const token = await accessToken();
+  if (token === undefined)
+    return failure('Please sign in to do that.', { code: 'unauthenticated' });
+  const eventId = eventIdOf(form);
+  const guestId = IdSchema.safeParse(text(form, 'guestId'));
+  const mode = CheckInModeSchema.safeParse(text(form, 'mode'));
+  if (eventId === null || !guestId.success || !mode.success) {
+    return failure('That check-in could not be read.');
+  }
+  try {
+    const result = MeetupCheckInSchema.parse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: mode.data === 'in' ? 'POST' : 'DELETE',
+        path: `${guestsPath(eventId)}/${encodeURIComponent(guestId.data)}/check-in`,
+        accessToken: token,
+      }),
+    );
+    revalidateEvent(eventId);
+    return success(result);
+  } catch (error) {
+    return refusalFrom(error, 'That check-in could not be saved.');
   }
 }

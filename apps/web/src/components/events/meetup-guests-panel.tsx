@@ -31,6 +31,7 @@ import {
 import { meetupGuestLink, resendMeetupInvitation } from '@/actions/meetup-invitations.actions';
 import { decideMeetupGuest, saveMeetupRsvpSettings } from '@/actions/meetup-rsvp.actions';
 import { EventFields } from '@/components/events/event-fields';
+import { GuestCheckIn, MeetupDoorScan } from '@/components/events/meetup-check-in';
 import { errorFor, FormError } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 
@@ -98,6 +99,8 @@ export function MeetupGuestsPanel({
             ? ''
             : ` · ${t('places', { taken: guests.counts.placesTaken, capacity: guests.counts.capacity })}`}
         </p>
+        {/* TASK-223 (q1343): the door — scan a guest's code, or check them in below. */}
+        <MeetupDoorScan csrf={csrf} eventId={eventId} />
         {guests.items.length === 0 ? (
           <p className="text-sm text-foreground-muted">{t('empty')}</p>
         ) : (
@@ -261,6 +264,7 @@ function GuestRow({
         </span>
       </div>
       <FormError result={result} />
+      <GuestCheckIn csrf={csrf} eventId={eventId} guest={guest} />
       {guest.source === 'email' ? (
         <InvitationLinkActions csrf={csrf} eventId={eventId} guest={guest} />
       ) : null}

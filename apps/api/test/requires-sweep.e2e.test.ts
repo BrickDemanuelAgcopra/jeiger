@@ -196,12 +196,23 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * is checked inside the handler like the mailed invitation token.
    */
   { controller: 'MeetupGuestsController', handlers: ['answer'], reason: 'universal' },
+  // TASK-223 · `RSVP-3`: a Meetup's door is `RSVP-3`'s, which no tier sells (q1343).
+  {
+    controller: 'MeetupGuestsController',
+    handlers: ['scan', 'checkIn', 'undoCheckIn'],
+    reason: 'universal',
+  },
   {
     controller: 'MeetupGuestsController',
     handlers: ['emailCode', 'verify'],
     reason: 'no-principal',
   },
-  { controller: 'MeetupGuestsController', handlers: ['answerWithPass'], reason: 'signed-callback' },
+  // TASK-223: `qr` mints a guest's attendee code with the same pass (or a session).
+  {
+    controller: 'MeetupGuestsController',
+    handlers: ['answerWithPass', 'qr'],
+    reason: 'signed-callback',
+  },
   /*
    * P77 · `CS-8`. The pay link: a payer invited by address has no account, and
    * what authorises the intent is the mailed token (hashed at rest, bound to

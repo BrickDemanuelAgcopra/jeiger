@@ -231,6 +231,7 @@ import { RsvpStore } from './rsvp.store.js';
 import { RsvpSeriesSettingsListener } from './settings/series-settings.listener.js';
 import { RsvpSettingsService } from './settings/rsvp-settings.service.js';
 import { MeetupGuestRow } from './meetup/meetup-guest.entity.js';
+import { MeetupCheckInService } from './meetup/meetup-check-in.service.js';
 import { MeetupGuestService } from './meetup/meetup-guest.service.js';
 import { MeetupGuestStore } from './meetup/meetup-guest.store.js';
 import { MeetupGuestsController } from './meetup/meetup-guests.controller.js';
@@ -315,6 +316,8 @@ export class RsvpModule {
         // TASK-173.
         MeetupGuestStore,
         MeetupGuestService,
+        // TASK-223 · `RSVP-3`: the door for a Meetup's guests (q1343).
+        MeetupCheckInService,
         MeetupInvitationService,
         // TASK-174 · `NOT-4`: a Meetup's reminders, scheduled on publish and change.
         MeetupReminders,

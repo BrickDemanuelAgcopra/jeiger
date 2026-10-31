@@ -34,6 +34,7 @@ import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migration
 import { CreateMeetupGuests1789012530000 } from '../../src/migrations/1789012530000-CreateMeetupGuests.js';
 import { MeetupInvitations1789012540000 } from '../../src/migrations/1789012540000-MeetupInvitations.js';
 import { MeetupGuestUploads1789012550000 } from '../../src/migrations/1789012550000-MeetupGuestUploads.js';
+import { MeetupGuestCheckIns1789012800000 } from '../../src/migrations/1789012800000-MeetupGuestCheckIns.js';
 import { CreateOrganizerBroadcasts1789007700000 } from '../../src/migrations/1789007700000-CreateOrganizerBroadcasts.js';
 import { BroadcastSegments1789009800000 } from '../../src/migrations/1789009800000-BroadcastSegments.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
@@ -92,6 +93,8 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       await new BroadcastSegments1789009800000().up(runner);
       await new MeetupInvitations1789012540000().up(runner);
       await new MeetupGuestUploads1789012550000().up(runner);
+      // TASK-223: the check-in columns the entity now selects.
+      await new MeetupGuestCheckIns1789012800000().up(runner);
     } finally {
       await runner.release();
     }

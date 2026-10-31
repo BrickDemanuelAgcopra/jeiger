@@ -883,7 +883,7 @@ function toPolicy(row: MeetupGuestRow): PolicyGuest {
 }
 
 /** A stored guest as the hosts see it (the status before any delivery overlay). */
-function rowView(row: MeetupGuestRow): MeetupGuestRowView {
+export function rowView(row: MeetupGuestRow): MeetupGuestRowView {
   return {
     id: row.id,
     source: row.source,
@@ -895,6 +895,7 @@ function rowView(row: MeetupGuestRow): MeetupGuestRowView {
     firstRsvpAt: UNANSWERED.has(row.status) ? null : row.firstRsvpAt.toISOString(),
     waitlistPosition: null,
     lastSentAt: row.lastSentAt?.toISOString() ?? null,
+    checkedInAt: row.checkedInAt?.toISOString() ?? null,
   };
 }
 
@@ -910,6 +911,8 @@ function mirroredRow(guest: MeetupParticipantGuest): MeetupGuestRowView {
     firstRsvpAt: null,
     waitlistPosition: null,
     lastSentAt: null,
+    // q1343: a participant answers through the cost share and is not on this door list.
+    checkedInAt: null,
   };
 }
 
