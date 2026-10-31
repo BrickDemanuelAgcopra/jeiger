@@ -1,3 +1,0 @@
-- [ ] TASK-223 · RSVP-3 · RSVP-6 · RSVP-8 · PRD §12 q1343 · **Check in a Meetup's guests on the day.** `RSVP-3`'s attendee QR, scanner and door list read only `rsvps`, so a Meetup's `event_guests` (TASK-173) could RSVP but never be checked in. Scope: a Going/Approved guest's own attendee QR on `/events/:id` (signed in, or the guest pass / invitation token), the hosts' scanner and a manual Check in / undo on the guest list, inside `RSVP-3`'s window, one check-in per guest (the +1s counted with them), idempotent; migration `1789012800000` (additive); en + es. Acceptance: unit (the attending rule), `meetup-checkin.integration.test.ts` on PostgreSQL, Playwright `meetup-checkin.spec.ts`; evidence = the CI run id.
-
-Part: Part H
