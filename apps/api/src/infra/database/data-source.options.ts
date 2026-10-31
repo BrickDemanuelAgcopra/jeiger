@@ -22,6 +22,9 @@ import { ENTITIES } from './entity-registry.js';
 export interface DataSourceEnv {
   readonly DATABASE_URL: string;
   readonly DATABASE_POOL_MAX: number;
+  /** Optional so a test or script can leave the pool at pg-pool's own defaults. */
+  readonly DATABASE_POOL_MIN?: number;
+  readonly DATABASE_POOL_IDLE_TIMEOUT_MS?: number;
   readonly OTEL_SERVICE_NAME: string;
 }
 
@@ -109,6 +112,21 @@ export function dataSourceOptionsFrom(
     entities: overrides.entities ?? [...ENTITIES],
 
     poolSize: env.DATABASE_POOL_MAX,
+    // Handed to pg-pool as is (TypeORM's PostgresDriver.createPool spreads
+    // `extra` over `{ max: poolSize }`). pg-pool closes a connection idle for
+    // `idleTimeoutMillis` (10 s by default) only while it holds more than
+    // `min`, and never opens one ahead of need. Without these, a readiness
+    // probe every 10 s kept finding the pool empty and paid DNS, TCP, TLS and
+    // SCRAM each time; under the 2026-10-29 host stalls that broke its 2 s
+    // budget (TASK-169e). `min` cannot exceed `max`.
+    extra: {
+      ...(env.DATABASE_POOL_MIN === undefined
+        ? {}
+        : { min: Math.min(env.DATABASE_POOL_MIN, env.DATABASE_POOL_MAX) }),
+      ...(env.DATABASE_POOL_IDLE_TIMEOUT_MS === undefined
+        ? {}
+        : { idleTimeoutMillis: env.DATABASE_POOL_IDLE_TIMEOUT_MS }),
+    },
     // Shows up in `pg_stat_activity`, which is the first place anyone looks
     // when a connection count or a lock is unexplained.
     applicationName: env.OTEL_SERVICE_NAME,

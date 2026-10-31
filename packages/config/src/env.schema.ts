@@ -74,6 +74,15 @@ export const postgresEnv = {
   DATABASE_SSL_CA_PATH: keyPath().optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200),
   /**
+   * Pool tuning, not a product rule, so here rather than the `config` table
+   * (TASK-169e). The pool keeps up to `DATABASE_POOL_MIN` connections however
+   * long they sit idle (capped at `DATABASE_POOL_MAX`) and closes the rest
+   * after `DATABASE_POOL_IDLE_TIMEOUT_MS`, so the readiness probe finds a
+   * connection open instead of opening one every time.
+   */
+  DATABASE_POOL_MIN: z.coerce.number().int().min(0).max(200).default(2),
+  DATABASE_POOL_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(60_000),
+  /**
    * Migrations refuse to run against a non-local host unless this is set
    * explicitly (CLAUDE.md: "Never run e2e/migrations against non-local DBs").
    */

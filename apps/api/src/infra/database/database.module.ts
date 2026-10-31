@@ -44,6 +44,8 @@ import { DatabaseService } from './database.service.js';
           {
             DATABASE_URL: env.get('DATABASE_URL'),
             DATABASE_POOL_MAX: env.get('DATABASE_POOL_MAX'),
+            DATABASE_POOL_MIN: env.get('DATABASE_POOL_MIN'),
+            DATABASE_POOL_IDLE_TIMEOUT_MS: env.get('DATABASE_POOL_IDLE_TIMEOUT_MS'),
             OTEL_SERVICE_NAME: env.get('OTEL_SERVICE_NAME'),
           },
           { caCertificate: readCaCertificate(env.optional('DATABASE_SSL_CA_PATH')) },
