@@ -336,6 +336,39 @@ export class EventStore {
     return builder.getMany();
   }
 
+  /**
+   * TASK-132b · `HOME-8`: a keyset page of the published events whose
+   * `event_themes` name this product, never an unindexed kind. Like
+   * `publicPage`, who may see each row is not decided here — the caller asks
+   * `EventAccess.canView` of every row this returns.
+   */
+  async forProduct(
+    query: {
+      readonly productId: string;
+      readonly after: string | null;
+      readonly limit: number;
+      readonly excludedTypes: readonly EventType[];
+    },
+    manager?: EntityManager,
+  ): Promise<EventRow[]> {
+    const builder = this.manager(manager)
+      .getRepository(EventRow)
+      .createQueryBuilder('e')
+      .innerJoin(EventThemeRow, 't', 't.event_id = e.id AND t.product_id = :productId', {
+        productId: query.productId,
+      })
+      .where('e.status = :status', { status: 'published' satisfies EventStatus })
+      .orderBy('e.id', 'ASC')
+      // `limit`, not `take`: the join is one theme row per event (its key), so
+      // there is no fan-out for `take`'s distinct sub-query to undo.
+      .limit(query.limit);
+    if (query.excludedTypes.length > 0) {
+      builder.andWhere('e.type NOT IN (:...excluded)', { excluded: [...query.excludedTypes] });
+    }
+    if (query.after !== null) builder.andWhere('e.id > :after', { after: query.after });
+    return builder.getMany();
+  }
+
   async scanIds(after: string | null, limit: number, manager?: EntityManager): Promise<string[]> {
     const rows = await this.manager(manager)
       .getRepository(EventRow)

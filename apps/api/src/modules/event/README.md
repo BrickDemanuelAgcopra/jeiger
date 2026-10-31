@@ -269,6 +269,14 @@ them is `EventAccess.canView`'s group rule through `GROUP_EVENTS` — approved a
 private: active members and `permission.event.edit` holders; otherwise editors only — and every no is a 404. The
 response is a `GroupEventSummary`, which carries no per-viewer value (ADR-059).
 
+## A product's events (TASK-132b)
+
+`GET /products/:productId/events?after=&limit=` (`product-events.controller.ts`, `EventStore.forProduct`): published
+events whose `event_themes` name the product, never `UNINDEXED_EVENT_TYPES`, keyset by id. Each row is asked
+`EventAccess.canView` for this viewer after the page is cut, so a page can be short with a `nextAfter`; a product
+nothing is themed on is an empty page, not a 404 (this module reads no product table). Same `GroupEventSummary`
+items. Order, past events and no flag are PRD §12 q1293's working defaults.
+
 ## The event form's limits (P52)
 
 `GET /events/form-rules` (`form-rules.controller.ts`, authenticated, no `@Requires` — a read) answers the five

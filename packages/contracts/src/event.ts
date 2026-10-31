@@ -789,6 +789,18 @@ export const GroupEventPageSchema = z
   .strict();
 export type GroupEventPage = z.infer<typeof GroupEventPageSchema>;
 
+/**
+ * TASK-132b · `HOME-8`: the events that use a product as their Theme, a keyset
+ * page. The group page's summary, for the same reason — nothing in it is decided
+ * per viewer (no online link). A page can hold fewer than `limit` items: rows
+ * this viewer may not see are dropped after the page is cut, and `nextAfter` is
+ * what says whether there is more.
+ */
+export const ProductEventPageSchema = z
+  .object({ items: z.array(GroupEventSummarySchema), nextAfter: IdSchema.nullable() })
+  .strict();
+export type ProductEventPage = z.infer<typeof ProductEventPageSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * Where an event lives (P86a)

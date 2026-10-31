@@ -1001,6 +1001,39 @@ export async function plantGroupEvent(options: {
   }
 }
 
+/**
+ * TASK-132b: an event that uses a product as its Theme, as
+ * `GET /products/:id/events` lists it — a start ten days out, no organizer, no
+ * group, and one `event_themes` row. The title carries the spec's prefix, so
+ * `cleanUpEvents` removes it (the theme row cascades).
+ */
+export async function plantThemedEvent(options: {
+  readonly productId: string;
+  readonly title: string;
+  readonly status: 'published' | 'draft';
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO events (type, status, title, description, starts_at, duration_min, timezone,
+                           format, is_paid, currency, published_at)
+       VALUES ('meetup', $1, $2, 'A meetup themed on a product.', now() + interval '10 days',
+               120, 'Europe/London', 'in_person', false, 'GBP',
+               CASE WHEN $1 = 'published' THEN now() END)
+       RETURNING id`,
+      [options.status, options.title],
+    );
+    const id = rows[0]!.id;
+    await client.query(
+      `INSERT INTO event_themes (event_id, product_id, position) VALUES ($1, $2, 0)`,
+      [id, options.productId],
+    );
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
 /** Remove events a spec planted, by id. */
 export async function deleteEvents(ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return;
