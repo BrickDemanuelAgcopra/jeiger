@@ -5,7 +5,8 @@
  * What a masonry card (anywhere on it) and a product search result open: the
  * photographs, the price, the description, the business it belongs to, every
  * card action as a button, the product's rating summary and reviews (`REV-1`),
- * and its comments (`HOME-9`). Until TASK-132 this route only redirected to the
+ * its comments (`HOME-9`), and (TASK-132b) the events that use it as their
+ * Theme. Until TASK-132 this route only redirected to the
  * listing's products tab, because no document named a product page; the owner
  * decided one on 2026-10-21.
  *
@@ -35,6 +36,7 @@ import {
   PRODUCT_CARD_ACTION_QUOTA_KEYS,
   PRODUCT_CARD_ACTIONS,
   productCardActionDecision,
+  ProductEventCursorSchema,
   REVIEW_SORTS,
   withAdUnit,
   withTrafficSource,
@@ -51,6 +53,7 @@ import { AnalyticsViewBeacon } from '@/components/analytics/analytics-beacon';
 import { SensitivePhoto } from '@/components/media/sensitive-photo';
 import { ProductActions } from '@/components/products/product-actions';
 import { ProductComments } from '@/components/products/product-comments';
+import { EVENTS_AFTER_PARAM, ProductEvents } from '@/components/products/product-events';
 import { ReviewComposer } from '@/components/reviews/review-composer';
 import { ReviewList } from '@/components/reviews/review-list';
 import { business } from '@/lib/server/business';
@@ -65,7 +68,12 @@ import {
 import { CREATE_PARAM, createEventReasons, resumeOf } from '@/lib/create-event-view';
 import { giftPayable } from '@/lib/server/gifts';
 import { cachedImages } from '@/lib/server/media';
-import { productById, productCommentReplies, productComments } from '@/lib/server/product-page';
+import {
+  productById,
+  productCommentReplies,
+  productComments,
+  productEvents,
+} from '@/lib/server/product-page';
 import { hasSessionCookie } from '@/lib/server/session';
 import { publicSiteUrl } from '@/lib/server/site';
 
@@ -105,18 +113,27 @@ export default async function ProductPage({
   const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
   // q1254: back from sign-in to the create flow a card's child started.
   const resume = resumeOf(query[CREATE_PARAM]);
+  const eventsAfter = toEventCursor(query[EVENTS_AFTER_PARAM]);
 
-  const [t, locale, signedIn, csrf, shop, summary, page, comments, images] = await Promise.all([
-    getTranslations('products'),
-    getLocale(),
-    hasSessionCookie(),
-    csrfToken(),
-    business(product.businessId),
-    reviewSummary('product', product.id),
-    reviews({ entityType: 'product', entityId: product.id, sort, limit: REVIEW_PAGE_SIZE, offset }),
-    productComments(product.id),
-    cachedImages(product.images),
-  ]);
+  const [t, locale, signedIn, csrf, shop, summary, page, comments, images, events] =
+    await Promise.all([
+      getTranslations('products'),
+      getLocale(),
+      hasSessionCookie(),
+      csrfToken(),
+      business(product.businessId),
+      reviewSummary('product', product.id),
+      reviews({
+        entityType: 'product',
+        entityId: product.id,
+        sort,
+        limit: REVIEW_PAGE_SIZE,
+        offset,
+      }),
+      productComments(product.id),
+      cachedImages(product.images),
+      productEvents(product.id, eventsAfter),
+    ]);
   // A product whose listing is gone or hidden has nowhere to be bought.
   if (shop === null) notFound();
 
@@ -258,6 +275,8 @@ export default async function ProductPage({
         </div>
       </article>
 
+      <ProductEvents page={events} path={path} after={eventsAfter} locale={locale} />
+
       {/* A plain wrapper: `ReviewList` is itself the "Reviews" landmark (`#reviews-heading`),
           and a second section labelled by it is a duplicate landmark (axe). */}
       <div id="reviews" className="flex flex-col gap-6">
@@ -393,6 +412,14 @@ function toSort(value: string | string[] | undefined): ReviewSort {
   return (REVIEW_SORTS as readonly string[]).includes(first ?? '')
     ? (first as ReviewSort)
     : 'default';
+}
+
+/** A hand-edited keyset that is not the API's cursor falls back to the first page. */
+function toEventCursor(value: string | string[] | undefined): string | undefined {
+  const first = Array.isArray(value) ? value[0] : value;
+  return first !== undefined && ProductEventCursorSchema.safeParse(first).success
+    ? first
+    : undefined;
 }
 
 function toOffset(value: string | string[] | undefined): number {

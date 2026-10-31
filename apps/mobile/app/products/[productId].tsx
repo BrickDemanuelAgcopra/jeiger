@@ -35,6 +35,7 @@ import {
 import { Badge, Button, formatMoney, GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
 
 import { Gate } from '@/components/Gate';
+import { ProductEvents } from '@/components/ProductEvents';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { product } from '@/lib/api/discovery';
@@ -324,6 +325,9 @@ export default function ProductScreen() {
             </Button>
           </Gate>
         </View>
+
+        {/* TASK-132b · HOME-8: the events that use this product as their Theme. */}
+        <ProductEvents productId={item.id} />
 
         {notice === null ? null : (
           <Text

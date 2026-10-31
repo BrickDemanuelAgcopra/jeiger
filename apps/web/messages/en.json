@@ -4810,6 +4810,14 @@
   },
   "products": {
     "morePhotos": "More photos",
+    "events": {
+      "heading": "Events with this product",
+      "none": "No events use this product yet.",
+      "noMore": "No more events.",
+      "more": "More events",
+      "first": "From the start",
+      "pagesLabel": "More events with this product"
+    },
     "priceOnRequest": "Price on request",
     "stock": {
       "inStock": "In stock",

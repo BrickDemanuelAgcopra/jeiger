@@ -153,6 +153,7 @@ import { EventCapabilities } from './gating/event-capabilities.service.js';
 import { EventService } from './lifecycle/event.service.js';
 import { MeEventsController } from './me-events.controller.js';
 import { GroupEventsController } from './group-events.controller.js';
+import { ProductEventsController } from './product-events.controller.js';
 import { EVENT_NEGOTIATION } from './negotiation/event-negotiation.port.js';
 import { EventInviteeSource } from './invitees/event-invitee.source.js';
 import { CohostAnnouncer } from './cohosts/cohost-announcer.js';
@@ -231,6 +232,8 @@ import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
     MeEventsController,
     // P51 · GRP-1: a group page’s events.
     GroupEventsController,
+    // TASK-132b · HOME-8: a product page's events.
+    ProductEventsController,
     // P49.
     EventSeriesController,
     EventOnlineController,

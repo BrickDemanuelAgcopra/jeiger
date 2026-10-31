@@ -39,6 +39,7 @@ import {
   BusinessSchema,
   CategorySchema,
   CertifiedProgramBadgeSchema,
+  ProductEventPageSchema,
   ProductSchema,
   ProductSummarySchema,
   SearchFilterPanelSchema,
@@ -48,6 +49,7 @@ import {
   type Category,
   type DietaryMark,
   type Product,
+  type ProductEventPage,
   type SearchFilterPanel,
   type SearchQuery,
   type SearchResponse,
@@ -341,6 +343,25 @@ export async function productSearch(input: {
 /** `GET /products/:productId` — the product sheet a card opens. */
 export async function product(productId: string): Promise<Product> {
   return api({ path: `/products/${productId}` }, ProductSchema.loose());
+}
+
+/** How many of a product's events one read brings (TASK-132b), as on the web page. */
+export const PRODUCT_EVENT_PAGE_SIZE = 12;
+
+/**
+ * TASK-132b · `HOME-8`: `GET /products/:id/events` — the published events that
+ * use the product as their Theme, as this viewer may see them, from `after` on.
+ */
+export async function productEvents(productId: string, after?: string): Promise<ProductEventPage> {
+  return api(
+    {
+      path: `/products/${encodeURIComponent(productId)}/events${query({
+        limit: PRODUCT_EVENT_PAGE_SIZE,
+        ...(after === undefined ? {} : { after }),
+      })}`,
+    },
+    ProductEventPageSchema.loose(),
+  );
 }
 
 /**

@@ -22,9 +22,11 @@ import { cache } from 'react';
 import {
   ProductCommentPageSchema,
   ProductCommentSchema,
+  ProductEventPageSchema,
   ProductSchema,
   type ProductComment,
   type ProductCommentPage,
+  type ProductEventPage,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -122,5 +124,29 @@ export async function productCommentReplies(commentId: string): Promise<readonly
     return parsed.success ? parsed.data.items : [];
   } catch {
     return [];
+  }
+}
+
+/** How many of the product's events the page shows at once (TASK-132b). */
+export const PRODUCT_EVENT_PAGE_SIZE = 12;
+
+const NO_EVENTS: ProductEventPage = { items: [], nextAfter: null };
+
+/**
+ * TASK-132b · `HOME-8`: the published events that use this product as their
+ * Theme, as this viewer may see them, from `after` on. A failure is no events,
+ * for the reason comments close: one section must not take the page down.
+ */
+export async function productEvents(productId: string, after?: string): Promise<ProductEventPage> {
+  const params = new URLSearchParams({ limit: String(PRODUCT_EVENT_PAGE_SIZE) });
+  if (after !== undefined) params.set('after', after);
+  try {
+    const payload = await readAsViewer(
+      `/products/${encodeURIComponent(productId)}/events?${params.toString()}`,
+    );
+    const parsed = ProductEventPageSchema.safeParse(payload);
+    return parsed.success ? parsed.data : NO_EVENTS;
+  } catch {
+    return NO_EVENTS;
   }
 }
