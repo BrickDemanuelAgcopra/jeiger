@@ -29,13 +29,14 @@ ignored advisories still appear in every run's log rather than disappearing from
 
 ## Accepted — recorded exceptions
 
-| Advisory                                                                 | Package      | Severity | Recorded   | Review                 |
-| ------------------------------------------------------------------------ | ------------ | -------- | ---------- | ---------------------- |
-| [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr) | `image-size` | high     | 2026-09-07 | next React Native bump |
-| [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) | `image-size` | high     | 2026-09-07 | next React Native bump |
-| [GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv) | `node-forge` | high     | 2026-10-08 | next Expo SDK bump     |
-| [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) | `braces`     | high     | 2026-10-08 | next Detox bump        |
-| [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | `zod` 3.x    | high     | 2026-10-23 | next Expo SDK bump     |
+| Advisory                                                                 | Package                | Severity | Recorded   | Review                                                       |
+| ------------------------------------------------------------------------ | ---------------------- | -------- | ---------- | ------------------------------------------------------------ |
+| [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr) | `image-size`           | high     | 2026-09-07 | next React Native bump                                       |
+| [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) | `image-size`           | high     | 2026-09-07 | next React Native bump                                       |
+| [GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv) | `node-forge`           | high     | 2026-10-08 | next Expo SDK bump                                           |
+| [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm) | `braces`               | high     | 2026-10-08 | next Detox bump                                              |
+| [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | `zod` 3.x              | high     | 2026-10-23 | next Expo SDK bump                                           |
+| [GHSA-qr28-fpjm-wq7f](https://github.com/advisories/GHSA-qr28-fpjm-wq7f) | `decode-uri-component` | high     | 2026-10-29 | Expo SDK 58 (expo-router 58 drops `query-string`) — TASK-218 |
 
 **Both are the same dependency and the same reasoning.**
 
@@ -88,6 +89,45 @@ without moving the CLI onto an API major it was not written for.
 - **What would resolve it.** An `@expo/cli` on `zod >=4.6.6`, through an Expo SDK bump. Re-check on every
   Expo upgrade. While the GHSA is ignored, a direct `zod` below 4.6.6 would not fail the gate either, so a
   `zod` downgrade in any `package.json` is a review stop.
+
+**`decode-uri-component` 0.2.2 (2026-10-29; prod operator's ruling, option (c)).** GHSA-qr28-fpjm-wq7f
+(denial of service through quadratic replacement of percent-encoded runs) covers `<= 0.5.0`, first patched
+`0.5.1`; published 2026-10-29T16:41:28Z, it turned every pull request's audit gate red the same day
+(`main` push run 40931739840 at `d15be6c8`). The chain is `apps/mobile → expo-router 57.0.25 → query-string
+7.1.3 → decode-uri-component 0.2.2`, its only copy.
+
+- **Why not an upgrade.** Every `expo-router` 57.x (to 57.0.29, the newest) declares `query-string ^7.1.3`;
+  `query-string` 7.1.3 is the last 7.x and declares `decode-uri-component ^0.2.2`. Only `expo-router` 58
+  drops `query-string`, and that is an Expo SDK major — TASK-218.
+- **Why not an override.** `0.5.1` is ESM-only (`"type": "module"`, a default export), and `query-string`
+  7.1.3 loads it with `const decodeComponent = require('decode-uri-component')` (`index.js` line 3) and calls
+  `decodeComponent(value)` (line 233). Probed under Node v22.20.0: `require()` returns `{ __esModule, default }`
+  and calling it throws `TypeError: … is not a function` — the override would break expo-router's query
+  parsing. Patching `query-string` to unwrap `.default` was rejected: a third-party file and a change to
+  deep-link resolution, to close an on-device slowdown.
+- **Reachability.** `pnpm why -r decode-uri-component` (2026-10-29):
+
+  ```
+  decode-uri-component@0.2.2
+  └─┬ query-string@7.1.3
+    └─┬ expo-router@57.0.25
+      ├── @expo/cli@57.0.28
+      ├── @expo/router-server@57.0.12 [deduped]
+      └── @jeiger/mobile@0.0.0 (dependencies)
+  Found 1 version of decode-uri-component
+  ```
+
+  In the app, `expo-router` parses the query string of every URL it routes. The worst case is a crafted
+  `jeiger://` or `https://jeiger.com/…` link with long malformed percent-encoded runs (an invitation link sent
+  by another user, say) that slows parsing on the **receiving user's own device** while it opens. No server
+  parses with it, and it touches no data and no authentication.
+
+- **Blast radius in production: none server-side.** No image contains it: the eight images in
+  `infra/docker/images.json` install only `--filter "@jeiger/api..."`, `"@jeiger/game..."` or
+  `"@jeiger/${APP}..."` (`api.Dockerfile` line 82, `colyseus.Dockerfile` line 56, `web.Dockerfile` line 83);
+  each copies `apps/mobile/package.json` for the lockfile only. The web apps do not depend on `query-string`.
+- **What would resolve it.** The Expo SDK 58 upgrade (TASK-218): `expo-router` 58, then this row and the
+  `ignoreGhsas` entry are removed and `pnpm audit --audit-level=high` must still exit 0.
 
 ## Adding an exception
 
