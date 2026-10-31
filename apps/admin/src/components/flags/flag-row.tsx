@@ -101,7 +101,18 @@ export function FlagRow({
 
       {canEdit ? (
         <div className="space-y-3">
-          <form action={saveAction} className="grid gap-3 sm:grid-cols-[10rem_8rem_1fr_auto]">
+          {/*
+           * Keyed by the stored rule. React resets a form once its action
+           * settles, and a native <select> resets to the option it was first
+           * drawn with: without the remount a saved "enabled" snapped back to
+           * "disabled" on screen, and the next Save wrote that back
+           * (owner, 2026-10-31).
+           */}
+          <form
+            key={`${flag.state}|${flag.rolloutPct}|${JSON.stringify(flag.targeting)}|${flag.updatedAt ?? ''}`}
+            action={saveAction}
+            className="grid gap-3 sm:grid-cols-[10rem_8rem_1fr_auto]"
+          >
             {csrfField}
             <input type="hidden" name="key" value={flag.key} />
 

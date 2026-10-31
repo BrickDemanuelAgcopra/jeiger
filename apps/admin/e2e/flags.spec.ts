@@ -90,6 +90,9 @@ test('toggling a flag changes what the public /flags/evaluate answers', async ({
   // The console's own confirmation. `FormMessage` announces every result
   // precisely so a save that did nothing cannot look like one that worked.
   await expect(row.getByText(/\/flags\/evaluate answers the new rule/u)).toBeVisible();
+  // The form shows what was saved, not what it first drew: React resets a form
+  // after its action, and a native <select> went back to "disabled" (2026-10-31).
+  await expect(row.getByLabel('State')).toHaveValue('enabled');
 
   // The criterion. Read with no session, from the public route.
   await expect
