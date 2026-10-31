@@ -114,6 +114,17 @@ describe('CONFIG_KEYS', () => {
     expect(configKey('notification.deep_link_scheme')?.default).toBe('jeiger');
     expect(configKey('notification.web_base_url')?.default).toBe('https://jeiger.com');
     expect(configKey('notification.inbox_retention_days')?.default).toBe(365);
+    // Telnyx support's advice (TASK-111c): 30 s cancelled a carrier failover.
+    expect(configKey('notification.voice_otp_ring_seconds')?.default).toBe(60);
+  });
+
+  it('holds the voice OTP ring time to the 5–120 s Telnyx accepts, in whole seconds', () => {
+    for (const ok of [5, 60, 120]) {
+      expect(parseConfigValue('notification.voice_otp_ring_seconds', ok).success).toBe(true);
+    }
+    for (const bad of [4, 121, 0, -1, 60.5, '60', null]) {
+      expect(parseConfigValue('notification.voice_otp_ring_seconds', bad).success).toBe(false);
+    }
   });
 
   it('refuses a deep-link scheme that is not a URI scheme', () => {

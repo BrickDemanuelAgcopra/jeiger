@@ -33,6 +33,8 @@ function build(
     canCall?: boolean;
     body?: string | undefined;
     callResult?: 'ok' | 'undefined' | 'throws';
+    /** What `notification.voice_otp_ring_seconds` resolves to; the catalogue default is 60. */
+    ringSeconds?: number;
   } = {},
 ) {
   const record = vi.fn((_entry: LogEntry) => Promise.resolve());
@@ -43,20 +45,23 @@ function build(
       : { key: 'account.otp', channel: 'sms', locale: 'en', version: 3, body: options.body },
   );
 
-  const call = vi.fn(async (_message: { to: string; message: string }) => {
+  const call = vi.fn(async (_message: { to: string; message: string; ringSeconds: number }) => {
     if (options.callResult === 'throws') throw new Error('telnyx is down');
     return options.callResult === 'undefined'
       ? undefined
       : { provider: 'telnyx', messageId: 'v3:call-1' };
   });
 
+  const get = vi.fn(async (_key: string) => options.ringSeconds ?? 60);
+
   const service = new VoiceOtpService(
     { resolve } as never,
     { canCall: () => options.canCall !== false, call } as never,
     { record } as never,
+    { get } as never,
   );
 
-  return { service, record, resolve, call };
+  return { service, record, resolve, call, get };
 }
 
 const DEFAULT_BODY =
@@ -82,7 +87,15 @@ describe('placing the call', () => {
     expect(call.mock.calls[0]?.[0]).toEqual({
       to: PHONE,
       message: '1 2 3 4 5 6 is your JEIGER code. It expires in 10 minutes.',
+      ringSeconds: 60,
     });
+  });
+
+  it('rings for notification.voice_otp_ring_seconds, read per call (TASK-111c)', async () => {
+    const { service, call, get } = build({ body: DEFAULT_BODY, ringSeconds: 90 });
+    await service.call(request);
+    expect(get).toHaveBeenCalledWith('notification.voice_otp_ring_seconds');
+    expect(call.mock.calls[0]?.[0]).toMatchObject({ ringSeconds: 90 });
   });
 
   it('resolves the template at the recipient’s locale', async () => {

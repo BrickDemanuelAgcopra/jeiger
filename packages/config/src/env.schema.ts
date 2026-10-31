@@ -309,6 +309,17 @@ export const messagingEnv = {
     .regex(/^\+[1-9]\d{1,14}$/u, 'E.164')
     .optional(),
   /**
+   * The Telnyx account's UUID (`account_sid` in the account-scoped TeXML call's
+   * path, sent as `AccountSid` in every TeXML webhook): an identifier, not a
+   * credential. The voice OTP is placed through
+   * `POST /v2/texml/Accounts/{account_sid}/Calls`, the endpoint that takes a ring
+   * `Timeout` (TASK-111c); unset, "call me instead" is not offered.
+   */
+  TELNYX_ACCOUNT_SID: z
+    .string()
+    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u, 'a UUID')
+    .optional(),
+  /**
    * The outbound voice profile each receptionist or call-tracking number's own
    * TeXML application is created with, so its `<Dial>` can reach the PSTN.
    */

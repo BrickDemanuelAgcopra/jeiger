@@ -5463,6 +5463,19 @@ const notificationKeys = [
     source: 'Feature map §32 (in-app inbox) — ADR-016 working default; no documented value',
     description: 'How long a read in-app inbox item is kept before the sweep removes it.',
   }),
+  define({
+    key: 'notification.voice_otp_ring_seconds',
+    // Telnyx's `Timeout` on the account-scoped TeXML call: 5 to 120, default
+    // 30. Sixty, on Telnyx support's advice (2026-10-29, TASK-111c): the first
+    // carrier on a route can spend ~26 s failing, and at 30 s the failover to
+    // the next one is cancelled before it rings.
+    schema: z.int().min(5).max(120),
+    default: 60,
+    scope: 'global',
+    source:
+      'PRD AUTH-2 (voice fallback); TASK-111c (prod operator, 2026-10-29); developers.telnyx.com/api-reference/texml-rest-commands/initiate-an-outbound-call',
+    description: 'How long the voice OTP call rings before Telnyx gives up, in seconds.',
+  }),
 ] as const;
 
 /*

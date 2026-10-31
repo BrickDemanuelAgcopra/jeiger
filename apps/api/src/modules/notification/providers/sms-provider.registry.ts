@@ -82,7 +82,7 @@ export class SmsProviderRegistry {
    * Whether a voice call can be placed at all.
    *
    * Asked *before* offering the button, so a deployment without
-   * `TELNYX_VOICE_CONNECTION_ID` and `TELNYX_VOICE_FROM_NUMBER` renders "resend the text" rather than a control
+   * `TELNYX_VOICE_CONNECTION_ID`, `TELNYX_VOICE_FROM_NUMBER` and `TELNYX_ACCOUNT_SID` renders "resend the text" rather than a control
    * that fails when pressed. `call()` re-checks, because the two questions are
    * separated by however long a user takes to read the screen.
    */

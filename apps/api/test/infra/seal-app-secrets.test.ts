@@ -46,6 +46,7 @@ const TELNYX_ALL = [
   'TELNYX_PUBLIC_KEY',
   'TELNYX_VOICE_CONNECTION_ID',
   'TELNYX_VOICE_FROM_NUMBER',
+  'TELNYX_ACCOUNT_SID',
   'TELNYX_OUTBOUND_VOICE_PROFILE_ID',
   'TELNYX_VOICE_WEBHOOK_BASE_URL',
 ];
@@ -507,6 +508,16 @@ describe('seal-app-secrets.sh', () => {
       // The same public-key shape the env schema enforces.
       expect(mode).toContain("[TELNYX_PUBLIC_KEY]='^[A-Za-z0-9+/]{43}=$'");
       expect(mode.join(' ')).not.toMatch(/(hex32|openssl|genpkey) /u);
+    });
+
+    it('refuses a voice pair without the account its Calls endpoint is under (TASK-111c)', () => {
+      expect(mode).toContain(
+        '[[ -e ${WORK}/TELNYX_VOICE_CONNECTION_ID && ! -e ${WORK}/TELNYX_ACCOUNT_SID ]] &&',
+      );
+      // The same UUID shape the env schema enforces.
+      expect(mode).toContain(
+        "[TELNYX_ACCOUNT_SID]='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'",
+      );
     });
 
     it('seals from files, strict, into copies, and writes the committed files last', () => {

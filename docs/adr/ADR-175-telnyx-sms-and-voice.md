@@ -35,12 +35,12 @@ None of it is from memory.
 reports **unavailable**; nothing fails at boot. `api-core`, `api-worker` and `notification-worker` start
 with neither vendor's keys set.
 
-| Capability                           | Needs                                                                                                      |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| SMS (`NotificationsService`, OTP)    | `TELNYX_API_KEY`, `TELNYX_MESSAGING_PROFILE_ID`                                                            |
-| The voice OTP (`AUTH-2`)             | `TELNYX_API_KEY`, `TELNYX_VOICE_CONNECTION_ID`, `TELNYX_VOICE_FROM_NUMBER`                                 |
-| Inbound texts (`RST-2`)              | `TELNYX_PUBLIC_KEY`                                                                                        |
-| Receptionist and call-tracking calls | `TELNYX_API_KEY`, `TELNYX_PUBLIC_KEY`, `TELNYX_OUTBOUND_VOICE_PROFILE_ID`, `TELNYX_VOICE_WEBHOOK_BASE_URL` |
+| Capability                           | Needs                                                                                                        |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| SMS (`NotificationsService`, OTP)    | `TELNYX_API_KEY`, `TELNYX_MESSAGING_PROFILE_ID`                                                              |
+| The voice OTP (`AUTH-2`)             | `TELNYX_API_KEY`, `TELNYX_VOICE_CONNECTION_ID`, `TELNYX_VOICE_FROM_NUMBER`, `TELNYX_ACCOUNT_SID` (TASK-111c) |
+| Inbound texts (`RST-2`)              | `TELNYX_PUBLIC_KEY`                                                                                          |
+| Receptionist and call-tracking calls | `TELNYX_API_KEY`, `TELNYX_PUBLIC_KEY`, `TELNYX_OUTBOUND_VOICE_PROFILE_ID`, `TELNYX_VOICE_WEBHOOK_BASE_URL`   |
 
 Production keeps its rule that SMS is the vendor and everywhere else the console sink
 (`ConsoleSmsAdapter`): unchanged, so a test run still cannot text anybody.
@@ -81,6 +81,21 @@ makes the retry land once. Nothing is logged but the event and message ids.
 twice with a pause, every character XML-escaped (ADR-018 §4's rule, unchanged). The connection is a TeXML
 application the owner creates in the portal with an outbound voice profile. The `notification_log`
 provider label becomes `telnyx-voice`.
+
+**Amended by TASK-111c (2026-10-29; prod operator's ruling, option (a)):** the voice OTP is placed through
+the **account-scoped** `POST /v2/texml/Accounts/{TELNYX_ACCOUNT_SID}/Calls`, with `ApplicationSid` (the same
+`TELNYX_VOICE_CONNECTION_ID`), `From`, `To`, inline `Texml` (the "With TeXML" body) and `Timeout` from
+`notification.voice_otp_ring_seconds` (default 60, 5–120). Why: on prod the first carrier on the Telnyx route
+to Globe Philippines answered 480 / Q.850 20 after ~26 s, and the connection-scoped call's 30 s default
+cancelled the failover to the second carrier before it rang (Telnyx support, call `a2790502-…`); the
+connection-scoped endpoint documents no timeout. `TELNYX_ACCOUNT_SID` is the account's UUID — an identifier,
+not a credential, "sent as `AccountSid` in TeXML webhooks" — and is optional: unset, "call me instead" is
+not offered, with no fallback to the connection-scoped call. The account-scoped answer is documented as
+`{ from, to, status }` with no call id, so the voice OTP's `notification_log` row carries no provider id and
+the call is found in the CDRs by time and number. Sources:
+https://developers.telnyx.com/api-reference/texml-rest-commands/initiate-an-outbound-call.md and
+https://developers.telnyx.com/api-reference/texml-rest-commands/create-a-connection-scoped-texml-call.md
+(as published in https://github.com/team-telnyx/openapi, `spec3.json`).
 
 ### 5. The receptionist speaks TeXML, and each number is its own TeXML application
 
@@ -128,7 +143,8 @@ unregistered adapter does; no environment has bought one.
 
 ### 7. Secrets
 
-The chart's `secretKeys` for the three deployables name the seven `TELNYX_*` keys in place of `TWILIO_*`.
+The chart's `secretKeys` for the three deployables name the seven `TELNYX_*` keys in place of `TWILIO_*`
+(eight for api-core and api-worker since TASK-111c, which adds `TELNYX_ACCOUNT_SID`).
 The bootstrap secrets mode no longer asks for any SMS credential: an environment runs without SMS, as it
 runs without `SMTP_URL`. `seal-app-secrets.sh <env> --telnyx` merges the real values into the three
 existing SealedSecrets, each read at a hidden prompt (`read -s`), shape-checked, written only to the 0700
