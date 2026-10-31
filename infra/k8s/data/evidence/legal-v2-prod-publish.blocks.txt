@@ -1,0 +1,157 @@
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# LEGAL v2 · prod publish of the Terms of Service, the Privacy Policy and the Law Enforcement
+# Guidelines through the CMS. v1 of this publish DRAFT (2026-10-31). PROD ONLY.
+#
+# CONTENT: ops/legal-pages @ 2ac83e2e (the content the operator ACKED on 2026-10-28: c246d1c5's
+# RPS restoration plus 2ac83e2e's "Cancel the date" split). The operator's 2026-10-31 message names
+# 2963de2f, which is an older head of the same branch (before the RPS restoration); this DRAFT
+# publishes 2ac83e2e and refuses any other content. Three files, each held to its sha256:
+#   a4519d6fe6d2330027242578f5db0c33537eac9d3b4ce5f27fa30d77d6e7b6db  docs/legal/pages/terms.cms.json
+#   ed72972e1fee1bcb5383c6970e7336846798515a4ba761945c7f88cf05220510  docs/legal/pages/privacy.cms.json
+#   efd7c4e389c86faf4241e8e64d3241727c076e5672648da130c7c25be8daae8e  docs/legal/pages/law-enforcement.page.cms.json
+# All three parse against @jeiger/contracts' CMS_BODY_SCHEMAS (legal, legal, page), checked by
+# local Claude 2026-10-31.
+#
+# LIVE TODAY (read 2026-10-31): nothing. GET https://api.jeiger.com/api/v1/cms/legal/terms and
+# …/legal/privacy answer 404 "There is no such legal document."; …/cms/pages/law-enforcement 404.
+# So this CREATES the three documents (legal/terms, legal/privacy, page/law-enforcement), saves
+# each draft and publishes it as version 1. Both legal documents carry requiresAcceptance: true:
+# every signed-in account is asked to accept them on its next visit.
+#
+# WAITS FOR (the operator confirms each before the owner runs L2):
+#   G1  #181 (TASK-211, the loser confirms before paying) deployed to PROD: the Terms describe it.
+#   G2  legal@jeiger.com inbound tested: a mail from outside reaches the owner (Cloudflare Email
+#       Routing rule). The pages name that address.
+#   G3  Gemini billing as the operator set it (the Privacy Policy names the AI provider terms).
+#   G4  rps_challenge and virtual_goods both still OFF in prod. L2 reads them and refuses to write
+#       anything if either is not `disabled`.
+#
+# The owner's password and authenticator code are typed only at getpass prompts (nothing echoed,
+# never an argument, never a file). The access token lives in the Python process only.
+# Every command runs as the owner on jeiger-1 over `ssh -t brick@84.247.158.100`, in ONE shell
+# session, in the checkout where `--smtp-url` was sealed. It writes nothing to any repository.
+
+# ==================================================================================================
+# L1 · read-only: the content is the acked commit, byte for byte, and nothing is live yet
+# ==================================================================================================
+git fetch origin --prune && git merge-base --is-ancestor 2ac83e2e origin/ops/legal-pages && echo 'acked-content-on-branch|yes'
+for f in terms.cms.json privacy.cms.json law-enforcement.page.cms.json; do
+  git show "2ac83e2e:docs/legal/pages/$f" | sha256sum | sed "s/ .*/  $f/"
+done
+for p in legal/terms legal/privacy pages/law-enforcement; do
+  curl -sS -o /dev/null -w "live|$p|%{http_code}\n" "https://api.jeiger.com/api/v1/cms/$p"
+done
+# EXPECT: acked-content-on-branch|yes; the three hashes in the header, in that order; and
+# live|legal/terms|404, live|legal/privacy|404, live|pages/law-enforcement|404.
+# A different hash: STOP. A 200: someone published already — STOP and paste it.
+
+# ==================================================================================================
+# L2 · publish (owner: password + authenticator code at hidden prompts)
+# ==================================================================================================
+D="$(mktemp -d)"; chmod 700 "$D"
+for f in terms.cms.json privacy.cms.json law-enforcement.page.cms.json; do git show "2ac83e2e:docs/legal/pages/$f" >"$D/$f"; done
+read -rp 'owner email: ' OWNER_EMAIL
+OWNER_EMAIL="$OWNER_EMAIL" python3 -I - "$D" <<'PY'
+import os
+import getpass, hashlib, json, sys, urllib.error, urllib.request
+D = sys.argv[1]
+API = "https://api.jeiger.com/api/v1"
+WANT = {
+    "terms.cms.json": "a4519d6fe6d2330027242578f5db0c33537eac9d3b4ce5f27fa30d77d6e7b6db",
+    "privacy.cms.json": "ed72972e1fee1bcb5383c6970e7336846798515a4ba761945c7f88cf05220510",
+    "law-enforcement.page.cms.json": "efd7c4e389c86faf4241e8e64d3241727c076e5672648da130c7c25be8daae8e",
+}
+DOCS = [("legal", "terms", "terms.cms.json"), ("legal", "privacy", "privacy.cms.json"),
+        ("page", "law-enforcement", "law-enforcement.page.cms.json")]
+bodies = {}
+for name, want in WANT.items():
+    raw = open(f"{D}/{name}", "rb").read()
+    if hashlib.sha256(raw).hexdigest() != want:
+        sys.exit(f"STOP: {name} is not the acked content")
+    bodies[name] = json.loads(raw)
+
+def call(method, path, body=None, token=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(API + path, data=data, method=method)
+    req.add_header("content-type", "application/json")
+    if token: req.add_header("authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"null")
+
+email = os.environ["OWNER_EMAIL"].strip()  # not secret; python's stdin is this program
+st, res = call("POST", "/auth/login", {"email": email, "password": getpass.getpass("password (not echoed): ")})
+if st != 200: sys.exit(f"login|{st} {res.get('code') if res else ''}")
+if res.get("mfaRequired"):
+    st, res = call("POST", "/auth/mfa/verify", {"mfaToken": res["mfaToken"], "method": "totp",
+                                                "code": getpass.getpass("authenticator code (not echoed): ").strip()})
+    if st != 200: sys.exit(f"mfa|{st} {res.get('code') if res else ''}")
+token = res["tokens"]["accessToken"]
+print("signed-in|yes")
+
+for key in ("rps_challenge", "virtual_goods"):
+    st, flag = call("GET", f"/admin/flags/{key}", token=token)
+    print(f"flag|{key}|{st}|{flag.get('state') if st == 200 else '-'}")
+    if st != 200 or flag.get("state") != "disabled":
+        sys.exit("STOP: G4 does not hold; nothing was written")
+
+for type_, key, name in DOCS:
+    st, listing = call("GET", f"/admin/cms/documents?type={type_}&limit=100", token=token)
+    if st != 200: sys.exit(f"list|{type_}|{st}")
+    found = [d for d in listing["items"] if d["key"] == key]
+    if found and found[0]["publishedVersion"] is not None:
+        sys.exit(f"STOP: {type_}/{key} is already published (version {found[0]['publishedVersion']}); nothing more written")
+    if found:
+        doc_id = found[0]["id"]
+        st, _ = call("PUT", f"/admin/cms/documents/{doc_id}/draft", {"draft": bodies[name]}, token)
+        print(f"draft|{type_}/{key}|{st}")
+    else:
+        st, created = call("POST", "/admin/cms/documents", {"type": type_, "key": key, "draft": bodies[name]}, token)
+        print(f"create|{type_}/{key}|{st}")
+        if st != 201: sys.exit(f"STOP: {json.dumps(created)[:400]}")
+        doc_id = created["id"]
+    st, pub = call("POST", f"/admin/cms/documents/{doc_id}/publish", token=token)
+    print(f"publish|{type_}/{key}|{st}|id={doc_id}|version={pub.get('publishedVersion') if st == 200 else json.dumps(pub)[:300]}")
+    if st != 200: sys.exit("STOP")
+PY
+rm -rf "$D"; unset OWNER_EMAIL
+# EXPECT exactly (ids differ):
+#   signed-in|yes
+#   flag|rps_challenge|200|disabled
+#   flag|virtual_goods|200|disabled
+#   create|legal/terms|201
+#   publish|legal/terms|200|id=<uuid>|version=1
+#   create|legal/privacy|201
+#   publish|legal/privacy|200|id=<uuid>|version=1
+#   create|page/law-enforcement|201
+#   publish|page/law-enforcement|200|id=<uuid>|version=1
+# Keep the three ids (R1 uses them). Any STOP, 4xx or traceback: paste it. A STOP before the first
+# create wrote nothing. A STOP after one publish leaves that one document live: paste the output;
+# re-running L2 refuses the published one by name and does not touch it.
+
+# ==================================================================================================
+# V1 · verify (anyone; public reads)
+# ==================================================================================================
+for p in legal/terms legal/privacy pages/law-enforcement; do
+  curl -sS "https://api.jeiger.com/api/v1/cms/$p" | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin); p = sys.argv[1]
+print("v1|%s|version=%s|title=%s" % (p, d.get("version"), (d.get("title") or d.get("locales", {}).get("en", {}).get("title"))))' "$p"
+done
+for u in legal/terms legal/privacy p/law-enforcement; do curl -sS -o /dev/null -w "web|$u|%{http_code}\n" "https://jeiger.com/$u"; done
+# EXPECT: v1|legal/terms|version=1|title=JEIGER Terms of Service, v1|legal/privacy|version=1|…,
+# v1|pages/law-enforcement|…; web|…|200 three times. (Local Claude then reads each page's rendered
+# text in a browser and checks it against the acked files.)
+
+# ==================================================================================================
+# R1 · take it down (the owner, or on the operator's word): unpublish each document by its L2 id
+# ==================================================================================================
+#   Same sign-in as L2, then for each id: POST /api/v1/admin/cms/documents/<id>/unpublish → 200.
+#   Revisions and acceptances stay; GET /cms/legal/<kind> returns 404 again. Local Claude writes
+#   that block with the ids filled in when it is needed (a new sha, a new ack).
+#
+# AFTER V1: local Claude records the three ids and V1's output in the legal task record; the Canva
+# submission (TASK-177b) may then cite https://jeiger.com/legal/privacy and /legal/terms.
