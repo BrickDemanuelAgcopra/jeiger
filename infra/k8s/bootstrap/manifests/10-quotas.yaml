@@ -341,6 +341,11 @@ spec:
 #
 # so `limits.cpu` moves 20 -> 24 and 28 -> 32 (2.8 and 3.8 of headroom, room for
 # a CronJob pod and a surge); requests, memory and pods still fit unchanged.
+#
+# TASK-169f raised redis-haproxy's CPU limit 200m -> 500m (2 replicas plus one
+# surge pod: +0.9) and each redis-exporter's 100m -> 250m (3 pods: +0.45), both
+# throttled on every node on 2026-10-29; requests unchanged. limits.cpu peaks at
+# 22.55 of 24 in staging-data and 29.55 of 32 in prod-data. No ceiling moves.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
