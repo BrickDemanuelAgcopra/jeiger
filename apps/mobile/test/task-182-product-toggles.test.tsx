@@ -56,6 +56,10 @@ jest.mock('@/lib/api/feed', () => ({
   rateProduct: (...args: unknown[]) => mockFeed.rateProduct(...args),
   recordProductAction: (...args: unknown[]) => mockFeed.recordProductAction(...args),
   createEventDraft: (...args: unknown[]) => mockFeed.createEventDraft(...args),
+  // TASK-200's refusal reasons are a pure rule the screen calls on every read:
+  // without it here the read throws and the screen draws its error state.
+  cardCreateEventReasons:
+    jest.requireActual<typeof import('@/lib/api/feed')>('@/lib/api/feed').cardCreateEventReasons,
 }));
 
 import { ApiError } from '@/lib/api/client';

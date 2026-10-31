@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Meetup end to end on prod — the flags and Free's four Meetup cells (owner, 2026-10-31).
+#
+# TASK-172..175, TASK-171, TASK-222, TASK-223 · EVT-14, EVT-15, EVT-16, RSVP-3, RSVP-6..9, NOT-3,
+# NOT-4, EVT-13, CS-8 · PRD §12 q1341 (B), q1342, q1343, q1344 (owner, 2026-10-31: "turn on the meetup
+# flags in prod"; the four Meetup capabilities on Free). No operator step: the owner ruled on
+# 2026-10-31 that Claude tags and ships, the owner runs the prod writes, Claude runs the reads.
+#
+# WAITS FOR: v0.7.14 on prod (its release seeds the new flag rows; before it, five keys do not exist).
+#
+# State read 2026-10-31 (read-only, api-core v0.7.13): meetup_cohosts, qr_checkin disabled {};
+# the TASK-172..175/222 keys absent (seeded by v0.7.14). Free's cells: event.create.meetup true,
+# events.per_month {"limit": 3, "period": "monthly"}, gift.send true, groups.max {"limit": 1}.
+#
+# ---- V0 · before (read-only; Claude) ---------------------------------------------------------
+#   bash meetup-flags-prod.blocks.txt before   keeps ./meetup-flags-prod.before.txt
+#
+# ---- F1 · the flags (owner, https://admin.jeiger.com, signed in with TOTP) -------------------
+#   System ▸ Feature flags → for EACH of these ten: State = enabled, Targeting = {} (everyone),
+#   Rollout % as is. Save.
+#     meetup_cohosts  invitation_style  meetup_rsvp  meetup_guest_import  meetup_reminders
+#     meetup_blasts  event_share_qr  meetup_guest_media  meetup_organizer_payee  qr_checkin
+#   (`qr_checkin` is RSVP-3's door scanner for every event kind, not only a Meetup's.)
+#
+# ---- F2 · Free's cells (owner, same console) -------------------------------------------------
+#   Subscriptions ▸ Entitlements → Free. Save matrix REPLACES the whole matrix, so re-enter EVERY
+#   row V0 printed exactly as printed, then add:
+#     event.cohosts                    true
+#     event.invitation_style.custom    true
+#     event.guest_import               true
+#     event.blast                      true
+#   → Save matrix. Cached matrices lapse within entitlement.cache_ttl_seconds (≤ 60 s).
+#
+# ---- V1–V2 · verify (read-only; Claude) ------------------------------------------------------
+#   bash meetup-flags-prod.blocks.txt verify
+#     V1: anonymous /flags/evaluate answers True for all ten (polled ≤ 2 min).
+#     V2: the ten rows are enabled with {}; Free holds every V0 cell unchanged plus the four.
+#
+# ---- R1–R2 · rollback (owner), then `rolledback` (Claude) ------------------------------------
+#   R1: each of the ten back to the State and Targeting V0 printed (disabled {}). Save.
+#   R2: Free's matrix back to exactly V0's cells. Save matrix.
+#   Turning meetup_organizer_payee off stops NEW venueless settlements; one already opened keeps
+#   its payee and is still charged and paid out (the terms are fixed when it opens).
+set -euo pipefail
+export LC_ALL=C
+API=https://api.jeiger.com/api/v1
+SSH=/c/Windows/System32/OpenSSH/ssh.exe
+BEFORE=./meetup-flags-prod.before.txt
+FLAGS=(meetup_cohosts invitation_style meetup_rsvp meetup_guest_import meetup_reminders
+  meetup_blasts event_share_qr meetup_guest_media meetup_organizer_payee qr_checkin)
+NEW_CELLS=(event.cohosts event.invitation_style.custom event.guest_import event.blast)
+mode="${1:?usage: bash meetup-flags-prod.blocks.txt before|verify|rolledback}"
+stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+case "$mode" in before) want="" ;; verify) want=True ;; rolledback) want=False ;; *) stop "unknown mode: $mode" ;; esac
+[ "$mode" = before ] || [ -s "$BEFORE" ] || stop "no $BEFORE here: run 'before' first, from this directory"
+echo "== meetup flags $mode, $(date -u +%FT%TZ)"
+
+if [ "$mode" != before ]; then
+  # V1 · the API's anonymous answer (Targeting {} makes it the same for everybody).
+  for i in $(seq 1 8); do
+    got=$(curl -s -m 20 "$API/flags/evaluate" | python -I -c '
+import json, sys
+flags = json.load(sys.stdin)["flags"]
+print(" ".join(f"{k}={flags.get(k)}" for k in sys.argv[1:]))' "${FLAGS[@]}" | tr -d '\015')
+    echo "   V1 attempt $i: $got"
+    bad=$(tr ' ' '\n' <<<"$got" | grep -v "=$want\$" || true)
+    [ -z "$bad" ] && break
+    [ "$i" = 8 ] && stop "V1: not $want yet: $bad"
+    sleep 15
+  done
+fi
+
+keys=$(printf "'%s'," "${FLAGS[@]}"); keys=${keys%,}
+out="$("$SSH" -o BatchMode=yes -o ConnectTimeout=15 brick@84.247.158.100 'bash -s' <<REMOTE
+sudo -n k3s kubectl -n prod get deploy api-core -o jsonpath='image|{.spec.template.spec.containers[0].image}{"\n"}'
+sudo -n k3s kubectl -n prod-data exec -i pg-jeiger-2 -c postgres -- psql -X -q -d jeiger -At -F "|" <<'SQL'
+BEGIN READ ONLY;
+SELECT 'flag', key, state, rollout_pct, targeting_json::text FROM feature_flags WHERE key IN ($keys) ORDER BY key;
+SELECT 'cell', e.feature_key, e.value_json::text FROM plans p JOIN entitlements e ON e.plan_id = p.id
+ WHERE p.audience = 'consumer' AND p.slug = 'free' ORDER BY e.feature_key;
+ROLLBACK;
+SQL
+REMOTE
+)"
+out="$(tr -d '\015' <<<"$out")"
+printf '%s\n' "$out"
+grep -q '^cell|' <<<"$out" || stop "no Free cells read (the read failed?)"
+cells() { grep '^cell|' "$@" | sort; }
+newcell() { local c; for c in "${NEW_CELLS[@]}"; do [ "$1" = "cell|$c|true" ] && return 0; done; return 1; }
+
+case "$mode" in
+before)
+  [ "$(grep -c '^flag|' <<<"$out")" = "${#FLAGS[@]}" ] || stop "not every flag row exists yet: is v0.7.14 live?"
+  printf '%s\n' "$out" >"$BEFORE"
+  echo "== BEFORE snapshot kept in $BEFORE"
+  ;;
+verify)
+  for f in "${FLAGS[@]}"; do
+    grep -qE "^flag\|$f\|enabled\|[0-9]+\|\{\}$" <<<"$out" || stop "V2: $f is not enabled with targeting {}"
+  done
+  while IFS= read -r line; do
+    grep -qxF -- "$line" <<<"$out" || stop "V2: F2 dropped or changed a Free cell V0 printed: $line"
+  done < <(cells "$BEFORE")
+  for c in "${NEW_CELLS[@]}"; do grep -qxF "cell|$c|true" <<<"$out" || stop "V2: Free lacks $c = true"; done
+  while IFS= read -r line; do
+    grep -qxF -- "$line" "$BEFORE" || newcell "$line" || stop "V2: Free has a cell nobody asked for: $line"
+  done < <(cells <<<"$out")
+  echo '== VERIFY PASSED'
+  ;;
+rolledback)
+  [ "$(grep '^flag|' "$BEFORE" | sort)" = "$(grep '^flag|' <<<"$out" | sort)" ] || stop "R1: flag rows differ from V0's"
+  [ "$(cells "$BEFORE")" = "$(cells <<<"$out")" ] || stop "R2: Free's cells differ from V0's"
+  echo '== ROLLBACK VERIFIED'
+  ;;
+esac
