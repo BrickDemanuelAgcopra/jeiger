@@ -259,9 +259,10 @@ describe('the secret stays out of argv, logs and the workflow', () => {
     expect(smoke).not.toMatch(/^\s*set -[a-z]*x/mu);
   });
 
-  it('reaches both smoke runs of deploy.yml as an environment secret', () => {
+  it('reaches the smoke run of deploy.yml as an environment secret', () => {
+    // One run since the owner's 2026-10-31 ruling retired the staging stage (f48054da).
     expect(
       deployYml.match(/SMOKE_ADMIN_TOTP_SECRET: \$\{\{ secrets\.SMOKE_ADMIN_TOTP_SECRET \}\}/gu),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
   });
 });

@@ -3,10 +3,11 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "description": "Unit tests (jest). test/p106h-api.test.ts and test/p106s-affiliate.test.tsx read the web's English messages and its iOS association route, outside this package, which does not depend on @jeiger/web, so a change to either must invalidate a cached result (TASK-148b). apps/api/test/infra/turbo-test-inputs.test.ts holds this list to what the tests read.",
+      "description": "Unit tests (jest). test/p106h-api.test.ts and test/p106s-affiliate.test.tsx read the web's English messages and its iOS association route, outside this package, which does not depend on @jeiger/web, so a change to either must invalidate a cached result (TASK-148b); test/p211b-rps-payment.test.tsx reads both of its message files, English and Spanish (TASK-211b). apps/api/test/infra/turbo-test-inputs.test.ts holds this list to what the tests read.",
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/web/messages/en.json",
+        "$TURBO_ROOT$/apps/web/messages/**",
         "$TURBO_ROOT$/apps/web/src/app/.well-known/apple-app-site-association/route.ts"
       ]
     }
