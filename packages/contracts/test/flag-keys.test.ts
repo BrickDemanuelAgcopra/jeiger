@@ -299,11 +299,15 @@ describe('FLAG_KEYS', () => {
     expect(FLAG_GATED_FEATURE_KEYS.toSorted()).toEqual([...new Set(gatedFromCatalogue)].toSorted());
   });
 
-  it('leaves most feature keys unflagged', () => {
-    // A sanity floor rather than an exact number: if a later prompt wires every
+  it('leaves a share of feature keys unflagged', () => {
+    // A sanity bound rather than an exact number: if a later prompt wires every
     // feature key to a flag, `can()` step 1 becomes a lookup on every request
     // and this should be a deliberate decision, not a drift.
-    expect(FLAG_GATED_FEATURE_KEYS.length).toBeLessThan(FEATURE_KEYS.length / 2);
+    // Half until 2026-10-31, when the Meetup lane's switches (TASK-172..176:
+    // custom style, guest import, blasts, greeting cards) made it 38 of 75. Flag
+    // records are read through `FlagsService`'s cache, so the bound moves to two
+    // thirds, deliberately; the next move needs the same reasoning.
+    expect(FLAG_GATED_FEATURE_KEYS.length).toBeLessThan((FEATURE_KEYS.length * 2) / 3);
   });
 });
 

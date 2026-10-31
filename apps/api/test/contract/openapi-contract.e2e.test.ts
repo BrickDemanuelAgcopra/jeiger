@@ -460,7 +460,9 @@ describe('the published OpenAPI contract', () => {
     // person reads is each task's diff (P101g's: 16 paths), which the platform's
     // growth does not lengthen — so the bound moves with it, deliberately and
     // in a reviewed commit, rather than the digest being made to say less.
-    expect(bytes).toBeLessThan(750_000);
+    // 750 KB until 2026-10-31: the Meetup lane (TASK-172..176, TASK-222, TASK-223 —
+    // RSVP, invitations, photos, cards, check-in) took it to 757,794 bytes.
+    expect(bytes).toBeLessThan(900_000);
   });
 
   it('covers the whole surface, reads and writes alike', () => {
