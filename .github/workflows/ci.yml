@@ -985,7 +985,10 @@ jobs:
     runs-on: ${{ case(vars.CI_RUNNER == 'hosted', 'ubuntu-24.04', 'jeiger-ci') }}
     # The consumer suite alone ran 52 minutes on WebKit with the stack's own
     # start on top; at 60 its Chromium twin was cancelled mid-run (TASK-108g).
-    timeout-minutes: 90
+    # 90 until 2026-10-31: web 2/2 on WebKit took 93 minutes with the Meetup
+    # specs (TASK-172..175, TASK-223), every test passed, and the job was
+    # cancelled at the limit (run 41227694614).
+    timeout-minutes: 120
     permissions:
       contents: read
     strategy:
