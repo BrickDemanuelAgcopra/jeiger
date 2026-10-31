@@ -1,0 +1,169 @@
+# DRAFT — DO NOT RUN until the prod operator's ack (sha256 of this file).
+#
+# TASK-177 · EVT-18 · PRD §12 q1269, q1286 — Design with Canva on PROD. v1 (2026-10-31). PROD ONLY:
+# the owner has ruled out staging (operator, 2026-10-31), so this replaces the staging DRAFT v2 on
+# ops/task-177-staging-canva-secret, which is obsolete and is never run.
+#
+# What it does: seals CANVA_CLIENT_SECRET into prod's jeiger-api-core (held to the live
+# SealedSecret first), and writes prod's canva.client_id, canva.redirect_uris and the canva.design
+# entitlement cell. The `canva` FLAG STAYS OFF, for everyone including the owner. Why (operator's
+# 3b, read 2026-10-31 on origin/main 59aa8acc):
+#   - The flag system CAN target one user: state `beta` with targeting.cohort = [<user id>]
+#     (flag-evaluator.ts: beta is on only when context.userId is in targeting.cohort). can()'s flag
+#     step passes the caller's id (entitlement-resolver.service.ts:185), so @Requires('canva.design')
+#     would let the owner through.
+#   - BUT CanvaService.resolve() calls `this.flags.isOn('canva')` with NO context
+#     (canva.service.ts:156), and it is what /me/canva (status), connect, the callback and import
+#     use. With no userId a `beta` flag is off for everyone (and `rollout` too), so a flag aimed at
+#     the owner leaves Canva unavailable for the owner as well. `enabled` with targeting {} is the
+#     only state resolve() sees as on, and that is everyone.
+#   So: off here. Turning it on for the owner only needs a small code change (resolve() passes the
+#   caller's id) and a separate DRAFT (V2 below). The operator asks the owner.
+#
+# The client secret is typed only at seal-app-secrets.sh's two `read -s` prompts, from the owner's
+# password manager: never in chat, a file, an argument or this block. The client id
+# OC-AaFr14H3JIXv goes only in prod's `canva.client_id` config row (O1).
+#
+# WAITS FOR:
+#   P1  v0.7.11 (it contains #158's merge d2f0e5c2) deployed to PROD and its run green. On
+#       2026-10-31 prod api-core runs ghcr.io/brickdemanuelagcopra/api-core:v0.7.10, which does
+#       not contain #158 (https://jeiger.com/api/canva/callback answers 404 today).
+#
+# Shape: 1–2 read-only checks → 3 probe → 4 seal (writes one repo file in the node's checkout) →
+# 5 check the diff → 6 copy back; local Claude opens the 1-file sealed-manifest PR; operator review;
+# merge → A1 apply + restart → O1 owner config + entitlement (flag stays off) → V1 verify. R1 rolls
+# back. Unless a step says PowerShell, every command runs as the owner on jeiger-1 over
+# `ssh -t brick@84.247.158.100` (the script reads from a terminal), in the checkout where
+# `--smtp-url` was sealed, in ONE shell session (step 2 uses step 1's $MERGE).
+
+# ==================================================================================================
+# 1 · the checkout is main, contains #158's merge, and has the live check (read-only)
+# ==================================================================================================
+git fetch origin --prune --tags && git checkout --detach origin/main
+MERGE="$(git log origin/main --first-parent --merges --format=%H -1 --grep='^Merge pull request #158 from ')"
+printf 'merge|%s\n' "${MERGE:-NONE}"
+[[ -n $MERGE ]] && git merge-base --is-ancestor "$MERGE" HEAD && echo 'head-contains-158|yes'
+awk '/^if [[][[] [$]MODE == --canva-secret []][]]; then$/,/^fi$/' infra/k8s/bootstrap/seal-app-secrets.sh |
+  grep -c '^  held_to_cluster jeiger-api-core$' | sed 's/^/canva-live-check|/'
+grep -c '^held_to_cluster() {$' infra/k8s/bootstrap/seal-app-secrets.sh | sed 's/^/helper-defined|/'
+grep -c 'CANVA_CLIENT_SECRET' infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml | sed 's/^/committed-canva-keys|/'
+git rev-parse --show-toplevel | sed 's/^/checkout|/'
+# EXPECT: merge|d2f0e5c2… (40 hex), head-contains-158|yes, canva-live-check|1, helper-defined|1,
+# committed-canva-keys|0 (first seal), and the checkout path (step 6 copies from it).
+# merge|NONE, no head-contains line, or any other count: STOP.
+
+# ==================================================================================================
+# 2 · prod api-core runs a tag that contains #158 (read-only)
+# ==================================================================================================
+IMG="$(sudo k3s kubectl -n prod get deployment api-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
+REF="${IMG%%@*}"; TAG="${REF##*:}"
+printf 'image|%s\ntag|%s\n' "$IMG" "$TAG"
+git merge-base --is-ancestor "$MERGE" "refs/tags/${TAG}" && echo 'tag-contains-158|yes'
+sudo k3s kubectl -n prod rollout status deployment/api-core --timeout=120s
+# EXPECT: tag|v0.7.11 (or later), tag-contains-158|yes, and "successfully rolled out". No
+# tag-contains-158 line (tag|v0.7.10, or "fatal: … not a valid object"): STOP — P1 has not happened.
+
+# ==================================================================================================
+# 3 · probe (writes nothing, contacts no cluster): kubectl reads a key from a pipe. Expect "cHJvYmU=".
+# ==================================================================================================
+printf '%s' probe | sudo kubectl create secret generic canva-probe --dry-run=client -o yaml \
+  --from-file=PROBE=/dev/stdin | grep -o 'PROBE: .*'
+
+# ==================================================================================================
+# 4 · seal CANVA_CLIENT_SECRET into prod's jeiger-api-core (two hidden prompts)
+# ==================================================================================================
+sudo infra/k8s/bootstrap/seal-app-secrets.sh prod --canva-secret
+# Before it asks, it holds the committed prod jeiger-api-core manifest to the LIVE SealedSecret key
+# by key (held_to_cluster). A key that differs, or a live object it cannot read: it refuses, seals
+# nothing and asks for nothing — STOP and paste the output.
+# Otherwise: the client secret, twice, pasted from the password manager (nothing is echoed). It
+# must end "sealed CANVA_CLIENT_SECRET into …/prod/jeiger-api-core.sealedsecret.yaml".
+
+# ==================================================================================================
+# 5 · exactly one added CANVA_CLIENT_SECRET line in that one file, nothing else
+# ==================================================================================================
+git status --porcelain
+git diff --numstat
+git diff -- infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml | grep -c '^+    CANVA_CLIENT_SECRET: Ag'
+git diff -- infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml | grep '^[-+] ' | cut -c1-40
+# EXPECT: one " M infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml"; numstat "1 0 …";
+# the count 1; and only "+    CANVA_CLIENT_SECRET: Ag…" — 40 characters of ciphertext, not a
+# value. Anything else: STOP and paste it; `git checkout -- infra/k8s/secrets` restores the file.
+
+# ==================================================================================================
+# 6 · copy back (owner, PowerShell on the PC), then reset the node's checkout
+# ==================================================================================================
+#   $s = "<the scratchpad path local Claude gives you>"
+#   scp "brick@84.247.158.100:<checkout from step 1>/infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml" "$s\jeiger-api-core.prod.sealed.yaml"
+#   ssh brick@84.247.158.100 "cd <checkout from step 1> && git checkout -- infra/k8s/secrets && git status --porcelain | wc -l"   # must print 0
+# Then local Claude checks the copy against main (only the added CANVA_CLIENT_SECRET line differs,
+# every other line byte-identical) and opens the 1-file sealed-manifest PR from main with steps
+# 1–5's raw output. The operator reviews it; local Claude merges after VERDICT: approve.
+
+# ==================================================================================================
+# A1 · apply + restart (owner on jeiger-1, after that PR merges, from its MERGE commit)
+# ==================================================================================================
+#   git fetch origin && git checkout --detach <the sealed-manifest PR's merge sha, from git rev-parse>
+#   sudo k3s kubectl apply -f infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml
+#   sudo k3s kubectl -n prod get sealedsecret jeiger-api-core -o jsonpath='{.metadata.generation} {.status.conditions[?(@.type=="Synced")].status}'; echo
+#                                    # generation +1 and Synced True, before the restart
+#   sudo k3s kubectl -n prod get secret jeiger-api-core -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}' | tr ' ' '|' | grep -c 'CANVA_CLIENT_SECRET'
+#                                    # 1 — a key name, never a value
+#   sudo k3s kubectl -n prod rollout restart deployment/api-core
+#   sudo k3s kubectl -n prod rollout status deployment/api-core --timeout=10m
+
+# ==================================================================================================
+# O1 · configuration (OWNER, prod admin console https://admin.jeiger.com), after A1
+# ==================================================================================================
+#   System ▸ Global Settings, scope global:
+#     canva.client_id      = OC-AaFr14H3JIXv
+#     canva.redirect_uris  = ["https://jeiger.com/api/canva/callback"]
+#   That one URL and no other: no staging, www or localhost entry. (canva.authorize_url,
+#   canva.api_base_url and canva.export_hosts stay at their catalogued defaults:
+#   https://www.canva.com/api/oauth/authorize, https://api.canva.com/rest and
+#   ["export-download.canva.com"].)
+#   Subscriptions ▸ Entitlements ▸ the default consumer plan: canva.design = true.
+#     (Every /me/canva route is @Requires('canva.design'); with no cell, can() refuses it.)
+#   System ▸ Feature Flags ▸ canva: LEAVE IT OFF (disabled). Do not touch it in this DRAFT.
+
+# ==================================================================================================
+# V1 · verify, dark (owner on jeiger-1). Reads only.
+# ==================================================================================================
+sudo k3s kubectl -n prod rollout status deployment/api-core --timeout=120s
+sudo k3s kubectl -n prod get deployment api-core -o jsonpath='ready|{.status.readyReplicas}/{.spec.replicas}'; echo
+sudo k3s kubectl -n prod logs -l app.kubernetes.io/name=api-core --all-containers --tail=-1 --since=30m |
+  grep -c -e 'Environment validation failed' -e 'canva.redirect_uris' -e 'canva.authorize_url or canva.api_base_url' |
+  sed 's/^/config-errors|/'
+curl -sS -o /dev/null -w 'callback-route|%{http_code}\n' https://jeiger.com/api/canva/callback
+# EXPECT: "successfully rolled out", ready|N/N (the same N), config-errors|0, and callback-route
+# |303 (apps/web/src/app/api/canva/callback/route.ts answers a request with no code/state with a
+# 303 to /?canva=failed). 404 means the web image predates #158: STOP.
+# Design with Canva stays unavailable to everyone: the flag is off. The live walk the operator
+# asked for (connect → open design → export → cover set, as the owner, with screenshots) cannot
+# run with the flag off; it is V2.
+
+# ==================================================================================================
+# V2 · NOT PART OF THIS ACK — owner-only flag + the live walk (a separate DRAFT, new sha)
+# ==================================================================================================
+#   Needs: a code change so CanvaService.resolve() passes the caller's id to flags.isOn (one
+#   small PR, operator-reviewed, shipped in a release), and the owner's OK. Then the flag goes
+#   `beta` with targeting.cohort = [<owner's user id>], and local Claude walks connect → open design
+#   → export → cover set in the owner's signed-in browser, with screenshots. Only the dev@jeiger.com
+#   Canva team can connect while the app is in Draft (q1269).
+
+# ==================================================================================================
+# R1 · rollback (V1 fails with O1's values right)
+# ==================================================================================================
+#   1. The flag is already off: Design with Canva is unavailable whatever the Secret holds.
+#   2. Local Claude: a PR reverting the sealed-manifest PR (`git revert -m 1 <its merge sha>`); the
+#      operator reviews; local Claude merges after VERDICT: approve.
+#   3. Owner on jeiger-1, from the revert's MERGE commit:
+#        git fetch origin && git checkout --detach <the revert's merge sha, from git rev-parse>
+#        sudo k3s kubectl apply -f infra/k8s/secrets/prod/jeiger-api-core.sealedsecret.yaml
+#        sudo k3s kubectl -n prod get sealedsecret jeiger-api-core -o jsonpath='{.metadata.generation} {.status.conditions[?(@.type=="Synced")].status}'; echo
+#        sudo k3s kubectl -n prod get secret jeiger-api-core -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}' | tr ' ' '|' | grep -c 'CANVA_CLIENT_SECRET'
+#                                    # expect 0; a 1 means STOP and report
+#        sudo k3s kubectl -n prod rollout restart deployment/api-core
+#        sudo k3s kubectl -n prod rollout status deployment/api-core --timeout=10m
+#   4. Re-run V1: config-errors|0. The config rows and the entitlement cell may stay: without the
+#      flag and the secret they do nothing.
