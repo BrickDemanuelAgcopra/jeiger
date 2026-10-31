@@ -125,6 +125,12 @@ Each one is a small PR with its PRD IDs cited; the CI run is the evidence. When 
 - Footer links to /legal/terms, /legal/privacy and /p/law-enforcement in all three apps ride with the docs PR.
 - legal@jeiger.com inbound: the owner's job (Cloudflare Email Routing; the click path is with the owner).
 
+## Owner ruling 2026-10-31: no Gemini
+
+The owner ruled, directly to the prod operator (2026-10-31), that JEIGER does not use Google (Gemini) and will not consider it (too expensive; only cheap models are used). The Privacy Policy names Anthropic and OpenAI only. Exactly two sentences changed, in both PRIVACY-POLICY.md and privacy.cms.json: the AI-features paragraph ("use the APIs of Anthropic and OpenAI") and the sub-processors list ("AI processing: Anthropic and OpenAI."). Every other Google mention stays (sign-in with Google, Apple/Google payments and push, Maps, Google Calendar). The publish gate G3 (Gemini billing) is dropped.
+
+Operational consequence: prod's AI configuration (`ai.providers`, `integration_providers`) must never select `google`. Prod has no AI keys sealed today for any vendor. Adding Google later needs a Privacy Policy update (a new hash and a new ack) first.
+
 ## Research sources (official pages, read 2026-10-26)
 
 - **Yelp:** Privacy Policy and ToS (updated 2025-10-01, effective 2026-01-01), Content Guidelines, Event Terms.
