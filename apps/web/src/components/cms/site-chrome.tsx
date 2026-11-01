@@ -14,6 +14,7 @@
  * - no session, or nothing to accept, draws no prompt.
  */
 
+import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import type { LegalDocumentKind } from '@jeiger/contracts';
 
@@ -42,9 +43,11 @@ export async function SiteHeaderNav({
 }
 
 /**
- * The footer. With no published `footer` menu the built-in footer is the
- * copyright line alone: a link to a legal page nobody has published yet would
- * be a link to a 404.
+ * The footer. With no published `footer` menu the built-in footer links the
+ * Terms and the Privacy Policy **that are published** — a link to a legal page
+ * nobody has published yet would be a link to a 404 — and the copyright line.
+ * Before 2026-11-01 it was the copyright line alone, so the legal pages, once
+ * live, were reachable from nowhere (owner, 2026-11-01).
  */
 export async function SiteFooter({
   signedIn,
@@ -52,6 +55,7 @@ export async function SiteFooter({
   readonly signedIn: boolean;
 }): Promise<React.JSX.Element> {
   const [t, menu] = await Promise.all([getTranslations('cms'), cmsNavigation('footer', signedIn)]);
+  const legal = menu === null ? await publishedLegalLinks() : [];
   return (
     <footer className="border-t border-border">
       <nav
@@ -59,12 +63,35 @@ export async function SiteFooter({
         className="mx-auto flex w-full max-w-app flex-col gap-6 px-4 py-8 text-sm sm:px-8"
       >
         {menu === null ? null : <CmsFooterNav items={menu.items} />}
+        {legal.length === 0 ? null : (
+          <ul className="flex flex-wrap gap-x-6 gap-y-2" data-slot="footer-legal">
+            {legal.map((kind) => (
+              <li key={kind}>
+                <Link href={`/legal/${kind}`} className="underline-offset-4 hover:underline">
+                  {t(kind === 'terms' ? 'footerTerms' : 'footerPrivacy')}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="text-foreground-muted">
           {t('copyright', { year: new Date().getUTCFullYear() })}
         </p>
       </nav>
     </footer>
   );
+}
+
+/** The built-in footer's legal documents, each only once it is published. */
+async function publishedLegalLinks(): Promise<('terms' | 'privacy')[]> {
+  try {
+    const locale = await cmsLocale();
+    const kinds = ['terms', 'privacy'] as const;
+    const views = await Promise.all(kinds.map((kind) => legalDocument(kind, locale)));
+    return kinds.filter((_, index) => views[index] !== null);
+  } catch {
+    return [];
+  }
 }
 
 /** Announcements for everybody, and the consent prompt for a signed-in account. */

@@ -4290,6 +4290,8 @@
     "opensInNewTab": "(opens in a new tab)",
     "footerLabel": "Footer",
     "copyright": "© {year} JEIGER",
+    "footerTerms": "Terms of Service",
+    "footerPrivacy": "Privacy Policy",
     "dismiss": "Dismiss",
     "announcementDismiss": "Dismiss “{title}”",
     "announcementMore": "Learn more",
