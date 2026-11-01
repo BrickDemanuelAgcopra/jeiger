@@ -250,7 +250,13 @@ describe('Design with Canva (EVT-18)', () => {
   });
 
   function world(
-    options: { redirectUris?: string[]; exportHosts?: string[]; maxBytes?: number } = {},
+    options: {
+      redirectUris?: string[];
+      exportHosts?: string[];
+      maxBytes?: number;
+      /** The flag's cohort: on only for these ids. Absent, on for everybody. */
+      cohort?: string[];
+    } = {},
   ) {
     const config: Record<string, unknown> = {
       'canva.client_id': CLIENT_ID,
@@ -279,7 +285,12 @@ describe('Design with Canva (EVT-18)', () => {
         optional: (key: string) => (key === 'CANVA_CLIENT_SECRET' ? CLIENT_SECRET : undefined),
         isProduction: false,
       } as never,
-      { isOn: async (key: string) => key === 'canva' } as never,
+      {
+        isOn: async (key: string, context: { userId?: string } = {}) =>
+          key === 'canva' &&
+          (options.cohort === undefined ||
+            (context.userId !== undefined && options.cohort.includes(context.userId))),
+      } as never,
       {
         canManage: async (_type: string, eventId: string, principal: { id: string }) =>
           editors.has(`${principal.id}:${eventId}`),
@@ -386,7 +397,7 @@ describe('Design with Canva (EVT-18)', () => {
     );
     fake.calls.length = 0;
     fake.refreshDelayMs = 300;
-    const resolved = await service.resolve();
+    const resolved = await service.resolve(user);
     if (resolved === undefined) throw new Error('unavailable');
 
     const tokens = await Promise.all([
@@ -415,7 +426,7 @@ describe('Design with Canva (EVT-18)', () => {
       [user],
     );
     fake.refuseRefresh = true;
-    const resolved = await service.resolve();
+    const resolved = await service.resolve(user);
     if (resolved === undefined) throw new Error('unavailable');
     expect((await refusal(service.accessToken(user, resolved))).reason).toBe('reconnect');
     expect((await service.status(user)).status).toBe('reconnect');
@@ -516,6 +527,16 @@ describe('Design with Canva (EVT-18)', () => {
     const { service } = world({ redirectUris: ['https://elsewhere.test/api/canva/callback'] });
     expect((await service.status(randomUUID())).available).toBe(false);
     expect((await refusal(service.connect(as(randomUUID()), null))).reason).toBe('unavailable');
+  });
+
+  it('reads the flag for the caller, so a beta cohort reaches only its members (q1269)', async () => {
+    const owner = randomUUID();
+    const { service } = world({ cohort: [owner] });
+    expect((await service.status(owner)).available).toBe(true);
+    const stranger = randomUUID();
+    expect((await service.status(stranger)).available).toBe(false);
+    expect((await refusal(service.connect(as(stranger), null))).reason).toBe('unavailable');
+    expect((await service.connect(as(owner), null)).authorizationUrl).toContain('client_id=');
   });
 
   it('erases an account’s connection and designs, revoking the refresh token first', async () => {

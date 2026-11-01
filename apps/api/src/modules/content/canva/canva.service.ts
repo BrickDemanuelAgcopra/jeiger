@@ -151,9 +151,15 @@ export class CanvaService {
     @InjectRedis('cache') private readonly redis: RedisKeyValue,
   ) {}
 
-  /** Everything needed to talk to Canva, or `undefined` when it is unavailable. */
-  async resolve(): Promise<ResolvedCanva | undefined> {
-    if (!(await this.flags.isOn('canva'))) return undefined;
+  /**
+   * Everything needed to talk to Canva, or `undefined` when it is unavailable.
+   *
+   * The flag is read for the caller, so a `beta` cohort reaches exactly the
+   * people in it: while Canva reviews the app only its team can connect, and
+   * the owner turns it on for themselves alone (PRD §12 q1269, 2026-10-31).
+   */
+  async resolve(userId: string): Promise<ResolvedCanva | undefined> {
+    if (!(await this.flags.isOn('canva', { userId }))) return undefined;
     const [clientId, redirectUris, authorizeUrl, apiBaseUrl, webBase] = await Promise.all([
       this.config.get('canva.client_id'),
       this.config.get('canva.redirect_uris'),
@@ -182,7 +188,7 @@ export class CanvaService {
   }
 
   async status(userId: string): Promise<CanvaStatus> {
-    const [resolved, row] = await Promise.all([this.resolve(), this.find(userId)]);
+    const [resolved, row] = await Promise.all([this.resolve(userId), this.find(userId)]);
     return {
       available: resolved !== undefined,
       connected: row !== undefined,
@@ -196,7 +202,7 @@ export class CanvaService {
     eventId: string | null,
     now: Date = new Date(),
   ): Promise<CanvaConnectStart> {
-    const resolved = await this.require();
+    const resolved = await this.require(principal.id);
     const state = randomBytes(32).toString('base64url');
     const { verifier, challenge } = pkcePair();
     const record: StateRecord = {
@@ -245,7 +251,7 @@ export class CanvaService {
         'That Canva connection has expired or was not started here. Start again.',
       );
     }
-    const resolved = await this.require();
+    const resolved = await this.require(principal.id);
     let tokens: CanvaTokens;
     try {
       tokens = await this.http.exchangeCode(
@@ -291,7 +297,7 @@ export class CanvaService {
   /** Open this event's design in Canva: created the first time, reopened after. */
   async openDesign(principal: Principal, eventId: string): Promise<{ editUrl: string }> {
     await this.requireEditor(principal, eventId);
-    const resolved = await this.require();
+    const resolved = await this.require(principal.id);
     const existing = await this.dataSource.manager.findOne(CanvaDesignRow, {
       where: { userId: principal.id, eventId },
     });
@@ -326,7 +332,7 @@ export class CanvaService {
     now: () => number = Date.now,
   ): Promise<MediaRow> {
     await this.requireEditor(principal, eventId);
-    const resolved = await this.require();
+    const resolved = await this.require(principal.id);
     const design = await this.dataSource.manager.findOne(CanvaDesignRow, {
       where: { userId: principal.id, eventId },
     });
@@ -572,8 +578,8 @@ export class CanvaService {
     return { clientId, clientSecret, apiBaseUrl };
   }
 
-  private async require(): Promise<ResolvedCanva> {
-    const resolved = await this.resolve();
+  private async require(userId: string): Promise<ResolvedCanva> {
+    const resolved = await this.resolve(userId);
     if (resolved === undefined) {
       throw new CanvaRejectedError('unavailable', 'Design with Canva is not available.');
     }
