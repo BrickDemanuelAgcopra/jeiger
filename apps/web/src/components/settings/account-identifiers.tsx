@@ -88,7 +88,10 @@ export function AccountIdentifiers({
               type="email"
               label={t('newEmail')}
               hint={t('newEmailHint')}
-              autoComplete="email"
+              // A new address is typed, never autofilled: the browser offers
+              // whatever address it saved last, which may be another account's
+              // (the owner, 2026-11-01).
+              autoComplete="off"
               required
               {...(errorFor(change, 'email') === undefined
                 ? {}
