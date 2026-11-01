@@ -73,9 +73,13 @@ function endsInANumber(host: string): boolean {
   return /^(?:\d+|0x[0-9a-f]*)$/u.test(labels[labels.length - 1] ?? '');
 }
 
-/** A host outside brackets: no bracket in it, and a dotted quad if it ends in a number. */
+/**
+ * A host outside brackets: no bracket and no colon in it (`x:443:80` has two
+ * ports and is no address to WHATWG, fast-check seed -242759283), and a dotted
+ * quad if it ends in a number.
+ */
 function isNameOrDottedQuad(host: string): boolean {
-  if (/[[\]]/u.test(host)) return false;
+  if (/[[\]:]/u.test(host)) return false;
   return !endsInANumber(host) || DOTTED_QUAD.test(host);
 }
 

@@ -3860,7 +3860,13 @@ export async function cleanUpConsentedReviews(userIds: readonly string[]): Promi
   }
 }
 
-/** An administrator's offer on a requested licence, as the console would make it (TASK-106m). */
+/**
+ * An administrator's offer on a requested licence, as the console would make it (TASK-106m).
+ *
+ * It starts a day ago, but never before this UTC month: on the 1st a day ago is
+ * last month, the licence then owes two periods, and the spec's one free
+ * invoice is two (CI red all of 2026-11-01).
+ */
 export async function offerDataLicence(
   licenceId: string,
   terms: { readonly priceMinor: number; readonly currency: string; readonly text: string },
@@ -3869,7 +3875,7 @@ export async function offerDataLicence(
   try {
     await client.query(
       `UPDATE data_licences
-          SET status = 'offered', starts_at = now() - interval '1 day',
+          SET status = 'offered', starts_at = GREATEST(now() - interval '1 day', date_trunc('month', now(), 'UTC')),
               ends_at = now() + interval '90 days', price_minor = $2, currency = $3, terms = $4,
               offered_at = now(), updated_at = now()
         WHERE id = $1`,
