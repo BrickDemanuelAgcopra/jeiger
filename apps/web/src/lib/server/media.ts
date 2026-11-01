@@ -42,6 +42,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { IMAGE_VARIANT_NAMES } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
+import { accessToken } from '@/lib/server/session';
 
 export interface ResolvedImage {
   /** The widest rung, as the `src` fallback for a browser with no `srcset`. */
@@ -128,6 +129,27 @@ export async function cachedImage(mediaId: string): Promise<ResolvedImage | unde
 
   try {
     const media = await apiFetch<MediaPayload>({ path: `/media/${mediaId}` });
+    return pickVariant(media);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * One media item **as this viewer may see it**, uncached.
+ *
+ * {@link cachedImage} is anonymous, so a photo of an entity that is not public
+ * yet — a draft event's cover — is "not visible to you" there even for the
+ * organizer who set it. The API answers a manager with a signed URL when the
+ * request carries their session, so a page whose subject is not public asks
+ * through here instead (owner, 2026-11-01: a Canva cover set on a draft did
+ * not show on its own event page).
+ */
+export async function viewerImage(mediaId: string): Promise<ResolvedImage | undefined> {
+  try {
+    const token = await accessToken();
+    if (token === undefined) return await cachedImage(mediaId);
+    const media = await apiFetch<MediaPayload>({ path: `/media/${mediaId}`, accessToken: token });
     return pickVariant(media);
   } catch {
     return undefined;

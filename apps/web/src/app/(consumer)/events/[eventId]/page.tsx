@@ -103,6 +103,7 @@ import {
   cardImages,
   drawableUnasked,
   toResolvedImage,
+  viewerImage,
 } from '@/lib/server/media';
 import {
   fundraisingDonors,
@@ -206,7 +207,10 @@ export default async function EventPage({
     // put the controls a cover needs (q633). The album below draws its own.
     event.coverMediaId === null
       ? Promise.resolve(undefined)
-      : cachedImage(event.coverMediaId).then(drawableUnasked),
+      : // A draft's cover is visible to its managers only, so it is read as the viewer.
+        (published ? cachedImage(event.coverMediaId) : viewerImage(event.coverMediaId)).then(
+          drawableUnasked,
+        ),
     cardImages(theme.map((product) => ({ id: product.id, imageIds: product.images }))),
     organizer ? eventParticipants(event.id) : Promise.resolve([]),
     organizer && event.venueBusinessId !== null
