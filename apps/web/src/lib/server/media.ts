@@ -42,6 +42,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { IMAGE_VARIANT_NAMES } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { accessToken } from '@/lib/server/session';
 
 export interface ResolvedImage {
@@ -149,7 +150,11 @@ export async function viewerImage(mediaId: string): Promise<ResolvedImage | unde
   try {
     const token = await accessToken();
     if (token === undefined) return await cachedImage(mediaId);
-    const media = await apiFetch<MediaPayload>({ path: `/media/${mediaId}`, accessToken: token });
+    const media = await apiFetch<MediaPayload>({
+      path: `/media/${mediaId}`,
+      accessToken: token,
+      forward: await forwardedFromHeaders(),
+    });
     return pickVariant(media);
   } catch {
     return undefined;

@@ -288,9 +288,11 @@ test.afterAll(async () => {
  *
  * The per-page figures are deliberately generous: this runs against a
  * standalone build talking to a live API, and a slow answer should fail the
- * assertion it is about rather than the sweep it is inside.
+ * assertion it is about rather than the sweep it is inside. At 1.5 s a page the
+ * 144-page `h1` sweep took 2.1 min on one CI box and ran out at 3.6 min on a
+ * slower one, three attempts running (run 41329667047), so it is 2.5 s.
  */
-const NAVIGATION_MS_PER_PAGE = 1_500;
+const NAVIGATION_MS_PER_PAGE = 2_500;
 
 /**
  * One screen's navigation plus a full axe analysis, in its own test (TASK-132).
