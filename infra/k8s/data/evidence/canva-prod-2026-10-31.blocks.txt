@@ -17,6 +17,15 @@
 # stays on the owner's account alone (a936ccb9-3d92-4f56-8c06-0be8b8723e6a, "Brick D Agcopra").
 #
 # Order: C0 → C1–C3 → C4 → C5 → L1–L2 → W → P → (Canva approves) → G.
+#
+# DONE 2026-11-01 (owner ran it; Claude read each step back): C2–C3 sealed + applied (manifest
+# committed 08196ba7), C4 config, C5 Free's nine cells, C0 canva beta cohort [a936ccb9…] at
+# 02:04:18Z. L2 published at the owner's word with NO flag precondition (owner 2026-11-01: the
+# rps_challenge/virtual_goods check dropped — rps_challenge has been enabled for US/CA since
+# 2026-10-25 and the Terms describe it): legal/terms 9d59f783-a904-4448-b66f-0cec689b7f44,
+# legal/privacy 3d1e1a29-4bd8-4a2d-9634-2b7173ff8d1b, page/law-enforcement
+# d8cfbc17-cf53-41c9-9ecc-358ec6f8758a, all version 1; jeiger.com/legal/terms, /legal/privacy and
+# /p/law-enforcement render their headings. Left: W (walk + recording), P (submit), G.
 
 # ==================================================================================================
 # C0 · the flag on your account only (admin console, now — before or after v0.7.16 is fine)
@@ -27,7 +36,7 @@
 #     Save. (Before v0.7.16 a beta flag is off for everyone, you included; from v0.7.16, you only.)
 
 # ==================================================================================================
-# C1 · on jeiger-1: the checkout Claude copied there (read-only checks)
+# C1 · on jeiger-1: the checkout the owner cloned from Claude's bundle (read-only checks)
 # ==================================================================================================
 #   PowerShell:  ssh -t brick@84.247.158.100
 cd ~/jeiger-canva && git log --format='head|%h %s' -1 && git status --porcelain | wc -l
@@ -145,12 +154,6 @@ if res.get("mfaRequired"):
     if st != 200: sys.exit(f"mfa|{st} {res.get('code') if res else ''}")
 token = res["tokens"]["accessToken"]
 print("signed-in|yes")
-
-for key in ("rps_challenge", "virtual_goods"):
-    st, flag = call("GET", f"/admin/flags/{key}", token=token)
-    print(f"flag|{key}|{st}|{flag.get('state') if st == 200 else '-'}")
-    if st != 200 or flag.get("state") != "disabled":
-        sys.exit("STOP: G4 does not hold; nothing was written")
 
 for type_, key, name in DOCS:
     st, listing = call("GET", f"/admin/cms/documents?type={type_}&limit=100", token=token)
