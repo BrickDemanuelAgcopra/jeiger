@@ -4286,12 +4286,21 @@
       }
     }
   },
+  "supportPage": {
+    "title": "Soporte",
+    "intro": "¿Preguntas sobre un evento, tu cuenta o un pago? Estamos para ayudarte.",
+    "emailLead": "Escríbenos a",
+    "membersLead": "¿Has iniciado sesión? También puedes",
+    "membersLink": "enviar una solicitud de soporte y seguir su estado",
+    "canva": "¿Usas JEIGER con Canva? Escribe a la misma dirección, menciona Canva e incluye el enlace del evento si se trata de una portada."
+  },
   "cms": {
     "opensInNewTab": "(se abre en una pestaña nueva)",
     "footerLabel": "Pie de página",
     "copyright": "© {year} JEIGER",
     "footerTerms": "Términos del servicio",
     "footerPrivacy": "Política de privacidad",
+    "footerSupport": "Soporte",
     "dismiss": "Cerrar",
     "announcementDismiss": "Cerrar «{title}»",
     "announcementMore": "Más información",

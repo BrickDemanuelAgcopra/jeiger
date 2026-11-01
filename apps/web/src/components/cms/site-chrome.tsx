@@ -47,7 +47,8 @@ export async function SiteHeaderNav({
  * Terms and the Privacy Policy **that are published** — a link to a legal page
  * nobody has published yet would be a link to a 404 — and the copyright line.
  * Before 2026-11-01 it was the copyright line alone, so the legal pages, once
- * live, were reachable from nowhere (owner, 2026-11-01).
+ * live, were reachable from nowhere (owner, 2026-11-01). `/support` is a page
+ * of this app, so it is always linked.
  */
 export async function SiteFooter({
   signedIn,
@@ -63,7 +64,7 @@ export async function SiteFooter({
         className="mx-auto flex w-full max-w-app flex-col gap-6 px-4 py-8 text-sm sm:px-8"
       >
         {menu === null ? null : <CmsFooterNav items={menu.items} />}
-        {legal.length === 0 ? null : (
+        {menu !== null ? null : (
           <ul className="flex flex-wrap gap-x-6 gap-y-2" data-slot="footer-legal">
             {legal.map((kind) => (
               <li key={kind}>
@@ -72,6 +73,11 @@ export async function SiteFooter({
                 </Link>
               </li>
             ))}
+            <li>
+              <Link href="/support" className="underline-offset-4 hover:underline">
+                {t('footerSupport')}
+              </Link>
+            </li>
           </ul>
         )}
         <p className="text-foreground-muted">

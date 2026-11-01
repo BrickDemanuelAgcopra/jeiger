@@ -90,6 +90,13 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/talkative')).toBe(false);
   });
 
+  it('lets a visitor read how to reach support (owner, 2026-11-01)', () => {
+    expect(isPublicPath('/support')).toBe(true);
+    expect(isPublicPath('/supporters')).toBe(false);
+    // Filing a request is a member's, and stays behind the session.
+    expect(isPublicPath('/settings/support')).toBe(false);
+  });
+
   it('lets a visitor read the plans and follow an ad to a listing or a product (TASK-094a)', () => {
     const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
     expect(isPublicPath('/plans')).toBe(true);

@@ -130,6 +130,8 @@ const PUBLIC_PREFIXES: readonly string[] = [
    */
   '/p',
   '/legal',
+  // How to reach JEIGER for help (owner, 2026-11-01): read before any sign-in.
+  '/support',
   /*
    * The plan screen (TASK-094a · `PLAN-1`). A price list is read before
    * deciding to register, and `GET /plans` is `@Public()` for that reason; the
