@@ -51,7 +51,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   chooseRenderMode,
   cycleResultFor,
-  REVEAL_HOLD_MS,
   type CosmeticItem,
   RpsRoomEmoteRelaySchema,
   RpsRoomMatchDecidedSchema,
@@ -92,6 +91,7 @@ import {
 } from '@/lib/game/sound';
 import { arenaCosmeticsOf } from '@/lib/game/cosmetics';
 import { toResolution, toViewState, type ArenaPresentation } from '@/lib/game/view-state';
+import { SWING_HOLD_MS } from '@/components/play/face-off';
 import { RpsArena3D } from '@/components/play/rps-arena-3d';
 import { useRpsRoom, type UseRpsRoomOptions } from '@/components/play/use-rps-room';
 
@@ -181,7 +181,7 @@ export function PlayArena({
   // page opens the sheet when the room announces the decision.
   const [sheetOpen, setSheetOpen] = useState(game.outcome !== undefined);
   /*
-   * TASK-154: in the 3D arena the characters pump and shoot before the result
+   * TASK-154: in the 3D arena the characters swing and shoot before the result
    * is told, so the sheet waits out the reveal clip instead of covering it. The
    * 2D arena and reduced motion open it at once. `sheetHold` is set below, once
    * the arena is chosen; the room's handler reads it through the ref.
@@ -288,7 +288,7 @@ export function PlayArena({
   });
   const onUnavailable = useCallback(() => setWebglMissing(true), []);
   useEffect(() => {
-    sheetHold.current = renderMode === '3d' && !reducedMotion ? REVEAL_HOLD_MS : 0;
+    sheetHold.current = renderMode === '3d' && !reducedMotion ? SWING_HOLD_MS : 0;
   }, [renderMode, reducedMotion]);
 
   /* --------------------------------------------------------- the view */

@@ -1,14 +1,14 @@
 /**
- * The face-off's clock (TASK-154): a new cycle result pumps, then shows the
+ * The face-off's clock (TASK-154, q1345): a new cycle result swings, then shows the
  * two signs, then hands back to the live pose; reduced motion skips the pump;
  * a result already on screen when the arena opens is not replayed.
  */
 
 import { act, render } from '@testing-library/react';
-import { PUMP_MS, SHOW_MS, type RpsCycleResult } from '@jeiger/contracts';
+import { SHOW_MS, type RpsCycleResult } from '@jeiger/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FaceOff } from '@/components/play/face-off';
+import { FaceOff, SWING_MS } from '@/components/play/face-off';
 import type { ScenePose } from '@/lib/game/scene-pose';
 
 const hidden = { kind: null, sealed: false, shown: false, lit: 'none' } as const;
@@ -48,7 +48,7 @@ describe('FaceOff', () => {
       seat(container, 'face-off-me')?.querySelector('[data-slot="rps-character"]'),
     ).toHaveAttribute('data-kind', 'rock');
 
-    act(() => vi.advanceTimersByTime(PUMP_MS));
+    act(() => vi.advanceTimersByTime(SWING_MS));
     expect(stage(container)).toBe('show');
     expect(seat(container, 'face-off-me')).toHaveAttribute('data-rps-act', 'win');
     expect(
@@ -60,6 +60,14 @@ describe('FaceOff', () => {
     act(() => vi.advanceTimersByTime(SHOW_MS));
     expect(stage(container)).toBe('live');
     expect(seat(container, 'face-off-me')).toHaveAttribute('data-rps-act', 'idle');
+  });
+
+  it('swings each seat about its base, and holds still under reduced motion', () => {
+    const moving = render(<FaceOff pose={pose} result={undefined} reducedMotion={false} />);
+    expect(seat(moving.container, 'face-off-me')).toHaveAttribute('data-rps-swing');
+    moving.unmount();
+    const still = render(<FaceOff pose={pose} result={undefined} reducedMotion />);
+    expect(seat(still.container, 'face-off-me')).not.toHaveAttribute('data-rps-swing');
   });
 
   it('skips the pump under reduced motion', () => {

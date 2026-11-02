@@ -3042,6 +3042,20 @@
     "empty": "Todavía no has terminado ningún desafío.",
     "more": "Ver partidas anteriores",
     "leaderboardLink": "Clasificación",
+    "practiceLink": "Practicar",
+    "practice": {
+      "title": "Práctica",
+      "description": "Elige una mano y pulsa Commit para jugar contra la casa. No hay nada en juego y nada se guarda.",
+      "eventTitle": "Ronda de práctica",
+      "you": "Tú",
+      "house": "La casa",
+      "score": "Tú {mine} · La casa {theirs}",
+      "failed": "No se pudo jugar esa ronda. Vuelve a iniciar sesión e inténtalo otra vez.",
+      "noReveal": "La práctica se revela sola.",
+      "no3d": "Este dispositivo no puede dibujar la arena 3D, así que la práctica no está disponible aquí.",
+      "signedOut": "Inicia sesión para practicar.",
+      "signIn": "Iniciar sesión"
+    },
     "stats": {
       "played": "Jugadas",
       "wins": "Victorias",

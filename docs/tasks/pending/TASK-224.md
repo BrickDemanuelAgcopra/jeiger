@@ -1,0 +1,9 @@
+- [ ] TASK-224 · RPS-2, RPS-6 · PRD §12 q1345 · **The face-off's motion, and a practice arena (owner, 2026-11-02).** The owner called the CSS pump mechanical and approved a spring prototype. Scope (web): the fists swing in toward each other 45°/55°/65° rooted at the base with an elastic bend, hold, throw and land (`face-off-motion.ts`, `SWING_MS`, the sheet waits `SWING_HOLD_MS`); a ring of six sign coins orbits from this viewer's Commit and brings rock, paper, scissors to the front on the beats; the three pick keys light like a piano until the result (≤ ~3 lights a second per key); the winner's sign rains as tiny coins; `/games/practice` plays the same `RpsArena3D` against the house, each round resolved on the server with `resolveCycle`. Acceptance: lint/typecheck/format clean; the face-off unit tests and `face-off-motion.test.ts` green on CI; a practice round walked in a production build.
+
+Part: Part G
+
+## Status (2026-11-02): built, walked locally, awaiting CI and the owner's test on prod
+
+- **Walked** in a local `next build` + `next start` with a stand-in session cookie (no API needed: the round is a Server Action): ring visible 0.1 s after Commit, the key row at the reveal, swing peaks measured **46°, 56°, 66°**, throw 61°, signs at 3.9 s; a draw rained nothing, a win rained 46 coins; keys lit on both the panel tiles and the stand-in row; no page errors.
+- **Found by the walk:** a percentage padding on the coin resolved against the ring's width and collapsed the face (fixed: `em`); `size-full` was not in the built CSS (sizes are inline now).
+- **Not covered:** the phone's face-off still pumps (TASK-157); a real two-player game on prod needs TASK-169d (no visitor is placed by country, so the US/CA `date_events`/`rps_challenge` targeting reaches nobody and `rps_games` is empty on prod).

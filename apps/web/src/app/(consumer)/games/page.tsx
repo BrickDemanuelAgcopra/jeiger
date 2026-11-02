@@ -81,6 +81,11 @@ export default async function GamesPage({
           <Button asChild variant="secondary" size="sm">
             <Link href="/games/leaderboard">{t('leaderboardLink')}</Link>
           </Button>
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/games/practice" data-testid="games-practice-link">
+              {t('practiceLink')}
+            </Link>
+          </Button>
           {flags.virtual_goods ? (
             <>
               <Button asChild variant="secondary" size="sm">

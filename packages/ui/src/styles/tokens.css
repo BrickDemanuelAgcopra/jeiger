@@ -1011,6 +1011,10 @@
 [data-rps-act='pump'] [data-slot='rps-character'] [data-part='body'] {
   animation: var(--animate-char-pump);
 }
+/* PRD §12 q1345: a seat whose motion is springs swings its whole body instead. */
+[data-rps-act='pump'][data-rps-swing] [data-slot='rps-character'] [data-part='body'] {
+  animation: none;
+}
 [data-rps-act='win'] [data-slot='rps-character'] [data-part='body'] {
   animation: var(--animate-char-pop), var(--animate-char-proud);
 }

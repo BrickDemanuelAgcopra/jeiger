@@ -14,13 +14,19 @@
  * "low-end devices fall back to 2D" half of PDD §9.3.
  */
 
-import { useEffect, useRef } from 'react';
-import type { RpsClientMessage, RpsViewState } from '@jeiger/contracts';
-import { CountdownRing, RpsPickPanel, type RpsFeedback, type RpsMessageComposer } from '@jeiger/ui';
+import { useEffect, useRef, useState } from 'react';
+import { RPS_HANDS, type RpsClientMessage, type RpsViewState } from '@jeiger/contracts';
+import {
+  CountdownRing,
+  RpsHand,
+  RpsPickPanel,
+  type RpsFeedback,
+  type RpsMessageComposer,
+} from '@jeiger/ui';
 
 import type { ScenePose } from '@/lib/game/scene-pose';
 import { ArenaDoors } from '@/components/play/arena-doors';
-import { FaceOff } from '@/components/play/face-off';
+import { FaceOff, type FaceOffStage } from '@/components/play/face-off';
 import { createScene, type SceneHandle } from '@/components/play/use-three-scene';
 
 export interface RpsArena3DProps {
@@ -77,6 +83,17 @@ export function RpsArena3D({
     scene.current?.apply(pose, reducedMotion);
   }, [pose, reducedMotion]);
 
+  /*
+   * PRD §12 q1345: from this viewer's Commit until the winner is declared the
+   * ring of coins plays and the three pick keys light like a piano. The panel's
+   * own tiles carry the keys while the window is open; after it closes (the
+   * reveal, the swing) a row of the same three stands in for them.
+   */
+  const armed =
+    (state.phase === 'commit' && state.myCommit === 'committed') || state.phase === 'reveal';
+  const [stage, setStage] = useState<FaceOffStage>('live');
+  const keysShown = (armed || stage === 'pump') && state.phase !== 'commit';
+
   const remaining =
     state.closesAt === null
       ? null
@@ -95,6 +112,8 @@ export function RpsArena3D({
           pose={pose}
           result={state.cycles?.at(-1) ?? state.lastCycleResult}
           reducedMotion={reducedMotion}
+          armed={armed}
+          onStage={setStage}
         />
         <ArenaDoors reducedMotion={reducedMotion} />
       </div>
@@ -116,6 +135,15 @@ export function RpsArena3D({
       ) : null}
 
       <div className="relative flex flex-col items-center gap-2 p-4">
+        {keysShown ? (
+          <div aria-hidden className="flex gap-3" data-testid="rps-keys">
+            {RPS_HANDS.map((kind) => (
+              <span key={kind} data-rps-key={kind} className="rounded-lg">
+                <RpsHand kind={kind} size={56} />
+              </span>
+            ))}
+          </div>
+        ) : null}
         <RpsPickPanel
           state={state}
           compose={compose}

@@ -3042,6 +3042,20 @@
     "empty": "You have not finished a challenge yet.",
     "more": "Show older games",
     "leaderboardLink": "Leaderboard",
+    "practiceLink": "Practice",
+    "practice": {
+      "title": "Practice",
+      "description": "Pick a hand and press Commit to play the house. Nothing is at stake and nothing is saved.",
+      "eventTitle": "Practice round",
+      "you": "You",
+      "house": "The house",
+      "score": "You {mine} · The house {theirs}",
+      "failed": "That round could not be played. Sign in again and try once more.",
+      "noReveal": "Practice reveals by itself.",
+      "no3d": "This device cannot draw the 3D arena, so practice is not available here.",
+      "signedOut": "Sign in to practice.",
+      "signIn": "Sign in"
+    },
     "stats": {
       "played": "Played",
       "wins": "Wins",
