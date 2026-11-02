@@ -178,6 +178,8 @@ describe('ConsumerHeader, signed in', () => {
       ['Profile', '/profile'],
       ['Friends', '/friends'],
       ['Collections', '/collections'],
+      ['Games', '/games'],
+      ['Practice RPS', '/games/practice'],
       ['Settings', '/settings'],
     ]);
     expect(within(menu).getByRole('button', { name: 'Sign out', hidden: true })).toHaveAttribute(

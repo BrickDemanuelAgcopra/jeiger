@@ -144,6 +144,16 @@ export async function ConsumerHeader({
             {t('collections')}
           </Link>
         </li>
+        <li>
+          <Link href="/games" className={MENU_LINK}>
+            {t('games')}
+          </Link>
+        </li>
+        <li>
+          <Link href="/games/practice" className={MENU_LINK}>
+            {t('practice')}
+          </Link>
+        </li>
         {flags['greeting_cards'] === true ? (
           <li>
             <Link href="/cards" className={MENU_LINK}>
