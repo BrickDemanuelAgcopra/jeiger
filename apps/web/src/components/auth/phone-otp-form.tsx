@@ -31,6 +31,7 @@
  * only way in is an SMS belongs to whoever holds the SIM".
  */
 
+import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Input } from '@jeiger/ui';
@@ -45,6 +46,15 @@ import type { ActionResult } from '@/actions/action-result';
 import type { Viewer } from '@/lib/viewer';
 import { CaptchaField } from '@/components/auth/captcha-field';
 import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/forms/form-parts';
+
+/** The consent line's link to the privacy policy (a `t.rich` tag renderer). */
+function privacyLink(chunks: React.ReactNode): React.JSX.Element {
+  return (
+    <Link href="/legal/privacy" className="underline underline-offset-4">
+      {chunks}
+    </Link>
+  );
+}
 
 export function PhoneOtpForm({ csrf }: { readonly csrf: string }): React.JSX.Element {
   const t = useTranslations('auth.phone');
@@ -111,6 +121,11 @@ export function PhoneOtpForm({ csrf }: { readonly csrf: string }): React.JSX.Ele
           onChange={(event) => setPhone(event.target.value)}
           error={errorFor(startResult, 'phone')}
         />
+
+        {/* What a carrier's 10DLC review looks for beside a phone field (PRD §12 q1340). */}
+        <p className="text-sm text-foreground-muted" data-testid="sms-consent">
+          {t.rich('smsConsent', { link: privacyLink })}
+        </p>
 
         <CaptchaField />
 

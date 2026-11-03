@@ -124,3 +124,21 @@ describe('the resend form', () => {
     expect(resend?.querySelector('input[name="captchaToken"]')).not.toBeNull();
   });
 });
+
+describe('the phone form', () => {
+  it('says what will be texted, STOP and HELP, and links the privacy policy (PRD §12 q1340)', () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <PhoneOtpForm csrf="ok" />
+      </NextIntlClientProvider>,
+    );
+
+    const consent = screen.getByTestId('sms-consent');
+    expect(consent).toHaveTextContent('message and data rates may apply');
+    expect(consent).toHaveTextContent('Reply STOP to opt out, HELP for help.');
+    expect(screen.getByRole('link', { name: 'privacy policy' })).toHaveAttribute(
+      'href',
+      '/legal/privacy',
+    );
+  });
+});
