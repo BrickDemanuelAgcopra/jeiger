@@ -46,6 +46,8 @@ const RING_COINS = 6;
 const SLOT = (Math.PI * 2) / RING_COINS;
 /** The ring coin's drawn size in px, before the arena's own scale. */
 export const COIN_PX = 112;
+/** How much bigger the coin at the front of the ring grows (half again). */
+const FRONT_GROW = 0.5;
 const RAIN_DROPS = 46;
 const MIN_KEY_GAP_MS = 115;
 
@@ -157,6 +159,13 @@ export class FaceOffMotion {
   private frameId = 0;
   private last = 0;
   private disposed = false;
+  /** The site's sticky header, which the ring keeps clear of. */
+  private readonly header: HTMLElement | null =
+    typeof document === 'undefined'
+      ? null
+      : document.querySelector<HTMLElement>('[data-slot="app-header"]');
+  /** How far the ring has moved down to clear the header (eased). */
+  private drop = 0;
 
   constructor(private readonly parts: FaceOffMotionParts) {
     this.bodies = { me: new Body(parts.me, 1), opponent: new Body(parts.opponent, -1) };
@@ -422,13 +431,34 @@ export class FaceOffMotion {
     const shown = Math.max(0, this.show.v);
     const t = now / 1000;
     const lean = clamp(-this.base.vel * 7, -22, 22);
-    for (const [i, coin] of this.coins.entries()) {
+    const placed = this.coins.map((coin, i) => {
       const a = this.base.v + i * SLOT;
       const depth = (Math.sin(a) + 1) / 2;
+      // The coin passing the front swells half again; its neighbours a slot
+      // away keep their size (cos 60°^6 ≈ 0.016), so the signs take turns.
+      const front = Math.max(0, Math.sin(a)) ** 6;
       const wob = Math.sin(t * 2.1 + coin.wobble);
-      const x = cx + Math.cos(a) * rx * (0.6 + 0.4 * shown);
-      const y = cy + Math.sin(a) * ry + wob * 2.5 - (1 - shown) * 30;
-      const size = scale * (0.38 + 0.62 * depth) * coin.pop.v * (0.4 + 0.6 * shown);
+      const size =
+        scale * (0.38 + 0.62 * depth) * (1 + FRONT_GROW * front) * coin.pop.v * (0.4 + 0.6 * shown);
+      return {
+        coin,
+        a,
+        depth,
+        wob,
+        size,
+        x: cx + Math.cos(a) * rx * (0.6 + 0.4 * shown),
+        y: cy + Math.sin(a) * ry + wob * 2.5 - (1 - shown) * 30,
+      };
+    });
+    // Keep the whole ring below the site's sticky header and inside the arena:
+    // the highest coin's top edge never rises above `clear`.
+    const headerBottom = this.header?.getBoundingClientRect().bottom ?? 0;
+    const clear = Math.max(0, headerBottom - ring.getBoundingClientRect().top) + 8;
+    const highest = Math.min(...placed.map((p) => p.y - (COIN_PX / 2) * p.size));
+    const want = clamp(clear - highest, 0, height);
+    this.drop += (want - this.drop) * Math.min(1, h * 4 * 12);
+    for (const { coin, a, depth, wob, size, x, y: rest } of placed) {
+      const y = rest + this.drop;
       coin.el.style.transform =
         `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(3)}) ` +
         `rotateY(${(Math.cos(a) * 22).toFixed(1)}deg) rotate(${(lean + wob * 3).toFixed(1)}deg)`;

@@ -166,7 +166,11 @@ export function FaceOff({ pose, result, reducedMotion, armed = false, onStage }:
       className="pointer-events-none absolute inset-0"
     >
       {/* The ring: six coins, positioned and shown by the motion; hidden until armed. */}
-      <div ref={ring} className="absolute inset-x-0 top-0 h-[40%]" style={{ perspective: '700px' }}>
+      <div
+        ref={ring}
+        className="absolute inset-x-0 top-0 h-[40%]"
+        style={{ perspective: '700px', isolation: 'isolate' }}
+      >
         {RING.map(({ id, kind }) => (
           <SignalCoin
             key={id}
