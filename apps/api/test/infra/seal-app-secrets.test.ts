@@ -235,6 +235,48 @@ describe('seal-app-secrets.sh', () => {
     expect(mode.join(' ')).not.toContain('get sealedsecret');
   });
 
+  // TASK-225 (AUTH-1): Google sign-in's client secret takes --canva-secret's
+  // path exactly — api-core alone, merged, strict scope, from the pipe.
+  it('merges GOOGLE_OAUTH_CLIENT_SECRET, and nothing else, into the api-core Secret', () => {
+    const mode = modeBlock('--google-oauth');
+    const create = mode.filter((line) => line.startsWith('kubectl create secret generic '));
+    expect(create).toHaveLength(1);
+    expect(create[0]).toMatch(/^kubectl create secret generic jeiger-api-core /u);
+    expect(
+      [...create[0]!.matchAll(/--from-(\w+)=([A-Za-z0-9_.]+)=(\S+)/gu)].map((m) => m.slice(1)),
+    ).toEqual([['file', 'GOOGLE_OAUTH_CLIENT_SECRET', '/dev/stdin']]);
+    expect(create[0]).toContain('--dry-run=client');
+
+    const seal = mode[mode.indexOf(create[0]!) + 1] ?? '';
+    expect(seal).toMatch(/^kubeseal /u);
+    expect(seal).toContain('--scope strict');
+    expect(seal).toContain('--merge-into "${WORK}/merged.yaml"');
+
+    const write = mode.indexOf('cat -- "${WORK}/spliced.yaml" >"$file"');
+    expect(mode.filter((line) => line.includes('>"$file"'))).toHaveLength(1);
+    const refusals = mode
+      .map((line, index) => ({ line, index }))
+      .filter(({ line }) => line.includes('the committed file is unchanged.'));
+    expect(refusals).toHaveLength(3);
+    for (const { index } of refusals) expect(index).toBeLessThan(write);
+  });
+
+  it('reads the Google secret twice at hidden prompts, never in argv, never on disk', () => {
+    const mode = modeBlock('--google-oauth');
+    const prompts = mode.filter((line) => line.startsWith('read '));
+    expect(prompts).toHaveLength(2);
+    for (const prompt of prompts) expect(prompt).toMatch(/^read -rsp /u);
+    const uses = mode.filter(
+      (line) => /\$google_secret|\$\{google_secret\}/u.test(line) && !line.startsWith('[['),
+    );
+    expect(uses).toEqual([`printf '%s' "$google_secret" |`]);
+    expect(mode).toContain('unset google_secret');
+    expect(mode).toContain('unset google_again');
+    const held = mode.indexOf('held_to_cluster jeiger-api-core');
+    expect(held).toBeGreaterThan(-1);
+    expect(held).toBeLessThan(mode.findIndex((line) => line.startsWith('read ')));
+  });
+
   // Review of PR #23: an unanswered STRIPE_WEBHOOK_SECRET sealed as the literal
   // `not-configured` let anyone who read the script sign a Stripe event the API
   // accepts. A known string is allowed for an identifier, never for a secret.

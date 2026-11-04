@@ -5,5 +5,5 @@ Part: Part G
 ## Still needed before the button appears on prod (owner-only)
 
 1. Google Cloud Console → OAuth client (Web application), authorized redirect URI `https://jeiger.com/auth/oauth/google/callback`.
-2. `GOOGLE_OAUTH_CLIENT_SECRET` sealed into the api-core secret (`seal-app-secrets.sh`), pods restarted.
+2. `GOOGLE_OAUTH_CLIENT_SECRET` sealed into the api-core secret with the new `seal-app-secrets.sh prod --google-oauth` (a copy of `--canva-secret`; tests in `seal-app-secrets.test.ts`), applied, api-core restarted.
 3. `oauth.providers.google` set in Super Admin → Global Settings: `enabled: true`, `clientId: <id>.apps.googleusercontent.com`.

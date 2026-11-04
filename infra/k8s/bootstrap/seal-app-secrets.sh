@@ -9,6 +9,7 @@
 #   sudo ./seal-app-secrets.sh staging --stripe        # real Stripe keys, merged in (asks)
 #   sudo ./seal-app-secrets.sh staging --telnyx        # Telnyx SMS and voice, merged in (asks)
 #   sudo ./seal-app-secrets.sh staging --canva-secret  # Canva's client secret, merged in (asks)
+#   sudo ./seal-app-secrets.sh prod --google-oauth     # Google sign-in's client secret, merged in (asks)
 #
 # The application-plane twin of infra/k8s/data/seal-secrets.sh, and it runs
 # where that one does: on a server node, as root, AFTER the data plane is up —
@@ -66,9 +67,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 ENV_NAME="${1-}"
 MODE="${2-secrets}"
 [[ $ENV_NAME == staging || $ENV_NAME == prod ]] ||
-  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret]'
+  die 'usage: seal-app-secrets.sh <staging|prod> [--ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret | --google-oauth]'
 case "$MODE" in
-  secrets | --ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret) ;;
+  secrets | --ghcr-pull | --print-smoke | --smtp-url | --stripe | --telnyx | --canva-secret | --google-oauth) ;;
   *) die "unknown argument: ${MODE}" ;;
 esac
 
@@ -641,6 +642,89 @@ if [[ $MODE == --canva-secret ]]; then
   log "sealed CANVA_CLIENT_SECRET into ${file}. Next:
   git diff -- ${file}      # one added (or changed) CANVA_CLIENT_SECRET line, nothing else
   a sealed-manifest PR for the prod operator's review; after the merge, from the merge commit:
+  kubectl apply -f ${file}
+  kubectl -n ${NS} rollout restart deployment/api-core"
+  exit 0
+fi
+
+# --- --google-oauth -----------------------------------------------------------
+# TASK-225 (AUTH-1): the Google OAuth client's secret, as
+# `GOOGLE_OAUTH_CLIENT_SECRET`, MERGED into api-core's existing SealedSecret — the
+# one deployable that exchanges the sign-in code. The secrets mode never seals it:
+# absent, `GET /auth/oauth/providers` leaves Google out and no button is drawn.
+# A copy of --canva-secret with the key renamed; every check is the same.
+#
+# The value is typed at a hidden prompt, twice (a typo in a value nobody can
+# see would only show as a refused connection), and reaches kubectl through
+# a pipe (`printf` is a builtin, so it is in no process's argv) — never an
+# argument, never echoed, never in history, never written to disk: only its
+# sealed ciphertext is. First the committed file is held to the cluster
+# (held_to_cluster, --stripe's check): a key whose ciphertext differs from the
+# live SealedSecret's refuses, and nothing is sealed. Then the merge is the
+# --smtp-url mode's: on a copy, only the new line spliced in, every other key's
+# ciphertext checked byte-identical first.
+if [[ $MODE == --google-oauth ]]; then
+  [[ -t 0 ]] || die '--google-oauth reads the secret from a terminal: run it with ssh -t.'
+  require_cmd awk
+  file="$(sealed_path "$NS" jeiger-api-core)"
+  [[ -s $file ]] || die "${file} does not exist; this mode adds to the Secret the secrets mode sealed."
+  # The committed file is what the cluster runs, key by key, before anything is
+  # asked: a stale checkout would otherwise roll another key back (--stripe's check).
+  held_to_cluster jeiger-api-core
+
+  read -rsp "Google OAuth client secret for ${ENV_NAME} (Cloud Console > Credentials; not echoed): " google_secret
+  printf '\n'
+  read -rsp 'The same again (not echoed): ' google_again
+  printf '\n'
+  [[ -n $google_secret ]] || die 'no secret given.'
+  [[ $google_secret == "$google_again" ]] || die 'the two did not match; nothing was sealed.'
+  [[ $google_secret =~ ^[[:graph:]]{16,512}$ ]] ||
+    die 'that does not look like a client secret (16–512 printable characters, no spaces).'
+  unset google_again
+
+  cp -- "$file" "${WORK}/merged.yaml"
+  # Any failure in the pipe (kubectl's included) leaves no sealed line, which
+  # the check below refuses before the committed file is touched.
+  set +o pipefail
+  printf '%s' "$google_secret" |
+    kubectl create secret generic jeiger-api-core \
+      --namespace "$NS" --dry-run=client -o yaml \
+      --from-file=GOOGLE_OAUTH_CLIENT_SECRET=/dev/stdin |
+    kubeseal \
+      --controller-namespace "$SEALED_SECRETS_NAMESPACE" \
+      --controller-name sealed-secrets-controller \
+      --namespace "$NS" \
+      --scope strict \
+      --format yaml \
+      --merge-into "${WORK}/merged.yaml"
+  set -o pipefail
+  unset google_secret
+
+  new_line="$(sealed_entries "${WORK}/merged.yaml" | grep '^    GOOGLE_OAUTH_CLIENT_SECRET: ' || true)"
+  [[ $(grep -c . <<<"$new_line") == 1 && $new_line =~ ^\ {4}GOOGLE_OAUTH_CLIENT_SECRET:\ Ag[A-Za-z0-9+/=]+$ ]] ||
+    die 'the merged manifest has no single sealed GOOGLE_OAUTH_CLIENT_SECRET; the committed file is unchanged.'
+  [[ "$(sealed_entries "$file" | grep -v '^    GOOGLE_OAUTH_CLIENT_SECRET: ')" == "$(sealed_entries "${WORK}/merged.yaml" | grep -v '^    GOOGLE_OAUTH_CLIENT_SECRET: ')" ]] ||
+    die 'the merge changed another key; the committed file is unchanged.'
+
+  # Splice: drop any previous GOOGLE_OAUTH_CLIENT_SECRET line and put the new one where
+  # kubeseal's sorted order would, before the first key that sorts after it.
+  NEW_LINE="$new_line" awk '
+    /^  encryptedData:$/ { inside = 1; print; next }
+    inside && /^  [^ ]/ { if (!done) print ENVIRON["NEW_LINE"]; done = 1; inside = 0 }
+    inside && /^    GOOGLE_OAUTH_CLIENT_SECRET: / { next }
+    inside && !done && /^    [A-Za-z0-9_.-]+: / {
+      key = $1; sub(/:$/, "", key)
+      if (key > "GOOGLE_OAUTH_CLIENT_SECRET") { print ENVIRON["NEW_LINE"]; done = 1 }
+    }
+    { print }
+  ' "$file" >"${WORK}/spliced.yaml"
+  [[ "$(sealed_entries "${WORK}/spliced.yaml")" == "$(sealed_entries "${WORK}/merged.yaml")" ]] ||
+    die 'the spliced manifest does not match the merged one; the committed file is unchanged.'
+  cat -- "${WORK}/spliced.yaml" >"$file"
+
+  log "sealed GOOGLE_OAUTH_CLIENT_SECRET into ${file}. Next:
+  git diff -- ${file}      # one added (or changed) GOOGLE_OAUTH_CLIENT_SECRET line, nothing else
+  commit that one file to main, then:
   kubectl apply -f ${file}
   kubectl -n ${NS} rollout restart deployment/api-core"
   exit 0
