@@ -27,6 +27,7 @@ import { LoginForm } from '@/components/auth/login-form';
 import { SocialButtons } from '@/components/auth/social-buttons';
 import { cachedOauthProviders } from '@/lib/server/cached';
 import { csrfToken } from '@/lib/server/csrf';
+import { OAUTH_LANDINGS } from '@/lib/oauth-landing';
 import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -50,6 +51,12 @@ export default async function LoginPage({
   const raw = params['next'];
   const next = safeReturnTo(typeof raw === 'string' ? raw : undefined);
   const wasReset = params['reset'] === '1';
+  // Set by `/auth/oauth/:provider/callback`; anything off the list says nothing.
+  const oauth = params['oauth'];
+  const oauthRefusal =
+    typeof oauth === 'string' && (OAUTH_LANDINGS as readonly string[]).includes(oauth)
+      ? oauth
+      : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,6 +70,15 @@ export default async function LoginPage({
           {(await getTranslations('auth.password'))('resetDone')}
         </output>
       ) : null}
+
+      {oauthRefusal === undefined ? null : (
+        <p
+          role="alert"
+          className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm"
+        >
+          {(await getTranslations('auth.social.refused'))(oauthRefusal)}
+        </p>
+      )}
 
       <LoginForm csrf={csrf} next={next === AFTER_SIGN_IN ? undefined : next} />
 

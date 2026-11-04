@@ -124,7 +124,17 @@
       "google": "Continuar con Google",
       "apple": "Continuar con Apple",
       "facebook": "Continuar con Facebook",
-      "starting": "Abriendo {provider}…"
+      "starting": "Abriendo {provider}…",
+      "refused": {
+        "provider_disabled": "Ese método de inicio de sesión no está disponible ahora.",
+        "email_required": "Esa cuenta no compartió un correo electrónico, que JEIGER necesita. Prueba otra forma de iniciar sesión.",
+        "link_requires_password": "Ya hay una cuenta con ese correo. Inicia sesión con tu contraseña y conecta esta cuenta desde tus ajustes.",
+        "already_linked": "Esa cuenta ya está conectada a otra cuenta de JEIGER.",
+        "last_credential": "Te quedarías sin ninguna forma de iniciar sesión.",
+        "exchange_failed": "No se pudo completar el inicio de sesión. Inténtalo de nuevo.",
+        "cancelled": "Se canceló el inicio de sesión.",
+        "failed": "No se pudo completar el inicio de sesión. Inténtalo de nuevo."
+      }
     },
     "fields": {
       "email": "Correo electrónico",

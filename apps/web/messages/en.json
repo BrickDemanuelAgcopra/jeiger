@@ -124,7 +124,17 @@
       "google": "Continue with Google",
       "apple": "Continue with Apple",
       "facebook": "Continue with Facebook",
-      "starting": "Opening {provider}…"
+      "starting": "Opening {provider}…",
+      "refused": {
+        "provider_disabled": "That sign-in method is not available right now.",
+        "email_required": "That account did not share an email address, which JEIGER needs. Try another way to sign in.",
+        "link_requires_password": "An account already uses that email address. Sign in with your password, then connect this account from your settings.",
+        "already_linked": "That account is already connected to a different JEIGER account.",
+        "last_credential": "That would leave you with no way to sign in.",
+        "exchange_failed": "The sign-in could not be completed. Please try again.",
+        "cancelled": "Sign-in was cancelled.",
+        "failed": "The sign-in could not be completed. Please try again."
+      }
     },
     "fields": {
       "email": "Email address",

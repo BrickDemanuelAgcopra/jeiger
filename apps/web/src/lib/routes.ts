@@ -87,6 +87,11 @@ const PUBLIC_PREFIXES: readonly string[] = [
    * would make the 28-day window unreachable by the person it is for.
    */
   '/auth/verify-email',
+  /*
+   * Where Google, Apple or Facebook sends the browser back after consent
+   * (`AUTH-1`). The visitor is signing in, so by definition has no session.
+   */
+  '/auth/oauth',
   '/auth/reset-password',
   '/account/restore',
   '/account/email',
