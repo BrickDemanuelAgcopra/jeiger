@@ -26,7 +26,7 @@
  * left tapping a greyed-out button.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -47,7 +47,10 @@ import {
   type EventView,
   type LocalDateTime,
   type ReadinessItem,
+  EventParticipantWriteSchema,
+  participantFieldErrors,
 } from '@jeiger/contracts';
+import { typedPhoneOf } from '@jeiger/contracts/phone';
 import {
   Badge,
   Button,
@@ -56,6 +59,7 @@ import {
   GlassSurface,
   Input,
   Radio,
+  Select,
   useTheme,
 } from '@jeiger/ui-native';
 
@@ -71,6 +75,7 @@ import * as events from '@/lib/api/events';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { AI_PLAN_COPY } from '@/lib/ai/copy';
 import { gate } from '@/lib/can';
+import { defaultPhoneCountry, phoneCountryOptions } from '@/lib/phone-country';
 
 /** The device's zone, as the default for an event that has none yet. */
 function deviceZone(): string {
@@ -582,16 +587,55 @@ function ParticipantsSection({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  // TASK-228 · PRD §12 q1236: the web's picker beside the phone box. `''` is
+  // "none: the number starts with +"; `undefined` until the default arrives.
+  const [country, setCountry] = useState<string | undefined>(undefined);
+  const countryOptions = useMemo(
+    () => [{ value: '', label: 'None: the number starts with +' }, ...phoneCountryOptions()],
+    [],
+  );
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    let live = true;
+    const start = async (): Promise<void> => {
+      const found = await defaultPhoneCountry();
+      // A pick made while the default was being read is kept.
+      if (live && found !== undefined) setCountry((picked) => picked ?? found);
+    };
+    void start();
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const add = useCallback(async (): Promise<void> => {
-    setBusy(true);
     setFailure(null);
     setFieldErrors({});
+    // TASK-228: read the row as the web does before anything is sent — the
+    // email trimmed, the phone read for the chosen country into E.164 — so a
+    // number typed as dialled at home is not refused as "not well formed".
+    const typedEmail = email.trim();
+    const typedPhone = typedPhoneOf(phone, country === '' ? undefined : country);
+    const parsed = EventParticipantWriteSchema.safeParse({
+      name: name.trim(),
+      ...(typedEmail.length === 0 ? {} : { email: typedEmail }),
+      ...(typedPhone === undefined ? {} : { phone: typedPhone }),
+    });
+    if (!parsed.success) {
+      setFieldErrors(
+        Object.fromEntries(
+          participantFieldErrors(parsed.error).map((problem) => [problem.path, problem.message]),
+        ),
+      );
+      setFailure('That person could not be added. Check the highlighted boxes.');
+      return;
+    }
+    setBusy(true);
     try {
-      await events.addParticipant(eventId, { name: name.trim(), email, phone });
+      await events.addParticipant(eventId, parsed.data);
       setName('');
       setEmail('');
       setPhone('');
@@ -602,7 +646,7 @@ function ParticipantsSection({
     } finally {
       setBusy(false);
     }
-  }, [email, eventId, name, onSaved, phone]);
+  }, [country, email, eventId, name, onSaved, phone]);
 
   const remove = useCallback(
     async (participantId: string): Promise<void> => {
@@ -665,6 +709,13 @@ function ParticipantsSection({
             autoCorrect={false}
             error={fieldErrors['email']}
             testID="participant-email"
+          />
+          <Select
+            label="Phone country"
+            options={countryOptions}
+            value={country ?? ''}
+            onChange={setCountry}
+            testID="participant-phone-country"
           />
           <Input
             label="Phone"

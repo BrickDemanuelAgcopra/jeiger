@@ -25,6 +25,7 @@ export * from './event-wire.js';
 /* TASK-170 · `EVT-11`: the in-app invitee picker's wire. */
 export * from './event-cohosts.js';
 export * from './event-invitees.js';
+export * from './event-participant-form.js';
 export * from './canva.js';
 export * from './invitation-style.js';
 export * from './meetup-guests.js';

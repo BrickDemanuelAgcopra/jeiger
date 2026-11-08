@@ -22,11 +22,10 @@
  * both boxes, since either one fixes it.
  */
 
-import type { FieldError } from '@jeiger/contracts';
-import { isSupportedCountry, parsePhoneNumberFromString } from 'libphonenumber-js/max';
-import type { z } from 'zod';
-
-const PHONE_PUNCTUATION = /[\s().-]/gu;
+// TASK-228: the reader and the sentences moved to contracts so the phone app
+// reads a typed row exactly as this form does; the names here are kept.
+export { PARTICIPANT_FIELD_MESSAGES, participantFieldErrors } from '@jeiger/contracts';
+export { typedPhoneOf as participantPhoneOf } from '@jeiger/contracts/phone';
 
 /** Which step of the phone box's default answered (`lib/server/phone-countries.ts`). */
 export type PhoneCountryStep = 'remembered' | 'edge' | 'account' | 'phone' | 'language';
@@ -35,52 +34,4 @@ export type PhoneCountryStep = 'remembered' | 'edge' | 'account' | 'phone' | 'la
 export interface PhoneCountryDefault {
   readonly country: string;
   readonly step: PhoneCountryStep;
-}
-
-export const PARTICIPANT_FIELD_MESSAGES = {
-  name: "Enter the person's name.",
-  email: 'Enter an email address, for example name@example.com.',
-  phone: 'Check the number for the country chosen, or start it with + and the country code.',
-  contact: 'Add an email address or a phone number.',
-} as const;
-
-/**
- * What the API is sent for a typed phone number. `undefined` stays
- * `undefined`. With a leading `+` it is the number without its punctuation;
- * without one it is the E.164 form for `country` when the number is valid
- * there, and otherwise the typed digits, which the schema then refuses with
- * the phone box's sentence.
- */
-export function participantPhoneOf(
-  typed: string | undefined,
-  country?: string | undefined,
-): string | undefined {
-  if (typed === undefined) return undefined;
-  const phone = typed.replace(PHONE_PUNCTUATION, '');
-  if (phone.length === 0) return undefined;
-  if (phone.startsWith('+') || country === undefined || !isSupportedCountry(country)) return phone;
-  const parsed = parsePhoneNumberFromString(phone, country);
-  return parsed?.isValid() === true ? parsed.number : phone;
-}
-
-/** One error per box, worded for the person filling the row in. */
-export function participantFieldErrors(error: z.ZodError): FieldError[] {
-  const byBox = new Map<string, FieldError>();
-  for (const issue of error.issues) {
-    const box = String(issue.path[0] ?? '');
-    if (box === 'email' && issue.code === 'custom') {
-      for (const contact of ['email', 'phone'] as const) {
-        byBox.set(contact, {
-          path: contact,
-          code: issue.code,
-          message: PARTICIPANT_FIELD_MESSAGES.contact,
-        });
-      }
-      continue;
-    }
-    if ((box === 'name' || box === 'email' || box === 'phone') && !byBox.has(box)) {
-      byBox.set(box, { path: box, code: issue.code, message: PARTICIPANT_FIELD_MESSAGES[box] });
-    }
-  }
-  return [...byBox.values()];
 }

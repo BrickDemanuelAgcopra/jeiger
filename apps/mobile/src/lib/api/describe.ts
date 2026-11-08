@@ -14,6 +14,8 @@
  * - Anything else is a bug in this app, and says so without a stack trace.
  */
 
+import { detailFieldErrorsOf } from '@jeiger/contracts';
+
 import { ApiError, NetworkError } from './client';
 
 export function describeError(caught: unknown): string {
@@ -34,6 +36,13 @@ export function fieldErrorsOf(caught: unknown): Readonly<Record<string, string>>
   if (!(caught instanceof ApiError)) return {};
 
   const errors: Record<string, string> = {};
+  // A module's own refusal keeps its field errors under `details` (the
+  // exception filter's rule, `detailFieldErrorsOf`); the envelope's own list
+  // wins where both name a box. TASK-228: the participant row's 400 put
+  // "not well formed" on screen with no box marked, because only the
+  // envelope's list was read.
+  for (const issue of detailFieldErrorsOf(caught.envelope.details))
+    errors[issue.path] = issue.message;
   for (const issue of caught.fieldErrors) errors[issue.path] = issue.message;
   return errors;
 }

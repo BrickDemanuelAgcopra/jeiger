@@ -17,6 +17,7 @@ import { APP_SCHEME, pathFromDeepLink, shareUrlFor } from '@/lib/deep-links';
 import { missingFontFamilies } from '@/lib/fonts';
 import { pathFromNotification } from '@/lib/push/handlers';
 import { optionsFor } from '@/components/ProfileFieldEditor';
+import { firstPhoneCountry, phoneCountryOptions, regionOfLocale } from '@/lib/phone-country';
 import type { CatalogueField } from '@/lib/api/profile';
 
 const SITE = 'https://jeiger.test';
@@ -172,6 +173,62 @@ describe('error copy', () => {
       email: 'Already registered.',
     });
     expect(fieldErrorsOf(new NetworkError())).toEqual({});
+  });
+
+  it('reads a module’s own field errors from `details` too (TASK-228)', () => {
+    // The participant row's 400 keeps its field errors under `details`, as
+    // every module refusal does; reading only the envelope's list left
+    // "That participant is not well formed." on screen with no box marked.
+    const error = new ApiError(400, {
+      code: 'validation_failed',
+      message: 'That participant is not well formed.',
+      fieldErrors: [],
+      details: {
+        reason: 'invalid',
+        fieldErrors: [{ field: 'phone', message: 'Expected an E.164 phone number' }],
+      },
+    });
+    expect(fieldErrorsOf(error)).toEqual({ phone: 'Expected an E.164 phone number' });
+  });
+});
+
+describe('the participant row’s phone country (TASK-228)', () => {
+  it('reads a region from a locale tag without Intl.Locale', () => {
+    expect(regionOfLocale('en-US')).toBe('US');
+    expect(regionOfLocale('fil_PH')).toBe('PH');
+    expect(regionOfLocale('zh-Hant-TW')).toBe('TW');
+    expect(regionOfLocale('en')).toBeUndefined();
+    expect(regionOfLocale(undefined)).toBeUndefined();
+  });
+
+  it('takes the first source that answers a known country, in order', async () => {
+    const asked: string[] = [];
+    const source = (name: string, answer: string | null) => async () => {
+      asked.push(name);
+      return answer;
+    };
+    await expect(
+      firstPhoneCountry([
+        async () => {
+          asked.push('edge');
+          throw new Error('offline');
+        },
+        source('account', 'ZZ'),
+        source('phone', 'ph'),
+        source('language', 'US'),
+      ]),
+    ).resolves.toBe('PH');
+    expect(asked).toEqual(['edge', 'account', 'phone']);
+  });
+
+  it('offers every country with its calling code, named and sorted', () => {
+    const options = phoneCountryOptions();
+    expect(options.length).toBeGreaterThan(200);
+    expect(options.find((option) => option.value === 'US')?.label).toMatch(/\(\+1\)$/u);
+    const names = options.map((option) => option.label.replace(/ \(\+\d+\)$/u, ''));
+    const sorted = names.slice();
+    sorted.sort((a, b) => a.localeCompare(b));
+    expect(names).toEqual(sorted);
   });
 });
 
