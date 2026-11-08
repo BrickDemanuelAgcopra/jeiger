@@ -127,10 +127,16 @@ describe('with-detox', () => {
   });
 
   it('leaves a build a person installs untouched: production and preview (TASK-226)', () => {
-    const config = { name: 'JEIGER', slug: 'jeiger' };
-    expect(plugin(config, { profile: 'production' })).toBe(config);
-    expect(plugin(config, { profile: 'preview' })).toBe(config);
-    expect(plugin(config, { profile: 'development' })).not.toBe(config);
+    // A config plugin registers its edits as `mods` on the object it is handed
+    // (and returns that same object), so what tells the profiles apart is
+    // whether any Android mod was registered — not the object's identity.
+    const modsAfter = (profile: string): unknown =>
+      (plugin({ name: 'JEIGER', slug: 'jeiger' }, { profile }) as { mods?: unknown }).mods;
+    expect(modsAfter('production')).toBeUndefined();
+    expect(modsAfter('preview')).toBeUndefined();
+    expect(modsAfter('development')).toMatchObject({
+      android: { appBuildGradle: expect.any(Function), projectBuildGradle: expect.any(Function) },
+    });
   });
 
   it('refuses a template it does not recognise rather than guessing', () => {

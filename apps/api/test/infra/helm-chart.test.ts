@@ -1134,9 +1134,11 @@ describe('helm chart — the media origin (TASK-117e)', () => {
       build: Record<string, { env?: Record<string, string> }>;
     };
 
+    // TASK-226: no phone build points at staging (owner ruling 2026-10-31, no
+    // staging); the store build and the sideloaded preview both read prod's.
     for (const [env, profile] of [
-      ['staging', 'staging'],
       ['prod', 'production'],
+      ['prod', 'preview'],
     ] as const) {
       const host = cdnHost(env);
       for (const pin of [...pinned, 'jeiger.com']) {
