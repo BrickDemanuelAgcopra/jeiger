@@ -17,21 +17,30 @@
         "EXPO_PUBLIC_COLYSEUS_URL": "ws://localhost:2567",
         "EXPO_PUBLIC_CDN_URL": "http://127.0.0.1:9000/media-public"
       },
-      "android": { "buildType": "apk" },
-      "ios": { "simulator": true }
-    },
-    "staging": {
-      "distribution": "internal",
-      "channel": "staging",
-      "autoIncrement": true,
-      "env": {
-        "JEIGER_PROFILE": "staging",
-        "EXPO_PUBLIC_API_URL": "https://api.staging.jeiger.com",
-        "EXPO_PUBLIC_SITE_URL": "https://staging.jeiger.com",
-        "EXPO_PUBLIC_COLYSEUS_URL": "wss://game.staging.jeiger.com",
-        "EXPO_PUBLIC_CDN_URL": "https://img-staging.brisrania.com"
+      "android": {
+        "buildType": "apk"
       },
-      "android": { "buildType": "app-bundle" }
+      "ios": {
+        "simulator": true
+      },
+      "node": "24.21.0",
+      "pnpm": "10.30.3"
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "node": "24.21.0",
+      "pnpm": "10.30.3",
+      "env": {
+        "JEIGER_PROFILE": "preview",
+        "EXPO_PUBLIC_API_URL": "https://api.jeiger.com",
+        "EXPO_PUBLIC_SITE_URL": "https://jeiger.com",
+        "EXPO_PUBLIC_COLYSEUS_URL": "wss://game.jeiger.com",
+        "EXPO_PUBLIC_CDN_URL": "https://img.brisrania.com"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     },
     "production": {
       "distribution": "store",
@@ -44,7 +53,11 @@
         "EXPO_PUBLIC_COLYSEUS_URL": "wss://game.jeiger.com",
         "EXPO_PUBLIC_CDN_URL": "https://img.brisrania.com"
       },
-      "android": { "buildType": "app-bundle" }
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "node": "24.21.0",
+      "pnpm": "10.30.3"
     }
   },
   "submit": {

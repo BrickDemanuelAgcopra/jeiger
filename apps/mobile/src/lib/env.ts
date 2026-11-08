@@ -105,6 +105,9 @@ export function gameBaseUrl(): string {
  */
 export function buildProfile(): 'development' | 'staging' | 'production' {
   const value = Constants.expoConfig?.extra?.['profile'];
+  // TASK-226: a `preview` build is an internal install of the production
+  // deployment, so it reports the deployment, not the build profile.
+  if (value === 'preview') return 'production';
   return value === 'production' || value === 'staging' ? value : 'development';
 }
 

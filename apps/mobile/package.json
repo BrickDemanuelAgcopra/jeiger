@@ -6,6 +6,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "dev": "expo start",
+    "eas-build-post-install": "pnpm --filter \"@jeiger/mobile^...\" run build",
     "build": "expo export --platform ios --platform android --output-dir dist",
     "prebuild": "expo prebuild --no-install",
     "doctor": "expo-doctor",

@@ -12,6 +12,7 @@
  * pipeline `require()`s it, and it ships no type declarations.
  */
 const plugin = require('../plugins/with-detox') as {
+  (config: object, props?: { profile?: string }): object;
   patchAppGradle: (source: string) => string;
   patchProjectGradle: (source: string) => string;
   detoxTestSource: (packageName: string) => string;
@@ -123,6 +124,13 @@ describe('with-detox', () => {
     // The fallback is React Native's own default, so a build without the
     // property is the build it always was.
     expect(line.endsWith(": ['debug']")).toBe(true);
+  });
+
+  it('leaves a build a person installs untouched: production and preview (TASK-226)', () => {
+    const config = { name: 'JEIGER', slug: 'jeiger' };
+    expect(plugin(config, { profile: 'production' })).toBe(config);
+    expect(plugin(config, { profile: 'preview' })).toBe(config);
+    expect(plugin(config, { profile: 'development' })).not.toBe(config);
   });
 
   it('refuses a template it does not recognise rather than guessing', () => {

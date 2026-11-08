@@ -47,7 +47,18 @@ const APP_HOST = 'jeiger.com';
  * `APNS_ENVIRONMENT` is explicit on the API side.
  */
 const profile = (process.env['JEIGER_PROFILE'] ?? 'development') as
-  'development' | 'staging' | 'production';
+  'development' | 'preview' | 'staging' | 'production';
+
+/**
+ * The profiles a person installs on a phone pointed at production (TASK-226).
+ *
+ * `preview` is the internal-distribution build: an APK to sideload and an iOS
+ * ad-hoc build. It is signed like a store build — ad-hoc provisioning carries
+ * the production `aps-environment` — so APNs and the Detox wiring follow
+ * `production`. It is **unpinned** until TASK-109a3 settles the next-key
+ * procedure: a pinned build bricks at the first certificate renewal.
+ */
+const shipsToPhones = profile === 'production' || profile === 'preview';
 
 /**
  * R8, and the rules that keep it from breaking the app.
@@ -81,6 +92,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: profile === 'production' ? 'JEIGER' : `JEIGER (${profile})`,
   slug: 'jeiger',
+  owner: 'brickagcopra',
   version: '0.1.0',
   orientation: 'portrait',
   // Dark, like every screen (`ThemeProvider` defaults to dark, TASK-117t), so
@@ -203,7 +215,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // The APNs environment the *app* is signed for. Independent of the
         // API's `APNS_ENVIRONMENT`, which says which host the server talks to;
         // both have to agree, and the README says so.
-        mode: profile === 'production' ? 'production' : 'development',
+        mode: shipsToPhones ? 'production' : 'development',
       },
     ],
     [
@@ -232,6 +244,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Surfaced through `expo-constants` so a screen can show which deployment
     // it is talking to without reading `process.env` at runtime.
     profile,
-    eas: { projectId: process.env['EAS_PROJECT_ID'] ?? undefined },
+    // TASK-226: the EAS project (`eas init`, 2026-11-08). Not a secret — every
+    // build embeds it. Under the owner's personal Expo account until Jeiger
+    // LLC's organization exists; EAS transfers a project between accounts
+    // with its ID unchanged.
+    eas: { projectId: '6c085a51-8228-44ec-b51f-aec6dd9f9991' },
   },
 });

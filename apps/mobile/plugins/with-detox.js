@@ -21,7 +21,8 @@
  * The `androidTest` source set and its dependency never reach an APK a person
  * installs — Gradle builds them into a separate test APK — but a production
  * build still has no business resolving Detox. So the plugin applies for the
- * `development` and `staging` profiles and is a no-op for `production`.
+ * `development` and `staging` profiles and is a no-op for `production` and
+ * `preview` (TASK-226: the APK a person sideloads).
  *
  * ## A debug APK that carries its own JavaScript, on request (P87f)
  *
@@ -123,7 +124,7 @@ function patchAppGradle(source) {
 }
 
 function withDetox(config, { profile } = {}) {
-  if (profile === 'production') return config;
+  if (profile === 'production' || profile === 'preview') return config;
 
   let wired = withProjectBuildGradle(config, (mod) => {
     mod.modResults.contents = patchProjectGradle(mod.modResults.contents);
