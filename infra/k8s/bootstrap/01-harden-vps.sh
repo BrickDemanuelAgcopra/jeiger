@@ -336,10 +336,17 @@ Unattended-Upgrade::MinimalSteps "true";
 // k3s is pinned in versions.env and installed from a verified script, not from
 // apt, so nothing here can move the Kubernetes version under the cluster.
 EOF
+  # Refresh and download, never apply (TASK-232). On 2026-11-05 an upgrade
+  # applied under live workloads re-executed systemd on jeiger-1 and left it
+  # half-alive for four days. Applying is 09-node-patching.sh's timer now:
+  # drained, one server at a time, behind a cluster lock. The text is the same
+  # file 09-node-patching.sh writes, so either script leaves it identical.
   cat >"${UU_CONF}.auto" <<'EOF'
-// Managed by infra/k8s/bootstrap/01-harden-vps.sh.
+// Managed by infra/k8s/bootstrap/01-harden-vps.sh and 09-node-patching.sh.
+// Applying is jeiger-node-patch's job (TASK-232): drained, one server at a time.
 APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::Download-Upgradeable-Packages "1";
+APT::Periodic::Unattended-Upgrade "0";
 APT::Periodic::AutocleanInterval "7";
 EOF
 
@@ -351,7 +358,7 @@ EOF
     mv "${UU_CONF}.new" "$UU_CONF"
     mv "${UU_CONF}.auto" /etc/apt/apt.conf.d/20auto-upgrades
     systemctl enable --now unattended-upgrades >/dev/null
-    log 'unattended-upgrades configured: security only, no automatic reboot'
+    log 'unattended-upgrades configured: security only, download only (09-node-patching.sh applies)'
   fi
 
 

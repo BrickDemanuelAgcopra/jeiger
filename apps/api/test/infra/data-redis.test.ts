@@ -40,10 +40,12 @@ const sentinel = set?.spec?.template?.spec?.containers?.find(
   (container) => container.name === 'sentinel',
 );
 
-describe('Redis Sentinel container (TASK-108r)', () => {
-  it('has room to run: a 500m limit over an unchanged 20m request', () => {
+describe('Redis Sentinel container (TASK-108r, TASK-232)', () => {
+  it('has room to run: a 500m limit (TASK-108r) over a 100m request (TASK-232)', () => {
+    // At 20m the Sentinel on a loaded node was starved into TILT and restarted
+    // 423 times (2026-11-09); the limit alone does not help under contention.
     expect(sentinel?.resources?.limits?.['cpu']).toBe('500m');
-    expect(sentinel?.resources?.requests?.['cpu']).toBe('20m');
+    expect(sentinel?.resources?.requests?.['cpu']).toBe('100m');
   });
 });
 

@@ -256,14 +256,21 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
           resources:
+            # 100m, not 20m (TASK-232). The 500m limit below stopped the
+            # throttling, but under contention CPU is shared by REQUEST, and 20m
+            # is a fiftieth of a core: on 2026-11-09, with jeiger-3 carrying
+            # jeiger-1's pods (load 15 on 16 cores), redis-0's Sentinel kept
+            # entering TILT, timed out its probes and restarted 423 times, holding
+            # the StatefulSet at 2/3 while its Redis was the healthy primary.
+            # +80m x 3 pods per data namespace; both quotas hold it
+            # (10-quotas.yaml, data-plane-quota.test.ts).
             requests:
-              cpu: 20m
+              cpu: 100m
               memory: 96Mi
             # 500m, not 100m (TASK-108r): at 100m a third to two fifths of all
             # CFS periods were throttled, the event loop stalled past Sentinel's
             # 2 s TILT threshold, and liveness restarted it (prod redis-0 136,
-            # staging redis-2 130). A limit is not a reservation; the request
-            # stays 20m. Both data quotas hold it (data-plane-quota.test.ts).
+            # staging redis-2 130). Both data quotas hold it (data-plane-quota.test.ts).
             limits:
               cpu: 500m
               memory: 96Mi

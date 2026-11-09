@@ -1646,7 +1646,7 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.com/env: prod
 spec:
-  replicas: 1
+  replicas: 2
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
@@ -3520,7 +3520,7 @@ spec:
   # zero, and scaling from 1 to N is the HPA's, which
   # `horizontalPodAutoscalerConfig.behavior` below configures.
   pollingInterval: 30
-  minReplicaCount: 1
+  minReplicaCount: 2
   maxReplicaCount: 4
   advanced:
     restoreToOriginalReplicaCount: true
@@ -3543,7 +3543,7 @@ spec:
   # consecutive failures hold the fleet where it is.
   fallback:
     failureThreshold: 3
-    replicas: 1
+    replicas: 2
     behavior: currentReplicasIfHigher
   triggers:
     - type: cpu

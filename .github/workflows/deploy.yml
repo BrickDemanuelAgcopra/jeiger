@@ -294,6 +294,8 @@ jobs:
       - name: Cluster credentials from the GitHub OIDC token
         env:
           KUBE_API_SERVER: ${{ vars.KUBE_API_SERVER }}
+          # TASK-232: every API server, tried in order (infra/release/kubeconfig.sh).
+          KUBE_API_SERVERS: ${{ vars.KUBE_API_SERVERS }}
           KUBE_CA_CERT: ${{ vars.KUBE_CA_CERT }}
           KUBE_OIDC_AUDIENCE: ${{ vars.KUBE_OIDC_AUDIENCE }}
         run: infra/release/kubeconfig.sh prod

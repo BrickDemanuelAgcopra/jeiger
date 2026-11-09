@@ -138,7 +138,9 @@ deployables:
         memory: 1536Mi
     autoscaling:
       mode: keda
-      minReplicas: 1
+      # 2, not 1 (TASK-232): with one, the server it sat on going down stopped
+      # search indexing until Kubernetes noticed. The ceiling is unchanged.
+      minReplicas: 2
       maxReplicas: 4
       cpuUtilization: 70
       queueLength: '200'
@@ -193,7 +195,10 @@ deployables:
       cpuUtilization: 70
 
   web-admin:
-    replicas: 1
+    # 2 (TASK-232): the console is how an operator acts during an incident, so
+    # it must not be the thing the incident took down. Spread by the chart's
+    # topologySpread like every other deployable.
+    replicas: 2
     resources:
       requests:
         cpu: 150m
@@ -211,13 +216,13 @@ deployables:
 #   api-core              3    1.50     3.00 Gi   12    6.00    12.00 Gi
 #   api-worker            2    0.60     2.00 Gi    8    2.40     8.00 Gi
 #   notification-worker   2    0.40     1.00 Gi   10    2.00     5.00 Gi
-#   indexer               1    0.25     0.75 Gi    4    1.00     3.00 Gi
+#   indexer               2    0.50     1.50 Gi    4    1.00     3.00 Gi
 #   colyseus              3    0.75     1.50 Gi    3    0.75     1.50 Gi
 #   web-consumer          3    0.75     1.50 Gi   10    2.50     5.00 Gi
 #   web-business          2    0.30     0.88 Gi    6    0.90     2.63 Gi
-#   web-admin             1    0.15     0.44 Gi    1    0.15     0.44 Gi
+#   web-admin             2    0.30     0.88 Gi    2    0.30     0.88 Gi
 #   ----------------------------------------------------------------------
-#   total                17    4.70    11.06 Gi   54    15.70   37.56 Gi
+#   total                19    5.10    12.25 Gi   55    15.85   38.00 Gi
 #
 # THE CEILING DOES NOT FIT THE QUOTA, and that is deliberate rather than an
 # oversight. `prod`'s quota is 12 CPU / 24 GiB requested and 60 pods, so every

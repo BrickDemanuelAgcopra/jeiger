@@ -346,6 +346,10 @@ spec:
 # surge pod: +0.9) and each redis-exporter's 100m -> 250m (3 pods: +0.45), both
 # throttled on every node on 2026-10-29; requests unchanged. limits.cpu peaks at
 # 22.55 of 24 in staging-data and 29.55 of 32 in prod-data. No ceiling moves.
+#
+# TASK-232 raised each Redis Sentinel's CPU REQUEST 20m -> 100m (starved into TILT
+# on a loaded node, 423 restarts): +0.24 requested per namespace, about 2.9 of 4
+# in staging-data and 5.4 of 8 in prod-data; limits unchanged. No ceiling moves.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -605,11 +609,16 @@ metadata:
   name: compute
   namespace: observability
 spec:
+  # TASK-232: a second Prometheus (+250m / 2Gi requested, +2 CPU / 4Gi limit) and a
+  # second Alertmanager (+50m / 128Mi, +300m / 384Mi) on other servers, so alerting
+  # outlives a node. Measured before (2026-11-09): requests 1030m / 4402Mi, limits
+  # 9900m / 12160Mi; after: about 1330m / 6626Mi and 12200m / 16640Mi, so these
+  # leave the same rough headroom the old values did.
   hard:
     requests.cpu: '2'
-    requests.memory: 6Gi
-    limits.cpu: '12'
-    limits.memory: 16Gi
+    requests.memory: 9Gi
+    limits.cpu: '15'
+    limits.memory: 20Gi
     pods: '20'
     persistentvolumeclaims: '10'
     services.loadbalancers: '0'

@@ -13,6 +13,16 @@
 
 prometheus:
   prometheusSpec:
+    # Two, on two different servers (TASK-232). On 2026-11-05 the one Prometheus
+    # and the one Alertmanager both lived on jeiger-1; it went half-dead, and the
+    # alerts that would have said so (KubeNodeNotReady, StatefulSet replicas
+    # mismatch, CrashLooping, all in the default rules) died with it, for four
+    # days. Each replica scrapes everything and evaluates every rule on its own,
+    # so either one alone still pages; the Alertmanager pair below deduplicates
+    # what both send. `hard`: two replicas on one server would be the same
+    # single point of failure with twice the memory.
+    replicas: 2
+    podAntiAffinity: hard
     retention: 30d
     resources:
       requests:
@@ -36,12 +46,13 @@ prometheus:
 
 alertmanager:
   alertmanagerSpec:
-    # One replica. A three-replica Alertmanager gossips to deduplicate
-    # notifications, which matters when three Prometheus instances feed it; there
-    # is one, so the second and third replica would only add a cluster to debug.
-    # PDD §16 gives PodDisruptionBudgets to the API and the game server, not to
-    # this — a minute of missed notification is not an outage.
-    replicas: 1
+    # Two, on two different servers (TASK-232), replacing the single replica whose
+    # reasoning ("a minute of missed notification is not an outage") did not
+    # survive contact: when its server went down the minute was four days. The
+    # pair gossips to deduplicate, which it needs now that two Prometheus
+    # replicas send every alert twice; the operator wires the peers itself.
+    replicas: 2
+    podAntiAffinity: hard
     resources:
       requests:
         cpu: 50m
