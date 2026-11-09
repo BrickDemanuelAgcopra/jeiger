@@ -8,8 +8,8 @@
  * media owner registry and `MediaService.ingest` (which records what it was
  * handed), Redis. What it proves:
  *
- *  1. connecting sends PKCE S256 and the three design scopes; the callback
- *     exchanges the code with the verifier whose challenge was sent, with
+ *  1. connecting sends PKCE S256, the three design scopes and `profile:read`;
+ *     the callback reads and keeps the account's display name, exchanges the code with the verifier whose challenge was sent, with
  *     HTTP Basic, and stores only ciphertext;
  *  2. a state is the starter's alone — that account, that session — is spent
  *     by any attempt, and two callbacks racing with one state exchange once;
@@ -38,6 +38,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { EnvService } from '../../src/env/env.service.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCanvaConnections1789012570000 } from '../../src/migrations/1789012570000-CreateCanvaConnections.js';
+import { CanvaConnectionDisplayName1789012890000 } from '../../src/migrations/1789012890000-CanvaConnectionDisplayName.js';
 import {
   CanvaConnectionRow,
   CanvaDesignRow,
@@ -125,6 +126,8 @@ function startFakeCanva(): Promise<{ server: Server; fake: FakeCanva }> {
         return;
       }
       if (path === '/v1/oauth/revoke') return send(200, {});
+      if (path === '/v1/users/me/profile')
+        return send(200, { profile: { display_name: 'Ada Canva' } });
       if (path === '/v1/designs' && request.method === 'POST') {
         return send(200, {
           design: { id: `DAF${fake.calls.length}`, urls: { edit_url: `${fake.base}/edit/new` } },
@@ -220,6 +223,7 @@ describe('Design with Canva (EVT-18)', () => {
     const runner = dataSource.createQueryRunner();
     try {
       await new CreateCanvaConnections1789012570000().up(runner);
+      await new CanvaConnectionDisplayName1789012890000().up(runner);
     } finally {
       await runner.release();
     }
@@ -302,7 +306,7 @@ describe('Design with Canva (EVT-18)', () => {
     return { service, editors, ingested, media, redis };
   }
 
-  it('connects with PKCE S256 and the three design scopes, and stores only ciphertext', async () => {
+  it('connects with PKCE S256 and the four scopes, keeps the account name, and stores only ciphertext', async () => {
     const { service } = world();
     const user = randomUUID();
     const event = randomUUID();
@@ -315,7 +319,7 @@ describe('Design with Canva (EVT-18)', () => {
       response_type: 'code',
       client_id: CLIENT_ID,
       redirect_uri: 'https://jeiger.test/api/canva/callback',
-      scope: 'design:content:write design:meta:read design:content:read',
+      scope: 'design:content:write design:meta:read design:content:read profile:read',
       code_challenge_method: 'S256',
     });
 
@@ -345,7 +349,10 @@ describe('Design with Canva (EVT-18)', () => {
       available: true,
       connected: true,
       status: 'connected',
+      displayName: 'Ada Canva',
     });
+    const profile = fake.calls.find((call) => call.path === '/v1/users/me/profile');
+    expect(profile?.headers.authorization).toMatch(/^Bearer at-/u);
   });
 
   it('spends a state on any attempt, and refuses somebody else’s', async () => {

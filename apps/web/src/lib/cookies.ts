@@ -43,6 +43,16 @@ export const REFRESH_COOKIE_PATH = '/api/auth';
 export const EXPIRES_COOKIE = 'jg_at_exp';
 
 /**
+ * The event a Canva connection was started from (TASK-234), so the callback
+ * can bring the host back to it even when the connection fails and the API
+ * names no event. `HttpOnly`, `Path=/api` (the callback and its resume
+ * route only), and as short-lived as the API's connection state.
+ */
+export const CANVA_EVENT_COOKIE = 'jg_canva_event';
+export const CANVA_EVENT_COOKIE_PATH = '/api';
+export const CANVA_EVENT_COOKIE_MAX_AGE = 600;
+
+/**
  * The affiliate clicks this browser followed, kept until its visitor signs in
  * and they are claimed (TASK-106p, ADR-164 §3 — `lib/affiliate-clicks.ts`).
  *

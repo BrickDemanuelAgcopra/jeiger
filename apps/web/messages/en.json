@@ -1152,7 +1152,14 @@
         "import": "Use my Canva design",
         "imported": "Your Canva design is the cover.",
         "importedPending": "Your Canva design is the cover; it shows once it has been checked.",
-        "disconnect": "Disconnect Canva"
+        "disconnect": "Disconnect Canva",
+        "connected": "Your Canva account is connected.",
+        "connectedAs": "Connected to Canva as {name}.",
+        "outcome": {
+          "connected": "Canva is connected. You can design your cover now.",
+          "failed": "We couldn’t connect your Canva account. Try again.",
+          "cancelled": "Canva wasn’t connected, because the request was cancelled."
+        }
       },
       "ai": {
         "prompt": "Describe the event in a sentence",

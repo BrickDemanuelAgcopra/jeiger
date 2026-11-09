@@ -28,6 +28,8 @@ export const CanvaStatusSchema = z
     available: z.boolean(),
     connected: z.boolean(),
     status: CanvaConnectionStatusSchema.nullable(),
+    /** The connected Canva account's display name, when Canva gave one (TASK-234). */
+    displayName: z.string().min(1).max(200).nullable(),
   })
   .strict();
 export type CanvaStatus = z.infer<typeof CanvaStatusSchema>;

@@ -50,13 +50,17 @@ export const CANVA_FETCH = Symbol.for('jeiger:content:canva-fetch');
 
 /**
  * The scopes requested, each with the endpoint that needs it (q1286). Canva's
- * `asset:read`, `asset:write` and `profile:read` are not requested: nothing
- * here uploads to the Canva library, reads from it, or reads a profile.
+ * `asset:read` and `asset:write` are not requested: nothing here uploads to
+ * the Canva library or reads from it. `profile:read` is, since Canva's review
+ * of Version 2 (2026-11-08): its experience guidelines ask an integration to
+ * show which Canva account is connected, and the display name is the one
+ * detail it can read.
  */
 export const CANVA_SCOPE_ENDPOINTS = {
   'design:content:write': ['POST /v1/designs'],
   'design:meta:read': ['GET /v1/designs/{designId}'],
   'design:content:read': ['POST /v1/exports', 'GET /v1/exports/{exportId}'],
+  'profile:read': ['GET /v1/users/me/profile'],
 } as const;
 export const CANVA_SCOPES = Object.keys(
   CANVA_SCOPE_ENDPOINTS,
@@ -218,6 +222,26 @@ export class CanvaHttp {
       'get design',
     );
     return designOf(payload, 'get design');
+  }
+
+  /** The connected account's display name, to show who is connected; `null` when Canva has none. */
+  async getProfile(
+    client: CanvaClient,
+    accessToken: string,
+  ): Promise<{ displayName: string | null }> {
+    const payload = await this.api(
+      client,
+      accessToken,
+      'GET',
+      '/v1/users/me/profile',
+      'get profile',
+    );
+    const name = (payload as { profile?: { display_name?: unknown } } | null)?.profile
+      ?.display_name;
+    return {
+      displayName:
+        typeof name === 'string' && name.trim().length > 0 ? name.trim().slice(0, 200) : null,
+    };
   }
 
   async createExport(

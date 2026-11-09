@@ -160,6 +160,7 @@ function fakeCanva(webBase: string): Promise<{ server: Server; base: string; cal
         return;
       }
       if (path === '/v1/oauth/revoke') return json({});
+      if (path === '/v1/users/me/profile') return json({ profile: { display_name: 'Ada Canva' } });
       if (path === '/v1/designs') {
         return json({
           design: { id: 'DAFfake177', urls: { edit_url: `${base}/edit/DAFfake177` } },
@@ -283,8 +284,11 @@ test.describe('Design with Canva (TASK-177)', () => {
     expect(authorize?.query.get('client_id')).toBe('OC-e2e-fake');
     expect(authorize?.query.get('code_challenge_method')).toBe('S256');
     expect(authorize?.query.get('scope')).toBe(
-      'design:content:write design:meta:read design:content:read',
+      'design:content:write design:meta:read design:content:read profile:read',
     );
+    // TASK-234: the way back says so, and the panel names the Canva account.
+    await expect(panel.getByTestId('canva-outcome')).toContainText('Canva is connected');
+    await expect(panel.getByTestId('canva-account')).toHaveText('Connected to Canva as Ada Canva.');
     const exchange = canva.calls.find((call) => call.path === '/v1/oauth/token');
     const form = new URLSearchParams(exchange?.body);
     expect(form.get('code')).toBe('fake-canva-code');

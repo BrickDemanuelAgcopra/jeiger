@@ -36,6 +36,7 @@ import {
 } from '@/actions/event.actions';
 import { EVENT_ADDRESS_ID, EventFields, TEXTAREA_CLASS } from '@/components/events/event-fields';
 import { CanvaCover } from '@/components/events/canva-cover';
+import type { CanvaOutcome } from '@/lib/canva-outcome';
 import { EventFormError } from '@/components/events/event-form-error';
 import { CsrfField, errorFor, FormError, FormSuccess } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
@@ -70,6 +71,8 @@ export interface DetailsFormProps {
    * event is not a Meetup).
    */
   readonly canva?: CanvaStatus | null;
+  /** How the last Canva connection ended, from the callback's landing (TASK-234). */
+  readonly canvaOutcome?: CanvaOutcome | null;
 }
 
 export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
@@ -112,7 +115,12 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
     <div className="flex flex-col gap-6">
       <CoverUpload csrf={csrf} event={event} />
       {props.canva === undefined || props.canva === null ? null : (
-        <CanvaCover csrf={csrf} eventId={event.id} status={props.canva} />
+        <CanvaCover
+          csrf={csrf}
+          eventId={event.id}
+          status={props.canva}
+          outcome={props.canvaOutcome ?? null}
+        />
       )}
 
       <form {...formProps} aria-label={t('formLabel')} className="flex flex-col gap-4">

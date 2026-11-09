@@ -1152,7 +1152,14 @@
         "import": "Usar mi diseño de Canva",
         "imported": "Tu diseño de Canva es la portada.",
         "importedPending": "Tu diseño de Canva es la portada; se verá en cuanto se revise.",
-        "disconnect": "Desconectar Canva"
+        "disconnect": "Desconectar Canva",
+        "connected": "Tu cuenta de Canva está conectada.",
+        "connectedAs": "Conectado a Canva como {name}.",
+        "outcome": {
+          "connected": "Canva está conectado. Ya puedes diseñar tu portada.",
+          "failed": "No pudimos conectar tu cuenta de Canva. Inténtalo de nuevo.",
+          "cancelled": "Canva no se conectó porque se canceló la solicitud."
+        }
       },
       "ai": {
         "prompt": "Describe el evento en una frase",

@@ -156,6 +156,26 @@ describe('designs and exports', () => {
   });
 });
 
+describe('the profile (TASK-234: who is connected)', () => {
+  it('reads the display name, trimmed, and null when Canva gives none', async () => {
+    const { http, calls } = fake(
+      json({ profile: { display_name: '  Ada Canva  ' } }),
+      json({ profile: {} }),
+      json({ profile: { display_name: '   ' } }),
+    );
+    expect(await http.getProfile(client, 'at')).toEqual({ displayName: 'Ada Canva' });
+    expect(await http.getProfile(client, 'at')).toEqual({ displayName: null });
+    expect(await http.getProfile(client, 'at')).toEqual({ displayName: null });
+    expect(calls[0]?.url).toBe('https://api.canva.com/rest/v1/users/me/profile');
+    expect(calls[0]?.init.method).toBe('GET');
+  });
+
+  it('throws CanvaHttpError on a refusal, so the caller can leave the name empty', async () => {
+    const { http } = fake(json({}, 403));
+    await expect(http.getProfile(client, 'at')).rejects.toBeInstanceOf(CanvaHttpError);
+  });
+});
+
 describe('allowedUrl', () => {
   it('in production: https on a listed host only, a leading dot for subdomains', () => {
     expect(allowedUrl('https://api.canva.com/rest', ['api.canva.com'], true)).toBeDefined();
@@ -216,18 +236,18 @@ describe('the download', () => {
 });
 
 describe('the scopes (least privilege, q1286)', () => {
-  it('asks for the three design scopes, each with the endpoint that needs it', () => {
+  it('asks for the three design scopes and profile:read, each with the endpoint that needs it', () => {
     expect(CANVA_SCOPES.toSorted()).toEqual([
       'design:content:read',
       'design:content:write',
       'design:meta:read',
+      'profile:read',
     ]);
     for (const endpoints of Object.values(CANVA_SCOPE_ENDPOINTS)) {
       expect(endpoints.length).toBeGreaterThan(0);
     }
     expect(CANVA_SCOPES).not.toContain('asset:read');
     expect(CANVA_SCOPES).not.toContain('asset:write');
-    expect(CANVA_SCOPES).not.toContain('profile:read');
   });
 });
 

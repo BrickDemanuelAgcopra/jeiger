@@ -2,7 +2,10 @@
  * Design with Canva on the web (TASK-177 · `EVT-18`; PRD §12 q1286): the
  * Meetup form's Canva actions and the OAuth callback. The callback forwards the
  * code and state with the session and holds no secret; it lands with a
- * relative 303 that carries neither, and sends no referrer.
+ * relative 303 that carries neither, and sends no referrer. TASK-234: a
+ * callback whose access token ran out at Canva resumes under `/api/auth`
+ * (renewing the session), and every outcome lands on the event it started
+ * from, named — connected, failed or cancelled.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +21,26 @@ vi.mock('next/navigation', () => ({ redirect: (path: string) => redirect(path) }
 const revalidatePath = vi.fn();
 vi.mock('next/cache', () => ({ revalidatePath: (path: string) => revalidatePath(path) }));
 vi.mock('@/lib/server/session', () => ({ accessToken: async () => token }));
+const jar = new Map<string, string>();
+const cookieSets: { name: string; value: string; options: Record<string, unknown> }[] = [];
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+    set: (name: string, value: string, options: Record<string, unknown>) => {
+      cookieSets.push({ name, value, options });
+      jar.set(name, value);
+    },
+    delete: (spec: string | { name: string }) =>
+      jar.delete(typeof spec === 'string' ? spec : spec.name),
+  }),
+}));
+vi.mock('@/lib/server/env', () => ({
+  serverEnv: () => ({ NEXT_PUBLIC_SITE_URL: 'https://jeiger.test' }),
+}));
+const rotateSession = vi.fn();
+vi.mock('@/lib/server/session-rotation', () => ({
+  rotateSession: (...args: unknown[]) => rotateSession(...args),
+}));
 vi.mock('@/lib/server/bff', () => ({
   forwardedFromHeaders: async () => ({}),
   forwardedFrom: () => ({}),
@@ -41,6 +64,7 @@ const { ApiError } = await import('@/lib/server/api-client');
 const { connectCanva, importCanvaDesign, openCanvaDesign } =
   await import('@/actions/canva.actions');
 const { GET } = await import('@/app/api/canva/callback/route');
+const { GET: RESUME } = await import('@/app/api/auth/canva/resume/route');
 
 const EVENT = '5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11';
 const MEDIA = '7c1f9b2e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
@@ -60,6 +84,9 @@ beforeEach(() => {
   redirect.mockClear();
   revalidatePath.mockClear();
   token = 'session-token';
+  jar.clear();
+  cookieSets.length = 0;
+  rotateSession.mockReset();
 });
 
 describe('the Meetup form’s Canva actions', () => {
@@ -77,6 +104,14 @@ describe('the Meetup form’s Canva actions', () => {
       body: { eventId: EVENT },
       accessToken: 'session-token',
     });
+    // The event to come back to, even if the connection fails (TASK-234).
+    expect(cookieSets).toEqual([
+      {
+        name: 'jg_canva_event',
+        value: EVENT,
+        options: expect.objectContaining({ httpOnly: true, path: '/api', maxAge: 600 }),
+      },
+    ]);
   });
 
   it('checks the CSRF token before calling anything', async () => {
@@ -168,26 +203,44 @@ describe('GET /api/canva/callback', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('connects nothing without a session or with a malformed state', async () => {
+  it('sends a callback whose access token ran out on to the resume route, which alone gets the refresh cookie', async () => {
     token = undefined;
-    const signedOut = await GET(
+    const response = await GET(
       new Request(`http://0.0.0.0:3000/api/canva/callback?code=c&state=${STATE}`),
     );
-    expect(signedOut.headers.get('location')).toBe('/?canva=failed');
-    token = 'session-token';
-    const malformed = await GET(
-      new Request('http://0.0.0.0:3000/api/canva/callback?code=c&state=x'),
-    );
-    expect(malformed.headers.get('location')).toBe('/?canva=failed');
-    // Canva's "access denied" comes back with an error and no code.
-    const denied = await GET(
-      new Request(`http://0.0.0.0:3000/api/canva/callback?error=access_denied&state=${STATE}`),
-    );
-    expect(denied.headers.get('location')).toBe('/?canva=failed');
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(`/api/auth/canva/resume?code=c&state=${STATE}`);
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
-  it('lands with "failed" when the API refuses the state', async () => {
+  it('names every outcome on the event it started from, and spends the cookie', async () => {
+    jar.set('jg_canva_event', EVENT);
+    const malformed = await GET(
+      new Request('http://0.0.0.0:3000/api/canva/callback?code=c&state=x'),
+    );
+    expect(malformed.headers.get('location')).toBe(`/events/${EVENT}/edit?canva=failed#details`);
+    expect(jar.has('jg_canva_event')).toBe(false);
+
+    // Canva's "access denied" comes back with an error and no code.
+    jar.set('jg_canva_event', EVENT);
+    const denied = await GET(
+      new Request(`http://0.0.0.0:3000/api/canva/callback?error=access_denied&state=${STATE}`),
+    );
+    expect(denied.headers.get('location')).toBe(`/events/${EVENT}/edit?canva=cancelled#details`);
+    expect(apiFetch).not.toHaveBeenCalled();
+
+    jar.set('jg_canva_event', EVENT);
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(422, { code: 'validation_failed', message: 'expired', fieldErrors: [] }),
+    );
+    const refused = await GET(
+      new Request(`http://0.0.0.0:3000/api/canva/callback?code=c&state=${STATE}`),
+    );
+    expect(refused.headers.get('location')).toBe(`/events/${EVENT}/edit?canva=failed#details`);
+  });
+
+  it('lands on the home page, still named, when no event is known', async () => {
     apiFetch.mockRejectedValueOnce(
       new ApiError(422, { code: 'validation_failed', message: 'expired', fieldErrors: [] }),
     );
@@ -195,5 +248,45 @@ describe('GET /api/canva/callback', () => {
       new Request(`http://0.0.0.0:3000/api/canva/callback?code=c&state=${STATE}`),
     );
     expect(response.headers.get('location')).toBe('/?canva=failed');
+  });
+});
+
+describe('GET /api/auth/canva/resume (TASK-234)', () => {
+  it('renews the session, then forwards the code with the new access token', async () => {
+    token = undefined;
+    rotateSession.mockResolvedValueOnce({
+      ok: true,
+      session: { tokens: { accessToken: 'renewed-token' } },
+      viewer: {},
+    });
+    apiFetch.mockResolvedValueOnce({ eventId: EVENT });
+    const response = await RESUME(
+      new Request(`http://0.0.0.0:3000/api/auth/canva/resume?code=c&state=${STATE}`),
+    );
+    expect(rotateSession).toHaveBeenCalledTimes(1);
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({
+      path: '/me/canva/callback',
+      body: { code: 'c', state: STATE },
+      accessToken: 'renewed-token',
+    });
+    expect(response.headers.get('location')).toBe(`/events/${EVENT}/edit?canva=connected#details`);
+  });
+
+  it('spends no refresh token while an access token is still there', async () => {
+    apiFetch.mockResolvedValueOnce({ eventId: EVENT });
+    await RESUME(new Request(`http://0.0.0.0:3000/api/auth/canva/resume?code=c&state=${STATE}`));
+    expect(rotateSession).not.toHaveBeenCalled();
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({ accessToken: 'session-token' });
+  });
+
+  it('says "failed" on the event when the session cannot be renewed, and sends nothing', async () => {
+    token = undefined;
+    jar.set('jg_canva_event', EVENT);
+    rotateSession.mockResolvedValueOnce({ ok: false, error: undefined });
+    const response = await RESUME(
+      new Request(`http://0.0.0.0:3000/api/auth/canva/resume?code=c&state=${STATE}`),
+    );
+    expect(response.headers.get('location')).toBe(`/events/${EVENT}/edit?canva=failed#details`);
+    expect(apiFetch).not.toHaveBeenCalled();
   });
 });

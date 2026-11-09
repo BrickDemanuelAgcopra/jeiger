@@ -9,6 +9,14 @@
  * One self-contained component — its own form, CSRF token and event id — so
  * TASK-172's poster picker can take it as it is; until then it sits under the
  * Meetup form's cover photo. Each button is a `formAction`.
+ *
+ * **Canva's guidelines (TASK-234, the review of Version 2):** the section is
+ * titled with Canva's own icon logo (`/brand/canva-icon.svg`, the file from
+ * Canva's logo pack, unaltered: never recoloured, stretched or redrawn), with
+ * at least 8px clear space around it; the connect button carries the same icon
+ * with its words, since an icon alone may not be a button; once connected, the
+ * panel says which Canva account it is and offers Disconnect beside it; and
+ * the way back from Canva says how it went (`outcome`).
  */
 
 import { useActionState, useEffect } from 'react';
@@ -16,6 +24,8 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import type { CanvaStatus } from '@jeiger/contracts';
+
+import type { CanvaOutcome } from '@/lib/canva-outcome';
 
 import {
   connectCanva,
@@ -29,9 +39,24 @@ export interface CanvaCoverProps {
   readonly csrf: string;
   readonly eventId: string;
   readonly status: CanvaStatus;
+  /** How the last connection attempt ended, from the callback's landing. */
+  readonly outcome?: CanvaOutcome | null;
 }
 
-export function CanvaCover({ csrf, eventId, status }: CanvaCoverProps): React.JSX.Element {
+/** Canva's icon logo, as supplied. Decorative: the words beside it say "Canva". */
+function CanvaIcon({ size }: { readonly size: number }): React.JSX.Element {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- Canva's SVG brand file, served as supplied
+    <img src="/brand/canva-icon.svg" alt="" width={size} height={size} className="shrink-0" />
+  );
+}
+
+export function CanvaCover({
+  csrf,
+  eventId,
+  status,
+  outcome = null,
+}: CanvaCoverProps): React.JSX.Element {
   const t = useTranslations('events.details.canva');
   const router = useRouter();
   const [connected, connect, connecting] = useActionState(connectCanva, undefined);
@@ -49,8 +74,30 @@ export function CanvaCover({ csrf, eventId, status }: CanvaCoverProps): React.JS
     <form className="flex flex-col gap-2" aria-label={t('heading')} data-testid="canva-cover">
       <CsrfField token={csrf} />
       <input type="hidden" name="eventId" value={eventId} />
-      <p className="text-sm font-medium">{t('heading')}</p>
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <span className="p-2">
+          <CanvaIcon size={20} />
+        </span>
+        {t('heading')}
+      </p>
       <p className="text-xs text-foreground-muted">{t('hint')}</p>
+      {outcome === null || (outcome === 'connected' && !ready) ? null : (
+        <p
+          className={outcome === 'connected' ? 'text-xs' : 'text-xs text-danger'}
+          // Not role=status: the import's <output> is the panel's one status.
+          {...(outcome === 'connected' ? { 'aria-live': 'polite' as const } : { role: 'alert' })}
+          data-testid="canva-outcome"
+        >
+          {t(`outcome.${outcome}`)}
+        </p>
+      )}
+      {ready ? (
+        <p className="text-sm" data-testid="canva-account">
+          {status.displayName === null
+            ? t('connected')
+            : t('connectedAs', { name: status.displayName })}
+        </p>
+      ) : null}
       {ready ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -90,7 +137,12 @@ export function CanvaCover({ csrf, eventId, status }: CanvaCoverProps): React.JS
             formAction={connect}
             loading={connecting}
           >
-            {status.status === 'reconnect' ? t('reconnect') : t('connect')}
+            <span className="-ml-1 flex items-center gap-2">
+              <span className="p-2">
+                <CanvaIcon size={16} />
+              </span>
+              {status.status === 'reconnect' ? t('reconnect') : t('connect')}
+            </span>
           </Button>
         </div>
       )}
@@ -116,10 +168,10 @@ export function CanvaCover({ csrf, eventId, status }: CanvaCoverProps): React.JS
           ['import', imported],
           ['disconnect', disconnected],
         ] as const
-      ).map(([name, outcome]) =>
-        outcome?.ok === false ? (
+      ).map(([name, answer]) =>
+        answer?.ok === false ? (
           <p key={name} className="text-xs text-danger" role="alert">
-            {outcome.message}
+            {answer.message}
           </p>
         ) : null,
       )}

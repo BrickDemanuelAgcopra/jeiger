@@ -59,6 +59,7 @@ import { VenuePicker } from '@/components/events/venue-picker';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
+import { canvaOutcomeOf } from '@/lib/canva-outcome';
 import { canvaStatus } from '@/lib/server/canva';
 import { csrfToken } from '@/lib/server/csrf';
 import {
@@ -91,10 +92,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function EditEventPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ eventId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
   const { eventId } = await params;
+  // How a Canva connection ended, from the callback's landing (TASK-234).
+  const canvaOutcome = canvaOutcomeOf((await searchParams)['canva']);
   if (!(await hasSessionCookie())) {
     redirect(`/login?next=${encodeURIComponent(`/events/${eventId}/edit`)}`);
   }
@@ -271,6 +276,7 @@ export default async function EditEventPage({
             allowRecurring={gates['event.recurring'] === 'allow' && costShareKind === null}
             allowAi={gates['event.ai_generate'] === 'allow'}
             canva={canva}
+            canvaOutcome={canvaOutcome}
           />
         ) : (
           <p className="text-sm text-foreground-muted">{t('edit.notEditable')}</p>

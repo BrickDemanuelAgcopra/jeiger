@@ -34,6 +34,10 @@ export class CanvaConnectionRow {
   @Column({ name: 'last_error', type: 'text', nullable: true })
   lastError!: string | null;
 
+  /** The Canva account's display name, shown as "Connected as …" (migration 1789012890000). */
+  @Column({ name: 'display_name', type: 'text', nullable: true })
+  displayName!: string | null;
+
   @Column({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

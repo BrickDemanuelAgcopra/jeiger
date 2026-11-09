@@ -1,8 +1,9 @@
 /**
  * `POST /api/auth/refresh` — the silent token rotation.
  *
- * **The only place in this app that spends a refresh token.** That is not
- * tidiness: `ADR-017` makes a session a *reuse-detected family*, so presenting
+ * **It spends the refresh token through `rotateSession`, the only function in
+ * this app that does** (the Canva resume route is its other caller). That is
+ * not tidiness: `ADR-017` makes a session a *reuse-detected family*, so presenting
  * the same refresh token twice revokes the whole family and signs the real user
  * out. Two call sites racing each other would do exactly that to somebody who
  * did nothing wrong, which is why the client half
@@ -30,47 +31,27 @@
  */
 
 import { NextResponse } from 'next/server';
-import { AuthSessionResponseSchema } from '@jeiger/contracts';
 
-import { apiFetch } from '@/lib/server/api-client';
 import { errorResponse, forwardedFrom } from '@/lib/server/bff';
 import { assertSameOrigin } from '@/lib/server/csrf';
-import { clearSession, refreshToken, writeSession } from '@/lib/server/session';
+import { rotateSession } from '@/lib/server/session-rotation';
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     await assertSameOrigin();
 
-    const token = await refreshToken();
-    if (token === undefined) {
+    const rotation = await rotateSession(forwardedFrom(request));
+    if (!rotation.ok) {
+      if (rotation.error !== undefined) return errorResponse(rotation.error);
       // Nothing to rotate. A 401 rather than a 400: the caller's next move is
       // the same either way, and it is "sign in".
-      await clearSession();
       return NextResponse.json(
         { code: 'unauthenticated', message: 'Please sign in again.', fieldErrors: [] },
         { status: 401, headers: { 'Cache-Control': 'no-store' } },
       );
     }
-
-    let session;
-    try {
-      session = AuthSessionResponseSchema.parse(
-        await apiFetch<unknown>({
-          method: 'POST',
-          path: '/auth/refresh',
-          body: { refreshToken: token },
-          forward: forwardedFrom(request),
-        }),
-      );
-    } catch (error) {
-      // See the header: a refusal means this credential is dead.
-      await clearSession();
-      return errorResponse(error);
-    }
-
-    const viewer = await writeSession(session);
     return NextResponse.json(
-      { user: viewer, expiresAt: session.tokens.accessTokenExpiresAt },
+      { user: rotation.viewer, expiresAt: rotation.session.tokens.accessTokenExpiresAt },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {

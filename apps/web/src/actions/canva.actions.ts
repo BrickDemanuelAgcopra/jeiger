@@ -20,14 +20,23 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { CanvaConnectStartSchema, CanvaDesignOpenSchema, IdSchema } from '@jeiger/contracts';
 
 import { failure, success, type ActionFailure, type ActionResult } from '@/actions/action-result';
+import {
+  CANVA_EVENT_COOKIE,
+  CANVA_EVENT_COOKIE_MAX_AGE,
+  CANVA_EVENT_COOKIE_PATH,
+  cookiesAreSecure,
+  httpOnlyFlags,
+} from '@/lib/cookies';
 import { eventEditHref, eventHref } from '@/lib/event-form';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
+import { serverEnv } from '@/lib/server/env';
 import { accessToken } from '@/lib/server/session';
 
 export interface CanvaImported {
@@ -85,6 +94,17 @@ export async function connectCanva(
   } catch (error) {
     return refused(error, 'Canva could not be reached. Try again.');
   }
+  // Where the callback brings the host back to, even when the connection fails
+  // and the API names no event (TASK-234).
+  (await cookies()).set(
+    CANVA_EVENT_COOKIE,
+    guarded.eventId,
+    httpOnlyFlags({
+      secure: cookiesAreSecure(serverEnv().NEXT_PUBLIC_SITE_URL),
+      path: CANVA_EVENT_COOKIE_PATH,
+      maxAge: CANVA_EVENT_COOKIE_MAX_AGE,
+    }),
+  );
   redirect(authorizationUrl);
 }
 

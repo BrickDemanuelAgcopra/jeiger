@@ -120,7 +120,12 @@ interface StateRecord {
 }
 
 export interface CanvaExportSection {
-  readonly connection: { status: string; scopes: string[]; connectedAt: string } | null;
+  readonly connection: {
+    status: string;
+    scopes: string[];
+    connectedAt: string;
+    displayName: string | null;
+  } | null;
   readonly designs: {
     eventId: string;
     canvaDesignId: string;
@@ -193,6 +198,7 @@ export class CanvaService {
       available: resolved !== undefined,
       connected: row !== undefined,
       status: row?.status ?? null,
+      displayName: row?.displayName ?? null,
     };
   }
 
@@ -282,7 +288,26 @@ export class CanvaService {
              updated_at = now()`,
       [principal.id, ...this.sealed(tokens)],
     );
+    await this.recordProfile(principal.id, resolved.client, tokens.accessToken);
     return { eventId: record.eventId };
+  }
+
+  /**
+   * Keep the connected account's display name, so the form can say who is
+   * connected (Canva's experience guidelines). Best effort: a profile Canva
+   * does not answer leaves the name empty and the connection working.
+   */
+  private async recordProfile(userId: string, client: CanvaClient, token: string): Promise<void> {
+    let displayName: string | null;
+    try {
+      ({ displayName } = await this.http.getProfile(client, token));
+    } catch (error) {
+      this.logger.warn(
+        `could not read the Canva profile: ${error instanceof CanvaHttpError ? error.status : 'unknown'}`,
+      );
+      return;
+    }
+    await this.dataSource.manager.update(CanvaConnectionRow, { userId }, { displayName });
   }
 
   /** Remove the connection; the refresh token is revoked at Canva, best effort. */
@@ -420,7 +445,12 @@ export class CanvaService {
       connection:
         row === undefined
           ? null
-          : { status: row.status, scopes: row.scopes, connectedAt: row.createdAt.toISOString() },
+          : {
+              status: row.status,
+              scopes: row.scopes,
+              connectedAt: row.createdAt.toISOString(),
+              displayName: row.displayName,
+            },
       designs: designs.map((design) => ({
         eventId: design.eventId,
         canvaDesignId: design.canvaDesignId,
