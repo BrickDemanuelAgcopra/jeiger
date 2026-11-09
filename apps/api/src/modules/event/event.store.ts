@@ -376,16 +376,35 @@ export class EventStore {
     return result;
   }
 
+  /** TASK-230: each Theme product's quantity (`event_themes.quantity`). */
+  async themeQuantitiesFor(eventId: string, manager?: EntityManager): Promise<Map<string, number>> {
+    const rows = await this.manager(manager)
+      .getRepository(EventThemeRow)
+      .find({ where: { eventId }, order: { position: 'ASC' } });
+    return new Map(rows.map((row) => [row.productId, row.quantity]));
+  }
+
+  /**
+   * The whole Theme, in order. A product that stays keeps its quantity unless
+   * `quantities` names it (TASK-230); a new one counts once.
+   */
   async replaceThemes(
     eventId: string,
     productIds: readonly string[],
     manager: EntityManager,
+    quantities?: ReadonlyMap<string, number>,
   ): Promise<void> {
     const repository = manager.getRepository(EventThemeRow);
+    const kept = await this.themeQuantitiesFor(eventId, manager);
     await repository.delete({ eventId });
     if (productIds.length === 0) return;
     await repository.insert(
-      productIds.map((productId, position) => ({ eventId, productId, position })),
+      productIds.map((productId, position) => ({
+        eventId,
+        productId,
+        position,
+        quantity: quantities?.get(productId) ?? kept.get(productId) ?? 1,
+      })),
     );
   }
 

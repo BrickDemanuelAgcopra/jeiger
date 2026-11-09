@@ -305,6 +305,7 @@ describe('InvitationDispatcher (CS-4, NOT-2)', () => {
         computedMinor: 4000,
         complete: true,
         overrideMinor: null,
+        otherCostMinor: null,
         effectiveMinor: 4000,
         lines: [],
       },

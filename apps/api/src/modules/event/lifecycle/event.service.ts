@@ -64,6 +64,7 @@ import {
   type EventStatus,
   type EventType,
   type FlagContext,
+  type ThemeQuantity,
 } from '@jeiger/contracts';
 
 import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
@@ -130,6 +131,11 @@ export interface CreateEventInput {
   readonly coverMediaId?: string | undefined;
   readonly currency?: string | undefined;
   readonly themeProductIds?: readonly string[] | undefined;
+  /**
+   * TASK-230 (PRD §12 q1343): how many of each Theme product the estimate
+   * counts. Every product named must be in the Theme being written.
+   */
+  readonly themeQuantities?: readonly ThemeQuantity[] | undefined;
   readonly topicIds?: readonly string[] | undefined;
   readonly hosts?: readonly EventHostWrite[] | undefined;
 }
@@ -359,7 +365,12 @@ export class EventService {
         manager,
       );
 
-      await this.store.replaceThemes(row.id, themeProductIds, manager);
+      await this.store.replaceThemes(
+        row.id,
+        themeProductIds,
+        manager,
+        quantitiesOf(themeProductIds, input.themeQuantities),
+      );
       await this.store.replaceHosts(row.id, hosts.map(toNewHost), manager);
 
       if (seeded !== null) {
@@ -560,8 +571,14 @@ export class EventService {
       if (reanchor && existing.seriesId !== null && startsAt !== null && timezone !== null) {
         await this.seriesStore.reanchor(existing.seriesId, startsAt, timezone, manager);
       }
-      if (patch.themeProductIds !== undefined) {
-        await this.store.replaceThemes(eventId, patch.themeProductIds, manager);
+      if (patch.themeProductIds !== undefined || patch.themeQuantities !== undefined) {
+        const themeIds = patch.themeProductIds ?? (await this.store.themesFor(eventId, manager));
+        await this.store.replaceThemes(
+          eventId,
+          themeIds,
+          manager,
+          quantitiesOf(themeIds, patch.themeQuantities),
+        );
       }
       if (patch.hosts !== undefined) {
         await this.store.replaceHosts(eventId, patch.hosts.map(toNewHost), manager);
@@ -844,8 +861,9 @@ export class EventService {
     if (source.type !== type) {
       throw new EventRejectedError('invalid', `This is a ${source.type} event, not a ${type} one.`);
     }
-    const [themes, hosts, topics] = await Promise.all([
+    const [themes, quantities, hosts, topics] = await Promise.all([
       this.store.themesFor(eventId),
+      this.store.themeQuantitiesFor(eventId),
       this.store.hostsFor(eventId),
       this.topics.assignedTo('event', eventId),
     ]);
@@ -872,6 +890,10 @@ export class EventService {
       ...(source.categoryId === null ? {} : { categoryId: source.categoryId }),
       currency: source.currency,
       themeProductIds: themes,
+      themeQuantities: themes.map((productId) => ({
+        productId,
+        quantity: quantities.get(productId) ?? 1,
+      })),
       topicIds: topics.map((topic) => topic.id),
       hosts: hosts.map((host) =>
         host.userId === null
@@ -1367,6 +1389,24 @@ function toNewHost(host: EventHostWrite): {
   return { userId: host.userId ?? null, name: host.name, role: host.role };
 }
 
+/**
+ * TASK-230: the quantities a write names, refused when one names a product
+ * that is not in the Theme being written. `undefined` when none were sent.
+ */
+function quantitiesOf(
+  themeIds: readonly string[],
+  quantities: readonly ThemeQuantity[] | undefined,
+): ReadonlyMap<string, number> | undefined {
+  if (quantities === undefined) return undefined;
+  const inTheme = new Set(themeIds);
+  for (const item of quantities) {
+    if (!inTheme.has(item.productId)) {
+      throw new EventRejectedError('invalid', 'That product is not in this event’s Theme.');
+    }
+  }
+  return new Map(quantities.map((item) => [item.productId, item.quantity]));
+}
+
 function changeKindOf(patch: UpdateEventInput): EventChangeKind {
   if (
     patch.startsAt !== undefined ||
@@ -1375,7 +1415,7 @@ function changeKindOf(patch: UpdateEventInput): EventChangeKind {
   ) {
     return 'schedule';
   }
-  if (patch.themeProductIds !== undefined) return 'themes';
+  if (patch.themeProductIds !== undefined || patch.themeQuantities !== undefined) return 'themes';
   if (patch.hosts !== undefined) return 'hosts';
   return 'details';
 }

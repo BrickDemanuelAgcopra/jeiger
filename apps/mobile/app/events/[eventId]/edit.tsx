@@ -30,13 +30,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
+  allocateMinor,
   currencyDigits,
+  estimatePartsOf,
+  estimateTotalMinor,
   EVENT_PARTICIPANT_STATUS_LABELS,
   isOrganizerEvent,
   minorToMajorString,
   parseMajorToMinor,
+  previewSharePcts,
   schemeInputs,
   sendReadiness,
+  THEME_QUANTITY_MAX,
+  themeQuantitiesOf,
   zonedLocalToIso,
   type CostShareRow,
   type CostShareScheme,
@@ -56,6 +62,7 @@ import {
   Button,
   Card,
   CostShareTable,
+  formatMoney,
   GlassSurface,
   Input,
   Radio,
@@ -249,7 +256,12 @@ export default function EditEventScreen() {
           onSaved={read}
         />
         <VenueSection event={event} onSaved={read} />
-        <ThemesSection event={event} rules={rules} onSaved={read} />
+        <ThemesSection
+          event={event}
+          rules={rules}
+          quantities={share === null ? null : themeQuantitiesOf(share.estimate.lines)}
+          onSaved={read}
+        />
         <ParticipantsSection
           eventId={event.id}
           participants={participants}
@@ -507,14 +519,50 @@ function VenueSection({ event, onSaved }: { event: EventView; onSaved: () => Pro
 function ThemesSection({
   event,
   rules,
+  quantities,
   onSaved,
 }: {
   event: EventView;
   rules: EventFormRules | null;
+  /**
+   * TASK-230 (PRD §12 q1343): each product's quantity, read off the cost
+   * share's estimate. `null` on an event with no cost share: no steppers.
+   */
+  quantities: ReadonlyMap<string, number> | null;
   onSaved: () => Promise<void>;
 }) {
+  const theme = useTheme();
   const [selected, setSelected] = useState<readonly PickerOption[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
+  const [counting, setCounting] = useState<string | null>(null);
+  /** What a press asked for, shown until the re-read answers. */
+  const [asked, setAsked] = useState<Readonly<Record<string, number>>>({});
+
+  /*
+   * A press saves at once (`PATCH themeQuantities`) and re-reads the screen,
+   * so the cost section's total and shares follow without a Save button.
+   */
+  const count = useCallback(
+    async (productId: string, quantity: number): Promise<void> => {
+      if (quantity < 1 || quantity > THEME_QUANTITY_MAX) return;
+      setAsked((previous) => ({ ...previous, [productId]: quantity }));
+      setCounting(productId);
+      setFailure(null);
+      try {
+        await events.patchEvent(event.id, { themeQuantities: [{ productId, quantity }] });
+        await onSaved();
+      } catch (caught) {
+        setFailure(describeError(caught));
+      } finally {
+        setAsked((previous) => {
+          const { [productId]: _done, ...rest } = previous;
+          return rest;
+        });
+        setCounting(null);
+      }
+    },
+    [event.id, onSaved],
+  );
 
   /*
    * Seeded from the event, for the reason the venue is: a save sends the whole
@@ -568,6 +616,52 @@ function ThemesSection({
         error={failure ?? undefined}
         testID="theme-picker"
       />
+      {quantities === null
+        ? null
+        : selected.map((entry) => {
+            const quantity = asked[entry.id] ?? quantities.get(entry.id) ?? 1;
+            return (
+              <View
+                key={entry.id}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
+                testID={`theme-quantity-${entry.id}`}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{ ...theme.type.bodySm, color: theme.colors.foreground, flex: 1 }}
+                >
+                  {entry.label}
+                </Text>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={counting !== null || quantity <= 1}
+                  onPress={() => void count(entry.id, quantity - 1)}
+                  accessibilityLabel={`One fewer ${entry.label}`}
+                  testID={`theme-quantity-less-${entry.id}`}
+                >
+                  −
+                </Button>
+                <Text
+                  accessibilityLabel={`${String(quantity)} of ${entry.label}`}
+                  style={{ ...theme.type.mono, color: theme.colors.foreground, minWidth: 28 }}
+                  testID={`theme-quantity-value-${entry.id}`}
+                >
+                  {String(quantity)}
+                </Text>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={counting !== null || quantity >= THEME_QUANTITY_MAX}
+                  onPress={() => void count(entry.id, quantity + 1)}
+                  accessibilityLabel={`One more ${entry.label}`}
+                  testID={`theme-quantity-more-${entry.id}`}
+                >
+                  +
+                </Button>
+              </View>
+            );
+          })}
     </Section>
   );
 }
@@ -760,10 +854,15 @@ function CostShareSection({
   const theme = useTheme();
   const digits = currencyDigits(view.estimate.currency);
   const [scheme, setScheme] = useState<CostShareScheme | null>(view.scheme);
-  const [total, setTotal] = useState(() =>
-    view.estimate.overrideMinor === null
+  /*
+   * TASK-230 (PRD §12 q1343): the organizer's other costs, added to the venue
+   * and the Theme products. The override from before replaced the whole
+   * total; this screen no longer offers it, and a save clears one.
+   */
+  const [otherCost, setOtherCost] = useState(() =>
+    view.estimate.otherCostMinor === null
       ? ''
-      : minorToMajorString(view.estimate.overrideMinor, digits),
+      : minorToMajorString(view.estimate.otherCostMinor, digits),
   );
   const [rows, setRows] = useState<readonly CostShareRow[]>(() =>
     view.rows.map((row) => ({
@@ -781,7 +880,33 @@ function CostShareSection({
 
   const inputs = schemeInputs(scheme);
 
-  const save = useCallback(async (): Promise<void> => {
+  /** The other costs as typed; `undefined` when the box cannot be read. */
+  const otherTyped =
+    otherCost.trim().length === 0 ? null : (parseMajorToMinor(otherCost, digits) ?? undefined);
+  const parts = estimatePartsOf(view.estimate.lines);
+  const total = estimateTotalMinor(view.estimate.computedMinor, otherTyped ?? null);
+  /*
+   * The scheme's percentages and the exact cents, drawn as soon as it is
+   * chosen — the engine's own split (`apportion`) and rounding
+   * (`allocateMinor`), so Equal shows every share before Save.
+   */
+  const pctsNow =
+    scheme === null
+      ? null
+      : previewSharePcts(
+          scheme,
+          rows.length,
+          rows.map((row) => row.percent),
+        );
+  const shownRows =
+    scheme === 'CUSTOM' || pctsNow === null
+      ? rows
+      : rows.map((row, index) => ({ ...row, percent: pctsNow[index] ?? 0 }));
+  const amounts = pctsNow === null ? undefined : allocateMinor(total, pctsNow);
+  const money = (minor: number): string => formatMoney(minor, view.estimate.currency);
+
+  // A plain function: the React Compiler memoizes what is worth it here.
+  const save = async (): Promise<void> => {
     if (scheme === null) {
       setFieldErrors({ scheme: 'Choose a scheme.' });
       return;
@@ -790,17 +915,10 @@ function CostShareSection({
     setFailure(null);
     setFieldErrors({});
 
-    let override: number | null | undefined;
-    if (inputs.override) {
-      if (total.trim().length === 0) override = null;
-      else {
-        override = parseMajorToMinor(total, digits);
-        if (override === undefined) {
-          setBusy(false);
-          setFieldErrors({ estimatedCostOverrideMinor: 'Enter an amount.' });
-          return;
-        }
-      }
+    if (inputs.override && otherTyped === undefined) {
+      setBusy(false);
+      setFieldErrors({ otherCostMinor: 'Enter an amount, like 25 or 25.50, or leave it empty.' });
+      return;
     }
 
     try {
@@ -810,7 +928,9 @@ function CostShareSection({
         ...(inputs.percentages
           ? { shares: rows.map((row) => ({ party: row.id, pct: row.percent })) }
           : {}),
-        ...(override === undefined ? {} : { estimatedCostOverrideMinor: override }),
+        ...(inputs.override
+          ? { otherCostMinor: otherTyped ?? null, estimatedCostOverrideMinor: null }
+          : {}),
       });
       await onSaved();
     } catch (caught) {
@@ -820,7 +940,7 @@ function CostShareSection({
     } finally {
       setBusy(false);
     }
-  }, [digits, eventId, eventType, inputs, onSaved, rows, scheme, total]);
+  };
 
   return (
     <Section title="Sharing the cost" testID="section-cost-share">
@@ -847,21 +967,71 @@ function CostShareSection({
 
       {inputs.override ? (
         <Input
-          label={`Estimated cost (${view.estimate.currency})`}
-          value={total}
-          onChangeText={setTotal}
+          label={`Other costs (${view.estimate.currency})`}
+          value={otherCost}
+          onChangeText={setOtherCost}
           keyboardType="decimal-pad"
           mono
-          hint="Leave empty to use the estimate from the Themes"
-          error={fieldErrors['estimatedCostOverrideMinor']}
-          testID="cost-share-total"
+          hint="Anything beyond the venue and the products, like transport or a cake. Added to the total."
+          error={
+            otherTyped === undefined
+              ? 'Enter an amount, like 25 or 25.50, or leave it empty.'
+              : fieldErrors['otherCostMinor']
+          }
+          testID="cost-share-other"
         />
+      ) : null}
+
+      {inputs.estimate ? (
+        <View style={{ gap: theme.space[1] }} testID="cost-share-estimate">
+          {(
+            [
+              ['Venue', parts.venueMinor, 'cost-share-venue'],
+              ['Products', parts.productsMinor, 'cost-share-products'],
+              ...(inputs.override
+                ? ([['Other costs', otherTyped ?? 0, 'cost-share-other-part']] as const)
+                : []),
+            ] as const
+          ).map(([label, minor, id]) => (
+            <View key={id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                {label}
+              </Text>
+              <Text style={{ ...theme.type.mono, color: theme.colors.foreground }} testID={id}>
+                {money(minor)}
+              </Text>
+            </View>
+          ))}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text
+              style={{
+                ...theme.type.bodySm,
+                fontFamily: theme.fonts.body.semibold,
+                color: theme.colors.foreground,
+              }}
+            >
+              Estimated total
+            </Text>
+            <Text
+              style={{ ...theme.type.mono, color: theme.colors.foreground }}
+              testID="cost-share-estimated-total"
+            >
+              {money(inputs.override ? total : view.estimate.computedMinor)}
+            </Text>
+          </View>
+          {view.estimate.complete ? null : (
+            <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+              Some prices could not be included, so the estimate may be low.
+            </Text>
+          )}
+        </View>
       ) : null}
 
       {inputs.table && scheme !== null ? (
         <CostShareTable
-          rows={rows}
-          totalMinor={view.estimate.effectiveMinor}
+          rows={shownRows}
+          totalMinor={total}
+          {...(amounts === undefined ? {} : { amountsMinor: amounts })}
           currency={view.estimate.currency}
           scheme={scheme}
           editable={inputs.percentages}

@@ -147,6 +147,8 @@ export class CostShareController {
         ...(body.estimatedCostOverrideMinor === undefined
           ? {}
           : { estimatedCostOverrideMinor: body.estimatedCostOverrideMinor }),
+        ...(body.plannedHeadcount === undefined ? {} : { plannedHeadcount: body.plannedHeadcount }),
+        ...(body.otherCostMinor === undefined ? {} : { otherCostMinor: body.otherCostMinor }),
       }),
     );
   }

@@ -129,6 +129,21 @@ export class CostShareWriteDto {
   @Min(PLANNED_HEADCOUNT_MIN)
   @Max(10_000)
   plannedHeadcount?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    description:
+      'TASK-230. Minor units the organizer expects to spend beyond the venue and the Theme ' +
+      'products, added to the computed total. `null` clears it; absent keeps what was saved. ' +
+      'Refused under RPS_CHALLENGE.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER / 100)
+  otherCostMinor?: number | null;
 }
 
 export class CostShareSendDto {
@@ -202,6 +217,8 @@ export class CostEstimateResponse {
   @ApiProperty({ description: 'False when a line could not be priced in the event’s currency.' })
   complete!: boolean;
   @ApiProperty({ nullable: true, type: Number }) overrideMinor!: number | null;
+  @ApiProperty({ nullable: true, type: Number, description: 'TASK-230. The other costs.' })
+  otherCostMinor!: number | null;
   @ApiProperty() effectiveMinor!: number;
   @ApiProperty({ type: [EstimateLineResponse] }) lines!: EstimateLineResponse[];
 }

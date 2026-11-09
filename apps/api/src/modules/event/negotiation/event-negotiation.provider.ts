@@ -178,9 +178,10 @@ export class EventNegotiationProvider implements EventNegotiationPort {
   }
 
   private async build(row: EventRow, manager?: EntityManager): Promise<NegotiationSnapshot> {
-    const [participants, themeProductIds] = await Promise.all([
+    const [participants, themeProductIds, themeQuantities] = await Promise.all([
       this.store.participantsFor(row.id, manager),
       this.store.themesFor(row.id, manager),
+      this.store.themeQuantitiesFor(row.id, manager),
     ]);
     return {
       eventId: row.id,
@@ -207,6 +208,7 @@ export class EventNegotiationProvider implements EventNegotiationPort {
         inviteTokenUsedAt: participant.inviteTokenUsedAt,
       })),
       themeProductIds,
+      themeQuantities,
     };
   }
 }

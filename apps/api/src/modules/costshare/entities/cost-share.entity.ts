@@ -89,6 +89,14 @@ export class EventCostShareRow {
   @Column({ name: 'override_cost_minor', type: 'bigint', nullable: true })
   overrideCostMinor!: string | null;
 
+  /**
+   * TASK-230 (PRD §12 q1343): what the organizer expects to spend beyond the
+   * venue and the Theme products, added to the computed total. `null` when
+   * none was entered.
+   */
+  @Column({ name: 'other_cost_minor', type: 'bigint', nullable: true })
+  otherCostMinor!: string | null;
+
   @Column({ type: 'text' })
   currency!: string;
 

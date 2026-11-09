@@ -16,15 +16,25 @@
  * response never overwrites the one for what is in the box now. Typing back
  * below {@link MIN_QUERY_LENGTH} clears the results and drops any answer
  * still on its way.
+ *
+ * ## Quantities (TASK-230, PRD §12 q1343)
+ *
+ * On an event with a cost share, each product has a **Quantity** box, and the
+ * estimate counts the product that many times. The box saves itself
+ * {@link QUANTITY_PAUSE_MS} after the last change (`setEventThemeQuantity`),
+ * then the page refreshes, so the estimated total and the shares below follow
+ * without a Save button. The line shows the price times the typed quantity at
+ * once.
  */
 
 import { useActionState, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { THEME_QUANTITY_MAX } from '@jeiger/contracts';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Input, formatMoney } from '@jeiger/ui';
 import type { ProductSummary } from '@jeiger/contracts';
 
-import { setEventThemes } from '@/actions/event.actions';
+import { setEventThemeQuantity, setEventThemes } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
 
@@ -32,6 +42,8 @@ import { FormError } from '@/components/forms/form-parts';
 const MIN_QUERY_LENGTH = 2;
 /** How long typing pauses before it searches. */
 const TYPING_PAUSE_MS = 300;
+/** How long a quantity box rests before it saves itself. */
+const QUANTITY_PAUSE_MS = 600;
 
 export interface ThemeItem {
   readonly id: string;
@@ -48,6 +60,11 @@ export interface ThemePickerProps {
   readonly max: number;
   readonly locale: string;
   readonly locked: boolean;
+  /**
+   * TASK-230: each product's quantity, by product id, on an event with a cost
+   * share (read off the estimate's lines). Absent: no Quantity boxes.
+   */
+  readonly quantities?: Readonly<Record<string, number>> | undefined;
 }
 
 export function ThemePicker({
@@ -57,6 +74,7 @@ export function ThemePicker({
   max,
   locale,
   locked,
+  quantities,
 }: ThemePickerProps): React.JSX.Element {
   const t = useTranslations('events.theme');
   const router = useRouter();
@@ -131,11 +149,23 @@ export function ThemePicker({
                 )}
                 <span className="flex flex-col">
                   <span className="text-sm font-semibold">{item.name}</span>
-                  <span className="text-xs text-foreground-muted">
-                    {price(item.priceMinor, item.currency)}
-                  </span>
+                  {quantities === undefined ? (
+                    <span className="text-xs text-foreground-muted">
+                      {price(item.priceMinor, item.currency)}
+                    </span>
+                  ) : null}
                 </span>
               </span>
+              {quantities === undefined ? null : (
+                <ThemeQuantityField
+                  csrf={csrf}
+                  eventId={eventId}
+                  item={item}
+                  saved={quantities[item.id] ?? 1}
+                  locale={locale}
+                  locked={locked}
+                />
+              )}
               {locked ? null : (
                 <form action={formAction}>
                   <EventFields csrf={csrf} eventId={eventId} />
@@ -231,5 +261,99 @@ export function ThemePicker({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * One Theme product's Quantity box (TASK-230). Saves itself a moment after the
+ * last change and refreshes the page, so the estimate follows. The line beside
+ * it is the price times what is typed, before the save lands.
+ */
+function ThemeQuantityField({
+  csrf,
+  eventId,
+  item,
+  saved,
+  locale,
+  locked,
+}: {
+  readonly csrf: string;
+  readonly eventId: string;
+  readonly item: ThemeItem;
+  readonly saved: number;
+  readonly locale: string;
+  readonly locked: boolean;
+}): React.JSX.Element {
+  const t = useTranslations('events.theme');
+  const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [typed, setTyped] = useState(String(saved));
+  const [result, formAction, pending] = useActionState(setEventThemeQuantity, undefined);
+
+  useEffect(() => {
+    if (result?.ok === true) router.refresh();
+  }, [result, router]);
+
+  const quantity = Number(typed);
+  const readable = Number.isInteger(quantity) && quantity >= 1 && quantity <= THEME_QUANTITY_MAX;
+
+  useEffect(() => {
+    if (!readable || quantity === saved) return;
+    const pause = setTimeout(() => formRef.current?.requestSubmit(), QUANTITY_PAUSE_MS);
+    return () => clearTimeout(pause);
+  }, [quantity, readable, saved]);
+
+  const each =
+    item.priceMinor === null ? t('noPrice') : formatMoney(item.priceMinor, item.currency, locale);
+  const line =
+    item.priceMinor === null || !readable
+      ? null
+      : formatMoney(item.priceMinor * quantity, item.currency, locale);
+  const error = !readable
+    ? t('quantityInvalid', { max: THEME_QUANTITY_MAX })
+    : result !== undefined && !result.ok
+      ? result.message
+      : undefined;
+
+  return (
+    <form
+      ref={formRef}
+      action={formAction}
+      className="ml-auto flex flex-col items-end gap-1"
+      data-testid={`theme-quantity-${item.id}`}
+    >
+      <EventFields csrf={csrf} eventId={eventId} />
+      <input type="hidden" name="productId" value={item.id} />
+      <span className="flex items-center gap-2 text-xs text-foreground-muted">
+        <span>{t('each', { price: each })}</span>
+        <label className="flex items-center gap-1">
+          <span className="sr-only">{t('quantityOf', { name: item.name })}</span>
+          <span aria-hidden="true">×</span>
+          <input
+            type="number"
+            name="quantity"
+            inputMode="numeric"
+            min={1}
+            max={THEME_QUANTITY_MAX}
+            step={1}
+            value={typed}
+            disabled={locked}
+            aria-invalid={error === undefined ? undefined : true}
+            onChange={(change) => setTyped(change.target.value)}
+            className="h-8 w-16 rounded-input border border-border bg-surface-sunken px-2 text-right text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-(--opacity-disabled)"
+          />
+        </label>
+        {line === null ? null : (
+          <output className="type-mono text-foreground" aria-live="polite">
+            {pending ? t('quantitySaving', { total: line }) : line}
+          </output>
+        )}
+      </span>
+      {error === undefined ? null : (
+        <span role="alert" className="text-xs text-danger">
+          {error}
+        </span>
+      )}
+    </form>
   );
 }

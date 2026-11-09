@@ -57,6 +57,7 @@ function view(overrides: Partial<CostShareView> = {}): CostShareView {
       computedMinor: 12_000,
       complete: true,
       overrideMinor: null,
+      otherCostMinor: null,
       effectiveMinor: 12_000,
       lines: [],
     },
@@ -145,13 +146,13 @@ describe('<CostShareForm>', () => {
 
     fireEvent.change(select, { target: { value: 'FIFTY_FIFTY' } });
     expect(screen.getByTestId('cost-estimate')).toBeInTheDocument();
-    expect(screen.getByTestId('cost-override')).toBeInTheDocument();
+    expect(screen.getByTestId('cost-other')).toBeInTheDocument();
     expect(screen.getByTestId('apportionment-table')).toBeInTheDocument();
 
     fireEvent.change(select, { target: { value: 'RPS_CHALLENGE' } });
     expect(screen.getByTestId('rps-notice')).toBeInTheDocument();
     expect(screen.queryByTestId('cost-estimate')).toBeNull();
-    expect(screen.queryByTestId('cost-override')).toBeNull();
+    expect(screen.queryByTestId('cost-other')).toBeNull();
     expect(screen.queryByTestId('apportionment-table')).toBeNull();
   });
 
@@ -224,6 +225,104 @@ describe('<CostShareForm>', () => {
     expect(screen.getByTestId('share-row-organizer')).toHaveTextContent('£48.00');
     expect(screen.getByTestId(`share-row-${SAM}`)).toHaveTextContent('£36.00');
     expect(screen.queryByTestId('share-errors')).toBeNull();
+  });
+});
+
+describe('<CostShareForm> totals and shares as they change (TASK-230, PRD §12 q1343)', () => {
+  const schemes = [
+    scheme('EQUAL', 'Equal split'),
+    scheme('ORGANIZER_ALL', 'Organizer covers all'),
+    scheme('CUSTOM', 'Custom %'),
+  ];
+  const priced = view({
+    estimate: {
+      currency: 'GBP',
+      computedMinor: 12_000,
+      complete: true,
+      overrideMinor: null,
+      otherCostMinor: null,
+      effectiveMinor: 12_000,
+      lines: [
+        {
+          kind: 'venue',
+          refId: EVENT,
+          quantity: 3,
+          unitMinor: null,
+          subtotalMinor: 2_000,
+          currency: 'GBP',
+          excluded: null,
+        },
+        {
+          kind: 'product',
+          refId: SAM,
+          quantity: 4,
+          unitMinor: 2_500,
+          subtotalMinor: 10_000,
+          currency: 'GBP',
+          excluded: null,
+        },
+      ],
+    },
+  });
+
+  it('draws Equal split’s shares and amounts as soon as it is chosen, before Save', () => {
+    renderForm({ view: priced, schemes });
+    fireEvent.change(screen.getByLabelText('How is the cost shared?'), {
+      target: { value: 'EQUAL' },
+    });
+
+    // £120.00 over three: 34% / 33% / 33%, the engine's own rounding.
+    const organizer = screen.getByTestId('share-row-organizer');
+    expect(organizer).toHaveTextContent('34%');
+    expect(organizer).toHaveTextContent('£40.80');
+    expect(screen.getByTestId(`share-row-${SAM}`)).toHaveTextContent('33%');
+    expect(screen.getByTestId(`share-row-${SAM}`)).toHaveTextContent('£39.60');
+    expect(screen.getByTestId(`share-row-${ALEX}`)).toHaveTextContent('£39.60');
+  });
+
+  it('shows the venue, the products and the other costs, and totals them as the box is typed', () => {
+    renderForm({ view: { ...priced, scheme: 'EQUAL' }, schemes });
+    expect(screen.getByTestId('estimate-venue')).toHaveTextContent('£20.00');
+    expect(screen.getByTestId('estimate-products')).toHaveTextContent('£100.00');
+    expect(screen.getByTestId('estimate-total')).toHaveTextContent('£120.00');
+
+    fireEvent.change(screen.getByLabelText(/^Other costs/u), { target: { value: '30' } });
+
+    expect(screen.getByTestId('estimate-other')).toHaveTextContent('£30.00');
+    expect(screen.getByTestId('estimate-total')).toHaveTextContent('£150.00');
+    expect(screen.getByTestId('share-row-organizer')).toHaveTextContent('£51.00');
+    expect(screen.getByTestId(`share-row-${SAM}`)).toHaveTextContent('£49.50');
+  });
+
+  it('moves every share to the organizer under Organizer covers all', () => {
+    renderForm({ view: priced, schemes });
+    fireEvent.change(screen.getByLabelText('How is the cost shared?'), {
+      target: { value: 'ORGANIZER_ALL' },
+    });
+    expect(screen.getByTestId('share-row-organizer')).toHaveTextContent('£120.00');
+    expect(screen.getByTestId(`share-row-${SAM}`)).toHaveTextContent('£0.00');
+  });
+
+  it('starts from the saved other costs and says when the box cannot be read', () => {
+    renderForm({
+      view: {
+        ...priced,
+        scheme: 'EQUAL',
+        estimate: { ...priced.estimate, otherCostMinor: 1_550, effectiveMinor: 13_550 },
+      },
+      schemes,
+    });
+    const box = screen.getByLabelText(/^Other costs/u);
+    expect(box).toHaveValue('15.50');
+    expect(screen.getByTestId('estimate-total')).toHaveTextContent('£135.50');
+
+    fireEvent.change(box, { target: { value: '12.345' } });
+    expect(box).toHaveAccessibleDescription(/Enter an amount/u);
+  });
+
+  it('names the box the way setCostShare reads it', () => {
+    renderForm({ view: { ...priced, scheme: 'EQUAL' }, schemes });
+    expect(screen.getByLabelText(/^Other costs/u)).toHaveAttribute('name', 'otherCost');
   });
 });
 

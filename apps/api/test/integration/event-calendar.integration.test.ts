@@ -21,6 +21,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
@@ -80,6 +81,7 @@ describe('P49 recurrence, saved events and calendars', () => {
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new EventThemeQuantity1789012860000().up(runner);
       // P100b: `events.network_id` / `network_group_ids`, which the entity maps.
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);

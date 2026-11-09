@@ -63,6 +63,8 @@ export interface NegotiationSnapshot {
   readonly participants: readonly NegotiationParticipant[];
   /** Theme product ids in position order (`EVT-5`). */
   readonly themeProductIds: readonly string[];
+  /** TASK-230: each Theme product's quantity, by product id (absent counts once). */
+  readonly themeQuantities: ReadonlyMap<string, number>;
 }
 
 /**

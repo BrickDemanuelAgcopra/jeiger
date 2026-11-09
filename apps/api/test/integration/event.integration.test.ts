@@ -27,6 +27,7 @@ import { EVENT_TYPES } from '@jeiger/contracts';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
@@ -93,6 +94,7 @@ describe('events', () => {
     try {
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new EventThemeQuantity1789012860000().up(runner);
       // P100b: `events.network_id` / `network_group_ids`, which the entity maps.
       await new NetworkEvents1789009500000().up(runner);
       // P46 added `invite_token_used_at`, which `EventParticipantRow` maps; its
@@ -548,6 +550,7 @@ describe('events', () => {
           ),
         ).toEqual([{ table_name: 'event_drafts' }]);
         await new CreateEventTables1789002500000().up(runner);
+        await new EventThemeQuantity1789012860000().up(runner);
         await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
         await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
         await new NetworkEvents1789009500000().up(runner);

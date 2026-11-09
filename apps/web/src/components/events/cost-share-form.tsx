@@ -37,6 +37,17 @@
  * them, and under Equal says what that comes to per person as it is typed —
  * `perPersonEstimate`, the same whole-percentage and cent rounding Send bills
  * by. The headcount is a plan: Send splits over whoever was invited.
+ *
+ * ## The total, and a table that follows it (TASK-230, PRD §12 q1343)
+ *
+ * The estimate is drawn as its parts: the venue, the Theme products (each its
+ * price times its quantity, set in the Theme section) and **Other costs**, a
+ * box for whatever the event costs beyond those two. The estimated total is
+ * their sum (`estimateTotalMinor`), recomputed as the box is typed. Share and
+ * Owes are drawn for every scheme as soon as it is chosen, with the engine's
+ * own percentages (`previewSharePcts`, the split `apportion` will save) and
+ * cents (`allocateMinor`), so nothing waits for Save. The server's answer
+ * still decides: a saved table is what it stored.
  */
 
 import { useActionState, useEffect, useId, useState } from 'react';
@@ -45,9 +56,12 @@ import { useTranslations } from 'next-intl';
 import { Button, Input, Select, formatMoney } from '@jeiger/ui';
 import {
   allocateMinor,
+  estimatePartsOf,
+  estimateTotalMinor,
   perPersonEstimate,
   PLANNED_HEADCOUNT_MIN,
   previewCustomShareErrors,
+  previewSharePcts,
   type CostShareScheme,
   type CostShareSchemeOption,
   type CostShareView,
@@ -101,10 +115,10 @@ export function CostShareForm({
     ),
   );
   const digits = currencyDigits(view.estimate.currency);
-  const [override, setOverride] = useState(
-    view.estimate.overrideMinor === null
+  const [otherCost, setOtherCost] = useState(
+    view.estimate.otherCostMinor === null
       ? ''
-      : minorToMajorString(view.estimate.overrideMinor, digits),
+      : minorToMajorString(view.estimate.otherCostMinor, digits),
   );
 
   const [headcount, setHeadcount] = useState(
@@ -144,7 +158,7 @@ export function CostShareForm({
           .filter(
             (error) =>
               !error.path.startsWith('shares.') &&
-              error.path !== 'estimatedCostOverrideMinor' &&
+              error.path !== 'otherCostMinor' &&
               error.path !== 'plannedHeadcount',
           )
           .map((error) => error.message)
@@ -152,18 +166,22 @@ export function CostShareForm({
     ...live.filter((error) => error.party === undefined).map((error) => error.message),
   ];
 
-  const effective = (() => {
-    const typed = override.trim() === '' ? null : parseMajorToMinor(override, digits);
-    return typed ?? view.estimate.computedMinor;
-  })();
+  /** The other costs as typed; `undefined` when the box cannot be read. */
+  const otherTyped =
+    otherCost.trim() === '' ? null : (parseMajorToMinor(otherCost, digits) ?? undefined);
+  const parts = estimatePartsOf(view.estimate.lines);
+  const effective = estimateTotalMinor(view.estimate.computedMinor, otherTyped ?? null);
   const sum = shares.reduce((total, share) => total + share.pct, 0);
-  const amounts =
-    scheme === 'CUSTOM' && sum === 100
-      ? allocateMinor(
-          effective,
+  /** The percentages the chosen scheme gives each row, as `apportion` will. */
+  const pctsNow =
+    scheme === null
+      ? null
+      : previewSharePcts(
+          scheme,
+          view.rows.length,
           shares.map((share) => share.pct),
-        )
-      : null;
+        );
+  const amounts = pctsNow === null ? null : allocateMinor(effective, pctsNow);
 
   const money = (minor: number): string => formatMoney(minor, view.estimate.currency, locale);
   const planned = Number(headcount);
@@ -205,35 +223,55 @@ export function CostShareForm({
         </p>
       ) : null}
 
-      {inputs.estimate ? (
-        <div className="flex flex-col gap-2" data-testid="cost-estimate">
-          <p className="text-sm">
-            <span className="text-foreground-muted">{t('estimate')}: </span>
-            <span className="type-price">{money(view.estimate.computedMinor)}</span>
-          </p>
-          {view.estimate.complete ? null : (
-            <p className="text-xs text-foreground-muted">{t('estimateIncomplete')}</p>
-          )}
-        </div>
-      ) : null}
-
       {inputs.override ? (
         <Input
-          label={t('overrideLabel', { currency: view.estimate.currency })}
-          hint={t('overrideHint')}
-          name="estimatedCost"
+          label={t('otherLabel', { currency: view.estimate.currency })}
+          hint={t('otherHint')}
+          name="otherCost"
           inputMode="decimal"
-          value={override}
+          value={otherCost}
           disabled={locked}
-          onChange={(change) => setOverride(change.target.value)}
+          onChange={(change) => setOtherCost(change.target.value)}
           error={
-            result !== undefined && !result.ok
-              ? result.fieldErrors.find((error) => error.path === 'estimatedCostOverrideMinor')
-                  ?.message
-              : undefined
+            otherTyped === undefined
+              ? t('otherInvalid')
+              : result !== undefined && !result.ok && !touched
+                ? result.fieldErrors.find((error) => error.path === 'otherCostMinor')?.message
+                : view.errors.find((error) => error.field === 'otherCostMinor')?.message
           }
-          data-testid="cost-override"
+          data-testid="cost-other"
         />
+      ) : null}
+
+      {inputs.estimate ? (
+        <dl
+          className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm"
+          data-testid="cost-estimate"
+        >
+          <dt className="text-foreground-muted">{t('venuePart')}</dt>
+          <dd className="type-mono text-right" data-testid="estimate-venue">
+            {money(parts.venueMinor)}
+          </dd>
+          <dt className="text-foreground-muted">{t('productsPart')}</dt>
+          <dd className="type-mono text-right" data-testid="estimate-products">
+            {money(parts.productsMinor)}
+          </dd>
+          {inputs.override ? (
+            <>
+              <dt className="text-foreground-muted">{t('otherPart')}</dt>
+              <dd className="type-mono text-right" data-testid="estimate-other">
+                {money(otherTyped ?? 0)}
+              </dd>
+            </>
+          ) : null}
+          <dt className="font-semibold">{t('estimate')}</dt>
+          <dd className="type-price text-right" data-testid="estimate-total">
+            {money(inputs.override ? effective : view.estimate.computedMinor)}
+          </dd>
+        </dl>
+      ) : null}
+      {inputs.estimate && !view.estimate.complete ? (
+        <p className="text-xs text-foreground-muted">{t('estimateIncomplete')}</p>
       ) : null}
 
       {plans ? (
@@ -301,8 +339,8 @@ export function CostShareForm({
               {view.rows.map((row, index) => {
                 const error = inputs.percentages ? rowError(row.party) : undefined;
                 const errorId = `${tableId}-error-${index}`;
-                const amount =
-                  scheme === 'CUSTOM' ? (amounts?.[index] ?? null) : saved ? row.amountMinor : null;
+                const amount = amounts?.[index] ?? null;
+                const pctNow = pctsNow?.[index] ?? null;
                 return (
                   <tr
                     key={row.party}
@@ -348,10 +386,10 @@ export function CostShareForm({
                           />
                           <span aria-hidden="true">%</span>
                         </span>
-                      ) : saved && row.pct !== null ? (
-                        `${row.pct}%`
-                      ) : (
+                      ) : pctNow === null ? (
                         '—'
+                      ) : (
+                        `${pctNow}%`
                       )}
                     </td>
                     <td className="type-mono px-3.5 py-3 text-right">
@@ -375,11 +413,11 @@ export function CostShareForm({
               </tfoot>
             ) : null}
           </table>
-          {!inputs.percentages && !saved ? (
+          {saved ? null : (
             <p className="type-caption border-t border-border px-3.5 py-2 text-foreground-muted">
-              {t('saveToSee')}
+              {t('saveToKeep')}
             </p>
-          ) : null}
+          )}
         </div>
       ) : null}
 

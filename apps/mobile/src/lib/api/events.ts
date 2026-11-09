@@ -269,6 +269,8 @@ export async function setCostShare(
     readonly scheme: CostShareScheme;
     readonly shares?: readonly { readonly party: string; readonly pct: number }[] | undefined;
     readonly estimatedCostOverrideMinor?: number | null | undefined;
+    /** TASK-230: what the event costs beyond the venue and the products. */
+    readonly otherCostMinor?: number | null | undefined;
   },
 ): Promise<void> {
   await apiVoid({
@@ -281,6 +283,7 @@ export async function setCostShare(
       ...(input.estimatedCostOverrideMinor === undefined
         ? {}
         : { estimatedCostOverrideMinor: input.estimatedCostOverrideMinor }),
+      ...(input.otherCostMinor === undefined ? {} : { otherCostMinor: input.otherCostMinor }),
     },
   });
 }

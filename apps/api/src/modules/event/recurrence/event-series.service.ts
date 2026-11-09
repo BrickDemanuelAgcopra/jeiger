@@ -331,8 +331,9 @@ export class EventSeriesService {
       });
 
       const existing = new Set(occurrences.map((row) => row.occurrenceStartsAt?.getTime()));
-      const [themes, hosts] = await Promise.all([
+      const [themes, quantities, hosts] = await Promise.all([
         this.store.themesFor(source.id, manager),
+        this.store.themeQuantitiesFor(source.id, manager),
         this.store.hostsFor(source.id, manager),
       ]);
 
@@ -347,7 +348,7 @@ export class EventSeriesService {
           manager,
         );
         // oxlint-disable-next-line no-await-in-loop
-        await this.store.replaceThemes(row.id, themes, manager);
+        await this.store.replaceThemes(row.id, themes, manager, quantities);
         // oxlint-disable-next-line no-await-in-loop
         await this.store.replaceHosts(
           row.id,

@@ -1,0 +1,31 @@
+- [x] TASK-230 · 2026-11-08 · CS-3, EVT-5, EVT-7 · PRD §12 q1343 · **The estimated total in Create Event did not follow the venue and products, and Equal split's shares and amounts stayed blank until Save** (owner, 2026-11-08, web and phone).
+  - **Cause:**
+    - Web: the cost form drew the share table only after a save (except Custom), and the override box did not feed the drawn total.
+    - Phone: the rows were seeded with `pct ?? 0` and never re-derived when a scheme was chosen.
+    - Both: a Theme product always counted once (q238), so quantity could not change the total.
+  - **Fix (q1343):**
+    - Each Theme product carries a quantity: `event_themes.quantity`, 1–999, default 1, migration `1789012860000`.
+    - The organizer's override box is replaced by **Other costs**: `event_cost_shares.other_cost_minor`, migration `1789012870000`.
+    - The total is `venue + Σ price × qty + other costs`. The formula is `estimateTotalMinor` in contracts, used by the API estimate, negotiation, proposal decision and settlement.
+    - Web and phone draw the venue, products, other costs, total and every scheme's Share and Owes as they are typed, before Save, through `previewSharePcts` + `allocateMinor`. `allocateMinor` is now Hermes-safe (no `toSorted`).
+    - The quantity box saves itself (web `setEventThemeQuantity`; phone steppers through `PATCH themeQuantities`).
+  - **Files:**
+    - Migrations: `apps/api/src/migrations/{1789012860000-EventThemeQuantity,1789012870000-CostShareOtherCosts}.ts`.
+    - API event module: `entities/event-children.entity.ts`, `event.store.ts`, `lifecycle/event.service.ts`, `recurrence/event-series.service.ts`, `negotiation/event-negotiation.{port,provider}.ts`, `dto/event.dto.ts`.
+    - API cost-share module: `entities/cost-share.entity.ts`, `estimate/estimate.service.ts`, `negotiation/{negotiation,proposal-decision}.service.ts`, `settlement/cost-share-settlement.provider.ts`, `dto/cost-share.dto.ts`, `cost-share.controller.ts`.
+    - API tests: their unit tests, and the migrations added to 19 integration suites.
+    - Contracts: `packages/contracts/src/cost-share.ts` and `test/cost-estimate-preview.test.ts`.
+    - Web: `apps/web/src/{actions/event.actions.ts,components/events/{theme-picker,cost-share-form}.tsx,app/(consumer)/events/[eventId]/edit/page.tsx}`, `messages/{en,es}.json`, `test/unit/cost-share-form.test.tsx`, `e2e/{events,meetup-journey,meetup-create-e2e}.spec.ts`.
+    - Phone: `packages/ui-native/src/commerce/CostShareTable.tsx`, `apps/mobile/app/events/[eventId]/edit.tsx`, `apps/mobile/src/lib/api/events.ts`.
+    - Docs: `docs/{JEIGER_PRD.md,JEIGER_PDD.md,jeiger-feature-map.md}`.
+  - **Verification:**
+    - Lint, typecheck and format clean on api, contracts, web, ui-native and mobile.
+    - Web walk end to end against a local api-core and web, in a throwaway spec, deleted afterwards:
+      - created → £32.50; with a participant → £52.50;
+      - product quantity 3 → Products £37.50, total £77.50;
+      - Equal split → 50 % / £38.75 each, before Save;
+      - Other costs 10 → £87.50, £43.75 each;
+      - saved, reloaded: total £87.50, Other costs 10.00, quantity 3.
+    - The local phone walk was **not run**: the embedded-bundle Gradle build was stopped by the system for low memory. The owner chose to ship and check on the next preview APK.
+    - Unit and integration suites run on CI (owner rule: no suites on this PC).
+    - **An APK built before this release fails to parse the new cost-share view**: install the new preview build.

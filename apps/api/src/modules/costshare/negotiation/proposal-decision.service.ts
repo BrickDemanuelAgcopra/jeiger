@@ -383,6 +383,7 @@ export class ProposalDecisionService {
           const estimate = await this.estimates.estimate(
             { ...event, venueBusinessId: round.proposedVenueId },
             toNumber(base.overrideCostMinor),
+            toNumber(base.otherCostMinor),
           );
           nextTerms = {
             ...base,

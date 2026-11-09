@@ -32,9 +32,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DateEventMatchRegistry } from '../../src/modules/event/participants/date-event-match.registry.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
+import { CostShareOtherCosts1789012870000 } from '../../src/migrations/1789012870000-CostShareOtherCosts.js';
 import { CostSharePlannedHeadcount1789012300000 } from '../../src/migrations/1789012300000-CostSharePlannedHeadcount.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
@@ -158,10 +160,12 @@ describe('invitations', () => {
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new EventThemeQuantity1789012860000().up(runner);
       // P100b: `events.network_id` / `network_group_ids`, which the entity maps.
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new CreateCostShareTables1789002700000().up(runner);
+      await new CostShareOtherCosts1789012870000().up(runner);
       // TASK-143's `planned_headcount`, which the entity now maps.
       await new CostSharePlannedHeadcount1789012300000().up(runner);
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);

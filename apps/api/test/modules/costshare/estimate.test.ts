@@ -38,10 +38,11 @@ describe('computeEstimate (pure)', () => {
       partySize: 3,
       venue,
       products: [
-        { productId: WINE, priceMinor: 3_900, currency: 'EUR' },
-        { productId: CAKE, priceMinor: 1_250, currency: 'EUR' },
+        { productId: WINE, priceMinor: 3_900, currency: 'EUR', quantity: 1 },
+        { productId: CAKE, priceMinor: 1_250, currency: 'EUR', quantity: 1 },
       ],
       overrideMinor: null,
+      otherCostMinor: null,
     });
 
     expect(estimate.computedMinor).toBe(5_000 + 2_500 * 3 + 3_900 + 1_250);
@@ -59,8 +60,9 @@ describe('computeEstimate (pure)', () => {
       currency: 'EUR',
       partySize: 2,
       venue,
-      products: [{ productId: WINE, priceMinor: 3_900, currency: 'EUR' }],
+      products: [{ productId: WINE, priceMinor: 3_900, currency: 'EUR', quantity: 1 }],
       overrideMinor: 15_000,
+      otherCostMinor: null,
     });
 
     expect(estimate.computedMinor).toBe(5_000 + 5_000 + 3_900);
@@ -73,8 +75,9 @@ describe('computeEstimate (pure)', () => {
       currency: 'EUR',
       partySize: 2,
       venue: null,
-      products: [{ productId: WINE, priceMinor: 3_900, currency: 'EUR' }],
+      products: [{ productId: WINE, priceMinor: 3_900, currency: 'EUR', quantity: 1 }],
       overrideMinor: 0,
+      otherCostMinor: null,
     });
     expect(estimate.effectiveMinor).toBe(0);
     expect(estimate.computedMinor).toBe(3_900);
@@ -90,6 +93,7 @@ describe('computeEstimate (pure)', () => {
       },
       products: [],
       overrideMinor: null,
+      otherCostMinor: null,
     });
     expect(estimate.computedMinor).toBe(8_000);
   });
@@ -100,11 +104,12 @@ describe('computeEstimate (pure)', () => {
       partySize: 2,
       venue: { businessId: VENUE, pricing: null },
       products: [
-        { productId: WINE, priceMinor: 3_900, currency: 'GBP' },
-        { productId: CAKE, priceMinor: null, currency: 'EUR' },
-        { productId: PARTICIPANT_A, unavailable: true },
+        { productId: WINE, priceMinor: 3_900, currency: 'GBP', quantity: 1 },
+        { productId: CAKE, priceMinor: null, currency: 'EUR', quantity: 1 },
+        { productId: PARTICIPANT_A, quantity: 1, unavailable: true },
       ],
       overrideMinor: null,
+      otherCostMinor: null,
     });
 
     expect(estimate.computedMinor).toBe(0);
@@ -118,6 +123,42 @@ describe('computeEstimate (pure)', () => {
     expect(estimate.lines.every((line) => line.subtotalMinor === null)).toBe(true);
   });
 
+  it('counts each product its quantity of times and adds the other costs (TASK-230)', () => {
+    const estimate = computeEstimate({
+      currency: 'EUR',
+      partySize: 2,
+      venue,
+      products: [
+        { productId: WINE, priceMinor: 3_900, currency: 'EUR', quantity: 3 },
+        { productId: CAKE, priceMinor: 1_250, currency: 'EUR', quantity: 1 },
+      ],
+      overrideMinor: null,
+      otherCostMinor: 2_000,
+    });
+
+    expect(estimate.lines.map((line) => [line.kind, line.quantity, line.subtotalMinor])).toEqual([
+      ['venue', 2, 10_000],
+      ['product', 3, 11_700],
+      ['product', 1, 1_250],
+    ]);
+    expect(estimate.computedMinor).toBe(10_000 + 11_700 + 1_250);
+    expect(estimate.otherCostMinor).toBe(2_000);
+    expect(estimate.effectiveMinor).toBe(10_000 + 11_700 + 1_250 + 2_000);
+  });
+
+  it('lets an override from before TASK-230 still replace the whole total', () => {
+    const estimate = computeEstimate({
+      currency: 'EUR',
+      partySize: 2,
+      venue: null,
+      products: [{ productId: WINE, priceMinor: 3_900, currency: 'EUR', quantity: 2 }],
+      overrideMinor: 5_000,
+      otherCostMinor: 1_000,
+    });
+    expect(estimate.computedMinor).toBe(7_800);
+    expect(estimate.effectiveMinor).toBe(5_000);
+  });
+
   it('treats a price list with no figures as unpriced', () => {
     const estimate = computeEstimate({
       currency: 'EUR',
@@ -125,6 +166,7 @@ describe('computeEstimate (pure)', () => {
       venue: { businessId: VENUE, pricing: { currency: 'EUR' } },
       products: [],
       overrideMinor: null,
+      otherCostMinor: null,
     });
     expect(estimate.lines[0]?.excluded).toBe('unpriced');
     expect(estimate.complete).toBe(false);
@@ -158,7 +200,7 @@ describe('EstimateService — prices come from the listings', () => {
       ],
     });
 
-    const estimate = await service().estimate(event, 20_000);
+    const estimate = await service().estimate(event, 20_000, null);
 
     expect(estimate.lines[0]).toMatchObject({ kind: 'venue', quantity: 2, subtotalMinor: 2_000 });
     expect(estimate.lines[1]).toMatchObject({ refId: WINE, subtotalMinor: 3_900 });
@@ -168,9 +210,22 @@ describe('EstimateService — prices come from the listings', () => {
     expect(estimate.effectiveMinor).toBe(20_000);
   });
 
+  it('reads each product’s quantity from the event (TASK-230)', async () => {
+    const event = snapshot({
+      themeProductIds: [WINE],
+      themeQuantities: new Map([[WINE, 4]]),
+    });
+
+    const estimate = await service().estimate(event, null, 500);
+
+    expect(estimate.lines[0]).toMatchObject({ refId: WINE, quantity: 4, subtotalMinor: 15_600 });
+    expect(estimate.computedMinor).toBe(15_600);
+    expect(estimate.effectiveMinor).toBe(16_100);
+  });
+
   it('lets an unexpected product failure through rather than pricing around it', async () => {
     await expect(
-      service({ failProduct: true }).estimate(snapshot({ themeProductIds: [WINE] }), null),
+      service({ failProduct: true }).estimate(snapshot({ themeProductIds: [WINE] }), null, null),
     ).rejects.toThrow('database down');
   });
 });

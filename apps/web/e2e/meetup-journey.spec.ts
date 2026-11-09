@@ -200,15 +200,17 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
      * The organizer states the cost, and on this event they have to.
      *
      * `sendableCost` refuses a send whose estimate is **incomplete** and has no
-     * override: a share of a number the platform could not work out is not a
+     * other costs stated (an override before TASK-230): a share of a number the platform could not work out is not a
      * number anybody agreed to. An event made from a product card carries that
      * product as its Theme, and a price line the estimator cannot use makes the
      * estimate incomplete — which is why P53's Date Event, created from an
      * empty form with no theme at all, sends without this and this one does
      * not. The form says so and offers the field; typing in it is what a person
-     * does, and it exercises `CS-3`'s override on the way.
+     * does, and it exercises `CS-3`'s other costs on the way.
      */
-    await costShare.getByLabel(/^Your estimate/u).fill('90');
+    // TASK-230: the total is the Theme product (£12.50) plus the other costs,
+    // so 77.50 keeps the £90.00 these amounts were written for.
+    await costShare.getByLabel(/^Other costs/u).fill('77.50');
     await costShare.getByRole('button', { name: 'Save cost sharing' }).click();
     await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();
     /**
@@ -376,7 +378,9 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     /* Nobody invited yet: Equal, a stated cost and a planned headcount save. */
     const costShare = organizer.getByRole('form', { name: 'Cost sharing' });
     await costShare.getByLabel('How is the cost shared?').selectOption({ label: 'Equal split' });
-    await costShare.getByLabel(/^Your estimate/u).fill('90');
+    // TASK-230: the total is the Theme product (£12.50) plus the other costs,
+    // so 77.50 keeps the £90.00 these amounts were written for.
+    await costShare.getByLabel(/^Other costs/u).fill('77.50');
     await costShare.getByTestId('planned-headcount').fill('3');
     // 90.00 over three, 34% / 33% / 33%: what Send would bill. The currency is
     // the region's, so only the amounts are pinned.

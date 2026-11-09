@@ -27,6 +27,12 @@ export interface CostShareTableProps {
    * component that hard-coded 10 would be a product rule living in code.
    */
   percentSteps?: readonly number[];
+  /**
+   * Each row's amount in minor units, when the caller has split the total
+   * exactly (`allocateMinor`, the cents the bill uses; TASK-230). Without it a
+   * row is `shareOf(totalMinor, percent)`, which can differ by a cent.
+   */
+  amountsMinor?: readonly number[];
   locale?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -59,6 +65,7 @@ export function CostShareTable({
   editable,
   onChange,
   percentSteps,
+  amountsMinor,
   locale,
   style,
   testID,
@@ -74,6 +81,9 @@ export function CostShareTable({
 
   const shareWidth = editable ? theme.space[24] + theme.space[6] : theme.space[14];
   const owesWidth = theme.space[20] + theme.space[2];
+
+  const owes = (row: CostShareRow, index: number): number =>
+    amountsMinor?.[index] ?? shareOf(totalMinor, row.percent);
 
   const adjust = (id: string, delta: number) => {
     onChange?.(
@@ -166,7 +176,7 @@ export function CostShareTable({
           accessibilityLabel={
             deferred
               ? `${row.name}, decided by the game`
-              : `${row.name}, ${row.percent} percent, owes ${formatMoney(shareOf(totalMinor, row.percent), currency, locale)}`
+              : `${row.name}, ${row.percent} percent, owes ${formatMoney(owes(row, index), currency, locale)}`
           }
           style={{
             flexDirection: 'row',
@@ -226,9 +236,7 @@ export function CostShareTable({
               color: deferred ? theme.colors.foregroundSubtle : theme.colors.foreground,
             }}
           >
-            {deferred
-              ? 'winner free'
-              : formatMoney(shareOf(totalMinor, row.percent), currency, locale)}
+            {deferred ? 'winner free' : formatMoney(owes(row, index), currency, locale)}
           </Text>
         </View>
       ))}

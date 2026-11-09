@@ -32,9 +32,11 @@ import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
+import { CostShareOtherCosts1789012870000 } from '../../src/migrations/1789012870000-CostShareOtherCosts.js';
 import { CostSharePlannedHeadcount1789012300000 } from '../../src/migrations/1789012300000-CostSharePlannedHeadcount.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
@@ -184,9 +186,11 @@ describe('RPS standings over the real stores', () => {
         CreateNotificationTables1789000200000,
         CreateEventDrafts1789001600000,
         CreateEventTables1789002500000,
+        EventThemeQuantity1789012860000,
         NetworkEvents1789009500000,
         SuggestADate1789004600000,
         CreateCostShareTables1789002700000,
+        CostShareOtherCosts1789012870000,
         // TASK-143's `planned_headcount`, which the entity now maps.
         CostSharePlannedHeadcount1789012300000,
         CreateInvitationsAndProposalRounds1789002800000,

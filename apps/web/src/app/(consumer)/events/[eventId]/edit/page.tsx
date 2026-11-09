@@ -40,6 +40,7 @@ import {
   isCostShareEventType,
   isOrganizerEvent,
   participantCapFor,
+  themeQuantitiesOf,
 } from '@jeiger/contracts';
 
 import { AiPlanner } from '@/components/events/ai-planner';
@@ -310,6 +311,11 @@ export default async function EditEventPage({
           max={rules.maxThemeProducts}
           locale={locale}
           locked={negotiating || !editable}
+          quantities={
+            costShare === null
+              ? undefined
+              : Object.fromEntries(themeQuantitiesOf(costShare.estimate.lines))
+          }
         />
       </Section>
 

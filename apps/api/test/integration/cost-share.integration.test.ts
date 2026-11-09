@@ -27,9 +27,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DateEventMatchRegistry } from '../../src/modules/event/participants/date-event-match.registry.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
+import { CostShareOtherCosts1789012870000 } from '../../src/migrations/1789012870000-CostShareOtherCosts.js';
 import { CostSharePlannedHeadcount1789012300000 } from '../../src/migrations/1789012300000-CostSharePlannedHeadcount.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
@@ -118,10 +120,12 @@ describe('cost share', () => {
     try {
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new EventThemeQuantity1789012860000().up(runner);
       // P100b: `events.network_id` / `network_group_ids`, which the entity maps.
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new CreateCostShareTables1789002700000().up(runner);
+      await new CostShareOtherCosts1789012870000().up(runner);
       // TASK-143's `planned_headcount`, which the entity now maps.
       await new CostSharePlannedHeadcount1789012300000().up(runner);
       // P46's columns are on `event_participants`, which the entity now maps;
@@ -474,6 +478,71 @@ describe('cost share', () => {
       );
     });
 
+    it('holds other costs and Theme quantities to their bounds, and TASK-230’s migrations go down and up', async () => {
+      const { eventId } = await seedEvent('meetup', 1);
+      await build().service.setTerms(ACTOR, eventId, {
+        eventType: 'meetup',
+        scheme: 'EQUAL',
+        otherCostMinor: 1_500,
+      });
+      const [stored] = await dataSource.query<{ other: string }[]>(
+        `SELECT other_cost_minor::text AS other FROM event_cost_shares WHERE event_id = $1`,
+        [eventId],
+      );
+      expect(stored?.other).toBe('1500');
+      expect(
+        await sqlState(() =>
+          dataSource.query(
+            `UPDATE event_cost_shares SET other_cost_minor = -1 WHERE event_id = $1`,
+            [eventId],
+          ),
+        ),
+      ).toBe('23514');
+      // `seedEvent` gives the event one Theme product, which counts once by default.
+      const [theme] = await dataSource.query<{ quantity: number }[]>(
+        `SELECT quantity FROM event_themes WHERE event_id = $1`,
+        [eventId],
+      );
+      expect(theme?.quantity).toBe(1);
+      for (const [quantity, state] of [
+        [0, '23514'],
+        [1_000, '23514'],
+        [999, ''],
+      ] as const) {
+        expect(
+          // oxlint-disable-next-line no-await-in-loop -- one bound at a time
+          await sqlState(() =>
+            dataSource.query(`UPDATE event_themes SET quantity = $2 WHERE event_id = $1`, [
+              eventId,
+              quantity,
+            ]),
+          ),
+        ).toBe(state);
+      }
+
+      const runner = dataSource.createQueryRunner();
+      const columns = async (table: string, column: string): Promise<number> => {
+        const [row] = await dataSource.query<{ count: number }[]>(
+          `SELECT count(*)::int AS count FROM information_schema.columns
+            WHERE table_name = $1 AND column_name = $2`,
+          [table, column],
+        );
+        return row!.count;
+      };
+      try {
+        await new CostShareOtherCosts1789012870000().down(runner);
+        await new EventThemeQuantity1789012860000().down(runner);
+        expect(await columns('event_cost_shares', 'other_cost_minor')).toBe(0);
+        expect(await columns('event_themes', 'quantity')).toBe(0);
+        await new EventThemeQuantity1789012860000().up(runner);
+        await new CostShareOtherCosts1789012870000().up(runner);
+        expect(await columns('event_cost_shares', 'other_cost_minor')).toBe(1);
+        expect(await columns('event_themes', 'quantity')).toBe(1);
+      } finally {
+        await runner.release();
+      }
+    });
+
     it('holds a planned headcount to two or more, and TASK-143’s migration goes down and up', async () => {
       const { eventId } = await seedEvent('meetup', 1);
       await build().service.setTerms(ACTOR, eventId, { eventType: 'meetup', scheme: 'EQUAL' });
@@ -514,6 +583,7 @@ describe('cost share', () => {
         );
         expect(gone!.count).toBe(0);
         await new CreateCostShareTables1789002700000().up(runner);
+        await new CostShareOtherCosts1789012870000().up(runner);
       } finally {
         await runner.release();
       }

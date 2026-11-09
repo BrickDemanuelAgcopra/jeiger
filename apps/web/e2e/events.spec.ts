@@ -201,13 +201,13 @@ test.describe('event creation, the event page and my events (P52)', () => {
     const scheme = costShare.getByLabel('How is the cost shared?');
     await scheme.selectOption({ label: '50-50' });
     await expect(costShare.getByTestId('cost-estimate')).toBeVisible();
-    await expect(costShare.getByTestId('cost-override')).toBeVisible();
+    await expect(costShare.getByTestId('cost-other')).toBeVisible();
     await expect(costShare.getByTestId('apportionment-table')).toBeVisible();
 
     await scheme.selectOption({ label: 'Rock-Paper-Scissors Challenge' });
     await expect(costShare.getByTestId('rps-notice')).toBeVisible();
     await expect(costShare.getByTestId('cost-estimate')).toHaveCount(0);
-    await expect(costShare.getByTestId('cost-override')).toHaveCount(0);
+    await expect(costShare.getByTestId('cost-other')).toHaveCount(0);
     await expect(costShare.getByTestId('apportionment-table')).toHaveCount(0);
     await costShare.getByRole('button', { name: 'Save cost sharing' }).click();
     await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();

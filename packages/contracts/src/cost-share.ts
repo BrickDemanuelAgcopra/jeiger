@@ -299,6 +299,12 @@ export const CostShareWriteSchema = z
      * `event.max_participants`; `null` clears it, absent keeps what was saved.
      */
     plannedHeadcount: z.int().min(PLANNED_HEADCOUNT_MIN).max(10_000).nullable().optional(),
+    /**
+     * TASK-230 (PRD §12 q1343). What the organizer expects to spend beyond the
+     * venue and the Theme products, added to the computed total. `null` clears
+     * it, absent keeps what was saved. Refused under `RPS_CHALLENGE`.
+     */
+    otherCostMinor: MinorUnitsSchema.min(0).nullable().optional(),
   })
   .strict();
 export type CostShareWrite = z.infer<typeof CostShareWriteSchema>;
@@ -373,7 +379,16 @@ export const CostEstimateSchema = z
     /** Every line priced in the event's currency. `false` means the total understates. */
     complete: z.boolean(),
     overrideMinor: MinorUnitsSchema.min(0).nullable(),
-    /** What the shares apply to: the override when there is one, else the computed total. */
+    /**
+     * TASK-230 (PRD §12 q1343): the organizer's other costs, beyond the venue
+     * and the Theme products. Defaulted so a view from the release before
+     * still parses.
+     */
+    otherCostMinor: MinorUnitsSchema.min(0).nullable().default(null),
+    /**
+     * What the shares apply to: the override when there is one, else the
+     * computed total plus the other costs (`estimateTotalMinor`).
+     */
     effectiveMinor: MinorUnitsSchema.min(0),
     lines: z.array(EstimateLineSchema),
   })
@@ -457,9 +472,10 @@ export function allocateMinor(total: number, pcts: readonly number[]): number[] 
 
   const parts = pcts.map((pct) => Math.floor((total * pct) / 100));
   let leftover = total - parts.reduce((acc, part) => acc + part, 0);
-  const order = pcts
-    .map((pct, index) => ({ index, remainder: (total * pct) % 100 }))
-    .toSorted((a, b) => b.remainder - a.remainder || a.index - b.index);
+  const order = pcts.map((pct, index) => ({ index, remainder: (total * pct) % 100 }));
+  // `.sort()` on the copy `map` made: the phone's Hermes has no `toSorted`
+  // (q856), and the phone's live table calls this (TASK-230).
+  order.sort((a, b) => b.remainder - a.remainder || a.index - b.index);
   for (const { index } of order) {
     if (leftover === 0) break;
     parts[index] = (parts[index] ?? 0) + 1;
@@ -481,6 +497,94 @@ export function equalSplit(n: number): number[] {
   const base = Math.floor(100 / n);
   const leftover = 100 - base * n;
   return Array.from({ length: n }, (_, index) => base + (index < leftover ? 1 : 0));
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-230 · the estimate's parts and the live table (PRD §12 q1343)
+ * ---------------------------------------------------------------------------
+ */
+
+/** The most of one Theme product an event may count (`event_themes.quantity`). */
+export const THEME_QUANTITY_MAX = 999;
+
+/** One Theme product's quantity, as `PATCH /events/:eventId` takes it. */
+export const ThemeQuantitySchema = z
+  .object({ productId: IdSchema, quantity: z.int().min(1).max(THEME_QUANTITY_MAX) })
+  .strict();
+export type ThemeQuantity = z.infer<typeof ThemeQuantitySchema>;
+
+/**
+ * The total the shares apply to: the venue and the Theme products as priced,
+ * plus the organizer's other costs. An override, from the release before
+ * TASK-230, still replaces the whole total.
+ */
+export function estimateTotalMinor(
+  computedMinor: number,
+  otherCostMinor: number | null,
+  overrideMinor: number | null = null,
+): number {
+  return overrideMinor ?? computedMinor + (otherCostMinor ?? 0);
+}
+
+/** The estimate's priced lines, summed by kind, for the breakdown above the total. */
+export interface EstimateParts {
+  readonly venueMinor: number;
+  readonly productsMinor: number;
+}
+
+export function estimatePartsOf(lines: readonly EstimateLine[]): EstimateParts {
+  let venueMinor = 0;
+  let productsMinor = 0;
+  for (const line of lines) {
+    if (line.kind === 'venue') venueMinor += line.subtotalMinor ?? 0;
+    else productsMinor += line.subtotalMinor ?? 0;
+  }
+  return { venueMinor, productsMinor };
+}
+
+/** Each Theme product's quantity, read off the estimate's product lines. */
+export function themeQuantitiesOf(lines: readonly EstimateLine[]): ReadonlyMap<string, number> {
+  return new Map(
+    lines.filter((line) => line.kind === 'product').map((line) => [line.refId, line.quantity]),
+  );
+}
+
+/**
+ * The percentages a scheme gives `partyCount` rows (the organizer first), the
+ * way the engine's `apportion` will once the terms are saved, so the form can
+ * draw Share and Owes as the scheme is chosen. `custom` is the typed CUSTOM
+ * percentages, row by row. `null` when the scheme cannot split this table
+ * (nobody but the organizer under a split, a two-person scheme for another
+ * count, CUSTOM not adding to 100) or decides nothing until later (RPS).
+ */
+export function previewSharePcts(
+  scheme: CostShareScheme,
+  partyCount: number,
+  custom: readonly number[] = [],
+): number[] | null {
+  if (partyCount < 1) return null;
+  switch (scheme) {
+    case 'ORGANIZER_ALL': {
+      return Array.from({ length: partyCount }, (_, index) => (index === 0 ? 100 : 0));
+    }
+    case 'EQUAL': {
+      return equalSplit(partyCount);
+    }
+    case 'FIFTY_FIFTY': {
+      return partyCount === DATE_EVENT_PARTY_SIZE ? [50, 50] : null;
+    }
+    case 'CUSTOM': {
+      if (custom.length !== partyCount) return null;
+      const sum = custom.reduce((total, pct) => total + pct, 0);
+      return sum === 100 && custom.every((pct) => Number.isInteger(pct) && pct >= 0)
+        ? [...custom]
+        : null;
+    }
+    case 'RPS_CHALLENGE': {
+      return null;
+    }
+  }
 }
 
 /** What a planned headcount comes to per person (TASK-143). */

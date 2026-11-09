@@ -28,6 +28,7 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { CreateEventCohosts1789012500000 } from '../../src/migrations/1789012500000-CreateEventCohosts.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { CreateInvitationStyles1789012510000 } from '../../src/migrations/1789012510000-CreateInvitationStyles.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
@@ -82,6 +83,7 @@ describe('the Invitation Style (EVT-15)', () => {
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new EventThemeQuantity1789012860000().up(runner);
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new EventRecurrenceOnlineCalendar1789003100000().up(runner);

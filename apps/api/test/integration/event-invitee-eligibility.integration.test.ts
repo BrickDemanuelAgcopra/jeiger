@@ -30,6 +30,7 @@ import { CreateBusinessTables1789001200000 } from '../../src/migrations/17890012
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateSocialTables1789001700000 } from '../../src/migrations/1789001700000-CreateSocialTables.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
@@ -93,6 +94,7 @@ describe('an add by account across a block (EVT-6, the #146 review)', () => {
         CreateEventDrafts1789001600000,
         CreateSocialTables1789001700000,
         CreateEventTables1789002500000,
+        EventThemeQuantity1789012860000,
         CreateInvitationsAndProposalRounds1789002800000,
         EventRecurrenceOnlineCalendar1789003100000,
         SuggestADate1789004600000,

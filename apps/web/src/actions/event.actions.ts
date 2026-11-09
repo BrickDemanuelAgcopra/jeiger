@@ -52,6 +52,8 @@ import {
   RecurrenceRuleWriteSchema,
   RsvpAnswerSchema,
   RsvpResponseSchema,
+  THEME_QUANTITY_MAX,
+  ThemeQuantitySchema,
   answerRefusalOf,
   costShareSchemeSchema,
   resetsAtOf,
@@ -383,6 +385,44 @@ export async function setEventThemes(
   }
 }
 
+/**
+ * TASK-230 (`CS-3`, PRD §12 q1343): `PATCH /events/:id { themeQuantities }`
+ * for one Theme product, so the estimate counts it that many times.
+ */
+export async function setEventThemeQuantity(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const parsed = ThemeQuantitySchema.safeParse({
+    productId: field(form, 'productId'),
+    quantity: Number(field(form, 'quantity') ?? ''),
+  });
+  if (!parsed.success) {
+    return failure(`Enter a whole number from 1 to ${THEME_QUANTITY_MAX}.`, {
+      fieldErrors: [
+        {
+          path: 'quantity',
+          code: 'invalid',
+          message: `Enter a whole number from 1 to ${THEME_QUANTITY_MAX}.`,
+        },
+      ],
+    });
+  }
+
+  try {
+    await patchEvent(guarded.token, eventId, { themeQuantities: [parsed.data] });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The quantity could not be saved.');
+  }
+}
+
 /** `PATCH /events/:id { coverMediaId }` after the upload through `/api/media`. */
 export async function setEventCover(
   _previous: ActionResult<null> | undefined,
@@ -692,20 +732,28 @@ export async function setCostShare(
     }
   }
 
-  let override: number | null | undefined;
-  if (scheme.data !== 'RPS_CHALLENGE') {
-    const raw = field(form, 'estimatedCost');
+  /*
+   * TASK-230 (PRD §12 q1343): the organizer's other costs, added to the venue
+   * and the Theme products. An empty box clears them. The override from before
+   * TASK-230 replaced the whole total; the form no longer offers it, so a save
+   * clears one left on the event and the total is the sum the form shows.
+   */
+  let otherCost: number | null | undefined;
+  if (scheme.data !== 'RPS_CHALLENGE' && form.has('otherCost')) {
+    const raw = field(form, 'otherCost');
     const digits = Number(field(form, 'currencyDigits') ?? '2');
-    if (raw === undefined) override = form.has('estimatedCost') ? null : undefined;
-    else {
-      override = parseMajorToMinor(raw, Number.isInteger(digits) ? digits : 2);
-      if (override === undefined) {
-        return failure('The estimated cost could not be read.', {
-          fieldErrors: [
-            { path: 'estimatedCostOverrideMinor', code: 'invalid', message: 'Enter an amount.' },
-          ],
-        });
-      }
+    otherCost =
+      raw === undefined ? null : parseMajorToMinor(raw, Number.isInteger(digits) ? digits : 2);
+    if (otherCost === undefined) {
+      return failure('The other costs could not be read.', {
+        fieldErrors: [
+          {
+            path: 'otherCostMinor',
+            code: 'invalid',
+            message: 'Enter an amount, like 25 or 25.50, or leave it empty.',
+          },
+        ],
+      });
     }
   }
 
@@ -740,7 +788,9 @@ export async function setCostShare(
         eventType: eventType.data,
         scheme: scheme.data,
         ...(scheme.data === 'CUSTOM' ? { shares } : {}),
-        ...(override === undefined ? {} : { estimatedCostOverrideMinor: override }),
+        ...(otherCost === undefined
+          ? {}
+          : { otherCostMinor: otherCost, estimatedCostOverrideMinor: null }),
         ...(plannedHeadcount === undefined ? {} : { plannedHeadcount }),
       },
       accessToken: guarded.token,

@@ -97,6 +97,7 @@ export function snapshot(overrides: Partial<NegotiationSnapshot> = {}): Negotiat
       participant(PARTICIPANT_A, overrides.type === 'date' ? { userId: GUEST_USER } : {}),
     ],
     themeProductIds: [WINE],
+    themeQuantities: new Map(),
     ...overrides,
   };
 }

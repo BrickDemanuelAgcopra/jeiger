@@ -15,7 +15,12 @@
  *   `minimumSpend` when the venue sets one. `partySize` is the organizer plus
  *   every participant who has not rejected — the count `EVENT_BOOKINGS` gives
  *   a booking, so the venue is quoted for the party it will be asked to seat.
- * - **`qty` is 1 per theme product**, the quantity P44's pre-order uses (q228).
+ * - **`qty` is the Theme product's own quantity** (`event_themes.quantity`,
+ *   1 until the organizer sets it; TASK-230, PRD §12 q1343, replacing q238's
+ *   "counts once").
+ * - **The organizer's other costs are added** to the venue and the products
+ *   (`event_cost_shares.other_cost_minor`, TASK-230): the total the shares
+ *   apply to is `estimateTotalMinor`.
  * - **A line that cannot be priced is shown, not guessed.** A product with no
  *   price, one that is no longer public, a venue with no price list, or a price
  *   in another currency than the event's is a line with `excluded` set and no
@@ -28,7 +33,12 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import type { CostEstimate, EstimateLine, VenuePricing } from '@jeiger/contracts';
+import {
+  estimateTotalMinor,
+  type CostEstimate,
+  type EstimateLine,
+  type VenuePricing,
+} from '@jeiger/contracts';
 
 import { ProductRejectedError, ProductService } from '../../business/products/product.service.js';
 import { VenueService } from '../../business/venue/venue.service.js';
@@ -40,8 +50,10 @@ export type ProductPrice =
       readonly productId: string;
       readonly priceMinor: number | null;
       readonly currency: string;
+      /** TASK-230: how many the event needs. */
+      readonly quantity: number;
     }
-  | { readonly productId: string; readonly unavailable: true };
+  | { readonly productId: string; readonly quantity: number; readonly unavailable: true };
 
 export interface EstimateInputs {
   readonly currency: string;
@@ -49,6 +61,8 @@ export interface EstimateInputs {
   readonly venue: { readonly businessId: string; readonly pricing: VenuePricing | null } | null;
   readonly products: readonly ProductPrice[];
   readonly overrideMinor: number | null;
+  /** TASK-230: the organizer's costs beyond the venue and the products. */
+  readonly otherCostMinor: number | null;
 }
 
 export function computeEstimate(inputs: EstimateInputs): CostEstimate {
@@ -66,7 +80,8 @@ export function computeEstimate(inputs: EstimateInputs): CostEstimate {
     computedMinor,
     complete: lines.every((line) => line.excluded === null),
     overrideMinor: inputs.overrideMinor,
-    effectiveMinor: inputs.overrideMinor ?? computedMinor,
+    otherCostMinor: inputs.otherCostMinor,
+    effectiveMinor: estimateTotalMinor(computedMinor, inputs.otherCostMinor, inputs.overrideMinor),
     lines,
   };
 }
@@ -117,7 +132,7 @@ function venueLine(
 }
 
 function productLine(product: ProductPrice, currency: string): EstimateLine {
-  const base = { kind: 'product' as const, refId: product.productId, quantity: 1 };
+  const base = { kind: 'product' as const, refId: product.productId, quantity: product.quantity };
   if ('unavailable' in product) {
     return {
       ...base,
@@ -148,7 +163,7 @@ function productLine(product: ProductPrice, currency: string): EstimateLine {
   return {
     ...base,
     unitMinor: product.priceMinor,
-    subtotalMinor: product.priceMinor,
+    subtotalMinor: product.priceMinor * product.quantity,
     currency: product.currency,
     excluded: null,
   };
@@ -162,7 +177,11 @@ export class EstimateService {
   ) {}
 
   /** Gather the listings' prices for this event and compute. */
-  async estimate(event: NegotiationSnapshot, overrideMinor: number | null): Promise<CostEstimate> {
+  async estimate(
+    event: NegotiationSnapshot,
+    overrideMinor: number | null,
+    otherCostMinor: number | null,
+  ): Promise<CostEstimate> {
     const partySize =
       1 +
       event.participants.filter(
@@ -173,7 +192,11 @@ export class EstimateService {
 
     const [venuePricing, products] = await Promise.all([
       event.venueBusinessId === null ? null : this.venues.pricingOf(event.venueBusinessId),
-      Promise.all(event.themeProductIds.map(async (productId) => this.priceOf(productId))),
+      Promise.all(
+        event.themeProductIds.map(async (productId) =>
+          this.priceOf(productId, event.themeQuantities.get(productId) ?? 1),
+        ),
+      ),
     ]);
 
     return computeEstimate({
@@ -185,19 +208,21 @@ export class EstimateService {
           : { businessId: event.venueBusinessId, pricing: venuePricing },
       products,
       overrideMinor,
+      otherCostMinor,
     });
   }
 
-  private async priceOf(productId: string): Promise<ProductPrice> {
+  private async priceOf(productId: string, quantity: number): Promise<ProductPrice> {
     try {
       const row = await this.products.getPublic(productId);
       return {
         productId,
         priceMinor: row.priceMinor === null ? null : Number(row.priceMinor),
         currency: row.currency,
+        quantity,
       };
     } catch (error) {
-      if (error instanceof ProductRejectedError) return { productId, unavailable: true };
+      if (error instanceof ProductRejectedError) return { productId, quantity, unavailable: true };
       throw error;
     }
   }

@@ -27,6 +27,10 @@ export class EventThemeRow {
 
   @Column({ type: 'int' })
   position!: number;
+
+  /** TASK-230 (PRD §12 q1343): how many of the product the event needs, 1..999. */
+  @Column({ type: 'smallint', default: 1 })
+  quantity!: number;
 }
 
 /**

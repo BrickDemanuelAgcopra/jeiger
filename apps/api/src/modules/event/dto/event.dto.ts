@@ -39,6 +39,7 @@ import {
   NETWORK_EVENT_GROUPS_MAX,
   NETWORK_EVENT_GROUPS_MIN,
   ONLINE_PASSWORD_MAX_LENGTH,
+  THEME_QUANTITY_MAX,
   type CreatableEventType,
   type EventCalendarList,
   type EventFormat,
@@ -66,6 +67,19 @@ export class EventHostDto {
   @ApiProperty({ enum: EVENT_HOST_ROLES })
   @IsIn(EVENT_HOST_ROLES)
   role!: EventHostRole;
+}
+
+/** TASK-230 (PRD §12 q1343): how many of one Theme product the estimate counts. */
+export class ThemeQuantityDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  productId!: string;
+
+  @ApiProperty({ minimum: 1, maximum: THEME_QUANTITY_MAX })
+  @IsInt()
+  @Min(1)
+  @Max(THEME_QUANTITY_MAX)
+  quantity!: number;
 }
 
 /** The fields create and edit share. */
@@ -125,6 +139,18 @@ class EventFieldsDto {
   @ArrayMaxSize(LIST_MAX)
   @IsUUID('4', { each: true })
   themeProductIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [ThemeQuantityDto],
+    description:
+      'TASK-230. How many of each Theme product the cost estimate counts; each product must be in the Theme.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIST_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => ThemeQuantityDto)
+  themeQuantities?: ThemeQuantityDto[];
 
   @ApiPropertyOptional({ type: [String], description: 'At most `taxonomy.max_topics_per_event`.' })
   @IsOptional()

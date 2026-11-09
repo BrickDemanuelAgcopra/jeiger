@@ -6,7 +6,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { isCostShareEventType, ORGANIZER_PARTY } from '@jeiger/contracts';
+import { estimateTotalMinor, isCostShareEventType, ORGANIZER_PARTY } from '@jeiger/contracts';
 
 import {
   EVENT_BOOKINGS,
@@ -70,12 +70,14 @@ export class CostShareSettlementProvider implements CostShareSettlementPort {
     ];
 
     const override = terms.overrideCostMinor === null ? null : Number(terms.overrideCostMinor);
+    // TASK-230: the organizer's other costs are part of the bill they agreed to.
+    const other = terms.otherCostMinor === null ? null : Number(terms.otherCostMinor);
     return {
       eventId,
       type: snapshot.type,
       title: facts.title,
       currency: terms.currency,
-      finalCostMinor: override ?? Number(terms.computedCostMinor),
+      finalCostMinor: estimateTotalMinor(Number(terms.computedCostMinor), other, override),
       scheme: terms.schemeCode,
       organizerUserId: snapshot.organizerUserId,
       venueBusinessId: snapshot.venueBusinessId,

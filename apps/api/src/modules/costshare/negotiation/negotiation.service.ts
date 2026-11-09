@@ -57,6 +57,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
   DATE_EVENT_INVITEE_REFUSAL_MESSAGES,
+  estimateTotalMinor,
   isCostShareEventType,
   isTerminalEventState,
   ORGANIZER_PARTY,
@@ -261,6 +262,12 @@ export class NegotiationService {
       : input.estimatedCostOverrideMinor === undefined
         ? toNumber(previous?.overrideCostMinor ?? null)
         : input.estimatedCostOverrideMinor;
+    // TASK-230 (PRD §12 q1343): absent keeps what was saved; `null` clears it.
+    const otherCostMinor = schemeHidesCostInputs(input.scheme)
+      ? null
+      : input.otherCostMinor === undefined
+        ? toNumber(previous?.otherCostMinor ?? null)
+        : input.otherCostMinor;
 
     const saved = await this.dataSource.transaction(async (manager) => {
       const event = await this.lock(eventId, manager);
@@ -271,7 +278,7 @@ export class NegotiationService {
         scheme: input.scheme,
         parties: partiesOf(event),
         shares: input.shares,
-        overrideProvided: input.estimatedCostOverrideMinor != null,
+        overrideProvided: input.estimatedCostOverrideMinor != null || input.otherCostMinor != null,
         steps,
         // TASK-143: Organizer covers all and Equal save before anybody is
         // invited; Send still requires two people.
@@ -281,7 +288,7 @@ export class NegotiationService {
       const accountErrors = challengeAccountErrors(input.scheme, event);
       if (accountErrors.length > 0) throw invalid(accountErrors);
 
-      const estimate = await this.estimates.estimate(event, overrideMinor);
+      const estimate = await this.estimates.estimate(event, overrideMinor, otherCostMinor);
       const terms = await this.writeTerms(
         manager,
         event,
@@ -355,7 +362,11 @@ export class NegotiationService {
         overrideProvided: false,
         steps,
       });
-      const estimate = await this.estimates.estimate(event, toNumber(previous.overrideCostMinor));
+      const estimate = await this.estimates.estimate(
+        event,
+        toNumber(previous.overrideCostMinor),
+        toNumber(previous.otherCostMinor),
+      );
       const errors = [
         ...(result.ok ? [] : result.errors),
         ...sendableCost(previous, estimate),
@@ -848,6 +859,7 @@ export class NegotiationService {
       customShares,
       computedCostMinor: String(estimate.computedMinor),
       overrideCostMinor: estimate.overrideMinor === null ? null : String(estimate.overrideMinor),
+      otherCostMinor: estimate.otherCostMinor === null ? null : String(estimate.otherCostMinor),
       currency: estimate.currency,
       breakdown: estimate.lines,
       computedAt: new Date(),
@@ -891,7 +903,11 @@ export class NegotiationService {
 
     let estimate: CostEstimate;
     if (draft) {
-      estimate = await this.estimates.estimate(event, toNumber(terms?.overrideCostMinor ?? null));
+      estimate = await this.estimates.estimate(
+        event,
+        toNumber(terms?.overrideCostMinor ?? null),
+        toNumber(terms?.otherCostMinor ?? null),
+      );
       if (terms !== undefined) {
         const result = apportion({
           eventType: event.type,
@@ -917,13 +933,15 @@ export class NegotiationService {
     } else {
       const computed = toNumber(terms?.computedCostMinor ?? null) ?? 0;
       const override = toNumber(terms?.overrideCostMinor ?? null);
+      const other = toNumber(terms?.otherCostMinor ?? null);
       const lines = terms?.breakdown ?? [];
       estimate = {
         currency: terms?.currency ?? event.currency,
         computedMinor: computed,
         complete: lines.every((line) => line.excluded === null),
         overrideMinor: override,
-        effectiveMinor: override ?? computed,
+        otherCostMinor: other,
+        effectiveMinor: estimateTotalMinor(computed, other, override),
         lines,
       };
     }
@@ -1141,20 +1159,24 @@ export function challengeAccountErrors(
 
 /**
  * The cost half of "may this be sent". A total that understates — a line that
- * could not be priced — needs the organizer's own figure, except under the RPS
- * Challenge, which takes no cost input at all and whose loser pays the real bill.
+ * could not be priced — needs the organizer's own figure (their other costs,
+ * TASK-230, or an override from before it), except under the RPS Challenge,
+ * which takes no cost input at all and whose loser pays the real bill.
  */
 function sendableCost(
   terms: Pick<EventCostShareRow, 'schemeCode'>,
   estimate: CostEstimate,
 ): CostShareFieldError[] {
   if (schemeHidesCostInputs(terms.schemeCode)) return [];
-  if (estimate.complete || estimate.overrideMinor !== null) return [];
+  if (estimate.complete || estimate.overrideMinor !== null || estimate.otherCostMinor !== null) {
+    return [];
+  }
   return [
     {
-      field: 'estimatedCostOverrideMinor',
+      field: 'otherCostMinor',
       code: 'no_cost',
-      message: 'Some prices could not be used. Enter the estimated cost yourself.',
+      message:
+        'Some prices could not be used. Add what they come to under Other costs (0 if nothing).',
     },
   ];
 }

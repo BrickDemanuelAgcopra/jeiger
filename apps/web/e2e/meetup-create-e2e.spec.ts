@@ -281,7 +281,7 @@ test.describe('Create Meetup end to end (TASK-170)', () => {
     /* --- Cost share: Equal --------------------------------------------------- */
     const costShare = page.getByRole('form', { name: 'Cost sharing' });
     await costShare.getByLabel('How is the cost shared?').selectOption({ label: 'Equal split' });
-    await costShare.getByLabel(/^Your estimate/u).fill('90');
+    await costShare.getByLabel(/^Other costs/u).fill('77.50');
     await costShare.getByRole('button', { name: 'Save cost sharing' }).click();
     await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();
     await expect(costShare.getByRole('row', { name: /^Organizer/u })).toContainText('34');

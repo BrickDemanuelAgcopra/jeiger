@@ -532,12 +532,49 @@ describe('send — Draft → Sent (CS-7)', () => {
     expect(h.port.get().state).toBe('Draft');
   });
 
+  it('adds the other costs to the total, keeps them across saves and bills them (TASK-230)', async () => {
+    h.prices.set(WINE, { priceMinor: '4000', currency: 'EUR' });
+    const saved = await h.service.setTerms(ACTOR, EVENT, {
+      eventType: 'meetup',
+      scheme: 'EQUAL',
+      otherCostMinor: 1_000,
+    });
+    expect(saved.estimate).toMatchObject({
+      computedMinor: 4_000,
+      otherCostMinor: 1_000,
+      effectiveMinor: 5_000,
+    });
+    expect(saved.rows.map((row) => row.amountMinor)).toEqual([2_500, 2_500]);
+
+    // Absent keeps what was saved; `null` clears it.
+    const kept = await h.service.setTerms(ACTOR, EVENT, { eventType: 'meetup', scheme: 'EQUAL' });
+    expect(kept.estimate.otherCostMinor).toBe(1_000);
+    expect(h.store.terms.get(EVENT)).toMatchObject({ otherCostMinor: '1000' });
+    const cleared = await h.service.setTerms(ACTOR, EVENT, {
+      eventType: 'meetup',
+      scheme: 'EQUAL',
+      otherCostMinor: null,
+    });
+    expect(cleared.estimate.effectiveMinor).toBe(4_000);
+  });
+
+  it('takes the other costs as the organizer’s own figure when a price could not be used', async () => {
+    h.prices.set(WINE, { priceMinor: '4000', currency: 'GBP' });
+    await h.service.setTerms(ACTOR, EVENT, {
+      eventType: 'meetup',
+      scheme: 'EQUAL',
+      otherCostMinor: 0,
+    });
+    const view = await h.service.send(ACTOR, EVENT, { eventType: 'meetup' });
+    expect(view.estimate).toMatchObject({ computedMinor: 0, otherCostMinor: 0, effectiveMinor: 0 });
+  });
+
   it('needs the organizer’s own figure when a price could not be used, except under RPS', async () => {
     h.prices.set(WINE, { priceMinor: '4000', currency: 'GBP' });
     await h.service.setTerms(ACTOR, EVENT, { eventType: 'meetup', scheme: 'EQUAL' });
     expect(
       codes(await refusal(() => h.service.send(ACTOR, EVENT, { eventType: 'meetup' }))),
-    ).toEqual(['estimatedCostOverrideMinor:no_cost']);
+    ).toEqual(['otherCostMinor:no_cost']);
 
     await h.service.setTerms(ACTOR, EVENT, {
       eventType: 'meetup',
