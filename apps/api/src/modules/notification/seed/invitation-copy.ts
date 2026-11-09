@@ -30,37 +30,13 @@
  */
 
 import type { AccountCopy } from './account-copy.js';
+import { emailFrame } from './email-frame.js';
 
 function emailLayout(inner: string, footer: string): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f4f5f7">
-    <mj-section padding="24px 0 8px">
-      <mj-column>
-        <mj-text align="center" font-size="20px" font-weight="700">{{siteName}}</mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#ffffff" border-radius="12px" padding="24px">
-      <mj-column>
-${inner}
-      </mj-column>
-    </mj-section>
-    <mj-section padding="8px 0 24px">
-      <mj-column>
-        <mj-text align="center" font-size="12px" color="#7b8794">
-          ${footer}
-          {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}`,
+    `${footer} {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}`,
+  );
 }
 
 const INVITEE_FOOTER =
@@ -75,13 +51,13 @@ const INVITATION_EMAIL = `{{#if styleBackground}}        <mj-text container-back
         <mj-text align="center" font-size="13px">{{name}}{{#if priceText}} · {{priceText}}{{/if}}</mj-text>
 {{/each}}
         <mj-table>
-          <tr style="text-align:left;border-bottom:1px solid #e4e7eb;"><th>Who</th><th>Share</th><th>Amount</th></tr>
+          <tr style="text-align:left;border-bottom:1px solid #332924;"><th>Who</th><th>Share</th><th>Amount</th></tr>
 {{#each rows}}
           <tr><td>{{name}}</td><td>{{pctText}}</td><td>{{amountText}}</td></tr>
 {{/each}}
         </mj-table>
         <mj-text>Approve, decline or propose another share, time or venue. The link works once and expires {{expiresAt}}.</mj-text>
-        <mj-button href="{{{inviteUrl}}}" background-color="#ff5a1f" border-radius="8px">Answer the invitation</mj-button>`;
+        <mj-button href="{{{inviteUrl}}}">Answer the invitation</mj-button>`;
 
 export const INVITATION_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
   'new.event_invitation': {
@@ -110,7 +86,7 @@ export const INVITATION_COPY: Readonly<Record<string, Readonly<Record<string, Ac
       body: emailLayout(
         `        <mj-text><strong>{{participantName}}</strong> counter-proposed for <strong>{{eventTitle}}</strong>.</mj-text>
         <mj-text>{{proposal}}</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Review the proposal</mj-button>`,
+        <mj-button href="{{deepLink}}">Review the proposal</mj-button>`,
         ORGANIZER_FOOTER,
       ),
       deepLinkTpl: '/events/{{eventId}}',
@@ -132,7 +108,7 @@ export const INVITATION_COPY: Readonly<Record<string, Readonly<Record<string, Ac
       body: emailLayout(
         `        <mj-text><strong>{{actorName}}</strong> {{decision}} for <strong>{{eventTitle}}</strong>.</mj-text>
         <mj-text>{{stateText}}</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">See the event</mj-button>`,
+        <mj-button href="{{deepLink}}">See the event</mj-button>`,
         ORGANIZER_FOOTER,
       ),
       deepLinkTpl: '/events/{{eventId}}',

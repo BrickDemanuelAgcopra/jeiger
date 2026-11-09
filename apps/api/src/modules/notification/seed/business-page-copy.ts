@@ -37,7 +37,7 @@ export const BUSINESS_PAGE_COPY: Readonly<Record<string, Readonly<Record<string,
       body: emailLayout(
         `        <mj-text><strong>{{businessName}}</strong> posted an update.</mj-text>
         <mj-text><strong>{{title}}</strong></mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Read it</mj-button>`,
+        <mj-button href="{{deepLink}}">Read it</mj-button>`,
         FOLLOWER_FOOTER,
       ),
       deepLinkTpl: BUSINESS_POST_DEEP_LINK_TEMPLATE,

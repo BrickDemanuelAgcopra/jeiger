@@ -22,37 +22,13 @@
  */
 
 import type { AccountCopy } from './account-copy.js';
+import { emailFrame } from './email-frame.js';
 
 function emailLayout(inner: string): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f4f5f7">
-    <mj-section padding="24px 0 8px">
-      <mj-column>
-        <mj-text align="center" font-size="20px" font-weight="700">{{siteName}}</mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#ffffff" border-radius="12px" padding="24px">
-      <mj-column>
-${inner}
-      </mj-column>
-    </mj-section>
-    <mj-section padding="8px 0 24px">
-      <mj-column>
-        <mj-text align="center" font-size="12px" color="#7b8794">
-          You are receiving this because this address was given on a {{siteName}} business listing.
-          {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}`,
+    `You are receiving this because this address was given on a {{siteName}} business listing. {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}`,
+  );
 }
 
 export const BUSINESS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
@@ -61,8 +37,8 @@ export const BUSINESS_COPY: Readonly<Record<string, Readonly<Record<string, Acco
       subject: 'Confirm this address for {{businessName}}',
       body: emailLayout(`        <mj-text>Someone gave this address while adding or claiming <strong>{{businessName}}</strong> on {{siteName}}.</mj-text>
         <mj-text>Confirming it is what lets a reviewer look at the request. The link works once and expires in {{expiresInHours}} hours.</mj-text>
-        <mj-button href="{{verifyUrl}}" background-color="#ff5a1f" border-radius="8px">Confirm this address</mj-button>
-        <mj-text font-size="13px" color="#7b8794">If this was not you, ignore this message. Nothing happens to any listing until somebody confirms the address and a reviewer approves the request.</mj-text>`),
+        <mj-button href="{{verifyUrl}}">Confirm this address</mj-button>
+        <mj-text font-size="13px" mj-class="muted">If this was not you, ignore this message. Nothing happens to any listing until somebody confirms the address and a reviewer approves the request.</mj-text>`),
     },
   },
 };

@@ -29,9 +29,9 @@ import { emailLayout } from './restaurant-copy.js';
 function sponsored(position: 'top' | 'bottom'): string {
   const unit = `ads.${position}`;
   return `        {{#if ads}}{{#if ${unit}.shown}}
-        <mj-text font-size="12px" color="#7b8794" padding-bottom="0">Sponsored</mj-text>
+        <mj-text font-size="12px" mj-class="muted" padding-bottom="0">Sponsored</mj-text>
         <mj-text><a href="{{${unit}.url}}">{{${unit}.headline}}</a>{{#if ${unit}.body}}<br />{{${unit}.body}}{{/if}}</mj-text>
-        <mj-divider border-width="1px" border-color="#e4e7eb" />
+        <mj-divider border-width="1px" />
         {{/if}}{{/if}}`;
 }
 

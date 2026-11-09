@@ -36,37 +36,13 @@
  */
 
 import type { AccountCopy } from './account-copy.js';
+import { emailFrame } from './email-frame.js';
 
 function emailLayout(inner: string): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f4f5f7">
-    <mj-section padding="24px 0 8px">
-      <mj-column>
-        <mj-text align="center" font-size="20px" font-weight="700">{{siteName}}</mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#ffffff" border-radius="12px" padding="24px">
-      <mj-column>
-${inner}
-      </mj-column>
-    </mj-section>
-    <mj-section padding="8px 0 24px">
-      <mj-column>
-        <mj-text align="center" font-size="12px" color="#7b8794">
-          You are receiving this because of a group you belong to or manage on {{siteName}}.
-          {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}`,
+    `You are receiving this because of a group you belong to or manage on {{siteName}}. {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}`,
+  );
 }
 
 export const GROUP_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
@@ -75,7 +51,7 @@ export const GROUP_COPY: Readonly<Record<string, Readonly<Record<string, Account
       subject: '{{requesterName}} would like to join {{groupName}}',
       body: emailLayout(`        <mj-text><strong>{{requesterName}}</strong> has asked to join <strong>{{groupName}}</strong>.</mj-text>
         <mj-text>Their answers to your membership questions are on the members page, where you can approve or decline the request.</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Review the request</mj-button>`),
+        <mj-button href="{{deepLink}}">Review the request</mj-button>`),
       deepLinkTpl: '{{groupUrl}}',
     },
     push: {
@@ -95,7 +71,7 @@ export const GROUP_COPY: Readonly<Record<string, Readonly<Record<string, Account
       subject: 'You are in — welcome to {{groupName}}',
       body: emailLayout(`        <mj-text>Your request to join <strong>{{groupName}}</strong> has been approved.</mj-text>
         <mj-text>You can see what the group is planning, and you can leave at any time.</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Open the group</mj-button>`),
+        <mj-button href="{{deepLink}}">Open the group</mj-button>`),
       deepLinkTpl: '{{groupUrl}}',
     },
     push: {

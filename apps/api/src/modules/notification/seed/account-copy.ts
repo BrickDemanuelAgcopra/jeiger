@@ -21,37 +21,14 @@
  * every caller having to build a URL.
  */
 
+import { emailFrame } from './email-frame.js';
+
 /** The shared MJML shell. One place for the brand frame, so copy stays copy. */
 function emailLayout(inner: string): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f4f5f7">
-    <mj-section padding="24px 0 8px">
-      <mj-column>
-        <mj-text align="center" font-size="20px" font-weight="700">{{siteName}}</mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#ffffff" border-radius="12px" padding="24px">
-      <mj-column>
-${inner}
-      </mj-column>
-    </mj-section>
-    <mj-section padding="8px 0 24px">
-      <mj-column>
-        <mj-text align="center" font-size="12px" color="#7b8794">
-          You are receiving this because you have a {{siteName}} account.
-          {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}`,
+    `You are receiving this because you have a {{siteName}} account. {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}`,
+  );
 }
 
 /** One template's copy, per channel. Only the channels the catalogue lists. */
@@ -67,7 +44,7 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       subject: 'Welcome to {{siteName}}, {{displayName}}',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>Your {{siteName}} account is ready. Add a few interests and we will start showing you products, places and events near you.</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Finish your profile</mj-button>`),
+        <mj-button href="{{deepLink}}">Finish your profile</mj-button>`),
       deepLinkTpl: '/profile/edit',
     },
     inbox: {
@@ -82,8 +59,8 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       subject: 'Verify your email address',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>Confirm this address to finish setting up your {{siteName}} account. The link expires in {{expiresInHours}} hours.</mj-text>
-        <mj-button href="{{verifyUrl}}" background-color="#ff5a1f" border-radius="8px">Verify email</mj-button>
-        <mj-text font-size="13px" color="#7b8794">If you did not create an account, you can ignore this message.</mj-text>`),
+        <mj-button href="{{verifyUrl}}">Verify email</mj-button>
+        <mj-text font-size="13px" mj-class="muted">If you did not create an account, you can ignore this message.</mj-text>`),
     },
   },
 
@@ -101,8 +78,8 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       subject: 'Confirm your new {{siteName}} email address',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>Confirm this address to make it the one you sign in with. The link works once and expires in {{expiresInHours}} hours.</mj-text>
-        <mj-button href="{{confirmUrl}}" background-color="#ff5a1f" border-radius="8px">Confirm new address</mj-button>
-        <mj-text font-size="13px" color="#7b8794">Until you confirm, nothing has changed. If you were not expecting this, ignore the message — someone probably mistyped their own address.</mj-text>`),
+        <mj-button href="{{confirmUrl}}">Confirm new address</mj-button>
+        <mj-text font-size="13px" mj-class="muted">Until you confirm, nothing has changed. If you were not expecting this, ignore the message — someone probably mistyped their own address.</mj-text>`),
     },
   },
 
@@ -111,8 +88,8 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       subject: 'Reset your {{siteName}} password',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>Use the button below to choose a new password. The link works once and expires in {{expiresInMinutes}} minutes.</mj-text>
-        <mj-button href="{{resetUrl}}" background-color="#ff5a1f" border-radius="8px">Choose a new password</mj-button>
-        <mj-text font-size="13px" color="#7b8794">If you did not ask for this, you can ignore this message — your password has not changed. Setting a new one signs you out on every device.</mj-text>`),
+        <mj-button href="{{resetUrl}}">Choose a new password</mj-button>
+        <mj-text font-size="13px" mj-class="muted">If you did not ask for this, you can ignore this message — your password has not changed. Setting a new one signs you out on every device.</mj-text>`),
     },
   },
 
@@ -125,7 +102,8 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
     email: {
       subject: 'Your {{siteName}} code is {{code}}',
       body: emailLayout(`        <mj-text>Your verification code:</mj-text>
-        <mj-text font-size="30px" font-weight="700" letter-spacing="4px" align="center">{{code}}</mj-text>
+        <mj-text mj-class="code">{{code}}</mj-text>
+        <mj-spacer height="16px" />
         <mj-text>It expires in {{expiresInMinutes}} minutes. {{siteName}} will never ask you for this code.</mj-text>`),
     },
   },
@@ -135,9 +113,9 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       subject: 'Security alert on your {{siteName}} account',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>{{eventDescription}}</mj-text>
-        <mj-text font-size="13px" color="#7b8794">When: {{occurredAt}}{{#if ipCity}} · Near: {{ipCity}}{{/if}}</mj-text>
+        <mj-text font-size="13px" mj-class="muted">When: {{occurredAt}}{{#if ipCity}} · Near: {{ipCity}}{{/if}}</mj-text>
         <mj-text>If this was not you, change your password and sign out of every device now.</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Review security settings</mj-button>`),
+        <mj-button href="{{deepLink}}">Review security settings</mj-button>`),
       deepLinkTpl: '/settings/security',
     },
     inbox: {
@@ -153,7 +131,7 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>We have received your request to delete your account. Your data will be erased permanently after {{restoreUntil}}.</mj-text>
         <mj-text>Changed your mind? You can restore the account any time before then.</mj-text>
-        <mj-button href="{{restoreUrl}}" background-color="#ff5a1f" border-radius="8px">Restore my account</mj-button>`),
+        <mj-button href="{{restoreUrl}}">Restore my account</mj-button>`),
     },
   },
 
@@ -164,8 +142,8 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       subject: 'Your {{siteName}} data is ready to download',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>The copy of your {{siteName}} data you asked for is ready. The link below works until {{expiresAt}} and then stops — ask again any time if you need another copy.</mj-text>
-        <mj-button href="{{downloadUrl}}" background-color="#ff5a1f" border-radius="8px">Download my data</mj-button>
-        <mj-text font-size="13px" color="#7b8794">Anyone with this link can download the file, so keep it to yourself.</mj-text>`),
+        <mj-button href="{{downloadUrl}}">Download my data</mj-button>
+        <mj-text font-size="13px" mj-class="muted">Anyone with this link can download the file, so keep it to yourself.</mj-text>`),
     },
   },
 
@@ -178,7 +156,7 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       body: emailLayout(`        <mj-text>Hi there,</mj-text>
         <mj-text>We have received a request to help recover a {{siteName}} account using this email address. Someone from support will be in touch.</mj-text>
         <mj-text>Your reference is <strong>{{referenceId}}</strong>. Quote it in any reply.</mj-text>
-        <mj-text font-size="13px" color="#7b8794">If this was not you, no action is needed and nothing about any account has changed.</mj-text>`),
+        <mj-text font-size="13px" mj-class="muted">If this was not you, no action is needed and nothing about any account has changed.</mj-text>`),
     },
   },
 
@@ -188,7 +166,7 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>The payment of {{amount}} for your {{planName}} plan was declined. We will try again on {{retryOn}}.</mj-text>
         <mj-text>Updating your card now keeps the plan active.</mj-text>
-        <mj-button href="{{billingUrl}}" background-color="#ff5a1f" border-radius="8px">Update payment method</mj-button>`),
+        <mj-button href="{{billingUrl}}">Update payment method</mj-button>`),
     },
     inbox: {
       subject: 'Payment failed',
@@ -202,7 +180,7 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       subject: 'Your {{planName}} plan renews on {{renewsOn}}',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
         <mj-text>Your {{planName}} plan renews on {{renewsOn}} for {{amount}}. No action is needed if you want to keep it.</mj-text>
-        <mj-button href="{{billingUrl}}" background-color="#ff5a1f" border-radius="8px">Manage subscription</mj-button>`),
+        <mj-button href="{{billingUrl}}">Manage subscription</mj-button>`),
     },
     inbox: {
       subject: 'Subscription renewing',

@@ -38,7 +38,7 @@ export const BROADCAST_COPY: Readonly<Record<string, Readonly<Record<string, Acc
         `        <mj-text><strong>{{senderName}}</strong> sent a message to {{subjectName}}.</mj-text>
         <mj-text font-size="18px" font-weight="700">{{title}}</mj-text>
         <mj-text>{{body}}</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Open it</mj-button>`,
+        <mj-button href="{{deepLink}}">Open it</mj-button>`,
         ORGANIZER_FOOTER,
       ),
       deepLinkTpl: BROADCAST_DEEP_LINK_TEMPLATE,

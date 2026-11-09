@@ -1,0 +1,23 @@
+- [x] TASK-233 · 2026-11-09 · NOT-1 · **Every email JEIGER sends gets one designed, on-brand frame** (owner, 2026-11-09: "implement a nice design for all the email templates … deploy right away").
+  - **Before:** 21 copy files each held their own copy of a plain white MJML frame: two page greys, a header on some emails and not others, and a flat orange `#ff5a1f` button set on each element.
+  - **Fix:**
+    - `apps/api/src/modules/notification/seed/email-frame.ts`: one `emailFrame(inner, footer)`.
+      - Dark-first and drawn from the palette: regolith page and card, the J icon (`https://jeiger.com/icon-192.png`, PNG because Gmail strips SVG) beside the wordmark, and the ember → UV accent strip from the logo's gradient.
+      - Buttons are ember pills. One-time and gift codes sit in a monospace code panel (`mj-class="code"`), and secondary text uses `mj-class="muted"`.
+      - `color-scheme: dark` is declared, so mail clients do not re-invert it.
+      - Contrast: body 17:1, muted 7:1, button 7:1.
+    - Every copy file's wrapper now calls the frame. Each keeps its own footer sentence; wording and variables are unchanged. The per-element colours are gone.
+    - `refreshSeededTemplateCopy(executor, keys, channels?)` takes an optional channel filter.
+    - Migration `1789012880000-EmailFrameRedesign` refreshes the **email** rows of every template with email copy, only where `version = 0` and `updated_by IS NULL`, so an administrator's saved copy is never overwritten. Push, inbox and SMS rows are untouched. The previous release renders the new rows too, so a rollback needs nothing.
+  - **Files:**
+    - `seed/email-frame.ts` (new)
+    - 27 `seed/*-copy.ts` files and `notification-template-defaults.ts`
+    - `migrations/1789012880000-EmailFrameRedesign.ts`
+    - `test/modules/notification/template-copy-refresh.test.ts`
+  - **Verification:**
+    - All 86 enabled email templates were rendered locally through the real `renderMjml` with sample values: 86 rendered, 0 MJML errors.
+    - Screenshots in Chromium at 640 px and 390 px (verification, OTP, gift received, event invitation).
+    - api `lint` and `typecheck` pass, and `format:check` passes on the touched files.
+    - The unit tests (frame present in every email, no old colours, channel filter, migration key list) and the existing "every email body is valid MJML" test run in CI.
+
+Part: Part G

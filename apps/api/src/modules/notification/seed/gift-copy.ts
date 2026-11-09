@@ -25,38 +25,22 @@
 import { RECEIVED_GIFTS_PATH, SENT_GIFTS_PATH } from '@jeiger/contracts';
 
 import type { AccountCopy } from './account-copy.js';
+import { emailFrame } from './email-frame.js';
 
 // The paths the web and the phone both serve (P94d: `gift-surfaces.ts`).
 const RECEIVED_LINK = `${RECEIVED_GIFTS_PATH}/{{giftId}}`;
 const SENT_LINK = SENT_GIFTS_PATH;
 
 function giftEmail(inner: string, button: string): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f5f6f8">
-    <mj-section background-color="#ffffff" padding="24px">
-      <mj-column>
-${inner}
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">${button}</mj-button>
-      </mj-column>
-    </mj-section>
-    <mj-section padding="0 24px 24px">
-      <mj-column>
-        <mj-text font-size="12px" color="#7b8794">You are receiving this because somebody sent you a gift on {{siteName}}. Never share your code with anyone but the business redeeming it.</mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}
+        <mj-button href="{{deepLink}}">${button}</mj-button>`,
+    `You are receiving this because somebody sent you a gift on {{siteName}}. Never share your code with anyone but the business redeeming it.`,
+  );
 }
 
 const CODE_BLOCK = `        {{#if redeemCode}}<mj-text>Show this code at {{businessName}} to redeem it:</mj-text>
-        <mj-text font-size="24px" font-weight="bold" letter-spacing="2px" align="center">{{redeemCode}}</mj-text>{{/if}}
+        <mj-text mj-class="code">{{redeemCode}}</mj-text><mj-spacer height="16px" />{{/if}}
         <mj-text>It expires in {{expiresInDays}} days.</mj-text>`;
 
 function receivedCopy(lead: string): Readonly<Record<string, AccountCopy>> {

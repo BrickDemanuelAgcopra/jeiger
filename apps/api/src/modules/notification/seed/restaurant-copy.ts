@@ -29,6 +29,7 @@
  */
 
 import type { AccountCopy } from './account-copy.js';
+import { emailFrame } from './email-frame.js';
 
 /**
  * The one MJML shell every non-Account email uses.
@@ -37,41 +38,16 @@ import type { AccountCopy } from './account-copy.js';
  * this layout would drift from this one the first time a colour changed.
  */
 export function emailLayout(inner: string, footer: string): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f4f5f7">
-    <mj-section padding="24px 0 8px">
-      <mj-column>
-        <mj-text align="center" font-size="20px" font-weight="700">{{siteName}}</mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#ffffff" border-radius="12px" padding="24px">
-      <mj-column>
-${inner}
-      </mj-column>
-    </mj-section>
-    <mj-section padding="8px 0 24px">
-      <mj-column>
-        <mj-text align="center" font-size="12px" color="#7b8794">
-          ${footer}
-          {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}`,
+    `${footer} {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}`,
+  );
 }
 
 const GUEST_FOOTER = 'You are receiving this because you booked a table through {{siteName}}.';
 
 function button(label: string): string {
-  return `        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">${label}</mj-button>`;
+  return `        <mj-button href="{{deepLink}}">${label}</mj-button>`;
 }
 
 export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {

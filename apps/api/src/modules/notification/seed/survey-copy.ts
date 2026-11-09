@@ -35,8 +35,8 @@ export const SURVEY_COPY: Readonly<Record<string, Readonly<Record<string, Accoun
       body: emailLayout(
         `        <mj-text>Thank you for dining with {{businessName}}.</mj-text>
         <mj-text>If you have a minute, tell them how it went — the food, the drinks, the service and the team. It is four questions and a box for anything else.</mj-text>
-        <mj-button href="{{{surveyUrl}}}" background-color="#ff5a1f" border-radius="8px">Answer the survey</mj-button>
-        <mj-text font-size="13px" color="#7b8794">Your answers go to {{businessName}} alongside your booking of {{visitedAt}}.</mj-text>`,
+        <mj-button href="{{{surveyUrl}}}">Answer the survey</mj-button>
+        <mj-text font-size="13px" mj-class="muted">Your answers go to {{businessName}} alongside your booking of {{visitedAt}}.</mj-text>`,
         GUEST_FOOTER,
       ),
     },

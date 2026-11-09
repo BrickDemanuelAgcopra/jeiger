@@ -290,13 +290,21 @@ export async function fillTemplatePlaceholders(
  * row is never overwritten, whatever it says.
  *
  * `keys` is required: unlike filling a placeholder, replacing copy is a
- * decision a migration names template by template.
+ * decision a migration names template by template. `channels` narrows it
+ * further, so a change to one channel's look (the 2026-11-09 email frame)
+ * leaves the other channels' rows as they are.
  */
 export async function refreshSeededTemplateCopy(
   executor: ParameterisedQuery,
   keys: readonly string[],
+  channels?: readonly NotificationChannel[],
 ): Promise<void> {
-  const rows = templateDefaultRows().filter((row) => row.enabled && keys.includes(row.key));
+  const rows = templateDefaultRows().filter(
+    (row) =>
+      row.enabled &&
+      keys.includes(row.key) &&
+      (channels === undefined || channels.includes(row.channel)),
+  );
   if (rows.length === 0) return;
 
   await executor.query(

@@ -22,37 +22,13 @@
 import { QA_DEEP_LINK_TEMPLATES } from '@jeiger/contracts';
 
 import type { AccountCopy } from './account-copy.js';
+import { emailFrame } from './email-frame.js';
 
 function emailLayout(inner: string): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f4f5f7">
-    <mj-section padding="24px 0 8px">
-      <mj-column>
-        <mj-text align="center" font-size="20px" font-weight="700">{{siteName}}</mj-text>
-      </mj-column>
-    </mj-section>
-    <mj-section background-color="#ffffff" border-radius="12px" padding="24px">
-      <mj-column>
-${inner}
-      </mj-column>
-    </mj-section>
-    <mj-section padding="8px 0 24px">
-      <mj-column>
-        <mj-text align="center" font-size="12px" color="#7b8794">
-          You are receiving this because you asked or followed this question on {{siteName}}.
-          {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}
-        </mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}`,
+    `You are receiving this because you asked or followed this question on {{siteName}}. {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}`,
+  );
 }
 
 export const QA_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
@@ -61,9 +37,9 @@ export const QA_COPY: Readonly<Record<string, Readonly<Record<string, AccountCop
       subject:
         '{{#if isAsker}}Your question about {{businessName}} was answered{{else}}A new answer about {{businessName}}{{/if}}',
       body: emailLayout(`        <mj-text>{{#if isAsker}}Somebody answered your question about <strong>{{businessName}}</strong>.{{else}}A question you follow about <strong>{{businessName}}</strong> has a new answer.{{/if}}</mj-text>
-        <mj-text color="#7b8794">“{{questionExcerpt}}”</mj-text>
+        <mj-text mj-class="muted">“{{questionExcerpt}}”</mj-text>
         <mj-text>{{answerExcerpt}}</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">Read the answer</mj-button>`),
+        <mj-button href="{{deepLink}}">Read the answer</mj-button>`),
       deepLinkTpl: QA_DEEP_LINK_TEMPLATES.question,
     },
     push: {

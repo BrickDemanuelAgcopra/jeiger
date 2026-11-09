@@ -31,34 +31,18 @@
 import { RPS_PLAY_DEEP_LINK_TEMPLATE } from '@jeiger/contracts';
 
 import type { AccountCopy } from './account-copy.js';
+import { emailFrame } from './email-frame.js';
 
 /** The one MJML frame every RPS email uses; `href` is the button's target. */
 function rpsEmail(
   inner: string,
   button: { readonly label: string; readonly href?: string },
 ): string {
-  return `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f5f6f8">
-    <mj-section background-color="#ffffff" padding="24px">
-      <mj-column>
-${inner}
-        <mj-button href="${button.href ?? '{{deepLink}}'}" background-color="#ff5a1f" border-radius="8px">${button.label}</mj-button>
-      </mj-column>
-    </mj-section>
-    <mj-section padding="0 24px 24px">
-      <mj-column>
-        <mj-text font-size="12px" color="#7b8794">You are receiving this because you are part of this event on {{siteName}}.</mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`;
+  return emailFrame(
+    `${inner}
+        <mj-button href="${button.href ?? '{{deepLink}}'}">${button.label}</mj-button>`,
+    `You are receiving this because you are part of this event on {{siteName}}.`,
+  );
 }
 
 const PLAY = RPS_PLAY_DEEP_LINK_TEMPLATE;
@@ -227,29 +211,12 @@ export const RPS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCo
   'new.rps_fallback': {
     email: {
       subject: 'Your match could not be played — confirm a 50/50 split for {{eventTitle}}',
-      body: `<mjml>
-  <mj-head>
-    <mj-title>{{subject}}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Helvetica, Arial, sans-serif" />
-      <mj-text font-size="15px" line-height="24px" color="#1f2933" />
-    </mj-attributes>
-  </mj-head>
-  <mj-body background-color="#f5f6f8">
-    <mj-section background-color="#ffffff" padding="24px">
-      <mj-column>
-        <mj-text>${FALLBACK_SENTENCE}</mj-text>
+      body: emailFrame(
+        `        <mj-text>${FALLBACK_SENTENCE}</mj-text>
         <mj-text>Open the event to confirm the equal split. Nothing else about {{eventTitle}} has changed.</mj-text>
-        <mj-button href="{{deepLink}}" background-color="#ff5a1f" border-radius="8px">See the event</mj-button>
-      </mj-column>
-    </mj-section>
-    <mj-section padding="0 24px 24px">
-      <mj-column>
-        <mj-text font-size="12px" color="#7b8794">You are receiving this because you are part of this event on {{siteName}}.</mj-text>
-      </mj-column>
-    </mj-section>
-  </mj-body>
-</mjml>`,
+        <mj-button href="{{deepLink}}">See the event</mj-button>`,
+        `You are receiving this because you are part of this event on {{siteName}}.`,
+      ),
       deepLinkTpl: '/events/{{eventId}}',
     },
     push: {
