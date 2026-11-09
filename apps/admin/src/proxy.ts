@@ -223,7 +223,8 @@ export const config = {
        * claims no app links and is served with `X-Robots-Tag: noindex` on every
        * response, so there is nothing here a crawler should reach.
        */
-      source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
+      source:
+        '/((?!api|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|icon-192.png|icon-512.png).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

@@ -27,6 +27,7 @@ const UNGUARDED_PREFIXES: readonly string[] = [
   '/_next',
   '/favicon.ico',
   '/icon',
+  '/apple-icon.png',
 ];
 
 /** Where a signed-in operator is sent if they ask for the sign-in page. */

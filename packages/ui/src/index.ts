@@ -70,6 +70,12 @@ export {
 
 export { Icon, ICON_NAMES, type IconName, type IconProps } from './components/icon.js';
 export { Wordmark, type WordmarkProps } from './components/wordmark.js';
+export {
+  JeigerLogo,
+  JeigerMark,
+  type JeigerLogoProps,
+  type JeigerMarkProps,
+} from './components/jeiger-logo.js';
 export { Button, buttonVariants, type ButtonProps } from './components/button.js';
 export { IconButton, iconButtonVariants, type IconButtonProps } from './components/icon-button.js';
 export { Badge, type BadgeProps } from './components/badge.js';

@@ -40,7 +40,7 @@
  * access token, 15 minutes after signing in.
  */
 
-import { Badge, Button } from '@jeiger/ui';
+import { Badge, Button, JeigerMark } from '@jeiger/ui';
 
 import { SessionRefresher } from '@/components/session/session-refresher';
 import { ImpersonationBanner } from '@/components/shell/impersonation-banner';
@@ -71,7 +71,9 @@ export default async function AdminLayout({
     <div className="flex min-h-dvh">
       <SessionRefresher />
       <aside className="hidden w-64 shrink-0 border-r border-border bg-surface-muted md:block">
-        <div className="flex h-14 items-center border-b border-border px-4">
+        <div className="flex h-14 items-center gap-2 border-b border-border px-4">
+          {/* TASK-231: the J mark; its own name is hidden, the label says it. */}
+          <JeigerMark aria-hidden="true" className="size-7" />
           <span className="type-label">JEIGER Admin</span>
         </div>
         <Sidebar session={session} />

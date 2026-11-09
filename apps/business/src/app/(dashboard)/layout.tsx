@@ -23,7 +23,7 @@
  */
 
 import { getTranslations } from 'next-intl/server';
-import { Wordmark } from '@jeiger/ui';
+import { JeigerLogo } from '@jeiger/ui';
 
 import { glassChrome } from '@/components/glass';
 import { SessionRefresher } from '@/components/session/session-refresher';
@@ -49,7 +49,7 @@ export default async function DashboardLayout({
           'sticky top-3 z-30 mx-3 mt-3 h-14 shrink-0 flex-row items-center justify-between gap-4 px-4',
         )}
       >
-        <Wordmark size="sm" />
+        <JeigerLogo className="h-8" />
         <div className="flex shrink-0 items-center gap-3">
           <SignOutButton />
         </div>

@@ -34,12 +34,11 @@
 import { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { StyleSheet, type ColorValue } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
+import { type ColorValue } from 'react-native';
+import { Icon } from '@jeiger/ui-native';
 
+import { FloatingTabBar, type FloatingTabBarProps } from '@/components/FloatingTabBar';
 import { inbox } from '@/lib/api/social';
-import { floatingTabBar } from '@/lib/chrome';
 import { connectNotifications } from '@/lib/chat-socket';
 import { registerDeviceForPush, watchForTokenRotation } from '@/lib/push/register';
 import { useSession } from '@/lib/session/use-session';
@@ -64,25 +63,14 @@ function iconColor(color: ColorValue): { color?: string } {
 }
 
 /**
- * The bar's background: one floating glass surface (TASK-117u). A component
- * at module scope, so the navigator gets the same one on every render.
+ * The bar itself (TASK-231, `src/components/FloatingTabBar.tsx`). A function at
+ * module scope, so the navigator gets the same one on every render.
  */
-function TabBarGlass() {
-  const theme = useTheme();
-  return (
-    <GlassSurface
-      depth="float"
-      padding={0}
-      radius={floatingTabBar(theme, 0).radius}
-      style={StyleSheet.absoluteFill}
-    />
-  );
+function renderTabBar(props: FloatingTabBarProps) {
+  return <FloatingTabBar {...props} />;
 }
 
 export default function TabsLayout() {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const bar = floatingTabBar(theme, insets.bottom);
   const { status } = useSession();
   const unread = useUnreadCount(status === 'signed-in');
 
@@ -102,35 +90,16 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      tabBar={renderTabBar}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.colors.brand,
-        tabBarInactiveTintColor: theme.colors.foregroundSubtle,
         /*
          * TASK-117u: the bar floats — inset, lifted above the home indicator,
-         * glass. Absolutely positioned, so the scenes run to the bottom edge and
-         * `Screen` leaves `bar.clearance` for it (src/lib/chrome.ts). The
-         * navigator's own fill, hairline and elevation are cleared: the glass
-         * surface draws all three.
+         * glass — and since TASK-231 it is JEIGER's own (`FloatingTabBar`): the
+         * current tab a brand pill with its name, the others icons. Absolutely
+         * positioned, so the scenes run to the bottom edge and `Screen` leaves
+         * `floatingTabBar(...).clearance` for it (src/lib/chrome.ts).
          */
-        tabBarStyle: {
-          position: 'absolute',
-          // `start`/`end`, not `left`/`right`: the navigator's own bar style
-          // pins `start: 0, end: 0`, which outranks `left` and `right`.
-          start: bar.side,
-          end: bar.side,
-          bottom: bar.bottom,
-          height: bar.height,
-          paddingBottom: 0,
-          paddingTop: 0,
-          borderRadius: bar.radius,
-          borderTopWidth: 0,
-          backgroundColor: 'transparent',
-          elevation: 0,
-          shadowOpacity: 0,
-        },
-        tabBarBackground: TabBarGlass,
-        tabBarLabelStyle: { ...theme.type.label },
       }}
     >
       <Tabs.Screen

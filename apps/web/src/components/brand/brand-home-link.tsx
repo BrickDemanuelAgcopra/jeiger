@@ -9,24 +9,38 @@
  * `unoptimized`: the optimiser refuses an SVG without `dangerouslyAllowSVG`, and
  * a logo is the one image most likely to be one. The address is already held to
  * the CDN's origin (`brandAssetSrc`), which `img-src` admits.
+ *
+ * On the core under its own name, the mark is JEIGER's handwritten logo
+ * (TASK-231, `JeigerLogo`); `animated` traces it over and over, which the
+ * sign-in pages ask for and the header does not. A renamed core or a brand
+ * with no logo keeps the wordmark in its own name.
  */
 
 import Image from 'next/image';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Wordmark } from '@jeiger/ui';
+import { CORE_STOREFRONT } from '@jeiger/contracts';
+import { JeigerLogo, Wordmark } from '@jeiger/ui';
 
 import { brandAssetSrc } from '@/lib/brand-view';
 import { storefront } from '@/lib/server/brand';
 import { publicEnv } from '@/lib/server/env';
 
-export async function BrandHomeLink(): Promise<React.JSX.Element> {
+export async function BrandHomeLink({
+  animated = false,
+}: {
+  /** Trace the logo continuously (the sign-in pages); still in the header. */
+  animated?: boolean;
+} = {}): Promise<React.JSX.Element> {
   const [shop, t] = await Promise.all([storefront(), getTranslations('app')]);
   const logo = brandAssetSrc(shop.logoUrl, publicEnv().cdnUrl);
+  const core = shop.brand === null && shop.siteName === CORE_STOREFRONT.siteName;
 
   return (
     <Link href="/" aria-label={t('homeLink', { name: shop.siteName })} data-testid="brand-home">
-      {logo === null ? (
+      {logo === null && core ? (
+        <JeigerLogo animated={animated} className={animated ? 'h-20' : 'h-9'} />
+      ) : logo === null ? (
         <Wordmark name={shop.siteName} />
       ) : (
         <Image

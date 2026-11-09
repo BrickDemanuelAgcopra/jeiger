@@ -69,7 +69,13 @@ const PUBLIC_PREFIXES: readonly string[] = ['/login', '/signup', KIOSK_PATH];
  * there would break a call mid-flight — a sign-in POST answering 307 to
  * `/login` is a loop.
  */
-const UNGUARDED_PREFIXES: readonly string[] = ['/api', '/_next', '/favicon.ico', '/icon'];
+const UNGUARDED_PREFIXES: readonly string[] = [
+  '/api',
+  '/_next',
+  '/favicon.ico',
+  '/icon',
+  '/apple-icon.png',
+];
 
 /** Where a signed-in visitor lands: the business picker. */
 export const AFTER_SIGN_IN = '/';

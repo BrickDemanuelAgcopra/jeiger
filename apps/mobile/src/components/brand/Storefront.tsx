@@ -12,7 +12,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AppState, Image, View } from 'react-native';
-import { ThemeProvider, Wordmark } from '@jeiger/ui-native';
+import { JeigerLogo, JeigerMark, ThemeProvider, useTheme, Wordmark } from '@jeiger/ui-native';
 
 import {
   CORE_STOREFRONT_VIEW,
@@ -83,7 +83,9 @@ export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {logo === null ? (
+      {logo === null && isCore(storefront) ? (
+        <JeigerMark size={24} testID={`${testID}-jeiger`} />
+      ) : logo === null ? (
         <Wordmark variant="mark" size={20} name={storefront.name} testID={`${testID}-wordmark`} />
       ) : (
         <Image
@@ -94,6 +96,41 @@ export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
           onError={() => setFailed(logo)}
         />
       )}
+    </View>
+  );
+}
+
+/**
+ * The core under its own name (TASK-231): JEIGER's own logo and mark are drawn
+ * only there. A brand, or a core an administrator renamed, keeps its name's
+ * wordmark.
+ */
+function isCore(storefront: StorefrontView): boolean {
+  return (
+    storefront.brand === null &&
+    storefront.logoUrl === null &&
+    storefront.name === CORE_STOREFRONT_VIEW.name
+  );
+}
+
+/**
+ * JEIGER's handwritten logo above a sign-in screen, traced over and over
+ * (TASK-231) — on the core only; a brand's screens start with their header.
+ * The header below says the screen's name, so this is hidden from the
+ * accessibility tree rather than read as a second heading.
+ */
+export function BrandHero({ testID = 'brand-hero' }: { testID?: string }) {
+  const storefront = useStorefront();
+  const theme = useTheme();
+  if (!isCore(storefront)) return null;
+  return (
+    <View
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ alignItems: 'center', paddingTop: theme.space[6], paddingBottom: theme.space[2] }}
+    >
+      <JeigerLogo animated height={64} />
     </View>
   );
 }

@@ -768,6 +768,99 @@
   }
 }
 
+/* --- JEIGER logo and mark (TASK-231) ---------------------------------------
+ * `JeigerLogo` / `JeigerMark` (components/jeiger-logo.tsx). The gradient's
+ * stops are ember-300 → ember-400 → uv-400 on the dark theme and the 600/700
+ * steps on the light one (`JEIGER_BRAND_GRADIENT` in @jeiger/contracts).
+ *
+ * Animated, the word is traced along its one stroke, the dots of the j and
+ * the i land, it holds, and it is wiped from where it began — over and over
+ * (`JEIGER_LOGO_LOOP_MS`, `JEIGER_LOGO_PHASES`: 7 s, traced at 55 %, held to
+ * 80 %). The path has `pathLength="1"`; the gap is 1.1 and the ends ±1.05 so
+ * no round cap shows at rest. Under reduced motion nothing here applies and
+ * the word is drawn whole.
+ */
+.jg-logo .jg-logo-stop-0 {
+  stop-color: var(--color-ember-300);
+}
+.jg-logo .jg-logo-stop-1 {
+  stop-color: var(--color-ember-400);
+}
+.jg-logo .jg-logo-stop-2 {
+  stop-color: var(--color-uv-400);
+}
+.jg-logo .jg-mark-tile {
+  fill: var(--color-regolith-50);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .jg-logo .jg-logo-stop-0 {
+    stop-color: var(--color-ember-600);
+  }
+  :root:not([data-theme='dark']) .jg-logo .jg-logo-stop-1 {
+    stop-color: var(--color-ember-700);
+  }
+  :root:not([data-theme='dark']) .jg-logo .jg-logo-stop-2 {
+    stop-color: var(--color-uv-600);
+  }
+}
+:root[data-theme='light'] .jg-logo .jg-logo-stop-0 {
+  stop-color: var(--color-ember-600);
+}
+:root[data-theme='light'] .jg-logo .jg-logo-stop-1 {
+  stop-color: var(--color-ember-700);
+}
+:root[data-theme='light'] .jg-logo .jg-logo-stop-2 {
+  stop-color: var(--color-uv-600);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .jg-logo [data-animated] .jg-logo-stroke {
+    stroke-dasharray: 1 1.1;
+    animation: jg-logo-trace 7s infinite;
+  }
+
+  .jg-logo [data-animated] .jg-logo-dot {
+    animation: jg-logo-dot 7s infinite;
+  }
+
+  .jg-logo [data-animated] .jg-logo-dot[data-dot='1'] {
+    animation-delay: 0.14s;
+  }
+}
+
+@keyframes jg-logo-trace {
+  0% {
+    stroke-dashoffset: 1.05;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+  }
+  55% {
+    stroke-dashoffset: 0;
+  }
+  80% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.6, 1);
+  }
+  100% {
+    stroke-dashoffset: -1.05;
+  }
+}
+
+@keyframes jg-logo-dot {
+  0%,
+  54% {
+    opacity: 0;
+  }
+  60%,
+  84% {
+    opacity: 1;
+  }
+  94%,
+  100% {
+    opacity: 0;
+  }
+}
+
 /* --- Stepper --------------------------------------------------------------
  * The ± controls on an editable apportionment row.
  */

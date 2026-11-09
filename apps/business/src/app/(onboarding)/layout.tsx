@@ -11,7 +11,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { Wordmark } from '@jeiger/ui';
+import { JeigerLogo } from '@jeiger/ui';
 
 import { glass } from '@/components/glass';
 import { SessionRefresher } from '@/components/session/session-refresher';
@@ -33,7 +33,7 @@ export default async function OnboardingLayout({
         )}
       >
         <Link href={'/' as Route}>
-          <Wordmark size="sm" />
+          <JeigerLogo className="h-8" />
         </Link>
         <div className="flex shrink-0 items-center gap-3">
           <span className="sr-only">{t('title')}</span>

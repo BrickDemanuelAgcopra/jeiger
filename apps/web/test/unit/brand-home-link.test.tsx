@@ -54,7 +54,9 @@ describe('BrandHomeLink', () => {
     const link = await draw(CORE_STOREFRONT);
     expect(link).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'JEIGER home' })).toBe(link);
-    expect(link).toHaveTextContent('JJEIGER');
+    // TASK-231: the handwritten logo, its name visually hidden.
+    expect(link).toHaveTextContent(/^JEIGER$/u);
+    expect(link.querySelector('[data-slot="jeiger-logo"]')).not.toBeNull();
     expect(screen.queryByTestId('brand-logo')).toBeNull();
   });
 

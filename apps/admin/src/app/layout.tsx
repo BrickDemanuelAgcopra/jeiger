@@ -79,6 +79,15 @@ export const metadata: Metadata = {
   title: { default: 'JEIGER Admin', template: '%s · JEIGER Admin' },
   description: 'Internal administration for the JEIGER platform.',
   applicationName: 'JEIGER Admin',
+  // TASK-231: the J mark (`public/icon.svg`, `favicon.ico`, `apple-icon.png`),
+  // drawn from `JEIGER_MARK_PATH` in @jeiger/contracts.
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: '/apple-icon.png',
+  },
   /*
    * Belt and braces with the `X-Robots-Tag` header `lib/security/headers.ts`
    * sets on every response. The header covers redirects and non-HTML responses,

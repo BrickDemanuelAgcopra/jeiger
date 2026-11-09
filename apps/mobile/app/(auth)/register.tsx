@@ -27,6 +27,7 @@ import { Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
+import { BrandHero } from '@/components/brand/Storefront';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
 import { register } from '@/lib/api/identity';
@@ -78,6 +79,7 @@ export default function RegisterScreen() {
 
   return (
     <Screen scroll insetBottom testID="register-screen">
+      <BrandHero />
       <ScreenHeader title="Create an account" />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>

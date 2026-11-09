@@ -88,6 +88,9 @@ const PROGUARD_RULES = `
 -dontwarn javax.annotation.**
 `.trim();
 
+/** The mark's tile, regolith-50 (`oklch(0.13 0.013 45)` in sRGB): the adaptive icon and splash ground. */
+const MARK_TILE = '#0C0604';
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: profile === 'production' ? 'JEIGER' : `JEIGER (${profile})`,
@@ -105,6 +108,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
   // Deep links. One scheme, matching `notification.deep_link_scheme`.
   scheme: 'jeiger',
+
+  // TASK-231: the J mark on regolith-50 (`JEIGER_MARK_PATH`, @jeiger/contracts),
+  // full-bleed — both stores round the corners themselves.
+  icon: './assets/brand/icon.png',
 
   ios: {
     bundleIdentifier: BUNDLE_ID,
@@ -130,7 +137,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // default (`true`) excluded only SecureStore's own preferences, so the
     // rest of the app's storage was backed up off the device.
     allowBackup: false,
-    adaptiveIcon: { backgroundColor: '#0B0B0F' },
+    // TASK-231: the J inside the adaptive icon's safe zone, on the mark's tile colour.
+    adaptiveIcon: {
+      foregroundImage: './assets/brand/adaptive-icon.png',
+      backgroundColor: MARK_TILE,
+    },
     // Universal links. `autoVerify` is what stops the chooser dialog from
     // appearing; it needs `.well-known/assetlinks.json` on the host.
     intentFilters: [
@@ -156,6 +167,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 
   plugins: [
     'expo-router',
+    // TASK-231: the J on the canvas while the first screen loads.
+    [
+      'expo-splash-screen',
+      { image: './assets/brand/splash-icon.png', imageWidth: 120, backgroundColor: MARK_TILE },
+    ],
     'expo-secure-store',
     'expo-web-browser',
     // P78 · `PAY-1` mobile: StoreKit 2 and Play Billing (ADR-086 §7). No

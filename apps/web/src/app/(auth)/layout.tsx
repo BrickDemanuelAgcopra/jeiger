@@ -42,7 +42,8 @@ export default function AuthLayout({
     <div className="flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10">
       {/* Glass v2: the same fixed glow as the consumer pages, so the card has colour to blur. */}
       <GlassBackdrop />
-      <BrandHomeLink />
+      {/* TASK-231: the logo traces itself here, where there is nothing else to do. */}
+      <BrandHomeLink animated />
 
       <main
         id={MAIN_CONTENT_ID}

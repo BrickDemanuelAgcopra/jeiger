@@ -130,7 +130,17 @@ export async function generateMetadata(): Promise<Metadata> {
     description:
       'Local business discovery, group events and dating, with the products that bring people together.',
     applicationName: name,
-    ...(favicon === null ? {} : { icons: { icon: favicon } }),
+    // A brand's own favicon, else the J mark (TASK-231, `public/icon.svg`).
+    icons:
+      favicon === null
+        ? {
+            icon: [
+              { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+              { url: '/icon.svg', type: 'image/svg+xml' },
+            ],
+            apple: '/apple-icon.png',
+          }
+        : { icon: favicon },
     // The invitation and Play deep links are `jeiger://` and
     // `https://jeiger.com/…`; the app-link files live at `/.well-known`.
     appleWebApp: { capable: true, title: name },

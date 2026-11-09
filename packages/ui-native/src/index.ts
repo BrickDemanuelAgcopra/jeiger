@@ -77,6 +77,12 @@ export {
 
 export { ICON_NAMES, Icon, type IconName, type IconProps } from './core/Icon';
 export { Wordmark, type WordmarkProps } from './core/Wordmark';
+export {
+  JeigerLogo,
+  JeigerMark,
+  type JeigerLogoProps,
+  type JeigerMarkProps,
+} from './core/JeigerLogo';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './core/Button';
 export {
   IconButton,

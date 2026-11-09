@@ -192,6 +192,7 @@ const UNGUARDED_PREFIXES: readonly string[] = [
   '/_next',
   '/favicon.ico',
   '/icon',
+  '/apple-icon.png',
   '/robots.txt',
   '/sitemap.xml',
 ];

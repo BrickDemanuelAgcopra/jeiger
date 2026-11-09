@@ -191,7 +191,7 @@ export const config = {
        * to a crawler with no session at all.
        */
       source:
-        '/((?!api|_next/static|_next/image|\\.well-known|favicon.ico|robots.txt|sitemap.xml).*)',
+        '/((?!api|_next/static|_next/image|\\.well-known|favicon.ico|icon.svg|apple-icon.png|icon-192.png|icon-512.png|robots.txt|sitemap.xml).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

@@ -161,7 +161,8 @@ export const config = {
        * `robots.txt` is *not* excluded: it is served from `public/` and the
        * hardening headers on it cost nothing.
        */
-      source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
+      source:
+        '/((?!api|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|icon-192.png|icon-512.png).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

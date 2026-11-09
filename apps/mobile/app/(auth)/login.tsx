@@ -33,7 +33,7 @@ import { makeRedirectUri } from 'expo-auth-session';
 import type { OauthProvider } from '@jeiger/contracts';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
-import { BrandMark, useStorefront } from '@/components/brand/Storefront';
+import { BrandHero, BrandMark, useStorefront } from '@/components/brand/Storefront';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { completeOauth, login, oauthProviders, startOauth } from '@/lib/api/identity';
@@ -173,6 +173,7 @@ export default function LoginScreen() {
 
   return (
     <Screen scroll insetBottom testID="login-screen">
+      <BrandHero />
       <ScreenHeader
         title="Sign in"
         subtitle={`${storefront.name} — local places, real plans.`}

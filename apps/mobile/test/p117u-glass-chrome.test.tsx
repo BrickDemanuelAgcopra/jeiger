@@ -11,10 +11,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Text } from 'react-native';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import { ThemeProvider, makeTheme } from '@jeiger/ui-native';
 
+import { FloatingTabBar, type FloatingTabBarProps } from '@/components/FloatingTabBar';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { floatingTabBar } from '@/lib/chrome';
 
@@ -105,13 +106,9 @@ describe('ScreenHeader', () => {
 describe('the tab layout', () => {
   const source = readFileSync(join(__dirname, '..', 'app', '(tabs)', '_layout.tsx'), 'utf8');
 
-  it('floats the bar on a glass background and keeps every tab testID', () => {
-    expect(source).toContain("position: 'absolute'");
-    // The navigator pins `start: 0, end: 0`, which outranks `left`/`right` (seen on the device).
-    expect(source).toContain('start: bar.side');
-    expect(source).toContain('end: bar.side');
-    expect(source).toContain('tabBarBackground: TabBarGlass');
-    expect(source).toContain('floatingTabBar(theme, insets.bottom)');
+  it('draws JEIGER’s floating bar and keeps every tab testID (TASK-231)', () => {
+    expect(source).toContain('tabBar={renderTabBar}');
+    expect(source).toContain('<FloatingTabBar {...props} />');
     for (const id of [
       'tab-home',
       'tab-search',
@@ -121,5 +118,86 @@ describe('the tab layout', () => {
     ]) {
       expect(source).toContain(`tabBarButtonTestID: '${id}'`);
     }
+  });
+});
+
+describe('FloatingTabBar (TASK-231)', () => {
+  const routes = [
+    { key: 'home-1', name: 'index', title: 'Home', id: 'tab-home' },
+    { key: 'msg-1', name: 'messages', title: 'Messages', id: 'tab-messages', badge: 3 },
+    { key: 'you-1', name: 'profile', title: 'You', id: 'tab-profile' },
+  ];
+
+  function props(index: number) {
+    const navigate = jest.fn();
+    const emit = jest.fn(() => ({ defaultPrevented: false }));
+    const descriptors = Object.fromEntries(
+      routes.map((route) => [
+        route.key,
+        {
+          options: {
+            title: route.title,
+            tabBarButtonTestID: route.id,
+            ...(route.badge === undefined ? {} : { tabBarBadge: route.badge }),
+            tabBarIcon: () => <Text>icon</Text>,
+          },
+        },
+      ]),
+    );
+    return {
+      navigate,
+      emit,
+      value: {
+        state: {
+          index,
+          routes: routes.map(({ key, name }) => ({ key, name, params: undefined })),
+        },
+        descriptors,
+        navigation: { navigate, emit },
+        insets: INSETS,
+      } as unknown as FloatingTabBarProps,
+    };
+  }
+
+  it('names the current tab on its pill, the others by label only, and floats above the inset', async () => {
+    const { value } = props(0);
+    const view = await render(
+      <ThemeProvider initial="dark">
+        <FloatingTabBar {...value} />
+      </ThemeProvider>,
+    );
+    const home = screen.getByTestId('tab-home');
+    expect(home.props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByText('Home')).toBeTruthy();
+    // Not current: drawn as an icon, still named for a screen reader.
+    expect(screen.queryByText('You')).toBeNull();
+    expect(screen.getByTestId('tab-profile').props.accessibilityLabel).toBe('You');
+    // The badge is drawn and said.
+    expect(screen.getByText('3')).toBeTruthy();
+    expect(screen.getByTestId('tab-messages').props.accessibilityLabel).toBe('Messages, 3 unread');
+    const bar = flat(screen.getByRole('tablist').props.style);
+    const geometry = floatingTabBar(makeTheme('dark'), INSETS.bottom);
+    expect(bar.position).toBe('absolute');
+    expect(bar.bottom).toBe(geometry.bottom);
+    expect(bar.left).toBe(geometry.side);
+    await view.unmount();
+  });
+
+  it('navigates on a press of another tab, and not on the current one', async () => {
+    const { value, navigate, emit } = props(0);
+    const view = await render(
+      <ThemeProvider initial="dark">
+        <FloatingTabBar {...value} />
+      </ThemeProvider>,
+    );
+    await fireEvent.press(screen.getByTestId('tab-profile'));
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'tabPress', target: 'you-1' }),
+    );
+    expect(navigate).toHaveBeenCalledWith('profile', undefined);
+    navigate.mockClear();
+    await fireEvent.press(screen.getByTestId('tab-home'));
+    expect(navigate).not.toHaveBeenCalled();
+    await view.unmount();
   });
 });
