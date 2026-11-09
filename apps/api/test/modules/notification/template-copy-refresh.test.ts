@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fillTemplatePlaceholders,
+  emailTemplateKeysWithCopy,
   refreshSeededTemplateCopy,
   templateDefaultRows,
 } from '../../../src/modules/notification/seed/notification-template-defaults.js';
@@ -18,7 +19,6 @@ import {
   EMAIL_ICON_URL,
   emailFrame,
 } from '../../../src/modules/notification/seed/email-frame.js';
-import { emailFrameTemplateKeys } from '../../../src/migrations/1789012880000-EmailFrameRedesign.js';
 
 function recorder() {
   const calls: { sql: string; params: readonly unknown[] }[] = [];
@@ -85,7 +85,7 @@ describe('refreshSeededTemplateCopy', () => {
 
 describe('refreshSeededTemplateCopy with channels (the 2026-11-09 email frame)', () => {
   it('sends only the named channels of the named keys', async () => {
-    const keys = emailFrameTemplateKeys();
+    const keys = emailTemplateKeysWithCopy();
     const { calls, executor } = recorder();
     await refreshSeededTemplateCopy(executor, keys, ['email']);
     expect(calls).toHaveLength(1);
@@ -97,7 +97,7 @@ describe('refreshSeededTemplateCopy with channels (the 2026-11-09 email frame)',
 
   it('names every template that ships email copy, and only those', () => {
     const emailRows = withCopy.filter((row) => row.channel === 'email');
-    expect(new Set(emailFrameTemplateKeys())).toEqual(new Set(emailRows.map((row) => row.key)));
+    expect(new Set(emailTemplateKeysWithCopy())).toEqual(new Set(emailRows.map((row) => row.key)));
     expect(emailRows.length).toBeGreaterThan(0);
   });
 });

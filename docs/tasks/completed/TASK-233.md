@@ -19,5 +19,11 @@
     - Screenshots in Chromium at 640 px and 390 px (verification, OTP, gift received, event invitation).
     - api `lint` and `typecheck` pass, and `format:check` passes on the touched files.
     - The unit tests (frame present in every email, no old colours, channel filter, migration key list) and the existing "every email body is valid MJML" test run in CI.
+  - **v0.7.30 failed at `jeiger-migrate`** (run `42614536402`): `db:migrate failed: Array migration name is wrong`. Helm rolled back to revision 31, and no migration ran.
+    - TypeORM loads every exported **function** of a migration file as a migration. The migration exported its key-list helper.
+    - The helper moved to `emailTemplateKeysWithCopy()` in the seed module.
+    - `test/infra/migration-exports.test.ts` now refuses an exported function, or a class without a timestamp, in any migration file.
+    - TypeORM's own `importClassesFromDirectories` was run locally over `src/migrations`: 187 loaded, none refused, the new one present.
+    - Shipped as v0.7.31.
 
 Part: Part G

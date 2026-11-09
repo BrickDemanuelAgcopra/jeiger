@@ -193,6 +193,13 @@ export function templateDefaultRows(): TemplateDefaultRow[] {
   });
 }
 
+/** Every template that ships email copy (the 2026-11-09 email frame migration). */
+export function emailTemplateKeysWithCopy(): string[] {
+  return templateDefaultRows()
+    .filter((row) => row.channel === 'email' && row.enabled)
+    .map((row) => row.key);
+}
+
 /**
  * Insert the defaults, leaving any existing row alone.
  *

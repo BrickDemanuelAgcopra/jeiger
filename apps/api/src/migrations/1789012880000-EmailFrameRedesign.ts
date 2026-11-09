@@ -19,21 +19,18 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 import {
+  emailTemplateKeysWithCopy,
   refreshSeededTemplateCopy,
-  templateDefaultRows,
 } from '../modules/notification/seed/notification-template-defaults.js';
 
-export function emailFrameTemplateKeys(): string[] {
-  return templateDefaultRows()
-    .filter((row) => row.channel === 'email' && row.enabled)
-    .map((row) => row.key);
-}
+// Nothing but the class is exported: TypeORM loads every exported function of
+// a migration file as a migration, and refused v0.7.30's first run over a helper.
 
 export class EmailFrameRedesign1789012880000 implements MigrationInterface {
   name = 'EmailFrameRedesign1789012880000';
 
   async up(queryRunner: QueryRunner): Promise<void> {
-    await refreshSeededTemplateCopy(queryRunner, emailFrameTemplateKeys(), ['email']);
+    await refreshSeededTemplateCopy(queryRunner, emailTemplateKeysWithCopy(), ['email']);
   }
 
   async down(): Promise<void> {
