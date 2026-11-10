@@ -1,0 +1,146 @@
+# ADR-178 — Production moves from three Contabo VPS to one AWS EC2 instance in Tokyo
+
+- **Status:** Accepted (owner, 2026-11-10: "go with AWS, start with the ADR")
+- **Date:** 2026-11-10
+- **Task:** TASK-235
+- **Supersedes in part:** ADR-006 (the host only: "k3s on Contabo" becomes "k3s on one EC2 instance"; k3s,
+  `--disable traefik` and the storage note stand) · ADR-044 (replica counts, required anti-affinity, the
+  Sentinel quorum; CloudNativePG, the CNPG-I backup plugin, MinIO and the restore-verify CronJob stand) ·
+  PDD §16's "primary + replica / 3 nodes / sentinel / 3 nodes" line
+- **Stands unchanged:** ADR-043 (ingress, cert-manager DNS-01) · ADR-045 (the chart) · ADR-046 (a tag is the
+  release; OIDC instead of a kubeconfig; §3, 6443 reachable from the internet; the smoke gate decides the
+  rollback) · ADR-047 (observability)
+- **Refs:** TASK-232 (the 2026-11-05 incident) · PRD §12 q185, q191, q1346 · `docs/ops/AWS-SETUP.md` ·
+  `infra/helm/jeiger/values-prod.yaml` · `infra/k8s/data/overlays/prod/` · `infra/k8s/bootstrap/`
+
+## Context
+
+Production runs on three Contabo VPS (jeiger-1/2/3, 16 vCPU / 62 GiB each) as a three-server k3s cluster,
+with every data store spread one copy per server (ADR-044). In five weeks it produced two kinds of trouble:
+
+1. **A provider-level fault the cluster could not hide.** jeiger-2's disk is about 7× slower on synced writes
+   than its peers (2026-10-11: 30.1 s vs 4.0/4.7 s for 1,000 4 KiB `dsync` writes), which kept Cassandra and
+   Redis Sentinel unstable on it. Nothing in Kubernetes can fix a slow disk.
+2. **The 2026-11-05 incident (TASK-232).** `unattended-upgrade` installed `libpcre2-8-0` on jeiger-1; systemd
+   re-executed itself and stopped SSH, journald and networkd without rebooting; k3s's kubelet went NotReady
+   for four days. The site stayed up on jeiger-2/3, but every StatefulSet ran short, `redis-haproxy` lost its
+   master and api-core restart-looped, Prometheus and Alertmanager (one copy each, on jeiger-1) sent nothing,
+   and the v0.7.29 deploy failed because `k8s.jeiger.com` named jeiger-1 only.
+
+Three servers bought **quorum fragility** (Sentinel, Cassandra RF=3, two Postgres instances each needing a
+healthy peer) and three times the patching and failure surface, while the provider gives no automatic
+recovery, no snapshots and ticket-only hardware replacement. The owner asked for one host on a provider
+that heals a hardware fault on its own, at a cost close to what three VPS cost in operator time.
+
+Options compared on 2026-11-10 (third-party list prices, Tokyo, ~64 GiB):
+
+| Option                                    | ~USD / month                                                        | Hardware fault                                     | Restore elsewhere                            |
+| ----------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------- |
+| Contabo dedicated                         | from ~120–130 (no Tokyo quote)                                      | ticket, hardware swap, hours+                      | ours to build                                |
+| Vultr bare metal (E-2288G, 128 GB)        | ~350 + backups                                                      | ticket, hardware swap                              | ours to build, ~1–3 h                        |
+| Akamai Dedicated 64 GB                    | ~576–691                                                            | provider migration                                 | provider backups (paid)                      |
+| **AWS EC2 r7i.2xlarge (8 vCPU / 64 GiB)** | **~560–610 on demand, ~415–460 with a 1-year Savings Plan, all-in** | **automatic recovery, same EBS and IP, ~5–15 min** | **EBS snapshot into another AZ, ~30–60 min** |
+| Hetzner dedicated                         | lowest                                                              | ticket, hardware swap                              | no Japan location                            |
+
+## Decision
+
+### 1. One EC2 instance, single-node k3s, Tokyo
+
+- **Region `ap-northeast-1` (Tokyo)**, one availability zone (`ap-northeast-1a`). Users, latency and the
+  current DNS all assume Japan; us-east-1 would be ~17% cheaper and further away. SES stays in `us-east-2`.
+- **Instance `r7i.2xlarge`** — 8 vCPU, 64 GiB, x86-64. The single-replica memory limits add to ~34 GiB
+  (stores ~15, apps ~10, observability ~7, k3s and add-ons ~2), and a rolling deploy surges a second copy of
+  each app pod, so 32 GiB is too tight. Graviton (`r8g`) is ~20% cheaper but `deploy.yml` builds amd64 only;
+  an arm64 build is a later, separate change. Burstable `t` types are rejected: Cassandra and OpenSearch
+  would exhaust the CPU credits.
+- **Ubuntu Server 24.04 LTS**, **IMDSv2 required with a hop limit of 2** (a pod is one hop further from the
+  metadata endpoint than the host), termination protection on, simplified automatic recovery on (the default
+  for this type).
+- **Disks:** EBS gp3, encrypted — 60 GB root and a 400 GB data volume mounted at `/var/lib/rancher`, where
+  k3s's `local-path` provisioner puts every PersistentVolume. gp3's baseline 3,000 IOPS / 125 MB/s is
+  provisioned, not shared, which is the jeiger-2 problem's answer.
+- **k3s stays** (ADR-006), as one server. The chart, Sealed Secrets, CNPG, KEDA, cert-manager DNS-01,
+  the observability stack and `deploy.yml` all carry over; a rewrite to docker-compose would discard the
+  release pipeline ADR-046 built.
+
+### 2. What a single node changes in the manifests
+
+- **Apps (`values-prod.yaml`):** every deployable at 1 replica, rolling updates `maxSurge: 1`,
+  `maxUnavailable: 0` (the new pod is ready before the old one stops); HPA/KEDA floors at 1 with a low
+  ceiling; **PodDisruptionBudgets off** (a `minAvailable: 1` budget over one replica blocks every drain);
+  topology spread and anti-affinity removed.
+- **PostgreSQL:** CNPG `instances: 1`. WAL archiving and `archive_timeout` stay, so the recovery point is
+  still five minutes.
+- **Cassandra:** one node; keyspaces altered to `NetworkTopologyStrategy {'dc1': 1}` and
+  `roles-keyspaces.cql` / `03-verify.sh` changed to match. `apps/api` sets one consistency level,
+  `LOCAL_QUORUM` (the client default); over RF=1 that is the one replica, so no code changes.
+- **Redis:** one node, no Sentinel; `REDIS_URL` names the node's Service. `redis-haproxy` is removed.
+- **OpenSearch:** one node, `discovery.type: single-node`; index replicas 0, or every index stays yellow.
+- **MinIO stays for now** (media and the CNPG backup bucket), on the EBS data volume. Moving media to S3
+  changes `StorageService` (static keys today; an instance role needs the SDK's default credential chain)
+  and the media origin, and is **not** part of the move.
+- **Observability:** Prometheus and Alertmanager back to one replica each (TASK-232 raised them to two on
+  separate nodes, which one node cannot place).
+
+### 3. Durability and recovery
+
+| Layer                | Mechanism                                                                                                         | Recovery point      |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                  | none lost           |
+| Volume loss, AZ loss | Data Lifecycle Manager: hourly EBS snapshots kept 48 h, daily kept 7 days; restore into another AZ                | ≤ 1 h               |
+| PostgreSQL           | CNPG → MinIO `pg-backups` → **replicated off-host to S3 in `ap-northeast-3` (Osaka)** with `configure-offsite.sh` | ≤ 5 min             |
+| Media                | MinIO bucket mirrored to the same Osaka bucket (added in TASK-235)                                                | ≤ 24 h              |
+| OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                            | none (derived)      |
+| Redis                | sessions, quotas and queues; not restored                                                                         | users sign in again |
+
+The Osaka bucket answers PRD §12 q191 ("not yet off-site") with a target outside the host's region.
+`configure-offsite.sh` keeps working as written: it takes an S3 endpoint and keys, which are an IAM user
+scoped to that one bucket.
+
+### 4. The 2026-11-05 lesson applies harder to one host
+
+On three servers the incident degraded the site; **on one it would have taken everything down.** So:
+
+- `unattended-upgrade` downloads only (TASK-232's apt file, written by `01-harden-vps.sh`). Updates are
+  applied in a **weekly announced window** by `jeiger-node-patch.sh` with a reboot: about 3–5 minutes of
+  planned downtime a week, instead of an unplanned systemd re-exec.
+- **Alerting does not live only on the host it watches.** A Route 53 health check on
+  `https://api.jeiger.com/api/v1/health/ready` and the EC2 status-check alarms notify an SNS topic that emails the
+  owner and posts to the existing Telegram chat; Alertmanager's `Watchdog` stays as the in-cluster signal.
+- One host is one way in, so TASK-232's `KUBE_API_SERVERS` list holds one entry.
+
+### 5. Access and network
+
+- Security group: **80, 443 and 6443 from anywhere** (6443 per ADR-046 §3: GitHub-hosted runners have no
+  stable egress addresses; the API is defended by anonymous auth off and the repository-pinned OIDC
+  authenticator, installed by `07-ci-access.sh` exactly as on Contabo). Nothing else inbound.
+- **Shell access through AWS Systems Manager Session Manager, port 22 closed** — no inbound port, no
+  home-IP allow-list to drift, every session logged. This replaces q185's "22 open to the world, keys only"
+  for this host **pending the owner's confirmation (q1346)**; until then 22 may be opened keys-only with
+  fail2ban as q185 decided.
+- One **Elastic IP**; every public name (`jeiger.com`, `www`, `api`, `business`, `admin`, `game`,
+  `k8s.jeiger.com`) carries it as its only A record. Cloudflare stays the DNS provider, grey cloud.
+
+### 6. What is not moving
+
+The two CI boxes (`jeiger-ci`, `jeiger-ci-b`) stay on Contabo; CI is not production and its outage blocks
+nothing (`ci.yml` gates nothing since 2026-10-31). The Contabo prod servers are kept read-only for 7 days
+after the cut as the rollback path, then cancelled. There is no staging environment (owner, 2026-10-31).
+
+## Consequences
+
+- **Single point of failure, accepted.** A host fault costs ~5–15 minutes (automatic recovery); an AZ loss
+  ~30–60 minutes and up to an hour of Cassandra writes; weekly patching ~5 minutes. The upgrade path, if that
+  ever costs too much, is PostgreSQL to RDS Multi-AZ first, since it holds the transactional truth.
+- **No more quorum failures:** no Sentinel TILT, no Cassandra hint backlog, no StatefulSet stuck
+  `Terminating` on an unreachable node.
+- **Cost ~$560–610 a month on demand, ~$415–460 with a 1-year Compute Savings Plan** bought after two to
+  four weeks of stable running (instance ~$466 → ~$321; gp3 ~$44; snapshots ~$10–25; S3 ~$10–20; Elastic IP
+  ~$4; egress beyond 100 GB ~$0.114/GB; health check and alarms ~$5). These are list prices from third-party
+  aggregators on 2026-11-10 and are confirmed in the AWS Pricing Calculator before the commitment.
+- **PDD §16** carries a pointer here; the "(Contabo VPS)" line and its replica counts are superseded.
+- **TASK-232's items 2–4** (DNS across servers, two Prometheus replicas, spread checks) become moot on one
+  node; items 1, 3's Watchdog and 5 carry over.
+- **Unverified until TASK-235 proves it on the instance:** the API's reads and writes against Cassandra at
+  RF=1, OpenSearch single-node with the current index templates, and the CNPG restore from the Contabo
+  backup into the new cluster.
