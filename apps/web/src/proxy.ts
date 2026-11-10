@@ -188,10 +188,12 @@ export const config = {
        * browser or a store fetches by convention. `api` is excluded because a
        * route handler sets its own headers and a redirect there would break a
        * BFF call; `.well-known` because the app-link files must be reachable
-       * to a crawler with no session at all.
+       * to a crawler with no session at all; `brand/` because a third party's
+       * logo file (Canva's icon, TASK-234) must load even while the access
+       * cookie has just expired, and is nobody's private page.
        */
       source:
-        '/((?!api|_next/static|_next/image|\\.well-known|favicon.ico|icon.svg|apple-icon.png|icon-192.png|icon-512.png|robots.txt|sitemap.xml).*)',
+        '/((?!api|_next/static|_next/image|\\.well-known|brand/|favicon.ico|icon.svg|apple-icon.png|icon-192.png|icon-512.png|robots.txt|sitemap.xml).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },
