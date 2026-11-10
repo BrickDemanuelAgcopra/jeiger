@@ -1140,6 +1140,7 @@
       "coverLabel": "Cover photo",
       "coverNone": "No cover photo yet.",
       "coverSet": "A cover photo is set. Upload another to replace it.",
+      "coverPreviewAlt": "The event’s current cover photo",
       "uploading": "Uploading…",
       "uploadFailed": "That photo could not be uploaded.",
       "canva": {
@@ -1150,8 +1151,8 @@
         "design": "Design in Canva",
         "open": "Open your design in Canva (new tab)",
         "import": "Use my Canva design",
-        "imported": "Your Canva design is the cover.",
-        "importedPending": "Your Canva design is the cover; it shows once it has been checked.",
+        "imported": "Your Canva design is the cover. It shows under Cover photo above.",
+        "importedPending": "Your Canva design is the cover; it shows under Cover photo once it has been checked.",
         "disconnect": "Disconnect Canva",
         "connected": "Your Canva account is connected.",
         "connectedAs": "Connected to Canva as {name}.",

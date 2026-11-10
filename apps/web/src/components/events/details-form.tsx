@@ -73,6 +73,8 @@ export interface DetailsFormProps {
   readonly canva?: CanvaStatus | null;
   /** How the last Canva connection ended, from the callback's landing (TASK-234). */
   readonly canvaOutcome?: CanvaOutcome | null;
+  /** The current cover, resolved for this viewer, or `null` (none, or covered). */
+  readonly cover?: CoverPreview | null;
 }
 
 export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
@@ -113,7 +115,7 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
 
   return (
     <div className="flex flex-col gap-6">
-      <CoverUpload csrf={csrf} event={event} />
+      <CoverUpload csrf={csrf} event={event} cover={props.cover ?? null} />
       {props.canva === undefined || props.canva === null ? null : (
         <CanvaCover
           csrf={csrf}
@@ -363,12 +365,22 @@ export function DetailsForm(props: DetailsFormProps): React.JSX.Element {
 }
 
 /** The cover photo (`EVT-3` "photo"): uploaded through `/api/media`, then set on the event. */
+/** What the form needs to draw the current cover (TASK-234). */
+export interface CoverPreview {
+  readonly url: string;
+  readonly srcSet: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 function CoverUpload({
   csrf,
   event,
+  cover,
 }: {
   readonly csrf: string;
   readonly event: OrganizerEvent;
+  readonly cover: CoverPreview | null;
 }): React.JSX.Element {
   const t = useTranslations('events.details');
   const router = useRouter();
@@ -414,6 +426,19 @@ function CoverUpload({
       <label htmlFor={inputId} className="text-sm font-medium">
         {t('coverLabel')}
       </label>
+      {cover === null ? null : (
+        // eslint-disable-next-line @next/next/no-img-element -- the API's own variants, as the event page draws them
+        <img
+          src={cover.url}
+          srcSet={cover.srcSet}
+          sizes="16rem"
+          alt={t('coverPreviewAlt')}
+          width={cover.width}
+          height={cover.height}
+          className="h-auto w-64 max-w-full rounded-md object-cover"
+          data-testid="cover-preview"
+        />
+      )}
       <p className="text-xs text-foreground-muted">
         {event.coverMediaId === null ? t('coverNone') : t('coverSet')}
       </p>

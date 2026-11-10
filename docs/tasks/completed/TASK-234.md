@@ -52,5 +52,14 @@
     - Logs: connect `9e5bb7b8…`, then callback `ed56248e…` (422) 1,194 s later. A quick connect earlier the same hour returned 200.
     - Both limits are now one hour (`CANVA_STATE_TTL_SECONDS`, `CANVA_EVENT_COOKIE_MAX_AGE`).
     - The state is still single-use and bound to the account and session.
+  - **v0.7.35: "nothing happened" after Use my Canva design.**
+    - The owner's walk connected after the long wait (v0.7.34 held).
+    - Every import succeeded on the server:
+      - three `POST …/canva/import` answered 201;
+      - each `PATCH` that set the cover answered 200;
+      - all four media rows are `approved`, and `events.cover_media_id` names the newest.
+    - But the edit page never drew the cover. It only said "A cover photo is set", so a successful import looked like nothing.
+    - The edit page now resolves the cover as the viewer (`viewerImage` → `drawableUnasked`, so a covered picture is still never drawn unasked, q633) and draws it under Cover photo.
+    - The Canva panel's success line says where to look.
 
 Part: Part H

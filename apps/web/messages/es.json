@@ -1140,6 +1140,7 @@
       "coverLabel": "Foto de portada",
       "coverNone": "Todavía no hay foto de portada.",
       "coverSet": "Hay una foto de portada. Sube otra para sustituirla.",
+      "coverPreviewAlt": "La foto de portada actual del evento",
       "uploading": "Subiendo…",
       "uploadFailed": "No se pudo subir esa foto.",
       "canva": {
@@ -1150,8 +1151,8 @@
         "design": "Diseñar en Canva",
         "open": "Abrir tu diseño en Canva (pestaña nueva)",
         "import": "Usar mi diseño de Canva",
-        "imported": "Tu diseño de Canva es la portada.",
-        "importedPending": "Tu diseño de Canva es la portada; se verá en cuanto se revise.",
+        "imported": "Tu diseño de Canva es la portada. Aparece arriba, en Foto de portada.",
+        "importedPending": "Tu diseño de Canva es la portada; aparecerá en Foto de portada en cuanto se revise.",
         "disconnect": "Desconectar Canva",
         "connected": "Tu cuenta de Canva está conectada.",
         "connectedAs": "Conectado a Canva como {name}.",

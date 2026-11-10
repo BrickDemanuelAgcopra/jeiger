@@ -76,7 +76,7 @@ import {
   rsvpSettings,
   themeProducts,
 } from '@/lib/server/events';
-import { cardImages } from '@/lib/server/media';
+import { cardImages, drawableUnasked, viewerImage } from '@/lib/server/media';
 import { phoneCountryOptions, viewerPhoneDefault } from '@/lib/server/phone-countries';
 import { hasSessionCookie } from '@/lib/server/session';
 import { friends, peopleIn } from '@/lib/server/social';
@@ -158,11 +158,17 @@ export default async function EditEventPage({
   ]);
   if (rules === null) notFound();
 
-  const [images, people] = await Promise.all([
+  const [images, people, cover] = await Promise.all([
     cardImages(theme.map((product) => ({ id: product.id, imageIds: product.images }))),
     friendList.kind === 'ok'
       ? peopleIn(friendList.items.filter((f) => f.state === 'accepted').map((f) => f.userId))
       : Promise.resolve(new Map()),
+    // TASK-234: the cover as it is now, so an upload or a Canva import shows
+    // here, not only on the event page. Read as the viewer (a draft's cover is
+    // its managers' alone) and never drawn unasked when covered (q633).
+    event.coverMediaId === null
+      ? Promise.resolve(undefined)
+      : viewerImage(event.coverMediaId).then(drawableUnasked),
   ]);
 
   const negotiating = event.state !== 'Draft';
@@ -276,6 +282,16 @@ export default async function EditEventPage({
             allowRecurring={gates['event.recurring'] === 'allow' && costShareKind === null}
             allowAi={gates['event.ai_generate'] === 'allow'}
             canva={canva}
+            cover={
+              cover === undefined
+                ? null
+                : {
+                    url: cover.url,
+                    srcSet: cover.srcSet,
+                    width: cover.width,
+                    height: cover.height,
+                  }
+            }
             canvaOutcome={canvaOutcome}
           />
         ) : (
