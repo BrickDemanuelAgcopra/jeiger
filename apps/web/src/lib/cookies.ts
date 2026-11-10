@@ -50,7 +50,7 @@ export const EXPIRES_COOKIE = 'jg_at_exp';
  */
 export const CANVA_EVENT_COOKIE = 'jg_canva_event';
 export const CANVA_EVENT_COOKIE_PATH = '/api';
-export const CANVA_EVENT_COOKIE_MAX_AGE = 600;
+export const CANVA_EVENT_COOKIE_MAX_AGE = 3_600;
 
 /**
  * The affiliate clicks this browser followed, kept until its visitor signs in

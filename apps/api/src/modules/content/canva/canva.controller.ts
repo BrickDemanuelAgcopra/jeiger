@@ -130,7 +130,7 @@ export class CanvaController {
   @HttpCode(HttpStatus.OK)
   @Requires('canva.design')
   @ApiOperation({ summary: 'Begin connecting Canva (PKCE); open the returned URL.' })
-  @ApiOkResponse({ description: 'Canva’s authorization URL, valid ten minutes.' })
+  @ApiOkResponse({ description: 'Canva’s authorization URL, valid one hour.' })
   async connect(
     @CurrentUser() principal: Principal,
     @Body() body: CanvaConnectDto,

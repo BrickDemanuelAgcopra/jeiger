@@ -4,7 +4,7 @@
  * ## Connecting
  *
  * 1. `connect` — a signed-in person asks to connect. A 256-bit `state` and a
- *    PKCE verifier (S256) are held in Redis for ten minutes **against that
+ *    PKCE verifier (S256) are held in Redis for an hour **against that
  *    person's id and session**, with the event to come back to, and Canva's
  *    authorization URL is returned.
  * 2. Canva redirects the browser to the web's `/api/canva/callback`, which
@@ -76,7 +76,13 @@ import {
   type CanvaTokens,
 } from './canva-http.js';
 
-export const CANVA_STATE_TTL_SECONDS = 600;
+/**
+ * How long a started connection may wait at Canva: an hour, because somebody
+ * may be signing up for Canva, confirming an email or setting up two-step
+ * sign-in first. Ten minutes refused the owner's own 20-minute walk on prod
+ * (TASK-234, 2026-11-09). Still single-use and bound to the account and session.
+ */
+export const CANVA_STATE_TTL_SECONDS = 3_600;
 const STATE_PREFIX = 'canva:state:v1';
 /** An access token this close to expiry is refreshed before use. */
 export const CANVA_REFRESH_SKEW_MS = 60_000;

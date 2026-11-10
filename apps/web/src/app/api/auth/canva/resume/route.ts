@@ -11,7 +11,7 @@
  *
  * No CSRF token, for the callback's reason: Canva's redirect is a top-level
  * GET from canva.com. What protects it is the state — minted for this account
- * and session, single-use, ten minutes — which `api-core` checks.
+ * and session, single-use, one hour — which `api-core` checks.
  */
 
 import { NextResponse } from 'next/server';

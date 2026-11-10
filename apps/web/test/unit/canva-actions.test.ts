@@ -109,7 +109,7 @@ describe('the Meetup form’s Canva actions', () => {
       {
         name: 'jg_canva_event',
         value: EVENT,
-        options: expect.objectContaining({ httpOnly: true, path: '/api', maxAge: 600 }),
+        options: expect.objectContaining({ httpOnly: true, path: '/api', maxAge: 3_600 }),
       },
     ]);
   });

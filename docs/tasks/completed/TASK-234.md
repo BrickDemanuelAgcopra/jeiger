@@ -14,7 +14,7 @@
       - `rotateSession` is now the one function that spends a refresh token; `/api/auth/refresh` calls it too.
       - The resume route skips rotation while an access token is still there.
     - **Every outcome is named on the event it started from.**
-      - The connect action sets a 10-minute `HttpOnly` `jg_canva_event` cookie (`Path=/api`).
+      - The connect action sets a one-hour `HttpOnly` `jg_canva_event` cookie (`Path=/api`).
       - Landings are `?canva=connected|failed|cancelled`, where `cancelled` is Canva's `access_denied`.
       - The edit page reads that through a closed list (`lib/canva-outcome.ts`), and the panel says a sentence for each.
     - **Account details.**
@@ -45,5 +45,12 @@
     - Contracts, api and web `typecheck` and `lint` pass, and `format:check` passes on the touched files.
     - The unit, integration and e2e suites run in CI.
     - The real walk on prod (reviewer account, at least 15 minutes at Canva) is the owner's, after `profile:read` is ticked.
+  - **v0.7.34: the 10-minute limits.** The owner's walk on prod waited about 20 minutes before Allow.
+    - The session renewal worked: `POST /me/canva/callback` arrived authenticated.
+    - The API answered 422 `invalid_state`, because the connection state lived 600 s in Redis.
+    - The event cookie also lived 600 s, so the landing was the home page.
+    - Logs: connect `9e5bb7b8…`, then callback `ed56248e…` (422) 1,194 s later. A quick connect earlier the same hour returned 200.
+    - Both limits are now one hour (`CANVA_STATE_TTL_SECONDS`, `CANVA_EVENT_COOKIE_MAX_AGE`).
+    - The state is still single-use and bound to the account and session.
 
 Part: Part H
