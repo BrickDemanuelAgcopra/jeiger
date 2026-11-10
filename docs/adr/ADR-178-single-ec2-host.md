@@ -1,6 +1,7 @@
-# ADR-178 — Production moves from three Contabo VPS to one AWS EC2 instance in Tokyo
+# ADR-178 — Production moves from three Contabo VPS to one AWS EC2 instance in N. Virginia
 
-- **Status:** Accepted (owner, 2026-11-10: "go with AWS, start with the ADR")
+- **Status:** Accepted (owner, 2026-11-10: "go with AWS, start with the ADR"; the same day, on the region:
+  the US is the main market and Asia a side market, so N. Virginia)
 - **Date:** 2026-11-10
 - **Task:** TASK-235
 - **Supersedes in part:** ADR-006 (the host only: "k3s on Contabo" becomes "k3s on one EC2 instance"; k3s,
@@ -32,22 +33,30 @@ healthy peer) and three times the patching and failure surface, while the provid
 recovery, no snapshots and ticket-only hardware replacement. The owner asked for one host on a provider
 that heals a hardware fault on its own, at a cost close to what three VPS cost in operator time.
 
-Options compared on 2026-11-10 (third-party list prices, Tokyo, ~64 GiB):
+Options compared on 2026-11-10 (third-party list prices, ~64 GiB). The comparison was made for Tokyo, where
+production runs today; the choice of provider holds in the US, and the AWS row is repriced for `us-east-1`
+in Consequences:
 
-| Option                                    | ~USD / month                                                        | Hardware fault                                     | Restore elsewhere                            |
-| ----------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------- |
-| Contabo dedicated                         | from ~120–130 (no Tokyo quote)                                      | ticket, hardware swap, hours+                      | ours to build                                |
-| Vultr bare metal (E-2288G, 128 GB)        | ~350 + backups                                                      | ticket, hardware swap                              | ours to build, ~1–3 h                        |
-| Akamai Dedicated 64 GB                    | ~576–691                                                            | provider migration                                 | provider backups (paid)                      |
-| **AWS EC2 r7i.2xlarge (8 vCPU / 64 GiB)** | **~560–610 on demand, ~415–460 with a 1-year Savings Plan, all-in** | **automatic recovery, same EBS and IP, ~5–15 min** | **EBS snapshot into another AZ, ~30–60 min** |
-| Hetzner dedicated                         | lowest                                                              | ticket, hardware swap                              | no Japan location                            |
+| Option                                    | ~USD / month                                                                      | Hardware fault                                     | Restore elsewhere                             |
+| ----------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------- |
+| Contabo dedicated                         | from ~120–130 (no Tokyo quote)                                                    | ticket, hardware swap, hours+                      | ours to build                                 |
+| Vultr bare metal (E-2288G, 128 GB)        | ~350 + backups                                                                    | ticket, hardware swap                              | ours to build, ~1–3 h                         |
+| Akamai Dedicated 64 GB                    | ~576–691                                                                          | provider migration                                 | provider backups (paid)                       |
+| **AWS EC2 r7i.2xlarge (8 vCPU / 64 GiB)** | **~470–520 on demand, ~340–390 with a 1-year Savings Plan, all-in (`us-east-1`)** | **automatic recovery, same EBS and IP, ~5–15 min** | **EBS snapshot into another AZ, ~30–60 min**  |
+| Hetzner dedicated                         | lowest                                                                            | ticket, hardware swap                              | dedicated servers in Germany and Finland only |
 
 ## Decision
 
-### 1. One EC2 instance, single-node k3s, Tokyo
+### 1. One EC2 instance, single-node k3s, N. Virginia
 
-- **Region `ap-northeast-1` (Tokyo)**, one availability zone (`ap-northeast-1a`). Users, latency and the
-  current DNS all assume Japan; us-east-1 would be ~17% cheaper and further away. SES stays in `us-east-2`.
+- **Region `us-east-1` (N. Virginia)**, one availability zone (`us-east-1a`; another if `r7i` is not
+  offered in it). The main market is the US and Asia a side market (owner, 2026-11-10), so the host sits
+  with the users who matter most; it is also the cheapest region, ~17% below Tokyo. Asian users see a
+  longer round trip (Tokyo to Virginia roughly 150–180 ms), which the request/response API and the
+  turn-based, server-timed RPS rounds tolerate. SES stays in `us-east-2`.
+- **Region-wide incidents:** `us-east-1` is the region whose control-plane outages have historically been
+  the widest; `us-east-2` (Ohio) costs the same. The owner chose Virginia; moving is a different launch
+  region and backup bucket, nothing in the repository.
 - **Instance `r7i.2xlarge`** — 8 vCPU, 64 GiB, x86-64. The single-replica memory limits add to ~34 GiB
   (stores ~15, apps ~10, observability ~7, k3s and add-ons ~2), and a rolling deploy surges a second copy of
   each app pod, so 32 GiB is too tight. Graviton (`r8g`) is ~20% cheaper but `deploy.yml` builds amd64 only;
@@ -84,16 +93,16 @@ Options compared on 2026-11-10 (third-party list prices, Tokyo, ~64 GiB):
 
 ### 3. Durability and recovery
 
-| Layer                | Mechanism                                                                                                         | Recovery point      |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                  | none lost           |
-| Volume loss, AZ loss | Data Lifecycle Manager: hourly EBS snapshots kept 48 h, daily kept 7 days; restore into another AZ                | ≤ 1 h               |
-| PostgreSQL           | CNPG → MinIO `pg-backups` → **replicated off-host to S3 in `ap-northeast-3` (Osaka)** with `configure-offsite.sh` | ≤ 5 min             |
-| Media                | MinIO bucket mirrored to the same Osaka bucket (added in TASK-235)                                                | ≤ 24 h              |
-| OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                            | none (derived)      |
-| Redis                | sessions, quotas and queues; not restored                                                                         | users sign in again |
+| Layer                | Mechanism                                                                                                   | Recovery point      |
+| -------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------- |
+| Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                            | none lost           |
+| Volume loss, AZ loss | Data Lifecycle Manager: hourly EBS snapshots kept 48 h, daily kept 7 days; restore into another AZ          | ≤ 1 h               |
+| PostgreSQL           | CNPG → MinIO `pg-backups` → **replicated off-host to S3 in `us-east-2` (Ohio)** with `configure-offsite.sh` | ≤ 5 min             |
+| Media                | MinIO bucket mirrored to the same Ohio bucket (added in TASK-235)                                           | ≤ 24 h              |
+| OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                      | none (derived)      |
+| Redis                | sessions, quotas and queues; not restored                                                                   | users sign in again |
 
-The Osaka bucket answers PRD §12 q191 ("not yet off-site") with a target outside the host's region.
+The Ohio bucket answers PRD §12 q191 ("not yet off-site") with a target outside the host's region.
 `configure-offsite.sh` keeps working as written: it takes an S3 endpoint and keys, which are an IAM user
 scoped to that one bucket.
 
@@ -134,10 +143,14 @@ after the cut as the rollback path, then cancelled. There is no staging environm
   ever costs too much, is PostgreSQL to RDS Multi-AZ first, since it holds the transactional truth.
 - **No more quorum failures:** no Sentinel TILT, no Cassandra hint backlog, no StatefulSet stuck
   `Terminating` on an unreachable node.
-- **Cost ~$560–610 a month on demand, ~$415–460 with a 1-year Compute Savings Plan** bought after two to
-  four weeks of stable running (instance ~$466 → ~$321; gp3 ~$44; snapshots ~$10–25; S3 ~$10–20; Elastic IP
-  ~$4; egress beyond 100 GB ~$0.114/GB; health check and alarms ~$5). These are list prices from third-party
+- **Cost in `us-east-1` ~$470–520 a month on demand, ~$340–390 with a 1-year Compute Savings Plan** bought
+  after two to four weeks of stable running (instance $0.5292/h ≈ $386 → ~$255 committed; gp3 460 GB at
+  $0.08 ≈ $37; snapshots ~$10–25; S3 in Ohio ~$10–20; Elastic IP ~$4; egress beyond 100 GB ~$0.09/GB, about
+  $15–40; health check and alarms ~$5). These are list prices from third-party
   aggregators on 2026-11-10 and are confirmed in the AWS Pricing Calculator before the commitment.
+- **Japanese users' data is stored in the US.** Japan's APPI requires cross-border transfers to be disclosed
+  (and, for some, consented to); the privacy policy and the legal pages say where data lives before the
+  cut. That is the owner's and counsel's call, recorded here so it is not missed.
 - **PDD §16** carries a pointer here; the "(Contabo VPS)" line and its replica counts are superseded.
 - **TASK-232's items 2–4** (DNS across servers, two Prometheus replicas, spread checks) become moot on one
   node; items 1, 3's Watchdog and 5 carry over.

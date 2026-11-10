@@ -1,12 +1,12 @@
-- [ ] TASK-235 · OPS (PDD §16, ADR-178, ADR-046, PRD §12 q191 q1346) · **Production moves to one AWS EC2 instance in Tokyo** (owner, 2026-11-10).
+- [ ] TASK-235 · OPS (PDD §16, ADR-178, ADR-046, PRD §12 q191 q1346) · **Production moves to one AWS EC2 instance in N. Virginia (`us-east-1`)** (owner, 2026-11-10).
   - **Why:** three Contabo VPS gave quorum fragility, a provider-slow disk (jeiger-2) and the 2026-11-05 incident (TASK-232) without automatic recovery or snapshots. ADR-178 records the decision, the sizing and the cost.
-  - **Owner (console, `docs/ops/AWS-SETUP.md`):** steps 1–10 — MFA and budgets, vCPU quota, the Osaka off-site bucket, the backup-only IAM user, the instance role, the security group, `r7i.2xlarge` with a 400 GiB gp3 data volume, the Elastic IP, hourly snapshots, and alerts from Route 53 and CloudWatch.
+  - **Owner (console, `docs/ops/AWS-SETUP.md`):** steps 1–10 — MFA and budgets, vCPU quota, the Ohio off-site bucket, the backup-only IAM user, the instance role, the security group, `r7i.2xlarge` with a 400 GiB gp3 data volume, the Elastic IP, hourly snapshots, and alerts from Route 53 and CloudWatch.
   - **Scope (repo, mine):**
     1. **Single-node values:** a prod overlay with every deployable at 1 replica, `maxSurge: 1` / `maxUnavailable: 0`, PDBs off, spread/anti-affinity removed, HPA/KEDA floors at 1; Prometheus and Alertmanager back to 1 (TASK-232 item 3). Snapshot and `verify.sh` regenerated.
     2. **Data overlay:** CNPG `instances: 1`, anti-affinity `preferred`; Cassandra one node, keyspaces `{'dc1': 1}` in `roles-keyspaces.cql` and `03-verify.sh`; Redis one node without Sentinel and `REDIS_URL` on its Service (`redis-haproxy` removed); OpenSearch `discovery.type: single-node`, index replicas 0; MinIO unchanged; quota sized for one host.
     3. **Bootstrap:** `01-harden-vps.sh` EC2 mode (security group instead of UFW, apt download-only, no SSH rules when q1346 holds); `02-install-k3s.sh` single-server mode with `--tls-san k8s.jeiger.com,<EIP>`; `/var/lib/rancher` on the data volume; 07 unchanged.
-    4. **Backups:** `configure-offsite.sh` against `https://s3.ap-northeast-3.amazonaws.com`; a second rule mirroring the media bucket.
-    5. **Alerting:** a Lambda posting both SNS topics to the existing Telegram chat; Alertmanager `Watchdog` to it.
+    4. **Backups:** `configure-offsite.sh` against `https://s3.us-east-2.amazonaws.com`; a second rule mirroring the media bucket.
+    5. **Alerting:** a Lambda posting the `jeiger-prod-alerts` SNS topic to the existing Telegram chat; Alertmanager `Watchdog` to it.
     6. **Release:** `KUBE_API_SERVERS` → the Elastic IP; `docs/RELEASE.md` and `NODE-DOWN.md` for one host; a restore runbook (snapshot → new volume in another AZ).
   - **Cutover (announced 30–60 min window):**
     1. Rehearse: bootstrap, restore PostgreSQL from the existing off-site backup, run `smoke.sh` against the new host by IP.
@@ -17,8 +17,9 @@
   - **Acceptance:**
     - `smoke.sh` green on the new host, and one `v*` tag deployed by `deploy.yml` end to end.
     - Row counts match between old and new for PostgreSQL's top tables and the Cassandra tables (`swipe_actions`, `messages`, `rps_game_log`, `user_audit_trail`, `feed_impressions`).
-    - Stopping the instance on purpose sends an email and a Telegram alert within 5 minutes; a restore from an hourly snapshot into `ap-northeast-1c` boots and passes `03-verify.sh`.
-    - `configure-offsite.sh prod --status` shows replication to Osaka with lag under 15 minutes.
+    - Stopping the instance on purpose sends an email and a Telegram alert within 5 minutes; a restore from an hourly snapshot into another `us-east-1` AZ boots and passes `03-verify.sh`.
+    - `configure-offsite.sh prod --status` shows replication to Ohio with lag under 15 minutes.
+  - **Before the cut (owner):** the privacy policy says Japanese users' data is stored in the US (APPI, ADR-178 Consequences).
   - **Writes are the owner's** (AWS console, server commands, DNS). Reads, drafts and repo changes are mine.
 
 Part: Part G
