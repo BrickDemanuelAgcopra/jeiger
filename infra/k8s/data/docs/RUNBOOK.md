@@ -3,6 +3,17 @@
 What to do when one of the five stores in `<env>-data` needs attention. Point-in-
 time recovery has its own document (`PITR.md`); this is everything else.
 
+> **Production is one host (ADR-178, TASK-235).** `prod-data` runs one PostgreSQL
+> instance (no standby, so no failover and no `pg_stat_replication` rows), one
+> Cassandra node at RF=1 (repair suspended: there is nothing to reconcile), one
+> Redis with no Sentinel and no `redis-haproxy` (the `redis` Service selects
+> `redis-0` directly), and one OpenSearch node (`discovery.type: single-node`,
+> `cluster.default_number_of_replicas: 0`). The failover, quorum, proxy and
+> "one node at a time" procedures below describe staging's three-node layout and
+> do not apply to `prod-data`; there, a store restart is an outage of that store
+> for as long as it takes to start, and recovery is ADR-178 §3 (EC2 recovery,
+> EBS snapshots, the off-host WAL archive).
+
 Every command assumes:
 
 ```sh

@@ -127,11 +127,35 @@ for sts in minio "$CASSANDRA_STS" "$REDIS_STS" "$OPENSEARCH_STS"; do
     fail "statefulset/${sts} ${ready:-0}/${desired:-?} Ready"
   fi
 done
-ready="$(kube -n "$DATA_NS" get deployment redis-haproxy -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)"
-if [[ ${ready:-0} -ge 1 ]]; then
-  pass "deployment/redis-haproxy ${ready} Ready"
+# The replica counts the environment is MEANT to run (lib.sh, EXPECT_*), so a
+# StatefulSet scaled to the wrong number fails here rather than passing as
+# "all of what exists is Ready".
+for expected in "${CASSANDRA_STS}=${EXPECT_CASSANDRA_NODES}" "${REDIS_STS}=${EXPECT_REDIS_NODES}" \
+  "${OPENSEARCH_STS}=${EXPECT_OPENSEARCH_NODES}"; do
+  sts="${expected%%=*}"
+  want="${expected#*=}"
+  desired="$(kube -n "$DATA_NS" get statefulset "$sts" -o jsonpath='{.spec.replicas}' 2>/dev/null || true)"
+  if [[ $desired == "$want" ]]; then
+    pass "statefulset/${sts} runs ${want} replica(s), as ${JEIGER_ENV} should"
+  else
+    fail "statefulset/${sts} runs ${desired:-?} replica(s), expected ${want} in ${JEIGER_ENV}"
+  fi
+done
+if ((EXPECT_REDIS_SENTINEL)); then
+  ready="$(kube -n "$DATA_NS" get deployment redis-haproxy -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)"
+  if [[ ${ready:-0} -ge 1 ]]; then
+    pass "deployment/redis-haproxy ${ready} Ready"
+  else
+    fail 'deployment/redis-haproxy has no ready replica'
+  fi
 else
-  fail 'deployment/redis-haproxy has no ready replica'
+  # One Redis, no router (ADR-178): a proxy left behind by an older apply would
+  # be a second path to Redis that nothing verifies.
+  if kube -n "$DATA_NS" get deployment redis-haproxy >/dev/null 2>&1; then
+    fail "deployment/redis-haproxy still exists in ${DATA_NS}; ${JEIGER_ENV} runs no proxy"
+  else
+    pass "no redis-haproxy in ${DATA_NS} (one Redis, no Sentinel)"
+  fi
 fi
 printf '\n'
 
@@ -271,10 +295,15 @@ printf '\n'
 
 instances="$(kube -n "$DATA_NS" get cluster "$PG_CLUSTER_NAME" -o jsonpath='{.status.instances}')"
 ready_instances="$(kube -n "$DATA_NS" get cluster "$PG_CLUSTER_NAME" -o jsonpath='{.status.readyInstances}')"
-if [[ ${ready_instances:-0} -ge 2 && $ready_instances == "$instances" ]]; then
-  pass "PostgreSQL: ${ready_instances}/${instances} instances ready (primary + streaming replica)"
+if ((EXPECT_PG_INSTANCES > 1)); then
+  pg_shape='primary + streaming replica'
 else
-  fail "PostgreSQL: ${ready_instances:-0}/${instances:-?} instances ready"
+  pg_shape='a single primary, no standby (ADR-178)'
+fi
+if [[ ${ready_instances:-0} == "$EXPECT_PG_INSTANCES" && $ready_instances == "$instances" ]]; then
+  pass "PostgreSQL: ${ready_instances}/${instances} instances ready (${pg_shape})"
+else
+  fail "PostgreSQL: ${ready_instances:-0}/${instances:-?} instances ready, expected ${EXPECT_PG_INSTANCES}"
 fi
 
 primary="$(kube -n "$DATA_NS" get pods \
@@ -300,10 +329,16 @@ if [[ -n $primary ]]; then
      FROM pg_stat_replication;" || true
   streaming="$(in_pod "$primary" postgres psql -d "$PG_DATABASE" -At -c \
     "SELECT count(*) FROM pg_stat_replication WHERE state = 'streaming';" | tr -d '[:space:]')"
-  if [[ ${streaming:-0} -ge 1 ]]; then
-    pass "${streaming} standby streaming from the primary"
+  if ((EXPECT_PG_INSTANCES > 1)); then
+    if [[ ${streaming:-0} -ge 1 ]]; then
+      pass "${streaming} standby streaming from the primary"
+    else
+      fail 'no standby is in state=streaming'
+    fi
   else
-    fail 'no standby is in state=streaming'
+    # One instance: there is no standby, and the WAL archive (checked in 10 and
+    # 11) is what the recovery point rests on.
+    pass "no standby expected in ${JEIGER_ENV} (${streaming:-0} streaming); WAL archiving is checked below"
   fi
 
   # PostGIS and the other three extensions, plus the collation the schema was
@@ -450,10 +485,10 @@ cassandra_pod="${CASSANDRA_STS}-0"
 in_pod "$cassandra_pod" cassandra nodetool status || true
 printf '\n'
 up_normal="$(in_pod "$cassandra_pod" cassandra nodetool status | grep -cE '^UN' || true)"
-if [[ ${up_normal:-0} -ge 3 ]]; then
-  pass "${up_normal} nodes Up/Normal"
+if [[ ${up_normal:-0} -ge $EXPECT_CASSANDRA_NODES ]]; then
+  pass "${up_normal} node(s) Up/Normal"
 else
-  fail "${up_normal:-0} nodes Up/Normal, expected 3"
+  fail "${up_normal:-0} node(s) Up/Normal, expected ${EXPECT_CASSANDRA_NODES}"
 fi
 
 # PasswordAuthenticator is on. Asserted by being REFUSED without a credential:
@@ -491,11 +526,11 @@ in_pod "$cassandra_pod" cassandra cqlsh -u cassandra -p "$superuser_password" -e
 rf_ok="$(in_pod "$cassandra_pod" cassandra cqlsh -u cassandra -p "$superuser_password" -e "
   SELECT keyspace_name, replication FROM system_schema.keyspaces
   WHERE keyspace_name IN ('system_auth','jeiger_core','jeiger_social','jeiger_game','jeiger_analytics');" |
-  grep -c "'dc1': '3'" || true)"
+  grep -c "'dc1': '${EXPECT_CASSANDRA_RF}'" || true)"
 if [[ ${rf_ok:-0} -ge 5 ]]; then
-  pass "${rf_ok} keyspaces at NetworkTopologyStrategy dc1:3"
+  pass "${rf_ok} keyspaces at NetworkTopologyStrategy dc1:${EXPECT_CASSANDRA_RF}"
 else
-  fail "${rf_ok:-0} keyspaces at dc1:3, expected 5"
+  fail "${rf_ok:-0} keyspaces at dc1:${EXPECT_CASSANDRA_RF}, expected 5"
 fi
 
 # The default superuser password must not still be the published one.
@@ -526,31 +561,40 @@ else
   fail "an unauthenticated GET was not refused: ${unauth}"
 fi
 
-printf '\n'
-redis_cli "${REDIS_STS}-0" sentinel -p 26379 sentinel master jeiger |
-  paste - - | grep -E 'name|ip|port|flags|num-slaves|num-other-sentinels|quorum' |
-  sed 's/^/    /' || true
-printf '\n'
+if ((EXPECT_REDIS_SENTINEL)); then
+  printf '\n'
+  redis_cli "${REDIS_STS}-0" sentinel -p 26379 sentinel master jeiger |
+    paste - - | grep -E 'name|ip|port|flags|num-slaves|num-other-sentinels|quorum' |
+    sed 's/^/    /' || true
+  printf '\n'
 
-sentinel_master="$(redis_cli "${REDIS_STS}-0" sentinel -p 26379 \
-  sentinel get-master-addr-by-name jeiger | head -1 | tr -d '[:space:]')"
-if [[ -n $sentinel_master ]]; then
-  pass "Sentinel's master is ${sentinel_master}"
-else
-  fail 'Sentinel does not know a master'
-fi
+  sentinel_master="$(redis_cli "${REDIS_STS}-0" sentinel -p 26379 \
+    sentinel get-master-addr-by-name jeiger | head -1 | tr -d '[:space:]')"
+  if [[ -n $sentinel_master ]]; then
+    pass "Sentinel's master is ${sentinel_master}"
+  else
+    fail 'Sentinel does not know a master'
+  fi
 
-sentinels="$(redis_cli "${REDIS_STS}-0" sentinel -p 26379 sentinel master jeiger |
-  grep -A1 'num-other-sentinels' | tail -1 | tr -d '[:space:]')"
-if [[ ${sentinels:-0} -ge 2 ]]; then
-  pass "the quorum sees ${sentinels} other Sentinels (3 in total)"
+  sentinels="$(redis_cli "${REDIS_STS}-0" sentinel -p 26379 sentinel master jeiger |
+    grep -A1 'num-other-sentinels' | tail -1 | tr -d '[:space:]')"
+  if [[ ${sentinels:-0} -ge 2 ]]; then
+    pass "the quorum sees ${sentinels} other Sentinels (3 in total)"
+  else
+    fail "the quorum sees only ${sentinels:-0} other Sentinels — a failover needs a majority"
+  fi
 else
-  fail "the quorum sees only ${sentinels:-0} other Sentinels — a failover needs a majority"
+  # One Redis and no Sentinel (ADR-178): redis-0 is the master by construction,
+  # and the checks below prove the `redis` Service reaches exactly it.
+  printf '\n'
+  sentinel_master="${REDIS_STS}-0"
+  pass "${JEIGER_ENV} runs one Redis with no Sentinel; the master is ${sentinel_master}"
 fi
 
 # THE ROUTER IS THE POINT. HAProxy must reach the node Sentinel calls the
 # master — not merely "a Redis". This asks the Service, from a pod, what role it
-# reached.
+# reached. With one Redis (prod since ADR-178) the `redis` Service selects the
+# node directly, and the same three checks prove it reaches redis-0.
 haproxy_role="$(kube -n "$DATA_NS" exec "${REDIS_STS}-0" -c redis -- env REDISCLI_AUTH="$redis_password" \
   redis-cli -h redis -p 6379 info replication 2>/dev/null | tr -d '\r' | sed -n 's/^role://p')"
 if [[ $haproxy_role == 'master' ]]; then
@@ -585,10 +629,14 @@ fi
 
 replicas_connected="$(redis_cli "$master_host" redis -h 127.0.0.1 info replication |
   tr -d '\r' | sed -n 's/^connected_slaves://p' 2>/dev/null || true)"
-if [[ ${replicas_connected:-0} -ge 2 ]]; then
-  pass "the master has ${replicas_connected} connected replicas"
+expected_replicas=$((EXPECT_REDIS_NODES - 1))
+# At least the expected number with Sentinel; exactly none with one node, where
+# a connected replica would be something replicating from production unseen.
+if { ((EXPECT_REDIS_SENTINEL)) && [[ ${replicas_connected:-0} -ge $expected_replicas ]]; } ||
+  { ((!EXPECT_REDIS_SENTINEL)) && [[ ${replicas_connected:-0} == 0 ]]; }; then
+  pass "the master has ${replicas_connected:-0} connected replicas"
 else
-  fail "the master has ${replicas_connected:-0} connected replicas, expected 2"
+  fail "the master has ${replicas_connected:-0} connected replicas, expected ${expected_replicas}"
 fi
 printf '\n'
 
@@ -611,12 +659,33 @@ printf '%s\n' "$health" | sed 's/^/    /'
 printf '\n'
 status="$(sed -n 's/.*"status" *: *"\([a-z]*\)".*/\1/p' <<<"$health" | head -1)"
 nodes="$(sed -n 's/.*"number_of_nodes" *: *\([0-9]*\).*/\1/p' <<<"$health" | head -1)"
-if [[ $status == 'green' || $status == 'yellow' ]] && [[ ${nodes:-0} == 3 ]]; then
-  # Yellow is correct on an empty cluster with no indexes: there is nothing to
-  # replicate. What matters is that all three nodes have joined.
-  pass "cluster is ${status} with ${nodes} nodes"
+if ((EXPECT_OPENSEARCH_NODES > 1)); then
+  if [[ $status == 'green' || $status == 'yellow' ]] && [[ ${nodes:-0} == "$EXPECT_OPENSEARCH_NODES" ]]; then
+    # Yellow is correct on an empty cluster with no indexes: there is nothing to
+    # replicate. What matters is that all three nodes have joined.
+    pass "cluster is ${status} with ${nodes} nodes"
+  else
+    fail "cluster is '${status:-unknown}' with ${nodes:-0} nodes, expected ${EXPECT_OPENSEARCH_NODES}"
+  fi
 else
-  fail "cluster is '${status:-unknown}' with ${nodes:-0} nodes"
+  # One node (ADR-178): a replica shard can never be placed, so yellow is not
+  # "nothing to replicate yet" but an index that will stay yellow for ever.
+  # `cluster.default_number_of_replicas: 0` (values/opensearch.prod.values.yaml)
+  # is what makes green possible; a yellow index names what ignored it.
+  if [[ $status == 'green' && ${nodes:-0} == 1 ]]; then
+    pass 'cluster is green with 1 node'
+  else
+    fail "cluster is '${status:-unknown}' with ${nodes:-0} node(s), expected green with 1"
+    os_curl admin "$os_admin" '/_cat/indices?health=yellow&h=index,rep,health' | sed 's/^/    /' || true
+  fi
+  default_replicas="$(os_curl admin "$os_admin" \
+    '/_cluster/settings?include_defaults=true&flat_settings=true' |
+    sed -n 's/.*"cluster.default_number_of_replicas" *: *"\([0-9]*\)".*/\1/p' | head -1)"
+  if [[ $default_replicas == '0' ]]; then
+    pass 'cluster.default_number_of_replicas is 0'
+  else
+    fail "cluster.default_number_of_replicas is '${default_replicas:-unset}', expected 0 on one node"
+  fi
 fi
 
 # The security plugin is enforcing: no credential, no answer.

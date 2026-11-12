@@ -207,9 +207,10 @@ describe('data-plane quotas (TASK-108q)', () => {
 
   it.each([
     ['staging', 22.55],
-    ['prod', 29.55],
+    // One store of each on the EC2 host (ADR-178): no Sentinel, no HAProxy, one jmx-exporter.
+    ['prod', 11.55],
   ] as const)(
-    '%s-data peaks at the limits.cpu 10-quotas.yaml records (%s), Sentinel at 500m, jmx-exporter at 1 CPU, haproxy at 500m and redis-exporter at 250m included',
+    '%s-data peaks at the limits.cpu 10-quotas.yaml records (%s), every sidecar and exporter it runs included',
     (env, recorded) => {
       // TASK-108r raised each Sentinel 100m -> 500m (+1.2 per namespace), and
       // TASK-108z each Cassandra jmx-exporter 200m -> 1 CPU (+2.4). TASK-169f

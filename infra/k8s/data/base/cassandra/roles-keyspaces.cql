@@ -1,6 +1,7 @@
 -- ---------------------------------------------------------------------------
--- Cassandra roles and keyspaces for a THREE-NODE cluster (PDD §16), the
--- cluster-side twin of infra/local/init/cassandra/01-roles-keyspaces.cql.
+-- Cassandra roles and keyspaces for the cluster (PDD §16: three nodes in
+-- staging; ONE in production since ADR-178), the cluster-side twin of
+-- infra/local/init/cassandra/01-roles-keyspaces.cql.
 --
 -- The two files differ in exactly one thing, and that file says so itself:
 --
@@ -24,35 +25,45 @@
 --
 -- cqlsh has no variable binding, so init.sh substitutes the __*_PASSWORD__
 -- placeholders from the container environment before piping this file in.
+--
+-- The replication factor is a placeholder too, __REPLICATION_FACTOR__, and it
+-- is the one number that differs between environments: staging runs three
+-- nodes at RF=3 (the Job's CASSANDRA_REPLICATION_FACTOR, base/init-job.yaml);
+-- production runs ONE node on one EC2 host (ADR-178 §2, TASK-235) at RF=1,
+-- set by overlays/prod/data. One file rather than two, so the grant matrix
+-- below cannot drift between them. init.sh refuses a factor larger than the
+-- node count it waited for — a keyspace whose RF exceeds its datacenter's
+-- nodes refuses every LOCAL_QUORUM write.
 -- ---------------------------------------------------------------------------
 
--- system_auth holds the role and permission tables themselves. RF=3 rather than
--- 1 on purpose: at RF=1 the loss of one node makes a third of the roles
+-- system_auth holds the role and permission tables themselves. RF equal to the
+-- node count on purpose (3 of 3 in staging, 1 of 1 in production): at RF=1 on
+-- three nodes the loss of one node makes a third of the roles
 -- unauthenticatable, and since every connection authenticates, that is a
 -- cluster-wide outage caused by losing one replica of a table with four rows.
 -- The Cassandra documentation recommends RF equal to the node count for exactly
 -- this reason.
 ALTER KEYSPACE system_auth
-  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': __REPLICATION_FACTOR__};
 
 -- The distributed system keyspaces have the same argument: system_distributed
 -- holds repair history and the view-build status, system_traces holds traces.
--- Both ship at RF=3 with SimpleStrategy on a fresh cluster, which is the right
--- number and the wrong strategy — SimpleStrategy ignores the datacenter, so a
--- second datacenter later would silently place replicas wrongly.
+-- Both ship with SimpleStrategy on a fresh cluster, which is the wrong strategy
+-- — SimpleStrategy ignores the datacenter, so a second datacenter later would
+-- silently place replicas wrongly.
 ALTER KEYSPACE system_distributed
-  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': __REPLICATION_FACTOR__};
 ALTER KEYSPACE system_traces
-  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': __REPLICATION_FACTOR__};
 
 CREATE KEYSPACE IF NOT EXISTS jeiger_core
-  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': __REPLICATION_FACTOR__};
 CREATE KEYSPACE IF NOT EXISTS jeiger_social
-  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': __REPLICATION_FACTOR__};
 CREATE KEYSPACE IF NOT EXISTS jeiger_game
-  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': __REPLICATION_FACTOR__};
 CREATE KEYSPACE IF NOT EXISTS jeiger_analytics
-  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': 3};
+  WITH replication = {'class': 'NetworkTopologyStrategy', 'dc1': __REPLICATION_FACTOR__};
 
 -- Login roles, one per deployable, mirroring the PostgreSQL roles. SUPERUSER
 -- is false on every one of them; only the bootstrap 'cassandra' role is a
@@ -124,8 +135,10 @@ GRANT ALL PERMISSIONS ON KEYSPACE jeiger_game TO jeiger_game;
 -- ---------------------------------------------------------------------------
 -- PDD §20 mitigates "Cassandra operational load on a VPS cluster" with "3
 -- nodes, strict TTLs on logs, roll older analytics into Postgres aggregates".
--- Two of those three are here: three nodes, and the maintenance CronJobs beside
--- this file.
+-- Two of those three were here: three nodes, and the maintenance CronJobs beside
+-- this file. Production is one node since ADR-178 (TASK-235), so its third
+-- of the mitigation is now the hourly EBS snapshot and the nightly
+-- `nodetool snapshot`, not replication.
 --
 -- The TTLs are NOT, and that is a decision already taken elsewhere rather than
 -- an omission. `notification_log`, `product_action_log`, `user_audit_trail`,

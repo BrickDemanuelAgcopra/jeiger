@@ -1,20 +1,34 @@
 # prod-data.
 #
-# Two things change from staging, and only one of them is a number.
+# ONE HOST (ADR-178, TASK-235). Production runs on a single EC2 `r7i.xlarge`
+# (4 vCPU / 32 GiB) with single-node k3s, so every store here is ONE instance
+# and nothing is spread across hosts — there is only one. What protects the data
+# is no longer replication between machines but, in order (ADR-178 §3): EC2
+# automatic recovery, hourly EBS snapshots, PostgreSQL's WAL archive replicated
+# off-host to Virginia, and the nightly Cassandra snapshot. OpenSearch is
+# rebuilt from PostgreSQL; Redis starts empty.
 #
-# 1. ANTI-AFFINITY BECOMES `required`. Three Cassandra nodes on one host is not
-#    a three-node cluster, it is a three-process cluster with one failure
-#    domain, and the RF=3 that PDD §16 asks for would be a lie told by
-#    `nodetool status`. The same holds for the Redis Sentinel quorum and for
-#    PostgreSQL's standby. In production a pod that cannot be placed on its own
-#    host must stay Pending and say so, rather than quietly co-locating.
+# The changes from the three-node layout this file used to describe:
 #
-# 2. The sizes come out of P36's `prod-data` quota: 10 CPU / 40 GiB requested,
-#    20 / 64 limits. They are the assumption PRD §12 question 188 records, and
-#    P38 revisits them alongside its HPA targets. Every memory change here is
-#    paired with the setting that depends on it — raising a container limit
-#    without raising `shared_buffers` wastes it, and raising `shared_buffers`
-#    without the limit gets the pod OOM-killed on its first busy hour.
+# 1. ANTI-AFFINITY IS `preferred`, the base's setting. The `required` rules this
+#    overlay used to add would leave every second replica Pending on one node.
+#    With one replica of each store they spread nothing either way; `preferred`
+#    is kept so a later scale-up does not silently become unschedulable.
+#
+# 2. ONE OF EACH. PostgreSQL `instances: 1` (CloudNativePG's PDB off, or the
+#    operator blocks every drain of the only node); Cassandra one node at
+#    RF=1; Redis one node with no Sentinel and no HAProxy, the `redis` Service
+#    pointing at it directly; OpenSearch one node (values/opensearch.prod.values.yaml).
+#
+# 3. DEVELOPMENT-PHASE MEMORY (ADR-178 §1): PostgreSQL 2 GiB, Cassandra 3 GiB
+#    (heap 1.5 GiB), OpenSearch 2 GiB (heap 1 GiB), Redis 1 GiB, MinIO 2 GiB —
+#    10 GiB of store containers, about 11 GiB with their sidecars and exporters.
+#    At `r7i.2xlarge` the sizes go back up. Every memory change here is paired
+#    with the setting that depends on it — raising a container limit without
+#    raising `shared_buffers` wastes it, and raising `shared_buffers` without
+#    the limit gets the pod OOM-killed on its first busy hour.
+#
+# The quota these must fit is `prod-data`'s in infra/k8s/bootstrap/manifests/10-quotas.yaml.
 ---
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -34,13 +48,23 @@ images:
 
 patches:
   # --- PostgreSQL ----------------------------------------------------------
+  # One instance. WAL archiving, `archive_timeout: 300` and the nightly base
+  # backup are the base's and unchanged, so the recovery point stays five
+  # minutes (ADR-178 §2). Anti-affinity stays the base's `preferred`.
   - target:
       kind: Cluster
       name: pg-jeiger
     patch: |-
       - op: replace
-        path: /spec/affinity/podAntiAffinityType
-        value: required
+        path: /spec/instances
+        value: 1
+      # CloudNativePG's own guidance for a single-instance cluster: with the PDB
+      # on, "CloudNativePG will prevent draining the node where the instance is
+      # housed" (docs/src/kubernetes_upgrade.md, v1.30.0) — and on one host that
+      # node is the whole cluster, so a kernel update could never drain it.
+      - op: replace
+        path: /spec/enablePDB
+        value: false
       - op: replace
         path: /spec/storage/size
         value: 100Gi
@@ -49,33 +73,33 @@ patches:
         value: 40Gi
       - op: replace
         path: /spec/resources/requests/cpu
-        value: 500m
+        value: 250m
       - op: replace
         path: /spec/resources/requests/memory
-        value: 4Gi
+        value: 2Gi
       - op: replace
         path: /spec/resources/limits/cpu
         value: '2'
       - op: replace
         path: /spec/resources/limits/memory
-        value: 4Gi
-      # The four memory settings, moved together with the 4Gi limit above.
+        value: 2Gi
+      # The four memory settings, moved together with the 2Gi limit above.
       # shared_buffers at 25% and effective_cache_size at 75% are the
       # long-standing starting points; work_mem is per sort node, not per query,
-      # so 8 MB across 200 connections is the number that has to stay well
+      # so 4 MB across 200 connections is the number that has to stay well
       # inside the remaining half.
       - op: replace
         path: /spec/postgresql/parameters/shared_buffers
-        value: 1GB
+        value: 512MB
       - op: replace
         path: /spec/postgresql/parameters/effective_cache_size
-        value: 3GB
+        value: 1536MB
       - op: replace
         path: /spec/postgresql/parameters/work_mem
-        value: 8MB
+        value: 4MB
       - op: replace
         path: /spec/postgresql/parameters/maintenance_work_mem
-        value: 256MB
+        value: 128MB
       - op: replace
         path: /spec/postgresql/parameters/max_wal_size
         value: 4GB
@@ -95,6 +119,9 @@ patches:
           - name: ghcr-pull
 
   # --- Cassandra -----------------------------------------------------------
+  # One node. It is its own seed (the base names cassandra-1 as well, which
+  # does not exist here), and the keyspaces are RF=1 — `LOCAL_QUORUM`, the one
+  # consistency level apps/api uses, is then that one replica (ADR-178 §2).
   - target:
       kind: StatefulSet
       name: cassandra
@@ -104,48 +131,36 @@ patches:
       metadata:
         name: cassandra
       spec:
+        replicas: 1
         template:
           spec:
-            affinity:
-              podAntiAffinity:
-                # The whole block is replaced, not merged: `preferred` and
-                # `required` are different fields, and a merge would leave both
-                # in place with the preference doing nothing.
-                preferredDuringSchedulingIgnoredDuringExecution: null
-                requiredDuringSchedulingIgnoredDuringExecution:
-                  - topologyKey: kubernetes.io/hostname
-                    labelSelector:
-                      # The nodes only (`component: database`). `name: cassandra`
-                      # alone also matched the init, snapshot and backup Jobs, and
-                      # a required rule is symmetric: with a node on each of the
-                      # three machines no Job could be placed anywhere, so
-                      # `cassandra-init` never ran on the first production
-                      # deploy (2026-10-12).
-                      matchLabels:
-                        app.kubernetes.io/name: cassandra
-                        app.kubernetes.io/component: database
             # The jmx-exporter sidecar is the private image here; `images:`
-            # below points it at GHCR.
+            # above points it at GHCR.
             imagePullSecrets:
               - name: ghcr-pull
             containers:
               - name: cassandra
                 env:
+                  - name: CASSANDRA_SEEDS
+                    value: cassandra-0.cassandra-headless
                   # Half the container limit, which is Cassandra's own
-                  # recommendation and the ceiling above which its G1 pauses
-                  # stop being worth the extra heap. The other half is the page
-                  # cache the SSTable reads come out of.
+                  # recommendation. The pinned image keeps memtables on heap,
+                  # and the off-heap pools scale with the heap: the chunk cache
+                  # at min(512MiB, heap/4) = 384MiB and the networking cache at
+                  # min(128MiB, heap/16) = 96MiB. With ~250MiB of JVM overhead
+                  # that is ~2.2GiB of the 3GiB, the rest page cache.
+                  # HEAP_NEWSIZE keeps the 1:4 ratio the 3G/768M sizing had.
                   - name: MAX_HEAP_SIZE
-                    value: 3G
+                    value: 1536M
                   - name: HEAP_NEWSIZE
-                    value: 768M
+                    value: 384M
                 resources:
                   requests:
                     cpu: 500m
-                    memory: 6Gi
+                    memory: 3Gi
                   limits:
                     cpu: '2'
-                    memory: 6Gi
+                    memory: 3Gi
   - target:
       kind: StatefulSet
       name: cassandra
@@ -153,8 +168,43 @@ patches:
       - op: replace
         path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
         value: 200Gi
+  # The init Job waits for one node and creates every keyspace at RF=1
+  # (base/cassandra/roles-keyspaces.cql's __REPLICATION_FACTOR__).
+  - target:
+      kind: Job
+      name: cassandra-init
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: cassandra-init
+      spec:
+        template:
+          spec:
+            containers:
+              - name: cqlsh
+                env:
+                  - name: CASSANDRA_EXPECTED_NODES
+                    value: '1'
+                  - name: CASSANDRA_REPLICATION_FACTOR
+                    value: '1'
+  # Repair reconciles replicas, and at RF=1 there is nothing to reconcile, so
+  # the weekly run is suspended rather than deleted: scaling back to three nodes
+  # is one `suspend: false` away. The nightly snapshot CronJob is unchanged.
+  - target:
+      kind: CronJob
+      name: cassandra-repair
+    patch: |-
+      - op: add
+        path: /spec/suspend
+        value: true
 
   # --- Redis ---------------------------------------------------------------
+  # One node, no Sentinel, no HAProxy (ADR-178 §2). The `redis` Service that
+  # REDIS_URL names (`redis.prod-data.svc.cluster.local:6379`) is kept and
+  # pointed at the node itself, so no application Secret changes.
+  # start-redis.sh with REDIS_REPLICAS=1 finds no Sentinel to ask and starts
+  # redis-0 as the master, with no `replicaof`.
   - target:
       kind: StatefulSet
       name: redis
@@ -164,18 +214,16 @@ patches:
       metadata:
         name: redis
       spec:
+        replicas: 1
         template:
           spec:
-            affinity:
-              podAntiAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution: null
-                requiredDuringSchedulingIgnoredDuringExecution:
-                  - topologyKey: kubernetes.io/hostname
-                    labelSelector:
-                      matchLabels:
-                        app.kubernetes.io/name: redis
             containers:
+              - name: sentinel
+                $patch: delete
               - name: redis
+                env:
+                  - name: REDIS_REPLICAS
+                    value: '1'
                 resources:
                   requests:
                     cpu: 100m
@@ -190,29 +238,55 @@ patches:
       - op: replace
         path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
         value: 20Gi
-
-  # The proxies spread too: two on one host is one host away from no Redis.
+  # The Service stays `redis`, now selecting the Redis pod rather than the
+  # proxies. The `stats` port was HAProxy's; the pod has no such port.
   - target:
-      kind: Deployment
-      name: redis-haproxy
+      kind: Service
+      name: redis
     patch: |-
+      - op: replace
+        path: /metadata/labels/app.kubernetes.io~1component
+        value: cache
+      - op: replace
+        path: /spec/selector
+        value:
+          app.kubernetes.io/name: redis
+          app.kubernetes.io/component: cache
+      - op: replace
+        path: /spec/ports
+        value:
+          - name: redis
+            port: 6379
+            targetPort: redis
+  # Everything that only existed for Sentinel and the master router.
+  - patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: redis-sentinel
+      $patch: delete
+  - patch: |-
       apiVersion: apps/v1
       kind: Deployment
       metadata:
         name: redis-haproxy
-      spec:
-        template:
-          spec:
-            affinity:
-              podAntiAffinity:
-                preferredDuringSchedulingIgnoredDuringExecution: null
-                requiredDuringSchedulingIgnoredDuringExecution:
-                  - topologyKey: kubernetes.io/hostname
-                    labelSelector:
-                      matchLabels:
-                        app.kubernetes.io/name: redis-haproxy
+      $patch: delete
+  - patch: |-
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: redis-haproxy
+      $patch: delete
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: redis-haproxy-config
+      $patch: delete
 
   # --- MinIO ---------------------------------------------------------------
+  # Already a single server (base/minio/statefulset.yaml), so the topology is
+  # unchanged; only the sizes are production's.
   - target:
       kind: StatefulSet
       name: minio

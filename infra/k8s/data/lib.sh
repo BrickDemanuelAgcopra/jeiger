@@ -75,6 +75,34 @@ require_env_arg() {
   RESTORE_NS="${value}-restore"
   OVERLAY_DIR="${DATA_DIR}/overlays/${value}"
   export JEIGER_ENV DATA_NS RESTORE_NS OVERLAY_DIR
+
+  # The topology each overlay deploys, stated once so 02-deploy.sh and
+  # 03-verify.sh assert what the environment SHOULD run rather than whatever
+  # happens to be running. Production is one EC2 host since ADR-178 (TASK-235):
+  # one PostgreSQL instance, one Cassandra node at RF=1, one Redis with no
+  # Sentinel and no HAProxy, one OpenSearch node. Staging keeps the three-node
+  # layout. Change these together with overlays/<env>/data and
+  # values/opensearch.<env>.values.yaml.
+  case "$value" in
+    prod)
+      EXPECT_PG_INSTANCES=1
+      EXPECT_CASSANDRA_NODES=1
+      EXPECT_CASSANDRA_RF=1
+      EXPECT_REDIS_NODES=1
+      EXPECT_REDIS_SENTINEL=0
+      EXPECT_OPENSEARCH_NODES=1
+      ;;
+    staging)
+      EXPECT_PG_INSTANCES=2
+      EXPECT_CASSANDRA_NODES=3
+      EXPECT_CASSANDRA_RF=3
+      EXPECT_REDIS_NODES=3
+      EXPECT_REDIS_SENTINEL=1
+      EXPECT_OPENSEARCH_NODES=3
+      ;;
+  esac
+  export EXPECT_PG_INSTANCES EXPECT_CASSANDRA_NODES EXPECT_CASSANDRA_RF \
+    EXPECT_REDIS_NODES EXPECT_REDIS_SENTINEL EXPECT_OPENSEARCH_NODES
 }
 
 # The names the manifests use. Changing one of these means changing a manifest

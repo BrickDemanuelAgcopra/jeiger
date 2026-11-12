@@ -1,25 +1,82 @@
 # Production overrides for the OpenSearch chart. Applied after
 # opensearch.values.yaml.
 #
-# `hard` anti-affinity: three nodes on one host is one host away from losing
-# every copy of every shard, and PDD §16's "3 nodes" would then be describing
-# processes rather than failure domains. A pod that cannot be placed on its own
-# host stays Pending and says so.
-antiAffinity: hard
+# ONE NODE ON ONE HOST (ADR-178 §2, TASK-235). Production is a single EC2
+# instance running single-node k3s, so a three-node cluster would be three
+# processes in one failure domain — and, at `hard` anti-affinity, two Pending
+# pods. OpenSearch is derived data (the indexer rebuilds it from PostgreSQL,
+# ADR-178 §3), so one node loses nothing that cannot be rebuilt.
+#
+# `singleNode: true` is the chart's own switch (opensearch 3.8.0,
+# templates/statefulset.yaml): it forces the StatefulSet to one replica, drops
+# `cluster.initial_master_nodes`, and sets `discovery.type=single-node`, which
+# also skips the bootstrap checks a lone node would otherwise fail. `replicas`
+# says 1 as well so anything reading these values without rendering the chart
+# (data-plane-quota.test.ts) counts what will run.
+singleNode: true
+replicas: 1
 
-# 4 GiB container, 2 GiB heap. The other half is the page cache, which is what
-# actually serves a search — and the heap stays well under the ~32 GiB
-# compressed-ordinary-object-pointer threshold, above which every reference in
-# the JVM gets bigger and a larger heap can hold less.
-opensearchJavaOpts: '-Xms2g -Xmx2g'
+# One pod spreads nothing; `soft` keeps the rule harmless if the chart is ever
+# rendered with more than one replica again.
+antiAffinity: soft
+
+# 2 GiB container, 1 GiB heap — the development-phase sizing for `r7i.xlarge`
+# (ADR-178 §1). The other half is the page cache, which is what actually serves
+# a search. At `r7i.2xlarge` this goes back to 4 GiB / 2 GiB.
+opensearchJavaOpts: '-Xms1g -Xmx1g'
 
 resources:
   requests:
-    cpu: 500m
-    memory: 4Gi
+    cpu: 250m
+    memory: 2Gi
   limits:
     cpu: '2'
-    memory: 4Gi
+    memory: 2Gi
 
 persistence:
   size: 100Gi
+
+# The shared file's opensearch.yml, plus ONE line: `cluster.default_number_of_replicas: 0`.
+# Helm replaces a string value whole, so the file is repeated (as the staging
+# values file already does) rather than merged.
+#
+# Why a cluster default and not an index template: apps/api leaves replicas "to
+# the cluster" (`buildSettings` in modules/search/index/index-settings.ts), and
+# its own composable templates are priority 100 — a composable template does not
+# merge with another, so a low-priority template setting replicas here would
+# never apply to a `jeiger-*` index. `cluster.default_number_of_replicas` is what
+# OpenSearch's MetadataCreateIndexService falls back to whenever a create request
+# and its template name no `index.number_of_replicas` (Metadata.java:
+# DEFAULT_REPLICA_COUNT_SETTING, Dynamic + NodeScope, default 1 — read in the
+# 3.0 source). At 1 on one node every index would be yellow for ever, with a
+# replica shard nobody can place. Indexes that already exist keep their own
+# value; the cutover reindexes into a fresh cluster (TASK-235), so there are none.
+config:
+  opensearch.yml: |
+    cluster.name: opensearch-cluster
+    network.host: 0.0.0.0
+    plugins.security.ssl.transport.pemcert_filepath: certs/tls.crt
+    plugins.security.ssl.transport.pemkey_filepath: certs/tls.key
+    plugins.security.ssl.transport.pemtrustedcas_filepath: certs/ca.crt
+    plugins.security.ssl.transport.enforce_hostname_verification: false
+    plugins.security.ssl.transport.resolve_hostname: false
+    plugins.security.ssl.http.enabled: true
+    plugins.security.ssl.http.pemcert_filepath: certs/tls.crt
+    plugins.security.ssl.http.pemkey_filepath: certs/tls.key
+    plugins.security.ssl.http.pemtrustedcas_filepath: certs/ca.crt
+    plugins.security.ssl.certificates_hot_reload.enabled: true
+    plugins.security.authcz.admin_dn:
+      - 'CN=opensearch-admin,O=JEIGER'
+    plugins.security.nodes_dn:
+      - 'CN=opensearch-node,O=JEIGER'
+    plugins.security.allow_default_init_securityindex: true
+    plugins.security.allow_unsafe_democertificates: false
+    plugins.security.audit.type: internal_opensearch
+    plugins.security.enable_snapshot_restore_privilege: true
+    plugins.security.check_snapshot_restore_write_privileges: true
+    plugins.security.restapi.roles_enabled: ['all_access', 'security_rest_api_access']
+    plugins.security.system_indices.enabled: true
+    cluster.routing.allocation.disk.watermark.low: 5gb
+    cluster.routing.allocation.disk.watermark.high: 3gb
+    cluster.routing.allocation.disk.watermark.flood_stage: 2gb
+    cluster.default_number_of_replicas: 0

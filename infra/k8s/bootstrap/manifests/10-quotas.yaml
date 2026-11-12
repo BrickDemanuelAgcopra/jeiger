@@ -209,14 +209,21 @@ spec:
       defaultRequest:
         cpu: 250m
         memory: 1Gi
+      # One r7i.xlarge host (ADR-178): the largest prod-data container is Cassandra at 3 Gi.
       max:
-        cpu: '8'
-        memory: 32Gi
+        cpu: '4'
+        memory: 4Gi
       min:
         cpu: 10m
         memory: 64Mi
 ---
-# What infra/k8s/data/overlays/prod actually asks for, at the time of writing:
+# SINCE ADR-178 (TASK-235) prod-data is one of every store on one EC2 host: PostgreSQL 2 Gi,
+# Cassandra 3 Gi (heap 1.5), Redis 1 Gi without Sentinel or HAProxy, OpenSearch 2 Gi (heap 1),
+# MinIO 2 Gi. With sidecars and exporters it peaks (every Job and CronJob plus one surge pod) at
+# requests 1.54 CPU / 11.19 Gi and limits 11.55 CPU / 12.47 Gi over 11 pods, which the quota
+# below holds with a little room. The tables that follow are the three-node history.
+#
+# What infra/k8s/data/overlays/prod actually asked for on the three Contabo servers:
 #
 #                        requests            limits
 #   PostgreSQL   ×2      1.0 / 8 Gi          4.0 / 8 Gi
@@ -258,11 +265,11 @@ metadata:
   namespace: prod-data
 spec:
   hard:
-    requests.cpu: '8'
-    requests.memory: 48Gi
-    limits.cpu: '32'
-    limits.memory: 64Gi
-    pods: '24'
+    requests.cpu: '2'
+    requests.memory: 12Gi
+    limits.cpu: '14'
+    limits.memory: 14Gi
+    pods: '14'
     persistentvolumeclaims: '24'
     services.loadbalancers: '0'
     services.nodeports: '0'

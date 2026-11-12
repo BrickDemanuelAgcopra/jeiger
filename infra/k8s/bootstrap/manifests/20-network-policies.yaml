@@ -1236,9 +1236,11 @@ metadata:
   name: allow-from-keda
   namespace: prod-data
 spec:
+  # One Redis node, no Sentinel, no redis-haproxy on the single EC2 host (ADR-178): KEDA's
+  # Redis scaler reaches the node itself through the `redis` Service.
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: redis-haproxy
+      app.kubernetes.io/name: redis
   policyTypes:
     - Ingress
   ingress:

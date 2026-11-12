@@ -2,8 +2,8 @@
 #
 # Like the MinIO provisioning Job, `02-deploy.sh` deletes this before applying
 # so a changed grant or a rotated password actually converges. The script waits
-# for three nodes and for authentication, so it is safe to create at the same
-# time as the StatefulSet.
+# for every node (three in staging, one in production) and for authentication,
+# so it is safe to create at the same time as the StatefulSet.
 ---
 apiVersion: batch/v1
 kind: Job
@@ -43,6 +43,11 @@ spec:
             - name: CASSANDRA_PORT
               value: '9042'
             - name: CASSANDRA_EXPECTED_NODES
+              value: '3'
+            # Substituted into roles-keyspaces.cql. Production overrides both
+            # to 1 (one node on one host, ADR-178); init.sh refuses a factor
+            # above the node count.
+            - name: CASSANDRA_REPLICATION_FACTOR
               value: '3'
             - name: CASSANDRA_SUPERUSER_PASSWORD
               valueFrom:

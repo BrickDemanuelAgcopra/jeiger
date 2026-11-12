@@ -11,17 +11,35 @@
 #      (cqlsh has no variable binding)
 #   4. prove every non-superuser role can actually log in
 #
-# This is infra/local/cassandra/init.sh with one difference: it waits for THREE
-# nodes to be up before it touches system_auth. Altering a keyspace's
+# This is infra/local/cassandra/init.sh with one difference: it waits for every
+# node (CASSANDRA_EXPECTED_NODES: three in staging, one in production since
+# ADR-178) to be up before it touches system_auth. Altering a keyspace's
 # replication while nodes are still joining leaves replicas the new factor
 # expects on nodes that do not have them yet, and the repair that fixes it is
 # the one nobody runs because nothing looked wrong.
+#
+# The replication factor is CASSANDRA_REPLICATION_FACTOR (3 by default; 1 in
+# production), substituted into roles-keyspaces.cql's __REPLICATION_FACTOR__.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
 host="${CASSANDRA_HOST:-cassandra}"
 port="${CASSANDRA_PORT:-9042}"
 expected_nodes="${CASSANDRA_EXPECTED_NODES:-3}"
+replication_factor="${CASSANDRA_REPLICATION_FACTOR:-3}"
+
+# A factor above the node count is a keyspace no LOCAL_QUORUM write can
+# satisfy, and Cassandra creates it without complaint — so refuse it here.
+case "$expected_nodes$replication_factor" in
+  *[!0-9]*)
+    echo "jeiger-init: CASSANDRA_EXPECTED_NODES='${expected_nodes}' and CASSANDRA_REPLICATION_FACTOR='${replication_factor}' must be whole numbers" >&2
+    exit 1
+    ;;
+esac
+if [ "$replication_factor" -lt 1 ] || [ "$replication_factor" -gt "$expected_nodes" ]; then
+  echo "jeiger-init: replication factor ${replication_factor} does not fit ${expected_nodes} node(s)" >&2
+  exit 1
+fi
 
 for var in CASSANDRA_SUPERUSER_PASSWORD CASSANDRA_API_PASSWORD CASSANDRA_WORKER_PASSWORD \
   CASSANDRA_INDEXER_PASSWORD CASSANDRA_GAME_PASSWORD; do
@@ -70,7 +88,7 @@ for attempt in $(seq 1 120); do
   echo "jeiger-init: ${total}/${expected_nodes} nodes visible ($attempt/120)"
   sleep 5
   if [ "$attempt" -eq 120 ]; then
-    echo "jeiger-init: only ${total} of ${expected_nodes} nodes joined in 600s — refusing to set RF=3" >&2
+    echo "jeiger-init: only ${total} of ${expected_nodes} nodes joined in 600s — refusing to set RF=${replication_factor}" >&2
     exit 1
   fi
 done
@@ -99,7 +117,8 @@ if [ "$admin_password" = 'cassandra' ]; then
 fi
 
 echo 'jeiger-init: applying roles-keyspaces.cql'
-sed -e "s|__API_PASSWORD__|${CASSANDRA_API_PASSWORD}|g" \
+sed -e "s|__REPLICATION_FACTOR__|${replication_factor}|g" \
+  -e "s|__API_PASSWORD__|${CASSANDRA_API_PASSWORD}|g" \
   -e "s|__WORKER_PASSWORD__|${CASSANDRA_WORKER_PASSWORD}|g" \
   -e "s|__INDEXER_PASSWORD__|${CASSANDRA_INDEXER_PASSWORD}|g" \
   -e "s|__GAME_PASSWORD__|${CASSANDRA_GAME_PASSWORD}|g" \
@@ -125,8 +144,8 @@ for role in api worker indexer game; do
   echo "jeiger-init:   jeiger_$role ok"
 done
 
-# The replication factor is what the three nodes were for. Printed so the Job's
-# log answers "is this really RF=3?" without anybody opening cqlsh — and so a
+# The replication factor is what the nodes are for. Printed so the Job's log
+# answers "is this really the RF it should be?" without anybody opening cqlsh — and so a
 # keyspace created against a datacenter name that does not exist is visible
 # here rather than at the first LOCAL_QUORUM write.
 echo
@@ -136,4 +155,4 @@ cqlsh "$host" "$port" -u cassandra -p "$admin_password" -e "
   WHERE keyspace_name IN ('system_auth','system_distributed','system_traces',
                           'jeiger_core','jeiger_social','jeiger_game','jeiger_analytics');"
 
-echo 'jeiger-init: cassandra ready — keyspaces jeiger_core, jeiger_social, jeiger_game, jeiger_analytics at RF=3'
+echo "jeiger-init: cassandra ready — keyspaces jeiger_core, jeiger_social, jeiger_game, jeiger_analytics at RF=${replication_factor}"

@@ -178,13 +178,21 @@ else
   # platform at the exact moment somebody believes they have improved its
   # security. Stamping the Secret's resourceVersion onto the pod template makes
   # the rotation a rollout.
-  redis_secret_version="$(kube -n "$DATA_NS" get secret redis-credentials \
-    -o jsonpath='{.metadata.resourceVersion}')"
-  kube -n "$DATA_NS" patch deployment redis-haproxy --type=merge -p "$(
-    printf '{"spec":{"template":{"metadata":{"annotations":{"jeiger.com/redis-credentials-version":"%s"}}}}}' \
-      "$redis_secret_version"
-  )" >/dev/null
-  skip "redis-haproxy pinned to redis-credentials@${redis_secret_version}"
+  #
+  # Production has no proxies (one Redis, no Sentinel: ADR-178, TASK-235), so
+  # there is nothing to pin there. The Redis pod itself reads the password at
+  # startup, as it always has.
+  if ((EXPECT_REDIS_SENTINEL)); then
+    redis_secret_version="$(kube -n "$DATA_NS" get secret redis-credentials \
+      -o jsonpath='{.metadata.resourceVersion}')"
+    kube -n "$DATA_NS" patch deployment redis-haproxy --type=merge -p "$(
+      printf '{"spec":{"template":{"metadata":{"annotations":{"jeiger.com/redis-credentials-version":"%s"}}}}}' \
+        "$redis_secret_version"
+    )" >/dev/null
+    skip "redis-haproxy pinned to redis-credentials@${redis_secret_version}"
+  else
+    skip "${JEIGER_ENV} runs one Redis with no redis-haproxy; nothing to pin"
+  fi
 
   # The ObjectStore's `instanceSidecarConfiguration` is the other one. It is read
   # by the barman sidecar INSIDE each PostgreSQL pod, so a change to it — a
@@ -286,7 +294,9 @@ if ((!OPENSEARCH_ONLY)); then
 
   log '   Redis'
   kube -n "$DATA_NS" rollout status "statefulset/${REDIS_STS}" --timeout=600s
-  kube -n "$DATA_NS" rollout status deployment/redis-haproxy --timeout=300s
+  if ((EXPECT_REDIS_SENTINEL)); then
+    kube -n "$DATA_NS" rollout status deployment/redis-haproxy --timeout=300s
+  fi
 fi
 
 if ((!SKIP_OPENSEARCH)); then

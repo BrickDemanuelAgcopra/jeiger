@@ -4,12 +4,19 @@ PDD §5.1's four stores and the object storage they need, as they run in the
 cluster `infra/k8s/bootstrap` builds. P37 · TASK-037.
 
 ```
-PostgreSQL + PostGIS   CloudNativePG Cluster, primary + streaming replica
-Cassandra              3-node StatefulSet, PasswordAuthenticator, RF=3
-Redis                  3 nodes + Sentinel, behind an HAProxy that is the master
-OpenSearch             3 nodes, security plugin, cert-manager certificates
-MinIO                  the S3 buckets: pg-backups, media-private, media-public
+                       staging                              prod (one EC2 host, ADR-178)
+PostgreSQL + PostGIS   CloudNativePG, primary + replica      CloudNativePG, one instance
+Cassandra              3 nodes, PasswordAuthenticator, RF=3  1 node, PasswordAuthenticator, RF=1
+Redis                  3 nodes + Sentinel, behind HAProxy    1 node, no Sentinel, no HAProxy
+OpenSearch             3 nodes, security plugin              1 node (single-node), replicas 0
+MinIO                  the S3 buckets: pg-backups, media-private, media-public (one server)
 ```
+
+Production moved to a single AWS EC2 instance running single-node k3s
+(ADR-178, TASK-235), so `overlays/prod` runs one of each store and
+`values/opensearch.prod.values.yaml` one OpenSearch node. `lib.sh` states each
+environment's expected topology (`EXPECT_*`), which `02-deploy.sh` and
+`03-verify.sh` act on.
 
 Everything lives in `<env>-data` (`staging-data`, `prod-data`). Nothing in
 either namespace is reachable from outside the cluster: default-deny in both
@@ -101,11 +108,13 @@ migrations need is missing.
 **Backups go through the CNPG-I Barman Cloud plugin**, not
 `.spec.backup.barmanObjectStore`, which CloudNativePG deprecated in 1.26.
 
-**Redis has an HAProxy in front of it** because `apps/api` reads a single
-`REDIS_URL` and ioredis has no Sentinel URL form. Sentinel decides the failover;
+**Redis has an HAProxy in front of it in staging** because `apps/api` reads a
+single `REDIS_URL` and ioredis has no Sentinel URL form. Sentinel decides the failover;
 HAProxy asks each node `role:master` and routes to the one that says yes. The
 alternative — teaching `RedisRegistry` about Sentinel — is an `apps/api` change
-and is recorded as an open question in PRD §12.
+and is recorded as an open question in PRD §12. Production has neither: one
+node, and the same `redis` Service selects it directly, so `REDIS_URL`
+(`redis.prod-data.svc.cluster.local:6379`) is unchanged.
 
 **Cassandra's log tables have no TTL, and that is deliberate.** PDD §20 asks for
 "strict TTLs on logs", and PRD §12 questions 16, 61, 68 and 85 each record, with
@@ -114,7 +123,9 @@ reasons, that `notification_log`, `product_action_log`, `user_audit_trail`,
 with P89 owning retention. Inventing a number here would silently expire
 evidence of what the platform sent and what an administrator did. What P37
 delivers instead is the operational half of that mitigation: three nodes, a
-weekly repair, nightly snapshots.
+weekly repair, nightly snapshots — in staging. Production is one node at RF=1
+(repair suspended), and its durability is the nightly snapshot plus ADR-178
+§3's hourly EBS snapshots.
 
 ---
 
@@ -127,7 +138,7 @@ Three things it cannot show, all named in `docs/RUNBOOK.md` as well:
   backs up. The bucket replication to Contabo Object Storage is written down and
   unconfigured, because the credentials do not exist yet. A nightly restore that
   passes for a year says nothing about the day the cluster is gone.
-- **Anti-affinity is `preferred` in staging and `required` in production**, and
-  only the first has been exercised: the verification cluster is one node.
+- **Anti-affinity is `preferred` in both environments.** Production is one host
+  (ADR-178), where `required` rules would only leave pods Pending.
 - **No Cassandra snapshot has been restored.** The CronJob is proven to take
   them; putting one back is a documented manual sequence, not an automated one.
