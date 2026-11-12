@@ -9,7 +9,11 @@
 #   1. SNS -> Telegram. Subscribed here to `jeiger-prod-alerts` (this account, Ohio: the EC2
 #      recovery alarm, and alarm 2 below). `jeiger-prod-health` (management account, N. Virginia:
 #      the Route 53 health check) subscribes it from ITS side — SNS -> Lambda works across regions
-#      and accounts; `HealthTopicPermission` below is what lets it. Email stays on both topics.
+#      and accounts; `HealthTopicPermission` below is what lets it. Such a subscription stays
+#      PendingConfirmation until the SUBSCRIBER confirms it (it did, silently, until 2026-11-12),
+#      and the workload account cannot confirm through the API: the region SCP denies it SNS in
+#      us-east-1. So the relay confirms itself — it opens the SubscribeURL of a
+#      SubscriptionConfirmation, for the two topics in TOPICS only. Email stays on both topics.
 #
 #   2. Dead-man's switch for the cluster's own alerting. Alertmanager sends its always-firing
 #      `Watchdog` to the function URL every minute (infra/observability/config/alertmanager.yaml.tmpl,
@@ -95,6 +99,8 @@ Resources:
           BOT_TOKEN: !Ref TelegramBotToken
           CHAT_ID: !Ref TelegramChatId
           WATCHDOG_PATH: !Ref WatchdogPath
+          # The only topics whose subscription confirmations the relay accepts.
+          TOPICS: !Sub '${AlertsTopicArn} ${HealthTopicArn}'
       Code:
         ZipFile: |
           import hmac, json, os, urllib.parse, urllib.request
@@ -127,8 +133,19 @@ Resources:
           def handler(event, context):
               if "Records" in event:
                   for r in event["Records"]:
-                      if r.get("EventSource") == "aws:sns":
-                          send(fmt(r["Sns"]))
+                      if r.get("EventSource") != "aws:sns":
+                          continue
+                      sns = r["Sns"]
+                      if sns.get("Type") == "SubscriptionConfirmation":
+                          # A cross-account subscription is confirmed by its
+                          # subscriber: open SNS's own link, for our topics only.
+                          url = sns.get("SubscribeURL", "")
+                          ok = sns.get("TopicArn") in os.environ["TOPICS"].split()
+                          if ok and url.startswith("https://sns.") and ".amazonaws.com/" in url:
+                              urllib.request.urlopen(url, timeout=10).read()
+                              send("Relay subscribed to " + sns["TopicArn"])
+                          continue
+                      send(fmt(sns))
                   return {}
               http = event.get("requestContext", {}).get("http", {})
               want = "/" + os.environ["WATCHDOG_PATH"]
