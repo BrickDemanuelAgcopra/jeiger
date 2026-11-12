@@ -26,12 +26,14 @@ namespace with the wrong image.
 | Ingress                  | `api.`     | —                     | —                     | —                    | `game.`    | apex           | `business.`    | `admin.`      |
 | Probes                   | Terminus   | —                     | —                     | —                    | —          | `/api/health`  | `/api/health`  | `/api/health` |
 | Autoscaling              | HPA (cpu)  | KEDA (cpu + 9 queues) | KEDA (cpu + 5 queues) | KEDA (cpu + 1 queue) | —          | HPA (cpu)      | HPA (cpu)      | —             |
-| PDB                      | ✅         | —                     | —                     | —                    | ✅         | ✅             | prod only      | —             |
+| PDB                      | staging    | —                     | —                     | —                    | staging    | staging        | —              | —             |
 | `jeiger.com/public`      | ✅         | —                     | —                     | —                    | ✅         | ✅             | ✅             | ✅            |
 | `jeiger.com/data-client` | ✅         | ✅                    | ✅                    | ✅                   | ✅         | —              | —              | —             |
 
-Plus, before any of it: the **store-CA sync** hook and the **migration** hook. 54 objects in
-staging, 55 in production — `snapshots/` is the exact list.
+Plus, before any of it: the **store-CA sync** hook and the **migration** hook. 63 objects in
+staging, 56 in production — `snapshots/` is the exact list. Production is one node (ADR-178 §2):
+one replica each, autoscalers between 1 and 2, no PodDisruptionBudget and no topology spread
+(`values-prod.yaml`); the rolling update is `maxSurge: 1, maxUnavailable: 0` everywhere.
 
 ## One chart, not eight
 

@@ -33,12 +33,14 @@ singleBinary:
     accessModes: [ReadWriteOnce]
     size: 20Gi
   resources:
+    # Single-node sizing (ADR-178 §1, TASK-235): the whole observability stack
+    # holds about 4 GiB of limits on the one development-phase host.
     requests:
       cpu: 100m
-      memory: 384Mi
+      memory: 256Mi
     limits:
       cpu: '1'
-      memory: 1Gi
+      memory: 640Mi
 
 # The three scalable targets have to be explicitly zeroed; the chart renders them
 # from their own blocks regardless of `deploymentMode` in some paths.

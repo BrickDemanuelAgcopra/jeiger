@@ -13,28 +13,27 @@
 
 prometheus:
   prometheusSpec:
-    # Two, on two different servers (TASK-232). On 2026-11-05 the one Prometheus
-    # and the one Alertmanager both lived on jeiger-1; it went half-dead, and the
-    # alerts that would have said so (KubeNodeNotReady, StatefulSet replicas
-    # mismatch, CrashLooping, all in the default rules) died with it, for four
-    # days. Each replica scrapes everything and evaluates every rule on its own,
-    # so either one alone still pages; the Alertmanager pair below deduplicates
-    # what both send. `hard`: two replicas on one server would be the same
-    # single point of failure with twice the memory.
-    replicas: 2
-    podAntiAffinity: hard
+    # One (ADR-178 §2, TASK-235). TASK-232 raised this to two on two different
+    # servers after the 2026-11-05 incident, where the one Prometheus and the one
+    # Alertmanager both died with jeiger-1. Production is now ONE EC2 node, so a
+    # second replica could only sit beside the first and fail with it; what keeps
+    # alerting alive when the host dies is outside the host (the Route 53 health
+    # check and the EC2 status-check alarm, ADR-178 §4). `podAntiAffinity: ''` is
+    # the chart's documented "no anti-affinity rules at all".
+    replicas: 1
+    podAntiAffinity: ''
     retention: 30d
     resources:
       requests:
         # Prometheus's working set is its head block plus the index of everything
-        # in retention. The series count here is modest — the platform's own
-        # metrics plus kube-state-metrics and cAdvisor — but thirty days of it is
-        # what needs the memory.
-        cpu: 250m
-        memory: 2Gi
+        # in retention. 1.5 GiB is the development-phase ceiling on `r7i.xlarge`
+        # (ADR-178 §1): one node's series, not three. `r7i.2xlarge` restores the
+        # 4 GiB this file carried before.
+        cpu: 200m
+        memory: 1Gi
       limits:
-        cpu: '2'
-        memory: 4Gi
+        cpu: '1'
+        memory: 1536Mi
     storageSpec:
       volumeClaimTemplate:
         spec:
@@ -46,31 +45,49 @@ prometheus:
 
 alertmanager:
   alertmanagerSpec:
-    # Two, on two different servers (TASK-232), replacing the single replica whose
-    # reasoning ("a minute of missed notification is not an outage") did not
-    # survive contact: when its server went down the minute was four days. The
-    # pair gossips to deduplicate, which it needs now that two Prometheus
-    # replicas send every alert twice; the operator wires the peers itself.
-    replicas: 2
-    podAntiAffinity: hard
+    # One (ADR-178 §2): see Prometheus above. One Prometheus sends each alert
+    # once, so there is nothing to deduplicate. `Watchdog` (the default rules'
+    # always-firing dead-man's switch) still routes through it, ADR-178 §4.
+    replicas: 1
+    podAntiAffinity: ''
     resources:
       requests:
         cpu: 50m
-        memory: 128Mi
+        memory: 64Mi
       limits:
         cpu: 300m
-        memory: 384Mi
+        memory: 256Mi
 
 grafana:
+  # Development phase on one node (ADR-178 §1): a single operator's dashboards.
   resources:
     requests:
-      cpu: 100m
-      memory: 384Mi
+      cpu: 50m
+      memory: 192Mi
     limits:
       cpu: '1'
-      memory: 1Gi
+      memory: 384Mi
   persistence:
     size: 8Gi
+
+# The operator and kube-state-metrics watch one node's objects (ADR-178 §1), so
+# both take less than the base file gives them.
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 400m
+      memory: 256Mi
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 192Mi
 
 # ---------------------------------------------------------------------------
 # etcd: scraped on the production fleet only (TASK-108z)
@@ -96,9 +113,7 @@ grafana:
 kubeEtcd:
   enabled: true
   endpoints:
-    - 10.0.0.2 # jeiger-1
-    - 10.0.0.3 # jeiger-2
-    - 10.0.0.1 # jeiger-3
+    - 172.31.6.139 # jeiger-prod-1, the single EC2 server (ADR-178; --etcd-expose-metrics in 02's server-single)
   service:
     enabled: true
     port: 2381
@@ -114,14 +129,6 @@ kubeEtcd:
     authorization: null
     relabelings:
       - sourceLabels: [__address__]
-        regex: '10\.0\.0\.2:2381'
+        regex: '172\.31\.6\.139:2381'
         targetLabel: instance
-        replacement: jeiger-1
-      - sourceLabels: [__address__]
-        regex: '10\.0\.0\.3:2381'
-        targetLabel: instance
-        replacement: jeiger-2
-      - sourceLabels: [__address__]
-        regex: '10\.0\.0\.1:2381'
-        targetLabel: instance
-        replacement: jeiger-3
+        replacement: jeiger-prod-1

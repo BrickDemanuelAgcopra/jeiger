@@ -1079,7 +1079,11 @@ describe('helm chart — the media origin (TASK-117e)', () => {
           }
         | undefined;
       expect(deployment, 'Deployment/media-origin').toBeDefined();
-      expect(deployment?.spec.replicas).toBeGreaterThanOrEqual(2);
+      // A budget keeps one pod, so it needs two; prod's one node runs one replica
+      // and no budget (ADR-178 §2), and the template refuses a budget over one.
+      const singleNode = env === 'prod';
+      expect(deployment?.spec.replicas).toBe(singleNode ? 1 : 2);
+      expect(mediaNamed(docs, 'PodDisruptionBudget') === undefined).toBe(singleNode);
       const pod = deployment?.spec.template;
       expect(pod?.metadata.labels['jeiger.com/public']).toBe('true');
       expect(pod?.metadata.labels['jeiger.com/media-origin']).toBe('true');
@@ -1089,7 +1093,6 @@ describe('helm chart — the media origin (TASK-117e)', () => {
       expect(pod?.spec.containers[0]?.securityContext.readOnlyRootFilesystem).toBe(true);
       expect(pod?.spec.containers[0]?.image).toBe(mediaOrigin.image);
 
-      expect(mediaNamed(docs, 'PodDisruptionBudget')).toBeDefined();
       const ingress = JSON.stringify(mediaNamed(docs, 'Ingress'));
       expect(ingress).toContain(`"host":"${cdnHost(env)}"`);
       expect(ingress).toContain('"secretName":"media-origin-tls"');

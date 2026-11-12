@@ -20,8 +20,8 @@ Ingress conventions.
 {{- $name := "media-origin" }}
 {{- $host := include "jeiger.host" (dict "root" $ "key" "cdn") }}
 {{- $objectStore := printf "%s:%s" (include "jeiger.storeHost" (dict "root" $ "service" .Values.stores.objectStore.service)) .Values.stores.objectStore.port }}
-{{- if lt (int $m.replicas) 2 }}
-{{- fail "mediaOrigin.replicas must be at least 2: its PodDisruptionBudget keeps one, and one replica would make every node holding it undrainable." }}
+{{- if and $m.pdb.enabled (lt (int $m.replicas) 2) }}
+{{- fail "mediaOrigin.replicas must be at least 2: its PodDisruptionBudget keeps one, and one replica would make every node holding it undrainable. Turn mediaOrigin.pdb.enabled off for a single replica." }}
 {{- end }}
 ---
 apiVersion: v1
@@ -278,6 +278,7 @@ spec:
       port: 8080
       targetPort: http
       protocol: TCP
+{{- if $m.pdb.enabled }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -292,6 +293,7 @@ spec:
   selector:
     matchLabels:
       {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

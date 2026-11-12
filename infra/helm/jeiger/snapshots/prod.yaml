@@ -1,117 +1,4 @@
 ---
-# Source: jeiger/templates/media-origin.yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: media-origin
-  namespace: prod
-  labels:
-    app.kubernetes.io/name: media-origin
-    app.kubernetes.io/instance: jeiger
-    app.kubernetes.io/part-of: jeiger
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: jeiger-0.1.0
-    app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.com/env: prod
-spec:
-  minAvailable: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: media-origin
-      app.kubernetes.io/instance: jeiger
-
----
-# Source: jeiger/templates/pdb.yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: api-core
-  namespace: prod
-  labels:
-    app.kubernetes.io/name: api-core
-    app.kubernetes.io/instance: jeiger
-    app.kubernetes.io/part-of: jeiger
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: jeiger-0.1.0
-    app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.com/env: prod
-spec:
-  minAvailable: 2
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: api-core
-      app.kubernetes.io/instance: jeiger
-
-
----
-# Source: jeiger/templates/pdb.yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: colyseus
-  namespace: prod
-  labels:
-    app.kubernetes.io/name: colyseus
-    app.kubernetes.io/instance: jeiger
-    app.kubernetes.io/part-of: jeiger
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: jeiger-0.1.0
-    app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.com/env: prod
-spec:
-  minAvailable: 2
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: colyseus
-      app.kubernetes.io/instance: jeiger
-
-
----
-# Source: jeiger/templates/pdb.yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: web-business
-  namespace: prod
-  labels:
-    app.kubernetes.io/name: web-business
-    app.kubernetes.io/instance: jeiger
-    app.kubernetes.io/part-of: jeiger
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: jeiger-0.1.0
-    app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.com/env: prod
-spec:
-  minAvailable: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: web-business
-      app.kubernetes.io/instance: jeiger
-
-
----
-# Source: jeiger/templates/pdb.yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: web-consumer
-  namespace: prod
-  labels:
-    app.kubernetes.io/name: web-consumer
-    app.kubernetes.io/instance: jeiger
-    app.kubernetes.io/part-of: jeiger
-    app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: jeiger-0.1.0
-    app.kubernetes.io/version: "v0.0.0-snapshot"
-    jeiger.com/env: prod
-spec:
-  minAvailable: 2
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: web-consumer
-      app.kubernetes.io/instance: jeiger
-
----
 # Source: jeiger/templates/serviceaccount.yaml
 apiVersion: v1
 kind: ServiceAccount
@@ -996,14 +883,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: api-core
-              app.kubernetes.io/instance: jeiger
       terminationGracePeriodSeconds: 45
       volumes:
         - name: tmp
@@ -1091,10 +970,10 @@ spec:
           resources:
             limits:
               cpu: "2"
-              memory: 2Gi
+              memory: 1536Mi
             requests:
-              cpu: 500m
-              memory: 1Gi
+              cpu: 250m
+              memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1169,14 +1048,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: api-worker
-              app.kubernetes.io/instance: jeiger
       # BullMQ finishes the job in flight on SIGTERM (`enableShutdownHooks` in
       # `worker.ts`), and an erasure or a transcode is minutes rather than
       # seconds. The default 30 s would SIGKILL it half-way through and rely on
@@ -1221,10 +1092,10 @@ spec:
           resources:
             limits:
               cpu: "2"
-              memory: 2560Mi
+              memory: 2Gi
             requests:
-              cpu: 300m
-              memory: 1Gi
+              cpu: 250m
+              memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1257,7 +1128,7 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.com/env: prod
 spec:
-  replicas: 3
+  replicas: 1
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
@@ -1301,14 +1172,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: colyseus
-              app.kubernetes.io/instance: jeiger
       terminationGracePeriodSeconds: 45
       volumes:
         - name: tmp
@@ -1363,10 +1226,10 @@ spec:
           resources:
             limits:
               cpu: "1"
-              memory: 1Gi
+              memory: 768Mi
             requests:
-              cpu: 250m
-              memory: 512Mi
+              cpu: 150m
+              memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1438,14 +1301,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: indexer
-              app.kubernetes.io/instance: jeiger
       # BullMQ finishes the job in flight on SIGTERM (`enableShutdownHooks` in
       # `worker.ts`), and an erasure or a transcode is minutes rather than
       # seconds. The default 30 s would SIGKILL it half-way through and rely on
@@ -1490,10 +1345,10 @@ spec:
           resources:
             limits:
               cpu: "1"
-              memory: 1536Mi
+              memory: 1Gi
             requests:
-              cpu: 250m
-              memory: 768Mi
+              cpu: 150m
+              memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1568,14 +1423,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: notification-worker
-              app.kubernetes.io/instance: jeiger
       # BullMQ finishes the job in flight on SIGTERM (`enableShutdownHooks` in
       # `worker.ts`), and an erasure or a transcode is minutes rather than
       # seconds. The default 30 s would SIGKILL it half-way through and rely on
@@ -1615,8 +1462,8 @@ spec:
               cpu: "1"
               memory: 1Gi
             requests:
-              cpu: 200m
-              memory: 512Mi
+              cpu: 150m
+              memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1646,7 +1493,7 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.com/env: prod
 spec:
-  replicas: 2
+  replicas: 1
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
@@ -1689,14 +1536,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: web-admin
-              app.kubernetes.io/instance: jeiger
       terminationGracePeriodSeconds: 45
       volumes:
         - name: tmp
@@ -1755,10 +1594,10 @@ spec:
           resources:
             limits:
               cpu: 500m
-              memory: 896Mi
+              memory: 768Mi
             requests:
-              cpu: 150m
-              memory: 448Mi
+              cpu: 100m
+              memory: 320Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1827,14 +1666,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: web-business
-              app.kubernetes.io/instance: jeiger
       terminationGracePeriodSeconds: 45
       volumes:
         - name: tmp
@@ -1893,10 +1724,10 @@ spec:
           resources:
             limits:
               cpu: "1"
-              memory: 896Mi
+              memory: 768Mi
             requests:
-              cpu: 150m
-              memory: 448Mi
+              cpu: 100m
+              memory: 320Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1965,14 +1796,6 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: web-consumer
-              app.kubernetes.io/instance: jeiger
       terminationGracePeriodSeconds: 45
       volumes:
         - name: tmp
@@ -2033,8 +1856,8 @@ spec:
               cpu: "1"
               memory: 1Gi
             requests:
-              cpu: 250m
-              memory: 512Mi
+              cpu: 150m
+              memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -2061,7 +1884,7 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.com/env: prod
 spec:
-  replicas: 2
+  replicas: 1
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
@@ -2101,14 +1924,6 @@ spec:
         runAsGroup: 101
         seccompProfile:
           type: RuntimeDefault
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: media-origin
-              app.kubernetes.io/instance: jeiger
       terminationGracePeriodSeconds: 30
       volumes:
         - name: config
@@ -2182,8 +1997,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: api-core
-  minReplicas: 3
-  maxReplicas: 12
+  minReplicas: 1
+  maxReplicas: 2
   metrics:
     - type: Resource
       resource:
@@ -2229,8 +2044,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: web-business
-  minReplicas: 2
-  maxReplicas: 6
+  minReplicas: 1
+  maxReplicas: 2
   metrics:
     - type: Resource
       resource:
@@ -2276,8 +2091,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: web-consumer
-  minReplicas: 3
-  maxReplicas: 10
+  minReplicas: 1
+  maxReplicas: 2
   metrics:
     - type: Resource
       resource:
@@ -2706,8 +2521,8 @@ spec:
   # zero, and scaling from 1 to N is the HPA's, which
   # `horizontalPodAutoscalerConfig.behavior` below configures.
   pollingInterval: 30
-  minReplicaCount: 2
-  maxReplicaCount: 8
+  minReplicaCount: 1
+  maxReplicaCount: 2
   advanced:
     restoreToOriginalReplicaCount: true
     horizontalPodAutoscalerConfig:
@@ -2729,7 +2544,7 @@ spec:
   # consecutive failures hold the fleet where it is.
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
     behavior: currentReplicasIfHigher
   triggers:
     - type: cpu
@@ -3520,8 +3335,8 @@ spec:
   # zero, and scaling from 1 to N is the HPA's, which
   # `horizontalPodAutoscalerConfig.behavior` below configures.
   pollingInterval: 30
-  minReplicaCount: 2
-  maxReplicaCount: 4
+  minReplicaCount: 1
+  maxReplicaCount: 2
   advanced:
     restoreToOriginalReplicaCount: true
     horizontalPodAutoscalerConfig:
@@ -3543,7 +3358,7 @@ spec:
   # consecutive failures hold the fleet where it is.
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
     behavior: currentReplicasIfHigher
   triggers:
     - type: cpu
@@ -3603,8 +3418,8 @@ spec:
   # zero, and scaling from 1 to N is the HPA's, which
   # `horizontalPodAutoscalerConfig.behavior` below configures.
   pollingInterval: 30
-  minReplicaCount: 2
-  maxReplicaCount: 10
+  minReplicaCount: 1
+  maxReplicaCount: 2
   advanced:
     restoreToOriginalReplicaCount: true
     horizontalPodAutoscalerConfig:
@@ -3626,7 +3441,7 @@ spec:
   # consecutive failures hold the fleet where it is.
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
     behavior: currentReplicasIfHigher
   triggers:
     - type: cpu

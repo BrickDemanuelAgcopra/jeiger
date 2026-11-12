@@ -94,12 +94,14 @@ alloy:
     readOnlyRootFilesystem: true
 
   resources:
+    # Single-node sizing (ADR-178 §1, TASK-235): one node's logs, and the whole
+    # observability stack holds about 4 GiB of limits on that host.
     requests:
       cpu: 50m
       memory: 128Mi
     limits:
       cpu: 500m
-      memory: 512Mi
+      memory: 256Mi
 
   configMap:
     # THE CONFIG IS NOT HERE. `01-install.sh` creates `alloy-jeiger` from

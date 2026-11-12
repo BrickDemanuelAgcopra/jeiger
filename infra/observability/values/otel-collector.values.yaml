@@ -63,14 +63,17 @@ securityContext:
 resources:
   requests:
     cpu: 100m
-    memory: 192Mi
+    memory: 128Mi
   limits:
     # `memory_limiter` below is configured as a PERCENTAGE of this limit, so the
     # two move together. A limit raised without raising the request is how a
     # collector ends up `Burstable` and evicted under node pressure — which drops
     # telemetry at exactly the moment it is wanted.
+    #
+    # 256 MiB is the single-node sizing (ADR-178 §1, TASK-235); `memory_limiter`
+    # follows it to ~205 MiB.
     cpu: '1'
-    memory: 512Mi
+    memory: 256Mi
 
 # ---------------------------------------------------------------------------
 # Ports

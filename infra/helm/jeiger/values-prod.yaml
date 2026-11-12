@@ -7,12 +7,20 @@
 #     --set global.tag=v0.1.0 \
 #     --wait --rollback-on-failure --timeout 20m
 #
-# `deploy.yml` (P39) runs this only after the same tag has been through staging
-# and after a manual approval.
+# `deploy.yml` runs this on a `v*` tag (ADR-046; no staging, owner 2026-10-31).
 #
-# The numbers fit the `prod` ResourceQuota: 12 CPU / 24 GiB requested, 88 CPU /
-# 96 GiB of limits (TASK-108p: every ceiling plus a rollout's surge pods), 60
-# pods. The arithmetic is at the bottom of this file and in 10-quotas.yaml.
+# ONE NODE (ADR-178 §2, TASK-235): production is a single-node k3s on one EC2
+# `r7i.xlarge` (4 vCPU / 32 GiB, ~28 GiB for pods) in the development phase. So
+# every deployable runs ONE replica, autoscalers float between 1 and 2, no
+# PodDisruptionBudget exists (a `minAvailable: 1` budget over one replica makes
+# the only node undrainable, and pdb.yaml refuses it), and nothing spreads pods
+# across nodes there are none of. The chart's rolling update is already
+# `maxSurge: 1, maxUnavailable: 0` (templates/deployment.yaml), so a deploy
+# starts each new pod and waits for it to be ready before stopping the old one:
+# the memory below is sized so one surge copy of every app fits beside the
+# stores (~15 GiB at their trimmed sizes) and observability (~4 GiB). The
+# arithmetic is at the bottom of this file. `r7i.2xlarge` (ADR-178 §1) is when
+# these numbers go back up.
 # ---------------------------------------------------------------------------
 
 global:
@@ -68,60 +76,67 @@ hosts:
 # TASK-117e: serve `media-public` at `hosts.cdn` (see values.yaml).
 mediaOrigin:
   enabled: true
+  # One replica and no budget on one node (ADR-178 §2); see the header.
+  replicas: 1
+  pdb:
+    enabled: false
+
+# Spreading replicas across nodes means nothing on one node (ADR-178 §2).
+topologySpread:
+  enabled: false
 
 seed:
   enabled: false
 
 deployables:
+  # Every PDB below is OFF by name, not by omission: values.yaml turns them on
+  # for api-core, colyseus and web-consumer, and pdb.yaml fails a release whose
+  # replica floor is 1 with a budget still on.
   api-core:
-    replicas: 3
+    replicas: 1
     resources:
       requests:
-        cpu: 500m
-        memory: 1Gi
+        cpu: 250m
+        memory: 768Mi
       limits:
         cpu: '2'
-        memory: 2Gi
+        memory: 1536Mi
     pdb:
-      enabled: true
-      # Two, not one: with three replicas and a single-pod budget, two
-      # simultaneous node drains during a rolling cluster upgrade can take the
-      # API to one replica and leave it there while both nodes come back.
-      minAvailable: 2
+      enabled: false
     autoscaling:
       mode: hpa
-      minReplicas: 3
-      maxReplicas: 12
+      minReplicas: 1
+      maxReplicas: 2
       cpuUtilization: 65
 
   api-worker:
     resources:
       requests:
-        cpu: 300m
-        memory: 1Gi
+        cpu: 250m
+        memory: 768Mi
       limits:
         cpu: '2'
-        memory: 2560Mi
+        memory: 2Gi
     tmpSizeLimit: 8Gi
     autoscaling:
       mode: keda
-      minReplicas: 2
-      maxReplicas: 8
+      minReplicas: 1
+      maxReplicas: 2
       cpuUtilization: 70
       queueLength: '50'
 
   notification-worker:
     resources:
       requests:
-        cpu: 200m
-        memory: 512Mi
+        cpu: 150m
+        memory: 384Mi
       limits:
         cpu: '1'
         memory: 1Gi
     autoscaling:
       mode: keda
-      minReplicas: 2
-      maxReplicas: 10
+      minReplicas: 1
+      maxReplicas: 2
       cpuUtilization: 70
       # Notification jobs are small and I/O-bound, so a deeper queue per replica
       # than `api-worker`'s: a hundred emails waiting is a second's work, and
@@ -131,114 +146,103 @@ deployables:
   indexer:
     resources:
       requests:
-        cpu: 250m
-        memory: 768Mi
+        cpu: 150m
+        memory: 512Mi
       limits:
         cpu: '1'
-        memory: 1536Mi
+        memory: 1Gi
     autoscaling:
       mode: keda
-      # 2, not 1 (TASK-232): with one, the server it sat on going down stopped
-      # search indexing until Kubernetes noticed. The ceiling is unchanged.
-      minReplicas: 2
-      maxReplicas: 4
+      # 1 again (ADR-178): TASK-232's second replica guarded against the server
+      # it sat on going down, and on one node there is no other server.
+      minReplicas: 1
+      maxReplicas: 2
       cpuUtilization: 70
       queueLength: '200'
 
   colyseus:
-    replicas: 3
+    replicas: 1
     resources:
       requests:
-        cpu: 250m
-        memory: 512Mi
+        cpu: 150m
+        memory: 384Mi
       limits:
         cpu: '1'
-        memory: 1Gi
+        memory: 768Mi
     pdb:
-      enabled: true
-      minAvailable: 2
+      enabled: false
 
   web-consumer:
-    replicas: 3
+    replicas: 1
     resources:
       requests:
-        cpu: 250m
-        memory: 512Mi
+        cpu: 150m
+        memory: 384Mi
       limits:
         cpu: '1'
         memory: 1Gi
     pdb:
-      enabled: true
-      minAvailable: 2
+      enabled: false
     autoscaling:
       mode: hpa
-      minReplicas: 3
-      maxReplicas: 10
+      minReplicas: 1
+      maxReplicas: 2
       cpuUtilization: 65
 
   web-business:
-    replicas: 2
+    replicas: 1
     resources:
       requests:
-        cpu: 150m
-        memory: 448Mi
+        cpu: 100m
+        memory: 320Mi
       limits:
         cpu: '1'
-        memory: 896Mi
+        memory: 768Mi
     pdb:
-      enabled: true
-      minAvailable: 1
+      enabled: false
     autoscaling:
       mode: hpa
-      minReplicas: 2
-      maxReplicas: 6
+      minReplicas: 1
+      maxReplicas: 2
       cpuUtilization: 70
 
   web-admin:
-    # 2 (TASK-232): the console is how an operator acts during an incident, so
-    # it must not be the thing the incident took down. Spread by the chart's
-    # topologySpread like every other deployable.
-    replicas: 2
+    # 1 (ADR-178): TASK-232's second replica kept the console up when one server
+    # went down; with one server, a second copy dies with the first.
+    replicas: 1
     resources:
       requests:
-        cpu: 150m
-        memory: 448Mi
+        cpu: 100m
+        memory: 320Mi
       limits:
         cpu: 500m
-        memory: 896Mi
+        memory: 768Mi
 
 # ---------------------------------------------------------------------------
-# What this asks the `prod` namespace for, at each autoscaler's FLOOR and at its
-# ceiling.
+# What this asks the one node for (memory; media-origin included).
 #
-#                       floor                    ceiling
-#                       pods  cpu req  mem req   pods  cpu req  mem req
-#   api-core              3    1.50     3.00 Gi   12    6.00    12.00 Gi
-#   api-worker            2    0.60     2.00 Gi    8    2.40     8.00 Gi
-#   notification-worker   2    0.40     1.00 Gi   10    2.00     5.00 Gi
-#   indexer               2    0.50     1.50 Gi    4    1.00     3.00 Gi
-#   colyseus              3    0.75     1.50 Gi    3    0.75     1.50 Gi
-#   web-consumer          3    0.75     1.50 Gi   10    2.50     5.00 Gi
-#   web-business          2    0.30     0.88 Gi    6    0.90     2.63 Gi
-#   web-admin             2    0.30     0.88 Gi    2    0.30     0.88 Gi
+#                       floor (1 replica each)   + one surge pod each (a deploy)
+#                       cpu req  mem req  mem lim     mem req  mem lim
+#   api-core             0.25    768 Mi   1536 Mi     1536 Mi  3072 Mi
+#   api-worker           0.25    768 Mi   2048 Mi     1536 Mi  4096 Mi
+#   notification-worker  0.15    384 Mi   1024 Mi      768 Mi  2048 Mi
+#   indexer              0.15    512 Mi   1024 Mi     1024 Mi  2048 Mi
+#   colyseus             0.15    384 Mi    768 Mi      768 Mi  1536 Mi
+#   web-consumer         0.15    384 Mi   1024 Mi      768 Mi  2048 Mi
+#   web-business         0.10    320 Mi    768 Mi      640 Mi  1536 Mi
+#   web-admin            0.10    320 Mi    768 Mi      640 Mi  1536 Mi
+#   media-origin         0.02     32 Mi    128 Mi       64 Mi   256 Mi
 #   ----------------------------------------------------------------------
-#   total                19    5.10    12.25 Gi   55    15.85   38.00 Gi
+#   total                1.32   3872 Mi   9088 Mi     7744 Mi 18176 Mi
+#                               (3.8 GiB) (8.9 GiB)   (7.6 GiB) (17.8 GiB)
 #
-# THE CEILING DOES NOT FIT THE QUOTA, and that is deliberate rather than an
-# oversight. `prod`'s quota is 12 CPU / 24 GiB requested and 60 pods, so every
-# autoscaler reaching its maximum simultaneously would be refused somewhere
-# above roughly two thirds of the way up — the ResourceQuota doing its job as
-# the fleet's backstop rather than the HPA being the only thing between a traffic
-# spike and an over-committed node.
+# The scheduler places pods by REQUESTS, so a deploy needs 7.6 GiB of the node's
+# ~28 GiB beside the stores' and observability's requests. Limits are not
+# reservations: the 8.9 GiB of limits at one replica is what the apps may use
+# in steady state, and a surge pod is short-lived and starts cold.
 #
-# What that means in practice is worth being explicit about: under a load that
-# would need the full ceiling, the last few scale-ups fail admission and the HPA
-# reports `FailedCreate`. That is a visible, alertable condition (P40 owns the
-# alert) and it is a better failure than nodes filling up. The maxima are set
-# where they are so that any ONE tier can reach its own ceiling while the others
-# sit near their floors, which is the shape real load actually has.
-#
-# Both the quota and these maxima are assumptions on top of PRD §12 question 188
-# — no document gives JEIGER an expected request rate. P41 is the first prompt
-# with a real number to replace them with.
+# Every autoscaler at its ceiling of 2 asks 6.8 GiB of requests and allows
+# 16.1 GiB of limits — more than the node holds beside the stores, which is why
+# the ceilings are 2 and not higher. The `prod` ResourceQuota
+# (infra/k8s/bootstrap/manifests/10-quotas.yaml) remains the backstop.
 # ---------------------------------------------------------------------------

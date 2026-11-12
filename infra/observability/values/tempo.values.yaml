@@ -79,12 +79,14 @@ tempo:
     readOnlyRootFilesystem: false
 
   resources:
+    # Single-node sizing (ADR-178 §1, TASK-235): the whole observability stack
+    # holds about 4 GiB of limits on the one development-phase host.
     requests:
       cpu: 50m
-      memory: 256Mi
+      memory: 192Mi
     limits:
       cpu: 500m
-      memory: 768Mi
+      memory: 384Mi
 
 # The chart's pod securityContext is already non-root (uid 10001); PSS requires
 # the seccomp profile to be set explicitly.

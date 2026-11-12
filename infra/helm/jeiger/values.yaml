@@ -154,6 +154,11 @@ mediaOrigin:
   # the multi-arch index of `1.30.6-alpine`, resolved 2026-10-18.
   image: docker.io/nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:782bb89768cc87b7f95c18b95baa1af250e5d451f26794f59363540161147c01
   replicas: 2
+  # The PodDisruptionBudget (`minAvailable: 1`). Off only where one replica runs:
+  # a single-node cluster (ADR-178 §2), where a budget over one pod makes the
+  # node undrainable and the template refuses that combination.
+  pdb:
+    enabled: true
   # A day, until the purge-on-erasure follow-up exists: Cloudflare and browsers
   # may hold a deleted photo that long (AUTH-6, the plan's "Deleted photos").
   cacheControl: public, max-age=86400
