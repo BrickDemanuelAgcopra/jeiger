@@ -47,7 +47,18 @@ for var in MINIO_ROOT_USER MINIO_ROOT_PASSWORD; do
   fi
 done
 
-mc alias set local "${MINIO_ENDPOINT:-http://minio:9000}" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+# Retried: k3s's network-policy controller admits a NEW pod's address a few
+# seconds after the pod starts, and until then MinIO answers "connection
+# refused" (the first live run, 2026-11-12). provision.sh waits the same way.
+i=0
+until mc alias set local "${MINIO_ENDPOINT:-http://minio:9000}" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do
+  i=$((i + 1))
+  if [ "$i" -ge 30 ]; then
+    echo "offsite-mirror: local MinIO unreachable after 60 s" >&2
+    exit 1
+  fi
+  sleep 2
+done
 # `--api S3v4` skips mc's signature probe, which lists buckets — a permission
 # the backup-only IAM user deliberately lacks (AWS-SETUP.md step 4).
 mc alias set offsite "$OFFSITE_ENDPOINT" "$OFFSITE_ACCESS_KEY_ID" "$OFFSITE_SECRET_ACCESS_KEY" --api S3v4 >/dev/null
