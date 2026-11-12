@@ -192,6 +192,12 @@ installed without --cluster-init and has no etcd for this one to join."
   server-single)
     log 'the one server of the EC2 host — embedded etcd, one member (--cluster-init)'
     server_args+=('--cluster-init' '--etcd-expose-metrics')
+    # A FIXED node name, not the EC2 hostname (ip-172-31-6-139). A host restored
+    # from a snapshot into another AZ boots with a new address and so a new
+    # hostname; under the hostname every local-path volume's node affinity would
+    # name a node that no longer exists, and every store would sit Pending
+    # (docs/RESTORE-EC2.md).
+    args+=("--node-name=${NODE_NAME:-jeiger-prod-1}")
     export INSTALL_K3S_EXEC="server ${server_args[*]} ${args[*]}"
     ;;
   agent)

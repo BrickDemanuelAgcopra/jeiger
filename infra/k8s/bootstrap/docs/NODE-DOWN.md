@@ -1,117 +1,89 @@
-# A server is down
+# The server is down
 
-TASK-232 · written from the 2026-11-05 → 11-09 incident, when jeiger-1 sat half-alive
-for four days and nothing said so.
+Production is **one** EC2 host since ADR-178 (TASK-235): `jeiger-prod-1`, `i-030f6044e65c74bc6`,
+`us-east-2`, Elastic IP `3.14.206.214`. When it is down, the whole site is down — there is no second
+server to carry it. (The three-server Contabo version of this page, written from the 2026-11-05 incident
+in TASK-232, is in git history.)
 
 Reads are safe to run any time. **Writes** are marked, and are the owner's.
 
 ## How you find out
 
-- Telegram: `KubeNodeNotReady`, `KubeStatefulSetReplicasMismatch`,
-  `KubePodCrashLooping`. Since TASK-232 two Prometheus and two Alertmanager replicas run
-  on different servers, so losing one server no longer silences them.
-- A deploy that fails at "Cluster credentials from the GitHub OIDC token". Since
-  TASK-232 it tries every server in `KUBE_API_SERVERS`. If all of them fail, the cause
-  is RBAC or the token issuer, not one server.
+All of these come from **outside** the host, so they still arrive when it is gone:
 
-## 1. Look, from a healthy server
+| Signal                               | From                                             | After about |
+| ------------------------------------ | ------------------------------------------------ | ----------- |
+| `jeiger-api-ready-down`              | Route 53 health check on `api.jeiger.com` (mgmt) | 2 min       |
+| `jeiger-prod-1-system-check-recover` | EC2 system status check; it also **recovers** it | 2 min       |
+| `jeiger-prod-watchdog-silent`        | no Alertmanager heartbeat (`jeiger-alert-relay`) | 10 min      |
 
-`k8s.jeiger.com` and the local reader kubeconfig point at jeiger-1, so read through
-another node:
+Each is an email and a Telegram message (`infra/aws/jeiger-alert-relay.yaml`). Alerts from inside the
+cluster (`KubePodCrashLooping`, the JEIGER rules) arrive only while Prometheus and Alertmanager run.
 
-```
-ssh brick@84.247.158.99 'sudo k3s kubectl get nodes'
-ssh brick@84.247.158.99 'sudo k3s kubectl get sts -A'                        # every set at full count?
-ssh brick@84.247.158.99 'sudo k3s kubectl get pods -A | grep -v -e Running -e Completed'
-ssh brick@84.247.158.99 'sudo k3s kubectl -n prod get deploy api-core'       # 12/12 = it is struggling
-```
+A deploy that fails at "Cluster credentials from the GitHub OIDC token" with every server timing out is
+the same thing seen from GitHub.
 
-The public site is in DNS for all three servers (`docs/DNS.md`), so it stays up on
-the other two. Expect it to be slower.
+## 1. Look
 
-## 2. What Kubernetes does and does not do by itself
-
-- Pods of a Deployment (api-core, the web apps, workers) are recreated on the other
-  servers after about 5 minutes.
-- **A StatefulSet pod (Redis, Cassandra, OpenSearch, Postgres, Prometheus,
-  Alertmanager) on the lost server is NOT moved.** It shows `Terminating` and its set
-  runs one short. Moving it would risk two copies writing the same data. The data is
-  safe while the others hold quorum.
-- A server that is "up" but sick (it answers ping, SSH is refused, its kubelet has
-  stopped) is the same case. That was 2026-11-05: systemd re-executed during an
-  `unattended-upgrade` and stopped core services without rebooting.
-
-## 3. Bring it back (owner)
-
-1. Reboot it from the Contabo panel (**write**). SSH will be refused, so there is no
-   other way in.
-2. Wait for `Ready` (`get nodes`), usually 2 minutes after boot.
-3. The stuck `Terminating` pods clear by themselves within a few minutes. Their sets
-   should return to full count.
-
-Find out why it died:
+Session Manager, no SSH (port 22 is closed, q1346):
 
 ```
-ssh brick@<it> 'sudo journalctl --list-boots | tail -3'
-ssh brick@<it> 'sudo journalctl -b -1 -n 40 --no-pager'
+aws ssm start-session --target i-030f6044e65c74bc6 --region us-east-2
+# or: workload account → EC2 → jeiger-prod-1 → Connect → Session Manager
 ```
 
-The last lines of the previous boot say whether it was a shutdown, OOM or a kernel
-problem.
+If that connects:
 
-## 4. Check what did not heal
+```
+sudo k3s kubectl get nodes
+sudo k3s kubectl get pods -A | grep -v -e Running -e Completed
+sudo k3s kubectl get sts -A                       # every store 1/1?
+systemctl status k3s --no-pager | head -5
+findmnt /var/lib/rancher                          # the data volume is mounted
+```
 
-- **Redis.** Ask a sentinel (no password needed):
+If it does not: EC2 console → the instance → **Status checks**, and **Actions → Monitor and troubleshoot →
+Get system log** (the console output, readable with the host down).
 
-  ```
-  sudo k3s kubectl -n prod-data exec redis-2 -c sentinel -- redis-cli -p 26379 SENTINEL replicas jeiger
-  ```
+## 2. Which case it is
 
-  Every replica should show `flags slave` and `master-link-status ok`. If a replica
-  crash-loops with `Bad file format reading the append only file`, its on-disk journal
-  was cut off. If it is a **replica** (`get-master-addr-by-name` names another pod), it
-  is safe to rebuild from the primary (**write**):
+- **System status check failed** (AWS's hardware): the recover alarm moves the instance to new hardware
+  with the same volumes, private IP and Elastic IP, in about 5–15 minutes. Wait for it.
+- **Instance status check failed**, or the host answers nothing while AWS says it is fine (a hung kernel,
+  2026-11-05's stopped systemd): **reboot it** — Instance state → Reboot (**write**). If a reboot does
+  not take within 5 minutes, Stop then Start (**write**; same volumes and Elastic IP, new hardware).
+- **Up, but k3s is not:** `journalctl -u k3s -n 80 --no-pager`. A data volume that did not mount stops k3s
+  on purpose (`RequiresMountsFor`, `00-ec2-data-volume.sh`): look at `lsblk` and `dmesg` for the volume.
+- **The volume or the AZ is gone:** `RESTORE-EC2.md` — a new instance from the last hourly snapshot, in
+  another AZ, ≤ 1 h of data lost (PostgreSQL can recover further from the off-site WAL archive).
 
-  ```
-  sudo k3s kubectl -n prod-data delete pvc data-redis-<n> --wait=false
-  sudo k3s kubectl -n prod-data delete pod redis-<n>
-  ```
+After any reboot, read why the previous boot ended:
 
-  The old volume is kept, because `jeiger-data` uses `Retain`. Never do this to the
-  primary.
+```
+sudo journalctl --list-boots | tail -3
+sudo journalctl -b -1 -n 40 --no-pager
+```
 
-- **api-core** should fall back to 3 replicas within about 15 minutes. If it stays at
-  12 with restarts, read a pod's previous log for `ECONNREFUSED`/`EPIPE` on Redis.
-- **Workers** (api-worker, notification-worker, indexer) scale up on queue backlog
-  and down when the queues read 0 (`get hpa -n prod`).
-- **The server is nearly empty.** Kubernetes does not move running pods back. That is
-  fine, and they spread out again over the next deploys.
+## 3. Check what did not heal
 
-## 5. A release that was blocked
+- **Every store at 1/1** (`get sts -A`, `get cluster -n prod-data`). On one host a StatefulSet pod comes
+  back with the node; nothing waits on quorum any more.
+- **Redis** starts from its append-only file. If it crash-loops with `Bad file format reading the append
+only file`, the journal was cut off by the crash: `redis-check-aof --fix` on it is the repair, and there
+  is no replica to rebuild from — sessions and queues are what is lost, people sign in again.
+- **api-core** and the workers return to their floor within about 15 minutes (`get hpa -n prod`).
+- **The off-site copy** caught up: `sudo ./infra/k8s/data/configure-offsite.sh prod --status`.
 
-Re-run only the failed job once the cluster is whole. The images are already built:
+## 4. A release that was blocked
+
+Re-run only the failed job once the host is back. The images are already built:
 
 ```
 gh run rerun <deploy run id> --failed
 ```
 
-## Patching (TASK-232)
+## Patching
 
-apt only downloads now. `jeiger-node-patch` applies security updates on each server's
-own weekday (jeiger-1 Tuesday, jeiger-2 Wednesday, jeiger-3 Thursday, 08:00 UTC):
-
-1. It skips the week unless the cluster is whole.
-2. It takes the lock (`kube-system/jeiger-node-patch-lock`).
-3. It drains the server, patches it and reboots.
-4. It uncordons the server and waits for every StatefulSet.
-5. It releases the lock.
-
-If the cluster is not whole 45 minutes after the reboot, the lock is **kept** so no
-other server patches. Fix the cluster, then release the lock (**write**):
-
-```
-sudo k3s kubectl -n kube-system delete configmap jeiger-node-patch-lock
-```
-
-To check: `sudo jeiger-node-patch --check` and
-`journalctl -u jeiger-node-patch -u jeiger-node-patch-resume`.
+`01-harden-vps.sh` in EC2 mode leaves apt to download security updates only; nothing reboots the one
+host by itself, because every reboot is an outage. Kernel and core updates are applied in an announced
+window: `apt-get upgrade`, then Reboot (**write**), then §1's checks.

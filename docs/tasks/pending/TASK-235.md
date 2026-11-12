@@ -8,6 +8,13 @@
     4. **Backups:** `configure-offsite.sh` against `https://s3.us-east-1.amazonaws.com` (bucket `jeiger-prod-offsite-virginia`); a second rule mirroring the media bucket.
     5. **Alerting:** a Lambda in the workload account (Ohio) posting both SNS topics (`jeiger-prod-alerts`, workload; `jeiger-prod-health`, management) to the existing Telegram chat; Alertmanager `Watchdog` to it.
     6. **Release:** `KUBE_API_SERVERS` → the Elastic IP; `docs/RELEASE.md` and `NODE-DOWN.md` for one host; a restore runbook (snapshot → new volume in another AZ).
+  - **Repo progress (2026-11-12):** 1–3 done (`0324292d`, `735debb2`, `39d84ab6`, `a5787972`, cutover script `622c0c17`).
+    4 done as an `mc mirror` CronJob (`offsite-mirror`, every 10 min, pg-backups + both media buckets) — MinIO's
+    `mc replicate` only targets MinIO, so the replication design could never reach S3 (`a432f493`). 5 done as stack
+    `jeiger-alert-relay` (`infra/aws/jeiger-alert-relay.yaml`) + Watchdog route via sealed `watchdog-url` (`2bfd3885`).
+    6: `KUBE_*` variable changes in `docs/RELEASE.md`, `NODE-DOWN.md` for one host, `RESTORE-EC2.md`, k3s
+    `--node-name=jeiger-prod-1`. Rehearsal step 1 restores PostgreSQL with `cutover-from-contabo.sh postgres`:
+    no off-site backup ever existed on Contabo.
   - **Cutover (announced 30–60 min window):**
     1. Rehearse: bootstrap, restore PostgreSQL from the existing off-site backup, run `smoke.sh` against the new host by IP.
     2. A day before: Cloudflare TTL 60 s on every name; no tags.

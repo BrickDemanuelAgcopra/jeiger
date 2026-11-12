@@ -243,6 +243,25 @@ gh variable set KUBE_OIDC_AUDIENCE --body 'jeiger-k8s'
 gh variable set KUBE_CA_CERT       --body "$(sudo base64 -w0 /var/lib/rancher/k3s/server/tls/server-ca.crt)"
 ```
 
+**Since ADR-178 (TASK-235) production is one EC2 host**, a new cluster with a new CA. At the cutover,
+after `07-ci-access.sh` has run there, the two variables that name the cluster change; the audience
+does not:
+
+```sh
+# on jeiger-prod-1 (Session Manager), then paste the line into gh on the workstation
+sudo base64 -w0 /var/lib/rancher/k3s/server/tls/server-ca.crt; echo
+gh variable set KUBE_CA_CERT     # paste at the prompt
+gh variable set KUBE_API_SERVERS --body 'https://k8s.jeiger.com:6443 https://3.14.206.214:6443'
+gh variable set KUBE_API_SERVER  --body 'https://k8s.jeiger.com:6443'
+```
+
+The Elastic IP is the fallback for a DNS problem; the certificate names both (`02-install-k3s.sh`
+`--tls-san`). Port 6443 is open in the security group `jeiger-prod-host` (`docs/ops/AWS-SETUP.md` step 6).
+There is no SSH to the host: the tunnel in "From a workstation" below becomes
+`aws ssm start-session --target i-030f6044e65c74bc6 --region us-east-2 --document-name
+AWS-StartPortForwardingSession --parameters portNumber=13001,localPortNumber=13001` after the same
+`port-forward` on the host.
+
 Optional, and also not secrets: Stripe's publishable keys (TASK-191, PRD §12
 q475). `web-build-args.sh` bakes one into `web-consumer` and `web-business`
 for its environment, refuses anything not shaped `pk_test_…`/`pk_live_…`, and

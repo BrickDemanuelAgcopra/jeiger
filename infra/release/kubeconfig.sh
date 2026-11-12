@@ -26,15 +26,16 @@
 #     `infra/k8s/bootstrap/07-ci-access.sh` writes and installs it;
 #   · a Role and RoleBinding for each environment's subject, which the same
 #     script applies (`manifests/40-ci-access.yaml`);
-#   · a path from the runner to port 6443, which on a Contabo VPS means UFW
-#     opened to GitHub's published egress ranges — the same script prints them.
+#   · a path from the runner to port 6443: on the EC2 host (ADR-178) the
+#     security group `jeiger-prod-host` opens it to the world, defended by the
+#     authenticator and RBAC above rather than by addresses (ADR-046 §3).
 #
 # ## The three repository variables
 #
 #   KUBE_API_SERVER      https://k8s.jeiger.com:6443
 #   KUBE_API_SERVERS     optional (TASK-232): several, space-separated, tried in
-#                        order, e.g. each server's own address (every server's
-#                        certificate names all three). The first that reads the
+#                        order, e.g. `https://k8s.jeiger.com:6443` then the
+#                        Elastic IP (the certificate names both). The first that reads the
 #                        environment within API_PROBE_TIMEOUT is the one the
 #                        release uses. Unset, KUBE_API_SERVER alone is tried.
 #   KUBE_CA_CERT         the cluster CA, base64-encoded. A PUBLIC certificate:
