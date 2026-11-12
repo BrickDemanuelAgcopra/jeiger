@@ -216,7 +216,7 @@ load_alerting_env() {
     key="${BASH_REMATCH[1]}"
     value="${BASH_REMATCH[2]}"
     case "$key" in
-      ALERT_SMTP_PASSWORD | ALERT_TELEGRAM_BOT_TOKEN)
+      ALERT_SMTP_PASSWORD | ALERT_TELEGRAM_BOT_TOKEN | ALERT_WATCHDOG_URL)
         die "${ALERTING_ENV_FILE} names ${key}: a credential is sealed, never committed." ;;
     esac
     value="${value#\'}" && value="${value%\'}"
@@ -262,6 +262,13 @@ sealed_credentials_ready() {
   done
 }
 
+# watchdog_url_present — the optional third credential, the AWS relay's
+# heartbeat URL (TASK-235). Asked after the credentials are applied.
+watchdog_url_present() {
+  [[ -n "$(kube -n "$OBS_NAMESPACE" get secret alertmanager-credentials \
+    -o 'jsonpath={.data.watchdog-url}' 2>/dev/null)" ]]
+}
+
 # apply_sealed_credentials — the committed SealedSecret, taking over the plain
 # Secret an earlier (degraded) install created: the controller overwrites an
 # existing Secret only when it carries sealedsecrets.bitnami.com/managed=true
@@ -300,9 +307,15 @@ ensure_alertmanager_config() {
       # put one inside the password Alertmanager reads, so `printf` without `\n`.
       printf '%s' "$ALERT_SMTP_PASSWORD" >"${tmp}/smtp-password"
       printf '%s' "$ALERT_TELEGRAM_BOT_TOKEN" >"${tmp}/telegram-bot-token"
+      local -a watchdog=()
+      if [[ -n ${ALERT_WATCHDOG_URL-} ]]; then
+        printf '%s' "$ALERT_WATCHDOG_URL" >"${tmp}/watchdog-url"
+        watchdog=(--from-file="watchdog-url=$(hostpath "${tmp}/watchdog-url")")
+      fi
       kube -n "$OBS_NAMESPACE" create secret generic alertmanager-credentials \
         --from-file="smtp-password=$(hostpath "${tmp}/smtp-password")" \
         --from-file="telegram-bot-token=$(hostpath "${tmp}/telegram-bot-token")" \
+        "${watchdog[@]}" \
         --dry-run=client -o yaml | kube apply -f -
     fi
   else
@@ -338,6 +351,15 @@ DEGRADED
         --from-literal=telegram-bot-token= \
         --dry-run=client -o yaml | kube apply -f -
     fi
+  fi
+
+  # The Watchdog heartbeat needs `watchdog-url` (infra/aws/jeiger-alert-relay.yaml,
+  # docs/ALERTS.md). Without it the route goes nowhere rather than failing every
+  # minute; the template's header says why.
+  if grep -q '# WATCHDOG_ROUTE' "${tmp}/alertmanager.yaml" && ! watchdog_url_present; then
+    warn 'alertmanager-credentials has no watchdog-url — Watchdog stays on the host (jeiger-null).'
+    sed -i 's/receiver: jeiger-watchdog # WATCHDOG_ROUTE/receiver: jeiger-null # WATCHDOG_ROUTE: no watchdog-url/' \
+      "${tmp}/alertmanager.yaml"
   fi
 
   kube -n "$OBS_NAMESPACE" create secret generic alertmanager-jeiger \

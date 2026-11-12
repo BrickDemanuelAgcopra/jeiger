@@ -92,8 +92,30 @@ account, or Gmail rewrites the sender.
   waits until the SealedSecret owns the Secret and both files are non-empty. A
   degraded install never overwrites a sealed Secret.
 
+- **A third, optional key: `watchdog-url`** (TASK-235, ADR-178 §4). It is the AWS
+  relay's function URL followed by its `WatchdogPath` (stack `jeiger-alert-relay`,
+  `infra/aws/jeiger-alert-relay.yaml`, output `FunctionUrl`), and it turns the
+  `Watchdog` route into a heartbeat that CloudWatch watches from outside the host. A
+  SealedSecret is sealed whole, so adding it means sealing all three again, on the
+  host's controller:
+
+  ```sh
+  umask 077
+  read -rs v; printf '%s' "$v" > ~/am-smtp; unset v   # the Gmail app password
+  read -rs v; printf '%s' "$v" > ~/am-tg; unset v     # the bot token
+  read -rs v; printf '%s' "$v" > ~/am-wd; unset v     # https://<id>.lambda-url.us-east-2.on.aws/<WatchdogPath>
+  sudo ./infra/k8s/bootstrap/seal.sh observability alertmanager-credentials \
+    --from-file=smtp-password="$HOME/am-smtp" --from-file=telegram-bot-token="$HOME/am-tg" \
+    --from-file=watchdog-url="$HOME/am-wd"
+  shred -u ~/am-smtp ~/am-tg ~/am-wd
+  ```
+
+  Without the key, `01-install.sh` routes `Watchdog` to `jeiger-null` and says so; a
+  webhook with no URL file would fail every minute and page. With it, turn the stack's
+  `WatchdogAlarmActions` to `true` once `02-verify.sh prod` is green.
+
 - **Credentials in the environment still win**, so a local or rehearsal install works
-  as before.
+  as before (`ALERT_WATCHDOG_URL` is the optional third).
 
 **Proving it reaches a human:** `02-verify.sh prod` must pass the notification check.
 Then send one `severity=page` test alert to Alertmanager's v2 API. A page goes to email

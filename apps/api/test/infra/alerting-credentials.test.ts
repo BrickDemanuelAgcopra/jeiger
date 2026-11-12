@@ -340,4 +340,29 @@ describe('config/alertmanager.yaml.tmpl: page → email + Telegram, ticket → T
       expect(title).not.toContain('.CommonLabels.cluster');
     }
   });
+
+  // TASK-235 (ADR-178 §4): Watchdog leaves the host as a heartbeat to the AWS
+  // relay, read from a mounted file, and 01-install.sh falls back to jeiger-null
+  // on exactly the marked line when the credential is absent.
+  it('Watchdog heartbeats to the relay from a mounted URL file, with a marked fallback', () => {
+    const watchdog = receiver('jeiger-watchdog') as Receiver & {
+      webhook_configs?: { url?: string; url_file?: string; send_resolved?: boolean }[];
+    };
+    expect(watchdog.webhook_configs).toHaveLength(1);
+    expect(watchdog.webhook_configs?.[0]?.url_file).toBe(
+      '/etc/alertmanager/secrets/alertmanager-credentials/watchdog-url',
+    );
+    expect(watchdog.webhook_configs?.[0]?.url).toBeUndefined();
+
+    const routes = (
+      config as unknown as { route: { routes: { receiver: string; matchers?: string[] }[] } }
+    ).route.routes;
+    const route = routes.find((r) => r.matchers?.includes('alertname = Watchdog'));
+    expect(route?.receiver).toBe('jeiger-watchdog');
+    expect(template).toContain('- receiver: jeiger-watchdog # WATCHDOG_ROUTE');
+    expect(install).toContain(
+      's/receiver: jeiger-watchdog # WATCHDOG_ROUTE/receiver: jeiger-null # WATCHDOG_ROUTE: no watchdog-url/',
+    );
+    expect(install).toContain("-o 'jsonpath={.data.watchdog-url}'");
+  });
 });

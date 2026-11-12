@@ -1,0 +1,214 @@
+# Alerts from outside the host, to Telegram (ADR-178 §4, docs/ops/AWS-SETUP.md step 10.5, TASK-235).
+#
+# Workload account 176202287034, region us-east-2 (the region SCP p-cflc734f allows nothing else).
+# Created in the CloudFormation console from this file; the bot token and the watchdog path are
+# NoEcho parameters typed there, never committed.
+#
+# One Lambda, two jobs:
+#
+#   1. SNS -> Telegram. Subscribed here to `jeiger-prod-alerts` (this account, Ohio: the EC2
+#      recovery alarm, and alarm 2 below). `jeiger-prod-health` (management account, N. Virginia:
+#      the Route 53 health check) subscribes it from ITS side — SNS -> Lambda works across regions
+#      and accounts; `HealthTopicPermission` below is what lets it. Email stays on both topics.
+#
+#   2. Dead-man's switch for the cluster's own alerting. Alertmanager sends its always-firing
+#      `Watchdog` to the function URL every minute (infra/observability/config/alertmanager.yaml.tmpl,
+#      receiver `jeiger-watchdog`); each POST on the secret path counts one `Jeiger/AlertmanagerWatchdog`.
+#      Alarm `jeiger-prod-watchdog-silent` fires when ten minutes pass without one — the host down,
+#      k3s down, Prometheus or Alertmanager dead — to `jeiger-prod-alerts`, so email and Telegram.
+#      Its actions start DISABLED (`WatchdogAlarmActions=false`): until the observability stack
+#      runs on the host there is no heartbeat and it would only cry wolf. Update the stack to
+#      `true` once `infra/observability/02-verify.sh prod` is green.
+#
+# The function URL is public (AuthType NONE, which Alertmanager needs); anything that is not a POST
+# to the secret path gets a 404 and costs one invocation. The path is a credential: it is sealed into
+# `alertmanager-credentials` as `watchdog-url` (infra/observability/docs/ALERTS.md).
+AWSTemplateFormatVersion: '2010-09-09'
+Description: JEIGER alert relay — SNS alarms to Telegram, and the Alertmanager Watchdog heartbeat (TASK-235).
+
+Parameters:
+  TelegramBotToken:
+    Type: String
+    NoEcho: true
+    Description: The @jeiger_bot_for_alerts token (the same bot Alertmanager uses).
+  TelegramChatId:
+    Type: String
+    Default: '-5430869167'
+    AllowedPattern: '^-?[0-9]+$'
+    Description: The alert group's chat ID (infra/observability/config/alerting.prod.env).
+  WatchdogPath:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    AllowedPattern: '^[A-Za-z0-9]+$'
+    Description: A random path secret, letters and digits, 32+ characters (e.g. openssl rand -hex 24).
+  AlertsTopicArn:
+    Type: String
+    Default: arn:aws:sns:us-east-2:176202287034:jeiger-prod-alerts
+  HealthTopicArn:
+    Type: String
+    Default: arn:aws:sns:us-east-1:960683359172:jeiger-prod-health
+  WatchdogAlarmActions:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Turn on once Alertmanager on the host is sending Watchdog (see the header).
+
+Conditions:
+  WatchdogActionsOn: !Equals [!Ref WatchdogAlarmActions, 'true']
+
+Resources:
+  RelayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: jeiger-alert-relay
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: put-watchdog-metric
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: '*'
+                Condition:
+                  StringEquals: { 'cloudwatch:namespace': Jeiger }
+
+  Relay:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: jeiger-alert-relay
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt RelayRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      Environment:
+        Variables:
+          BOT_TOKEN: !Ref TelegramBotToken
+          CHAT_ID: !Ref TelegramChatId
+          WATCHDOG_PATH: !Ref WatchdogPath
+      Code:
+        ZipFile: |
+          import hmac, json, os, urllib.parse, urllib.request
+          import boto3
+
+          cw = boto3.client("cloudwatch")
+
+          def send(text):
+              body = urllib.parse.urlencode({
+                  "chat_id": os.environ["CHAT_ID"],
+                  "text": text[:4000],
+                  "disable_web_page_preview": "true",
+              }).encode()
+              url = "https://api.telegram.org/bot" + os.environ["BOT_TOKEN"] + "/sendMessage"
+              urllib.request.urlopen(url, body, timeout=10).read()
+
+          def fmt(sns):
+              msg = sns.get("Message", "")
+              try:
+                  m = json.loads(msg)
+              except ValueError:
+                  m = None
+              if isinstance(m, dict) and "AlarmName" in m:
+                  return "[%s] %s\n%s\n%s · %s" % (
+                      m.get("NewStateValue", "?"), m["AlarmName"],
+                      m.get("NewStateReason", ""), m.get("Region", ""),
+                      m.get("AWSAccountId", ""))
+              return "%s\n%s" % (sns.get("Subject") or "AWS notification", msg)
+
+          def handler(event, context):
+              if "Records" in event:
+                  for r in event["Records"]:
+                      if r.get("EventSource") == "aws:sns":
+                          send(fmt(r["Sns"]))
+                  return {}
+              http = event.get("requestContext", {}).get("http", {})
+              want = "/" + os.environ["WATCHDOG_PATH"]
+              if http.get("method") != "POST" or not hmac.compare_digest(
+                      event.get("rawPath", ""), want):
+                  return {"statusCode": 404}
+              cw.put_metric_data(Namespace="Jeiger", MetricData=[
+                  {"MetricName": "AlertmanagerWatchdog", "Value": 1, "Unit": "Count"}])
+              return {"statusCode": 200, "body": "ok"}
+
+  RelayUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Relay.Arn
+      AuthType: NONE
+
+  # Function URLs created since October 2025 need BOTH permissions (Lambda developer guide,
+  # "Control access to Lambda function URLs"); the second is held to calls through the URL.
+  UrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+  UrlFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+
+  AlertsTopicPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref AlertsTopicArn
+  AlertsSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertsTopicArn
+      Protocol: lambda
+      Endpoint: !GetAtt Relay.Arn
+
+  # The management account subscribes from its side (AWS-SETUP.md step 10.5).
+  HealthTopicPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Relay
+      Action: lambda:InvokeFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref HealthTopicArn
+
+  WatchdogSilentAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: jeiger-prod-watchdog-silent
+      AlarmDescription: >-
+        No Alertmanager Watchdog heartbeat for 10 minutes: the host, k3s or the cluster's alerting
+        is down. infra/k8s/bootstrap/docs/NODE-DOWN.md.
+      Namespace: Jeiger
+      MetricName: AlertmanagerWatchdog
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 10
+      DatapointsToAlarm: 10
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      ActionsEnabled: !If [WatchdogActionsOn, true, false]
+      AlarmActions: [!Ref AlertsTopicArn]
+      OKActions: [!Ref AlertsTopicArn]
+
+Outputs:
+  FunctionArn:
+    Description: Subscribe jeiger-prod-health (management account, us-east-1) to this.
+    Value: !GetAtt Relay.Arn
+  FunctionUrl:
+    Description: Alertmanager's watchdog-url is this followed by the WatchdogPath (no slash between — this ends in one).
+    Value: !GetAtt RelayUrl.FunctionUrl

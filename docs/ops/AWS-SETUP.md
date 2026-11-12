@@ -205,8 +205,22 @@ Two topics, because each alarm must notify a topic in its own account and region
 | management (global) | Route 53 health check `jeiger-api-ready` (`d1a1cdc7-dc80-5102-0985-1f7b1533e0cb`) — HTTPS, 30 s, threshold 3, SNI on        |
 | management, N. Va.  | alarm `jeiger-api-ready-down` — `HealthCheckStatus` Minimum < 1 for 1 × 1 min → `jeiger-prod-health` on ALARM **and** on OK |
 
-5. Telegram: SNS cannot post to Telegram by itself. TASK-235 adds a small Lambda in the workload account
-   (Ohio) subscribed to both topics, using the existing bot; email covers the gap until then.
+5. Telegram, and a dead-man's switch: SNS cannot post to Telegram by itself, so the stack
+   `jeiger-alert-relay` (`infra/aws/jeiger-alert-relay.yaml`) adds one Lambda. Email covers the gap until it
+   exists.
+   1. **Workload account, Ohio:** CloudFormation → Create stack → With new resources → Upload a template file
+      → `infra/aws/jeiger-alert-relay.yaml` → stack name `jeiger-alert-relay`. Parameters: `TelegramBotToken`
+      = the @jeiger_bot_for_alerts token; `WatchdogPath` = 48 random hex characters (on the host:
+      `openssl rand -hex 24`; keep it for step 11.5 only); leave the rest. Acknowledge IAM → Submit:
+      <https://us-east-2.console.aws.amazon.com/cloudformation/home?region=us-east-2#/stacks/create>
+      It subscribes the Lambda to `jeiger-prod-alerts` itself.
+   2. **Management account, N. Virginia:** SNS → Topics → `jeiger-prod-health` → Create subscription →
+      Protocol **AWS Lambda**, Endpoint = the stack's `FunctionArn` output → Create:
+      <https://us-east-1.console.aws.amazon.com/sns/v3/home?region=us-east-1#/topics>
+   3. Test: SNS → `jeiger-prod-alerts` → Publish message → any text. It arrives by email and in the Telegram
+      group.
+   4. Alarm `jeiger-prod-watchdog-silent` comes with the stack, its actions **off** until the host sends a
+      heartbeat (step 11.5).
 
 ## 11. Connect, and hand over to TASK-235
 
@@ -221,6 +235,10 @@ Two topics, because each alarm must notify a topic in its own account and region
 4. When `configure-offsite.sh prod` asks for keys: **management account** → IAM → Users → `jeiger-offsite` →
    Security credentials → **Create access key** (use case "Application running outside AWS") → paste into
    the hidden prompt → close the page. Endpoint: `https://s3.us-east-1.amazonaws.com`.
+5. The Watchdog heartbeat: seal `watchdog-url` = the relay stack's `FunctionUrl` output followed by the
+   `WatchdogPath` (`infra/observability/docs/ALERTS.md`), install observability, and once
+   `02-verify.sh prod` is green update the stack with `WatchdogAlarmActions` = `true`. From then on, a
+   stopped host is an email and a Telegram message within ~10 minutes, and the Route 53 check within ~2.
 
 ## 12. After two to four stable weeks
 

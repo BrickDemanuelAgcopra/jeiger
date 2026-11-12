@@ -148,12 +148,20 @@ route:
     # a dead-man's switch. It must not page anybody, and it must not be dropped
     # either, or there is nothing to watch for.
     #
-    # Wiring it to an external dead-man's-switch service is P109's; until then it
-    # goes to a receiver that does nothing, and `02-verify.sh` asserts it is
-    # firing, which at least proves the rule pipeline is alive.
-    - receiver: jeiger-null
+    # Since TASK-235 it goes OFF the host, every minute, to the AWS relay
+    # (infra/aws/jeiger-alert-relay.yaml): CloudWatch alarm
+    # `jeiger-prod-watchdog-silent` emails and Telegrams when ten minutes pass
+    # without one. The URL is a credential (`watchdog-url` in
+    # alertmanager-credentials). `01-install.sh` rewrites the marked line below to
+    # `jeiger-null` when that key is absent — a webhook with no URL file would fail
+    # every minute and page through the chart's AlertmanagerFailedToSendAlerts.
+    # `02-verify.sh` still asserts Watchdog is firing.
+    - receiver: jeiger-watchdog # WATCHDOG_ROUTE
       matchers:
         - 'alertname = Watchdog'
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
       continue: false
 
     # `InfoInhibitor` is the other kube-prometheus-stack special: it exists only
@@ -279,6 +287,15 @@ receivers:
         # In the chat when somebody looks; no sound, no buzz. See the header.
         disable_notifications: true
         message: *telegram_message
+
+  # -------------------------------------------------------------------------
+  # The dead-man's-switch heartbeat (see the Watchdog route). Read at send time,
+  # like the bot token; never resolved, since Watchdog never stops firing.
+  - name: jeiger-watchdog
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/alertmanager-credentials/watchdog-url
+        send_resolved: false
+        max_alerts: 1
 
   # -------------------------------------------------------------------------
   # Deliberately empty. An Alertmanager receiver with no notifier configured
