@@ -1,4 +1,15 @@
-- [ ] TASK-235 · OPS (PDD §16, ADR-178, ADR-046, PRD §12 q191 q1346) · **Production moves to one AWS EC2 instance in Ohio (`us-east-2`)** (owner, 2026-11-10; Ohio 2026-11-11, ADR-178 §1).
+- [x] TASK-235 · 2026-11-12 · OPS (PDD §16, ADR-178, ADR-046, PRD §12 q191 q1346) · infra/helm/jeiger/values-prod.yaml, infra/k8s/data (overlays/prod, base/minio/offsite-mirror*, base/backup-verify/verify.sh, configure-offsite.sh), infra/k8s/bootstrap (00–03, 06, cutover-from-contabo.sh, docs/NODE-DOWN.md, docs/RESTORE-EC2.md), infra/observability (values, 01-install.sh, 02-verify.sh, alertmanager.yaml.tmpl), infra/aws/jeiger-alert-relay.yaml, infra/release/kubeconfig.sh, docs/RELEASE.md, docs/ops/AWS-SETUP.md, docs/adr/ADR-178 · verification:
+  - Cutover (earlier session, ~05:30 UTC): PostgreSQL old/new row counts identical (`pg-old.counts` = `pg-new.counts`), Cassandra tables copied with counts in `/root/cutover/cql-counts.txt`, media 213 + 213 objects, OpenSearch reindexed (business 8, product 32); DNS → EIP 3.14.206.214; Contabo frozen, then cancelled 2026-11-12.
+  - `deploy.yml` end to end on the new host: v0.7.36 (run 43244270693) and v0.7.37 (run 43259226079), OIDC login + Helm + smoke all green.
+  - Off-site: `offsite-mirror` → `jeiger-prod-offsite-virginia` every 10 min; 27 pg-backups objects incl. a fresh base backup (15:50 UTC), 213 + 213 media; versioning Enabled.
+  - Observability: `02-verify.sh prod` 68 PASS / 0 FAIL after CPU right-sizing (apps 1.32 → 0.57 cores, CoreDNS 1, node 3.645/4).
+  - Instance stop (19:12:24 UTC): Route 53 alarm 19:15:00 (2.6 min), Watchdog alarm 19:26:02 (13.5 min, email + Telegram), site back 19:29:18. Found: every `jeiger-prod-health` subscription pending → relay now self-confirms (345848b0, a49583ba); test through the topic reached Telegram 20:12:12. The two email subscriptions on that topic still need the owner's confirmation.
+  - Restore into another AZ (22:13–22:33 UTC): 21:14 snapshot pair → isolated VPC in us-east-2b; `03-verify.sh prod` 71 PASS / 0 FAIL, backup restored with row counts. Found and fixed: the Node's stale InternalIP crash-loops k3s (runbook step added) and the nightly restore pod could not schedule (verify.sh request 250m → 100m). Test resources deleted.
+  - Privacy policy v2 and law-enforcement page v2 published (servers in the US, AWS); legal source `260a2a10` on `ops/legal-pages`.
+  - `pnpm lint typecheck` clean; `vitest run test/infra/` 1033 passed.
+
+  Original task:
+  - [ ] TASK-235 · OPS (PDD §16, ADR-178, ADR-046, PRD §12 q191 q1346) · **Production moves to one AWS EC2 instance in Ohio (`us-east-2`)** (owner, 2026-11-10; Ohio 2026-11-11, ADR-178 §1).
   - **Why:** three Contabo VPS gave quorum fragility, a provider-slow disk (jeiger-2) and the 2026-11-05 incident (TASK-232) without automatic recovery or snapshots. ADR-178 records the decision, the sizing and the cost.
   - **Owner (console, `docs/ops/AWS-SETUP.md`):** steps 0–10 — the `JeigerOrgAdmin` role into the workload account (done), MFA and budgets, vCPU quota (16 requested), the Virginia off-site bucket in the management account, the backup-only IAM user, the instance role, the security group, `r7i.xlarge` (development phase) with a 200 GiB gp3 data volume, the Elastic IP, hourly snapshots, and alerts from Route 53 and CloudWatch.
   - **Scope (repo, mine):**

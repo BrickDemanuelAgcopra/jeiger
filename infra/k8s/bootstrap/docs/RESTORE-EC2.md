@@ -10,8 +10,12 @@ archive (`infra/k8s/data/docs/PITR.md`, ≤ 15 min behind), but only after the c
 
 **Every step is a write and the owner's** (console, Session Manager). Claude verifies read-only.
 
-**Status:** written before the first rehearsal. TASK-235's acceptance runs it once into another AZ and
-`03-verify.sh prod` must pass. Until then, treat each step as untested.
+**Rehearsed 2026-11-12** (TASK-235 acceptance): the 21:14 UTC hourly pair restored into `us-east-2b`, in a
+separate VPC with no internet gateway (Session Manager through interface endpoints, so the copy could not email,
+charge or write to the off-site bucket). `03-verify.sh prod` on the copy: **71 PASS, 0 FAIL**, the backup restored
+with its row counts. Timings from the first command: instance running 0:31, Session Manager 2:09, step 5 done
+5:00, k3s stable 10:02 (after the Node-IP fix below, found by this rehearsal), verified 19:24. Without the
+detour, about 10 minutes to a running cluster, plus the Elastic IP move and the checks.
 
 ## 1. Pick the snapshot pair — workload account, Ohio
 
@@ -67,8 +71,17 @@ systemctl daemon-reload
 args="$(systemctl show k3s -p ExecStart --value | sed -n 's/.*argv\[\]=\([^;]*\);.*/\1/p')"
 $args --cluster-reset                                  # ends: "restart without --cluster-reset"
 systemctl start k3s
-k3s kubectl get nodes -o wide                         # jeiger-prod-1 Ready, INTERNAL-IP = NEW_IP
+# The Node object restored from etcd still carries the OLD InternalIP, and k3s's network-policy controller
+# shuts k3s down within a minute ("failed to find interface with specified node ip") before the kubelet can
+# correct it. Correct it in the window each restart leaves (found by the 2026-11-12 rehearsal):
+NODE=$(k3s kubectl get nodes -o name 2>/dev/null | head -1); NODE=${NODE:-node/ip-172-31-6-139}
+for i in $(seq 1 60); do k3s kubectl patch "$NODE" --subresource=status   -p "{\"status\":{\"addresses\":[{\"type\":\"InternalIP\",\"address\":\"$NEW_IP\"}]}}" && break; sleep 3; done
+sleep 90; systemctl show k3s -p NRestarts --value         # stops rising once the patch has landed
+k3s kubectl get nodes -o wide                         # Ready, INTERNAL-IP = NEW_IP
 ```
+
+A restore with internet pulls any image the node had not cached (KEDA's, in the rehearsal); an isolated
+rehearsal shows those pods in `ImagePullBackOff`, which is expected.
 
 The node name is pinned (`--node-name=jeiger-prod-1`, `02-install-k3s.sh`), so every local-path volume
 still finds its node. A host installed before that flag existed registers under its old hostname

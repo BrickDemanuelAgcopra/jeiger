@@ -110,9 +110,13 @@ ${pull_secrets}
   storage:
     storageClass: ${STORAGE_CLASS}
     size: ${RESTORE_STORAGE}
+  # CPU request 100m (was 250m): on the one 4-vCPU EC2 host the stores, apps and
+  # observability already ask ~3.65 cores, and 250m left this pod Pending
+  # ("Insufficient cpu") in the TASK-235 restore test, so the nightly check
+  # would never have run. A replay needs little reserved; the 2-core limit stays.
   resources:
     requests:
-      cpu: 250m
+      cpu: 100m
       memory: 512Mi
     limits:
       cpu: '2'
