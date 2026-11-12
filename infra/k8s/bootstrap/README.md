@@ -135,8 +135,13 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 # --- cluster -------------------------------------------------------------------------------------
 ./03-apply-cluster-config.sh
 ./04-install-addons.sh
-# The Contabo sealing key, so every committed SealedSecret decrypts (docs/SEALED-SECRETS.md,
-# "Restoring it into a rebuilt cluster"); the file comes from the owner's offline backup.
+# The Contabo sealing keys, so every committed SealedSecret decrypts (docs/SEALED-SECRETS.md,
+# "Restoring it into a rebuilt cluster"). No SSH reaches this host, so the keys cross as one pasted line:
+#   on jeiger-2 (SSH as before):  sudo k3s kubectl -n kube-system get secret \
+#     -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml | gzip -9 | base64 -w0; echo
+#   (no `=active`: every rotated key, or older SealedSecrets stay sealed). Copy that one line, then here:
+read -r -s KEYS_B64 && printf '%s' "$KEYS_B64" | base64 -d | gunzip > /root/sealed-secrets-key.backup.yaml \
+  && unset KEYS_B64 && grep -c 'kind: Secret' /root/sealed-secrets-key.backup.yaml   # paste, Enter; prints the key count
 kubectl apply -f /root/sealed-secrets-key.backup.yaml && shred -u /root/sealed-secrets-key.backup.yaml
 kubectl -n kube-system rollout restart deployment/sealed-secrets-controller
 kubectl -n kube-system rollout status deployment/sealed-secrets-controller
