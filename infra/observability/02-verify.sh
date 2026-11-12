@@ -326,13 +326,18 @@ check_target 'prometheus-node-exporter' 'node-exporter (the disk alert s only so
 # addresses, so ALL THREE must be up — two of three is a node whose k3s never got
 # `etcd-expose-metrics` (infra/k8s/bootstrap/08-etcd-metrics.sh), and its etcd
 # alerts would be silent for exactly the node that needs them.
+#
+# How many is "all" is counted from the nodes carrying the etcd role: three on the
+# Contabo fleet, ONE on the EC2 host (ADR-178), where a fixed 3 failed a healthy
+# install (TASK-235, 2026-11-12).
 if [[ $JEIGER_ENV == prod ]]; then
+  etcd_want="$(kube get nodes -l node-role.kubernetes.io/etcd=true --no-headers 2>/dev/null | grep -c . || true)"
   etcd_up="$(probe --get --data-urlencode 'query=sum(up{job="kube-etcd"})' \
     "${PROM}/api/v1/query" || true)"
-  if grep -q '"value":\[[0-9.]*,"3"\]' <<<"$etcd_up"; then
-    pass 'etcd: 3/3 members scraped (kube-etcd)'
+  if [[ $etcd_want -gt 0 ]] && grep -q "\"value\":\\[[0-9.]*,\"${etcd_want}\"\\]" <<<"$etcd_up"; then
+    pass "etcd: ${etcd_want}/${etcd_want} members scraped (kube-etcd)"
   else
-    fail "etcd: not 3/3 members scraped (kube-etcd). Run
+    fail "etcd: not ${etcd_want}/${etcd_want} members scraped (kube-etcd). Run
         sudo infra/k8s/bootstrap/08-etcd-metrics.sh --verify on each server; a member
         missing here has no etcd alerting. Prometheus answered:
         $(head -c 300 <<<"$etcd_up")"
