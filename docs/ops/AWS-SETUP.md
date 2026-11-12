@@ -214,9 +214,14 @@ Two topics, because each alarm must notify a topic in its own account and region
       `openssl rand -hex 24`; keep it for step 11.5 only); leave the rest. Acknowledge IAM → Submit:
       <https://us-east-2.console.aws.amazon.com/cloudformation/home?region=us-east-2#/stacks/create>
       It subscribes the Lambda to `jeiger-prod-alerts` itself.
-   2. **Management account, N. Virginia:** SNS → Topics → `jeiger-prod-health` → Create subscription →
-      Protocol **AWS Lambda**, Endpoint = the stack's `FunctionArn` output → Create:
-      <https://us-east-1.console.aws.amazon.com/sns/v3/home?region=us-east-1#/topics>
+   2. **Management account, N. Virginia, CloudShell** (the console refuses a Lambda in another account, and
+      the workload account cannot subscribe itself: the region SCP denies it SNS in `us-east-1`):
+      `aws sns subscribe --region us-east-1 --topic-arn arn:aws:sns:us-east-1:960683359172:jeiger-prod-health
+      --protocol lambda --notification-endpoint <FunctionArn>`. SNS holds it PendingConfirmation until the
+      relay opens the confirmation link, which it does by itself (it posts "Relay subscribed to …" to the
+      group). Check with `aws sns list-subscriptions-by-topic`: the Lambda row shows an ARN, not
+      `PendingConfirmation`. **Done 2026-11-12** after the instance-stop test showed the Route 53 alarm
+      reaching nobody; the topic's two **email** subscriptions were also still pending (confirm the AWS emails).
    3. Test: SNS → `jeiger-prod-alerts` → Publish message → any text. It arrives by email and in the Telegram
       group.
    4. Alarm `jeiger-prod-watchdog-silent` comes with the stack, its actions **off** until the host sends a
