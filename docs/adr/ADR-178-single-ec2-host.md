@@ -109,20 +109,24 @@ and `us-east-2`, which cost the same, in Consequences:
 
 ### 3. Durability and recovery
 
-| Layer                | Mechanism                                                                                                             | Recovery point      |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                      | none lost           |
-| Volume loss, AZ loss | Data Lifecycle Manager: hourly EBS snapshots kept 48 h, daily kept 7 days; restore into another AZ                    | ≤ 1 h               |
-| PostgreSQL           | CNPG → MinIO `pg-backups` → **replicated off-host to S3 in `us-east-1`, management account** (`configure-offsite.sh`) | ≤ 5 min             |
-| Media                | MinIO bucket mirrored to the same Virginia bucket (added in TASK-235)                                                 | ≤ 24 h              |
-| OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                                | none (derived)      |
-| Redis                | sessions, quotas and queues; not restored                                                                             | users sign in again |
+| Layer                | Mechanism                                                                                                                 | Recovery point      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                          | none lost           |
+| Volume loss, AZ loss | Data Lifecycle Manager: hourly EBS snapshots kept 48 h, daily kept 7 days; restore into another AZ                        | ≤ 1 h               |
+| PostgreSQL           | CNPG → MinIO `pg-backups` → **copied off-host to S3 in `us-east-1`, management account, every 10 min** (`offsite-mirror`) | ≤ 15 min            |
+| Media                | both media buckets copied by the same job to the same Virginia bucket                                                     | ≤ 15 min            |
+| OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                                    | none (derived)      |
+| Redis                | sessions, quotas and queues; not restored                                                                                 | users sign in again |
 
 The Virginia bucket (`jeiger-prod-offsite-virginia`) answers PRD §12 q191 ("not yet off-site") with a target
 outside the host's region **and** account, so neither a regional incident nor a compromised workload account
 reaches it.
-`configure-offsite.sh` keeps working as written: it takes an S3 endpoint and keys, which are an IAM user
-scoped to that one bucket.
+The copy is the `offsite-mirror` CronJob (`infra/k8s/data/base/minio/offsite-mirror-cronjob.yaml`), an
+`mc mirror --overwrite --remove` of `pg-backups`, `media-private` and `media-public` every ten minutes, each
+under its own prefix. **Not** MinIO's server-side replication, which this ADR first assumed: `mc replicate`
+targets only another MinIO deployment, and MinIO's docs point at `mc mirror` for AWS S3 (TASK-235).
+`configure-offsite.sh` writes the keys of the backup-only IAM user (no `s3:DeleteObjectVersion`, so a
+removal is a delete marker the 30-day noncurrent rule expires) into the `offsite-target` Secret.
 
 ### 4. The 2026-11-05 lesson applies harder to one host
 
@@ -162,8 +166,9 @@ after the cut as the rollback path, then cancelled. There is no staging environm
   ever costs too much, is PostgreSQL to RDS Multi-AZ first, since it holds the transactional truth.
 - **No more quorum failures:** no Sentinel TILT, no Cassandra hint backlog, no StatefulSet stuck
   `Terminating` on an unreachable node.
-- **Cost in `us-east-2`, development phase (`r7i.xlarge`) ~$230–250 a month on demand** (instance $0.2646/h
-  ≈ $193; gp3 240 GB at $0.08 ≈ $19; the rest as below). **At `r7i.2xlarge`, ~$470–520 on demand, ~$340–390
+- **Cost in `us-east-2`, development phase (`r7i.xlarge`) ~$256–306 a month on demand** (instance $0.2646/h
+  ≈ $193; gp3 240 GB at $0.08 ≈ $19; the rest as below, $44–94 — the ~$230–250 first written here left them
+  out; the $300 budget alert sits at the top of that range). **At `r7i.2xlarge`, ~$470–520 on demand, ~$340–390
   with a 1-year Compute Savings Plan** bought after two to four weeks of stable running (instance $0.5292/h
   ≈ $386 → ~$255 committed; gp3 460 GB at $0.08 ≈ $37; snapshots ~$10–25; S3 in Virginia ~$10–20; Elastic IP ~$4; egress beyond 100 GB ~$0.09/GB, about
   $15–40; health check and alarms ~$5). These are list prices from third-party

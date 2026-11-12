@@ -206,16 +206,17 @@ describe('data-plane quotas (TASK-108q)', () => {
   });
 
   it.each([
-    ['staging', 22.55],
+    ['staging', 23.05],
     // One store of each on the EC2 host (ADR-178): no Sentinel, no HAProxy, one jmx-exporter.
-    ['prod', 11.55],
+    ['prod', 12.05],
   ] as const)(
     '%s-data peaks at the limits.cpu 10-quotas.yaml records (%s), every sidecar and exporter it runs included',
     (env, recorded) => {
       // TASK-108r raised each Sentinel 100m -> 500m (+1.2 per namespace), and
       // TASK-108z each Cassandra jmx-exporter 200m -> 1 CPU (+2.4). TASK-169f
       // raised redis-haproxy 200m -> 500m (2 replicas + 1 surge: +0.9) and each
-      // redis-exporter 100m -> 250m (3 pods: +0.45). The quota file's table
+      // redis-exporter 100m -> 250m (3 pods: +0.45). TASK-235's offsite-mirror
+      // CronJob adds 500m to both. The quota file's table
       // states these peaks; this keeps the table honest.
       expect(peak(env)['limits.cpu']).toBeCloseTo(recorded, 6);
     },

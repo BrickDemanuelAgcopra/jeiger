@@ -123,8 +123,9 @@ Until this runs, a backup that restores is a backup on the same hosts
 
 ```sh
 cd ~/jeiger-k8s/data
-sudo ./configure-offsite.sh prod            # endpoint, bucket, two hidden keys
-sudo ./configure-offsite.sh prod --status   # an hour later: objects replicated
+sudo ./configure-offsite.sh prod            # endpoint, bucket, two hidden keys; runs the first copy
+sudo ./configure-offsite.sh prod --status   # target, last good copy, lag under 15 min
 ```
 
-Done: `--status` shows the rule and no failed objects.
+Done: `--status` exits 0. (Since TASK-235 the target is AWS S3, docs/ops/AWS-SETUP.md step 11.4; the
+Contabo Object Storage steps above are history.)

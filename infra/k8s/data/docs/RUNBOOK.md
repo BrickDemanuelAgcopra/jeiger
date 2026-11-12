@@ -35,32 +35,37 @@ page — and it is **not a disaster-recovery plan**. A fire, a provider account
 suspension, or an attacker with cluster-admin takes the database and the backups
 together.
 
-What closes that gap is replication of the `pg-backups` bucket to **Contabo
-Object Storage**, off-cluster. MinIO is the only pod in either data namespace
-that carries `jeiger.com/egress-internet: "true"`, precisely so it can do this
-and so the databases cannot. Configuring it needs Contabo credentials, which is
-a prerequisite this repository does not have yet (the same list as the DNS and
-the VPS access P36 deferred). `configure-offsite.sh <env>` sets it up (keys at
-hidden prompts, never an argument; `docs/ops/FIRST-RELEASE.md` §7), and
-`configure-offsite.sh <env> --status` shows the rule and its lag.
+What closes that gap is the **`offsite-mirror` CronJob** (ADR-178 §3, TASK-235):
+every ten minutes, `mc mirror --overwrite --remove` of `pg-backups`,
+`media-private` and `media-public` into the S3 bucket
+`jeiger-prod-offsite-virginia` (management account, N. Virginia), a prefix per
+bucket. It is the only pod in the data namespace carrying
+`jeiger.com/egress-internet: "true"`, so the databases — and MinIO — have no
+route out. `configure-offsite.sh <env>` writes its target (keys at hidden
+prompts, into the `offsite-target` Secret; `docs/ops/AWS-SETUP.md` step 11.4) and
+runs the first copy; `configure-offsite.sh <env> --status` shows the last good
+copy and fails when it is more than 15 minutes old. Until the Secret exists,
+each run logs "not configured" and succeeds.
 
-**The off-site copy does not protect against a cluster-admin.** MinIO keeps the
-Contabo access and secret key in its replication target configuration, because
-a running replication has to read them from there — so anyone who can exec into
-the MinIO pod (or read its volume) can read keys that write to, and delete from,
-the remote bucket. What the copy covers is the loss of the cluster itself: a
-fire, a provider suspension, a bad `local-path` volume. Two things narrow the
-rest, and neither closes it:
+Why not MinIO's own bucket replication, which this section used to describe:
+`mc replicate` only targets another MinIO deployment; for AWS S3 the MinIO docs
+point at `mc mirror`.
 
-- The rule replicates `delete-marker` and **not** `delete`. A marker only hides
-  a version; a versioned delete is the permanent removal of one, and replicating
-  it would let a local deletion erase the off-site copy too. Retention on the
-  remote is therefore a lifecycle rule on the Contabo bucket (expire noncurrent
-  versions after the window you want), set there, never by replication.
-- Object lock on the remote bucket, if Contabo offers it for the region, is
-  what would make the copy hold against someone holding those keys. Until then,
-  treat the Contabo keys as cluster-admin-readable and rotate them in the
-  Contabo panel if cluster-admin is ever suspected to be compromised.
+**The off-site copy does not protect against a cluster-admin.** The keys are in
+the `offsite-target` Secret, so anyone who can read Secrets in `<env>-data` can
+read keys that write to the remote bucket. What the copy covers is the loss of
+the host or the workload account. Two things narrow the rest:
+
+- The IAM user `jeiger-offsite` has `s3:DeleteObject` but **not**
+  `s3:DeleteObjectVersion`. On the versioned bucket a delete — `--remove`
+  following a local retention expiry, or an attacker with the keys — is a
+  delete marker: it hides a version and destroys nothing. Retention is the
+  bucket's own lifecycle rule (noncurrent versions deleted after 30 days).
+- The job refuses to mirror an **empty** source bucket, so a fresh or wiped
+  MinIO cannot hide everything off-site through `--remove`.
+
+Rotate the key in IAM (management account) if cluster-admin is ever suspected to
+be compromised: delete the Secret, re-run `configure-offsite.sh`.
 
 **Until that is configured, `03-verify.sh` proving the restore works proves the
 archive is intact, not that it is safe.** The distinction is worth keeping sharp:
@@ -69,8 +74,8 @@ is gone.
 
 **Production, 2026-10-12 (TASK-096c):** `03-verify.sh prod` passed 68/0 on the
 three-node cluster, the restore included (`evidence/acceptance-prod.txt`). That
-proves the archive restores — on the same hosts. Off-cluster replication is
-still not configured, so the paragraph above holds for production unchanged.
+proves the archive restores — on the same hosts. Off-cluster copying was not
+configured on Contabo; on the EC2 host it is `configure-offsite.sh prod` (TASK-235).
 
 **The Cassandra snapshots have the same shape, only more so.** `nodetool
 snapshot` makes hard links to the current SSTables _on the same volume_. It

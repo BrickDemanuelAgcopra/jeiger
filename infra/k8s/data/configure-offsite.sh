@@ -1,41 +1,35 @@
 #!/usr/bin/env bash
-# Replicate the PostgreSQL backup bucket off the cluster, to Contabo Object
-# Storage (TASK-096c's "left"; docs/RUNBOOK.md, "What this backup is NOT").
+# Point the off-site copy at its bucket (ADR-178 §3, TASK-235; docs/RUNBOOK.md,
+# "What this backup is NOT").
 #
-#   sudo ./configure-offsite.sh prod          # asks for the endpoint and the keys
-#   sudo ./configure-offsite.sh prod --status # what is configured, and its lag
+#   sudo ./configure-offsite.sh prod          # asks for the bucket and the keys, runs the first copy
+#   sudo ./configure-offsite.sh prod --status # the target, the last good copy, and the lag
 #
-# Until this has run, a restore that `03-verify.sh` proves is a restore from
-# the same hosts the database runs on: a provider suspension or a fire takes
+# The copy itself is the `offsite-mirror` CronJob (base/minio/offsite-mirror.sh):
+# every ten minutes, `mc mirror` of `pg-backups`, `media-private` and
+# `media-public` into one S3 bucket, a prefix each. This script writes the one
+# thing the CronJob lacks — the `offsite-target` Secret — and proves it works
+# by running a copy at once.
+#
+# WHY NOT `mc replicate` (what this script did before TASK-235): MinIO's
+# server-side replication only targets another MinIO deployment, and the
+# off-site bucket is AWS S3 (`jeiger-prod-offsite-virginia`, management
+# account, us-east-1; docs/ops/AWS-SETUP.md steps 3–4).
+#
+# Until a copy has succeeded, a restore that `03-verify.sh` proves is a restore
+# from the same host the database runs on: losing the host or the account takes
 # the database and its backups together.
 #
-# What the copy does NOT protect against is a cluster-admin. MinIO keeps the
-# Contabo keys in its replication target, so whoever can exec into the MinIO
-# pod can read keys that write to the remote bucket (RUNBOOK.md, "What this
-# backup is NOT"). Within that limit the rule keeps the remote from following
-# a destruction made locally: it replicates `delete-marker` (a marker hides a
-# version and destroys nothing, so the remote's listing follows a retention
-# expiry) and NOT `delete` — a versioned delete, the permanent removal of one
-# version, which would otherwise erase the off-site copy along with the local
-# one. Retention on the remote is its own lifecycle rule, not replication.
+# What the copy does NOT protect against is a cluster-admin: the keys live in a
+# Secret in `<env>-data`, readable by anyone who can read Secrets there. The IAM
+# user behind them can write and hide (delete-marker) but has no
+# `s3:DeleteObjectVersion`, so it cannot destroy a version; the remote bucket's
+# 30-day noncurrent-version rule is the retention.
 #
-# What it does, inside the MinIO pod (the only pod in `<env>-data` labelled
-# `jeiger.com/egress-internet`, which `allow-egress-internet-optin` lets reach
-# 443 on public addresses and nothing else):
-#
-#   1. creates the remote bucket if it is missing and turns versioning on —
-#      server-side replication refuses a target without it;
-#   2. adds one replication rule on `pg-backups` (existing objects included),
-#      the remote named through an `mc` alias, so the Contabo keys are never a
-#      command-line argument anywhere;
-#   3. prints `mc replicate status`.
-#
-# The keys are asked at hidden prompts and reach the pod on stdin. MinIO keeps
-# them in its own replication target configuration, which is where a running
-# replication has to read them from; nothing is written to this repository.
-#
-# It refuses to add a second rule: changing the target is `mc replicate rm`
-# by hand, with RUNBOOK.md open, not a re-run.
+# The keys are asked at hidden prompts and reach `kubectl` on stdin; nothing is
+# written to this repository or to disk. It refuses to replace an existing
+# target: changing it is `kubectl -n <env>-data delete secret offsite-target`
+# by hand first, with RUNBOOK.md open.
 
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -48,67 +42,97 @@ case "$MODE" in configure | --status) ;; *) die "unknown argument: ${MODE}" ;; e
 
 require_root
 readonly DATA_NS="${ENV_NAME}-data"
-minio_pod="$(kube -n "$DATA_NS" get pods -l app.kubernetes.io/name=minio \
-  -o jsonpath='{.items[0].metadata.name}')"
-[[ -n $minio_pod ]] || die "no MinIO pod in ${DATA_NS} — run 02-deploy.sh ${ENV_NAME} first."
+readonly SECRET=offsite-target
+readonly CRONJOB=offsite-mirror
+# TASK-235 acceptance: replication lag under 15 minutes.
+readonly MAX_LAG_MINUTES=15
 
-# in_minio <script> [args…] — sh inside the MinIO container, `mc` configured
-# for the local server from the pod's own root credentials (never printed) and
-# a writable config directory (the root filesystem is read-only). stdin is
-# passed through.
-in_minio() {
-  local script="$1"
-  shift
-  kube -n "$DATA_NS" exec -i "$minio_pod" -- sh -c '
-    set -eu
-    export MC_CONFIG_DIR=/tmp/.mc
-    export MC_HOST_v="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@127.0.0.1:9000"
-    '"$script" sh "$@"
+kube -n "$DATA_NS" get cronjob "$CRONJOB" >/dev/null 2>&1 ||
+  die "no CronJob ${CRONJOB} in ${DATA_NS} — run 02-deploy.sh ${ENV_NAME} first."
+
+secret_value() {
+  kube -n "$DATA_NS" get secret "$SECRET" -o "jsonpath={.data.$1}" | base64 -d
 }
 
 if [[ $MODE == --status ]]; then
-  in_minio 'mc replicate ls v/pg-backups; echo; mc replicate status v/pg-backups' </dev/null
+  kube -n "$DATA_NS" get secret "$SECRET" >/dev/null 2>&1 ||
+    die "not configured: no ${SECRET} Secret in ${DATA_NS}. Run: sudo ./configure-offsite.sh ${ENV_NAME}"
+  printf 'target:        %s/%s\n' "$(secret_value OFFSITE_ENDPOINT)" "$(secret_value OFFSITE_BUCKET)"
+  last_ok="$(kube -n "$DATA_NS" get cronjob "$CRONJOB" -o jsonpath='{.status.lastSuccessfulTime}')"
+  last_run="$(kube -n "$DATA_NS" get cronjob "$CRONJOB" -o jsonpath='{.status.lastScheduleTime}')"
+  printf 'last schedule: %s\n' "${last_run:-never}"
+  printf 'last success:  %s\n' "${last_ok:-never}"
+  printf '\nlatest jobs:\n'
+  kube -n "$DATA_NS" get jobs -l app.kubernetes.io/component=offsite-mirror \
+    --sort-by=.metadata.creationTimestamp | tail -n 4
+  latest="$(kube -n "$DATA_NS" get jobs -l app.kubernetes.io/component=offsite-mirror \
+    --sort-by=.metadata.creationTimestamp -o name | tail -n 1)"
+  if [[ -n $latest ]]; then
+    printf '\n%s, last lines:\n' "$latest"
+    kube -n "$DATA_NS" logs "$latest" --tail=12 2>/dev/null || printf '  (no log — pod gone)\n'
+  fi
+  [[ -n $last_ok ]] || die 'no copy has succeeded yet.'
+  lag=$((($(date -u +%s) - $(date -u -d "$last_ok" +%s)) / 60))
+  if ((lag > MAX_LAG_MINUTES)); then
+    die "off-site copy is ${lag} min behind (limit ${MAX_LAG_MINUTES})."
+  fi
+  log "off-site lag: ${lag} min (limit ${MAX_LAG_MINUTES})."
   exit 0
 fi
 
-if in_minio 'mc replicate ls v/pg-backups --json' </dev/null | grep -q '"status":"success"'; then
-  die "pg-backups already replicates somewhere (--status shows where). Changing the target is
-'mc replicate rm' by hand first — see the header."
+if kube -n "$DATA_NS" get secret "$SECRET" >/dev/null 2>&1; then
+  die "${SECRET} already exists (--status shows the target). Changing it is
+'kubectl -n ${DATA_NS} delete secret ${SECRET}' by hand first — see the header."
 fi
 
-[[ -t 0 ]] || die 'this asks for keys at hidden prompts: run it in a terminal (ssh -t).'
-printf 'Contabo Object Storage — Customer Control Panel → Object Storage → the region\n'
-printf 'endpoint (e.g. https://sin1.contabostorage.com) and Access keys.\n\n'
-read -rp 'Endpoint URL: ' endpoint
+[[ -t 0 ]] || die 'this asks for keys at hidden prompts: run it in a terminal.'
+printf 'Off-site bucket — docs/ops/AWS-SETUP.md step 11.4 (management account → IAM →\n'
+printf 'Users → jeiger-offsite → Security credentials → Create access key).\n\n'
+read -rp 'Endpoint URL [https://s3.us-east-1.amazonaws.com]: ' endpoint
+endpoint="${endpoint:-https://s3.us-east-1.amazonaws.com}"
 [[ $endpoint =~ ^https://[a-z0-9.-]+$ ]] || die 'expected https://<host>, no path.'
-read -rp "Remote bucket [jeiger-${ENV_NAME}-pg-backups]: " bucket
-bucket="${bucket:-jeiger-${ENV_NAME}-pg-backups}"
+read -rp "Remote bucket [jeiger-${ENV_NAME}-offsite-virginia]: " bucket
+bucket="${bucket:-jeiger-${ENV_NAME}-offsite-virginia}"
 [[ $bucket =~ ^[a-z0-9][a-z0-9.-]{2,62}$ ]] || die 'not a valid bucket name.'
-read -rsp 'Access key (not echoed): ' access_key
+read -rsp 'Access key ID (not echoed): ' access_key
 printf '\n'
-read -rsp 'Secret key (not echoed): ' secret_key
+read -rsp 'Secret access key (not echoed): ' secret_key
 printf '\n'
 [[ -n $access_key && -n $secret_key ]] || die 'both keys are required.'
-[[ $access_key$secret_key != *[@:/]* ]] || die 'a key with @, : or / cannot be carried in an mc alias.'
 
-# The keys are the first two lines of stdin; the endpoint and bucket are
-# arguments, being nothing secret.
-printf '%s\n%s\n' "$access_key" "$secret_key" | in_minio '
-  IFS= read -r ak
-  IFS= read -r sk
-  host="${1#https://}"
-  export MC_HOST_contabo="https://${ak}:${sk}@${host}"
-  unset ak sk
-  mc mb --ignore-existing "contabo/$2"
-  mc version enable "contabo/$2"
-  mc version info "contabo/$2" | grep -qi enabled ||
-    { echo "the remote bucket refused versioning; replication needs it" >&2; exit 1; }
-  mc replicate add v/pg-backups --remote-bucket "contabo/$2" --priority 1 \
-    --replicate "delete-marker,existing-objects"
-  echo
-  mc replicate status v/pg-backups
-' "$endpoint" "$bucket"
+b64() { printf '%s' "$1" | base64 -w0; }
+# The manifest goes to kubectl on stdin: no key is ever an argument or a file.
+kube apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ${SECRET}
+  namespace: ${DATA_NS}
+  labels:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: offsite-mirror
+type: Opaque
+data:
+  OFFSITE_ENDPOINT: $(b64 "$endpoint")
+  OFFSITE_BUCKET: $(b64 "$bucket")
+  OFFSITE_ACCESS_KEY_ID: $(b64 "$access_key")
+  OFFSITE_SECRET_ACCESS_KEY: $(b64 "$secret_key")
+EOF
 unset access_key secret_key
+log "${SECRET} written. Running the first copy now (media included, so it may take a while)…"
 
-log "pg-backups now replicates to ${endpoint}/${bucket}. Check it later with:
+job="${CRONJOB}-first-$(date -u +%Y%m%d%H%M%S)"
+kube -n "$DATA_NS" create job "$job" --from="cronjob/${CRONJOB}" >/dev/null
+# A Job reports Complete or Failed; wait for either, up to the job's own deadline.
+for _ in $(seq 1 2160); do
+  state="$(kube -n "$DATA_NS" get job "$job" \
+    -o jsonpath='{range .status.conditions[?(@.status=="True")]}{.type}{end}')"
+  [[ $state == *Complete* || $state == *Failed* ]] && break
+  sleep 10
+done
+kube -n "$DATA_NS" logs "job/${job}" --tail=40 || true
+[[ ${state-} == *Complete* ]] ||
+  die "the first copy did not complete (${state:-still running}). Read: kubectl -n ${DATA_NS} logs job/${job}"
+
+log "off-site copy works: ${endpoint}/${bucket}. The CronJob repeats it every ten minutes; check with:
   sudo ./configure-offsite.sh ${ENV_NAME} --status"

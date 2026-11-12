@@ -1,0 +1,96 @@
+# Runs base/minio/offsite-mirror.sh every ten minutes (ADR-178 §3, TASK-235):
+# MinIO's buckets → the off-site S3 bucket named by the `offsite-target` Secret.
+#
+# The Secret is written by `configure-offsite.sh <env>` (keys at hidden
+# prompts, never in this repository) and is `optional` here, so the CronJob
+# applies and runs on a cluster that has none — each run then logs "not
+# configured" and exits 0. `configure-offsite.sh <env> --status` reads
+# `.status.lastSuccessfulTime` from this object: that is the off-site lag.
+#
+# THIS IS THE ONLY POD IN THE DATA NAMESPACE THAT MAY CALL OUT, by the
+# `jeiger.com/egress-internet` label that `allow-egress-internet-optin` selects
+# (443 to public addresses, nothing else). MinIO itself carried that label for
+# the server-side replication this job replaces, and no longer does.
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: offsite-mirror
+  labels:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: offsite-mirror
+spec:
+  # Every ten minutes: with a run of a minute or two the copy is at most ~12
+  # minutes behind, under TASK-235's 15-minute acceptance. PostgreSQL closes a
+  # WAL segment at least every 5 minutes (`archive_timeout: 300`).
+  schedule: '*/10 * * * *'
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      # The first run copies everything (media included); later runs copy only
+      # what changed. Forbid keeps a long first run from overlapping the next.
+      activeDeadlineSeconds: 21600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: minio
+            app.kubernetes.io/component: offsite-mirror
+            jeiger.com/egress-internet: 'true'
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: mc
+              image: cgr.dev/chainguard/minio-client:latest-dev@sha256:b32dc636c2b3cc2a4c15fd8f690d5826a255ace61e18a7652296b158895169ca
+              command: [sh, /scripts/offsite-mirror.sh]
+              env:
+                - name: MINIO_ENDPOINT
+                  value: http://minio:9000
+                - name: MINIO_ROOT_USER
+                  valueFrom:
+                    secretKeyRef: { name: minio-root, key: MINIO_ROOT_USER }
+                - name: MINIO_ROOT_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: minio-root, key: MINIO_ROOT_PASSWORD }
+                - name: MC_CONFIG_DIR
+                  value: /tmp/mc
+              # OFFSITE_ENDPOINT, OFFSITE_BUCKET, OFFSITE_ACCESS_KEY_ID,
+              # OFFSITE_SECRET_ACCESS_KEY — absent until configure-offsite.sh.
+              envFrom:
+                - secretRef:
+                    name: offsite-target
+                    optional: true
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+          volumes:
+            - name: scripts
+              configMap:
+                name: minio-offsite-mirror-sh
+            - name: tmp
+              emptyDir: {}

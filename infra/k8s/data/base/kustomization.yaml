@@ -29,6 +29,8 @@ resources:
   - opensearch/certificates.yaml
   - minio/statefulset.yaml
   - minio/provision-job.yaml
+  # TASK-235: the off-site copy to S3 (ADR-178 §3).
+  - minio/offsite-mirror-cronjob.yaml
   - postgres/cluster.yaml
   - postgres/objectstore.yaml
   - postgres/scheduledbackup.yaml
@@ -71,6 +73,12 @@ configMapGenerator:
   - name: minio-provision-sh
     files:
       - minio/provision.sh
+    options:
+      disableNameSuffixHash: true
+
+  - name: minio-offsite-mirror-sh
+    files:
+      - minio/offsite-mirror.sh
     options:
       disableNameSuffixHash: true
 

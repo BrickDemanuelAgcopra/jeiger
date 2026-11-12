@@ -134,10 +134,11 @@ weekly repair, nightly snapshots — in staging. Production is one node at RF=1
 `03-verify.sh` runs against a real cluster and the transcript is in `evidence/`.
 Three things it cannot show, all named in `docs/RUNBOOK.md` as well:
 
-- **The backups are not off-cluster yet.** MinIO runs beside the databases it
-  backs up. The bucket replication to Contabo Object Storage is written down and
-  unconfigured, because the credentials do not exist yet. A nightly restore that
-  passes for a year says nothing about the day the cluster is gone.
+- **The backups are off-cluster only once `configure-offsite.sh` has run.** MinIO
+  runs beside the databases it backs up; the `offsite-mirror` CronJob copies its
+  buckets to S3 in N. Virginia (ADR-178 §3) and logs "not configured" until the
+  `offsite-target` Secret exists. A nightly restore that passes for a year says
+  nothing about the day the cluster is gone.
 - **Anti-affinity is `preferred` in both environments.** Production is one host
   (ADR-178), where `required` rules would only leave pods Pending.
 - **No Cassandra snapshot has been restored.** The CronJob is proven to take

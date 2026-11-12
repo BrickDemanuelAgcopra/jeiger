@@ -78,13 +78,11 @@ spec:
       labels:
         app.kubernetes.io/name: minio
         app.kubernetes.io/component: object-store
-        # THE ONLY POD IN EITHER DATA NAMESPACE THAT MAY CALL OUT.
-        # `allow-egress-internet-optin` (P36) grants egress on :443 to pods
-        # carrying this label and nothing else. MinIO needs it to replicate the
-        # backup bucket to Contabo Object Storage; PostgreSQL, Cassandra, Redis
-        # and OpenSearch never carry it, and that is what makes "no data store
-        # is ever internet-exposed" true in both directions.
-        jeiger.com/egress-internet: 'true'
+        # NO `jeiger.com/egress-internet` (TASK-235). MinIO carried it for
+        # server-side replication to Contabo, which only works between MinIO
+        # deployments; the off-site copy is now the `offsite-mirror` CronJob,
+        # the one pod here that may call out. No data store, MinIO included,
+        # reaches the internet.
     spec:
       securityContext:
         runAsNonRoot: true

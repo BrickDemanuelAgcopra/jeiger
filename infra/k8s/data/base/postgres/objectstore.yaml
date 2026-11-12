@@ -15,14 +15,15 @@
 #            plan: a cluster that loses its nodes loses the backups with them.
 #            Acceptable for staging, where the data is reproducible.
 #
-#   prod     the same in-cluster MinIO, with MinIO replicating the bucket to
-#            Contabo Object Storage. See docs/RUNBOOK.md § "What this backup is
-#            not". Pointing the ObjectStore straight at Contabo would work too
-#            — and would mean every PostgreSQL pod needed internet egress to
-#            archive a WAL segment, because the archive runs in the instance's
-#            own sidecar. Keeping the write target in-cluster is what lets the
-#            databases keep no route off the cluster at all, with exactly one
-#            pod (MinIO) carrying `jeiger.com/egress-internet`.
+#   prod     the same in-cluster MinIO, with the `offsite-mirror` CronJob
+#            copying the bucket to S3 in N. Virginia every ten minutes
+#            (ADR-178 §3). See docs/RUNBOOK.md § "What this backup is not".
+#            Pointing the ObjectStore straight at S3 would work too — and would
+#            mean every PostgreSQL pod needed internet egress to archive a WAL
+#            segment, because the archive runs in the instance's own sidecar.
+#            Keeping the write target in-cluster is what lets the databases
+#            keep no route off the cluster at all, with exactly one pod (the
+#            mirror job) carrying `jeiger.com/egress-internet`.
 #
 # `serverName` is deliberately absent. The plugin's API retains the field only
 # for compatibility with the in-tree stanza and requires it to be empty; the
