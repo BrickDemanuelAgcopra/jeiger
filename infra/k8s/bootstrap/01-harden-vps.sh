@@ -446,6 +446,13 @@ EOF
 # OpenSearch (infra/k8s/data) refuses to start below 262144. A pod under the
 # `restricted` Pod Security Standard cannot set this itself.
 vm.max_map_count=262144
+
+# Every pod's kubelet, containerd and app watchers take inotify instances; the
+# Ubuntu default of 128 per user ran out on the one EC2 host (TASK-235,
+# 2026-11-12): Session Manager died with "too many open files" and the
+# kube-prometheus-stack install timed out.
+fs.inotify.max_user_instances=8192
+fs.inotify.max_user_watches=524288
 EOF
   if [[ -f $SYSCTL_CONF ]] && cmp -s "${SYSCTL_CONF}.new" "$SYSCTL_CONF"; then
     rm -f "${SYSCTL_CONF}.new"
@@ -453,7 +460,7 @@ EOF
   else
     mv "${SYSCTL_CONF}.new" "$SYSCTL_CONF"
     sysctl --system >/dev/null
-    log "vm.max_map_count = $(sysctl -n vm.max_map_count)"
+    log "vm.max_map_count = $(sysctl -n vm.max_map_count), fs.inotify.max_user_instances = $(sysctl -n fs.inotify.max_user_instances)"
   fi
 
   log 'cron jobs that drop the page cache or trim the disk (4c)'
