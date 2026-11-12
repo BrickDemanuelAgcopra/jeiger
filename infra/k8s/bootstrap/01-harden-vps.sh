@@ -19,6 +19,26 @@
 #   5. UFW: 80 and 443 from anywhere, SSH from ADMIN_SSH_CIDR only, and the k3s
 #      ports between nodes on the private network. Nothing else.
 #
+# HOST_MODE=ec2 — the single AWS host (ADR-178 §4, §5; TASK-235):
+#
+#   HOST_MODE=ec2 sudo -E ./01-harden-vps.sh
+#
+#   * No UFW (section 5 is skipped, and --ufw-only refuses). The security group
+#     is the firewall: 80/443 from anywhere, 6443 for deploy.yml, nothing else.
+#     A second, host-side rule set would only be a place for the two to drift.
+#     UFW is left as the AMI ships it (inactive); the script warns if it is on.
+#   * No SSH work (sections 1–3 are skipped): shell access is Session Manager's
+#     ssm-user, port 22 is closed at the security group (q1346), so there is no
+#     admin user, sshd drop-in or fail2ban jail to manage, and no CIDR to give.
+#     EC2_SSH=1 is the fallback while q1346 is open — 22 opened keys-only in the
+#     security group, as q185 decided — and runs sections 1–3 exactly as on
+#     Contabo (ADMIN_USER, ADMIN_SSH_KEY, ADMIN_SSH_CIDR needed; PRIVATE_CIDR
+#     defaults to the default VPC's 172.31.0.0/16 for fail2ban's ignore list).
+#   * Section 4 (apt download-only, kernel settings, 4c) runs unchanged: the
+#     2026-11-05 lesson applies harder to one host (ADR-178 §4).
+#
+# HOST_MODE=contabo (the default) is everything above, unchanged.
+#
 # ------------------------------------------------------------------------------
 # About "UFW: only 80/443 open"
 #
@@ -55,10 +75,32 @@ elif [[ -n ${1-} ]]; then
   die "unknown argument: $1 (the only flag is --ufw-only)"
 fi
 
+readonly HOST_MODE="${HOST_MODE:-contabo}"
+case "$HOST_MODE" in
+  contabo)
+    MANAGE_SSH=1
+    USE_UFW=1
+    ;;
+  ec2)
+    ((UFW_ONLY)) && die 'HOST_MODE=ec2 has no UFW: the security group is the firewall (ADR-178 §5).'
+    readonly EC2_SSH="${EC2_SSH:-0}"
+    [[ $EC2_SSH == 0 || $EC2_SSH == 1 ]] || die "EC2_SSH must be 0 or 1, not '${EC2_SSH}'."
+    [[ ${SSH_FROM_ANYWHERE:-0} == 0 ]] ||
+      die 'SSH_FROM_ANYWHERE is a UFW rule; on EC2 port 22 is opened, or not, in the security group.'
+    MANAGE_SSH=$EC2_SSH
+    USE_UFW=0
+    # fail2ban's ignore list (EC2_SSH=1 only): the default VPC's range.
+    PRIVATE_CIDR="${PRIVATE_CIDR:-172.31.0.0/16}"
+    ;;
+  *) die "HOST_MODE must be contabo or ec2, not '${HOST_MODE}'" ;;
+esac
+readonly MANAGE_SSH USE_UFW
+
 require_root
-require_env ADMIN_SSH_CIDR PRIVATE_CIDR
-((UFW_ONLY)) || require_cmd apt-get systemctl sshd
-((UFW_ONLY)) || require_env ADMIN_USER ADMIN_SSH_KEY
+((MANAGE_SSH || USE_UFW)) && require_env ADMIN_SSH_CIDR PRIVATE_CIDR
+((UFW_ONLY)) || require_cmd apt-get systemctl
+((UFW_ONLY || !MANAGE_SSH)) || require_cmd sshd
+((UFW_ONLY || !MANAGE_SSH)) || require_env ADMIN_USER ADMIN_SSH_KEY
 
 readonly SSH_PORT="${SSH_PORT:-22}"
 # k3s's defaults. Changing them here without changing 02-install-k3s.sh's
@@ -134,8 +176,10 @@ Nothing was moved."
   ((found)) || skip 'no cron job drops the page cache or trims the disk'
 }
 
-validate_cidr ADMIN_SSH_CIDR "$ADMIN_SSH_CIDR"
-validate_cidr PRIVATE_CIDR "$PRIVATE_CIDR"
+if ((MANAGE_SSH || USE_UFW)); then
+  validate_cidr ADMIN_SSH_CIDR "$ADMIN_SSH_CIDR"
+  validate_cidr PRIVATE_CIDR "$PRIVATE_CIDR"
+fi
 validate_cidr POD_CIDR "$POD_CIDR"
 validate_cidr SERVICE_CIDR "$SERVICE_CIDR"
 
@@ -148,7 +192,7 @@ ADMIN_SSH_CIDR rule. Keys only and fail2ban still hold; this is the owner's reco
 to CLAUDE.md's \"only 80/443 open\" (bootstrap README, firewall section)."
 fi
 
-if [[ $ADMIN_SSH_CIDR == '0.0.0.0/0' ]]; then
+if [[ ${ADMIN_SSH_CIDR-} == '0.0.0.0/0' ]]; then
   confirm_destructive "ADMIN_SSH_CIDR=0.0.0.0/0 opens SSH to the whole internet.
 Password authentication will still be off and fail2ban will still be running, but
 this is a deliberate exception to CLAUDE.md's \"only 80/443 open\"."
@@ -157,7 +201,11 @@ fi
 # Sections 1 to 4 are a function so that --ufw-only can skip them: the firewall
 # is the part that gets re-applied on its own, and re-running the user, sshd and
 # apt work to capture a firewall status would be both slow and wrong.
-harden_host() {
+#
+# Sections 1 and 2 are their own function, harden_ssh, called by harden_host only
+# when this host is reached over SSH (always on Contabo; on EC2 only with
+# EC2_SSH=1, see the header).
+harden_ssh() {
   # ---------------------------------------------------------------------------
   # 1. The non-root user
   # ---------------------------------------------------------------------------
@@ -267,14 +315,25 @@ everyone out. Nothing was changed."
       die 'sshd rejected the generated config; it has been removed and sshd left alone.'
     fi
   fi
+}
+
+harden_host() {
+  if ((MANAGE_SSH)); then
+    harden_ssh
+  else
+    skip 'sections 1-3 (admin user, sshd, fail2ban): HOST_MODE=ec2, Session Manager, port 22 closed (q1346)'
+  fi
 
   # ---------------------------------------------------------------------------
   # 3 & 4. fail2ban and unattended-upgrades
   # ---------------------------------------------------------------------------
-  log 'packages: ufw fail2ban unattended-upgrades'
+  local packages=(unattended-upgrades apt-listchanges)
+  if ((MANAGE_SSH)); then packages=(fail2ban "${packages[@]}"); fi
+  if ((USE_UFW)); then packages=(ufw "${packages[@]}"); fi
+  log "packages: ${packages[*]}"
   export DEBIAN_FRONTEND=noninteractive
   missing=()
-  for pkg in ufw fail2ban unattended-upgrades apt-listchanges; do
+  for pkg in "${packages[@]}"; do
     dpkg-query --show --showformat='${db:Status-Status}' "$pkg" 2>/dev/null |
       grep -qx installed || missing+=("$pkg")
   done
@@ -285,8 +344,9 @@ everyone out. Nothing was changed."
     skip 'all present'
   fi
 
-  readonly F2B_JAIL='/etc/fail2ban/jail.d/10-jeiger-sshd.local'
-  cat >"${F2B_JAIL}.new" <<EOF
+  if ((MANAGE_SSH)); then
+    readonly F2B_JAIL='/etc/fail2ban/jail.d/10-jeiger-sshd.local'
+    cat >"${F2B_JAIL}.new" <<EOF
 # Managed by infra/k8s/bootstrap/01-harden-vps.sh.
 [DEFAULT]
 # Never ban the private network: a jail that bans a peer node partitions the
@@ -306,14 +366,15 @@ bantime.increment = true
 bantime.factor = 2
 bantime.maxtime = 1w
 EOF
-  if [[ -f $F2B_JAIL ]] && cmp -s "${F2B_JAIL}.new" "$F2B_JAIL"; then
-    rm -f "${F2B_JAIL}.new"
-    skip 'fail2ban jail unchanged'
-  else
-    mv "${F2B_JAIL}.new" "$F2B_JAIL"
-    systemctl enable --now fail2ban >/dev/null
-    systemctl restart fail2ban
-    log 'fail2ban jail written and service restarted'
+    if [[ -f $F2B_JAIL ]] && cmp -s "${F2B_JAIL}.new" "$F2B_JAIL"; then
+      rm -f "${F2B_JAIL}.new"
+      skip 'fail2ban jail unchanged'
+    else
+      mv "${F2B_JAIL}.new" "$F2B_JAIL"
+      systemctl enable --now fail2ban >/dev/null
+      systemctl restart fail2ban
+      log 'fail2ban jail written and service restarted'
+    fi
   fi
 
   readonly UU_CONF='/etc/apt/apt.conf.d/52jeiger-unattended-upgrades'
@@ -479,6 +540,38 @@ if ((UFW_ONLY)); then
 fi
 
 harden_host
+
+if ((!USE_UFW)); then
+  # HOST_MODE=ec2: the security group is the firewall. An active UFW with its
+  # default deny would drop 80/443 behind it, so say so rather than change it.
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    warn 'UFW is ACTIVE. HOST_MODE=ec2 expects it inactive (the security group is the
+firewall, ADR-178 §5). Check `ufw status verbose`, then `ufw disable` if nothing needs it.'
+  else
+    skip 'UFW: inactive or absent; the security group is the firewall (ADR-178 §5)'
+  fi
+  if ((MANAGE_SSH)); then
+    cat <<EOF
+
+$(printf '%s' "$C_GREEN")Hardened (EC2, EC2_SSH=1).$(printf '%s' "$C_OFF") Port 22 must be opened in the security group by
+hand (q185 fallback). Check from your own machine before closing Session Manager:
+
+  ssh -p ${SSH_PORT} ${ADMIN_USER}@<this host>      # must work
+  ssh -p ${SSH_PORT} root@<this host>               # must be refused
+
+Then 02-install-k3s.sh with K3S_ROLE=server-single.
+EOF
+  else
+    cat <<EOF
+
+$(printf '%s' "$C_GREEN")Hardened (EC2).$(printf '%s' "$C_OFF") No SSH and no UFW were configured: Session Manager is the
+shell, the security group the firewall. Then 02-install-k3s.sh with
+K3S_ROLE=server-single.
+EOF
+  fi
+  exit 0
+fi
+
 configure_ufw
 
 cat <<EOF

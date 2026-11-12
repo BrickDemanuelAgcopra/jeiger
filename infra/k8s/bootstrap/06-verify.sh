@@ -5,6 +5,11 @@
 #   ./06-verify.sh --local         # the k3s-in-Docker cluster, local CA issuer
 #   ./06-verify.sh --cleanup       # remove the test Ingress and its pod
 #
+#   HOST_MODE=ec2 EXPECT_EXTERNAL_IP=3.14.206.214 ./06-verify.sh
+#                                  # the single EC2 server (ADR-178): exactly one
+#                                  # node, control plane + one-member etcd, the
+#                                  # Elastic IP as its ExternalIP
+#
 # Four criteria, in the order the task states them:
 #
 #   1. `kubectl get nodes` Ready
@@ -32,6 +37,10 @@ case "${1-}" in
   '') ;;
   *) die "unknown argument: $1" ;;
 esac
+
+readonly HOST_MODE="${HOST_MODE:-contabo}"
+[[ $HOST_MODE == contabo || $HOST_MODE == ec2 ]] ||
+  die "HOST_MODE must be contabo or ec2, not '${HOST_MODE}'"
 
 readonly TEST_NS=staging
 readonly TEST_HOST=ingress-test.staging.jeiger.com
@@ -82,6 +91,41 @@ if kube get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"="}{range .sta
 else
   node_count="$(kube get nodes --no-headers | wc -l | tr -d ' ')"
   pass "every node Ready (${node_count})"
+fi
+
+# The single EC2 server (ADR-178, 02-install-k3s.sh K3S_ROLE=server-single).
+# Asserted rather than assumed: a stray agent or a second server would bring
+# back exactly the spread the single-node overlays removed.
+if [[ $HOST_MODE == ec2 ]]; then
+  node_count="$(kube get nodes --no-headers | wc -l | tr -d ' ')"
+  if [[ $node_count == 1 ]]; then
+    pass 'exactly one node (HOST_MODE=ec2)'
+  else
+    fail "HOST_MODE=ec2 expects exactly one node, found ${node_count}"
+  fi
+  roles="$(kube get nodes -o jsonpath='{range .items[*]}{.metadata.labels}{"\n"}{end}' 2>/dev/null)"
+  for role in control-plane etcd; do
+    if grep -q "node-role.kubernetes.io/${role}" <<<"$roles"; then
+      pass "the node carries the ${role} role (one-member embedded etcd, --cluster-init)"
+    else
+      fail "the node has no ${role} role — 02-install-k3s.sh K3S_ROLE=server-single sets --cluster-init"
+    fi
+  done
+  external="$(kube get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="ExternalIP")].address}' 2>/dev/null)"
+  internal="$(kube get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null)"
+  printf '    InternalIP %s  ExternalIP %s\n' "${internal:-<none>}" "${external:-<none>}"
+  if [[ -n ${EXPECT_EXTERNAL_IP-} ]]; then
+    if [[ $external == "$EXPECT_EXTERNAL_IP" ]]; then
+      pass "ExternalIP is the Elastic IP ${EXPECT_EXTERNAL_IP}"
+    else
+      fail "ExternalIP is '${external:-<none>}', expected ${EXPECT_EXTERNAL_IP} (--node-external-ip)"
+    fi
+  fi
+  if [[ -n $internal && $internal != "$external" ]]; then
+    pass "InternalIP ${internal} is the private address, not the Elastic IP"
+  else
+    fail "InternalIP '${internal:-<none>}' — expected the private 172.31.x address (--node-ip)"
+  fi
 fi
 printf '\n'
 

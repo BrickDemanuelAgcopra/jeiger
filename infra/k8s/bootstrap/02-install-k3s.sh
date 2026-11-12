@@ -7,12 +7,19 @@
 #                           read the token it prints.
 #   K3S_ROLE=server-join    every other server. Needs K3S_URL and K3S_TOKEN.
 #   K3S_ROLE=agent          every agent. Needs K3S_URL and K3S_TOKEN.
+#   K3S_ROLE=server-single  the ONE server of the EC2 host (ADR-178, TASK-235):
+#                           no peers, no token, no join. Needs PUBLIC_IP (the
+#                           Elastic IP) and TLS_SAN, and 00-ec2-data-volume.sh
+#                           to have mounted /var/lib/rancher first.
 #
 #   K3S_ROLE=server-init PRIVATE_IP=10.0.0.11 PUBLIC_IP=203.0.113.11 \
 #     K3S_SERVER_COUNT=3 TLS_SAN=api.jeiger.com sudo -E ./02-install-k3s.sh
 #
 #   K3S_ROLE=server-join PRIVATE_IP=10.0.0.12 PUBLIC_IP=203.0.113.12 \
 #     K3S_URL=https://10.0.0.11:6443 K3S_TOKEN=... sudo -E ./02-install-k3s.sh
+#
+#   K3S_ROLE=server-single PRIVATE_IP=172.31.6.139 PUBLIC_IP=3.14.206.214 \
+#     TLS_SAN=k8s.jeiger.com sudo -E ./02-install-k3s.sh
 #
 # Decisions worth knowing before changing any flag:
 #
@@ -38,6 +45,25 @@
 #    either member goes down, which is strictly worse than the single-node SQLite
 #    that k3s uses otherwise.
 #
+#  * server-single (EC2) is embedded etcd with ONE member (--cluster-init), not
+#    the SQLite a K3S_SERVER_COUNT=1 server-init gets. One member has no quorum
+#    to lose, and etcd keeps three things working that SQLite would drop: k3s's
+#    scheduled etcd snapshots (every 12 h, 5 kept, under
+#    /var/lib/rancher/k3s/server/db/snapshots — on the data volume, so the EBS
+#    snapshots carry them too), the kubeEtcd scrape and the etcd stall alerts
+#    (--etcd-expose-metrics, infra/observability), and 08-etcd-metrics.sh's
+#    assumptions. docs.k3s.io: "--cluster-init  Initialize a new cluster using
+#    embedded Etcd".
+#
+#  * On EC2 the Elastic IP is NOT on any interface: AWS translates it to the
+#    private address at the edge, so `ip addr` shows only 172.31.x. k3s takes it
+#    anyway — --node-external-ip only advertises an address on the Node object
+#    (docs.k3s.io: "IPv4/IPv6 external IP addresses to advertise for node") — and
+#    the two flags whose defaults would follow it are pinned: --advertise-address
+#    (default "node-external-ip/node-ip") to the private address, below, and
+#    --flannel-external-ip stays off (its default), so flannel never dials the
+#    EIP. --tls-san carries the EIP and TLS_SAN for deploy.yml's kubeconfig.
+#
 #  * --flannel-iface on the private NIC. Without it flannel may pick the public
 #    interface, and then all pod-to-pod traffic crosses the internet unencrypted
 #    while the UFW rules — which only allow VXLAN from the private CIDR — drop it.
@@ -50,6 +76,20 @@ require_cmd curl sha256sum systemctl
 require_env K3S_ROLE PRIVATE_IP
 
 readonly K3S_SERVER_COUNT="${K3S_SERVER_COUNT:-1}"
+
+if [[ $K3S_ROLE == 'server-single' ]]; then
+  require_env PUBLIC_IP TLS_SAN
+  [[ -z ${K3S_URL-} && -z ${K3S_TOKEN-} ]] ||
+    die 'server-single has no peers: unset K3S_URL and K3S_TOKEN.'
+  ((K3S_SERVER_COUNT == 1)) ||
+    die "server-single is one server; K3S_SERVER_COUNT=${K3S_SERVER_COUNT} contradicts it."
+  [[ $PUBLIC_IP =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] ||
+    die "PUBLIC_IP must be the Elastic IP as a dotted IPv4 address, not '${PUBLIC_IP}'."
+  # The data volume (00-ec2-data-volume.sh). k3s's data dir is its default,
+  # /var/lib/rancher/k3s; on the root disk it would be the wrong 40 GiB.
+  findmnt --mountpoint /var/lib/rancher >/dev/null 2>&1 ||
+    die '/var/lib/rancher is not a mount point. Run 00-ec2-data-volume.sh first.'
+fi
 readonly PRIVATE_IFACE="${PRIVATE_IFACE:-$(ip -o -4 addr show | awk -v ip="$PRIVATE_IP" '$4 ~ "^"ip"/" {print $2; exit}')}"
 
 [[ -n $PRIVATE_IFACE ]] ||
@@ -149,13 +189,18 @@ installed without --cluster-init and has no etcd for this one to join."
     export INSTALL_K3S_EXEC="server --server=${K3S_URL} --etcd-expose-metrics ${server_args[*]} ${args[*]}"
     export K3S_TOKEN
     ;;
+  server-single)
+    log 'the one server of the EC2 host — embedded etcd, one member (--cluster-init)'
+    server_args+=('--cluster-init' '--etcd-expose-metrics')
+    export INSTALL_K3S_EXEC="server ${server_args[*]} ${args[*]}"
+    ;;
   agent)
     require_env K3S_URL K3S_TOKEN
     export INSTALL_K3S_EXEC="agent ${args[*]}"
     export K3S_URL K3S_TOKEN
     ;;
   *)
-    die "K3S_ROLE must be server-init, server-join or agent — not '${K3S_ROLE}'"
+    die "K3S_ROLE must be server-init, server-join, server-single or agent — not '${K3S_ROLE}'"
     ;;
 esac
 
@@ -187,6 +232,14 @@ retry 60 5 -- kube wait --for=condition=Ready node --all --timeout=10s ||
   die 'the node never reached Ready. `k3s kubectl describe node` and the journal.'
 
 kube get nodes -o wide
+
+if [[ $K3S_ROLE == 'server-single' ]]; then
+  cat <<EOF
+
+$(printf '%s' "$C_GREEN")Single server up.$(printf '%s' "$C_OFF") No other host joins; there is no token to move.
+The certificate covers ${TLS_SAN} and ${PUBLIC_IP}. Then: ./03-apply-cluster-config.sh
+EOF
+fi
 
 if [[ $K3S_ROLE == 'server-init' ]]; then
   cat <<EOF

@@ -88,23 +88,69 @@ part of the first pass. `docs/RELEASE.md` — One-time setup — is the rest of 
 
 ### Inventory variables
 
-| Variable               | Used by | Notes                                                                                       |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `ADMIN_USER`           | 01      | The non-root sudo account. Becomes `AllowUsers` in sshd.                                    |
-| `ADMIN_SSH_KEY`        | 01      | One public key, verbatim. Added to `authorized_keys` before password auth is turned off.    |
-| `ADMIN_SSH_CIDR`       | 01      | The **only** source allowed to reach SSH. See "About UFW" below.                            |
-| `PRIVATE_CIDR`         | 01      | The Contabo private network. Scopes every node-to-node rule, and is excluded from fail2ban. |
-| `SSH_PORT`             | 01      | Default 22.                                                                                 |
-| `PRIVATE_IP`           | 02      | This host's private address.                                                                |
-| `PUBLIC_IP`            | 02      | Optional; becomes `--node-external-ip` and a TLS SAN (servers advertise `PRIVATE_IP`).      |
-| `PRIVATE_IFACE`        | 02      | Derived from `PRIVATE_IP`; set it if detection fails.                                       |
-| `K3S_ROLE`             | 02      | `server-init`, `server-join` or `agent`.                                                    |
-| `K3S_SERVER_COUNT`     | 02      | `--cluster-init` (embedded etcd) only when ≥3.                                              |
-| `K3S_URL`, `K3S_TOKEN` | 02      | For joining. The token is a credential — SSH or the provider console, never a commit.       |
-| `TLS_SAN`              | 02      | The hostname operators and CI will put in their kubeconfig.                                 |
-| `ACME_EMAIL`           | 05      | Let's Encrypt expiry notices go here. No default, deliberately.                             |
-| `DNS01_ZONE`           | 05      | Set to add the wildcard DNS-01 issuer. Needs the sealed Cloudflare token first.             |
-| `BOOTSTRAP_ASSUME_YES` | 01      | Skips the one confirmation prompt. For automation only.                                     |
+| Variable               | Used by | Notes                                                                                        |
+| ---------------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `HOST_MODE`            | 01, 06  | `contabo` (default) or `ec2`: no UFW, no SSH work (01); exactly one node (06).               |
+| `EC2_SSH`              | 01      | `1` with `HOST_MODE=ec2`: sections 1–3 (user, sshd, fail2ban) as on Contabo, q1346 fallback. |
+| `DATA_VOLUME_ID`       | 00      | The EBS data volume's id (`vol-…`); found by its `by-id` link, never by device name.         |
+| `DATA_VOLUME_SIZE_GIB` | 00      | Default 200; how 00 finds the volume when no id is given.                                    |
+| `EXPECT_EXTERNAL_IP`   | 06      | With `HOST_MODE=ec2`: the Elastic IP the node must carry as its ExternalIP.                  |
+| `ADMIN_USER`           | 01      | The non-root sudo account. Becomes `AllowUsers` in sshd.                                     |
+| `ADMIN_SSH_KEY`        | 01      | One public key, verbatim. Added to `authorized_keys` before password auth is turned off.     |
+| `ADMIN_SSH_CIDR`       | 01      | The **only** source allowed to reach SSH. See "About UFW" below.                             |
+| `PRIVATE_CIDR`         | 01      | The Contabo private network. Scopes every node-to-node rule, and is excluded from fail2ban.  |
+| `SSH_PORT`             | 01      | Default 22.                                                                                  |
+| `PRIVATE_IP`           | 02      | This host's private address.                                                                 |
+| `PUBLIC_IP`            | 02      | Optional; becomes `--node-external-ip` and a TLS SAN (servers advertise `PRIVATE_IP`).       |
+| `PRIVATE_IFACE`        | 02      | Derived from `PRIVATE_IP`; set it if detection fails.                                        |
+| `K3S_ROLE`             | 02      | `server-init`, `server-join`, `agent`, or `server-single` (EC2: one server, etcd, no token). |
+| `K3S_SERVER_COUNT`     | 02      | `--cluster-init` (embedded etcd) only when ≥3.                                               |
+| `K3S_URL`, `K3S_TOKEN` | 02      | For joining. The token is a credential — SSH or the provider console, never a commit.        |
+| `TLS_SAN`              | 02      | The hostname operators and CI will put in their kubeconfig.                                  |
+| `ACME_EMAIL`           | 05      | Let's Encrypt expiry notices go here. No default, deliberately.                              |
+| `DNS01_ZONE`           | 05      | Set to add the wildcard DNS-01 issuer. Needs the sealed Cloudflare token first.              |
+| `BOOTSTRAP_ASSUME_YES` | 01      | Skips the one confirmation prompt. For automation only.                                      |
+
+## EC2 single server (ADR-178)
+
+One host, `jeiger-prod-1` (`us-east-2`, private `172.31.6.139`, Elastic IP `3.14.206.214`), reached through
+Session Manager (`docs/ops/AWS-SETUP.md` step 11), port 22 closed (q1346). No UFW: the security group is the
+firewall. No join token: one server, embedded etcd with one member. `/var/lib/rancher` is the 200 GiB data
+volume, mounted before k3s exists. Run as root (`sudo -i`), from `main` at a commit that carries this section:
+
+```sh
+# --- the repository (internal: a fine-grained token, Contents read-only, as the git password) ---
+apt-get update -qq && apt-get install -y -qq git
+git clone https://github.com/BrickDemanuelAgcopra/jeiger.git /root/jeiger
+cd /root/jeiger/infra/k8s/bootstrap
+
+# --- host ----------------------------------------------------------------------------------------
+./00-ec2-data-volume.sh            # finds the one 200 GiB EBS disk; or DATA_VOLUME_ID=vol-... first
+HOST_MODE=ec2 ./01-harden-vps.sh
+
+# --- k3s -----------------------------------------------------------------------------------------
+K3S_ROLE=server-single PRIVATE_IP=172.31.6.139 PUBLIC_IP=3.14.206.214 TLS_SAN=k8s.jeiger.com ./02-install-k3s.sh
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
+# --- cluster -------------------------------------------------------------------------------------
+./03-apply-cluster-config.sh
+./04-install-addons.sh
+# The Contabo sealing key, so every committed SealedSecret decrypts (docs/SEALED-SECRETS.md,
+# "Restoring it into a rebuilt cluster"); the file comes from the owner's offline backup.
+kubectl apply -f /root/sealed-secrets-key.backup.yaml && shred -u /root/sealed-secrets-key.backup.yaml
+kubectl -n kube-system rollout restart deployment/sealed-secrets-controller
+kubectl -n kube-system rollout status deployment/sealed-secrets-controller
+kubectl apply -f ../secrets/cert-manager/cloudflare-api-token.sealedsecret.yaml
+ACME_EMAIL=ops@jeiger.com DNS01_ZONE=jeiger.com DNS01_EXTRA_ZONES=brisrania.com ./05-apply-issuers.sh
+HOST_MODE=ec2 EXPECT_EXTERNAL_IP=3.14.206.214 ./06-verify.sh | tee evidence/acceptance-ec2.txt
+CI_GITHUB_REPOSITORY=BrickDemanuelAgcopra/jeiger CI_GITHUB_REPOSITORY_ID=1412167711 ./07-ci-access.sh
+CI_GITHUB_REPOSITORY=BrickDemanuelAgcopra/jeiger ./07-ci-access.sh --verify
+```
+
+`08-etcd-metrics.sh` is not needed (02 sets `--etcd-expose-metrics`). `01` without `HOST_MODE=ec2` would
+reset and enable UFW and require the SSH variables; `02` refuses `server-single` while `/var/lib/rancher` is
+not a mount point, and `00` refuses a volume that carries any signature other than its own `jeiger-data`
+ext4 (a re-run, or a volume restored from a snapshot, is mounted as it is).
 
 ## Re-running
 
@@ -198,6 +244,7 @@ entirely.
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `versions.env`                                 | Every pin and checksum. The only place a version appears.                                                                                                                                                                                                     |
 | `lib/common.sh`                                | Logging, `require_*`, checksum verification, `retry`, server-side apply, `helm upgrade --install`.                                                                                                                                                            |
+| `00-ec2-data-volume.sh`                        | EC2 only (ADR-178): formats the blank 200 GiB data volume ext4, mounts it at `/var/lib/rancher` by UUID with `nofail`, and makes `k3s.service` require the mount. Before 02.                                                                                  |
 | `01-harden-vps.sh`                             | User, SSH, fail2ban, unattended-upgrades, kernel settings, no hourly or daily cron job that drops the page cache or trims the disk (TASK-108z), UFW.                                                                                                          |
 | `02-install-k3s.sh`                            | k3s as `server-init` / `server-join` / `agent`.                                                                                                                                                                                                               |
 | `03-apply-cluster-config.sh`                   | `manifests/00`–`20`: namespaces, PSS, quotas, NetworkPolicies.                                                                                                                                                                                                |
