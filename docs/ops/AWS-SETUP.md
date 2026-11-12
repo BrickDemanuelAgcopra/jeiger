@@ -194,6 +194,17 @@ Two topics, because each alarm must notify a topic in its own account and region
    `/api/v1/health/ready`, request interval 30 s, failure threshold 3; "Create alarm" → `jeiger-prod-health`.
    This works **today** against Contabo too, and follows the DNS to AWS at the cut:
    <https://us-east-1.console.aws.amazon.com/route53/healthchecks/home#/create>
+   **Done 2026-11-11/12** (steps 9 and 10, by Claude through the owner's browser):
+
+| Account, region     | Resource                                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| workload, Ohio      | DLM `policy-06b6aa0e6074320a3` — hourly ×48, daily 18:00 UTC ×7, tag `backup=jeiger-prod`                                   |
+| workload, Ohio      | SNS `jeiger-prod-alerts` — two email subscriptions, confirmed                                                               |
+| workload, Ohio      | alarm `jeiger-prod-1-system-check-recover` — `StatusCheckFailed_System` ≥ 1 for 2 × 1 min → Recover + `jeiger-prod-alerts`  |
+| management, N. Va.  | SNS `jeiger-prod-health` — the same two email subscriptions                                                                 |
+| management (global) | Route 53 health check `jeiger-api-ready` (`d1a1cdc7-dc80-5102-0985-1f7b1533e0cb`) — HTTPS, 30 s, threshold 3, SNI on        |
+| management, N. Va.  | alarm `jeiger-api-ready-down` — `HealthCheckStatus` Minimum < 1 for 1 × 1 min → `jeiger-prod-health` on ALARM **and** on OK |
+
 5. Telegram: SNS cannot post to Telegram by itself. TASK-235 adds a small Lambda in the workload account
    (Ohio) subscribed to both topics, using the existing bot; email covers the gap until then.
 
