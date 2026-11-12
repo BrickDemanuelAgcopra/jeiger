@@ -62,7 +62,8 @@ securityContext:
 
 resources:
   requests:
-    cpu: 100m
+    # 50m: the 4-vCPU host's requests were full (TASK-235, 2026-11-12).
+    cpu: 50m
     memory: 128Mi
   limits:
     # `memory_limiter` below is configured as a PERCENTAGE of this limit, so the

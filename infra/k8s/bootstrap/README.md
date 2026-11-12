@@ -133,7 +133,7 @@ K3S_ROLE=server-single PRIVATE_IP=172.31.6.139 PUBLIC_IP=3.14.206.214 TLS_SAN=k8
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
 # --- cluster -------------------------------------------------------------------------------------
-./03-apply-cluster-config.sh
+HOST_MODE=ec2 ./03-apply-cluster-config.sh   # CoreDNS at 1 replica, no PDB
 ./04-install-addons.sh
 # The Contabo sealing keys, so every committed SealedSecret decrypts (docs/SEALED-SECRETS.md,
 # "Restoring it into a rebuilt cluster"). No SSH reaches this host, so the keys cross as one pasted line:

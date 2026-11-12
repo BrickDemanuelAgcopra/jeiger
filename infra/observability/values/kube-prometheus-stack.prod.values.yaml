@@ -28,8 +28,10 @@ prometheus:
         # Prometheus's working set is its head block plus the index of everything
         # in retention. 1.5 GiB is the development-phase ceiling on `r7i.xlarge`
         # (ADR-178 §1): one node's series, not three. `r7i.2xlarge` restores the
-        # 4 GiB this file carried before.
-        cpu: 200m
+        # 4 GiB this file carried before. CPU 100m: the 4-vCPU host had no room
+        # left for 200m (TASK-235, 2026-11-12); a request is a reservation, and
+        # Prometheus idles well under it.
+        cpu: 100m
         memory: 1Gi
       limits:
         cpu: '1'

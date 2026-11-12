@@ -972,7 +972,7 @@ spec:
               cpu: "2"
               memory: 1536Mi
             requests:
-              cpu: 250m
+              cpu: 100m
               memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1094,7 +1094,7 @@ spec:
               cpu: "2"
               memory: 2Gi
             requests:
-              cpu: 250m
+              cpu: 100m
               memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1228,7 +1228,7 @@ spec:
               cpu: "1"
               memory: 768Mi
             requests:
-              cpu: 150m
+              cpu: 50m
               memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1347,7 +1347,7 @@ spec:
               cpu: "1"
               memory: 1Gi
             requests:
-              cpu: 150m
+              cpu: 50m
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1462,7 +1462,7 @@ spec:
               cpu: "1"
               memory: 1Gi
             requests:
-              cpu: 150m
+              cpu: 50m
               memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1596,7 +1596,7 @@ spec:
               cpu: 500m
               memory: 768Mi
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 320Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1726,7 +1726,7 @@ spec:
               cpu: "1"
               memory: 768Mi
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 320Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1856,7 +1856,7 @@ spec:
               cpu: "1"
               memory: 1Gi
             requests:
-              cpu: 150m
+              cpu: 100m
               memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -2005,7 +2005,7 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 65
+          averageUtilization: 160
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 0
@@ -2052,7 +2052,7 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 70
+          averageUtilization: 140
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 0
@@ -2099,7 +2099,7 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 65
+          averageUtilization: 100
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 0
@@ -2550,7 +2550,7 @@ spec:
     - type: cpu
       metricType: Utilization
       metadata:
-        value: "70"
+        value: "175"
     - type: redis
       name: queue-ads
       metadata:
@@ -3364,7 +3364,7 @@ spec:
     - type: cpu
       metricType: Utilization
       metadata:
-        value: "70"
+        value: "210"
     - type: redis
       name: queue-indexer
       metadata:
@@ -3447,7 +3447,7 @@ spec:
     - type: cpu
       metricType: Utilization
       metadata:
-        value: "70"
+        value: "210"
     - type: redis
       name: queue-notification
       metadata:

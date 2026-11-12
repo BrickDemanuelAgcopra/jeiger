@@ -36,7 +36,8 @@ singleBinary:
     # Single-node sizing (ADR-178 §1, TASK-235): the whole observability stack
     # holds about 4 GiB of limits on the one development-phase host.
     requests:
-      cpu: 100m
+      # 50m: the 4-vCPU host's requests were full (TASK-235, 2026-11-12).
+      cpu: 50m
       memory: 256Mi
     limits:
       cpu: '1'

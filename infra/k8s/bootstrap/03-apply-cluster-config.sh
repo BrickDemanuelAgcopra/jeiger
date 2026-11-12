@@ -29,6 +29,14 @@ apply_manifest "${BOOTSTRAP_DIR}/manifests/20-network-policies.yaml"
 # replicas and keeps the running one (see the manifest).
 log 'CoreDNS: one per node, PDB, and kube-dns PreferSameNode'
 apply_manifest "${BOOTSTRAP_DIR}/manifests/25-coredns.yaml"
+# ONE host (ADR-178, HOST_MODE=ec2): "one per node" is one. Three replicas on a
+# 4-vCPU node reserved 300m for nothing and, with the rest, left no room for a
+# release's surge pod (TASK-235, 2026-11-12); a minAvailable-2 budget over one
+# replica would block every drain.
+if [[ ${HOST_MODE:-contabo} == ec2 ]]; then
+  kube -n kube-system scale deployment coredns --replicas=1
+  kube -n kube-system delete pdb coredns --ignore-not-found
+fi
 wait_rollout kube-system deployment/coredns
 
 log 'applied. Current state:'

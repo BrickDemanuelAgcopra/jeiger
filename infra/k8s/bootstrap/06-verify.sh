@@ -239,7 +239,14 @@ if [[ "$(kube -n kube-system get svc kube-dns -o 'jsonpath={.spec.trafficDistrib
 else
   fail 'kube-dns has no trafficDistribution PreferSameNode (25-coredns.yaml)'
 fi
-if [[ "$(kube -n kube-system get pdb coredns -o 'jsonpath={.spec.minAvailable}' 2>/dev/null)" == 2 ]]; then
+if [[ $HOST_MODE == ec2 ]]; then
+  # One replica on one host (03-apply-cluster-config.sh): a budget would block drains.
+  if kube -n kube-system get pdb coredns >/dev/null 2>&1; then
+    fail 'CoreDNS has a PodDisruptionBudget on the one EC2 host — it blocks every drain'
+  else
+    pass 'CoreDNS has no PodDisruptionBudget (one host)'
+  fi
+elif [[ "$(kube -n kube-system get pdb coredns -o 'jsonpath={.spec.minAvailable}' 2>/dev/null)" == 2 ]]; then
   pass 'CoreDNS PodDisruptionBudget keeps 2 available'
 else
   fail 'CoreDNS PodDisruptionBudget minAvailable 2 is missing (25-coredns.yaml)'
