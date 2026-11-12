@@ -217,7 +217,7 @@ Two topics, because each alarm must notify a topic in its own account and region
    2. **Management account, N. Virginia, CloudShell** (the console refuses a Lambda in another account, and
       the workload account cannot subscribe itself: the region SCP denies it SNS in `us-east-1`):
       `aws sns subscribe --region us-east-1 --topic-arn arn:aws:sns:us-east-1:960683359172:jeiger-prod-health
-      --protocol lambda --notification-endpoint <FunctionArn>`. SNS holds it PendingConfirmation until the
+--protocol lambda --notification-endpoint <FunctionArn>`. SNS holds it PendingConfirmation until the
       relay opens the confirmation link, which it does by itself (it posts "Relay subscribed to …" to the
       group). Check with `aws sns list-subscriptions-by-topic`: the Lambda row shows an ARN, not
       `PendingConfirmation`. **Done 2026-11-12** after the instance-stop test showed the Route 53 alarm
