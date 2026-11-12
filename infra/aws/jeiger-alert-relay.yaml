@@ -139,11 +139,14 @@ Resources:
                       if sns.get("Type") == "SubscriptionConfirmation":
                           # A cross-account subscription is confirmed by its
                           # subscriber: open SNS's own link, for our topics only.
-                          url = sns.get("SubscribeURL", "")
+                          # Lambda events spell it SubscribeUrl (HTTP: SubscribeURL).
+                          url = sns.get("SubscribeUrl") or sns.get("SubscribeURL") or ""
                           ok = sns.get("TopicArn") in os.environ["TOPICS"].split()
                           if ok and url.startswith("https://sns.") and ".amazonaws.com/" in url:
                               urllib.request.urlopen(url, timeout=10).read()
                               send("Relay subscribed to " + sns["TopicArn"])
+                          else:
+                              print("confirmation skipped", sns.get("TopicArn"), sorted(sns))
                           continue
                       send(fmt(sns))
                   return {}
