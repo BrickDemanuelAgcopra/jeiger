@@ -22,7 +22,7 @@ Check the account name and the region selector at the top right of every console
 Create. Each step below names both.
 
 **Billing starts at step 7.** Steps 0–6 cost nothing (or cents); launch the instance when TASK-235's overlay
-is committed, or earlier to rehearse (~$13 a day on demand for `r7i.2xlarge`).
+is committed, or earlier to rehearse (~$6–7 a day on demand for `r7i.xlarge`).
 
 ## 0. Reach the workload account — done 2026-11-11
 
@@ -53,7 +53,7 @@ management account created an admin role inside it with a service-managed StackS
 ## 2. vCPU quota — workload account, Ohio — requested 2026-11-11
 
 "Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances" was **8 vCPU** (enough for one
-`r7i.2xlarge`, not for a second instance during a restore); an increase to **16** is requested. Status:
+`r7i.2xlarge` or `r7i.xlarge`, not for a second instance during a restore); an increase to **16** is requested. Status:
 <https://us-east-2.console.aws.amazon.com/servicequotas/home/services/ec2/quotas/L-1216C47A?region=us-east-2>
 
 ## 3. Off-site backup bucket — management account, N. Virginia (5 min)
@@ -143,12 +143,12 @@ Create security group `jeiger-prod-host`, default VPC:
 
 - Name: `jeiger-prod-1`
 - AMI: **Ubuntu Server 24.04 LTS (HVM), SSD Volume Type**, 64-bit **(x86)**
-- Instance type: **`r7i.2xlarge`**
+- Instance type: **`r7i.xlarge`** (development phase, ADR-178 §1; later `r7i.2xlarge` by stop → change type → start)
 - Key pair: **Proceed without a key pair** (Session Manager; if q1346 keeps SSH, create an ed25519 pair here)
-- Network: default VPC, subnet **`us-east-2a`** (if the launch says `r7i.2xlarge` is not offered there, pick
+- Network: default VPC, subnet **`us-east-2a`** (if the launch says `r7i.xlarge` is not offered there, pick
   `us-east-2b`), auto-assign public IP **enable** (Session Manager needs outbound internet until step 8's
   Elastic IP replaces it), select existing security group `jeiger-prod-host`
-- Storage: root **60 GiB gp3**, encrypted; **Add new volume** → `/dev/sdb`, **400 GiB gp3**, 3000 IOPS,
+- Storage: root **40 GiB gp3**, encrypted; **Add new volume** → `/dev/sdb`, **200 GiB gp3**, 3000 IOPS,
   125 MB/s, encrypted, **Delete on termination: off**
 - Advanced details:
   - IAM instance profile: `jeiger-prod-host`

@@ -67,15 +67,21 @@ and `us-east-2`, which cost the same, in Consequences:
   and its IAM user, and the Route 53 health check with its alarm (Route 53 metrics exist only in
   `us-east-1`). The management account reaches the workload account through the role `JeigerOrgAdmin`,
   created by the service-managed StackSet `jeiger-member-admin-role` (`infra/aws/jeiger-member-admin-role.yaml`).
-- **Instance `r7i.2xlarge`** — 8 vCPU, 64 GiB, x86-64. The single-replica memory limits add to ~34 GiB
-  (stores ~15, apps ~10, observability ~7, k3s and add-ons ~2), and a rolling deploy surges a second copy of
-  each app pod, so 32 GiB is too tight. Graviton (`r8g`) is ~20% cheaper but `deploy.yml` builds amd64 only;
+- **Instance `r7i.xlarge` while in development, `r7i.2xlarge` for real traffic** (owner, 2026-11-11: "xlarge",
+  against a ~$300 a month development budget). `r7i.xlarge` is 4 vCPU / 32 GiB, x86-64. At production sizing
+  the single-replica memory limits add to ~34 GiB (stores ~15, apps ~10, observability ~7, k3s and add-ons
+  ~2) and a rolling deploy surges a second copy of each app pod, which 32 GiB cannot hold; so the development
+  phase trims the stores — Cassandra 3 GiB (heap 1.5), OpenSearch 2 GiB (heap 1), PostgreSQL 2 GiB,
+  Prometheus 1.5 GiB — in the prod overlay (TASK-235). The move to `r7i.2xlarge` (8 vCPU / 64 GiB) is stop,
+  change type, start: about 5 minutes, same volumes and Elastic IP, and the limits restored; its triggers are
+  real users or the memory alerts. Graviton (`r8g`) is ~20% cheaper but `deploy.yml` builds amd64 only;
   an arm64 build is a later, separate change. Burstable `t` types are rejected: Cassandra and OpenSearch
   would exhaust the CPU credits.
 - **Ubuntu Server 24.04 LTS**, **IMDSv2 required with a hop limit of 2** (a pod is one hop further from the
   metadata endpoint than the host), termination protection on, simplified automatic recovery on (the default
   for this type).
-- **Disks:** EBS gp3, encrypted — 60 GB root and a 400 GB data volume mounted at `/var/lib/rancher`, where
+- **Disks:** EBS gp3, encrypted — 40 GB root and a 200 GB data volume mounted at `/var/lib/rancher` (both grow
+  online, without downtime, when needed), where
   k3s's `local-path` provisioner puts every PersistentVolume. gp3's baseline 3,000 IOPS / 125 MB/s is
   provisioned, not shared, which is the jeiger-2 problem's answer.
 - **k3s stays** (ADR-006), as one server. The chart, Sealed Secrets, CNPG, KEDA, cert-manager DNS-01,
@@ -156,9 +162,10 @@ after the cut as the rollback path, then cancelled. There is no staging environm
   ever costs too much, is PostgreSQL to RDS Multi-AZ first, since it holds the transactional truth.
 - **No more quorum failures:** no Sentinel TILT, no Cassandra hint backlog, no StatefulSet stuck
   `Terminating` on an unreachable node.
-- **Cost in `us-east-2` ~$470–520 a month on demand, ~$340–390 with a 1-year Compute Savings Plan** bought
-  after two to four weeks of stable running (instance $0.5292/h ≈ $386 → ~$255 committed; gp3 460 GB at
-  $0.08 ≈ $37; snapshots ~$10–25; S3 in Virginia ~$10–20; Elastic IP ~$4; egress beyond 100 GB ~$0.09/GB, about
+- **Cost in `us-east-2`, development phase (`r7i.xlarge`) ~$230–250 a month on demand** (instance $0.2646/h
+  ≈ $193; gp3 240 GB at $0.08 ≈ $19; the rest as below). **At `r7i.2xlarge`, ~$470–520 on demand, ~$340–390
+  with a 1-year Compute Savings Plan** bought after two to four weeks of stable running (instance $0.5292/h
+  ≈ $386 → ~$255 committed; gp3 460 GB at $0.08 ≈ $37; snapshots ~$10–25; S3 in Virginia ~$10–20; Elastic IP ~$4; egress beyond 100 GB ~$0.09/GB, about
   $15–40; health check and alarms ~$5). These are list prices from third-party
   aggregators on 2026-11-10 and are confirmed in the AWS Pricing Calculator before the commitment.
 - **Japanese users' data is stored in the US.** Japan's APPI requires cross-border transfers to be disclosed
