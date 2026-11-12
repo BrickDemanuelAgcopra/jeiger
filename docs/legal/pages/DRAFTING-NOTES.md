@@ -76,7 +76,7 @@ Each item below is the prod operator's numbered point. Citations are against ori
    - The 10-year hashed ban record and the 1-year/2-year case retention are removed. The text now describes today's behaviour: cases, their evidence and their actions are kept after erasure; the reporter link is removed; restrictions are deleted (`apps/api/src/modules/trust/trust-data-rights.contributor.ts:8–36`).
    - "Prevent people who were banned from returning" is now "act on accounts that break them". Nothing today stops a banned person from signing up again.
 7. **Stop invitations from one host.** Removed. Privacy, Terms and the guest section now offer the global unsubscribe in every invitation (`apps/api/src/modules/notification/unsubscribe-token.ts:2`) and say that a per-host stop does not exist yet.
-8. **Erasure and backups.** Added: backups allow a restore to any point in the last 30 days (`infra/k8s/data/base/postgres/objectstore.yaml:50` `retentionPolicy: 30d`), so erased data stays in them for up to 30 days, on our servers in Japan. This is in Privacy (the short version and "How long we keep information") and on the law-enforcement page.
+8. **Erasure and backups.** Added: backups allow a restore to any point in the last 30 days (`infra/k8s/data/base/postgres/objectstore.yaml:50` `retentionPolicy: 30d`), so erased data stays in them for up to 30 days, on our servers in the United States (Japan until 2026-11-12, see point 15). This is in Privacy (the short version and "How long we keep information") and on the law-enforcement page.
    - **Off-site copy: not described, because it does not exist on prod.** A live read on 2026-10-28 (`mc replicate ls v/pg-backups` in prod-data minio-0) returned "replication configuration not set". `infra/k8s/data/configure-offsite.sh prod` has not been run, so the only copy is the in-cluster MinIO.
 9. **Staff access.** Disclosed in Privacy, "Sensitive information ▸ Messages": support staff holding `permission.user.impersonate` can open a conversation, with a reason, and each read is audited (`apps/api/src/modules/trust/support/admin-support.controller.ts:25–34`, `:131`).
 10. **Hosts (Terms).** The ban on asking sensitive questions is replaced by "ask only for what the event needs, and use any sensitive answer only to run it". The ban on exporting is replaced by "downloads and messages only for that event or group, never for unrelated purposes", because:
@@ -108,7 +108,7 @@ Each item below is the prod operator's numbered point. Citations are against ori
 - [ ] `virtual_goods` and `consumables` evaluate false on prod.
 - [ ] **legal@jeiger.com receives a test mail** (Cloudflare Email Routing). All three pages name it as the only contact, and the law-enforcement page makes it the only channel for emergency requests.
 - [ ] Google's Gemini key belongs to a project with billing on. On the free tier Google may use what we send to improve its models, which would make the "paid API services" line untrue.
-- [ ] Re-check against the deployed release: which of SMS (Telnyx), push, Veriff, the AI features and calls are live; hosting still Contabo in Japan; cookie names; analytics 90 days, logs 7 days, traces 3 days; the 72-hour export link; the 28-day restore window.
+- [ ] Re-check against the deployed release: which of SMS (Telnyx), push, Veriff, the AI features and calls are live; hosting AWS in Ohio, off-site copy in N. Virginia (point 15); cookie names; analytics 90 days, logs 7 days, traces 3 days; the 72-hour export link; the 28-day restore window.
 
 ## Product changes the pages point to (prod operator's order, window 4)
 
@@ -140,3 +140,13 @@ Operational consequence: prod's AI configuration (`ai.providers`, `integration_p
 - **Retention:** Partiful, Luma, Eventbrite, Evite, Meta, Bumble, Hinge (2025-11-24), Tinder intl (2026-04-04), Grindr (2026-07-06), Uber US (2026-10-22), Lyft, Airbnb, Discord, Yelp.
 - **Law enforcement:** Uber US (2026-08-29), Discord (2025-05-02), Airbnb, Snap guide (2025-08-10), Match Group. Bumble, Grindr, Meetup, Yelp and Nextdoor only as search excerpts.
 - No text was copied. Some pages could not be loaded (Yelp's US state notice, Meetup's and Nextdoor's law-enforcement pages); those points rest on excerpts only.
+
+## 15. Hosting moved to AWS in the United States (2026-11-12)
+
+Production moved from Contabo in Japan to one AWS EC2 host in Ohio (`us-east-2`), with an off-site copy of the
+PostgreSQL backups and both media buckets in N. Virginia (`us-east-1`), TASK-235 / ADR-178. Three Privacy passages and
+one law-enforcement line said "Japan" and were corrected on the owner's instruction, published the same day:
+sub-processors ("Hosting and storage"), "How long we keep information" (backups, plus the off-site copy, where removed
+objects are deleted 30 days later: `offsite-mirror` with `--remove` on a versioned bucket whose noncurrent versions
+expire after 30 days), and "Where we process information". The off-site copy is why erased information can remain up
+to 30 days longer than the 30-day backup window.

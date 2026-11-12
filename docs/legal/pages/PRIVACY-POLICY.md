@@ -112,7 +112,7 @@ Our service providers are:
 - Email delivery: Amazon Web Services (Simple Email Service), with SendGrid and Brevo as fallbacks; text messages and voice codes: Telnyx; push notifications: Apple and Google.
 - Identity verification: Veriff, where offered.
 - AI processing: Anthropic and OpenAI.
-- Hosting and storage: our servers and database backups are run by Contabo in Japan; our domain is served through Cloudflare's DNS, and public images are delivered through Cloudflare's network (img.brisrania.com).
+- Hosting and storage: Amazon Web Services runs our servers in the United States (Ohio) and keeps a second copy of our database backups and uploaded files in the United States (Northern Virginia); our domain is served through Cloudflare's DNS, and public images are delivered through Cloudflare's network (img.brisrania.com).
 - Address search and maps: Mapbox, Google or OpenStreetMap's Nominatim, as we configure them; we send the address or place being searched for.
 - GIFs in messages: GIPHY, which receives your GIF search terms.
 - Password safety: Have I Been Pwned, which receives only the first five characters of a one-way hash of a new password, never the password itself, so that we can refuse passwords known from data breaches.
@@ -162,7 +162,7 @@ The website also stores in your browser which announcements you have dismissed. 
 
 We keep information for as long as your account is open and as needed for the purposes above, then delete or anonymise it. In particular:
 
-- **When you delete your account,** it is hidden at once and you are signed out everywhere. You can restore it within 28 days using the link we email to you. After 28 days, or sooner if you ask for immediate erasure after deleting, we erase your information from our databases, search indexes, message stores and file storage in a nightly process. Deleted files may remain in storage for up to one more day before they are gone. Our database backups let us restore the Service to any point in the last 30 days, so erased information remains in those backups, on our servers in Japan, for up to 30 days until they are overwritten.
+- **When you delete your account,** it is hidden at once and you are signed out everywhere. You can restore it within 28 days using the link we email to you. After 28 days, or sooner if you ask for immediate erasure after deleting, we erase your information from our databases, search indexes, message stores and file storage in a nightly process. Deleted files may remain in storage for up to one more day before they are gone. Our database backups let us restore the Service to any point in the last 30 days, so erased information remains in those backups, on our servers in the United States, for up to 30 days until they are overwritten. We also keep a second copy of those backups and of uploaded files in a separate location in the United States, where what has been removed from our servers is deleted 30 days later, so erased information can remain there for up to 30 days more.
 
 After erasure we keep only:
 
@@ -206,7 +206,7 @@ You may access and correct your information and withdraw consent as described ab
 
 JEIGER is offered in the United States and Canada. It is not offered in the European Economic Area, the United Kingdom or Switzerland, and we do not direct it to people there.
 
-Our servers are in Japan, and some of our service providers, including our email, payment and AI providers, process information in the United States and elsewhere. The laws of those countries may differ from the laws where you live. Wherever your information is processed, we protect it as this policy describes and require our providers to do the same.
+Our servers and backups are in the United States, run by Amazon Web Services in Ohio and Northern Virginia, and some of our service providers, including our email, payment and AI providers, process information in the United States and elsewhere. The laws of those countries may differ from the laws where you live. Wherever your information is processed, we protect it as this policy describes and require our providers to do the same.
 
 ## How we protect information
 

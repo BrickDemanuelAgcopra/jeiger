@@ -31,7 +31,7 @@ What we hold depends on what a user did, and on how long ago. We may hold:
 
 We do not hold users' passwords in readable form. When a user deletes an account, it can be restored for 28 days and is then erased from our systems; after erasure we cannot produce its content. Erased information remains in our database backups for up to 30 days until they are overwritten; we do not restore backups to answer individual requests. The periods for which we keep each kind of information are set out in our Privacy Policy at jeiger.com/legal/privacy.
 
-Our servers are located in Japan. This does not change the US legal process required to request information from us.
+Our servers are located in the United States, run by Amazon Web Services in Ohio and Northern Virginia. This does not change the US legal process required to request information from us.
 
 ## Legal process required
 
