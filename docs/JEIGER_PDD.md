@@ -1871,7 +1871,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 ## 16. Infrastructure and Deployment
 
 - **Containers:** one image per deployable (`api-core`, `api-worker`, `notification-worker`, `indexer`, `colyseus`, `web-consumer`, `web-business`, `web-admin`).
-- **Host (ADR-178, 2026-11-10):** production runs on **one AWS EC2 instance** (`r7i.2xlarge`, N. Virginia `us-east-1`) as a single-node k3s cluster, so every replica count, PodDisruptionBudget and anti-affinity rule in the next line is superseded: one copy of each store and app, recovery from EC2 automatic recovery, hourly EBS snapshots and the off-site PostgreSQL archive in Ohio. The k3s, chart, release and backup mechanisms below stand.
+- **Host (ADR-178, 2026-11-10):** production runs on **one AWS EC2 instance** (`r7i.2xlarge`, Ohio `us-east-2`) as a single-node k3s cluster, so every replica count, PodDisruptionBudget and anti-affinity rule in the next line is superseded: one copy of each store and app, recovery from EC2 automatic recovery, hourly EBS snapshots and the off-site PostgreSQL archive in N. Virginia. The k3s, chart, release and backup mechanisms below stand.
 - **Kubernetes (Contabo VPS):** namespaces `prod` / `staging`; HPA on CPU + queue depth; PodDisruptionBudgets for API and game server; StatefulSets for PostgreSQL (primary + replica), Cassandra (3 nodes), Redis (sentinel), OpenSearch (3 nodes).
   The stores live in their own `prod-data` / `staging-data` namespaces and are built by
   `infra/k8s/data` — see **ADR-044**, which carries three shapes this line does not imply:

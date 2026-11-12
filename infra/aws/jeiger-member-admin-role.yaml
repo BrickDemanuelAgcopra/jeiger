@@ -1,0 +1,27 @@
+# The admin role in the workload account (ADR-178 §1, docs/ops/AWS-SETUP.md step 0).
+#
+# Deployed from the management account (960683359172) as the service-managed StackSet
+# `jeiger-member-admin-role`, OU r-eehy, Intersection filter 176202287034, region us-east-2.
+# The member account's region SCP (p-cflc734f) denies CloudFormation in every other region,
+# and the role itself is global. It lets the management account's IAM principals switch in:
+# https://signin.aws.amazon.com/switchrole?roleName=JeigerOrgAdmin&account=176202287034
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Lets IAM principals of the management account 960683359172 switch into this member account as admin (TASK-235).
+Resources:
+  JeigerOrgAdmin:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: JeigerOrgAdmin
+      MaxSessionDuration: 14400
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: arn:aws:iam::960683359172:root
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+Outputs:
+  SwitchRoleUrl:
+    Value: !Sub https://signin.aws.amazon.com/switchrole?roleName=JeigerOrgAdmin&account=${AWS::AccountId}
