@@ -175,7 +175,10 @@ describe('FloatingTabBar (TASK-231)', () => {
     // The badge is drawn and said.
     expect(screen.getByText('3')).toBeTruthy();
     expect(screen.getByTestId('tab-messages').props.accessibilityLabel).toBe('Messages, 3 unread');
-    const bar = flat(screen.getByRole('tablist').props.style);
+    // getByRole skips a container View that is not itself `accessible`.
+    const tabBar = screen.getByTestId('floating-tab-bar');
+    expect(tabBar.props.accessibilityRole).toBe('tablist');
+    const bar = flat(tabBar.props.style);
     const geometry = floatingTabBar(makeTheme('dark'), INSETS.bottom);
     expect(bar.position).toBe('absolute');
     expect(bar.bottom).toBe(geometry.bottom);

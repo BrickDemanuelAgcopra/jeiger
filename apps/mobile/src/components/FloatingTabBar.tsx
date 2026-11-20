@@ -37,6 +37,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
 
   return (
     <View
+      testID="floating-tab-bar"
       accessibilityRole="tablist"
       style={[
         styles.bar,
