@@ -3,6 +3,7 @@
   - Unit test `phone-otp-captcha.test.tsx` now also asserts "message frequency varies"; it runs on CI (tests run on the CI box only, owner 2026-10-25): ci.yml run 44753579415 on 1f444934 was still queued when this record was written.
   - Released as `v0.7.38`: `deploy.yml` run 44753636150 completed with success (build, Helm, smoke).
   - Live check (2026-11-20): `curl https://jeiger.com/register/phone` contains "message frequency varies with how often you ask for a code."
+  - Owner test (2026-11-20): a US phone sign-up on prod received the code and registered successfully.
   - Telnyx was asked (from support@, on the CWQT914 thread) to apply the record corrections with the new sentence, or to tell us first if that needs a resubmission or a fee.
 
   Original task:
