@@ -144,7 +144,7 @@ describe('setCostShare', () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
-  it('sends percentages under CUSTOM, with the override in minor units', async () => {
+  it('sends percentages under CUSTOM, with the other costs in minor units and the old override cleared (TASK-230)', async () => {
     apiFetch.mockResolvedValue({});
     const result = await setCostShare(
       undefined,
@@ -153,7 +153,7 @@ describe('setCostShare', () => {
         scheme: 'CUSTOM',
         'pct:organizer': '40',
         [`pct:${SAM}`]: '60',
-        estimatedCost: '45.50',
+        otherCost: '45.50',
         currencyDigits: '2',
       }),
     );
@@ -169,7 +169,8 @@ describe('setCostShare', () => {
             { party: 'organizer', pct: 40 },
             { party: SAM, pct: 60 },
           ],
-          estimatedCostOverrideMinor: 4550,
+          otherCostMinor: 4550,
+          estimatedCostOverrideMinor: null,
         },
       }),
     );
@@ -182,7 +183,7 @@ describe('setCostShare', () => {
       form({
         eventType: 'date',
         scheme: 'RPS_CHALLENGE',
-        estimatedCost: '99',
+        otherCost: '99',
         'pct:organizer': '100',
       }),
     );
