@@ -208,6 +208,8 @@ test.describe('Design with Canva (TASK-177)', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async ({ baseURL }) => {
+    // Seeding and flag writes ran past the 30 s default on a loaded CI box (TASK-237).
+    test.setTimeout(120_000);
     test.skip(!(await apiIsUp()), API_REQUIRED);
     test.skip(!(await databaseIsLocal()), DATABASE_REQUIRED);
     canva = await fakeCanva(baseURL ?? 'http://localhost:3000');

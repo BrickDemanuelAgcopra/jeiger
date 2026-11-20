@@ -12,6 +12,14 @@
     - web 1/2: 142 passed, 1 flaky (`a11y` "exactly one h1", 30 s timeout then green on retry), 8 did not run, 2 failed on every retry. Both failures were drift, fixed here:
       - `brand.spec.ts`: a brand with no favicon now gets the core J mark (`/favicon.ico`, `/icon.svg`, TASK-231 `layout.tsx`), and the spec asserts those two instead of none.
       - `events.spec.ts`: since TASK-230, the Other costs box shows the API's `no_cost` send precondition when an estimate line has no usable price. That is an alert in the form, but not on a share. The spec now asserts the share table and `share-errors` are clean.
+  - **CI run 44811394873 (02dd5c53):**
+    - **Every unit job green, for the first time since at least 2026-11-12:** config 80, contracts 3809, game 50, ui 380, business 957 (reached for the first time), web 1886 (face-off-clock 4.4 s for its 4 tests), admin 1075, native, API 1/2 + 2/2 + app boots.
+    - **Playwright:** business 1/2, business 2/2, admin 1/2 and admin 2/2 passed. Web 1/2 passed 151, including the brand and events fixes; 1 was flaky; 1 failed.
+      - The failure: the a11y "exactly one h1" sweep, about 20 page loads in a 30 s test, stalled at a different page on each attempt. It now gets 5 s per page.
+    - **Web 2/2:** 138 passed, 2 flaky, 1 failed (`meetup-invitations`).
+      - Attempts 1–2 hit the `beforeAll` 30 s limit (seed and flag writes).
+      - Attempt 3 found Send disabled with "Publish the Meetup first". The trace shows the Publish POST got no response (status -1). The spec's `getByRole('button', { name: 'Publish' })` count reached 0 while the action was in flight, because `loading` replaces the name. The spec then navigated away and aborted the publish.
+      - This was a test race, not an app bug. The invitations, check-in and photos specs now wait for `getByTestId('publish-event')` to go. The invitations and Canva `beforeAll` hooks get 120 s.
 
   Original task:
   - [ ] TASK-237 · CS-3 · EVT-8 · OPS · **The 18 red API unit tests on main** (owner, 2026-11-20).

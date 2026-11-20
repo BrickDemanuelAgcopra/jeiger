@@ -152,7 +152,9 @@ test.describe('Meetup photos and comments (TASK-175)', () => {
     await expect(details.getByText('Details saved.')).toBeVisible();
     await page.goto(`/events/${eventId}`);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0);
+    // The button keeps its test id while the action is in flight (its name becomes the
+    // spinner), so this waits for the published re-render. Leaving earlier aborts the publish.
+    await expect(page.getByTestId('publish-event')).toHaveCount(0);
 
     /* --- The friend: no photos before answering, then Going ---------------- */
     const guest = friend.page;

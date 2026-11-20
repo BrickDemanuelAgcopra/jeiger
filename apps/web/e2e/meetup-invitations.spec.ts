@@ -91,6 +91,8 @@ test.describe('Meetup invitations by email (TASK-174)', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async () => {
+    // Seeding and flag writes ran past the 30 s default on a loaded CI box (TASK-237).
+    test.setTimeout(120_000);
     test.skip(!(await apiIsUp()), API_REQUIRED);
     test.skip(!(await databaseIsLocal()), DATABASE_REQUIRED);
     test.skip(!(await mailboxIsUp()), MAILBOX_REQUIRED);
@@ -143,7 +145,9 @@ test.describe('Meetup invitations by email (TASK-174)', () => {
     await expect(details.getByText('Details saved.')).toBeVisible();
     await page.goto(`/events/${eventId}`);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0);
+    // The button keeps its test id while the action is in flight (its name becomes the
+    // spinner), so this waits for the published re-render. Leaving earlier aborts the publish.
+    await expect(page.getByTestId('publish-event')).toHaveCount(0);
 
     /* --- A typed list: one address, one line that is not ----------------- */
     await page.goto(`/events/${eventId}/edit`);
