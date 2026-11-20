@@ -98,6 +98,7 @@ function uniqueViolation(): QueryFailedError {
 export class FakeEventStore {
   readonly eventRows = new Map<string, EventRow>();
   readonly themeRows = new Map<string, string[]>();
+  readonly themeQuantities = new Map<string, Map<string, number>>();
   readonly hostRows = new Map<string, EventHostRow[]>();
   readonly participantRows = new Map<string, EventParticipantRow[]>();
 
@@ -142,6 +143,7 @@ export class FakeEventStore {
   async delete(id: string): Promise<void> {
     this.eventRows.delete(id);
     this.themeRows.delete(id);
+    this.themeQuantities.delete(id);
     this.hostRows.delete(id);
     this.participantRows.delete(id);
   }
@@ -157,8 +159,29 @@ export class FakeEventStore {
     return [...(this.themeRows.get(eventId) ?? [])];
   }
 
-  async replaceThemes(eventId: string, productIds: readonly string[]): Promise<void> {
+  /** TASK-230: each Theme product's quantity. */
+  async themeQuantitiesFor(eventId: string): Promise<Map<string, number>> {
+    return new Map(this.themeQuantities.get(eventId) ?? []);
+  }
+
+  /** As the store: a product that stays keeps its quantity unless `quantities` names it. */
+  async replaceThemes(
+    eventId: string,
+    productIds: readonly string[],
+    _manager?: unknown,
+    quantities?: ReadonlyMap<string, number>,
+  ): Promise<void> {
+    const kept = this.themeQuantities.get(eventId) ?? new Map<string, number>();
     this.themeRows.set(eventId, [...productIds]);
+    this.themeQuantities.set(
+      eventId,
+      new Map(
+        productIds.map((productId) => [
+          productId,
+          quantities?.get(productId) ?? kept.get(productId) ?? 1,
+        ]),
+      ),
+    );
   }
 
   async hostsFor(eventId: string): Promise<EventHostRow[]> {

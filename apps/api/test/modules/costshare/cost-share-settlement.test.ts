@@ -20,6 +20,7 @@ function provider(
     scheme?: string;
     organizerPct?: number | null;
     override?: string | null;
+    other?: string | null;
     trigger?: string;
   } = {},
 ) {
@@ -41,6 +42,7 @@ function provider(
       organizerSharePct: overrides.organizerPct === undefined ? 0 : overrides.organizerPct,
       computedCostMinor: '4800',
       overrideCostMinor: overrides.override === undefined ? null : overrides.override,
+      otherCostMinor: overrides.other === undefined ? null : overrides.other,
       currency: 'GBP',
     }),
     transitionsFor: async () => [
@@ -91,6 +93,13 @@ describe('COST_SHARE_SETTLEMENT', () => {
 
   it('charges the organizer’s override over the computed estimate (PDD §8.3)', async () => {
     expect((await provider({ override: '6000' }).termsFor(EVENT))?.finalCostMinor).toBe(6_000);
+  });
+
+  it('adds the organizer’s other costs to the computed estimate, and not to an override (TASK-230)', async () => {
+    expect((await provider({ other: '700' }).termsFor(EVENT))?.finalCostMinor).toBe(5_500);
+    expect(
+      (await provider({ other: '700', override: '6000' }).termsFor(EVENT))?.finalCostMinor,
+    ).toBe(6_000);
   });
 
   it('says a game decided it only for a CUSTOM split the game wrote, not a fallback', async () => {

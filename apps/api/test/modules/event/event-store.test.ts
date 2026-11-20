@@ -218,8 +218,8 @@ describe('EventStore', () => {
     expect(db.callsOf('insert')).toHaveLength(0);
     await store.replaceThemes('e', ['p1', 'p2'], db.manager);
     expect(db.callsOf('insert')[0]?.args[0]).toEqual([
-      { eventId: 'e', productId: 'p1', position: 0 },
-      { eventId: 'e', productId: 'p2', position: 1 },
+      { eventId: 'e', productId: 'p1', position: 0, quantity: 1 },
+      { eventId: 'e', productId: 'p2', position: 1, quantity: 1 },
     ]);
 
     expect(await store.replaceHosts('e', [], db.manager)).toEqual([]);

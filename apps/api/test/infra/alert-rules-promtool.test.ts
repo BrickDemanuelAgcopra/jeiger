@@ -174,7 +174,8 @@ describe.skipIf(!hasDocker)('Alertmanager routing: staging never pages', () => {
       'jeiger-ticket',
     ],
     ['severity=info namespace=staging alertname=Anything', 'jeiger-null'],
-    ['severity=none alertname=Watchdog', 'jeiger-null'],
+    // TASK-235: the heartbeat goes off the host to the AWS relay's dead-man's switch.
+    ['severity=none alertname=Watchdog', 'jeiger-watchdog'],
   ])(
     '%s -> %s',
     (labels, receiver) => {
