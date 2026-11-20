@@ -162,6 +162,11 @@ describe('every utility the source names resolves', () => {
       'jg-glass-brand',
       'jg-glass-uv',
       'jg-glass-danger',
+      // TASK-231: the logo and the mark, styled in `tokens.css`.
+      'jg-logo',
+      'jg-logo-stroke',
+      'jg-logo-dot',
+      'jg-mark-tile',
     ]);
 
     /** Single-word utilities, which are otherwise indistinguishable from prose. */

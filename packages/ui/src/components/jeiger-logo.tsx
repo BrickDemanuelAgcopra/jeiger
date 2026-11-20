@@ -1,3 +1,5 @@
+'use client';
+
 import {
   JEIGER_BRAND_GRADIENT_OFFSETS,
   JEIGER_LOGO_DOTS,

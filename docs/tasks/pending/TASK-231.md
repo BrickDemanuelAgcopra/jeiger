@@ -45,5 +45,6 @@
   - **Out of scope:** an e-mail logo, the store listing artwork and Open Graph images.
   - **Fixed 2026-11-20 (CI red since 22d65074):** `packages/contracts/test/brand-mark.test.ts` checked the Bézier control points against the frame, and the g's descender controls (y 158, 160) fail a frame they are never drawn in. The test now samples each cubic. The drawn stroke's real bottom is y ≈ 154.5, which is 158 with the half-stroke, exactly the frame edge. The logo itself is unchanged.
   - **Fixed 2026-11-20 (native CI red):** `p117u-glass-chrome.test.tsx` looked the tab bar up with `getByRole('tablist')`, which RNTL skips on a container View that is not itself `accessible`. `FloatingTabBar` now carries `testID="floating-tab-bar"`; the test finds it by that and still asserts `accessibilityRole` `tablist`.
+  - **Fixed 2026-11-20 (`packages/ui` CI red, found once the contracts test passed in run 44768086898):** `tokens.test.ts` did not list the logo's CSS classes (`jg-logo`, `jg-logo-stroke`, `jg-logo-dot`, `jg-mark-tile`, all in `tokens.css`) as non-utilities. `jeiger-logo.tsx` calls `useId` and now starts with `'use client'`, as `use-client-boundary.test.ts` requires. In the same run, `brand-mark.test.ts` and native `p117u-glass-chrome.test.tsx` passed.
 
 Part: Part G
