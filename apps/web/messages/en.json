@@ -72,7 +72,7 @@
       "title": "Sign in with your phone",
       "subtitle": "We'll text you a one-time code.",
       "sendCode": "Send code",
-      "smsConsent": "We'll text a one-time code to this number. One message per request; message and data rates may apply. Reply STOP to opt out, HELP for help. See our <link>privacy policy</link>.",
+      "smsConsent": "We'll text a one-time code to this number. One message per request; message frequency varies with how often you ask for a code. Message and data rates may apply. Reply STOP to opt out, HELP for help. See our <link>privacy policy</link>.",
       "sending": "Sending…",
       "codeLabel": "One-time code",
       "codeHint": "Enter the {length}-digit code we sent to {phone}.",

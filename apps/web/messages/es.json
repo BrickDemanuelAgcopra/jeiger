@@ -72,7 +72,7 @@
       "title": "Inicia sesión con tu teléfono",
       "subtitle": "Te enviaremos un código de un solo uso.",
       "sendCode": "Enviar código",
-      "smsConsent": "Te enviaremos un código de un solo uso a este número. Un mensaje por solicitud; pueden aplicarse tarifas de mensajes y datos. Responde STOP para darte de baja o HELP para obtener ayuda. Consulta nuestra <link>política de privacidad</link>.",
+      "smsConsent": "Te enviaremos un código de un solo uso a este número. Un mensaje por solicitud; la frecuencia de mensajes varía según las veces que pidas un código. Pueden aplicarse tarifas de mensajes y datos. Responde STOP para darte de baja o HELP para obtener ayuda. Consulta nuestra <link>política de privacidad</link>.",
       "sending": "Enviando…",
       "codeLabel": "Código de un solo uso",
       "codeHint": "Introduce el código de {length} dígitos que enviamos a {phone}.",

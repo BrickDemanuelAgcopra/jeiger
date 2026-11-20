@@ -126,7 +126,7 @@ describe('the resend form', () => {
 });
 
 describe('the phone form', () => {
-  it('says what will be texted, STOP and HELP, and links the privacy policy (PRD §12 q1340)', () => {
+  it('says what will be texted, how often, STOP and HELP, and links the privacy policy (PRD §12 q1340)', () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages}>
         <PhoneOtpForm csrf="ok" />
@@ -134,7 +134,8 @@ describe('the phone form', () => {
     );
 
     const consent = screen.getByTestId('sms-consent');
-    expect(consent).toHaveTextContent('message and data rates may apply');
+    expect(consent).toHaveTextContent('message frequency varies');
+    expect(consent).toHaveTextContent('Message and data rates may apply.');
     expect(consent).toHaveTextContent('Reply STOP to opt out, HELP for help.');
     expect(screen.getByRole('link', { name: 'privacy policy' })).toHaveAttribute(
       'href',
