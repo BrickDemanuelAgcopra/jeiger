@@ -154,6 +154,9 @@ test.describe('accessibility', () => {
   });
 
   test('every page has exactly one h1', async ({ page }) => {
+    // One load per page, ~20 pages: the default 30 s ran out on a loaded CI box
+    // at a different page each attempt (run 44811394873, TASK-237).
+    test.setTimeout(PAGES.length * 5_000);
     // Axe checks heading *order*, not that a page has a single top-level
     // heading — which is what a screen-reader user navigates by.
     for (const [route] of PAGES) {
