@@ -60,7 +60,9 @@ describe('FaceOff', () => {
     act(() => vi.advanceTimersByTime(SHOW_MS));
     expect(stage(container)).toBe('live');
     expect(seat(container, 'face-off-me')).toHaveAttribute('data-rps-act', 'idle');
-  });
+    // The file's first render of the arena carries its cold start; under CI load
+    // it passed in one run and hit the 5 s default in the next (TASK-237).
+  }, 20_000);
 
   it('swings each seat about its base, and holds still under reduced motion', () => {
     const moving = render(<FaceOff pose={pose} result={undefined} reducedMotion={false} />);
