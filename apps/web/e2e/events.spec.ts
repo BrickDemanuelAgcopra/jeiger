@@ -264,7 +264,10 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await costShare.getByLabel("Sam's share in percent").fill('30');
     await costShare.getByRole('button', { name: 'Save cost sharing' }).click();
     await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();
-    await expect(costShare.getByRole('alert')).toHaveCount(0);
+    // The share rows and the total are clean. Since TASK-230 the Other costs box may still say
+    // what "may this be sent" needs (an estimate line with no usable price), which is not a share.
+    await expect(costShare.getByRole('table').getByRole('alert')).toHaveCount(0);
+    await expect(costShare.getByTestId('share-errors')).toHaveCount(0);
     await expect(costShare.getByTestId('share-sum')).toHaveText('100%');
   });
 

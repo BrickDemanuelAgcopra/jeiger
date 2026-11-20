@@ -154,7 +154,11 @@ test.describe('brand-aware rendering (TASK-107g)', () => {
     await expect(page).toHaveTitle(/Harbour Club$/u);
     // No colours set: no override, the design system's own brand colour.
     await expect(page.locator('html')).not.toHaveAttribute('style', /--jeiger-/u);
-    await expect(page.locator('link[rel="icon"]')).toHaveCount(0);
+    // No favicon of its own: the core's J mark (TASK-231), never a brand asset.
+    const icons = page.locator('link[rel="icon"]');
+    await expect(icons).toHaveCount(2);
+    await expect(icons.nth(0)).toHaveAttribute('href', /^\/favicon\.ico(?:\?|$)/u);
+    await expect(icons.nth(1)).toHaveAttribute('href', /^\/icon\.svg(?:\?|$)/u);
   });
 
   test('localhost is the core, as before', async ({ page }) => {
