@@ -43,5 +43,6 @@
       - The launcher shows the J adaptive icon and the splash shows the J.
     - The owner approves the look (preview: https://claude.ai/artifact/7m4EXsudeQsJQ7tRyQKvpz).
   - **Out of scope:** an e-mail logo, the store listing artwork and Open Graph images.
+  - **Fixed 2026-11-20 (CI red since 22d65074):** `packages/contracts/test/brand-mark.test.ts` checked the Bézier control points against the frame, and the g's descender controls (y 158, 160) fail a frame they are never drawn in. The test now samples each cubic. The drawn stroke's real bottom is y ≈ 154.5, which is 158 with the half-stroke, exactly the frame edge. The logo itself is unchanged.
 
 Part: Part G

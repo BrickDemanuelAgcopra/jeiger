@@ -19,14 +19,47 @@ import {
   JEIGER_MARK_VIEWBOX,
 } from '../src/brand-mark.js';
 
-/** Every coordinate pair in an absolute M/C/L path. */
+/**
+ * Points along what an absolute M/C/L path draws. A curve's control points are
+ * not drawn and may lie outside the frame, so each cubic is sampled instead.
+ */
 function points(d: string): Array<[number, number]> {
-  const numbers = (d.match(/-?\d+(?:\.\d+)?/gu) ?? []).map(Number);
-  const pairs: Array<[number, number]> = [];
-  for (let index = 0; index + 1 < numbers.length; index += 2) {
-    pairs.push([numbers[index] ?? 0, numbers[index + 1] ?? 0]);
+  const tokens = d.match(/[MCL]|-?\d+(?:\.\d+)?/gu) ?? [];
+  const drawn: Array<[number, number]> = [];
+  let command = 'M';
+  let current: [number, number] = [0, 0];
+  let index = 0;
+  const next = (): [number, number] => {
+    const pair: [number, number] = [Number(tokens[index]), Number(tokens[index + 1])];
+    index += 2;
+    return pair;
+  };
+  while (index < tokens.length) {
+    const token = tokens[index] ?? '';
+    if (/^[MCL]$/u.test(token)) {
+      command = token;
+      index += 1;
+      continue;
+    }
+    if (command === 'C') {
+      const [c1, c2, end] = [next(), next(), next()];
+      for (let step = 0; step <= 200; step += 1) {
+        const t = step / 200;
+        const u = 1 - t;
+        const at = (axis: 0 | 1) =>
+          u ** 3 * current[axis] +
+          3 * u * u * t * c1[axis] +
+          3 * u * t * t * c2[axis] +
+          t ** 3 * end[axis];
+        drawn.push([at(0), at(1)]);
+      }
+      current = end;
+    } else {
+      current = next();
+      drawn.push(current);
+    }
   }
-  return pairs;
+  return drawn;
 }
 
 function frame(viewBox: string) {
