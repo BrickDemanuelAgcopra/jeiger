@@ -42,7 +42,10 @@ const BASE_URL = process.env['ADMIN_E2E_BASE_URL'] ?? `http://localhost:${PORT}`
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 30_000,
+  // A slow step still fails at `expect`'s 10 s. The whole test gets 60 s, as in
+  // business: six suites share one CI box, and multi-step specs ran past 30 s
+  // under that load (TASK-237).
+  timeout: 60_000,
   expect: { timeout: 10_000 },
 
   // A leftover `.only` in CI is a suite that silently stops covering anything.

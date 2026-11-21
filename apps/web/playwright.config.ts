@@ -40,8 +40,10 @@ export default defineConfig({
   testDir: './e2e',
   // Rows a page caches for hours must exist before the first page renders.
   globalSetup: './e2e/global-setup.ts',
-  // A form submit that takes 30s is a failure worth seeing as one.
-  timeout: 30_000,
+  // A slow step still fails at `expect`'s 10 s. The whole test gets 60 s, as in
+  // business: six suites share one CI box, and multi-page specs ran past 30 s
+  // under that load (TASK-237).
+  timeout: 60_000,
   expect: { timeout: 10_000 },
 
   // A leftover `.only` in CI is a suite that silently stops covering anything.

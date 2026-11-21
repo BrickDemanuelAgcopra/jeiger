@@ -26,6 +26,7 @@
     - Admin 1/2: 179 passed, 2 flaky, 2 failed. Both failures hit the 30 s test timeout on every attempt. Admin 1/2 passed in the two runs before on the same code, so this was load timing, not drift or an app bug:
       - `analytics.spec.ts` "every Analytics console renders": ten page loads in one test. It now gets 6 s per page.
       - `ad-inventory.spec.ts` "the email slot": five server actions and a page load. It now gets 60 s.
+  - **CI run 44843134909 (8cb36290):** every unit job green, plus admin 1/2, business 1/2 and business 2/2 and web 1/2. Admin 2/2 passed 176, but 5 passed only on retry, each after running past 30 s (`cms`, `community-talk`, `enterprise-ads` ×2, `value-drivers`). That is the same load timing a fourth time, so the whole-test default in `apps/web` and `apps/admin` `playwright.config.ts` goes from 30 s to 60 s, as business has had all along with no such failures. A slow step still fails at `expect`'s 10 s.
 
   Original task:
   - [ ] TASK-237 · CS-3 · EVT-8 · OPS · **The 18 red API unit tests on main** (owner, 2026-11-20).
