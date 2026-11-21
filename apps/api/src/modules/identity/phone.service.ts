@@ -40,7 +40,7 @@ import { DataSource } from 'typeorm';
 
 import { AuthResponseFactory } from './auth-response.factory.js';
 import { IdentityEvents } from './identity.events.js';
-import { PasswordHasher } from './crypto/password-hasher.js';
+import { PasswordHasher, assertDisplayNameHidesPassword } from './crypto/password-hasher.js';
 import { normalisePhone } from './crypto/blind-index.js';
 import { UserCredential } from './entities/user-credential.entity.js';
 import {
@@ -163,6 +163,7 @@ export class PhoneService {
     const country = input.country ?? verified.country ?? context.country;
     await this.availability.assertOpen(country, context);
 
+    assertDisplayNameHidesPassword(input.displayName, input.password);
     await this.passwords.assertPolicy(input.password);
     const passwordHash = await this.passwords.hash(input.password);
 

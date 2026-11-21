@@ -22,7 +22,12 @@
 
 import { hash, parseOptions, verify } from '@node-rs/argon2';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH_FLOOR } from '@jeiger/contracts';
+import {
+  DISPLAY_NAME_REVEALS_PASSWORD_MESSAGE,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH_FLOOR,
+  displayNameRevealsPassword,
+} from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { BREACHED_PASSWORD_CHECK, type BreachedPasswordCheck } from './breached-passwords.js';
@@ -51,6 +56,28 @@ export class BreachedPasswordError extends Error {
   constructor() {
     super('This password has appeared in a data breach. Please choose a different one.');
     this.name = 'BreachedPasswordError';
+  }
+}
+
+/**
+ * The display name would show the password to everyone who sees it (AUTH-1, owner
+ * 2026-11-21: a suggested password landed in the name box on prod). A 400 on the
+ * name, like the password rules.
+ */
+export class DisplayNameRevealsPasswordError extends Error {
+  constructor() {
+    super(DISPLAY_NAME_REVEALS_PASSWORD_MESSAGE);
+    this.name = 'DisplayNameRevealsPasswordError';
+  }
+}
+
+/** Refuse a registration whose display name contains its password. */
+export function assertDisplayNameHidesPassword(
+  displayName: string | null | undefined,
+  password: string,
+): void {
+  if (displayNameRevealsPassword(displayName, password)) {
+    throw new DisplayNameRevealsPasswordError();
   }
 }
 

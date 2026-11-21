@@ -16,6 +16,7 @@
  * | `EmailAlreadyRegisteredError`| 409    | A conflict with existing state. See the note below.     |
  * | `PasswordPolicyError`        | 400    | The body is invalid; the message names the minimum.     |
  * | `BreachedPasswordError`      | 400    | A known-breached password (ASVS 2.1.7); choose another. |
+ * | `DisplayNameRevealsPasswordError` | 400 | The name contains the password; `fieldErrors` names it. |
  * | `InvalidCredentialsError`    | 401    | One status and one message for both halves of a login.  |
  * | `AccountNotUsableError`      | 403    | Authenticated, then refused — not an authentication failure. |
  * | `RefreshRejectedError`       | 401    | Every reason, including reuse. Never says which.        |
@@ -74,7 +75,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { BreachedPasswordError, PasswordPolicyError } from './crypto/password-hasher.js';
+import {
+  BreachedPasswordError,
+  DisplayNameRevealsPasswordError,
+  PasswordPolicyError,
+} from './crypto/password-hasher.js';
 import {
   AccountLifecycleError,
   AccountNotUsableError,
@@ -133,6 +138,21 @@ export function toHttpException(error: unknown): HttpException | undefined {
 
   if (error instanceof BreachedPasswordError) {
     return new BadRequestException({ message: error.message, reason: 'breached_password' });
+  }
+
+  if (error instanceof DisplayNameRevealsPasswordError) {
+    return new BadRequestException({
+      message: error.message,
+      reason: 'display_name_is_password',
+      fieldErrors: [
+        {
+          field: 'displayName',
+          path: 'displayName',
+          code: 'display_name_is_password',
+          message: error.message,
+        },
+      ],
+    });
   }
 
   if (error instanceof InvalidCredentialsError) return new UnauthorizedException(error.message);

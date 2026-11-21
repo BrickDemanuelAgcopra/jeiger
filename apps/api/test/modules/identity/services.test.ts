@@ -18,7 +18,11 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { rethrowAsHttp, toHttpException } from '../../../src/modules/identity/auth-error.mapper.js';
-import { PasswordPolicyError } from '../../../src/modules/identity/crypto/password-hasher.js';
+import {
+  DisplayNameRevealsPasswordError,
+  PasswordPolicyError,
+  assertDisplayNameHidesPassword,
+} from '../../../src/modules/identity/crypto/password-hasher.js';
 import { EmailVerificationService } from '../../../src/modules/identity/email-verification.service.js';
 import type { User } from '../../../src/modules/identity/entities/user.entity.js';
 import { IdentityNotifications } from '../../../src/modules/identity/identity-notifications.service.js';
@@ -527,6 +531,23 @@ describe('toHttpException', () => {
     expect(toHttpException(new SingleUseTokenRejectedError('expired'))).toBeInstanceOf(
       GoneException,
     );
+  });
+
+  it('refuses a display name holding the password beside the name box (owner 2026-11-21)', () => {
+    expect(() => assertDisplayNameHidesPassword('Tr0ub4dor&3xyz', 'Tr0ub4dor&3xyz')).toThrow(
+      DisplayNameRevealsPasswordError,
+    );
+    expect(() => assertDisplayNameHidesPassword('Ann', 'Tr0ub4dor&3xyz')).not.toThrow();
+    expect(() => assertDisplayNameHidesPassword(undefined, 'Tr0ub4dor&3xyz')).not.toThrow();
+
+    const exception = toHttpException(new DisplayNameRevealsPasswordError());
+    expect(exception).toBeInstanceOf(BadRequestException);
+    const response = exception?.getResponse() as {
+      reason: string;
+      fieldErrors: { path: string }[];
+    };
+    expect(response.reason).toBe('display_name_is_password');
+    expect(response.fieldErrors.map((error) => error.path)).toEqual(['displayName']);
   });
 
   it('carries the coarse registration reason and never the list', () => {

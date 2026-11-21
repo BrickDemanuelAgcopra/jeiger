@@ -25,7 +25,7 @@ import { DataSource } from 'typeorm';
 
 import { AuthResponseFactory } from './auth-response.factory.js';
 import { IdentityEvents } from './identity.events.js';
-import { PasswordHasher } from './crypto/password-hasher.js';
+import { PasswordHasher, assertDisplayNameHidesPassword } from './crypto/password-hasher.js';
 import { UserCredential } from './entities/user-credential.entity.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { type RequestContext } from './identity.types.js';
@@ -62,6 +62,7 @@ export class RegistrationService {
 
     // Checked before the transaction so that a policy failure costs no writes,
     // and hashed before it so the ~50 ms of Argon2 is not holding a row lock.
+    assertDisplayNameHidesPassword(input.displayName, input.password);
     await this.passwords.assertPolicy(input.password);
     const passwordHash = await this.passwords.hash(input.password);
 

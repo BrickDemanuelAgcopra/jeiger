@@ -544,6 +544,27 @@ export const RegisterByPhoneRequestSchema = z
   .strict();
 export type RegisterByPhoneRequest = z.infer<typeof RegisterByPhoneRequestSchema>;
 
+/**
+ * Whether a display name would show the password to everyone who sees the name
+ * (AUTH-1, owner 2026-11-21). A password manager's suggested password can land in
+ * the name box beside the password box, and a name is public. Ignoring case and
+ * surrounding spaces, the name may not contain the whole password. A password is at
+ * least `PASSWORD_MIN_LENGTH` characters, so a real name almost never matches.
+ */
+export function displayNameRevealsPassword(
+  displayName: string | null | undefined,
+  password: string,
+): boolean {
+  if (displayName === null || displayName === undefined) return false;
+  const name = displayName.trim().toLowerCase();
+  const secret = password.trim().toLowerCase();
+  return secret.length > 0 && name.includes(secret);
+}
+
+/** The sentence both surfaces show beside the name box when it does. */
+export const DISPLAY_NAME_REVEALS_PASSWORD_MESSAGE =
+  'Your display name cannot contain your password. Other people can see your name.';
+
 /** Confirming a phone number on an account that already exists. */
 export const VerifyPhoneRequestSchema = z
   .object({ challengeId: IdSchema, code: OtpCodeSchema })

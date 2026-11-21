@@ -35,6 +35,8 @@
 
 import { redirect } from 'next/navigation';
 import {
+  DISPLAY_NAME_REVEALS_PASSWORD_MESSAGE,
+  displayNameRevealsPassword,
   ForgotPasswordRequestSchema,
   LoginRequestSchema,
   OtpCodeSchema,
@@ -93,6 +95,28 @@ function fromApi(error: unknown, fallbackMessage: string): ActionFailure {
     });
   }
   return failure(fallbackMessage);
+}
+
+/**
+ * A display name that contains the password is refused beside the name box before
+ * any request (owner 2026-11-21: a suggested password landed in the name on prod).
+ * The API refuses it too.
+ */
+function nameRevealsPassword(
+  displayName: string | undefined,
+  password: string,
+): ActionFailure | null {
+  if (!displayNameRevealsPassword(displayName, password)) return null;
+  return failure(DISPLAY_NAME_REVEALS_PASSWORD_MESSAGE, {
+    fieldErrors: [
+      {
+        path: 'displayName',
+        code: 'display_name_is_password',
+        message: DISPLAY_NAME_REVEALS_PASSWORD_MESSAGE,
+      },
+    ],
+    code: 'validation_failed',
+  });
 }
 
 /** Read a form field as a string, or `undefined` when it is absent or empty. */
@@ -175,6 +199,8 @@ export async function registerAction(
     device: { platform: 'web' as const },
   });
   if (!parsed.success) return fromZod(parsed.error, 'Check the fields below.');
+  const revealed = nameRevealsPassword(parsed.data.displayName, parsed.data.password);
+  if (revealed !== null) return revealed;
 
   try {
     const session = await apiFetch<Parameters<typeof writeSession>[0]>({
@@ -296,6 +322,8 @@ export async function registerByPhoneAction(
     device: { platform: 'web' as const },
   });
   if (!parsed.success) return fromZod(parsed.error, 'Check the code and try again.');
+  const revealed = nameRevealsPassword(parsed.data.displayName, parsed.data.password);
+  if (revealed !== null) return revealed;
 
   try {
     await writeSession(

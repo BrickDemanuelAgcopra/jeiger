@@ -24,6 +24,7 @@
     "notify:probe": "node --env-file-if-exists=.env dist/modules/notification/scripts/provider-probe.js",
     "search:reindex": "node --env-file-if-exists=.env dist/modules/search/scripts/reindex.js",
     "identity:bootstrap-super-admin": "node --env-file-if-exists=.env dist/modules/identity/scripts/bootstrap-super-admin.js",
+    "identity:names-revealing-passwords": "node --env-file-if-exists=.env dist/modules/identity/scripts/names-revealing-passwords.js",
     "keys:dev": "node scripts/generate-dev-keys.mjs",
     "env:probe": "node scripts/env-contract-probe.mjs",
     "lint": "oxlint --config ../../packages/config/oxlint/nest.json --deny-warnings --no-error-on-unmatched-pattern src test",

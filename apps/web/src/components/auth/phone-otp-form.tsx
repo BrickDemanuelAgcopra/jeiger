@@ -153,6 +153,15 @@ export function PhoneOtpForm({ csrf }: { readonly csrf: string }): React.JSX.Ele
           error={errorFor(registerResult, 'code')}
         />
 
+        {/* The name sits above the password, as on the email form: a suggested
+            password can fill the box after the password box (owner 2026-11-21). */}
+        <Input
+          label={tf('displayName')}
+          name="displayName"
+          autoComplete="nickname"
+          error={errorFor(registerResult, 'displayName')}
+        />
+
         <Input
           label={tf('password')}
           name="password"
@@ -160,13 +169,6 @@ export function PhoneOtpForm({ csrf }: { readonly csrf: string }): React.JSX.Ele
           autoComplete="new-password"
           required
           error={errorFor(registerResult, 'password')}
-        />
-
-        <Input
-          label={tf('displayName')}
-          name="displayName"
-          autoComplete="nickname"
-          error={errorFor(registerResult, 'displayName')}
         />
 
         <p className="text-sm text-foreground-muted" aria-live="polite">

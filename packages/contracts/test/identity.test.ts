@@ -470,3 +470,20 @@ describe('CAPTCHA (AUTH-4)', () => {
     expect(parseConfigValue('security.captcha_required_on', ['checkout']).success).toBe(false);
   });
 });
+
+describe('displayNameRevealsPassword (owner 2026-11-21)', () => {
+  it('refuses a name that is or contains the password, ignoring case and spaces', async () => {
+    const { displayNameRevealsPassword } = await import('../src/identity.js');
+    expect(displayNameRevealsPassword('Tr0ub4dor&3xyz', 'Tr0ub4dor&3xyz')).toBe(true);
+    expect(displayNameRevealsPassword('  tr0ub4dor&3XYZ ', 'Tr0ub4dor&3xyz')).toBe(true);
+    expect(displayNameRevealsPassword('Ann Tr0ub4dor&3xyz', 'Tr0ub4dor&3xyz')).toBe(true);
+  });
+
+  it('accepts a real name, no name, and a name the password merely contains', async () => {
+    const { displayNameRevealsPassword } = await import('../src/identity.js');
+    expect(displayNameRevealsPassword('Ann', 'Tr0ub4dor&3xyz')).toBe(false);
+    expect(displayNameRevealsPassword(undefined, 'Tr0ub4dor&3xyz')).toBe(false);
+    expect(displayNameRevealsPassword(null, 'Tr0ub4dor&3xyz')).toBe(false);
+    expect(displayNameRevealsPassword('Ann', 'Ann-is-my-long-password')).toBe(false);
+  });
+});
