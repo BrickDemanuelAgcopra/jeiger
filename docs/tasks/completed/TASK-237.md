@@ -20,6 +20,12 @@
       - Attempts 1–2 hit the `beforeAll` 30 s limit (seed and flag writes).
       - Attempt 3 found Send disabled with "Publish the Meetup first". The trace shows the Publish POST got no response (status -1). The spec's `getByRole('button', { name: 'Publish' })` count reached 0 while the action was in flight, because `loading` replaces the name. The spec then navigated away and aborted the publish.
       - This was a test race, not an app bug. The invitations, check-in and photos specs now wait for `getByTestId('publish-event')` to go. The invitations and Canva `beforeAll` hooks get 120 s.
+  - **CI run 44830676609 (9b5c89a7):**
+    - Every unit job green again.
+    - **Playwright:** web 1/2 153 passed (the one-h1 sweep green). Web 2/2 140 passed, 1 flaky (`meetup-checkin`); `meetup-invitations` green. Business 1/2 127 and 2/2 126 passed. Admin 2/2 181 passed.
+    - Admin 1/2: 179 passed, 2 flaky, 2 failed. Both failures hit the 30 s test timeout on every attempt. Admin 1/2 passed in the two runs before on the same code, so this was load timing, not drift or an app bug:
+      - `analytics.spec.ts` "every Analytics console renders": ten page loads in one test. It now gets 6 s per page.
+      - `ad-inventory.spec.ts` "the email slot": five server actions and a page load. It now gets 60 s.
 
   Original task:
   - [ ] TASK-237 · CS-3 · EVT-8 · OPS · **The 18 red API unit tests on main** (owner, 2026-11-20).

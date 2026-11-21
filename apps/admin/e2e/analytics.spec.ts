@@ -92,6 +92,9 @@ test.beforeEach(() => {
 });
 
 test('every Analytics console renders for the Analytics role', async ({ page }) => {
+  // Ten page loads in one test: 30 s for all of them ran out on a loaded CI box
+  // (run 44830676609), so it gets 6 s per page instead.
+  test.setTimeout((CONSOLES.length + 2) * 6_000);
   await useSession(page, analyst);
 
   await page.goto('/analytics');

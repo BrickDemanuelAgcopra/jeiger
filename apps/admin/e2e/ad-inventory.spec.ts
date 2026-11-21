@@ -200,6 +200,8 @@ test('the syndication report draws an unpriced day', async ({ page }) => {
 
 test('the email slot: a taken place refused, closed, reopened and renamed', async ({ page }) => {
   test.skip(slot === undefined, STACK_REQUIRED);
+  // Five server actions and a page load: 30 s ran out on a loaded CI box (run 44830676609).
+  test.setTimeout(60_000);
   const current = slot!;
   await useSession(page, adminSession);
   await page.goto(EMAIL);
