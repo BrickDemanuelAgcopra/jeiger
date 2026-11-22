@@ -1100,7 +1100,45 @@
         "guests": "Invitados y respuestas"
       },
       "unnamed": "Un amigo",
-      "notEditable": "Este evento ya no se puede editar."
+      "notEditable": "Este evento ya no se puede editar.",
+      "guideHint": "Señala una sección, o llega a ella con el tabulador, para ver cómo rellenarla.",
+      "guide": {
+        "plan": {
+          "1": "Describe el evento en una frase y pide un plan.",
+          "2": "Sugiere un espacio, productos del Tema y un reparto. No se guarda nada: tú eliges qué conservar."
+        },
+        "details": {
+          "1": "Ponle al evento un título que la gente reconozca.",
+          "2": "Indica la fecha, la hora de inicio, cuánto dura y la zona horaria.",
+          "3": "Añade una descripción y temas para que lo encuentre la gente adecuada.",
+          "4": "Pulsa Guardar. Cada sección se guarda por separado, así que guarda antes de seguir."
+        },
+        "venue": {
+          "1": "Busca un espacio registrado en JEIGER y elígelo.",
+          "2": "El espacio recibe una solicitud de reserva y confirma que tiene sitio a esa hora.",
+          "3": "¿Sin espacio? Déjalo vacío si quedáis en un sitio que no está en JEIGER."
+        },
+        "theme": {
+          "1": "Los productos del Tema son de lo que trata el evento: un plato, una entrada, una actividad.",
+          "2": "Añade hasta {max}.",
+          "3": "Sus precios forman la estimación del coste que se reparte."
+        },
+        "participants": {
+          "1": "Elige personas que ya están en JEIGER, o escribe un nombre con un correo o un teléfono.",
+          "2": "Un Date Event invita exactamente a una persona.",
+          "3": "Todavía no se avisa a nadie: las invitaciones salen solo cuando las envías."
+        },
+        "cost-share": {
+          "1": "Elige quién paga: una persona lo cubre, a partes iguales, tus propios porcentajes o, en un Date Event, Piedra, Papel o Tijera.",
+          "2": "Tus porcentajes deben sumar el 100 %.",
+          "3": "Pulsa Guardar. El envío espera a que haya un reparto guardado."
+        },
+        "send": {
+          "1": "La sección enumera lo que aún falta. Corrige cada línea.",
+          "2": "Cuando todo esté listo, pulsa Enviar invitaciones. Cada participante recibe un correo y un mensaje de texto.",
+          "3": "Después del envío, el espacio, el Tema, los participantes y el reparto quedan fijados."
+        }
+      }
     },
     "details": {
       "formLabel": "Detalles del evento",

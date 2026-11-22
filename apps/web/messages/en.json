@@ -1100,7 +1100,45 @@
         "guests": "Guests and RSVPs"
       },
       "unnamed": "A friend",
-      "notEditable": "This event can no longer be edited."
+      "notEditable": "This event can no longer be edited.",
+      "guideHint": "Point at a section, or tab to it, to see how to fill it in.",
+      "guide": {
+        "plan": {
+          "1": "Describe the event in a sentence and ask for a plan.",
+          "2": "It suggests a venue, Theme products and a cost split. Nothing is saved: you choose what to keep."
+        },
+        "details": {
+          "1": "Give the event a title people will recognise.",
+          "2": "Set the date, the start time, how long it lasts and the time zone.",
+          "3": "Add a description and topics so the right people find it.",
+          "4": "Press Save. Each section saves on its own, so save before moving on."
+        },
+        "venue": {
+          "1": "Search for a venue registered on JEIGER and pick it.",
+          "2": "The venue gets a booking request and confirms it has room at that time.",
+          "3": "No venue? Leave it empty if you are meeting somewhere not on JEIGER."
+        },
+        "theme": {
+          "1": "Theme products are what the event is about: a dish, a ticket, an activity.",
+          "2": "Add up to {max}.",
+          "3": "Their prices make up the cost estimate that is shared."
+        },
+        "participants": {
+          "1": "Pick people already on JEIGER, or type a name with an email or a phone number.",
+          "2": "A Date Event invites exactly one person.",
+          "3": "Nobody is contacted yet: invitations go out only when you send them."
+        },
+        "cost-share": {
+          "1": "Choose who pays: one person covers it, an equal split, your own percentages, or, on a Date Event, Rock-Paper-Scissors.",
+          "2": "Your own percentages must add up to 100%.",
+          "3": "Press Save. Sending waits until a split is saved."
+        },
+        "send": {
+          "1": "The section lists anything still missing. Fix each line.",
+          "2": "When everything is ready, press Send invitations. Each participant gets an email and a text.",
+          "3": "After sending, the venue, Theme, participants and cost terms are fixed."
+        }
+      }
     },
     "details": {
       "formLabel": "Event details",

@@ -33,7 +33,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTimeZone, getTranslations } from 'next-intl/server';
-import { Badge, Button, Icon } from '@jeiger/ui';
+import { Badge, Icon } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
   eventTypeTakesRsvps,
@@ -55,6 +55,7 @@ import { CohostsForm } from '@/components/events/cohosts-form';
 import { InvitationStyleForm } from '@/components/events/style/invitation-style-form';
 import { ParticipantsForm } from '@/components/events/participants-form';
 import { ThemePicker } from '@/components/events/theme-picker';
+import { SectionGuideNav } from '@/components/events/section-guide-nav';
 import { VenuePicker } from '@/components/events/venue-picker';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
@@ -84,6 +85,17 @@ import { topics } from '@/lib/server/taxonomy';
 import { MeetupGuestsPanel } from '@/components/events/meetup-guests-panel';
 import { MeetupInvitePanel } from '@/components/events/meetup-invite-panel';
 import { meetupGuestList, meetupRsvpSettings } from '@/lib/server/meetup-guests';
+
+/** How many lines each section's guide has (`events.edit.guide.<id>.<n>`). */
+const GUIDE_STEPS = {
+  plan: 2,
+  details: 4,
+  venue: 3,
+  theme: 3,
+  participants: 3,
+  'cost-share': 3,
+  send: 3,
+} as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('events.edit');
@@ -230,21 +242,29 @@ export default async function EditEventPage({
         ) : null}
       </div>
 
-      {/* The kit's chips (TASK-117s PR-2): in-page jumps, so plain anchors. */}
-      <nav aria-label={t('edit.sectionsLabel')} className="flex flex-wrap gap-2">
-        {[
-          ...(showPlanner ? ['plan'] : []),
-          'details',
-          'venue',
-          'theme',
-          'participants',
-          ...(costShareKind === null ? [] : ['cost-share', 'send']),
-        ].map((id) => (
-          <Button key={id} asChild variant="secondary" size="sm">
-            <a href={`#${id}`}>{t(`edit.sections.${id}`)}</a>
-          </Button>
-        ))}
-      </nav>
+      {/* Each chip rolls down how to fill its section in (owner, 2026-11-21). */}
+      <SectionGuideNav
+        label={t('edit.sectionsLabel')}
+        hint={t('edit.guideHint')}
+        sections={(
+          [
+            ...(showPlanner ? (['plan'] as const) : []),
+            'details',
+            'venue',
+            'theme',
+            'participants',
+            ...(costShareKind === null ? [] : (['cost-share', 'send'] as const)),
+          ] as const
+        ).map((id) => ({
+          id,
+          label: t(`edit.sections.${id}`),
+          steps: Array.from({ length: GUIDE_STEPS[id] }, (_, index) =>
+            t(`edit.guide.${id}.${String(index + 1)}`, {
+              max: rules.maxThemeProducts,
+            }),
+          ),
+        }))}
+      />
 
       {/*
         §33's planner (P84a's route, P84e's surface). First, because it is the
