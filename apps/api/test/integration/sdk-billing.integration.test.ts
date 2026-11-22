@@ -417,6 +417,7 @@ describe('SDK billing against PostgreSQL', () => {
         quiet as never,
         quiet as never,
         new SdkPaymentAnnouncer(events as never),
+        { announce: async () => undefined } as never,
       ),
       noop as never,
       { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

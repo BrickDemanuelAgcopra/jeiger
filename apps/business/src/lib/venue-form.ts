@@ -19,6 +19,8 @@
  */
 
 import {
+  currencyExponent,
+  parsePrintedPrice,
   venueDetailsFromForm,
   venueDetailsProblems,
   type FieldError,
@@ -175,7 +177,7 @@ export const VENUE_TYPE_FIELD = 'venueType';
 /** `type.<id>`, `type.<id>.units`, `type.<id>.instant`, `type.<id>.notice`, `type.<id>.detail.<key>`. */
 export function venueTypeControl(
   typeId: string,
-  rest?: 'units' | 'instant' | 'notice' | `detail.${string}`,
+  rest?: 'units' | 'instant' | 'notice' | 'price' | 'cutoff' | `detail.${string}`,
 ): string {
   return rest === undefined ? `type.${typeId}` : `type.${typeId}.${rest}`;
 }
@@ -189,6 +191,8 @@ export interface VenueOffersForm {
       readonly details: Record<string, VenueDetailValue>;
       readonly instantBook?: boolean;
       readonly minNoticeHours?: unknown;
+      readonly unitPriceMinor?: unknown;
+      readonly cancelCutoffHours?: unknown;
     }[];
   };
   /** `body.items[i].venueTypeId`, for turning an index back into a card. */
@@ -206,6 +210,8 @@ export interface VenueOffersForm {
 export function parseVenueOffersForm(
   form: FormData,
   available: readonly VenueType[],
+  /** TASK-241d: the venue's pricing currency, re-read from the API; null: none set. */
+  currency: string | null = null,
 ): VenueOffersForm {
   const ticked = new Set(form.getAll(VENUE_TYPE_FIELD).map(String));
   const read = (name: string): string[] => form.getAll(name).map(String);
@@ -221,6 +227,26 @@ export function parseVenueOffersForm(
       read,
       `${venueTypeControl(type.id)}.detail.`,
     );
+    // TASK-241d: the court price, read in the venue's own currency by the parser
+    // printed prices use, and the cut-off; drawn only while payments are open.
+    const priceDrawn = form.has(venueTypeControl(type.id, 'price'));
+    const rawPrice = String(form.get(venueTypeControl(type.id, 'price')) ?? '').trim();
+    const rawCutoff = String(form.get(venueTypeControl(type.id, 'cutoff')) ?? '').trim();
+    let unitPriceMinor: unknown = null;
+    if (priceDrawn && rawPrice !== '') {
+      const parsed = currency === null ? null : parsePrintedPrice(rawPrice, currency);
+      if (parsed === null) {
+        problems.push({
+          path: venueTypeControl(type.id, 'price'),
+          code: currency === null ? 'no_currency' : 'invalid',
+          message:
+            currency === null
+              ? 'Set the venue’s pricing currency above before pricing a court.'
+              : 'Write the price as it would be printed, for example 20.00.',
+        });
+      }
+      unitPriceMinor = parsed;
+    }
     // TASK-241c: drawn only while instant booking is open; absent, the offer is
     // saved without it (off, the API's default notice).
     const instantDrawn = form.has(venueTypeControl(type.id, 'notice'));
@@ -233,6 +259,13 @@ export function parseVenueOffersForm(
         ? {
             instantBook: form.get(venueTypeControl(type.id, 'instant')) === 'on',
             minNoticeHours: /^\d+$/u.test(rawNotice) ? Number(rawNotice) : rawNotice,
+          }
+        : {}),
+      ...(priceDrawn
+        ? {
+            unitPriceMinor,
+            cancelCutoffHours:
+              rawCutoff === '' ? null : /^\d+$/u.test(rawCutoff) ? Number(rawCutoff) : rawCutoff,
           }
         : {}),
     });
@@ -261,9 +294,18 @@ export function venueOfferControlOf(path: string, order: readonly string[]): str
   if (rest === 'units') return venueTypeControl(typeId, 'units');
   if (rest === 'instantBook') return venueTypeControl(typeId, 'instant');
   if (rest === 'minNoticeHours') return venueTypeControl(typeId, 'notice');
+  if (rest === 'unitPriceMinor') return venueTypeControl(typeId, 'price');
+  if (rest === 'cancelCutoffHours') return venueTypeControl(typeId, 'cutoff');
   const detail = rest === undefined ? null : /^details\.(.+)$/u.exec(rest);
   if (detail !== null && detail[1] !== undefined) {
     return venueTypeControl(typeId, `detail.${detail[1]}`);
   }
   return venueTypeControl(typeId);
+}
+
+/** TASK-241d: a stored court price as the box shows it, in the currency's own decimals. */
+export function priceText(minor: number | null | undefined, currency: string | null): string {
+  if (minor === null || minor === undefined || currency === null) return '';
+  const exponent = currencyExponent(currency);
+  return (minor / 10 ** exponent).toFixed(exponent);
 }

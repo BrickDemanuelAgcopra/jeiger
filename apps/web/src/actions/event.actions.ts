@@ -11,6 +11,7 @@
  * | `createEvent`, `copyEvent` | `POST /events`, `POST /events/:id/copy` | `@Requires(event.create.<type>)` |
  * | `saveEventDetails`, `setEventVenue`, `setEventThemes`, `setEventCover` | `PATCH /events/:id` | editor; online/hybrid asked in the service |
  * | `setEventVenueSetup` | `PUT /events/:id/venue-setup` | editor; flag `venue_types` asked in the service |
+ * | `payEventVenue` | `POST /events/:id/venue-payment` | organizer; `Idempotency-Key`; flag `venue_facility_payment` decided whether anything is owed |
  * | `holdEventVenue`, `releaseEventVenueHold` | `POST`/`DELETE /events/:id/venue-hold` | organizer; flag `venue_instant_book` and the venue's offer asked in the service |
  * | `setRecurrence` | `PUT /events/:id/recurrence` | `@Requires('event.recurring')` |
  * | `setCostShare` | `PUT /events/:id/cost-share` | `@Requires` `rps.challenge` or `event.create.<type>` |
@@ -59,6 +60,7 @@ import {
   ThemeQuantitySchema,
   VenueHoldRefusalSchema,
   VenueHoldWriteSchema,
+  VenueFacilityPaymentSchema,
   answerRefusalOf,
   costShareSchemeSchema,
   resetsAtOf,
@@ -67,6 +69,7 @@ import {
   type RsvpAnswer,
   type EventPlanSuggestion,
   type FieldError,
+  type VenueFacilityPayment,
 } from '@jeiger/contracts';
 
 import { eventEditHref, eventHref, parseMajorToMinor, zonedLocalToIso } from '@/lib/event-form';
@@ -537,6 +540,42 @@ export async function holdEventVenue(
       }
     }
     return fromApi(error, 'The courts could not be held.');
+  }
+}
+
+/**
+ * TASK-241d (`EVT-22`): start paying the venue for the courts. Answers the
+ * payment with the client secret Stripe Elements confirms; the key is minted by
+ * the panel when the organizer commits and reused on a retry.
+ */
+export async function payEventVenue(
+  _previous: ActionResult<VenueFacilityPayment> | undefined,
+  form: FormData,
+): Promise<ActionResult<VenueFacilityPayment>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  try {
+    const raw = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/venue-payment`,
+      accessToken: guarded.token,
+      idempotencyKey,
+    });
+    const parsed = VenueFacilityPaymentSchema.safeParse(raw);
+    if (!parsed.success) return failure('The payment could not be read. Please try again.');
+    return success(parsed.data);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) {
+      return failure('Payments are not available right now. Nothing was charged.', {
+        code: 'payments_unavailable',
+      });
+    }
+    return fromApi(error, 'The payment could not be started. Nothing was charged.');
   }
 }
 

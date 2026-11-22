@@ -25,7 +25,7 @@
  * not exist would give, the posture of `GET /events/:id/venue-booking`.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   freeVenueUnits,
@@ -49,6 +49,7 @@ import { FlagsService } from '../flags/flags.service.js';
 import type { VenueBookingRow } from './entities/venue-booking.entity.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingEvents } from './venue-booking.events.js';
+import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
 
 const MS_PER_MINUTE = 60_000;
@@ -84,6 +85,8 @@ export class VenueHoldService {
     private readonly flags: FlagsService,
     private readonly config: ConfigStore,
     private readonly bookingEvents: VenueBookingEvents,
+    /** TASK-241d: a priced hold owes its court before Send. Absent in hand-built services. */
+    @Optional() private readonly payments?: VenueBookingPaymentService,
   ) {}
 
   /** May this event hold its venue now, what is free for its slot, and the hold it has. */
@@ -204,6 +207,8 @@ export class VenueHoldService {
     }
 
     await this.bookingEvents.updated(held, userId);
+    // TASK-241d: priced, the hold is paid for before it lapses (or it lapses).
+    await this.payments?.openFor(held, facts, expiresAt);
     return this.options(userId, eventId, now);
   }
 

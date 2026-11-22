@@ -571,7 +571,12 @@ describe('AUTH-6', () => {
     h = harness();
     contributor = new RestaurantDataRightsContributor(
       { register: vi.fn() } as never,
-      { transaction: async <T>(run: (m: unknown) => Promise<T>) => run({}) } as never,
+      {
+        transaction: async <T>(run: (m: unknown) => Promise<T>) =>
+          // TASK-241d: the court payments erasure forgets and export lists.
+          run({ query: async () => [] }),
+        query: async () => [],
+      } as never,
       { forgetDecider: async () => 0, decidedBy: async () => [] } as never,
       {
         detachUser: async () => 0,

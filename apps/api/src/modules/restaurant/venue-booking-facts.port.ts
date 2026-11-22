@@ -16,6 +16,11 @@ export interface VenueBookingFact {
   readonly businessId: string;
   readonly status: VenueBookingStatus;
   readonly decidedAt: Date | null;
+  /**
+   * TASK-241d: the organizer prepaid the court, so the settlement pays the
+   * organizer, never the venue a second time. Optional: a fake reads as not.
+   */
+  readonly prepaid?: boolean;
 }
 
 export interface VenueBookingFactsPort {

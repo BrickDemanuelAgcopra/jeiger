@@ -270,7 +270,11 @@
       "no": "No",
       "instant": "Instant booking",
       "instantHint": "Organizers may book free units at once, with no answer from you. Needs a verified listing.",
-      "notice": "Minimum notice for instant booking (hours)"
+      "notice": "Minimum notice for instant booking (hours)",
+      "price": "Price per {noun} per hour ({currency})",
+      "priceHint": "Set, organizers pay for the courts up front before inviting players. Leave empty for no price.",
+      "cutoff": "Refund cut-off (hours before the start)",
+      "cutoffHint": "An organizer who cancels later than this is not refunded. Leave empty to always refund."
     },
     "units": {
       "title": "Courts & spaces",

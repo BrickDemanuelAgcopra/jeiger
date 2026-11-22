@@ -50,7 +50,7 @@
  * archive and restore, which the indexer has to see.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
@@ -67,6 +67,7 @@ import {
   type ThemeQuantity,
 } from '@jeiger/contracts';
 
+import { EventPublishGuardRegistry } from './event-publish-guard.registry.js';
 import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
 import { ProductRejectedError, ProductService } from '../../business/products/product.service.js';
 import { VenueService } from '../../business/venue/venue.service.js';
@@ -251,6 +252,8 @@ export class EventService {
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
     private readonly official: OfficialEventRules,
     private readonly networkRules: NetworkEventRules,
+    /** TASK-241d: what other modules refuse a publish for (a court still unpaid). */
+    @Optional() private readonly publishGuards?: EventPublishGuardRegistry,
   ) {}
 
   /*
@@ -677,6 +680,14 @@ export class EventService {
     await this.assertSchedule(existing.startsAt, existing.durationMin, existing.timezone, context);
     await this.assertLeadTime(existing.startsAt, context);
     await this.assertMinimumThemes(existing, context);
+    // TASK-241d (`EVT-22`): another module's precondition, e.g. the court paid for.
+    const refusal = (await this.publishGuards?.refusalFor(existing.id)) ?? null;
+    if (refusal !== null) {
+      throw new EventRejectedError('invalid', refusal.message, {
+        field: refusal.field,
+        reason: refusal.reason,
+      });
+    }
     if (isNetworkEvent(existing)) {
       // P100b: the network approved, the caller its admin, every group still in it.
       await this.networkRules.assertRunnable(actor.userId, this.networkRules.placementOf(existing));

@@ -275,6 +275,7 @@ const harness = (
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
+    { announce: async () => undefined } as never,
   );
 
   const logger = (

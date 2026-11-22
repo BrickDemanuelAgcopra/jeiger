@@ -280,6 +280,7 @@ beforeEach(async () => {
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
+    { announce: async () => undefined } as never,
   );
   const registry = {
     register: (entry: { erase: (userId: string) => Promise<unknown> }) => (rights = entry),

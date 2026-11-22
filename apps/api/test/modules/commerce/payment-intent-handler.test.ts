@@ -75,6 +75,7 @@ function build(options: { rows?: Transaction[]; byId?: Transaction | Error | nul
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
+    { announce: async () => undefined } as never,
   );
   return {
     handler,

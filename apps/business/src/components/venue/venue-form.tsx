@@ -36,7 +36,7 @@ import { setVenueAction, setVenueTypesAction } from '@/actions/venue.actions';
 import { FormMessage } from '@/components/form-message';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 import { rowsForDay, WEEKDAYS, type WeeklyHoursForm } from '@/lib/hours-form';
-import { VENUE_TYPE_FIELD, venueTypeControl } from '@/lib/venue-form';
+import { priceText, VENUE_TYPE_FIELD, venueTypeControl } from '@/lib/venue-form';
 
 /** Venues take one booking window a day. The hours grid's argument, narrowed. */
 const ROWS = 1;
@@ -253,12 +253,18 @@ export function VenueTypesForm({
   offers,
   csrfField,
   instantOpen = false,
+  paymentsOpen = false,
+  currency = null,
 }: {
   readonly businessId: string;
   readonly offers: VenueOffersView;
   readonly csrfField: React.ReactNode;
   /** TASK-241c: `venue_instant_book` is on, so each type may offer instant booking. */
   readonly instantOpen?: boolean;
+  /** TASK-241d: `venue_facility_payment` is on, so each type may price its courts. */
+  readonly paymentsOpen?: boolean;
+  /** TASK-241d: the venue's pricing currency, which a court price is in. */
+  readonly currency?: string | null;
 }): React.JSX.Element {
   const t = useTranslations('venue.types');
   const tApp = useTranslations('app');
@@ -361,6 +367,30 @@ export function VenueTypesForm({
                                 errorOf(venueTypeControl(type.id, 'notice')) ??
                                 errorOf(venueTypeControl(type.id, 'instant'))
                               }
+                            />
+                          </>
+                        ) : null}
+                        {paymentsOpen ? (
+                          <>
+                            <Input
+                              name={venueTypeControl(type.id, 'price')}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              label={t('price', { noun: type.unitNoun, currency: currency ?? '—' })}
+                              hint={t('priceHint')}
+                              defaultValue={priceText(offer?.unitPriceMinor ?? null, currency)}
+                              error={errorOf(venueTypeControl(type.id, 'price'))}
+                            />
+                            <Input
+                              name={venueTypeControl(type.id, 'cutoff')}
+                              type="number"
+                              min={0}
+                              max={720}
+                              inputMode="numeric"
+                              label={t('cutoff')}
+                              hint={t('cutoffHint')}
+                              defaultValue={offer?.cancelCutoffHours ?? ''}
+                              error={errorOf(venueTypeControl(type.id, 'cutoff'))}
                             />
                           </>
                         ) : null}

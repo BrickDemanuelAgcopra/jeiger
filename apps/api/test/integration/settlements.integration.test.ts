@@ -506,6 +506,7 @@ beforeEach(async () => {
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
+      { announce: async () => undefined } as never,
     ),
     new DisputeWebhookHandler(
       dataSource.getRepository(DisputeRow),

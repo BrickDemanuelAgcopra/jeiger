@@ -36,6 +36,7 @@ import {
   EventPageSchema,
   EventVenueSetupSchema,
   VenueHoldOptionsSchema,
+  VenueFacilityPaymentSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -68,6 +69,7 @@ import {
   type EventView,
   type EventVenueSetup,
   type VenueHoldOptions,
+  type VenueFacilityPayment,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -415,6 +417,19 @@ export async function eventVenueSetup(eventId: string): Promise<EventVenueSetup 
 export async function eventVenueHold(eventId: string): Promise<VenueHoldOptions | null> {
   try {
     return await readSignedIn(`${eventPath(eventId)}/venue-hold`, VenueHoldOptionsSchema);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-241d: what the organizer owes the venue for the courts (`GET
+ * …/venue-payment`). `null` when nothing is owed (the route answers an empty
+ * body), for anybody else, or when unreadable.
+ */
+export async function eventVenuePayment(eventId: string): Promise<VenueFacilityPayment | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/venue-payment`, VenueFacilityPaymentSchema);
   } catch {
     return null;
   }

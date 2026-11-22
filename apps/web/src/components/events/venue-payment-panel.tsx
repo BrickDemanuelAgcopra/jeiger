@@ -1,0 +1,160 @@
+'use client';
+
+/**
+ * Pay the venue — TASK-241d (`EVT-22`, PRD §12 q1348, ADR-180 §5).
+ *
+ * Where the venue prices its courts, the organizer prepays units × hours × the
+ * price before the invitations go (Send refuses until then). The figure and
+ * how it is made are shown **before** the card; the card goes to Stripe's own
+ * iframe; success here means Stripe took it, and the page re-reads the API,
+ * which settles the payment and confirms a hold on the way.
+ *
+ * The `Idempotency-Key` is minted when the organizer commits and reused on a
+ * retry; nothing about the payment can change between them.
+ */
+
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { startTransition, useActionState, useRef, useState, useTransition } from 'react';
+import { Button, formatMoney } from '@jeiger/ui';
+import type { VenueFacilityPayment } from '@jeiger/contracts';
+
+import { IDLE, type ActionResult } from '@/actions/action-result';
+import { payEventVenue } from '@/actions/event.actions';
+import { EventFields } from '@/components/events/event-fields';
+import { EventFormError } from '@/components/events/event-form-error';
+import { stripeFor } from '@/lib/client/stripe';
+
+export interface VenuePaymentPanelProps {
+  readonly csrf: string;
+  readonly eventId: string;
+  readonly payment: VenueFacilityPayment;
+  readonly locale: string;
+  /** `undefined` on a deployment with no Stripe key; the panel then says so. */
+  readonly publishableKey: string | undefined;
+}
+
+export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Element | null {
+  const { csrf, eventId, payment, locale, publishableKey } = props;
+  const t = useTranslations('events.venuePayment');
+  const key = useRef<string | null>(null);
+  const [result, dispatch, pending] = useActionState<
+    ActionResult<VenueFacilityPayment> | undefined,
+    FormData
+  >(async (previous, form) => {
+    key.current ??= crypto.randomUUID();
+    form.set('idempotencyKey', key.current);
+    return payEventVenue(previous, form);
+  }, IDLE);
+
+  const money = (minor: number): string => formatMoney(minor, payment.currency, locale);
+  const hours = (payment.durationMin / 60).toLocaleString(locale, { maximumFractionDigits: 2 });
+
+  if (payment.status === 'paid') {
+    return (
+      <p className="text-sm" data-testid="venue-payment-paid">
+        {t('paid', { amount: money(payment.amountMinor) })}
+      </p>
+    );
+  }
+  if (payment.status !== 'due') return null;
+
+  const secret = result?.ok === true ? result.data.clientSecret : null;
+  return (
+    <section
+      className="flex flex-col gap-3 border-t border-border pt-4"
+      data-testid="venue-payment"
+    >
+      <h3 className="type-label">{t('heading')}</h3>
+      <p className="text-sm" data-testid="venue-payment-amount">
+        {t('owed', {
+          amount: money(payment.amountMinor),
+          units: payment.units,
+          hours,
+          price: money(payment.unitPriceMinor),
+        })}
+      </p>
+      <p className="text-xs text-foreground-muted">{t('why')}</p>
+      {secret !== null && publishableKey !== undefined ? (
+        <Elements stripe={stripeFor(publishableKey)} options={{ clientSecret: secret }}>
+          <ConfirmCourts total={money(payment.amountMinor)} />
+        </Elements>
+      ) : (
+        <form
+          action={dispatch}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            startTransition(() => dispatch(data));
+          }}
+          className="flex flex-col gap-2"
+        >
+          <EventFields csrf={csrf} eventId={eventId} />
+          {publishableKey === undefined ? (
+            <output className="block text-sm text-foreground-muted">{t('noStripe')}</output>
+          ) : (
+            <Button
+              type="submit"
+              loading={pending}
+              className="self-start"
+              data-testid="venue-payment-start"
+            >
+              {t('start', { amount: money(payment.amountMinor) })}
+            </Button>
+          )}
+          <EventFormError result={result} />
+        </form>
+      )}
+    </section>
+  );
+}
+
+function ConfirmCourts({ total }: { readonly total: string }): React.JSX.Element {
+  const t = useTranslations('events.venuePayment');
+  const stripe = useStripe();
+  const elements = useElements();
+  const router = useRouter();
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [confirming, startConfirming] = useTransition();
+
+  return (
+    <div className="flex flex-col gap-3">
+      <PaymentElement />
+      {error === undefined ? null : (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <Button
+        type="button"
+        loading={confirming}
+        disabled={stripe === null || elements === null}
+        className="self-start"
+        data-testid="venue-payment-pay"
+        onClick={() => {
+          if (stripe === null || elements === null) return;
+          setError(undefined);
+          startConfirming(async () => {
+            try {
+              const outcome = await stripe.confirmPayment({
+                elements,
+                redirect: 'if_required',
+                confirmParams: { return_url: globalThis.location.href },
+              });
+              if (outcome.error !== undefined) {
+                setError(outcome.error.message ?? t('payFailed'));
+                return;
+              }
+              router.refresh();
+            } catch {
+              setError(t('payFailed'));
+            }
+          });
+        }}
+      >
+        {t('pay', { total })}
+      </Button>
+    </div>
+  );
+}

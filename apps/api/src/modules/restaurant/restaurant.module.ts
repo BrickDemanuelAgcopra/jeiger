@@ -95,6 +95,10 @@ import { VenueBookingRow, VenueThemeNoticeRow } from './entities/venue-booking.e
 import { EventVenueBookingController } from './event-venue-booking.controller.js';
 import { EventVenueHoldController } from './event-venue-hold.controller.js';
 import { VenueHoldService } from './venue-hold.service.js';
+import { EventVenuePaymentController } from './event-venue-payment.controller.js';
+import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
+import { VenueBookingPaymentListener } from './venue-booking-payment.listener.js';
+import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { RestaurantDataRightsContributor } from './restaurant-data-rights.contributor.js';
 import { ThemeNoticeService } from './theme-notice.service.js';
 import { VenueBookingTriggerListener } from './venue-booking-trigger.listener.js';
@@ -140,12 +144,18 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
 @Global()
 @Module({
   imports: [
-    TypeOrmModule.forFeature([VenueBookingRow, VenueThemeNoticeRow, ...RESTAURANT_SUITE_ENTITIES]),
+    TypeOrmModule.forFeature([
+      VenueBookingRow,
+      VenueThemeNoticeRow,
+      VenueBookingPaymentRow,
+      ...RESTAURANT_SUITE_ENTITIES,
+    ]),
   ],
   controllers: [
     VenueBookingsController,
     EventVenueBookingController,
     EventVenueHoldController,
+    EventVenuePaymentController,
     // P55 · §40's Events ▸ Venue Bookings, platform-wide.
     AdminVenueBookingsController,
     // P81 · `RST-1`: the guest, the account, the status link, the dashboard, the kiosk, §40.
@@ -231,6 +241,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     ThemeNoticeService,
     VenueBookingService,
     VenueHoldService,
+    VenueBookingPaymentService,
+    VenueBookingPaymentListener,
     VenueBookingTriggerListener,
     VenueOccupancyProvider,
     { provide: VENUE_OCCUPANCY, useExisting: VenueOccupancyProvider },
@@ -248,6 +260,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     WaitlistService,
     SurveyService,
     GuestManagerSettingsService,
+    // TASK-241d: the court payments the restaurant sweep settles and pays out.
+    VenueBookingPaymentService,
     // P98a: where an ordering adapter registers (`register`), wherever it is written.
     OrderingRegistry,
   ],

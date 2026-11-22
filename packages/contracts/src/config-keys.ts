@@ -447,6 +447,15 @@ const eventKeys = [
       'How long an instant booking holds the courts before Send (or the facility payment) confirms it.',
   }),
   define({
+    key: 'venue.payment_due_hours',
+    schema: z.int().min(1).max(168),
+    default: 24,
+    scope: 'global',
+    source: 'PRD EVT-22, §12 q1348 — working default (ADR-180 §5)',
+    description:
+      'How long an organizer has to prepay the court after a priced venue request is accepted, before it is withdrawn.',
+  }),
+  define({
     key: 'venue.instant_book_min_tier',
     schema: z.enum(['listed', 'claimed', 'verified', 'licensed']),
     default: 'verified',

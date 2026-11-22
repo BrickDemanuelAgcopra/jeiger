@@ -1,0 +1,534 @@
+/**
+ * The organizer's prepayment for courts — TASK-241d (`EVT-22`; PRD §12 q1348,
+ * ADR-180 §5; the owner's ruling 2026-11-22: "the organizer prepays the court").
+ *
+ * Where the venue prices the event's venue type per unit-hour
+ * (`business_venue_types.unit_price_minor`) and `venue_facility_payment` is on,
+ * the organizer pays units × hours × price before players are invited, and the
+ * settlement (`CS-8`) then pays the organizer rather than the venue, so the
+ * venue is paid once.
+ *
+ * - **It opens** when an instant hold is made (due when the hold lapses) or a
+ *   priced request is accepted (due `venue.payment_due_hours` later), its terms
+ *   fixed on the row then (`UNIQUE (booking_id)`).
+ * - **It is paid** on-session through `VENUE_BOOKING_BILLING` (TASK-086b's
+ *   arrangement: ledger row first, the intent, the outcome back as
+ *   `venue.booking.payment.updated`), and `settle` re-reads the ledger row — the
+ *   listener, the sweep and the organizer's own read all call it. A paid hold is
+ *   confirmed at once.
+ * - **It ends** void when its booking stops standing unpaid; refunded when a
+ *   paid booking is withdrawn — in full when the venue cannot host it or the
+ *   cancellation is before the offer's cut-off, otherwise not at all; and money
+ *   that arrives for a booking no longer standing is refunded, never kept.
+ * - **The venue is paid** after the slot ends, net of `commission_venue_booking`,
+ *   through `PAYOUT_ACCOUNTS` (`business`), one transfer keyed on the payment.
+ *
+ * Send is refused while a payment is due (`EventPublishGuardRegistry`).
+ */
+
+import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import {
+  venueFacilityAmount,
+  venueFacilityRefundable,
+  type CurrencyCode,
+  type VenueBookingPaymentStatus,
+  type VenueFacilityPayment,
+} from '@jeiger/contracts';
+import { DataSource, type EntityManager } from 'typeorm';
+
+import { VenueOffersService } from '../business/venue/venue-offers.service.js';
+import {
+  PAYOUT_ACCOUNTS,
+  type PayoutAccountsPort,
+} from '../commerce/connect/payout-accounts.port.js';
+import { LEDGER, type LedgerPort } from '../commerce/ledger/ledger.port.js';
+import { STRIPE_GATEWAY, type StripeGatewayPort } from '../commerce/stripe/stripe.gateway.js';
+import {
+  VENUE_BOOKING_BILLING,
+  VenueBookingBillingRejectedError,
+  type VenueBookingBillingPort,
+} from '../commerce/venue-billing/venue-booking-billing.port.js';
+import { ConfigStore } from '../config/config-store.service.js';
+import {
+  EVENT_BOOKINGS,
+  type EventBookingFacts,
+  type EventBookingsPort,
+} from '../event/bookings/event-bookings.port.js';
+import { EventPublishGuardRegistry } from '../event/lifecycle/event-publish-guard.registry.js';
+import { FlagsService } from '../flags/flags.service.js';
+import { FEE_ENGINE, type FeeEnginePort } from '../monetization/fees/fee.port.js';
+import type { VenueBookingRow } from './entities/venue-booking.entity.js';
+import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
+import { VenueBookingRejectedError } from './venue-booking-errors.js';
+import { VenueBookingService } from './venue-booking.service.js';
+import { VenueBookingStore } from './venue-booking.store.js';
+
+const MS_PER_HOUR = 3_600_000;
+const MS_PER_MINUTE = 60_000;
+
+/** The organizer's card step failed for a reason the form words. */
+export class VenuePaymentRejectedError extends Error {
+  constructor(
+    readonly reason: 'not_due' | 'payments_frozen' | 'not_configured',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'VenuePaymentRejectedError';
+  }
+}
+
+@Injectable()
+export class VenueBookingPaymentService implements OnModuleInit {
+  private readonly logger = new Logger(VenueBookingPaymentService.name);
+
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly bookingsStore: VenueBookingStore,
+    private readonly bookings: VenueBookingService,
+    @Inject(EVENT_BOOKINGS) private readonly events: EventBookingsPort,
+    private readonly offers: VenueOffersService,
+    private readonly flags: FlagsService,
+    private readonly config: ConfigStore,
+    @Inject(VENUE_BOOKING_BILLING) private readonly billing: VenueBookingBillingPort,
+    @Inject(LEDGER) private readonly ledger: LedgerPort,
+    @Inject(FEE_ENGINE) private readonly fees: FeeEnginePort,
+    @Inject(PAYOUT_ACCOUNTS) private readonly payouts: PayoutAccountsPort,
+    @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
+    @Optional() private readonly publishGuards?: EventPublishGuardRegistry,
+  ) {}
+
+  /** Send waits for the court to be paid. */
+  onModuleInit(): void {
+    this.publishGuards?.register({
+      name: 'venue_facility_payment',
+      refusal: async (eventId) => {
+        const due = await this.dueFor(eventId, new Date());
+        return due === null
+          ? null
+          : {
+              reason: 'facility_payment_due',
+              field: 'venuePayment',
+              message: 'Pay the venue for the courts before sending the invitations.',
+            };
+      },
+    });
+  }
+
+  /*
+   * ---------------------------------------------------------------- opening
+   */
+
+  /**
+   * Open the payment a booking owes, when its offer is priced and the flag is
+   * on. Idempotent on the booking. `dueAt`: the hold's deadline, or the request
+   * path's `venue.payment_due_hours` after acceptance.
+   */
+  async openFor(
+    booking: VenueBookingRow,
+    facts: EventBookingFacts,
+    dueAt: Date,
+  ): Promise<VenueBookingPaymentRow | null> {
+    if (!(await this.flags.isOn('venue_facility_payment'))) return null;
+    const typeId = facts.venueSetupTypeId ?? null;
+    if (typeId === null || facts.organizerUserId === null) return null;
+    const price = await this.offers.courtPrice(booking.businessId, typeId);
+    if (price === undefined) return null;
+
+    const unitIds = (await this.bookingsStore.unitIdsFor([booking.id])).get(booking.id) ?? [];
+    const units = Math.max(1, unitIds.length || (facts.unitsRequested ?? 1));
+    const durationMin = Math.max(
+      1,
+      Math.round((booking.slotEnd.getTime() - booking.slotStart.getTime()) / MS_PER_MINUTE),
+    );
+    const amount = venueFacilityAmount({
+      unitPriceMinor: price.unitPriceMinor,
+      units,
+      durationMin,
+    });
+    if (amount <= 0) return null;
+    const fee = await this.feeOf(amount, price.currency);
+
+    const repository = this.dataSource.getRepository(VenueBookingPaymentRow);
+    await repository
+      .createQueryBuilder()
+      .insert()
+      .values({
+        bookingId: booking.id,
+        eventId: booking.eventId,
+        businessId: booking.businessId,
+        payerUserId: facts.organizerUserId,
+        status: 'due',
+        units,
+        durationMin,
+        unitPriceMinor: price.unitPriceMinor,
+        amountMinor: amount,
+        feeMinor: Math.min(fee.amount, amount),
+        feeScheduleId: fee.scheduleId,
+        currency: price.currency,
+        cancelCutoffHours: price.cancelCutoffHours,
+        slotStart: booking.slotStart,
+        slotEnd: booking.slotEnd,
+        dueAt,
+      })
+      .orIgnore()
+      .execute();
+    return repository.findOne({ where: { bookingId: booking.id } });
+  }
+
+  /** The request path: a priced booking the venue accepted owes its court within the window. */
+  async onAccepted(booking: VenueBookingRow, now: Date = new Date()): Promise<void> {
+    if (booking.instant) return;
+    const facts = await this.events.factsFor(booking.eventId);
+    if (facts === undefined) return;
+    const hours = await this.config.get('venue.payment_due_hours');
+    await this.openFor(booking, facts, new Date(now.getTime() + hours * MS_PER_HOUR));
+  }
+
+  /*
+   * ------------------------------------------------- the organizer's card step
+   */
+
+  /** What the organizer owes for this event's courts, or `null`. */
+  async forOrganizer(userId: string, eventId: string): Promise<VenueFacilityPayment | null> {
+    await this.organizerFacts(userId, eventId);
+    const row = await this.latestFor(eventId);
+    if (row === null) return null;
+    const settled =
+      row.status === 'due' && row.transactionId !== null
+        ? await this.settle(row.transactionId)
+        : row;
+    return view(settled ?? row, null);
+  }
+
+  /** Start (or resume) the card step for a due payment. */
+  async checkout(
+    userId: string,
+    eventId: string,
+    idempotencyKey: string,
+    now: Date = new Date(),
+  ): Promise<VenueFacilityPayment> {
+    const facts = await this.organizerFacts(userId, eventId);
+    const row = await this.latestFor(eventId);
+    if (row === null || row.status !== 'due' || row.dueAt.getTime() <= now.getTime()) {
+      throw new VenuePaymentRejectedError(
+        'not_due',
+        'Nothing is owed to the venue for this event.',
+      );
+    }
+    try {
+      const result = await this.billing.checkout({
+        payerUserId: userId,
+        amount: Number(row.amountMinor),
+        feeAmount: Number(row.feeMinor),
+        feeScheduleId: row.feeScheduleId,
+        currency: row.currency as CurrencyCode,
+        region: null,
+        reference: row.id,
+        eventId: facts.eventId,
+        idempotencyKey: `venue-booking-payment:${row.id}:${idempotencyKey}`,
+      });
+      await this.dataSource
+        .getRepository(VenueBookingPaymentRow)
+        .update({ id: row.id, status: 'due' }, { transactionId: result.transactionId });
+      row.transactionId = result.transactionId;
+      const settled = result.status === 'succeeded' ? await this.settle(result.transactionId) : row;
+      return view(settled ?? row, result.clientSecret);
+    } catch (error) {
+      if (error instanceof VenueBookingBillingRejectedError) {
+        throw new VenuePaymentRejectedError(
+          error.reason === 'payments_frozen' ? 'payments_frozen' : 'not_configured',
+          error.message,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /*
+   * ------------------------------------------------------------- settlement
+   */
+
+  /**
+   * Re-read the charge and apply it: a succeeded charge pays a due payment (and
+   * confirms its hold); one that arrives for a payment no longer due is
+   * refunded. Idempotent; the listener, the sweep and every read call it.
+   */
+  async settle(
+    transactionId: string,
+    now: Date = new Date(),
+  ): Promise<VenueBookingPaymentRow | null> {
+    const transaction = await this.ledger.findById(transactionId);
+    if (transaction === null) return null;
+    const outcome = await this.dataSource.transaction(async (manager) => {
+      const row = await this.lockByTransaction(transactionId, manager);
+      if (row === null) return null;
+      if (transaction.status !== 'succeeded') return { row, paidNow: false, orphan: false };
+      if (row.status === 'due') {
+        const booking = await this.bookingsStore.findById(row.bookingId, manager);
+        const standing =
+          booking !== null && (booking.status === 'accepted' || booking.status === 'held');
+        if (!standing) return { row, paidNow: false, orphan: true };
+        await manager
+          .getRepository(VenueBookingPaymentRow)
+          .update({ id: row.id }, { status: 'paid', paidAt: now });
+        return {
+          row: Object.assign(row, { status: 'paid' as const, paidAt: now }),
+          paidNow: true,
+          orphan: false,
+        };
+      }
+      return { row, paidNow: false, orphan: row.status === 'void' };
+    });
+    if (outcome === null) return null;
+
+    if (outcome.orphan) {
+      // Money for a booking that no longer stands: given back, never kept.
+      await this.refund(outcome.row, 'the booking no longer stands');
+      return outcome.row;
+    }
+    if (outcome.paidNow) {
+      const booking = await this.bookingsStore.findById(outcome.row.bookingId);
+      if (booking?.status === 'held') {
+        const facts = await this.events.factsFor(booking.eventId);
+        if (facts !== undefined) {
+          const confirmed = await this.bookings.confirmHold(booking, facts, now);
+          if (confirmed === null) {
+            // The hold lapsed between the card and the commit: refund it.
+            await this.refund(outcome.row, 'the hold lapsed before the payment settled');
+          }
+        }
+      }
+    }
+    return outcome.row;
+  }
+
+  /**
+   * A booking stopped standing (`venue.booking.updated`): a due payment is void;
+   * a paid one is refunded when the venue cannot host it, or when the organizer
+   * withdrew before the offer's cut-off.
+   */
+  async onBookingEnded(bookingId: string, status: string, now: Date = new Date()): Promise<void> {
+    const row = await this.dataSource
+      .getRepository(VenueBookingPaymentRow)
+      .findOne({ where: { bookingId } });
+    if (row === null) return;
+    if (row.status === 'due') {
+      await this.dataSource
+        .getRepository(VenueBookingPaymentRow)
+        .update({ id: row.id, status: 'due' }, { status: 'void' });
+      return;
+    }
+    if (row.status !== 'paid') return;
+    const venueSide = status === 'declined';
+    if (venueSide || venueFacilityRefundable(row.cancelCutoffHours, row.slotStart, now)) {
+      await this.refund(
+        row,
+        venueSide ? 'the venue could not host it' : 'withdrawn before the cut-off',
+      );
+    }
+  }
+
+  /*
+   * ------------------------------------------------------------------ sweep
+   */
+
+  /**
+   * Bookkeeping: settle charges whose envelope was lost, withdraw accepted
+   * bookings left unpaid past their due instant, void lapsed holds' payments,
+   * and pay venues whose slots have ended. Returns how many rows it moved.
+   */
+  async sweep(now: Date, limit: number): Promise<number> {
+    let moved = 0;
+    const repository = this.dataSource.getRepository(VenueBookingPaymentRow);
+    const pending = await repository
+      .createQueryBuilder('p')
+      .where(`p.status = 'due' AND p.transaction_id IS NOT NULL`)
+      .limit(limit)
+      .getMany();
+    for (const row of pending) {
+      // oxlint-disable-next-line no-await-in-loop -- one ledger read per open charge
+      await this.settle(row.transactionId ?? '', now);
+      moved += 1;
+    }
+
+    const overdue = await repository
+      .createQueryBuilder('p')
+      .where(`p.status = 'due' AND p.due_at <= :now`, { now })
+      .limit(limit)
+      .getMany();
+    for (const row of overdue) {
+      // oxlint-disable-next-line no-await-in-loop -- one booking per overdue payment
+      const booking = await this.bookingsStore.findById(row.bookingId);
+      if (booking?.status === 'accepted') {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await this.bookings.cancelForEvent(booking.eventId, 'the courts were not paid for', null);
+      }
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await repository.update({ id: row.id, status: 'due' }, { status: 'void' });
+      moved += 1;
+    }
+
+    const payable = await repository
+      .createQueryBuilder('p')
+      .where(`p.status = 'paid' AND p.paid_out_at IS NULL AND p.slot_end <= :now`, { now })
+      .limit(limit)
+      .getMany();
+    for (const row of payable) {
+      // oxlint-disable-next-line no-await-in-loop -- one transfer per venue payment
+      if (await this.payout(row, now)) moved += 1;
+    }
+    return moved;
+  }
+
+  /** Is a court payment still owed for this event's standing booking? */
+  async dueFor(eventId: string, now: Date): Promise<VenueBookingPaymentRow | null> {
+    const row = await this.latestFor(eventId);
+    if (row?.status !== 'due' || row.dueAt.getTime() <= now.getTime()) return null;
+    const booking = await this.bookingsStore.findById(row.bookingId);
+    return booking?.status === 'held' || booking?.status === 'accepted' ? row : null;
+  }
+
+  /** `VENUE_BOOKING_FACTS.prepaid`: the court was paid, so the settlement pays the organizer. */
+  async prepaid(bookingId: string): Promise<boolean> {
+    const row = await this.dataSource
+      .getRepository(VenueBookingPaymentRow)
+      .findOne({ where: { bookingId } });
+    return row?.status === 'paid';
+  }
+
+  /*
+   * ---------------------------------------------------------------- private
+   */
+
+  private async payout(row: VenueBookingPaymentRow, now: Date): Promise<boolean> {
+    const account = await this.payouts.payableAccount('business', row.businessId);
+    if (account === null) return false;
+    const net = Number(row.amountMinor) - Number(row.feeMinor);
+    let transactionId = row.payoutTransactionId;
+    if (transactionId === null) {
+      const recorded = await this.ledger.record({
+        type: 'payout',
+        payerId: null,
+        payeeId: row.businessId,
+        eventId: row.eventId,
+        amount: Number(row.amountMinor),
+        feeAmount: Number(row.feeMinor),
+        taxAmount: 0,
+        currency: row.currency as CurrencyCode,
+        stream: 'commission_venue_booking',
+        surface: 'system',
+        provider: 'stripe',
+        status: 'pending',
+        ...(row.feeScheduleId === null ? {} : { feeScheduleId: row.feeScheduleId }),
+        metadata: { kind: 'venue_booking_payout', venue_booking_payment_id: row.id },
+      });
+      transactionId = recorded.id;
+      await this.dataSource
+        .getRepository(VenueBookingPaymentRow)
+        .update({ id: row.id }, { payoutTransactionId: transactionId });
+    }
+    try {
+      const transfer = await this.stripe.createTransfer({
+        destination: account.stripeAccountId,
+        amount: net,
+        currency: row.currency,
+        transferGroup: `venue-booking:${row.bookingId}`,
+        idempotencyKey: `venue-booking-payout:${row.id}`,
+        metadata: { jeiger_venue_booking_payment_id: row.id, jeiger_transaction_id: transactionId },
+      });
+      await this.ledger.advance(transactionId, 'succeeded', transfer.id);
+    } catch (error) {
+      this.logger.error(
+        `venue payout for ${row.id} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+    await this.dataSource
+      .getRepository(VenueBookingPaymentRow)
+      .update({ id: row.id }, { paidOutAt: now });
+    return true;
+  }
+
+  private async refund(row: VenueBookingPaymentRow, why: string): Promise<void> {
+    if (row.transactionId === null || row.refundTransactionId !== null) return;
+    try {
+      const outcome = await this.billing.refund(row.transactionId, Number(row.amountMinor), null);
+      await this.dataSource
+        .getRepository(VenueBookingPaymentRow)
+        .update(
+          { id: row.id },
+          {
+            status: 'refunded',
+            refundTransactionId: outcome.refundTransactionId,
+            paidAt: row.paidAt ?? new Date(),
+          },
+        );
+      this.logger.log(`venue payment ${row.id} refunded: ${why}`);
+    } catch (error) {
+      this.logger.error(
+        `venue payment ${row.id} could not be refunded (${why}): ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
+
+  private async feeOf(
+    amount: number,
+    currency: string,
+  ): Promise<{ readonly amount: number; readonly scheduleId: string | null }> {
+    try {
+      const resolved = await this.fees.resolveFee(
+        { stream: 'commission_venue_booking' },
+        amount,
+        currency,
+      );
+      return { amount: resolved.feeAmount, scheduleId: resolved.row?.id ?? null };
+    } catch {
+      // A fee priced in another currency is recorded as none, never guessed.
+      return { amount: 0, scheduleId: null };
+    }
+  }
+
+  private async organizerFacts(userId: string, eventId: string): Promise<EventBookingFacts> {
+    const facts = await this.events.factsFor(eventId);
+    if (facts?.organizerUserId !== userId) {
+      throw new VenueBookingRejectedError('not_found', 'No such event.');
+    }
+    return facts;
+  }
+
+  private latestFor(eventId: string): Promise<VenueBookingPaymentRow | null> {
+    return this.dataSource
+      .getRepository(VenueBookingPaymentRow)
+      .findOne({ where: { eventId }, order: { createdAt: 'DESC' } });
+  }
+
+  private async lockByTransaction(
+    transactionId: string,
+    manager: EntityManager,
+  ): Promise<VenueBookingPaymentRow | null> {
+    return manager
+      .getRepository(VenueBookingPaymentRow)
+      .createQueryBuilder('p')
+      .setLock('pessimistic_write')
+      .where('p.transaction_id = :transactionId', { transactionId })
+      .getOne();
+  }
+}
+
+function view(row: VenueBookingPaymentRow, clientSecret: string | null): VenueFacilityPayment {
+  return {
+    id: row.id,
+    bookingId: row.bookingId,
+    status: row.status as VenueBookingPaymentStatus,
+    amountMinor: Number(row.amountMinor),
+    currency: row.currency,
+    units: row.units,
+    durationMin: row.durationMin,
+    unitPriceMinor: Number(row.unitPriceMinor),
+    dueAt: row.dueAt.toISOString(),
+    paidAt: row.paidAt?.toISOString() ?? null,
+    clientSecret,
+  };
+}

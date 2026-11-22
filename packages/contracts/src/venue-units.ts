@@ -425,3 +425,54 @@ export const VenueHoldOptionsSchema = z
   })
   .strict();
 export type VenueHoldOptions = z.infer<typeof VenueHoldOptionsSchema>;
+
+/* ------------------------------------------- the facility payment (TASK-241d) */
+
+/**
+ * What an organizer prepays for courts: units × hours × the price of one unit
+ * for one hour, in minor units, rounded half up to a whole minor unit once.
+ * Integer arithmetic throughout (CLAUDE.md: no float money).
+ */
+export function venueFacilityAmount(input: {
+  readonly unitPriceMinor: number;
+  readonly units: number;
+  readonly durationMin: number;
+}): number {
+  const numerator = input.unitPriceMinor * input.units * input.durationMin;
+  return Math.floor((numerator + 30) / 60);
+}
+
+/** May an organizer who cancels at `now` be refunded, for a slot starting at `startsAt`? */
+export function venueFacilityRefundable(
+  cancelCutoffHours: number | null,
+  startsAt: Date,
+  now: Date,
+): boolean {
+  if (cancelCutoffHours === null) return true;
+  return startsAt.getTime() - now.getTime() >= cancelCutoffHours * 3_600_000;
+}
+
+/** A court payment's life: owed, paid, given back, or no longer owed. */
+export const VENUE_BOOKING_PAYMENT_STATUSES = ['due', 'paid', 'refunded', 'void'] as const;
+export const VenueBookingPaymentStatusSchema = z.enum(VENUE_BOOKING_PAYMENT_STATUSES);
+export type VenueBookingPaymentStatus = z.infer<typeof VenueBookingPaymentStatusSchema>;
+
+/** `GET|POST /events/:eventId/venue-payment`: what the organizer owes the venue, and the card step. */
+export const VenueFacilityPaymentSchema = z
+  .object({
+    id: IdSchema,
+    bookingId: IdSchema,
+    status: VenueBookingPaymentStatusSchema,
+    amountMinor: z.int().min(0),
+    currency: z.string().length(3),
+    units: z.int().min(1),
+    durationMin: z.int().min(1),
+    unitPriceMinor: z.int().min(0),
+    /** Pay by this instant, or the hold lapses / the accepted booking is withdrawn. */
+    dueAt: IsoDateTimeSchema,
+    paidAt: IsoDateTimeSchema.nullable(),
+    /** Present only on the checkout's answer: what Stripe Elements confirms. */
+    clientSecret: z.string().nullable(),
+  })
+  .strict();
+export type VenueFacilityPayment = z.infer<typeof VenueFacilityPaymentSchema>;

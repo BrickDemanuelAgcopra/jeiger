@@ -29,6 +29,7 @@
  * | `SDK_BILLING` | SDK licensing (TASK-107d) | charge an SDK licence's payer for an invoice or a rev-share statement, take a failed one by hand, read a charge's status |
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
+ * | `VENUE_BOOKING_BILLING` | restaurant (TASK-241d) | take an organizer's court prepayment on-session, refund one |
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  * | `GIFT_FACTS` | affiliates (P106c) | what a gift's purchase was worth, to whom, and whether it still stands |
@@ -105,6 +106,9 @@ import { TicketPaymentAnnouncer } from './tickets/ticket-payment.announcer.js';
 import { DONATION_BILLING } from './donations/donation-billing.port.js';
 import { DonationBillingService } from './donations/donation-billing.service.js';
 import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
+import { VENUE_BOOKING_BILLING } from './venue-billing/venue-booking-billing.port.js';
+import { VenueBookingBillingService } from './venue-billing/venue-booking-billing.service.js';
+import { VenueBookingPaymentAnnouncer } from './venue-billing/venue-booking-payment.announcer.js';
 import { DUES_BILLING } from './dues/dues-billing.port.js';
 import { TICKET_BILLING } from './tickets/ticket-billing.port.js';
 import { TicketBillingService } from './tickets/ticket-billing.service.js';
@@ -376,6 +380,10 @@ export class CommerceModule {
         DonationBillingService,
         { provide: DONATION_BILLING, useExisting: DonationBillingService },
         DonationPaymentAnnouncer,
+        // TASK-241d · `EVT-22`: an organizer's court prepayment.
+        VenueBookingBillingService,
+        { provide: VENUE_BOOKING_BILLING, useExisting: VenueBookingBillingService },
+        VenueBookingPaymentAnnouncer,
         RefundService,
         FinanceReadModelService,
         // TASK-107b · one brand's own revenue, for its operator's report (ADR-170 §5).
@@ -501,6 +509,7 @@ export class CommerceModule {
         DUES_BILLING,
         // P103b: what `modules/rsvp` takes and refunds donations through.
         DONATION_BILLING,
+        VENUE_BOOKING_BILLING,
         // q1033: what `modules/rsvp` refunds a ticket order through.
         TICKET_BILLING,
         // P106c: what `monetization/affiliates` reads a gift's purchase through.

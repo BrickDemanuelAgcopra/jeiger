@@ -17,7 +17,7 @@
  */
 
 import { BullModule, Processor } from '@nestjs/bullmq';
-import { Injectable, Logger, Module, type OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, Module, Optional, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Job } from 'bullmq';
 
 import { JeigerWorkerHost } from '../../infra/queue/base.processor.js';
@@ -38,6 +38,7 @@ import {
 } from './restaurant.jobs.js';
 import { ReservationService } from './reservations/reservation.service.js';
 import { GuestManagerSettingsService } from './guest-manager/guest-manager-settings.service.js';
+import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { SurveyService } from './surveys/survey.service.js';
 import { WaitlistService } from './waitlist/waitlist.service.js';
 
@@ -59,6 +60,8 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
     private readonly waitlist: WaitlistService,
     private readonly surveys: SurveyService,
     private readonly guestManager: GuestManagerSettingsService,
+    /** TASK-241d: court payments, settled and paid out by the same run. */
+    @Optional() private readonly venuePayments?: VenueBookingPaymentService,
   ) {
     super(queues);
   }
@@ -94,9 +97,10 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
       // two above this one moves a booking, so it runs through the host's own
       // no-show path, one short transaction per booking.
       const noShows = await this.guestManager.autoRemoveNoShows(now, SWEEP_BATCH);
+      const courts = (await this.venuePayments?.sweep(now, SWEEP_BATCH)) ?? 0;
       this.log.log(
         `restaurant sweep: ${expired} lapsed hold(s) and ${surveys} lapsed survey link(s) marked ` +
-          `expired, ${noShows} no-show(s) auto-removed`,
+          `expired, ${noShows} no-show(s) auto-removed, ${courts} court payment(s) moved`,
       );
       return;
     }

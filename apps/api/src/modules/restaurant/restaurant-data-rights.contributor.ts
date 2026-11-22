@@ -145,6 +145,16 @@ export interface RestaurantExportSection {
   readonly guestSurveys: GuestSurveyExport[];
   readonly guestProfiles: GuestProfileExport[];
   readonly guestTexts: GuestTextExport[];
+  /** TASK-241d: the courts this account prepaid as an organizer. */
+  readonly venueCourtPayments?: {
+    readonly paymentId: string;
+    readonly eventId: string;
+    readonly businessId: string;
+    readonly status: string;
+    readonly amountMinor: number;
+    readonly currency: string;
+    readonly paidAt: string | null;
+  }[];
 }
 
 @Injectable()
@@ -182,8 +192,18 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
         (await this.ordering.forgetStaff(userId, manager));
       const parties = await this.restaurant.deletePartiesOfUser(userId, manager);
       const surveys = await this.surveys.detachUser(userId, manager);
+      // TASK-241d: a court payment is the venue's record of money too; it keeps
+      // the amount and forgets who paid it.
+      const courtPayments = await manager.query<{ id: string }[]>(
+        `WITH forgotten AS (
+           UPDATE venue_booking_payments SET payer_user_id = NULL
+            WHERE payer_user_id = $1 RETURNING id
+         ) SELECT id FROM forgotten`,
+        [userId],
+      );
       return {
-        retained: decisions + reservations + staff + surveys + guestbook.retained,
+        retained:
+          decisions + reservations + staff + surveys + guestbook.retained + courtPayments.length,
         removed: parties + guestbook.removed,
       };
     });
@@ -191,14 +211,38 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
   }
 
   async exportFor(userId: string): Promise<RestaurantExportSection> {
-    const [rows, reservations, parties, surveys, guestbook] = await Promise.all([
+    const [rows, reservations, parties, surveys, guestbook, courts] = await Promise.all([
       this.store.decidedBy(userId),
       this.restaurant.reservationRowsOfUser(userId),
       this.restaurant.waitlistRowsOfUser(userId),
       this.surveys.surveysOfUser(userId),
       this.guests.ofUser(userId),
+      this.dataSource.query<
+        {
+          id: string;
+          event_id: string;
+          business_id: string;
+          status: string;
+          amount_minor: string;
+          currency: string;
+          paid_at: Date | null;
+        }[]
+      >(
+        `SELECT id, event_id, business_id, status, amount_minor, currency, paid_at
+           FROM venue_booking_payments WHERE payer_user_id = $1 ORDER BY created_at`,
+        [userId],
+      ),
     ]);
     return {
+      venueCourtPayments: courts.map((row) => ({
+        paymentId: row.id,
+        eventId: row.event_id,
+        businessId: row.business_id,
+        status: row.status,
+        amountMinor: Number(row.amount_minor),
+        currency: row.currency,
+        paidAt: row.paid_at === null ? null : new Date(row.paid_at).toISOString(),
+      })),
       venueBookingDecisions: rows.map((row) => ({
         bookingId: row.id,
         eventId: row.eventId,

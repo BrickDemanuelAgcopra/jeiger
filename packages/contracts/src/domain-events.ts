@@ -535,6 +535,14 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'donation.payment.updated',
   /*
+   * TASK-241d · `EVT-22`. An organizer's court payment moved at the processor —
+   * `commerce`'s `VenueBookingPaymentAnnouncer`, from the `payment_intent.*`
+   * handler. Subject `transaction`; payload `{ transactionId, status }`, the
+   * donation shape. Best-effort: the restaurant's sweep re-reads open payments
+   * through `LEDGER.findById`.
+   */
+  'venue.booking.payment.updated',
+  /*
    * P90 · `CMS-1`. A CMS document went live, was republished, was taken down
    * or was deleted (`action`: `published | unpublished | deleted`). Subject
    * `cms_document`; payload `{ type, key, action, version, tags }` — `tags`

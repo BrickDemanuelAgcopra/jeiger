@@ -180,6 +180,7 @@ beforeEach(() => {
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
+    { announce: async () => undefined } as never,
   );
 });
 

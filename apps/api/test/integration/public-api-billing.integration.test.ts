@@ -357,6 +357,7 @@ describe('invoicing and abuse detection against PostgreSQL and Redis', () => {
         { announce: async () => undefined } as never,
         { announce: async () => undefined } as never,
         { announce: async () => undefined } as never,
+        { announce: async () => undefined } as never,
       ),
       noop as never,
       { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

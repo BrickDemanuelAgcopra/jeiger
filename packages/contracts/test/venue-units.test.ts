@@ -4,6 +4,10 @@ import {
   defaultVenueUnitLabel,
   freeVenueUnits,
   pickVenueUnits,
+  venueFacilityAmount,
+  venueFacilityRefundable,
+  venueTier,
+  venueTierAtLeast,
   venueCellHoldsFor,
   VenueLayoutWriteSchema,
   venueUnitsConflict,
@@ -200,5 +204,57 @@ describe('VenueLayoutWriteSchema', () => {
     expect(parsed.success).toBe(false);
     const paths = parsed.error?.issues.map((issue) => issue.path.join('.'));
     expect(paths).toEqual(['units.0.cells', 'units.1.spaceRef', 'units.2.cells']);
+  });
+});
+
+describe('the facility payment (TASK-241d)', () => {
+  it('is units × hours × price, rounded half up once', () => {
+    expect(venueFacilityAmount({ unitPriceMinor: 2000, units: 2, durationMin: 90 })).toBe(6000);
+    expect(venueFacilityAmount({ unitPriceMinor: 1, units: 1, durationMin: 30 })).toBe(1);
+    expect(venueFacilityAmount({ unitPriceMinor: 1, units: 1, durationMin: 29 })).toBe(0);
+    expect(venueFacilityAmount({ unitPriceMinor: 0, units: 4, durationMin: 120 })).toBe(0);
+  });
+
+  it('is a whole number and never below the exact figure less half a unit', () => {
+    const random = rng(2411);
+    for (let run = 0; run < 1_000; run += 1) {
+      const input = {
+        unitPriceMinor: Math.floor(random() * 100_000),
+        units: 1 + Math.floor(random() * 10),
+        durationMin: 1 + Math.floor(random() * 600),
+      };
+      const amount = venueFacilityAmount(input);
+      const exact = (input.unitPriceMinor * input.units * input.durationMin) / 60;
+      expect(Number.isInteger(amount)).toBe(true);
+      expect(Math.abs(amount - exact)).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('refunds before the cut-off, never after, and always with none', () => {
+    const start = at(18);
+    expect(venueFacilityRefundable(null, start, at(17))).toBe(true);
+    expect(venueFacilityRefundable(24, start, new Date(start.getTime() - 24 * 3_600_000))).toBe(
+      true,
+    );
+    expect(venueFacilityRefundable(24, start, at(17))).toBe(false);
+  });
+});
+
+describe('verification tiers (TASK-241e)', () => {
+  it('derives the tier from the claim and the verifications', () => {
+    expect(venueTier({ ownerUserId: null, verifiedAt: null, licenseVerifiedAt: null })).toBe(
+      'listed',
+    );
+    expect(venueTier({ ownerUserId: 'u', verifiedAt: null, licenseVerifiedAt: null })).toBe(
+      'claimed',
+    );
+    expect(venueTier({ ownerUserId: 'u', verifiedAt: new Date(), licenseVerifiedAt: null })).toBe(
+      'verified',
+    );
+    expect(
+      venueTier({ ownerUserId: 'u', verifiedAt: new Date(), licenseVerifiedAt: new Date() }),
+    ).toBe('licensed');
+    expect(venueTierAtLeast('verified', 'claimed')).toBe(true);
+    expect(venueTierAtLeast('claimed', 'verified')).toBe(false);
   });
 });

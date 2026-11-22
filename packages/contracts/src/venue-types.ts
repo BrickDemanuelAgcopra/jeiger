@@ -218,6 +218,18 @@ export const VenueOfferSchema = z
      */
     instantBook: z.boolean().optional(),
     minNoticeHours: z.int().min(0).max(720).optional(),
+    /**
+     * TASK-241d (`EVT-22`): the price of one unit for one hour, in the minor
+     * units of the venue's pricing currency. Set, the organizer prepays the
+     * court (units × hours × price) before players are invited. Null: no price,
+     * the settlement pays the venue as before.
+     */
+    unitPriceMinor: z.int().min(0).max(100_000_000).nullable().optional(),
+    /**
+     * TASK-241d: an organizer who cancels this many hours or more before the
+     * start is refunded in full; later, nothing. Null: always refunded.
+     */
+    cancelCutoffHours: z.int().min(0).max(720).nullable().optional(),
   })
   .strict();
 export type VenueOffer = z.infer<typeof VenueOfferSchema>;

@@ -48,6 +48,10 @@ import {
   type Transaction,
 } from '@jeiger/contracts';
 
+import {
+  VENUE_BOOKING_FACTS,
+  type VenueBookingFactsPort,
+} from '../../restaurant/venue-booking-facts.port.js';
 import { BusinessService } from '../../business/listing/business.service.js';
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -176,6 +180,8 @@ export class SettlementService {
     @Optional() @Inject(TRUST_DETECTIONS) private readonly trust?: TrustDetectionsPort,
     /** TASK-222: `meetup_organizer_payee`. Absent (a hand-built service) reads as off. */
     @Optional() private readonly flags?: FlagsService,
+    /** TASK-241d: whether the organizer prepaid the court. Absent reads as not. */
+    @Optional() @Inject(VENUE_BOOKING_FACTS) private readonly venueBookings?: VenueBookingFactsPort,
   ) {}
 
   /*
@@ -231,8 +237,14 @@ export class SettlementService {
 
     let settlement: NewSettlement;
     let charges: NewSettlementCharge[] = [];
-    const organizerPayee = venue === null ? await this.organizerPayeeOf(terms) : null;
-    if (venue === null && organizerPayee !== null && base.totalAmount > 0) {
+    // TASK-241d (ADR-180 §5): the organizer prepaid the court, so the venue is
+    // paid by that payment and the participants repay the organizer instead.
+    const prepaid =
+      venue !== null &&
+      (await this.venueBookings?.bookingFor(eventId).catch(() => null))?.prepaid === true;
+    const venuePayee = prepaid ? null : venue;
+    const organizerPayee = venuePayee === null ? await this.organizerPayeeOf(terms) : null;
+    if (venuePayee === null && organizerPayee !== null && base.totalAmount > 0) {
       // TASK-222 (q1341 B, q1342): the organizer is paid; they are not charged
       // their own share, so it is simply not collected.
       settlement = {
@@ -255,7 +267,7 @@ export class SettlementService {
         };
         charges = [];
       }
-    } else if (venue === null) {
+    } else if (venuePayee === null) {
       // Nobody to pay: the money would be held for a payee that does not exist (q462).
       settlement = {
         ...base,
@@ -268,7 +280,7 @@ export class SettlementService {
     } else if (base.totalAmount === 0) {
       settlement = {
         ...base,
-        venueBusinessId: venue.id,
+        venueBusinessId: venuePayee.id,
         payeeUserId: null,
         depositAmount: 0,
         status: 'not_required',
@@ -277,9 +289,9 @@ export class SettlementService {
     } else {
       settlement = {
         ...base,
-        venueBusinessId: venue.id,
+        venueBusinessId: venuePayee.id,
         payeeUserId: null,
-        depositAmount: depositFor(base.totalAmount, venue.venuePricing?.depositPct ?? null),
+        depositAmount: depositFor(base.totalAmount, venuePayee.venuePricing?.depositPct ?? null),
         status: 'scheduled',
         closeReason: null,
       };

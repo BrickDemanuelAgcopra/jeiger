@@ -18,12 +18,14 @@
  */
 
 import { DataSource, QueryFailedError } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
 import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-VenueCellHolds.js';
 import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
+import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
+import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
 import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
@@ -83,6 +85,8 @@ describe('venue bookings', () => {
       await new VenueCellHolds1789013010000().up(runner);
       // TASK-241c: holds.
       await new VenueBookingHolds1789013030000().up(runner);
+      // TASK-241d: court payments reference the booking.
+      await new VenueBookingPayments1789013050000().up(runner);
     } finally {
       await runner.release();
     }
@@ -94,7 +98,7 @@ describe('venue bookings', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
+      'TRUNCATE venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
     );
     store = new VenueBookingStore(dataSource);
   });
@@ -368,6 +372,179 @@ describe('venue bookings', () => {
     });
   });
 
+  /*
+   * TASK-241d (`EVT-22`, ADR-180 §5): the organizer prepays the court. The
+   * payment's terms are fixed on its row at opening, one row per booking; a
+   * succeeded charge pays it and confirms a hold; money for a booking that no
+   * longer stands is refunded; a cancellation refunds only before the cut-off.
+   */
+  describe('the facility payment', () => {
+    const ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a001';
+    const TYPE = '11111111-0000-4000-8000-000000000001';
+    const TX = '99999999-0000-4000-8000-000000000001';
+
+    function paymentsWith(options: { ledgerStatus?: string; cutoff?: number | null } = {}) {
+      const confirmHold = vi.fn(async (row: { id: string }) => ({ ...row, status: 'accepted' }));
+      const refund = vi.fn(async () => ({
+        refundTransactionId: TX.replace('9999', '8888'),
+        amount: 0,
+      }));
+      const service = new VenueBookingPaymentService(
+        dataSource,
+        store,
+        { confirmHold, cancelForEvent: vi.fn() } as never,
+        {
+          factsFor: async (eventId: string) => ({
+            eventId,
+            organizerUserId: ORGANIZER,
+            venueSetupTypeId: TYPE,
+            unitsRequested: 2,
+          }),
+          titlesFor: async () => new Map(),
+        } as never,
+        {
+          courtPrice: async () => ({
+            unitPriceMinor: 2000,
+            currency: 'GBP',
+            cancelCutoffHours: options.cutoff === undefined ? 24 : options.cutoff,
+          }),
+        } as never,
+        { isOn: async () => true } as never,
+        { get: async () => 24 } as never,
+        { checkout: vi.fn(), refund } as never,
+        {
+          findById: async () => ({ id: TX, status: options.ledgerStatus ?? 'succeeded' }),
+        } as never,
+        { resolveFee: async () => ({ feeAmount: 300, row: null }) } as never,
+        { payableAccount: async () => null } as never,
+        { createTransfer: vi.fn() } as never,
+      );
+      return { service, confirmHold, refund };
+    }
+
+    async function held(eventId: string) {
+      const booking = await request(eventId, { hours: 1.5 });
+      await dataSource.query(
+        `UPDATE venue_bookings SET status = 'held', hold_expires_at = now() + interval '10 minutes'
+          WHERE id = $1`,
+        [booking.id],
+      );
+      return (await store.findById(booking.id))!;
+    }
+
+    it('opens once per booking with its terms fixed: 2 courts × 1.5 h × 20.00 = 60.00', async () => {
+      const { service } = paymentsWith();
+      const booking = await held(EVENTS[0]);
+      const facts = {
+        eventId: EVENTS[0],
+        organizerUserId: ORGANIZER,
+        venueSetupTypeId: TYPE,
+        unitsRequested: 2,
+      };
+      const due = new Date(Date.now() + 600_000);
+      const first = await service.openFor(booking, facts as never, due);
+      const second = await service.openFor(booking, facts as never, due);
+      expect(first).toMatchObject({ status: 'due', units: 2, durationMin: 90, currency: 'GBP' });
+      expect(Number(first?.amountMinor)).toBe(6000);
+      expect(Number(first?.feeMinor)).toBe(300);
+      expect(second?.id).toBe(first?.id);
+      expect(await service.dueFor(EVENTS[0], new Date())).not.toBeNull();
+    });
+
+    it('a succeeded charge pays it and confirms the hold; Send is no longer refused', async () => {
+      const { service, confirmHold } = paymentsWith();
+      const booking = await held(EVENTS[0]);
+      const opened = await service.openFor(
+        booking,
+        {
+          eventId: EVENTS[0],
+          organizerUserId: ORGANIZER,
+          venueSetupTypeId: TYPE,
+          unitsRequested: 2,
+        } as never,
+        new Date(Date.now() + 600_000),
+      );
+      await dataSource.query(
+        `UPDATE venue_booking_payments SET transaction_id = $2 WHERE id = $1`,
+        [opened!.id, TX],
+      );
+      await service.settle(TX);
+      await service.settle(TX);
+      expect(confirmHold).toHaveBeenCalledTimes(1);
+      expect(await service.prepaid(booking.id)).toBe(true);
+      expect(await service.dueFor(EVENTS[0], new Date())).toBeNull();
+    });
+
+    it('refunds money that arrives for a booking that no longer stands', async () => {
+      const { service, refund, confirmHold } = paymentsWith();
+      const booking = await held(EVENTS[0]);
+      const opened = await service.openFor(
+        booking,
+        {
+          eventId: EVENTS[0],
+          organizerUserId: ORGANIZER,
+          venueSetupTypeId: TYPE,
+          unitsRequested: 2,
+        } as never,
+        new Date(Date.now() + 600_000),
+      );
+      await dataSource.query(
+        `UPDATE venue_booking_payments SET transaction_id = $2 WHERE id = $1`,
+        [opened!.id, TX],
+      );
+      await dataSource.query(
+        `UPDATE venue_bookings SET status = 'cancelled', hold_expires_at = NULL WHERE id = $1`,
+        [booking.id],
+      );
+      await service.settle(TX);
+      expect(confirmHold).not.toHaveBeenCalled();
+      expect(refund).toHaveBeenCalledWith(TX, 6000, null);
+    });
+
+    it('a withdrawn booking voids a due payment and refunds a paid one only before the cut-off', async () => {
+      const early = paymentsWith({ cutoff: 24 });
+      const booking = await held(EVENTS[0]);
+      const opened = await early.service.openFor(
+        booking,
+        {
+          eventId: EVENTS[0],
+          organizerUserId: ORGANIZER,
+          venueSetupTypeId: TYPE,
+          unitsRequested: 2,
+        } as never,
+        new Date(Date.now() + 600_000),
+      );
+      await early.service.onBookingEnded(booking.id, 'cancelled');
+      expect(
+        (
+          await dataSource.query(`SELECT status FROM venue_booking_payments WHERE id = $1`, [
+            opened!.id,
+          ])
+        )[0].status,
+      ).toBe('void');
+
+      await dataSource.query(
+        `UPDATE venue_booking_payments SET status = 'paid', paid_at = now(), transaction_id = $2 WHERE id = $1`,
+        [opened!.id, TX],
+      );
+      // START is years ahead: well before a 24-hour cut-off.
+      await early.service.onBookingEnded(booking.id, 'cancelled');
+      expect(early.refund).toHaveBeenCalledTimes(1);
+
+      const late = paymentsWith({ cutoff: 24 });
+      await dataSource.query(
+        `UPDATE venue_booking_payments SET status = 'paid', refund_transaction_id = NULL WHERE id = $1`,
+        [opened!.id],
+      );
+      await late.service.onBookingEnded(
+        booking.id,
+        'cancelled',
+        new Date(START.getTime() - 3_600_000),
+      );
+      expect(late.refund).not.toHaveBeenCalled();
+    });
+  });
+
   describe('placesHeld', () => {
     it('counts accepted, overlapping bookings at this venue, excluding the one asked about', async () => {
       const accept = async (id: string) =>
@@ -484,6 +661,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueBookingPayments1789013050000().down(runner);
         await new VenueBookingHolds1789013030000().down(runner);
         await new VenueCellHolds1789013010000().down(runner);
         await new CreateVenueBookings1789002600000().down(runner);
@@ -494,6 +672,7 @@ describe('venue bookings', () => {
         await new CreateVenueBookings1789002600000().up(runner);
         await new VenueCellHolds1789013010000().up(runner);
         await new VenueBookingHolds1789013030000().up(runner);
+        await new VenueBookingPayments1789013050000().up(runner);
       } finally {
         await runner.release();
       }

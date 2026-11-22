@@ -68,6 +68,7 @@ import { EventBookingsProvider } from './bookings/event-bookings.provider.js';
 import { EVENT_DATE_FACTS } from './share/event-date-facts.port.js';
 import { EventDateFactsProvider } from './share/event-date-facts.provider.js';
 import { EventAttendanceRegistry } from './calendar/event-attendance.registry.js';
+import { EventPublishGuardRegistry } from './lifecycle/event-publish-guard.registry.js';
 import { EventCalendarService } from './calendar/event-calendar.service.js';
 import { EventDraftDataRightsContributor } from './drafts/event-draft-data-rights.contributor.js';
 import { EventDraftService } from './drafts/event-draft.service.js';
@@ -324,6 +325,7 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     EventCalendarService,
     // P48. RSVPs attend events too; `modules/rsvp` registers here.
     EventAttendanceRegistry,
+    EventPublishGuardRegistry,
     EventBookingsProvider,
     { provide: EVENT_BOOKINGS, useExisting: EventBookingsProvider },
     // P91 · `INT-1`: what the public Events API may read — `canView(null)`'s answer, whole.
@@ -408,6 +410,7 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     EVENT_MEETUP_PARTICIPANTS,
     EVENT_INVITE_QUOTA,
     EventAttendanceRegistry,
+    EventPublishGuardRegistry,
     // TASK-170: where social, group and rsvp register who the invitee picker may suggest.
     InviteeSourceRegistry,
     MeetupAddressGateRegistry,

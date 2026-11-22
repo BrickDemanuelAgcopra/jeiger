@@ -270,7 +270,11 @@
       "no": "No",
       "instant": "Reserva instantánea",
       "instantHint": "Los organizadores pueden reservar unidades libres al momento, sin tu respuesta. Requiere un negocio verificado.",
-      "notice": "Antelación mínima para la reserva instantánea (horas)"
+      "notice": "Antelación mínima para la reserva instantánea (horas)",
+      "price": "Precio por {noun} y hora ({currency})",
+      "priceHint": "Si lo indicas, los organizadores pagan las pistas por adelantado antes de invitar. Déjalo vacío si no tiene precio.",
+      "cutoff": "Límite de reembolso (horas antes del inicio)",
+      "cutoffHint": "Quien cancele más tarde no recibe reembolso. Déjalo vacío para reembolsar siempre."
     },
     "units": {
       "title": "Pistas y espacios",

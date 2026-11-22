@@ -84,7 +84,41 @@ export class VenueOffersService {
       details: row.details,
       instantBook: row.instantBook,
       minNoticeHours: row.minNoticeHours,
+      unitPriceMinor: row.unitPriceMinor,
+      cancelCutoffHours: row.cancelCutoffHours,
     }));
+  }
+
+  /**
+   * TASK-241d: what a court costs at this venue for this type, in the venue's
+   * pricing currency. `undefined` when the type is not offered, has no price, or
+   * the venue states no currency.
+   */
+  async courtPrice(
+    businessId: string,
+    venueTypeId: string,
+  ): Promise<
+    | {
+        readonly unitPriceMinor: number;
+        readonly currency: string;
+        readonly cancelCutoffHours: number | null;
+      }
+    | undefined
+  > {
+    const [row, business] = await Promise.all([
+      this.dataSource
+        .getRepository(BusinessVenueTypeRow)
+        .findOne({ where: { businessId, venueTypeId } }),
+      this.store.findById(businessId),
+    ]);
+    const currency = (business?.venuePricing as { currency?: unknown } | null | undefined)
+      ?.currency;
+    if (row?.unitPriceMinor == null || typeof currency !== 'string') return undefined;
+    return {
+      unitPriceMinor: row.unitPriceMinor,
+      currency,
+      cancelCutoffHours: row.cancelCutoffHours,
+    };
   }
 
   /**
@@ -208,7 +242,20 @@ export class VenueOffersService {
         details: compactVenueDetails(item.details),
         instantBook: item.instantBook ?? false,
         minNoticeHours: item.minNoticeHours ?? DEFAULT_MIN_NOTICE_HOURS,
+        unitPriceMinor: item.unitPriceMinor ?? null,
+        cancelCutoffHours: item.cancelCutoffHours ?? null,
       };
+    });
+    // TASK-241d: a court price is in the venue's pricing currency, so there must be one.
+    const currency = (business.venuePricing as { currency?: unknown } | null)?.currency;
+    items.forEach((item, index) => {
+      if (item.unitPriceMinor !== null && typeof currency !== 'string') {
+        problems.push({
+          path: `items.${index}.unitPriceMinor`,
+          code: 'no_currency',
+          message: 'Set the venue’s pricing currency before pricing a court.',
+        });
+      }
     });
     // TASK-241c (ADR-180 §4): instant booking is open only behind its flag and
     // to a venue at the configured tier — a listing nobody verified must not take
@@ -252,6 +299,8 @@ export class VenueOffersService {
             details: item.details,
             instantBook: item.instantBook,
             minNoticeHours: item.minNoticeHours,
+            unitPriceMinor: item.unitPriceMinor,
+            cancelCutoffHours: item.cancelCutoffHours,
           })),
         );
       }

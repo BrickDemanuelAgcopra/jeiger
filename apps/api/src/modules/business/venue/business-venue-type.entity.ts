@@ -29,6 +29,22 @@ export class BusinessVenueTypeRow {
   @Column({ name: 'min_notice_hours', type: 'smallint', default: 24 })
   minNoticeHours!: number;
 
+  /** TASK-241d: one unit for one hour, minor units of the venue's currency; null: no price. */
+  @Column({
+    name: 'unit_price_minor',
+    type: 'bigint',
+    nullable: true,
+    transformer: {
+      to: (value: number | null | undefined) => value,
+      from: (value: string | null) => (value === null ? null : Number(value)),
+    },
+  })
+  unitPriceMinor!: number | null;
+
+  /** TASK-241d: refunded when cancelled at least this long before; null: always. */
+  @Column({ name: 'cancel_cutoff_hours', type: 'smallint', nullable: true })
+  cancelCutoffHours!: number | null;
+
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 }

@@ -236,6 +236,7 @@ describe('partner.payment.updated', () => {
       partner,
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
+      { announce: async () => undefined } as never,
     );
     const intent = { id: 'pi_1', metadata: { [PARTNER_STATEMENT_INTENT_KEY]: 'statement-1' } };
     await handler.handle('payment_intent.payment_failed', { data: { object: intent } });
@@ -277,6 +278,7 @@ describe('partner.payment.updated', () => {
       { announce: async () => undefined } as never,
       { fulfil: async () => null, isLifetimeSale: async () => false } as never,
       { fulfil: async () => false } as never,
+      { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,

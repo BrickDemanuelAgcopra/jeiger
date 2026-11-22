@@ -212,6 +212,7 @@ describe('dues.payment.updated', () => {
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
       { announce: async () => undefined } as never,
+      { announce: async () => undefined } as never,
     );
     const intent = { id: 'pi_1', metadata: {} };
     await handler.handle('payment_intent.succeeded', { data: { object: intent } });

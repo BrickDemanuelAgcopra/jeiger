@@ -182,6 +182,7 @@ function handlerWith(
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
     { announce: async () => undefined } as never,
+    { announce: async () => undefined } as never,
   );
 }
 

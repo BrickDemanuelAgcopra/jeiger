@@ -63,7 +63,13 @@ export default async function VenuePage({
 
   const [detail, flags] = await Promise.all([
     businessDetail(businessId),
-    myFlagsOf(['venue_types', 'venue_units', 'venue_shared_space', 'venue_instant_book']),
+    myFlagsOf([
+      'venue_types',
+      'venue_units',
+      'venue_shared_space',
+      'venue_instant_book',
+      'venue_facility_payment',
+    ]),
   ]);
   /*
    * Venue types (TASK-240) are read only when they can be drawn: the flag is
@@ -112,6 +118,13 @@ export default async function VenuePage({
               offers={offers.data}
               csrfField={<CsrfField />}
               instantOpen={flags.venue_instant_book}
+              paymentsOpen={flags.venue_facility_payment}
+              currency={
+                typeof (detail.data.venuePricing as { currency?: unknown } | null)?.currency ===
+                'string'
+                  ? (detail.data.venuePricing as { currency: string }).currency
+                  : null
+              }
             />
           )}
         </Panel>

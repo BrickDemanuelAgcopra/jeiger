@@ -99,6 +99,7 @@ readonly EARLIER=(
   greeting_cards
   venue_types venue_units venue_shared_space
   venue_instant_book
+  venue_facility_payment
 )
 
 readonly HELD_WHY='PRD §12 q864'

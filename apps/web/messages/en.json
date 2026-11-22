@@ -2346,6 +2346,16 @@
         "unit_taken": "Not enough courts are free for this slot. Change the time, or the venue is asked when you send.",
         "already_booked": "This event already has a request or booking at the venue."
       }
+    },
+    "venuePayment": {
+      "heading": "Pay the venue",
+      "owed": "{amount} for the courts: {units, plural, one {# court} other {# courts}} × {hours} h × {price} an hour.",
+      "why": "This venue charges for its courts up front. The invitations go once it is paid, and the cost share then repays you.",
+      "start": "Pay {amount}",
+      "pay": "Pay {total}",
+      "paid": "Courts paid: {amount}.",
+      "noStripe": "Card payments are not set up here yet, so the courts cannot be paid.",
+      "payFailed": "The payment did not go through. Nothing was charged."
     }
   },
   "messages": {

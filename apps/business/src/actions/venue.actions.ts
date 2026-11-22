@@ -113,17 +113,28 @@ export async function setVenueTypesAction(
   const forward = await forwardedFromHeaders();
 
   let available: VenueOffersView['available'];
+  let currency: string | null = null;
   try {
-    const view = VenueOffersViewSchema.safeParse(
-      await apiFetch<unknown>({ path, accessToken: allowed.auth.token, forward }),
-    );
+    const [rawView, rawListing] = await Promise.all([
+      apiFetch<unknown>({ path, accessToken: allowed.auth.token, forward }),
+      // TASK-241d: a court price is read in the venue's own currency, re-read
+      // here rather than trusted from the page.
+      apiFetch<{ venuePricing?: { currency?: unknown } | null }>({
+        path: `/businesses/${encodeURIComponent(businessId)}`,
+        accessToken: allowed.auth.token,
+        forward,
+      }),
+    ]);
+    const view = VenueOffersViewSchema.safeParse(rawView);
     if (!view.success) return failure('The venue types could not be read. Please try again.');
     available = view.data.available;
+    const found = rawListing.venuePricing?.currency;
+    currency = typeof found === 'string' ? found : null;
   } catch (error) {
     return apiFailure(error);
   }
 
-  const parsed = parseVenueOffersForm(form, available);
+  const parsed = parseVenueOffersForm(form, available, currency);
   const controlOf = (error: FieldError): FieldError => ({
     ...error,
     path: venueOfferControlOf(error.path, parsed.order),

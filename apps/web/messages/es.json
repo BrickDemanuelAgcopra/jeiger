@@ -2346,6 +2346,16 @@
         "unit_taken": "No hay suficientes pistas libres en ese horario. Cambia la hora o se preguntará al local al enviar.",
         "already_booked": "Este evento ya tiene una solicitud o reserva en el local."
       }
+    },
+    "venuePayment": {
+      "heading": "Pagar al local",
+      "owed": "{amount} por las pistas: {units, plural, one {# pista} other {# pistas}} × {hours} h × {price} la hora.",
+      "why": "Este local cobra las pistas por adelantado. Las invitaciones se envían en cuanto se paga, y el reparto de costes te lo devuelve.",
+      "start": "Pagar {amount}",
+      "pay": "Pagar {total}",
+      "paid": "Pistas pagadas: {amount}.",
+      "noStripe": "Los pagos con tarjeta aún no están configurados aquí, así que no se pueden pagar las pistas.",
+      "payFailed": "El pago no se completó. No se cobró nada."
     }
   },
   "messages": {

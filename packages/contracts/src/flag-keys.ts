@@ -700,6 +700,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_facility_payment',
+    description:
+      'Facility payment (TASK-241d): an offer priced per unit-hour makes the organizer prepay the ' +
+      'court before players are invited; the settlement then repays the organizer. Off: prices are ' +
+      'not collected and the settlement pays the venue as before.',
+    source:
+      'PRD RST-5, EVT-22, BIZ-9, BIZ-10, REV-4; PRD §12 q1348; ADR-180; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

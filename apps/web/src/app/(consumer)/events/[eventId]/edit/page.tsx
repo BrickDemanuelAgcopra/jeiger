@@ -61,6 +61,8 @@ import { SectionGuideNav } from '@/components/events/section-guide-nav';
 import { VenuePicker } from '@/components/events/venue-picker';
 import { VenueSetupForm } from '@/components/events/venue-setup-form';
 import { VenueHoldPanel } from '@/components/events/venue-hold-panel';
+import { VenuePaymentPanel } from '@/components/events/venue-payment-panel';
+import { stripePublishableKey } from '@/lib/server/env';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
@@ -75,6 +77,7 @@ import {
   eventView,
   eventVenueSetup,
   eventVenueHold,
+  eventVenuePayment,
   eventCohosts,
   eventInvitationStyle,
   invitationStyleTemplates,
@@ -176,7 +179,7 @@ export default async function EditEventPage({
     // P100j: the builder's rules for this organizer; `null` for anybody else.
     eventTypeTakesRsvps(event.type) ? rsvpFormRules(event.id) : Promise.resolve(null),
     // TASK-240: venue types (the search filter and the set-up), behind `venue_types`.
-    myFlagsOf(['venue_types', 'venue_instant_book']),
+    myFlagsOf(['venue_types', 'venue_instant_book', 'venue_facility_payment']),
   ]);
   if (rules === null) notFound();
 
@@ -186,6 +189,11 @@ export default async function EditEventPage({
   const venueHold =
     flags.venue_instant_book && event.venueBusinessId !== null
       ? await eventVenueHold(event.id)
+      : null;
+  // TASK-241d: what the organizer owes the venue for the courts.
+  const venuePayment =
+    flags.venue_facility_payment && event.venueBusinessId !== null
+      ? await eventVenuePayment(event.id)
       : null;
   // The full entries for the types this event may be set up as (their fields).
   const setupTypes =
@@ -395,6 +403,15 @@ export default async function EditEventPage({
             options={venueHold}
             now={new Date().toISOString()}
             locked={negotiating || !editable}
+          />
+        )}
+        {venuePayment === null ? null : (
+          <VenuePaymentPanel
+            csrf={csrf}
+            eventId={event.id}
+            payment={venuePayment}
+            locale={await getLocale()}
+            publishableKey={stripePublishableKey()}
           />
         )}
       </Section>

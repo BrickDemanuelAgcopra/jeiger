@@ -533,6 +533,7 @@
     "held",
     "expired"
   ],
+  "VENUE_BOOKING_PAYMENT_STATUSES": ["due", "paid", "refunded", "void"],
   "VENUE_TYPE_KINDS": ["sport", "hospitality"],
   "VENUE_UNIT_STATUSES": ["active", "retired"],
   "VERIFICATION_KINDS": ["business", "license", "organizer"],

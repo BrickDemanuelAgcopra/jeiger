@@ -55,6 +55,8 @@ import {
 import { CoinPurchaseService } from '../../coins/coin-purchase.service.js';
 import { DONATION_TRANSACTION_TYPE } from '../../donations/donation-billing.service.js';
 import { DonationPaymentAnnouncer } from '../../donations/donation-payment.announcer.js';
+import { VENUE_BOOKING_TRANSACTION_TYPE } from '../../venue-billing/venue-booking-billing.service.js';
+import { VenueBookingPaymentAnnouncer } from '../../venue-billing/venue-booking-payment.announcer.js';
 import { DUES_TRANSACTION_TYPE } from '../../dues/dues-billing.service.js';
 import { DuesPaymentAnnouncer } from '../../dues/dues-payment.announcer.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
@@ -83,6 +85,8 @@ export class PaymentIntentWebhookHandler {
     private readonly partnerPayments: PartnerPaymentAnnouncer,
     private readonly dataLicencePayments: DataLicencePaymentAnnouncer,
     private readonly sdkPayments: SdkPaymentAnnouncer,
+    /** TASK-241d: an organizer's court prepayment, `modules/restaurant`'s to settle. */
+    private readonly venueBookingPayments: VenueBookingPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -139,6 +143,7 @@ export class PaymentIntentWebhookHandler {
       await this.duesPayments.announce(existing, 'succeeded');
       // P103b: and a donation; the fundraising sweep re-reads the row.
       await this.donationPayments.announce(existing, 'succeeded');
+      await this.venueBookingPayments.announce(existing, 'succeeded');
       // P91b: an API invoice is the public API module's; `api.payment.updated`.
       await this.apiPayments.announce(existing, 'succeeded', apiInvoiceOf(intent));
       // P106b: and a partner statement is the partners module's; `partner.payment.updated`.
@@ -189,6 +194,7 @@ export class PaymentIntentWebhookHandler {
       await this.ticketPayments.announce(existing, 'failed');
       await this.duesPayments.announce(existing, 'failed');
       await this.donationPayments.announce(existing, 'failed');
+      await this.venueBookingPayments.announce(existing, 'failed');
       this.logger.warn(
         `payment ${intentId} failed: ${str(nested(intent, 'last_payment_error'), 'code') ?? 'no code'}`,
       );
@@ -201,6 +207,7 @@ export class PaymentIntentWebhookHandler {
       await this.ticketPayments.announce(existing, 'cancelled');
       await this.duesPayments.announce(existing, 'cancelled');
       await this.donationPayments.announce(existing, 'cancelled');
+      await this.venueBookingPayments.announce(existing, 'cancelled');
       await this.apiPayments.announce(existing, 'cancelled', apiInvoiceOf(intent));
       await this.partnerPayments.announce(existing, 'cancelled', partnerStatementOf(intent));
       await this.dataLicencePayments.announce(existing, 'cancelled', dataLicenceInvoiceOf(intent));
@@ -268,6 +275,8 @@ export class PaymentIntentWebhookHandler {
         DUES_TRANSACTION_TYPE,
         // P103b: and a donation's.
         DONATION_TRANSACTION_TYPE,
+        // TASK-241d: and a court prepayment's.
+        VENUE_BOOKING_TRANSACTION_TYPE,
         // P106b: and a partner statement's.
         PARTNER_STATEMENT_TRANSACTION_TYPE,
         // TASK-106j: and a data licence invoice's.
