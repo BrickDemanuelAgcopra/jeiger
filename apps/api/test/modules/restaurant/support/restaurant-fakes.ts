@@ -19,6 +19,7 @@ import type {
   OpenSystemThreadInput,
   OpenedThread,
 } from '../../../../src/modules/social/inbox/business-threads.port.js';
+import type { VenueUnitFacts } from '../../../../src/modules/business/venue/venue-units.service.js';
 import type { VenueBookingRow } from '../../../../src/modules/restaurant/entities/venue-booking.entity.js';
 import { VenueBookingEvents } from '../../../../src/modules/restaurant/venue-booking.events.js';
 import { VenueBookingService } from '../../../../src/modules/restaurant/venue-booking.service.js';
@@ -222,6 +223,98 @@ export class FakeVenueBookingStore {
   active(): VenueBookingRow[] {
     return [...this.rows.values()].filter((row) => isActive(row.status));
   }
+
+  /*
+   * TASK-241a/b: `venue_booking_units` and `venue_cell_holds`, with the
+   * exclusion constraint held by the fake as the table holds it.
+   */
+  readonly bookingUnits = new Map<string, string[]>();
+  readonly cells: {
+    bookingId: string;
+    businessId: string;
+    key: number;
+    spaceId: string;
+    cell: number;
+    start: Date;
+    end: Date;
+    expiresAt: Date | null;
+  }[] = [];
+
+  async unitIdsFor(bookingIds: readonly string[]): Promise<Map<string, string[]>> {
+    return new Map(
+      bookingIds.flatMap((id) => {
+        const units = this.bookingUnits.get(id);
+        return units === undefined ? [] : [[id, units.toSorted()] as const];
+      }),
+    );
+  }
+
+  async cellHolds(businessId: string, from: Date, to: Date, now: Date) {
+    return this.cells
+      .filter(
+        (hold) =>
+          hold.businessId === businessId &&
+          hold.start < to &&
+          hold.end > from &&
+          (hold.expiresAt === null || hold.expiresAt > now),
+      )
+      .map((hold) => ({
+        spaceId: hold.spaceId,
+        cell: hold.cell,
+        start: hold.start,
+        end: hold.end,
+      }));
+  }
+
+  async deleteLapsedHolds(businessId: string, now: Date): Promise<void> {
+    for (let index = this.cells.length - 1; index >= 0; index -= 1) {
+      const hold = this.cells[index]!;
+      if (hold.businessId === businessId && hold.expiresAt !== null && hold.expiresAt <= now) {
+        this.cells.splice(index, 1);
+      }
+    }
+  }
+
+  async holdUnits(
+    booking: { id: string; businessId: string },
+    units: readonly { id: string; spaceId: string; cellBase: number; cells: readonly number[] }[],
+    slot: { start: Date; end: Date },
+    expiresAt: Date | null,
+  ): Promise<void> {
+    const rows = units.flatMap((unit) =>
+      [...new Set(unit.cells)].map((cell) => ({
+        bookingId: booking.id,
+        businessId: booking.businessId,
+        key: unit.cellBase * 64 + cell,
+        spaceId: unit.spaceId,
+        cell,
+        start: slot.start,
+        end: slot.end,
+        expiresAt,
+      })),
+    );
+    for (const row of rows) {
+      if (
+        this.cells.some(
+          (hold) => hold.key === row.key && hold.start < row.end && hold.end > row.start,
+        )
+      ) {
+        throw Object.assign(new Error('conflicting key value violates exclusion constraint'), {
+          code: '23P01',
+        });
+      }
+    }
+    this.cells.push(...rows);
+    this.bookingUnits.set(booking.id, [
+      ...new Set([...(this.bookingUnits.get(booking.id) ?? []), ...units.map((unit) => unit.id)]),
+    ]);
+  }
+
+  async releaseCells(bookingId: string): Promise<void> {
+    for (let index = this.cells.length - 1; index >= 0; index -= 1) {
+      if (this.cells[index]!.bookingId === bookingId) this.cells.splice(index, 1);
+    }
+  }
 }
 
 function isActive(status: VenueBookingStatus): boolean {
@@ -318,6 +411,9 @@ export interface HarnessOptions {
   }[];
   /** P97a · q535: parties the floor seated with no reservation, still at their tables. */
   readonly openSeatings?: readonly OpenSeating[];
+  /** TASK-241a/b: the venue's units, and whether `venue_units` is on. */
+  readonly units?: readonly VenueUnitFacts[];
+  readonly unitsOn?: boolean;
 }
 
 export function harness(options: HarnessOptions = {}): Harness {
@@ -387,6 +483,15 @@ export function harness(options: HarnessOptions = {}): Harness {
   const dataSource = {
     transaction: async <T>(run: (manager: unknown) => Promise<T>): Promise<T> => run({}),
   };
+  const units = {
+    unitsOf: vi.fn(async (businessId: string, venueTypeId?: string) =>
+      (options.units ?? []).filter(
+        (unit) =>
+          businessId === VENUE && (venueTypeId === undefined || unit.venueTypeId === venueTypeId),
+      ),
+    ),
+  };
+  const flags = { isOn: async (key: string) => key === 'venue_units' && options.unitsOn === true };
 
   const notices = new ThemeNoticeService(
     store as never,
@@ -411,6 +516,9 @@ export function harness(options: HarnessOptions = {}): Harness {
     reservations as never,
     // P97a (q535): the floor's open seatings of parties with no reservation.
     floor as never,
+    // TASK-241a: the venue's units, and whether `venue_units` is on.
+    units as never,
+    flags as never,
   );
 
   return {

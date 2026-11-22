@@ -22,6 +22,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
+import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-VenueCellHolds.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
 import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
@@ -56,6 +57,16 @@ async function sqlState(work: () => Promise<unknown>): Promise<string> {
   }
 }
 
+/** The SQLSTATE a database call failed with, or undefined when it succeeded (TASK-241b). */
+const sqlstate = async (run: () => Promise<unknown>): Promise<string | undefined> => {
+  try {
+    await run();
+    return undefined;
+  } catch (error) {
+    return (error as { code?: string }).code;
+  }
+};
+
 describe('venue bookings', () => {
   let dataSource: DataSource;
   let store: VenueBookingStore;
@@ -67,6 +78,8 @@ describe('venue bookings', () => {
     const runner = dataSource.createQueryRunner();
     try {
       await new CreateVenueBookings1789002600000().up(runner);
+      // TASK-241a/b: the units a booking holds and the cells they take.
+      await new VenueCellHolds1789013010000().up(runner);
     } finally {
       await runner.release();
     }
@@ -77,7 +90,9 @@ describe('venue bookings', () => {
   });
 
   beforeEach(async () => {
-    await dataSource.query('TRUNCATE venue_bookings, venue_theme_notices');
+    await dataSource.query(
+      'TRUNCATE venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
+    );
     store = new VenueBookingStore(dataSource);
   });
 
@@ -160,6 +175,9 @@ describe('venue bookings', () => {
       { reservationHoldings: async () => [] } as never,
       // Nor has it P97a's floor, so nobody is seated without a reservation.
       { openPartySeatings: async () => [] } as never,
+      // TASK-241a: courts and the venue_units flag, off unless a test says otherwise.
+      { unitsOf: async () => [] } as never,
+      { isOn: async () => false } as never,
     );
   }
 
@@ -219,6 +237,109 @@ describe('venue bookings', () => {
       await expect(service.decide(VENUE, b.id, 'accept', {}, MANAGER)).resolves.toMatchObject({
         status: 'accepted',
       });
+    });
+  });
+
+  /*
+   * TASK-241a/b (`RST-5`, ADR-180 §2): `venue_cell_holds_no_overlap` refuses a
+   * cell held twice over overlapping half-open slots — the rule a gym used as a
+   * full court, two halves and four pickleball courts depends on.
+   */
+  describe('the cell exclusion constraint', () => {
+    const GYM = '22222222-0000-4000-8000-000000000001';
+    const HALF_A = {
+      id: '33333333-0000-4000-8000-00000000000a',
+      spaceId: GYM,
+      cellBase: 5,
+      cells: [1, 2],
+    };
+    const PB_1 = {
+      id: '33333333-0000-4000-8000-0000000000b1',
+      spaceId: GYM,
+      cellBase: 5,
+      cells: [1],
+    };
+    const PB_3 = {
+      id: '33333333-0000-4000-8000-0000000000b3',
+      spaceId: GYM,
+      cellBase: 5,
+      cells: [3],
+    };
+
+    const hold = async (
+      booking: { id: string; businessId: string },
+      units: (typeof HALF_A)[],
+      slot: { start: Date; end: Date },
+      expiresAt: Date | null = null,
+    ) =>
+      dataSource.transaction(async (manager) =>
+        store.holdUnits(booking, units, slot, expiresAt, manager),
+      );
+
+    it('refuses a unit sharing a cell over an overlapping slot (23P01)', async () => {
+      const a = await request(EVENTS[0]);
+      const b = await request(EVENTS[1]);
+      const slot = { start: START, end: new Date(START.getTime() + HOUR) };
+      await hold(a, [HALF_A], slot);
+      expect(await sqlstate(() => hold(b, [PB_1], slot))).toBe('23P01');
+      // A cell the half court does not cover is free.
+      await hold(b, [PB_3], slot);
+      expect(await store.unitIdsFor([a.id, b.id])).toEqual(
+        new Map([
+          [a.id, [HALF_A.id]],
+          [b.id, [PB_3.id]],
+        ]),
+      );
+    });
+
+    it('lets back-to-back slots share a cell (half-open)', async () => {
+      const a = await request(EVENTS[0]);
+      const b = await request(EVENTS[1]);
+      await hold(a, [PB_1], { start: START, end: new Date(START.getTime() + HOUR) });
+      await hold(b, [PB_1], {
+        start: new Date(START.getTime() + HOUR),
+        end: new Date(START.getTime() + 2 * HOUR),
+      });
+      const holds = await store.cellHolds(
+        VENUE,
+        START,
+        new Date(START.getTime() + 2 * HOUR),
+        START,
+      );
+      expect(holds).toHaveLength(2);
+    });
+
+    it('frees the cells on release, and a lapsed hold once deleted', async () => {
+      const a = await request(EVENTS[0]);
+      const b = await request(EVENTS[1]);
+      const slot = { start: START, end: new Date(START.getTime() + HOUR) };
+      const lapsed = new Date(START.getTime() - HOUR);
+      await hold(a, [PB_1], slot, lapsed);
+
+      // Still in the table, so still refused, until it is deleted — the
+      // constraint cannot see the clock.
+      expect(await sqlstate(() => hold(b, [PB_1], slot))).toBe('23P01');
+      expect(await store.cellHolds(VENUE, slot.start, slot.end, START)).toEqual([]);
+      await dataSource.transaction(async (manager) =>
+        store.deleteLapsedHolds(VENUE, START, manager),
+      );
+      await hold(b, [PB_1], slot);
+
+      await dataSource.transaction(async (manager) => store.releaseCells(b.id, manager));
+      expect(await store.cellHolds(VENUE, slot.start, slot.end, START)).toEqual([]);
+    });
+
+    it('refuses an empty or closed slot range', async () => {
+      const a = await request(EVENTS[0]);
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `INSERT INTO venue_cell_holds (booking_id, business_id, space_id, cell, cell_key, slot)
+             VALUES ($1, $2, $3, 1, int8range(1, 2), tstzrange($4, $4, '[]'))`,
+            [a.id, VENUE, GYM, START],
+          ),
+        ),
+      ).toBe('23514');
     });
   });
 
@@ -338,12 +459,14 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueCellHolds1789013010000().down(runner);
         await new CreateVenueBookings1789002600000().down(runner);
         const tables = await dataSource.query<{ table_name: string }[]>(
           `SELECT table_name FROM information_schema.tables WHERE table_name LIKE 'venue_%'`,
         );
         expect(tables).toEqual([]);
         await new CreateVenueBookings1789002600000().up(runner);
+        await new VenueCellHolds1789013010000().up(runner);
       } finally {
         await runner.release();
       }

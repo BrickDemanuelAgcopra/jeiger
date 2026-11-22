@@ -1,0 +1,3 @@
+- [ ] TASK-241b · RST-5 · **Shared-space conflicts** (ADR-180 §1–2). **Scope:** `btree_gist`; `venue_cell_holds` with an exclusion constraint per (space, cell, slot); unit cells over a space; `freeVenueUnits` in contracts (property-tested); `23P01` → `unit_taken`; layout editor for cells; flag `venue_shared_space` (off). **Acceptance:** a gym of 4 cells laid out as full court, half A/B and pickleball 1–4: accepting half A 18:00–19:00 makes pickleball 1–2 and full court unavailable and leaves 3–4 free; two concurrent accepts on one cell end as one accepted, one `unit_taken`; CI run id green.
+
+Part: Part G

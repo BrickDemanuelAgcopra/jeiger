@@ -35,7 +35,13 @@ import 'server-only';
  * itself instead of a per-row request (PRD §12 q318).
  */
 
-import type { VenueBooking, VenueBookingStatus, VenueRouting } from '@jeiger/contracts';
+import {
+  VenueCalendarSchema,
+  type VenueBooking,
+  type VenueBookingStatus,
+  type VenueCalendar,
+  type VenueRouting,
+} from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
@@ -89,5 +95,22 @@ export async function venueBooking(
 export async function venueRouting(businessId: string): Promise<ReadResult<VenueRouting>> {
   return readApi<VenueRouting>(
     `/businesses/${encodeURIComponent(businessId)}/venue-bookings/routing`,
+  );
+}
+
+/**
+ * TASK-241a (`RST-5`): the venue's units and the bookings on each over the
+ * week shown — the per-court calendar. Read only while `venue_units` is on.
+ */
+export async function venueCalendar(
+  businessId: string,
+  window: { readonly from: string; readonly to: string },
+): Promise<ReadResult<VenueCalendar>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-bookings/calendar${queryString({
+      from: window.from,
+      to: window.to,
+    })}`,
+    VenueCalendarSchema,
   );
 }

@@ -85,6 +85,7 @@ const controllerWith = (parts: {
     (parts.hours ?? {}) as never,
     (parts.venues ?? {}) as never,
     {} as never,
+    {} as never,
   );
 
 describe('the owner’s read', () => {

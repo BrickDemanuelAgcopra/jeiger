@@ -194,6 +194,8 @@ export const VenueBookingSchema = z
     preorder: z.array(VenuePreorderItemSchema),
     notes: z.string().nullable(),
     conversationId: IdSchema.nullable(),
+    /** The courts/tables/rooms it holds (TASK-241a); absent or empty before units existed. */
+    unitIds: z.array(IdSchema).optional(),
     decidedAt: IsoDateTimeSchema.nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
@@ -206,6 +208,18 @@ export const VenueBookingNoteSchema = z
   .object({ notes: z.string().trim().min(1).max(1_000).optional() })
   .strict();
 export type VenueBookingNote = z.infer<typeof VenueBookingNoteSchema>;
+
+/**
+ * `POST …/accept` (TASK-241a): the note, and optionally which units the venue
+ * gives the booking. Without `unitIds` the first free ones are assigned.
+ */
+export const VenueBookingAcceptSchema = z
+  .object({
+    notes: z.string().trim().min(1).max(1_000).optional(),
+    unitIds: z.array(IdSchema).min(1).max(50).optional(),
+  })
+  .strict();
+export type VenueBookingAccept = z.infer<typeof VenueBookingAcceptSchema>;
 
 /** `POST …/propose-time`. */
 export const VenueBookingProposeTimeSchema = z

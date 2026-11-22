@@ -1,0 +1,3 @@
+- [ ] TASK-241c · EVT-22, BIZ-9 · **Instant booking and short holds** (ADR-180 §3–4). **Scope:** `business_venue_types.instant_book`, `min_notice_hours`; statuses `held`, `expired`; `POST /events/:id/venue-hold`, `DELETE` to release; `venue.hold_minutes` (10), `venue.instant_book_min_tier` (verified); Send confirms a live hold; venue inbox gets a confirmed booking; web Create Event slot + court picker with countdown; flag `venue_instant_book` (off). **Acceptance:** a verified club turns on instant booking; an organizer holds 2 courts, Sends, and the booking is accepted with no venue action; an unsent hold lapses after 10 min and frees the courts; inside the notice window the form falls back to a request; CI run id green.
+
+Part: Part G

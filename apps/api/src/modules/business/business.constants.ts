@@ -84,6 +84,7 @@ export const BUSINESS_AUDIT_ACTIONS = {
   highlightsSet: 'business.highlights.set',
   venueSet: 'business.venue.set',
   venueTypesSet: 'business.venue_types.set',
+  venueLayoutSet: 'business.venue_layout.set',
   serviceAreaWrite: 'business.service_area.write',
   serviceAreaRemove: 'business.service_area.remove',
   closureRequest: 'business.closure.request',

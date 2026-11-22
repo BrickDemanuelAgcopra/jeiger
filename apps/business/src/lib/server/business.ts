@@ -14,6 +14,7 @@ import 'server-only';
  */
 
 import {
+  VenueLayoutSchema,
   VenueOffersViewSchema,
   type BusinessSchedule,
   type CustomCta,
@@ -21,6 +22,7 @@ import {
   type ServiceArea,
   type SubmissionStatus,
   type Verification,
+  type VenueLayout,
   type VenueOffersView,
 } from '@jeiger/contracts';
 
@@ -81,6 +83,11 @@ export async function businessDetail(businessId: string): Promise<ReadResult<Bus
  * The venue types this listing offers and the ones it may add (TASK-240),
  * parsed with the contracts schema so a drifted field reads as unavailable.
  */
+/** TASK-241a/b (`RST-5`): the venue's spaces and units. */
+export async function venueLayout(businessId: string): Promise<ReadResult<VenueLayout>> {
+  return readApi(`/businesses/${encodeURIComponent(businessId)}/venue-spaces`, VenueLayoutSchema);
+}
+
 export async function venueOffers(businessId: string): Promise<ReadResult<VenueOffersView>> {
   return readApi(
     `/businesses/${encodeURIComponent(businessId)}/venue-types`,

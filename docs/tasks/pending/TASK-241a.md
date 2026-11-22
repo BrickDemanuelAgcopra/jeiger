@@ -1,0 +1,3 @@
+- [ ] TASK-241a · RST-5 · **Courts and per-court calendars** (owner, 2026-11-22; PRD §12 q1348, ADR-180 §1). **Scope:** `venue_spaces`, `venue_units`, `venue_booking_units`; units materialised from `business_venue_types.units`; `GET|PUT /businesses/:id/venue-spaces`, `GET /businesses/:id/venue-calendar`; `event_venue_setups.units_requested`; accept assigns units (picked or first free); business Courts & spaces editor and the bookings calendar by unit; flag `venue_units` (off). **Acceptance:** a club saving "Pickleball court × 4" gets Court 1–4; accepting a 2-court request assigns two free courts and the calendar shows them; CI run id green.
+
+Part: Part G

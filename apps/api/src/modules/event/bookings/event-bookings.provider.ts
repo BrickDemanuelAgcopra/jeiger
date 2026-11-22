@@ -4,7 +4,7 @@
  */
 
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { venueDetailLabel } from '@jeiger/contracts';
+import { venueDetailLabel, venueUnitsRequested } from '@jeiger/contracts';
 
 import { EventStore } from '../event.store.js';
 import { EventVenueSetupService } from '../venue-setup/event-venue-setup.service.js';
@@ -24,10 +24,10 @@ export class EventBookingsProvider implements EventBookingsPort {
     const row = await this.store.findById(eventId);
     if (row === undefined) return undefined;
 
-    const [participants, themeProductIds, venueSetup] = await Promise.all([
+    const [participants, themeProductIds, setup] = await Promise.all([
       this.store.participantsFor(eventId),
       this.store.themesFor(eventId),
-      this.venueSetupLines(row),
+      this.venueSetupFacts(row),
     ]);
 
     // The organizer is counted once even if somebody also listed them as a
@@ -51,7 +51,9 @@ export class EventBookingsProvider implements EventBookingsPort {
       timezone: row.timezone,
       partySize: 1 + guests.length,
       themeProductIds,
-      venueSetup,
+      venueSetup: setup.line,
+      venueSetupTypeId: setup.venueTypeId,
+      unitsRequested: setup.unitsRequested,
     };
   }
 
@@ -60,25 +62,32 @@ export class EventBookingsProvider implements EventBookingsPort {
    * Doubles", so the venue reads what it is being asked for. A read that fails
    * leaves the request without it rather than failing the booking.
    */
-  private async venueSetupLines(row: {
+  private async venueSetupFacts(row: {
     id: string;
     venueBusinessId: string | null;
-  }): Promise<string | null> {
-    if (this.setups === undefined) return null;
+  }): Promise<{ line: string | null; venueTypeId: string | null; unitsRequested: number }> {
+    const none = { line: null, venueTypeId: null, unitsRequested: 1 };
+    if (this.setups === undefined) return none;
     try {
       const setup = await this.setups.setupOf(row);
-      if (setup.type === null) return null;
-      const answers = setup.type.eventFields.flatMap((field) => {
+      if (setup.type === null) return none;
+      const type = setup.type;
+      const answers = type.eventFields.flatMap((field) => {
         const value = setup.details[field.key];
         return value === undefined ? [] : [`${field.label}: ${venueDetailLabel(field, value)}`];
       });
-      return answers.length === 0 ? setup.type.name : `${setup.type.name} — ${answers.join(' · ')}`;
+      return {
+        line: answers.length === 0 ? type.name : `${type.name} — ${answers.join(' · ')}`,
+        venueTypeId: type.id,
+        // TASK-241a: the courts it asks for, read from the type's own count field.
+        unitsRequested: venueUnitsRequested(type, setup.details),
+      };
     } catch (error) {
       this.logger.warn(
         `could not read the venue set-up of ${row.id}: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
-      return null;
+      return none;
     }
   }
 

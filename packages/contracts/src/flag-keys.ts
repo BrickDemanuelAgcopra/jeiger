@@ -670,6 +670,26 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_units',
+    description:
+      'Courts and per-court calendars (TASK-241a): a venue’s offer of N units becomes N named units, an ' +
+      'accepted booking is given the units it asked for (or the venue’s pick) and the bookings calendar ' +
+      'shows a row per unit. Off: units are neither created nor assigned; bookings work as before.',
+    source:
+      'PRD RST-5, EVT-22, BIZ-9, BIZ-10, REV-4; PRD §12 q1348; ADR-180; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
+    key: 'venue_shared_space',
+    description:
+      'Shared spaces (TASK-241b): a venue lays its units out over spaces made of cells (one gym as a ' +
+      'full court, two half courts or four pickleball courts), and a booking on one unit blocks every ' +
+      'unit sharing a cell. Off: the layout write is refused; units stay one per space.',
+    source:
+      'PRD RST-5, EVT-22, BIZ-9, BIZ-10, REV-4; PRD §12 q1348; ADR-180; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

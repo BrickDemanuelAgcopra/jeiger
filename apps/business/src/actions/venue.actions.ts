@@ -34,8 +34,11 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import type { Route } from 'next';
 import {
   fieldErrorsFromZod,
+  VenueLayoutWriteSchema,
   VenueOffersViewSchema,
   VenueOffersWriteSchema,
   type FieldError,
@@ -155,4 +158,53 @@ export async function setVenueTypesAction(
 
   revalidatePath(businessPath(businessId, 'venue'));
   return success({ count: body.data.items.length });
+}
+
+/**
+ * TASK-241b (`RST-5`, ADR-180 §1): the venue's spaces and units, replaced whole.
+ *
+ * The editor posts its tree as one JSON field (`layout`), parsed here with the
+ * same contracts schema the API applies, so a cell outside its space or a unit on
+ * a missing space is named before any request. The flag (`venue_shared_space`)
+ * and the venue's own rows (a type it does not offer) are the API's refusals.
+ */
+export async function setVenueLayoutAction(
+  _previous: ActionResult<{ units: number }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ units: number }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(form.get('layout') ?? ''));
+  } catch {
+    return failure('The layout could not be read. Please try again.');
+  }
+  const body = VenueLayoutWriteSchema.safeParse(raw);
+  if (!body.success) {
+    return failure('Some courts or spaces need attention.', {
+      fieldErrors: fieldErrorsFromZod(body.error),
+      code: 'validation_failed',
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-spaces`,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+
+  // The editor is keyed on the units it holds, so the save's new ids remount
+  // it; the outcome rides the URL (a closed value) instead of a "Saved." line
+  // the remount would drop.
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=layout` as Route);
 }

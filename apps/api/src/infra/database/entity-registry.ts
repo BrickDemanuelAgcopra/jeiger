@@ -257,6 +257,7 @@ import { CategoryAttributeGroupRow } from '../../modules/taxonomy/entities/categ
 import { CategoryFeatureEligibilityRow } from '../../modules/taxonomy/entities/category-feature-eligibility.entity.js';
 import { VenueTypeRow } from '../../modules/taxonomy/venue-types/venue-type.entity.js';
 import { BusinessVenueTypeRow } from '../../modules/business/venue/business-venue-type.entity.js';
+import { VenueSpaceRow, VenueUnitRow } from '../../modules/business/venue/venue-unit.entity.js';
 import { EventVenueSetupRow } from '../../modules/event/venue-setup/event-venue-setup.entity.js';
 import { CategoryRow } from '../../modules/taxonomy/entities/category.entity.js';
 import { TopicAssignmentRow } from '../../modules/taxonomy/entities/topic-assignment.entity.js';
@@ -335,6 +336,8 @@ export const ENTITIES = [
   CategoryFeatureEligibilityRow,
   VenueTypeRow,
   BusinessVenueTypeRow,
+  VenueSpaceRow,
+  VenueUnitRow,
   EventVenueSetupRow,
   CatalogItemRow,
   MediaRow,

@@ -42,6 +42,13 @@ export interface EventBookingFacts {
    * line, or null when none was given. Optional so a fake from before reads none.
    */
   readonly venueSetup?: string | null;
+  /**
+   * TASK-241a (`RST-5`): the venue type the set-up names, and how many of its
+   * units it asks for (`venueUnitsRequested`: the type's unit-count field, else
+   * 1). Absent or null when there is no set-up.
+   */
+  readonly venueSetupTypeId?: string | null;
+  readonly unitsRequested?: number;
 }
 
 export interface EventBookingsPort {

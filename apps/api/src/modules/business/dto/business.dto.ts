@@ -209,6 +209,25 @@ export class SetVenueTypesDto {
   items!: unknown[];
 }
 
+/** TASK-241b (`RST-5`): a venue's spaces and units, replaced whole. */
+export class SetVenueLayoutDto {
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object' },
+    description: '`{ id, ref, name, cells }` per space; validated by `VenueLayoutWriteSchema`.',
+  })
+  @IsArray()
+  spaces!: unknown[];
+
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object' },
+    description: '`{ id, venueTypeId, spaceRef, label, cells }` per unit.',
+  })
+  @IsArray()
+  units!: unknown[];
+}
+
 export class SetVenueCapabilityDto {
   @ApiProperty()
   @IsBoolean()

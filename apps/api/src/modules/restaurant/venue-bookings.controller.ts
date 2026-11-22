@@ -30,7 +30,16 @@
  * invites nobody, the two things `@RequiresIdempotencyKey()` exists for.
  */
 
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -39,7 +48,11 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import type { VenueBookingDecision } from '@jeiger/contracts';
+import {
+  VenueCalendarQuerySchema,
+  type VenueBookingDecision,
+  type VenueCalendar,
+} from '@jeiger/contracts';
 
 import { WithBusinessCategoryContext } from '../business/category-context.guard.js';
 import { RequiresPermission } from '../config/rbac/roles.guard.js';
@@ -47,6 +60,7 @@ import { Requires } from '../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import {
+  VenueBookingAcceptDto,
   VenueBookingListQueryDto,
   VenueBookingListResponse,
   VenueBookingNoteDto,
@@ -55,6 +69,7 @@ import {
   VenueBookingResponse,
   VenueBookingRoutingResponse,
   VenueBookingsParamDto,
+  VenueCalendarQueryDto,
 } from './dto/venue-booking.dto.js';
 import { translateVenueBookingError } from './venue-booking-errors.js';
 import {
@@ -116,6 +131,30 @@ export class VenueBookingsController {
     return this.bookings.routingFor(params.businessId);
   }
 
+  /**
+   * TASK-241a (`RST-5`): the bookings on each court, table or room over a
+   * window, with the venue's layout — the per-court calendar. Declared before
+   * `:bookingId` for the reason `routing` is.
+   */
+  @Get('calendar')
+  @RequiresPermission(MANAGE, { scopeParam: 'businessId' })
+  @ApiOperation({ summary: 'The venue’s units and the bookings on each over a window.' })
+  @ApiOkResponse({ description: '`VenueCalendar`.' })
+  async calendar(
+    @Param() params: VenueBookingsParamDto,
+    @Query() query: VenueCalendarQueryDto,
+  ): Promise<VenueCalendar> {
+    const parsed = VenueCalendarQuerySchema.safeParse({ from: query.from, to: query.to });
+    if (!parsed.success) {
+      throw new BadRequestException({ message: 'The window must end after it starts.' });
+    }
+    return this.bookings.calendar(
+      params.businessId,
+      new Date(parsed.data.from),
+      new Date(parsed.data.to),
+    );
+  }
+
   @Get(':bookingId')
   @RequiresPermission(MANAGE, { scopeParam: 'businessId' })
   @ApiOperation({ summary: 'One venue booking, with its pre-order and its inbox thread.' })
@@ -142,9 +181,9 @@ export class VenueBookingsController {
   async accept(
     @CurrentUser() principal: Principal,
     @Param() params: VenueBookingParamDto,
-    @Body() body: VenueBookingNoteDto,
+    @Body() body: VenueBookingAcceptDto,
   ): Promise<VenueBookingResponse> {
-    return this.decide(principal, params, 'accept', { notes: body.notes });
+    return this.decide(principal, params, 'accept', { notes: body.notes, unitIds: body.unitIds });
   }
 
   @Post(':bookingId/decline')
@@ -224,6 +263,7 @@ export function toVenueBookingResponse(booking: BookingWithEvent): VenueBookingR
     preorder: row.preorder.map((item) => ({ ...item })),
     notes: row.notes,
     conversationId: row.conversationId,
+    unitIds: [...(booking.unitIds ?? [])],
     decidedAt: row.decidedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

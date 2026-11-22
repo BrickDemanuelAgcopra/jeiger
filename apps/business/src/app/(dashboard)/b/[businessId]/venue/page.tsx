@@ -35,8 +35,9 @@ import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { VenueForm, VenueTypesForm } from '@/components/venue/venue-form';
+import { VenueLayoutForm } from '@/components/venue/venue-layout-form';
 import { can } from '@/lib/membership';
-import { businessDetail, venueOffers } from '@/lib/server/business';
+import { businessDetail, venueLayout, venueOffers } from '@/lib/server/business';
 import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
 
@@ -49,17 +50,20 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function VenuePage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ businessId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const { businessId } = await params;
+  const [{ businessId }, query] = await Promise.all([params, searchParams]);
+  const layoutSaved = query['done'] === 'layout';
   const [mine, t] = await Promise.all([membership(businessId), getTranslations('venue')]);
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
 
   const [detail, flags] = await Promise.all([
     businessDetail(businessId),
-    myFlagsOf(['venue_types']),
+    myFlagsOf(['venue_types', 'venue_units', 'venue_shared_space']),
   ]);
   /*
    * Venue types (TASK-240) are read only when they can be drawn: the flag is
@@ -68,6 +72,14 @@ export default async function VenuePage({
    */
   const capable = detail.ok && detail.data.venueCapable;
   const offers = flags.venue_types && capable ? await venueOffers(businessId) : undefined;
+  // TASK-241a/b: the courts the offers became, and (shared spaces on) their layout.
+  const layout = flags.venue_units && capable ? await venueLayout(businessId) : undefined;
+  const offeredTypes =
+    offers?.ok === true
+      ? offers.data.available.filter((type) =>
+          offers.data.items.some((item) => item.venueTypeId === type.id),
+        )
+      : [];
 
   return (
     <>
@@ -103,6 +115,27 @@ export default async function VenuePage({
           )}
         </Panel>
       ) : null}
+      {layout === undefined ? null : (
+        <Panel title={t('units.title')} description={t('units.explainer')}>
+          {layoutSaved ? (
+            <output className="mb-3 block text-sm" data-testid="layout-saved">
+              {t('units.saved')}
+            </output>
+          ) : null}
+          {layout.ok ? (
+            <VenueLayoutForm
+              key={layout.data.units.map((unit) => `${unit.id}:${unit.status}`).join(',')}
+              businessId={businessId}
+              layout={layout.data}
+              types={offeredTypes.map((type) => ({ id: type.id, name: type.name }))}
+              editable={flags.venue_shared_space && offeredTypes.length > 0}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={layout.reason} />
+          )}
+        </Panel>
+      )}
     </>
   );
 }

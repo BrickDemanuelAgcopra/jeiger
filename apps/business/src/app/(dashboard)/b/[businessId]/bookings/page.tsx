@@ -40,14 +40,16 @@ import { isActiveVenueBooking, type VenueBooking } from '@jeiger/contracts';
 import { BookingCard } from '@/components/bookings/booking-card';
 import { BookingsCalendar } from '@/components/bookings/bookings-calendar';
 import { RoutingPanel } from '@/components/bookings/routing-panel';
+import { UnitCalendar } from '@/components/bookings/unit-calendar';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { layOutWeek, weekFromParam, windowOfWeek } from '@/lib/booking-calendar';
 import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
 import { businessDetail } from '@/lib/server/business';
+import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
-import { venueBookings, venueRouting } from '@/lib/server/venue-bookings';
+import { venueBookings, venueCalendar, venueRouting } from '@/lib/server/venue-bookings';
 
 const DECIDE = 'permission.reservation.manage';
 
@@ -87,10 +89,13 @@ export default async function BookingsPage({
   // client would be a name that means two things.
   const shown = windowOfWeek(weekStart, zone);
 
-  const [page, routing] = await Promise.all([
+  const [page, routing, flags] = await Promise.all([
     venueBookings(businessId, shown),
     venueRouting(businessId),
+    myFlagsOf(['venue_units']),
   ]);
+  // TASK-241a: the same week split by court, while `venue_units` is on.
+  const byUnit = flags.venue_units ? await venueCalendar(businessId, shown) : undefined;
 
   const items: readonly VenueBooking[] = page.ok ? page.data.items : [];
   const waiting = items.filter((booking) => isActiveVenueBooking(booking.status));
@@ -135,6 +140,21 @@ export default async function BookingsPage({
           <ReadNotice reason={page.reason} />
         )}
       </Panel>
+
+      {byUnit === undefined ? null : (
+        <Panel title={t('units.title')} description={t('units.subtitle')}>
+          {byUnit.ok ? (
+            <UnitCalendar
+              businessId={businessId}
+              calendar={byUnit.data}
+              weekStart={weekStart}
+              timezone={timezone}
+            />
+          ) : (
+            <ReadNotice reason={byUnit.reason} />
+          )}
+        </Panel>
+      )}
 
       <Panel title={t('routing.title')} description={t('routing.subtitle')}>
         {routing.ok ? (

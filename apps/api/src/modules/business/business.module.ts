@@ -186,6 +186,8 @@ import { ProductStore } from './products/product.store.js';
 import { ProductsController } from './products/products.controller.js';
 import { BusinessVenueTypeRow } from './venue/business-venue-type.entity.js';
 import { VenueOffersService } from './venue/venue-offers.service.js';
+import { VenueSpaceRow, VenueUnitRow } from './venue/venue-unit.entity.js';
+import { VenueUnitsService } from './venue/venue-units.service.js';
 import { VenueService } from './venue/venue.service.js';
 import { VerificationService } from './verification/verification.service.js';
 import { BusinessStagingSeedContributor } from './staging-seed.contributor.js';
@@ -247,6 +249,8 @@ export class BusinessModule {
         TypeOrmModule.forFeature([
           BusinessRow,
           BusinessVenueTypeRow,
+          VenueSpaceRow,
+          VenueUnitRow,
           BusinessCategoryRow,
           BusinessAttributeValueRow,
           BusinessSpecialHoursRow,
@@ -347,6 +351,7 @@ export class BusinessModule {
         BusinessReportService,
         VenueService,
         VenueOffersService,
+        VenueUnitsService,
         BusinessActivityService,
         ProductStore,
         ProductLikeStore,
@@ -514,6 +519,7 @@ export class BusinessModule {
         BusinessService,
         VenueService,
         VenueOffersService,
+        VenueUnitsService,
         HoursService,
         ProductService,
         PRODUCT_FEED,

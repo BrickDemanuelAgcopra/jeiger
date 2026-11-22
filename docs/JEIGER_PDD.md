@@ -804,6 +804,27 @@ or any active type for an address; answers are checked by `venueDetailsProblems`
 `event_fields`; a set-up the venue no longer offers reads as none. `GET /businesses/venues?venueTypeId=`
 filters after the query and each result carries `venueTypes`. `EVENT_BOOKINGS.factsFor` adds `venueSetup`,
 printed on the venue request. Publishing a Meetup or Date Event (Send) refuses fewer than
+
+### 8.5b Courts, holds, the facility payment, tiers, places and verified reviews (`RST-5`, `EVT-22`, `BIZ-9`, `BIZ-10`, `REV-4`; TASK-241a–g, ADR-180)
+- **Units over spaces (241a/b).** `venue_spaces(id, business_id, name, cells 1–64)` and `venue_units(id, business_id,
+  venue_type_id, space_id, label, cells smallint[], status active|retired)`; saving an offer with `units = N` and no
+  layout creates N one-cell spaces. A booking holds units through `venue_booking_units(booking_id, unit_id)` and
+  one `venue_cell_holds(space_id, cell, slot tstzrange, booking_id, expires_at)` row per cell, under
+  `EXCLUDE USING gist (space_id WITH =, cell WITH =, slot WITH &&)` (`btree_gist`); `23P01` is `unit_taken`. The
+  calendar and the refusal share the contracts function `freeVenueUnits`. Lock order: venue advisory lock, then row.
+- **Instant booking (241c).** `business_venue_types.instant_book`, `min_notice_hours`; statuses gain `held` and
+  `expired` (held → accepted | expired | cancelled). `POST /events/:id/venue-hold` writes a `held` booking with
+  `hold_expires_at = now + venue.hold_minutes` and expiring cell holds; a lapsed hold is deleted under the venue lock
+  before any insert and reads as expired. Send (or payment, 241d) confirms it; the venue sees a confirmed booking.
+- **Facility payment (241d).** `business_venue_types.unit_price_minor`, `cancel_cutoff_hours`;
+  `venue_booking_payments` (one per booking) through `LEDGER` (`venue_booking`), `STRIPE_GATEWAY`, `FEE_ENGINE`
+  (`commission_venue_booking`) and `PAYOUT_ACCOUNTS`, the TASK-086b arrangement. Send refuses `facility_payment_due`.
+  `VENUE_BOOKING_FACTS.bookingFor` reports `prepaid`, and the settlement then pays the organizer (TASK-222 path).
+- **Tiers and places (241e/f).** `venueTier()` (contracts) from `owner_user_id`, `verified_at`, `license_verified_at`;
+  `businesses.venue_mode` bookable | location_only; a location-only or (tiers on) unclaimed listing is a place:
+  `event_venue_setups.place_business_id`, never a request.
+- **Verified reviews (241g).** `reviews.verified_booking_id`, set at write through the business subject's optional
+  `verifiedBookingFor` hook (restaurant port `VENUE_VISITS`); `review.business_verified_only` adds it to `mayReview`.
 `event.min_theme_products` Theme products. Writes are gated by the flag `venue_types`.
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)

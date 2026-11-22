@@ -48,20 +48,25 @@ import {
   VENUE_BOOKING_DECISION_STATUS,
   VenueBookingProposeTimeSchema,
   canTransitionVenueBooking,
+  isActiveVenueBooking,
   openSeatingHoldings,
+  pickVenueUnits,
   peakOccupancy,
   type ConfigContext,
   type EventState,
   type PermissionKey,
   type VenueBookingDecision,
   type VenueBookingStatus,
+  type VenueCalendar,
   type VenuePreorderItem,
   type VenueRouting,
 } from '@jeiger/contracts';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 
 import { ProductService } from '../business/products/product.service.js';
 import { VenueService } from '../business/venue/venue.service.js';
+import { VenueUnitsService, type VenueUnitFacts } from '../business/venue/venue-units.service.js';
+import { FlagsService } from '../flags/flags.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { RbacService } from '../config/rbac/rbac.service.js';
 import {
@@ -83,7 +88,11 @@ import { VenueBookingEvents } from './venue-booking.events.js';
 import { VenueBookingStore, type VenueBookingFilter } from './venue-booking.store.js';
 
 const UNIQUE_VIOLATION = '23505';
+/** `venue_cell_holds_no_overlap`: a cell already held over an overlapping slot. */
+const EXCLUSION_VIOLATION = '23P01';
 const MS_PER_MINUTE = 60_000;
+/** The most bookings one calendar window draws (a week of a busy club). */
+const CALENDAR_LIMIT = 500;
 
 /** Who sees a Venue request thread, and who may answer it — PRD §12 q231. */
 const THREAD_PERMISSION = 'permission.inbox.manage' satisfies PermissionKey;
@@ -100,6 +109,8 @@ const DECISION_PERMISSION = 'permission.reservation.manage' satisfies Permission
 export interface BookingWithEvent {
   readonly row: VenueBookingRow;
   readonly eventTitle: string | null;
+  /** TASK-241a: the units it was given; empty when none were. */
+  readonly unitIds?: readonly string[];
 }
 
 /** What a trigger was: PDD §8.5's two points in the event's life. */
@@ -108,6 +119,8 @@ export type VenueBookingTrigger = 'sent' | 'confirmed';
 /** A decision's optional parts: the note to the organizer and, for a proposal, the slot. */
 export interface VenueBookingDecisionInput {
   readonly notes?: string | undefined;
+  /** TASK-241a: the venue's choice of units on an acceptance. */
+  readonly unitIds?: readonly string[] | undefined;
   readonly slot?: { readonly start: string; readonly end: string } | undefined;
 }
 
@@ -146,6 +159,8 @@ export class VenueBookingService {
     private readonly rbac: RbacService,
     private readonly reservations: RestaurantStore,
     private readonly floor: GuestManagerStore,
+    private readonly units: VenueUnitsService,
+    private readonly flags: FlagsService,
   ) {}
 
   /*
@@ -382,6 +397,7 @@ export class VenueBookingService {
       }
       capacity = venue.capacity;
     }
+    const unitPlan = decision === 'accept' ? await this.unitPlanFor(booking, input) : null;
 
     const decided = await this.dataSource.transaction(async (manager) => {
       // The venue lock first, then the row: every acceptance takes them in this
@@ -434,6 +450,13 @@ export class VenueBookingService {
             { capacity, held, reserved, partySize: row.partySize },
           );
         }
+      }
+
+      // TASK-241a/b: the courts. Lapsed holds go first (the constraint cannot
+      // see the clock), then the free units under the lock, then the insert the
+      // exclusion constraint has the last word on.
+      if (unitPlan !== null) {
+        await this.assignUnits(row, unitPlan, input.unitIds, now, manager);
       }
 
       const patch = {
@@ -521,6 +544,8 @@ export class VenueBookingService {
       if (row === null || !canTransitionVenueBooking(row.status, 'cancelled')) return null;
       const patch = { status: 'cancelled' as const, capacityBlocked: false };
       await this.store.update(row.id, patch, manager);
+      // TASK-241a/b: its courts are free again.
+      await this.store.releaseCells(row.id, manager);
       return Object.assign(row, patch);
     });
     if (cancelled === null) return null;
@@ -536,6 +561,71 @@ export class VenueBookingService {
   }
 
   /*
+   * ------------------------------------------------------ units (TASK-241a/b)
+   */
+
+  /**
+   * The units an acceptance must assign: the event's set-up names a type the
+   * venue has units of, and how many it asks for. `null` — assign nothing, as
+   * before units existed — when `venue_units` is off, the event has no set-up,
+   * or the venue has no units of that type.
+   */
+  private async unitPlanFor(
+    booking: VenueBookingRow,
+    input: VenueBookingDecisionInput,
+  ): Promise<{ units: VenueUnitFacts[]; count: number } | null> {
+    if (!(await this.flags.isOn('venue_units'))) return null;
+    const facts = await this.events.factsFor(booking.eventId);
+    const typeId = facts?.venueSetupTypeId ?? null;
+    if (typeId === null) return null;
+    const units = (await this.units.unitsOf(booking.businessId, typeId)).filter(
+      (unit) => unit.status === 'active',
+    );
+    if (units.length === 0) return null;
+    const count = input.unitIds?.length ?? facts?.unitsRequested ?? 1;
+    if (count > units.length) {
+      throw new VenueBookingRejectedError(
+        'unit_taken',
+        `The event asks for ${count} and this venue has ${units.length}.`,
+        { requested: count, units: units.length },
+      );
+    }
+    return { units, count };
+  }
+
+  private async assignUnits(
+    row: VenueBookingRow,
+    plan: { readonly units: VenueUnitFacts[]; readonly count: number },
+    preferred: readonly string[] | undefined,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<void> {
+    const slot = { start: row.slotStart, end: row.slotEnd };
+    await this.store.deleteLapsedHolds(row.businessId, now, manager);
+    const holds = await this.store.cellHolds(row.businessId, slot.start, slot.end, now, manager);
+    const chosen = pickVenueUnits(plan.units, holds, slot, plan.count, preferred);
+    if (chosen === null) {
+      throw new VenueBookingRejectedError(
+        'unit_taken',
+        preferred === undefined || preferred.length === 0
+          ? `Fewer than ${plan.count} free for this slot.`
+          : 'One of those is taken for this slot, or two of them overlap.',
+        { requested: plan.count },
+      );
+    }
+    try {
+      await this.store.holdUnits(row, chosen, slot, null, manager);
+    } catch (error) {
+      if ((error as { code?: string }).code === EXCLUSION_VIOLATION) {
+        throw new VenueBookingRejectedError('unit_taken', 'That was taken a moment ago.', {
+          requested: plan.count,
+        });
+      }
+      throw error;
+    }
+  }
+
+  /*
    * ------------------------------------------------------------------- reads
    */
 
@@ -545,6 +635,31 @@ export class VenueBookingService {
   ): Promise<{ items: BookingWithEvent[]; total: number }> {
     const result = await this.store.list(filter, page);
     return { items: await this.withEventTitles(result.items), total: result.total };
+  }
+
+  /**
+   * TASK-241a (`RST-5`): the per-court calendar — the venue's layout and every
+   * standing or accepted booking overlapping `[from, to)`, with its units.
+   */
+  async calendar(businessId: string, from: Date, to: Date): Promise<VenueCalendar> {
+    const [layout, page] = await Promise.all([
+      this.units.layout(businessId),
+      this.store.list({ businessId, from, to }, { limit: CALENDAR_LIMIT, offset: 0 }),
+    ]);
+    const rows = page.items.filter((row) => isActiveVenueBooking(row.status));
+    const items = await this.withEventTitles(rows);
+    return {
+      layout,
+      entries: items.map((item) => ({
+        bookingId: item.row.id,
+        eventTitle: item.eventTitle,
+        status: item.row.status,
+        slotStart: item.row.slotStart.toISOString(),
+        slotEnd: item.row.slotEnd.toISOString(),
+        partySize: item.row.partySize,
+        unitIds: [...(item.unitIds ?? [])],
+      })),
+    };
   }
 
   async forBusiness(businessId: string, bookingId: string): Promise<BookingWithEvent> {
@@ -616,7 +731,12 @@ export class VenueBookingService {
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }
-    return rows.map((row) => ({ row, eventTitle: titles.get(row.eventId) ?? null }));
+    const units = await this.store.unitIdsFor(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      row,
+      eventTitle: titles.get(row.eventId) ?? null,
+      unitIds: units.get(row.id) ?? [],
+    }));
   }
 
   /**

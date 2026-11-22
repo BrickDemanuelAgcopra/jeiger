@@ -268,6 +268,25 @@
       "unanswered": "Not stated",
       "yes": "Yes",
       "no": "No"
+    },
+    "units": {
+      "title": "Courts & spaces",
+      "explainer": "Each court, table or room a booking can be given. Lay several out over one space to share it: a gym of four parts can be a full court, two half courts or four pickleball courts, and booking one blocks the ones it overlaps.",
+      "none": "No units yet. Offer a venue type with a number of units above, and they appear here.",
+      "readOnly": "One unit per space, following the numbers above. Shared spaces are not open yet.",
+      "saved": "Saved. Bookings now take these courts and spaces.",
+      "newSpace": "Main hall",
+      "newUnit": "Full court",
+      "spaceName": "Space name",
+      "cells": "Parts (cells)",
+      "label": "Name",
+      "type": "Venue type",
+      "remove": "Remove {label}",
+      "coversCells": "Parts of the space {label} covers",
+      "cell": "Part {cell}",
+      "cellsList": "parts {cells}",
+      "addUnit": "Add a unit to {space}",
+      "addSpace": "Add a shared space"
     }
   },
   "team": {
@@ -1012,6 +1031,16 @@
       "capableNoCapacity": "takes venue bookings, but has stated no capacity",
       "notCapable": "is not currently a bookable venue",
       "platformWide": "These rules are set for the whole platform by JEIGER, not per business. Contact support if they are wrong for your venue."
+    },
+    "units": {
+      "title": "By court",
+      "subtitle": "The same week, one row per court, table or room. A booking on a shared space shows on the unit it was given.",
+      "none": "This venue has no courts, tables or rooms yet. Offer a venue type on the Venue page and they are created.",
+      "caption": "Bookings by unit this week",
+      "unit": "Unit",
+      "onSpace": "on {space}",
+      "untitled": "Untitled event",
+      "unassigned": "{count, plural, one {# accepted booking holds} other {# accepted bookings hold}} no unit: accepted before units existed, or for an event with no venue details."
     }
   },
   "gifts": {

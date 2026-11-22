@@ -229,6 +229,12 @@ describe('acting on the request', () => {
     expect(order.indexOf('routing')).toBeLessThan(order.indexOf('get'));
   });
 
+  it('declares the literal calendar route before the parameterised one (TASK-241a)', () => {
+    const order = Object.getOwnPropertyNames(VenueBookingsController.prototype);
+    expect(order.indexOf('calendar')).toBeGreaterThan(-1);
+    expect(order.indexOf('calendar')).toBeLessThan(order.indexOf('get'));
+  });
+
   it('serves the controller through the service, rendering the booking without its decider', async () => {
     const { service, store } = harness();
     const booking = store.seed(bookingRow({ decidedBy: MANAGER, preorder: [] }));

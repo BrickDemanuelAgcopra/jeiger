@@ -14970,7 +14970,7 @@
         "path:bookingId!:string",
         "path:businessId!:string"
       ],
-      "requestBody": "application/json:VenueBookingNoteDto!",
+      "requestBody": "application/json:VenueBookingAcceptDto!",
       "responses": {
         "200": "application/json:VenueBookingResponse",
         "400": "application/json:ErrorResponseDto",
@@ -15020,6 +15020,25 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-bookings/calendar": {
+    "get": {
+      "operationId": "VenueBookingsController_calendar_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-bookings/routing": {
     "get": {
       "operationId": "VenueBookingsController_routing_v1",
@@ -15032,6 +15051,39 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:VenueBookingRoutingResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-spaces": {
+    "get": {
+      "operationId": "BusinessListingController_venueSpaces_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessListingController_setVenueSpaces_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:SetVenueLayoutDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

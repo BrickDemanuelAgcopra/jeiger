@@ -268,6 +268,25 @@
       "unanswered": "Sin indicar",
       "yes": "Sí",
       "no": "No"
+    },
+    "units": {
+      "title": "Pistas y espacios",
+      "explainer": "Cada pista, mesa o sala que se puede asignar a una reserva. Coloca varias sobre un mismo espacio para compartirlo: un gimnasio de cuatro partes puede ser una pista completa, dos medias pistas o cuatro pistas de pickleball, y reservar una bloquea las que se solapan.",
+      "none": "Aún no hay unidades. Ofrece arriba un tipo de local con un número de unidades y aparecerán aquí.",
+      "readOnly": "Una unidad por espacio, según los números de arriba. Los espacios compartidos aún no están disponibles.",
+      "saved": "Guardado. Las reservas ya usan estas pistas y espacios.",
+      "newSpace": "Sala principal",
+      "newUnit": "Pista completa",
+      "spaceName": "Nombre del espacio",
+      "cells": "Partes (celdas)",
+      "label": "Nombre",
+      "type": "Tipo de local",
+      "remove": "Quitar {label}",
+      "coversCells": "Partes del espacio que cubre {label}",
+      "cell": "Parte {cell}",
+      "cellsList": "partes {cells}",
+      "addUnit": "Añadir una unidad a {space}",
+      "addSpace": "Añadir un espacio compartido"
     }
   },
   "team": {
@@ -1012,6 +1031,16 @@
       "capableNoCapacity": "acepta reservas de espacio, pero no ha indicado aforo",
       "notCapable": "no es ahora mismo un espacio reservable",
       "platformWide": "Estas reglas las fija JEIGER para toda la plataforma, no negocio a negocio. Escribe a soporte si no encajan con tu espacio."
+    },
+    "units": {
+      "title": "Por pista",
+      "subtitle": "La misma semana, una fila por pista, mesa o sala. Una reserva en un espacio compartido aparece en la unidad asignada.",
+      "none": "Este local aún no tiene pistas, mesas ni salas. Ofrece un tipo de local en la página Local y se crearán.",
+      "caption": "Reservas por unidad esta semana",
+      "unit": "Unidad",
+      "onSpace": "en {space}",
+      "untitled": "Evento sin título",
+      "unassigned": "{count, plural, one {# reserva aceptada no tiene} other {# reservas aceptadas no tienen}} unidad: aceptadas antes de que existieran las unidades, o para un evento sin detalles del local."
     }
   },
   "gifts": {

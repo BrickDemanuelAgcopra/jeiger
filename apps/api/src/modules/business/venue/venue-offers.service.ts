@@ -35,6 +35,7 @@ import { BusinessEvents } from '../business.events.js';
 import { BusinessStore } from '../business.store.js';
 import { BusinessVenueTypeRow } from './business-venue-type.entity.js';
 import { VenueRejectedError } from './venue-rejected.error.js';
+import { venueOffersLockKey, VenueUnitsService } from './venue-units.service.js';
 
 /** A write whose items do not fit the types: one field error per problem. */
 export class VenueOfferProblemsError extends Error {
@@ -53,6 +54,7 @@ export class VenueOffersService {
     private readonly flags: FlagsService,
     private readonly audit: AuditService,
     private readonly events: BusinessEvents,
+    private readonly units: VenueUnitsService,
   ) {}
 
   /** The dashboard's read: what is offered, and every type this listing may add. */
@@ -172,9 +174,10 @@ export class VenueOffersService {
     });
     if (problems.length > 0) throw new VenueOfferProblemsError(problems);
 
+    const withUnits = await this.flags.isOn('venue_units');
     await this.dataSource.transaction(async (manager) => {
       await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
-        `business_venue_types:${businessId}`,
+        venueOffersLockKey(businessId),
       ]);
       const repository = manager.getRepository(BusinessVenueTypeRow);
       const before = await repository.find({ where: { businessId } });
@@ -189,6 +192,8 @@ export class VenueOffersService {
           })),
         );
       }
+      // TASK-241a: the courts follow the counts, in the same transaction.
+      if (withUnits) await this.units.syncWithOffers(businessId, items, manager);
       await this.audit.record(
         {
           actorId,

@@ -9,7 +9,13 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
 export type VenueBookingRejection =
-  'not_found' | 'illegal_transition' | 'capacity' | 'not_bookable' | 'invalid';
+  | 'not_found'
+  | 'illegal_transition'
+  | 'capacity'
+  | 'not_bookable'
+  | 'invalid'
+  /** TASK-241a/b: the units asked for are not free for the slot (or not enough are). */
+  | 'unit_taken';
 
 export class VenueBookingRejectedError extends Error {
   constructor(
@@ -35,6 +41,7 @@ export async function translateVenueBookingError<T>(run: () => Promise<T>): Prom
       case 'illegal_transition':
       case 'capacity':
       case 'not_bookable':
+      case 'unit_taken':
         throw new ConflictException(body);
       default:
         throw new BadRequestException(body);

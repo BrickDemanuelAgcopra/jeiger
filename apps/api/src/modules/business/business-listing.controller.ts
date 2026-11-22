@@ -51,6 +51,8 @@ import {
 import {
   fieldErrorsFromZod,
   VenueOffersWriteSchema,
+  VenueLayoutWriteSchema,
+  type VenueLayout,
   type VenueOffersView,
 } from '@jeiger/contracts';
 
@@ -69,6 +71,7 @@ import {
   SetCategoriesDto,
   SetHighlightsDto,
   SetVenueCapabilityDto,
+  SetVenueLayoutDto,
   SetVenueTypesDto,
   UpdateBusinessDto,
 } from './dto/business.dto.js';
@@ -86,6 +89,7 @@ import {
 import { HoursRejectedError, HoursService } from './hours/hours.service.js';
 import { BusinessRejectedError, BusinessService } from './listing/business.service.js';
 import { VenueOfferProblemsError, VenueOffersService } from './venue/venue-offers.service.js';
+import { VenueLayoutProblemsError, VenueUnitsService } from './venue/venue-units.service.js';
 import { VenueRejectedError, VenueService } from './venue/venue.service.js';
 
 /** The permission every route on this controller is scoped by. */
@@ -101,6 +105,7 @@ export class BusinessListingController {
     private readonly hours: HoursService,
     private readonly venues: VenueService,
     private readonly venueOffers: VenueOffersService,
+    private readonly venueUnits: VenueUnitsService,
   ) {}
 
   /**
@@ -486,6 +491,51 @@ export class BusinessListingController {
         return await this.venueOffers.replace(params.businessId, parsed.data, principal.id);
       } catch (error) {
         if (error instanceof VenueOfferProblemsError) {
+          throw new ValidationFailedException(error.fieldErrors);
+        }
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * TASK-241a/b (`RST-5`, PRD §12 q1348): the venue's courts, tables and rooms
+   * and the spaces they stand on. Units for offers saved before they existed
+   * are created on this read (with `venue_units` on).
+   */
+  @Get('venue-spaces')
+  @RequiresPermission(EDIT, { scopeParam: 'businessId' })
+  @ApiOperation({ summary: 'The venue’s spaces and units (courts, tables, rooms).' })
+  @ApiOkResponse({ description: '`VenueLayout`.' })
+  async venueSpaces(@Param() params: BusinessParamDto): Promise<VenueLayout> {
+    return translate(async () => this.venueUnits.layout(params.businessId));
+  }
+
+  /**
+   * Replace the layout: spaces cut into cells and the units over them. A unit
+   * left out is retired; each offered type's unit count follows. Every problem
+   * is a field error (`units.2.cells`).
+   */
+  @Put('venue-spaces')
+  @RequiresPermission(EDIT, { scopeParam: 'businessId' })
+  @Requires('venue.book')
+  @ApiOperation({
+    summary: 'Lay the venue’s units out over shared spaces.',
+    description: 'Refused while the `venue_shared_space` flag is off.',
+  })
+  @ApiOkResponse({ description: '`VenueLayout`, as saved.' })
+  async setVenueSpaces(
+    @CurrentUser() principal: Principal,
+    @Param() params: BusinessParamDto,
+    @Body() body: SetVenueLayoutDto,
+  ): Promise<VenueLayout> {
+    const parsed = VenueLayoutWriteSchema.safeParse(asSubmitted(body));
+    if (!parsed.success) throw new ValidationFailedException(fieldErrorsFromZod(parsed.error));
+    return translate(async () => {
+      try {
+        return await this.venueUnits.replaceLayout(params.businessId, parsed.data, principal.id);
+      } catch (error) {
+        if (error instanceof VenueLayoutProblemsError) {
           throw new ValidationFailedException(error.fieldErrors);
         }
         throw error;

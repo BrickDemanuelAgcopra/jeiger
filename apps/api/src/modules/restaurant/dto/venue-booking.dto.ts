@@ -7,6 +7,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsIn,
   IsISO8601,
   IsInt,
@@ -94,6 +97,32 @@ export class VenueBookingNoteDto {
   notes?: string;
 }
 
+/** TASK-241a: an acceptance may name the units it gives the booking. */
+export class VenueBookingAcceptDto extends VenueBookingNoteDto {
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    description: 'The units (courts, tables, rooms) to give it; the first free ones when absent.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  unitIds?: string[];
+}
+
+/** `GET …/venue-bookings/calendar` (TASK-241a): a window, both ends required. */
+export class VenueCalendarQueryDto {
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  from!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  to!: string;
+}
+
 export class BookingSlotDto {
   @ApiProperty({ format: 'date-time' })
   @IsISO8601({ strict: true })
@@ -146,6 +175,8 @@ export class VenueBookingResponse {
   @ApiProperty({ type: [VenuePreorderItemResponse] }) preorder!: VenuePreorderItemResponse[];
   @ApiProperty({ nullable: true, type: String }) notes!: string | null;
   @ApiProperty({ format: 'uuid', nullable: true, type: String }) conversationId!: string | null;
+  @ApiPropertyOptional({ type: [String], format: 'uuid', description: 'TASK-241a: units held.' })
+  unitIds?: string[];
   @ApiProperty({ format: 'date-time', nullable: true, type: String }) decidedAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;

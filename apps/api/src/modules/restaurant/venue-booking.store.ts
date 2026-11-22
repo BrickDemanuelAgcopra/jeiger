@@ -25,6 +25,8 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import {
   ACTIVE_VENUE_BOOKING_STATUSES,
   type ReservationHolding,
+  VENUE_CELL_KEY_STRIDE,
+  type VenueCellHold,
   type VenueBookingStatus,
   type VenuePreorderItem,
 } from '@jeiger/contracts';
@@ -164,6 +166,118 @@ export class VenueBookingStore {
   /*
    * ----------------------------------------------------------------- capacity
    */
+
+  /*
+   * ------------------------------------------- units and cells (TASK-241a/b)
+   */
+
+  /** The units each booking was given, for a page of bookings. */
+  async unitIdsFor(
+    bookingIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    if (bookingIds.length === 0) return out;
+    const rows = await this.manager(manager).query<{ booking_id: string; unit_id: string }[]>(
+      `SELECT booking_id, unit_id FROM venue_booking_units
+        WHERE booking_id = ANY($1::uuid[]) ORDER BY unit_id`,
+      [[...bookingIds]],
+    );
+    for (const row of rows) {
+      const list = out.get(row.booking_id) ?? [];
+      list.push(row.unit_id);
+      out.set(row.booking_id, list);
+    }
+    return out;
+  }
+
+  /**
+   * The cells held at this venue over `[from, to)` by holds still standing at
+   * `now` — the input to `freeVenueUnits`, read under the venue lock by an
+   * acceptance and without it by the calendar.
+   */
+  async cellHolds(
+    businessId: string,
+    from: Date,
+    to: Date,
+    now: Date,
+    manager?: EntityManager,
+  ): Promise<VenueCellHold[]> {
+    const rows = await this.manager(manager).query<
+      { space_id: string; cell: number; slot_start: Date; slot_end: Date }[]
+    >(
+      `SELECT space_id, cell, lower(slot) AS slot_start, upper(slot) AS slot_end
+         FROM venue_cell_holds
+        WHERE business_id = $1
+          AND slot && tstzrange($2, $3, '[)')
+          AND (expires_at IS NULL OR expires_at > $4)`,
+      [businessId, from, to, now],
+    );
+    return rows.map((row) => ({
+      spaceId: row.space_id,
+      cell: Number(row.cell),
+      start: new Date(row.slot_start),
+      end: new Date(row.slot_end),
+    }));
+  }
+
+  /**
+   * Delete this venue's holds that lapsed by `now`. The exclusion constraint
+   * cannot see the clock, so a lapsed hold must be gone before a write that
+   * could overlap it — called under the venue lock, first.
+   */
+  async deleteLapsedHolds(businessId: string, now: Date, manager: EntityManager): Promise<void> {
+    await manager.query(
+      `DELETE FROM venue_cell_holds WHERE business_id = $1 AND expires_at IS NOT NULL AND expires_at <= $2`,
+      [businessId, now],
+    );
+  }
+
+  /**
+   * Give a booking its units and take their cells for `[slotStart, slotEnd)`.
+   * A cell another booking holds over an overlapping slot is refused by
+   * `venue_cell_holds_no_overlap` with SQLSTATE 23P01, which the caller maps.
+   */
+  async holdUnits(
+    booking: { readonly id: string; readonly businessId: string },
+    units: readonly {
+      readonly id: string;
+      readonly spaceId: string;
+      readonly cellBase: number;
+      readonly cells: readonly number[];
+    }[],
+    slot: { readonly start: Date; readonly end: Date },
+    expiresAt: Date | null,
+    manager: EntityManager,
+  ): Promise<void> {
+    if (units.length === 0) return;
+    await manager.query(
+      `INSERT INTO venue_booking_units (booking_id, unit_id)
+       SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
+      [booking.id, units.map((unit) => unit.id)],
+    );
+    const spaceIds: string[] = [];
+    const cells: number[] = [];
+    const keys: string[] = [];
+    for (const unit of units) {
+      for (const cell of new Set(unit.cells)) {
+        spaceIds.push(unit.spaceId);
+        cells.push(cell);
+        keys.push(String(unit.cellBase * VENUE_CELL_KEY_STRIDE + cell));
+      }
+    }
+    await manager.query(
+      `INSERT INTO venue_cell_holds (booking_id, business_id, space_id, cell, cell_key, slot, expires_at)
+       SELECT $1, $2, s.space_id, s.cell, int8range(s.key, s.key + 1), tstzrange($6, $7, '[)'), $8
+         FROM unnest($3::uuid[], $4::smallint[], $5::bigint[]) AS s(space_id, cell, key)`,
+      [booking.id, booking.businessId, spaceIds, cells, keys, slot.start, slot.end, expiresAt],
+    );
+  }
+
+  /** Free every cell a booking holds (its unit list is kept as history). */
+  async releaseCells(bookingId: string, manager: EntityManager): Promise<void> {
+    await manager.query(`DELETE FROM venue_cell_holds WHERE booking_id = $1`, [bookingId]);
+  }
 
   /** Serialise every acceptance for one venue for the rest of this transaction. */
   async lockVenue(businessId: string, manager: EntityManager): Promise<void> {

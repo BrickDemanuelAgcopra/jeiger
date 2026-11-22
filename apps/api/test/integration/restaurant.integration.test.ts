@@ -25,6 +25,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
+import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-VenueCellHolds.js';
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
@@ -292,6 +293,9 @@ function services(withStore: RestaurantStore) {
       { assignmentsAt: async () => [], can: async () => false } as never,
       withStore,
       floorStore,
+      // TASK-241a: courts and the venue_units flag, off unless a test says otherwise.
+      { unitsOf: async () => [] } as never,
+      { isOn: async () => false } as never,
     ),
     surveys: new SurveyService(
       surveyStore,
@@ -402,6 +406,8 @@ beforeAll(async () => {
     CreateMenusAndOrdering1789009100000,
     // P99b: a booking, a party and a referral made on a call say `phone`.
     HostModeSources1789009300000,
+    // TASK-241a: a booking read now carries the units it holds.
+    VenueCellHolds1789013010000,
   ]) {
     await new Migration().up(runner);
   }
