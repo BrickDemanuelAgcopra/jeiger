@@ -809,8 +809,9 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
 - **Units over spaces (241a/b).** `venue_spaces(id, business_id, name, cells 1–64)` and `venue_units(id, business_id,
   venue_type_id, space_id, label, cells smallint[], status active|retired)`; saving an offer with `units = N` and no
   layout creates N one-cell spaces. A booking holds units through `venue_booking_units(booking_id, unit_id)` and
-  one `venue_cell_holds(space_id, cell, slot tstzrange, booking_id, expires_at)` row per cell, under
-  `EXCLUDE USING gist (space_id WITH =, cell WITH =, slot WITH &&)` (`btree_gist`); `23P01` is `unit_taken`. The
+  one `venue_cell_holds(space_id, cell, cell_key int8range, slot tstzrange, booking_id, expires_at)` row per cell,
+  under `EXCLUDE USING gist (cell_key WITH &&, slot WITH &&)` — `cell_key` is the point range of
+  `venue_spaces.cell_base * 64 + cell`, so no extension is needed; `23P01` is `unit_taken`. The
   calendar and the refusal share the contracts function `freeVenueUnits`. Lock order: venue advisory lock, then row.
 - **Instant booking (241c).** `business_venue_types.instant_book`, `min_notice_hours`; statuses gain `held` and
   `expired` (held → accepted | expired | cancelled). `POST /events/:id/venue-hold` writes a `held` booking with
@@ -821,10 +822,12 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   (`commission_venue_booking`) and `PAYOUT_ACCOUNTS`, the TASK-086b arrangement. Send refuses `facility_payment_due`.
   `VENUE_BOOKING_FACTS.bookingFor` reports `prepaid`, and the settlement then pays the organizer (TASK-222 path).
 - **Tiers and places (241e/f).** `venueTier()` (contracts) from `owner_user_id`, `verified_at`, `license_verified_at`;
-  `businesses.venue_mode` bookable | location_only; a location-only or (tiers on) unclaimed listing is a place:
-  `event_venue_setups.place_business_id`, never a request.
-- **Verified reviews (241g).** `reviews.verified_booking_id`, set at write through the business subject's optional
-  `verifiedBookingFor` hook (restaurant port `VENUE_VISITS`); `review.business_verified_only` adds it to `mayReview`.
+  `business_venue_modes(business_id, mode bookable|location_only)` (its own table); a location-only or (tiers on)
+  unclaimed listing is a place: `isEligibleVenue` says no, so the event keeps it as `venue_business_id` and no
+  request, hold or payment is made. Search results carry `tier` and `bookable: false`.
+- **Verified reviews (241g).** `review_verified_bookings(review_id, booking_id)`, decided on every write through
+  `ReviewVerificationRegistry` (content), which the restaurant registers into (organizer via `EVENT_BOOKINGS`,
+  attendee via `EventAttendanceRegistry`); `review.business_verified_only` refuses unverified business reviews.
 `event.min_theme_products` Theme products. Writes are gated by the flag `venue_types`.
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)

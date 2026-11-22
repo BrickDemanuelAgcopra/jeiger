@@ -20,7 +20,9 @@ and Stripe Connect decided the shapes below.
    of them (gym of 4: full = {1..4}, half A = {1,2}, pickleball 1 = {1}). Units are rows, retired never
    deleted, created from `business_venue_types.units` when the venue lays nothing out.
 2. **The database refuses a conflict.** One `venue_cell_holds` row per held cell under
-   `EXCLUDE USING gist (space_id WITH =, cell WITH =, slot WITH &&)`; never check-then-insert. The venue
+   `EXCLUDE USING gist (cell_key WITH &&, slot WITH &&)`; never check-then-insert. `cell_key` is the point
+   range `[cell_base * 64 + cell, +1)` of a space-unique `cell_base`, because the range GiST class is built
+   in: `btree_gist` would need a superuser on every environment, and migrations here never create extensions. The venue
    advisory lock (ADR-052) still orders writers, and the people capacity rule (q232) is unchanged. The pure
    `freeVenueUnits` answers both the calendar and the refusal.
 3. **A hold is a booking in `held`.** Not a second table: the active-booking unique index, the inbox thread and
@@ -32,13 +34,17 @@ and Stripe Connect decided the shapes below.
    arrangement (TASK-086b); Send waits for it; the settlement's payee becomes the organizer so the venue is
    paid once and participants repay whoever paid.
 6. **Tiers are derived** from the claim and verification columns, never stored. **A place is not a venue**:
-   `businesses.venue_mode = location_only` (or an unclaimed listing while tiers are on) is chosen as an
-   address and never receives a request.
+   a listing marked `location_only` (`business_venue_modes`, its own table) or an unclaimed listing while
+   tiers are on reads as not bookable: the event may still be held there, and no request, hold or payment
+   is ever made to it.
 7. **A review is labelled, not refused**, when its writer has a finished booking at the venue; refusing the
    rest is a config switch that ships off.
 
 ## Consequences
 
 - Migrations from `1789013000000` only add tables, columns or widen CHECKs; a rollback serves on.
-- `btree_gist` is a trusted extension (PG13+), created by the migration role.
+- No extension is needed (the cell key is an `int8range`). The court payment, venue modes and review labels
+  each live in their own table, so no suite that hand-lists `businesses`, `events` or `reviews` changes.
+- Send waits for a court payment through `EventPublishGuardRegistry` (event module), which other modules
+  may contribute a refusal to.
 - Not built: external calendar sync per court, tournaments, mobile screens (TASK-241h).

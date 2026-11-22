@@ -334,3 +334,17 @@ NULL`), never an unconditional UPDATE.
   migrations** (six suites list `CreateCostShareTables1789002700000`; `grep -rl` the class name), or the
   entity selects a column the test database does not have. A suite whose last test runs an older
   migration's `down`/`up` recreates the table without the new column: put new cases before it.
+- **A conflict the database refuses without an extension, and a precondition another module owns
+  (`modules/restaurant` courts, holds and court payments, TASK-241a–g).** When two bookings may not share a
+  physical thing (a cell of a gym laid out as a full court, two halves or four pickleball courts), store **one
+  row per held cell** and let `EXCLUDE USING gist (cell_key WITH &&, slot WITH &&)` refuse the overlap with
+  `23P01` — `cell_key` is the point `int8range` of a space-unique identity number times the cell stride, so
+  the built-in range GiST class does it and **no `btree_gist`** (a superuser install on every environment;
+  migrations here never create extensions). An exclusion constraint cannot see the clock, so a hold's rows are
+  **deleted under the venue lock before any insert** while the booking reads as expired by its deadline. The
+  free-unit arithmetic the calendar offers is the constraint's predicate in contracts (`freeVenueUnits`), swept
+  against it. A **precondition on publishing that another module owns** (a court still unpaid) is a
+  dependency-free registry in the event module (`EventPublishGuardRegistry`) the owner registers into; a guard
+  that throws does not refuse. A new fact that would otherwise be a column on `businesses`, `events` or
+  `reviews` (ten, twelve and two suites hand-list their migrations) goes in **its own table** keyed by the row
+  (`business_venue_modes`, `venue_booking_payments`, `review_verified_bookings`).
