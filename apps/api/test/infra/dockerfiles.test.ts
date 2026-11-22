@@ -251,7 +251,8 @@ describe.each(dockerfileNames)('%s', (name) => {
     const args = [...dockerfile.matchAll(/^ARG\s+([A-Z_][A-Z0-9_]*)/gmu)].map(
       ([, key]) => key ?? '',
     );
-    const allowed = /^(NODE_IMAGE|APP|PORT|NEXT_PUBLIC_[A-Z0-9_]+)$/u;
+    // APT_REFRESH is the date the apt layer was refreshed (run 45044145937), public.
+    const allowed = /^(NODE_IMAGE|APP|PORT|APT_REFRESH|NEXT_PUBLIC_[A-Z0-9_]+)$/u;
     for (const arg of args) {
       expect(arg, `${arg} is a build arg; build args are recorded in image history`).toMatch(
         allowed,
