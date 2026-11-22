@@ -98,3 +98,10 @@ Loaded only when Claude works with files matching the paths above.
   test that compares two random draws (two masonry seeds) is not a test of difference: it passes by chance. FNV-1a
   orders are correlated across seeds (132 of 20,000 random pairs gave the same 60-product order), so it uses two
   fixed seeds checked to differ.
+- **Mutation checks as data, run on CI (TASK-241 follow-up, owner 2026-11-22).** A guard worth a mutation
+  check gets an entry in `infra/quality/mutations/<task>.json`: the file, the guard's exact text, a broken
+  version and the test that must then fail. `infra/quality/mutation-check.mjs --check <list>` proves every
+  guard still occurs exactly once (no test runs, so it is safe on the owner's PC); the full run breaks each
+  guard, runs its one test file, restores the file **from a copy, never from git**, and fails on a survivor —
+  only through `.github/workflows/mutation.yml` (`gh workflow run mutation.yml`), because tests run on CI.
+  A guard edited later breaks `--check` until its entry is updated.

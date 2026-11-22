@@ -1,0 +1,131 @@
+{
+  "$comment": "TASK-241 mutation checks (owner, 2026-11-22). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "mutations": [
+    {
+      "id": "free-units-overlap",
+      "file": "packages/contracts/src/venue-units.ts",
+      "find": "if (hold.start.getTime() < slot.end.getTime() && hold.end.getTime() > slot.start.getTime()) {",
+      "replace": "if (hold.start.getTime() <= slot.end.getTime() && hold.end.getTime() > slot.start.getTime()) {",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-units.test.ts"
+    },
+    {
+      "id": "pick-smallest-first",
+      "file": "packages/contracts/src/venue-units.ts",
+      "find": "smallestFirst.sort((a, b) => a.cells.length - b.cells.length);",
+      "replace": "smallestFirst.sort(() => 0);",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-units.test.ts"
+    },
+    {
+      "id": "facility-amount-rounding",
+      "file": "packages/contracts/src/venue-units.ts",
+      "find": "return Math.floor((numerator + 30) / 60);",
+      "replace": "return Math.floor(numerator / 60);",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-units.test.ts"
+    },
+    {
+      "id": "tier-licensed",
+      "file": "packages/contracts/src/venue-units.ts",
+      "find": "return listing.licenseVerifiedAt === null ? 'verified' : 'licensed';",
+      "replace": "return 'verified';",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-units.test.ts"
+    },
+    {
+      "id": "lapsed-holds-deleted-before-assign",
+      "file": "apps/api/src/modules/restaurant/venue-booking.service.ts",
+      "find": "    await this.store.deleteLapsedHolds(row.businessId, now, manager);\n    const holds = await this.store.cellHolds(row.businessId, slot.start, slot.end, now, manager);",
+      "replace": "    const holds = await this.store.cellHolds(row.businessId, slot.start, slot.end, now, manager);",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-booking-units.test.ts"
+    },
+    {
+      "id": "venue-cannot-answer-a-hold",
+      "file": "apps/api/src/modules/restaurant/venue-booking.service.ts",
+      "find": "    if (booking.status === 'held') {\n      throw new VenueBookingRejectedError(",
+      "replace": "    if (booking.status === 'held' && false) {\n      throw new VenueBookingRejectedError(",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-hold.test.ts"
+    },
+    {
+      "id": "confirmed-hold-keeps-cells",
+      "file": "apps/api/src/modules/restaurant/venue-booking.service.ts",
+      "find": "      await this.store.keepCells(row.id, manager);\n",
+      "replace": "",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-hold.test.ts"
+    },
+    {
+      "id": "hold-notice-window",
+      "file": "apps/api/src/modules/restaurant/venue-hold.service.ts",
+      "find": "    if (facts.startsAt.getTime() - now.getTime() < offer.minNoticeHours * MS_PER_HOUR) {",
+      "replace": "    if (facts.startsAt.getTime() - now.getTime() < 0) {",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-hold.test.ts"
+    },
+    {
+      "id": "unclaimed-is-not-bookable",
+      "file": "apps/api/src/modules/business/venue/venue.service.ts",
+      "find": "      const unclaimed = tiersOn && tier === 'listed';",
+      "replace": "      const unclaimed = false;",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/business/venue-places.test.ts"
+    },
+    {
+      "id": "place-takes-no-instant-booking",
+      "file": "apps/api/src/modules/business/venue/venue-offers.service.ts",
+      "find": "      instantBook: row.instantBook && !place,",
+      "replace": "      instantBook: row.instantBook,",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/business/venue-places.test.ts"
+    },
+    {
+      "id": "review-label-cleared-on-edit",
+      "file": "apps/api/src/modules/content/reviews/review.service.ts",
+      "find": "      await this.dataSource.query(`DELETE FROM review_verified_bookings WHERE review_id = $1`, [",
+      "replace": "      await this.dataSource.query(`SELECT 1 WHERE $1::text IS NOT NULL`, [",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/content/review-verified-booking.test.ts"
+    },
+    {
+      "id": "review-filter-needs-flag",
+      "file": "apps/api/src/modules/content/reviews/review.service.ts",
+      "find": "      verifiedOnly: query.verifiedOnly === true && (await this.verifiedOn()),",
+      "replace": "      verifiedOnly: query.verifiedOnly === true,",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/content/review-verified-booking.test.ts"
+    },
+    {
+      "id": "web-review-links-keep-filter",
+      "file": "apps/web/src/components/reviews/review-list.tsx",
+      "find": "  if (verifiedOnly) params.set('verified', '1');",
+      "replace": "",
+      "package": "@jeiger/web",
+      "runner": "vitest",
+      "test": "test/unit/review-list-href.test.ts"
+    },
+    {
+      "id": "mobile-hold-time-left",
+      "file": "apps/mobile/src/lib/venue-details.ts",
+      "find": "String(left % 60).padStart(2, '0')",
+      "replace": "String(left % 60)",
+      "package": "@jeiger/mobile",
+      "runner": "jest",
+      "test": "test/task-241h-venue-hold.test.tsx"
+    }
+  ]
+}
