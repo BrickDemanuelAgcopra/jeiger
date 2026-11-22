@@ -245,6 +245,8 @@ describe('the admin surface', () => {
         // `permission.community.manage`; `GET rules` the read half.
         'AdminOfficialEventsController',
         'AdminVenueBookingsController',
+        // TASK-240 · `TAX-5`: the venue-type registry (`permission.taxonomy.*`).
+        'AdminVenueTypesController',
         'AdminRsvpsController',
         'AdminSdkController',
         'AdminSdkInvoicesController',

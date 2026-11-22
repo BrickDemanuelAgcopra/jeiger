@@ -4,7 +4,9 @@
  * The venue type the event is held as and the organizer's answers to its event
  * fields. Reading is for anybody who may see the event; writing is the
  * organizer's (and an accepted co-host's) and, like every other edit of an
- * event already made, is not sold separately (waived `universal`).
+ * event already made, is not sold separately: no `@Requires()` on the write
+ * (waived `universal` in the sweep); the `venue_types` flag is asked in the
+ * service.
  */
 
 import { Body, Controller, Get, Param, Put } from '@nestjs/common';

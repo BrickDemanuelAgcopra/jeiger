@@ -52,7 +52,18 @@ import {
   restoreDateEventMatchRule,
   plantInvitationLink,
   userIdByDisplayName,
+  restoreGlobalConfig,
+  setGlobalConfig,
 } from './support/fixtures';
+
+/*
+ * TASK-240 (`EVT-21`) refuses Send below `event.min_theme_products` (default 1).
+ * This spec's subject is not the Theme, so it turns the minimum off for its run
+ * and puts back what it found — a rule the spec predated, like `no_cost`.
+ */
+const THEME_MINIMUM = 'event.min_theme_products';
+let themeMinimumBefore: unknown;
+let themeMinimumSet = false;
 
 const PREFIX = 'p53invites';
 const INVITEE = 'Riley';
@@ -140,12 +151,15 @@ test.describe('invitations and the response console (P53)', () => {
   test.beforeAll(async () => {
     test.skip(!(await apiIsUp()), API_REQUIRED);
     test.skip(!(await databaseIsLocal()), DATABASE_REQUIRED);
+    themeMinimumBefore = await setGlobalConfig(THEME_MINIMUM, 0);
+    themeMinimumSet = true;
     await cleanUpEvents(PREFIX);
     await cleanUpAccounts(PREFIX);
   });
 
   test.afterAll(async () => {
     if (!(await databaseIsLocal())) return;
+    if (themeMinimumSet) await restoreGlobalConfig(THEME_MINIMUM, themeMinimumBefore);
     await cleanUpEvents(PREFIX);
     await cleanUpAccounts(PREFIX);
     await disableFlag('date_events');

@@ -62,6 +62,9 @@
 #   · `greeting_cards` — TASK-176, the same way (PRD EVT-17, §12 q1285).
 #   · `meetup_organizer_payee` — TASK-222, the same way (PRD CS-8, §12 q1341, q1342): it moves
 #     guests' money to a person, so it is on only where Stripe Connect payouts are.
+#   · `venue_types` — TASK-240, the same way (PRD TAX-5, BIZ-8, EVT-21, §12 q1347); and
+#     TASK-241's venue flags (`venue_units`, `venue_shared_space`, … — PRD RST-5, EVT-22,
+#     BIZ-9, BIZ-10, REV-4, §12 q1348): the owner turns each on, not a wave.
 #   · `menu_vision`, `bee_pilot` — model-backed: no model vendor is configured
 #     in staging, so on proves only that a disabled path answers.
 #   · `enterprise_data_feeds`, `ads_syndication`, `email_ads` — each sends to
@@ -94,6 +97,7 @@ readonly HELD=(
   meetup_guest_media
   greeting_cards
   meetup_organizer_payee
+  venue_types venue_units venue_shared_space
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

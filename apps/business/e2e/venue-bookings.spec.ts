@@ -76,6 +76,15 @@ import {
   type Account,
 } from './support/fixtures';
 
+/*
+ * TASK-240 (`EVT-21`) refuses Send below `event.min_theme_products` (default 1).
+ * This spec's subject is not the Theme, so it turns the minimum off for its run
+ * and puts back what it found — a rule the spec predated, like `no_cost`.
+ */
+const THEME_MINIMUM = 'event.min_theme_products';
+let themeMinimumBefore: unknown;
+let themeMinimumSet = false;
+
 const PREFIX = 'p54venue';
 const CAPACITY = 40;
 const INVITEE = 'Sam';
@@ -120,6 +129,8 @@ function weekOf(instant: string): string {
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000);
   if (!(await databaseIsLocal()) || !(await apiIsUp())) return;
+  themeMinimumBefore = await setGlobalConfig(THEME_MINIMUM, 0);
+  themeMinimumSet = true;
 
   const unique = Date.now().toString(36);
   const [owner, host, reader, organizer, operator, category] = await Promise.all([
@@ -200,6 +211,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   if (!(await databaseIsLocal())) return;
+  if (themeMinimumSet) await restoreGlobalConfig(THEME_MINIMUM, themeMinimumBefore);
   if (venueBookBefore !== undefined) {
     await setDefaultPlanCell('venue.book', venueBookBefore.business, grantedTo);
     await setDefaultPlanCell('venue.book', venueBookBefore.consumer, grantedTo, 'consumer');

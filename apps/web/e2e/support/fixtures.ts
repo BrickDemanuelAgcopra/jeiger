@@ -1671,6 +1671,33 @@ export async function clearConfig(key: string): Promise<void> {
 }
 
 /**
+ * Write a global config row and answer what was there before (`undefined` for
+ * no row), so an `afterAll` restores **that** — the business suite's
+ * `setGlobalConfig`, copied.
+ */
+export async function setGlobalConfig(key: string, value: unknown): Promise<unknown> {
+  const client = await connect();
+  let previous: unknown;
+  try {
+    const before = await client.query<{ value_json: unknown }>(
+      `SELECT value_json FROM config WHERE key = $1 AND scope = 'global'`,
+      [key],
+    );
+    previous = before.rows[0]?.value_json;
+  } finally {
+    await client.end();
+  }
+  await writeConfig(key, value);
+  return previous;
+}
+
+/** That row back to what `setGlobalConfig` found, or gone if there was none. */
+export async function restoreGlobalConfig(key: string, previous: unknown): Promise<void> {
+  if (previous === undefined) await removeConfig(key);
+  else await writeConfig(key, previous);
+}
+
+/**
  * TASK-177: an event's cover as the database holds it — the media row
  * `events.cover_media_id` names, its moderation status and its variants.
  */

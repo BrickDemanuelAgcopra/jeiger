@@ -61,6 +61,7 @@ import {
   EligibilityCategoryNotFoundError,
 } from '../../../src/modules/taxonomy/eligibility/category-eligibility.service.js';
 import { TaxonomyController } from '../../../src/modules/taxonomy/taxonomy.controller.js';
+import { VenueTypeService } from '../../../src/modules/taxonomy/venue-types/venue-type.service.js';
 import { AdminTopicsController } from '../../../src/modules/taxonomy/topics/admin-topics.controller.js';
 import {
   TopicMergeRefusedError,
@@ -338,6 +339,8 @@ describe('the taxonomy surfaces', () => {
         { provide: AttributeService, useValue: attributes },
         { provide: CategoryEligibilityService, useValue: eligibility },
         { provide: CatalogService, useValue: catalogs },
+        // TASK-240: `GET /taxonomy/venue-types` is on the same controller.
+        { provide: VenueTypeService, useValue: { listActive: async () => [] } },
       ],
     })
       .overrideGuard(RolesGuard)

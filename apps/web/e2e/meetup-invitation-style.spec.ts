@@ -52,7 +52,18 @@ import {
   setConfig,
   userIdByDisplayName,
   type SeededListing,
+  restoreGlobalConfig,
+  setGlobalConfig,
 } from './support/fixtures';
+
+/*
+ * TASK-240 (`EVT-21`) refuses Send below `event.min_theme_products` (default 1).
+ * This spec's subject is not the Theme, so it turns the minimum off for its run
+ * and puts back what it found — a rule the spec predated, like `no_cost`.
+ */
+const THEME_MINIMUM = 'event.min_theme_products';
+let themeMinimumBefore: unknown;
+let themeMinimumSet = false;
 
 const PREFIX = 'p172style';
 const EDGE = { 'cf-ipcountry': 'CA' } as const;
@@ -93,6 +104,8 @@ test.describe('Meetup Invitation Style (TASK-172)', () => {
   test.beforeAll(async () => {
     test.skip(!(await apiIsUp()), API_REQUIRED);
     test.skip(!(await databaseIsLocal()), DATABASE_REQUIRED);
+    themeMinimumBefore = await setGlobalConfig(THEME_MINIMUM, 0);
+    themeMinimumSet = true;
     await cleanUpEvents(PREFIX);
     await cleanUp(PREFIX);
     listing = await seedListing({ prefix: PREFIX, open: true });
@@ -111,6 +124,7 @@ test.describe('Meetup Invitation Style (TASK-172)', () => {
 
   test.afterAll(async () => {
     if (!(await databaseIsLocal())) return;
+    if (themeMinimumSet) await restoreGlobalConfig(THEME_MINIMUM, themeMinimumBefore);
     for (const [key, state] of flagsFound) await restoreFlagState(key, state);
     if (mimeFound === undefined) await clearConfig(MIME_KEY);
     else await setConfig(MIME_KEY, mimeFound);
