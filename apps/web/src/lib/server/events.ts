@@ -35,6 +35,7 @@ import {
   EventWaitlistLineSchema,
   EventPageSchema,
   EventVenueSetupSchema,
+  VenueHoldOptionsSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -66,6 +67,7 @@ import {
   type EventParticipant,
   type EventView,
   type EventVenueSetup,
+  type VenueHoldOptions,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -400,6 +402,19 @@ export async function eventVenueBooking(eventId: string): Promise<VenueBooking |
 export async function eventVenueSetup(eventId: string): Promise<EventVenueSetup | null> {
   try {
     return await readSignedIn(`${eventPath(eventId)}/venue-setup`, EventVenueSetupSchema);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-241c: whether the organizer may hold the venue's courts now, which are
+ * free and the hold the event has (`GET …/venue-hold`). `null` for anybody else
+ * or when unreadable: instant booking is an extra, never a reason to fail.
+ */
+export async function eventVenueHold(eventId: string): Promise<VenueHoldOptions | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/venue-hold`, VenueHoldOptionsSchema);
   } catch {
     return null;
   }

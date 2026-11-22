@@ -30,13 +30,19 @@ import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } fro
  * ---------------------------------------------------------------------------
  */
 
-/** The P44 prompt's five, verbatim. */
+/**
+ * The P44 prompt's five, verbatim, and TASK-241c's two (`EVT-22`, ADR-180 §3):
+ * `held` is an instant booking's short hold on its courts, waiting for Send (or
+ * the facility payment), and `expired` is a hold that lapsed before it.
+ */
 export const VENUE_BOOKING_STATUSES = [
   'requested',
   'accepted',
   'declined',
   'proposed_time',
   'cancelled',
+  'held',
+  'expired',
 ] as const;
 export const VenueBookingStatusSchema = z.enum(VENUE_BOOKING_STATUSES);
 export type VenueBookingStatus = z.infer<typeof VenueBookingStatusSchema>;
@@ -52,6 +58,7 @@ export const ACTIVE_VENUE_BOOKING_STATUSES = [
   'requested',
   'accepted',
   'proposed_time',
+  'held',
 ] as const satisfies readonly VenueBookingStatus[];
 
 export function isActiveVenueBooking(status: VenueBookingStatus): boolean {
@@ -68,7 +75,10 @@ export function isActiveVenueBooking(status: VenueBookingStatus): boolean {
  * - An **acceptance** can only be cancelled: a venue that can no longer host
  *   the event cancels, which releases the capacity, rather than "declining"
  *   something it already agreed to.
- * - `declined` and `cancelled` are terminal. A new request is a new row.
+ * - A **hold** (TASK-241c) is confirmed by the platform — at Send, or when its
+ *   facility payment settles — lapses to `expired`, or is withdrawn. The venue
+ *   never answers one: it agreed in advance by offering instant booking.
+ * - `declined`, `cancelled` and `expired` are terminal. A new request is a new row.
  */
 export const VENUE_BOOKING_TRANSITIONS: Readonly<
   Record<VenueBookingStatus, readonly VenueBookingStatus[]>
@@ -78,7 +88,28 @@ export const VENUE_BOOKING_TRANSITIONS: Readonly<
   accepted: ['cancelled'],
   declined: [],
   cancelled: [],
+  held: ['accepted', 'expired', 'cancelled'],
+  expired: [],
 };
+
+/**
+ * The status a booking reads as at `now`: a hold past its deadline is
+ * `expired` whether or not anything has written that yet — a hold expires by
+ * being read (TASK-081a's rule), and the write follows on the next touch.
+ */
+export function venueBookingStatusAt(
+  booking: { readonly status: VenueBookingStatus; readonly holdExpiresAt: Date | null },
+  now: Date,
+): VenueBookingStatus {
+  if (
+    booking.status === 'held' &&
+    booking.holdExpiresAt !== null &&
+    booking.holdExpiresAt.getTime() <= now.getTime()
+  ) {
+    return 'expired';
+  }
+  return booking.status;
+}
 
 export function canTransitionVenueBooking(
   from: VenueBookingStatus,
@@ -194,6 +225,10 @@ export const VenueBookingSchema = z
     preorder: z.array(VenuePreorderItemSchema),
     notes: z.string().nullable(),
     conversationId: IdSchema.nullable(),
+    /** TASK-241c: a hold's deadline; null for anything that is not a hold. */
+    holdExpiresAt: IsoDateTimeSchema.nullable().optional(),
+    /** TASK-241c: confirmed by instant booking rather than by the venue. */
+    instant: z.boolean().optional(),
     /** The courts/tables/rooms it holds (TASK-241a); absent or empty before units existed. */
     unitIds: z.array(IdSchema).optional(),
     decidedAt: IsoDateTimeSchema.nullable(),

@@ -49,6 +49,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  venueBookingStatusAt,
   VenueCalendarQuerySchema,
   type VenueBookingDecision,
   type VenueCalendar,
@@ -254,7 +255,8 @@ export function toVenueBookingResponse(booking: BookingWithEvent): VenueBookingR
     slotStart: row.slotStart.toISOString(),
     slotEnd: row.slotEnd.toISOString(),
     partySize: row.partySize,
-    status: row.status,
+    // TASK-241c: a hold past its deadline reads as expired before anything writes it.
+    status: venueBookingStatusAt(row, new Date()),
     proposedSlot:
       row.proposedSlotStart === null || row.proposedSlotEnd === null
         ? null
@@ -264,6 +266,8 @@ export function toVenueBookingResponse(booking: BookingWithEvent): VenueBookingR
     notes: row.notes,
     conversationId: row.conversationId,
     unitIds: [...(booking.unitIds ?? [])],
+    holdExpiresAt: row.holdExpiresAt?.toISOString() ?? null,
+    instant: row.instant,
     decidedAt: row.decidedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

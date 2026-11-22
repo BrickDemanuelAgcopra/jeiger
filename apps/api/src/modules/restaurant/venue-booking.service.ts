@@ -50,6 +50,7 @@ import {
   canTransitionVenueBooking,
   isActiveVenueBooking,
   openSeatingHoldings,
+  venueBookingStatusAt,
   pickVenueUnits,
   peakOccupancy,
   type ConfigContext,
@@ -179,7 +180,14 @@ export class VenueBookingService {
     // `event.confirmed` always qualifies: with the flag on, an event that went
     // straight to confirmed still needs its venue asked, and one already asked at
     // send finds its booking and does nothing.
-    if (trigger === 'sent' && !requestOnSend) return null;
+    if (trigger === 'sent' && !requestOnSend) {
+      // TASK-241c: Send is what confirms an instant booking's hold, whatever
+      // `venue.request_on_send` says about requests.
+      const standing = await this.store.findActiveForEvent(eventId);
+      if (standing?.status !== 'held') return null;
+      const facts = await this.events.factsFor(eventId);
+      return facts === undefined ? null : this.confirmHold(standing, facts);
+    }
 
     const facts = await this.events.factsFor(eventId);
     if (facts === undefined) return null;
@@ -242,7 +250,14 @@ export class VenueBookingService {
       return null;
     }
 
-    const existing = await this.store.findActiveForEvent(facts.eventId);
+    let existing = await this.store.findActiveForEvent(facts.eventId);
+    if (existing?.status === 'held') {
+      // TASK-241c: an instant booking's hold is confirmed, not requested again.
+      // One that lapsed is written `expired` and the venue is asked as before.
+      const confirmed = await this.confirmHold(existing, facts);
+      if (confirmed !== null) return confirmed;
+      existing = await this.store.findActiveForEvent(facts.eventId);
+    }
     if (existing !== null) {
       if (existing.conversationId === null) await this.route(existing, facts);
       return existing;
@@ -382,6 +397,14 @@ export class VenueBookingService {
       throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
     }
     const target = VENUE_BOOKING_DECISION_STATUS[decision];
+    // TASK-241c: a hold is the platform's to confirm (the venue agreed in
+    // advance by offering instant booking), never the venue's to answer.
+    if (booking.status === 'held') {
+      throw new VenueBookingRejectedError(
+        'illegal_transition',
+        'This is an instant booking’s hold; it is confirmed when the organizer sends.',
+      );
+    }
     assertTransition(booking.status, target);
 
     const proposed = decision === 'propose_time' ? parseProposal(input, now) : null;
@@ -412,45 +435,7 @@ export class VenueBookingService {
       // Re-checked under the lock: a colleague may have answered a moment ago.
       assertTransition(row.status, target);
 
-      if (capacity !== null) {
-        const bookings = await this.store.placesHeld(
-          businessId,
-          row.slotStart,
-          row.slotEnd,
-          row.id,
-          manager,
-        );
-        // P81: the room's reservations draw on the same places (ADR-089 §3).
-        // Their peak over the slot, under the same lock every reservation write
-        // takes, so a table booked a moment ago is counted.
-        // P97a (q535): and the parties the floor seated with no reservation.
-        const reserved = peakOccupancy(
-          [
-            ...(await this.reservations.reservationHoldings(
-              businessId,
-              row.slotStart,
-              row.slotEnd,
-              now,
-              null,
-              manager,
-            )),
-            ...openSeatingHoldings(
-              await this.floor.openPartySeatings(businessId, row.slotEnd, manager),
-              now,
-            ),
-          ],
-          row.slotStart,
-          row.slotEnd,
-        );
-        const held = bookings + reserved;
-        if (held + row.partySize > capacity) {
-          throw new VenueBookingRejectedError(
-            'capacity',
-            `Accepting this would put ${held + row.partySize} people in a venue for ${capacity}.`,
-            { capacity, held, reserved, partySize: row.partySize },
-          );
-        }
-      }
+      if (capacity !== null) await this.assertRoom(row, capacity, now, manager);
 
       // TASK-241a/b: the courts. Lapsed holds go first (the constraint cannot
       // see the clock), then the free units under the lock, then the insert the
@@ -560,6 +545,109 @@ export class VenueBookingService {
     return cancelled;
   }
 
+  /**
+   * Refuse with `capacity` when this booking's party does not fit the room for
+   * its slot, beside accepted bookings, reservations and walk-in seatings. Under
+   * the venue lock the caller holds.
+   */
+  private async assertRoom(
+    row: VenueBookingRow,
+    capacity: number,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<void> {
+    const businessId = row.businessId;
+    const bookings = await this.store.placesHeld(
+      businessId,
+      row.slotStart,
+      row.slotEnd,
+      row.id,
+      manager,
+    );
+    // P81: the room's reservations draw on the same places (ADR-089 §3).
+    // Their peak over the slot, under the same lock every reservation write
+    // takes, so a table booked a moment ago is counted.
+    // P97a (q535): and the parties the floor seated with no reservation.
+    const reserved = peakOccupancy(
+      [
+        ...(await this.reservations.reservationHoldings(
+          businessId,
+          row.slotStart,
+          row.slotEnd,
+          now,
+          null,
+          manager,
+        )),
+        ...openSeatingHoldings(
+          await this.floor.openPartySeatings(businessId, row.slotEnd, manager),
+          now,
+        ),
+      ],
+      row.slotStart,
+      row.slotEnd,
+    );
+    const held = bookings + reserved;
+    if (held + row.partySize > capacity) {
+      throw new VenueBookingRejectedError(
+        'capacity',
+        `Accepting this would put ${held + row.partySize} people in a venue for ${capacity}.`,
+        { capacity, held, reserved, partySize: row.partySize },
+      );
+    }
+  }
+
+  /*
+   * -------------------------------------------------- holds (TASK-241c)
+   */
+
+  /**
+   * Confirm an instant booking's hold: `accepted`, its cells kept for good, and
+   * the venue told in its inbox that the booking is already confirmed. Under the
+   * venue lock, with the room's capacity checked as an acceptance checks it.
+   * Answers null when the hold lapsed (written `expired`, cells freed) or is no
+   * longer a hold, so the caller asks the venue as before.
+   */
+  async confirmHold(
+    hold: VenueBookingRow,
+    facts: EventBookingFacts,
+    now: Date = new Date(),
+  ): Promise<VenueBookingRow | null> {
+    const venue = await this.venues.bookingProfile(hold.businessId);
+    const capacity = venue?.bookable === true ? venue.capacity : null;
+
+    const confirmed = await this.dataSource.transaction(async (manager) => {
+      await this.store.lockVenue(hold.businessId, manager);
+      const row = await this.store.findForUpdate(hold.id, manager);
+      if (row?.status !== 'held') return null;
+      if (row.holdExpiresAt === null || row.holdExpiresAt.getTime() <= now.getTime()) {
+        await this.store.expireLapsedHolds(row.eventId, now, manager);
+        return null;
+      }
+      if (capacity !== null) await this.assertRoom(row, capacity, now, manager);
+      const patch = {
+        status: 'accepted' as const,
+        capacityBlocked: true,
+        holdExpiresAt: null,
+        decidedBy: null,
+        decidedAt: now,
+      };
+      await this.store.update(row.id, patch, manager);
+      await this.store.keepCells(row.id, manager);
+      return Object.assign(row, patch);
+    });
+    if (confirmed === null) return null;
+
+    await this.route(confirmed, facts, venue?.name);
+    if (confirmed.conversationId !== null) {
+      await this.threads.postSystemLine(
+        confirmed.conversationId,
+        'Booked instantly: these courts are confirmed for the slot, no answer is needed.',
+      );
+    }
+    await this.bookingEvents.updated(confirmed, facts.organizerUserId);
+    return confirmed;
+  }
+
   /*
    * ------------------------------------------------------ units (TASK-241a/b)
    */
@@ -646,14 +734,15 @@ export class VenueBookingService {
       this.units.layout(businessId),
       this.store.list({ businessId, from, to }, { limit: CALENDAR_LIMIT, offset: 0 }),
     ]);
-    const rows = page.items.filter((row) => isActiveVenueBooking(row.status));
+    const now = new Date();
+    const rows = page.items.filter((row) => isActiveVenueBooking(venueBookingStatusAt(row, now)));
     const items = await this.withEventTitles(rows);
     return {
       layout,
       entries: items.map((item) => ({
         bookingId: item.row.id,
         eventTitle: item.eventTitle,
-        status: item.row.status,
+        status: venueBookingStatusAt(item.row, now),
         slotStart: item.row.slotStart.toISOString(),
         slotEnd: item.row.slotEnd.toISOString(),
         partySize: item.row.partySize,

@@ -690,6 +690,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_instant_book',
+    description:
+      'Instant booking (TASK-241c): a verified venue may let organizers hold its free courts for ' +
+      'venue.hold_minutes and confirm them at Send with no decision. Off: offers cannot turn it on ' +
+      'and holds are refused; every booking is a request, as before.',
+    source:
+      'PRD RST-5, EVT-22, BIZ-9, BIZ-10, REV-4; PRD §12 q1348; ADR-180; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

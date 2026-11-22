@@ -267,7 +267,10 @@
       "requiredMark": "(obligatorio)",
       "unanswered": "Sin indicar",
       "yes": "Sí",
-      "no": "No"
+      "no": "No",
+      "instant": "Reserva instantánea",
+      "instantHint": "Los organizadores pueden reservar unidades libres al momento, sin tu respuesta. Requiere un negocio verificado.",
+      "notice": "Antelación mínima para la reserva instantánea (horas)"
     },
     "units": {
       "title": "Pistas y espacios",
@@ -988,7 +991,9 @@
       "accepted": "Aceptada",
       "declined": "Rechazada",
       "proposed_time": "Hora propuesta",
-      "cancelled": "Retirada"
+      "cancelled": "Retirada",
+      "held": "Retenida (instantánea)",
+      "expired": "Retención caducada"
     },
     "actions": {
       "accept": "Aceptar",

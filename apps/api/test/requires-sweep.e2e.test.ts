@@ -507,6 +507,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventParticipantsController', handlers: ['add', 'remove'], reason: 'universal' },
   // TASK-240 · `EVT-21`. How an event already made uses its venue: an edit, for the reason above.
   { controller: 'EventVenueSetupController', handlers: ['write'], reason: 'universal' },
+  // TASK-241c · `EVT-22`. Holding the courts of the venue the event already chose.
+  { controller: 'EventVenueHoldController', handlers: ['hold', 'release'], reason: 'universal' },
   /*
    * P87b · `EVT-10`. The same split one feature further out: `POST
    * /me/event-templates` and `…/:id/apply` carry

@@ -19,6 +19,9 @@ import { DataSource } from 'typeorm';
 import {
   compactVenueDetails,
   venueDetailsProblems,
+  venueTier,
+  venueTierAtLeast,
+  type VenueTier,
   VenueOffersWriteSchema,
   type FieldError,
   type VenueOffer,
@@ -28,6 +31,7 @@ import {
 } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
+import { ConfigStore } from '../../config/config-store.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
 import { VenueTypeService } from '../../taxonomy/venue-types/venue-type.service.js';
 import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
@@ -36,6 +40,9 @@ import { BusinessStore } from '../business.store.js';
 import { BusinessVenueTypeRow } from './business-venue-type.entity.js';
 import { VenueRejectedError } from './venue-rejected.error.js';
 import { venueOffersLockKey, VenueUnitsService } from './venue-units.service.js';
+
+/** TASK-241c: the notice an offer asks for when it names none (Peerspace's 24 hours). */
+const DEFAULT_MIN_NOTICE_HOURS = 24;
 
 /** A write whose items do not fit the types: one field error per problem. */
 export class VenueOfferProblemsError extends Error {
@@ -55,6 +62,7 @@ export class VenueOffersService {
     private readonly audit: AuditService,
     private readonly events: BusinessEvents,
     private readonly units: VenueUnitsService,
+    private readonly config: ConfigStore,
   ) {}
 
   /** The dashboard's read: what is offered, and every type this listing may add. */
@@ -74,7 +82,35 @@ export class VenueOffersService {
       venueTypeId: row.venueTypeId,
       units: row.units,
       details: row.details,
+      instantBook: row.instantBook,
+      minNoticeHours: row.minNoticeHours,
     }));
+  }
+
+  /**
+   * TASK-241c: one offer as instant booking reads it, with the listing's tier
+   * (`venueTier`, derived from the claim and verification columns). `undefined`
+   * when the listing does not offer the type.
+   */
+  async instantOffer(
+    businessId: string,
+    venueTypeId: string,
+  ): Promise<
+    | { readonly instantBook: boolean; readonly minNoticeHours: number; readonly tier: VenueTier }
+    | undefined
+  > {
+    const [row, business] = await Promise.all([
+      this.dataSource
+        .getRepository(BusinessVenueTypeRow)
+        .findOne({ where: { businessId, venueTypeId } }),
+      this.store.findById(businessId),
+    ]);
+    if (row === null || business === undefined) return undefined;
+    return {
+      instantBook: row.instantBook,
+      minNoticeHours: row.minNoticeHours,
+      tier: venueTier(business),
+    };
   }
 
   /**
@@ -170,8 +206,33 @@ export class VenueOffersService {
         venueTypeId: item.venueTypeId,
         units: item.units,
         details: compactVenueDetails(item.details),
+        instantBook: item.instantBook ?? false,
+        minNoticeHours: item.minNoticeHours ?? DEFAULT_MIN_NOTICE_HOURS,
       };
     });
+    // TASK-241c (ADR-180 §4): instant booking is open only behind its flag and
+    // to a venue at the configured tier — a listing nobody verified must not take
+    // bookings nobody decided.
+    if (items.some((item) => item.instantBook)) {
+      const floor = await this.config.get('venue.instant_book_min_tier');
+      const instantOn = await this.flags.isOn('venue_instant_book');
+      items.forEach((item, index) => {
+        if (!item.instantBook) return;
+        if (!instantOn) {
+          problems.push({
+            path: `items.${index}.instantBook`,
+            code: 'not_available',
+            message: 'Instant booking is not available yet.',
+          });
+        } else if (!venueTierAtLeast(venueTier(business), floor)) {
+          problems.push({
+            path: `items.${index}.instantBook`,
+            code: 'tier',
+            message: `Instant booking needs a ${floor} listing. Verify this business first.`,
+          });
+        }
+      });
+    }
     if (problems.length > 0) throw new VenueOfferProblemsError(problems);
 
     const withUnits = await this.flags.isOn('venue_units');
@@ -189,6 +250,8 @@ export class VenueOffersService {
             venueTypeId: item.venueTypeId,
             units: item.units,
             details: item.details,
+            instantBook: item.instantBook,
+            minNoticeHours: item.minNoticeHours,
           })),
         );
       }

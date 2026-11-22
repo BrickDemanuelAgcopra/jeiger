@@ -349,3 +349,79 @@ export const VenueCalendarSchema = z
   })
   .strict();
 export type VenueCalendar = z.infer<typeof VenueCalendarSchema>;
+
+/* ------------------------------------------- verification tiers (TASK-241e) */
+
+/**
+ * How far a venue has proved it is who it says (`BIZ-9`, ADR-180 §6) — Google
+ * Business Profile's unclaimed / claimed / verified ladder, plus a licence. Derived
+ * from the listing's own columns every time, never stored, so a revoked
+ * verification is a lower tier at once.
+ */
+export const VENUE_TIERS = ['listed', 'claimed', 'verified', 'licensed'] as const;
+export const VenueTierSchema = z.enum(VENUE_TIERS);
+export type VenueTier = z.infer<typeof VenueTierSchema>;
+
+export function venueTier(listing: {
+  readonly ownerUserId: string | null;
+  readonly verifiedAt: Date | string | null;
+  readonly licenseVerifiedAt: Date | string | null;
+}): VenueTier {
+  if (listing.ownerUserId === null) return 'listed';
+  if (listing.verifiedAt === null) return 'claimed';
+  return listing.licenseVerifiedAt === null ? 'verified' : 'licensed';
+}
+
+/** Is `tier` at least `floor` on the ladder? */
+export function venueTierAtLeast(tier: VenueTier, floor: VenueTier): boolean {
+  return VENUE_TIERS.indexOf(tier) >= VENUE_TIERS.indexOf(floor);
+}
+
+/* ---------------------------------------------- instant booking (TASK-241c) */
+
+/** `POST /events/:eventId/venue-hold`: which units to hold (the first free ones when absent). */
+export const VenueHoldWriteSchema = z
+  .object({ unitIds: z.array(IdSchema).min(1).max(50).optional() })
+  .strict();
+export type VenueHoldWrite = z.infer<typeof VenueHoldWriteSchema>;
+
+/** Why an event cannot hold its venue's units at once; the form then sends a request. */
+export const VENUE_HOLD_REFUSALS = [
+  'off',
+  'no_venue',
+  'no_slot',
+  'no_setup',
+  'not_instant',
+  'tier',
+  'notice',
+  'unit_taken',
+  'already_booked',
+] as const;
+export const VenueHoldRefusalSchema = z.enum(VENUE_HOLD_REFUSALS);
+export type VenueHoldRefusal = z.infer<typeof VenueHoldRefusalSchema>;
+
+/**
+ * `GET /events/:eventId/venue-hold`: whether this event may hold its venue's
+ * units now, which are free for its slot, and the hold it has.
+ */
+export const VenueHoldOptionsSchema = z
+  .object({
+    available: z.boolean(),
+    /** Why not, when `available` is false. */
+    refusal: VenueHoldRefusalSchema.nullable(),
+    holdMinutes: z.int().min(1),
+    unitsRequested: z.int().min(1),
+    /** The free units of the set-up's type for the event's slot, in the venue's order. */
+    freeUnits: z.array(z.object({ id: IdSchema, label: z.string() }).strict()),
+    /** The event's live hold, if any. */
+    hold: z
+      .object({
+        bookingId: IdSchema,
+        expiresAt: IsoDateTimeSchema,
+        unitIds: z.array(IdSchema),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type VenueHoldOptions = z.infer<typeof VenueHoldOptionsSchema>;

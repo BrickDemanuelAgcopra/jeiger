@@ -48,6 +48,9 @@ const TONES: Readonly<Record<VenueBookingStatus, 'neutral' | 'success' | 'danger
   accepted: 'success',
   declined: 'danger',
   cancelled: 'neutral',
+  // TASK-241c: an instant booking's hold, and one that lapsed.
+  held: 'warning',
+  expired: 'neutral',
 };
 
 export async function BookingCard({

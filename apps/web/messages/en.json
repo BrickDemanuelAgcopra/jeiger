@@ -1457,7 +1457,9 @@
         "accepted": "accepted",
         "declined": "declined",
         "proposed_time": "another time proposed",
-        "cancelled": "cancelled"
+        "cancelled": "cancelled",
+        "held": "held for you",
+        "expired": "hold expired"
       },
       "participants": "Participants",
       "noScheme": "The cost share has not been chosen yet.",
@@ -2322,6 +2324,28 @@
       "send": "{count, plural, one {Send # invitation} other {Send # invitations}}",
       "publishFirst": "Publish the Meetup first: each invitation opens its page.",
       "sent": "{sent, plural, one {# invitation sent} other {# invitations sent}}{failed, plural, =0 {.} other {; # could not be sent — resend them from the list.}}"
+    },
+    "venueHold": {
+      "heading": "Instant booking",
+      "available": "This venue takes instant bookings. Hold {count, plural, one {a court} other {# courts}} for {minutes} minutes; sending the invitations confirms them, with no wait for the venue.",
+      "choose": "Choose {count, plural, one {a court} other {# courts}}",
+      "chooseHint": "Tick none to take the first free ones.",
+      "hold": "Hold {count, plural, one {the court} other {the courts}}",
+      "held": "Held: {units}. {minutes}:{seconds} left.",
+      "heldHint": "Send the invitations before the hold runs out to confirm it. If it runs out, the venue is asked as usual.",
+      "release": "Give the hold back",
+      "aUnit": "a court",
+      "refusals": {
+        "off": "Instant booking is not available.",
+        "no_venue": "Choose a venue first.",
+        "no_slot": "Set the date, start time and duration first; the courts are held for that slot.",
+        "no_setup": "Choose what the venue is used as in Venue details first.",
+        "not_instant": "This venue takes requests: it is asked when you send, and answers in its inbox.",
+        "tier": "This venue is not verified for instant booking yet, so it is asked when you send.",
+        "notice": "This is too soon for instant booking at this venue, so it is asked when you send.",
+        "unit_taken": "Not enough courts are free for this slot. Change the time, or the venue is asked when you send.",
+        "already_booked": "This event already has a request or booking at the venue."
+      }
     }
   },
   "messages": {

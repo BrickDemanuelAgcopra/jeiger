@@ -26,6 +26,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
 import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-VenueCellHolds.js';
+import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
@@ -408,6 +409,8 @@ beforeAll(async () => {
     HostModeSources1789009300000,
     // TASK-241a: a booking read now carries the units it holds.
     VenueCellHolds1789013010000,
+    // TASK-241c: the hold's deadline and the instant marker on every booking.
+    VenueBookingHolds1789013030000,
   ]) {
     await new Migration().up(runner);
   }

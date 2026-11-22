@@ -1,0 +1,99 @@
+/**
+ * The instant booking panel (TASK-241c, `EVT-22`): every refusal the API can
+ * give is worded in both languages, a live hold draws its courts and the time
+ * left from the server's clock, and an open venue offers its free courts.
+ */
+
+import { cleanup, render, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { VENUE_HOLD_REFUSALS, type VenueHoldOptions } from '@jeiger/contracts';
+
+import en from '../../messages/en.json';
+import es from '../../messages/es.json';
+
+// Radix's checkbox measures itself; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+
+const router = { refresh: vi.fn(), push: vi.fn() };
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/actions/event.actions', () => ({
+  holdEventVenue: vi.fn(),
+  releaseEventVenueHold: vi.fn(),
+}));
+
+const { VenueHoldPanel, remainingOf } = await import('@/components/events/venue-hold-panel');
+
+afterEach(cleanup);
+
+const EVENT = '0193a7c2-5d1e-7b3f-8a9c-1d2e3f4a5b6c';
+const NOW = '2026-12-01T18:00:00.000Z';
+const BASE: VenueHoldOptions = {
+  available: true,
+  refusal: null,
+  holdMinutes: 10,
+  unitsRequested: 2,
+  freeUnits: [
+    { id: '0193a7c2-5d1e-7b3f-8a9c-000000000001', label: 'Court 1' },
+    { id: '0193a7c2-5d1e-7b3f-8a9c-000000000002', label: 'Court 2' },
+  ],
+  hold: null,
+};
+
+function draw(options: VenueHoldOptions) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <VenueHoldPanel csrf="x" eventId={EVENT} options={options} now={NOW} locked={false} />
+    </NextIntlClientProvider>,
+  );
+}
+
+describe('the instant booking panel', () => {
+  it('words every refusal in English and Spanish', () => {
+    for (const messages of [en, es]) {
+      const refusals = messages.events.venueHold.refusals as Record<string, string>;
+      for (const reason of VENUE_HOLD_REFUSALS) expect(refusals[reason]).toBeTruthy();
+    }
+  });
+
+  it('offers the free courts and the hold button', () => {
+    draw(BASE);
+    expect(screen.getByLabelText('Court 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hold the courts' })).toBeTruthy();
+  });
+
+  it('draws a live hold with the time left from the server’s clock', () => {
+    draw({
+      ...BASE,
+      hold: {
+        bookingId: '0193a7c2-5d1e-7b3f-8a9c-0000000000aa',
+        expiresAt: '2026-12-01T18:07:05.000Z',
+        unitIds: [BASE.freeUnits[0]!.id],
+      },
+    });
+    expect(screen.getByTestId('venue-hold-held').textContent).toBe('Held: Court 1. 7:05 left.');
+  });
+
+  it('says why when it cannot, and draws nothing when the flag is off', () => {
+    draw({ ...BASE, available: false, refusal: 'notice', freeUnits: [] });
+    expect(screen.getByTestId('venue-hold-refusal').textContent).toContain('too soon');
+    cleanup();
+    const { container } = draw({ ...BASE, available: false, refusal: 'off' });
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('counts down whole seconds and never below zero', () => {
+    expect(remainingOf('2026-12-01T18:01:30.000Z', Date.parse(NOW))).toEqual({
+      minutes: 1,
+      seconds: 30,
+    });
+    expect(remainingOf('2026-12-01T17:59:00.000Z', Date.parse(NOW))).toEqual({
+      minutes: 0,
+      seconds: 0,
+    });
+  });
+});

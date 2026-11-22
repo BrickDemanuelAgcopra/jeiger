@@ -21,6 +21,14 @@ export class BusinessVenueTypeRow {
   @Column({ type: 'jsonb' })
   details!: VenueDetails;
 
+  /** TASK-241c: organizers may book this type's free units at once. */
+  @Column({ name: 'instant_book', type: 'boolean', default: false })
+  instantBook!: boolean;
+
+  /** TASK-241c: how far ahead an instant booking must be; inside it, a request. */
+  @Column({ name: 'min_notice_hours', type: 'smallint', default: 24 })
+  minNoticeHours!: number;
+
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 }

@@ -23,6 +23,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
 import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-VenueCellHolds.js';
+import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
 import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
@@ -80,6 +81,8 @@ describe('venue bookings', () => {
       await new CreateVenueBookings1789002600000().up(runner);
       // TASK-241a/b: the units a booking holds and the cells they take.
       await new VenueCellHolds1789013010000().up(runner);
+      // TASK-241c: holds.
+      await new VenueBookingHolds1789013030000().up(runner);
     } finally {
       await runner.release();
     }
@@ -329,6 +332,28 @@ describe('venue bookings', () => {
       expect(await store.cellHolds(VENUE, slot.start, slot.end, START)).toEqual([]);
     });
 
+    it('TASK-241c: a hold needs a deadline, and counts as the event’s standing booking', async () => {
+      const a = await request(EVENTS[0]);
+      expect(
+        await sqlstate(() =>
+          dataSource.query(`UPDATE venue_bookings SET status = 'held' WHERE id = $1`, [a.id]),
+        ),
+      ).toBe('23514');
+      await dataSource.query(
+        `UPDATE venue_bookings SET status = 'held', hold_expires_at = now() + interval '10 minutes'
+          WHERE id = $1`,
+        [a.id],
+      );
+      // A request for the same event while the hold stands is the second standing booking.
+      expect(await sqlstate(() => request(EVENTS[0]))).toBe('23505');
+      // Written `expired`, it no longer stands.
+      await dataSource.transaction(async (manager) =>
+        store.expireLapsedHolds(EVENTS[0], new Date(Date.now() + 3_600_000), manager),
+      );
+      expect((await store.findById(a.id))?.status).toBe('expired');
+      await request(EVENTS[0]);
+    });
+
     it('refuses an empty or closed slot range', async () => {
       const a = await request(EVENTS[0]);
       expect(
@@ -459,6 +484,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueBookingHolds1789013030000().down(runner);
         await new VenueCellHolds1789013010000().down(runner);
         await new CreateVenueBookings1789002600000().down(runner);
         const tables = await dataSource.query<{ table_name: string }[]>(
@@ -467,6 +493,7 @@ describe('venue bookings', () => {
         expect(tables).toEqual([]);
         await new CreateVenueBookings1789002600000().up(runner);
         await new VenueCellHolds1789013010000().up(runner);
+        await new VenueBookingHolds1789013030000().up(runner);
       } finally {
         await runner.release();
       }

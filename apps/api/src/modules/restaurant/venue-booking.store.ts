@@ -84,8 +84,68 @@ export class VenueBookingStore {
         conversationId: null,
         decidedBy: null,
         decidedAt: null,
+        holdExpiresAt: null,
+        instant: false,
       }),
     );
+  }
+
+  /**
+   * TASK-241c: an instant booking's hold, `held` until `expiresAt`. The active
+   * index (which counts `held`) makes a second standing booking for the event a
+   * `23505`.
+   */
+  async insertHold(
+    booking: NewVenueBooking,
+    expiresAt: Date,
+    manager: EntityManager,
+  ): Promise<VenueBookingRow> {
+    const repository = manager.getRepository(VenueBookingRow);
+    return repository.save(
+      repository.create({
+        ...booking,
+        preorder: [...booking.preorder],
+        status: 'held',
+        capacityBlocked: false,
+        proposedSlotStart: null,
+        proposedSlotEnd: null,
+        notes: null,
+        conversationId: null,
+        decidedBy: null,
+        decidedAt: null,
+        holdExpiresAt: expiresAt,
+        instant: true,
+      }),
+    );
+  }
+
+  /**
+   * Write `expired` on this event's holds that lapsed by `now`, and free their
+   * cells — the write that follows a hold having expired by being read, so the
+   * active index no longer counts it. Answers how many it moved.
+   */
+  async expireLapsedHolds(eventId: string, now: Date, manager: EntityManager): Promise<number> {
+    const rows = await manager.query<{ id: string }[]>(
+      `WITH moved AS (
+         UPDATE venue_bookings SET status = 'expired', updated_at = now()
+          WHERE event_id = $1 AND status = 'held' AND hold_expires_at <= $2
+          RETURNING id
+       ) SELECT id FROM moved`,
+      [eventId, now],
+    );
+    if (rows.length > 0) {
+      await manager.query(`DELETE FROM venue_cell_holds WHERE booking_id = ANY($1::uuid[])`, [
+        rows.map((row) => row.id),
+      ]);
+    }
+    return rows.length;
+  }
+
+  /** Make a hold's cells permanent: an accepted booking's cells do not lapse. */
+  async keepCells(bookingId: string, manager: EntityManager): Promise<void> {
+    await manager.query(`UPDATE venue_cell_holds SET expires_at = NULL WHERE booking_id = $1`, [
+      bookingId,
+    ]);
   }
 
   findById(id: string, manager?: EntityManager): Promise<VenueBookingRow | null> {
@@ -129,6 +189,8 @@ export class VenueBookingStore {
         | 'conversationId'
         | 'decidedBy'
         | 'decidedAt'
+        | 'holdExpiresAt'
+        | 'instant'
       >
     >,
     manager?: EntityManager,

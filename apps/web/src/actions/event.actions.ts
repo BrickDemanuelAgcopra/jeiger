@@ -11,6 +11,7 @@
  * | `createEvent`, `copyEvent` | `POST /events`, `POST /events/:id/copy` | `@Requires(event.create.<type>)` |
  * | `saveEventDetails`, `setEventVenue`, `setEventThemes`, `setEventCover` | `PATCH /events/:id` | editor; online/hybrid asked in the service |
  * | `setEventVenueSetup` | `PUT /events/:id/venue-setup` | editor; flag `venue_types` asked in the service |
+ * | `holdEventVenue`, `releaseEventVenueHold` | `POST`/`DELETE /events/:id/venue-hold` | organizer; flag `venue_instant_book` and the venue's offer asked in the service |
  * | `setRecurrence` | `PUT /events/:id/recurrence` | `@Requires('event.recurring')` |
  * | `setCostShare` | `PUT /events/:id/cost-share` | `@Requires` `rps.challenge` or `event.create.<type>` |
  * | `sendInvitations` | `POST …/participants/publish-and-send` (a draft) or `POST …/participants/send` | `events.per_month` + `event.create.<type>`, or the kind alone; `Idempotency-Key` |
@@ -56,6 +57,8 @@ import {
   RsvpResponseSchema,
   THEME_QUANTITY_MAX,
   ThemeQuantitySchema,
+  VenueHoldRefusalSchema,
+  VenueHoldWriteSchema,
   answerRefusalOf,
   costShareSchemeSchema,
   resetsAtOf,
@@ -491,6 +494,72 @@ export async function setEventVenueSetup(
     return success(null);
   } catch (error) {
     return fromApi(error, 'The venue details could not be saved.');
+  }
+}
+
+/**
+ * TASK-241c (`EVT-22`, PRD §12 q1348): hold the venue's free courts for the
+ * event's slot until Send confirms them. The courts ticked are sent as chosen;
+ * none ticked is "the first free ones". A refusal carries its reason
+ * (`VenueHoldRefusal`) as `code: hold:<reason>`, which the panel words — the
+ * form then falls back to a request, unchanged.
+ */
+export async function holdEventVenue(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const unitIds = form
+    .getAll('unitId')
+    .filter((value): value is string => typeof value === 'string');
+  const parsed = VenueHoldWriteSchema.safeParse(unitIds.length === 0 ? {} : { unitIds });
+  if (!parsed.success) return failure('Choose the courts from the list.');
+
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/venue-hold`,
+      body: parsed.data,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      const reason = VenueHoldRefusalSchema.safeParse(error.envelope.details?.['reason']);
+      if (reason.success) {
+        return failure(error.envelope.message, { code: `hold:${reason.data}` });
+      }
+    }
+    return fromApi(error, 'The courts could not be held.');
+  }
+}
+
+/** TASK-241c: give the hold back. */
+export async function releaseEventVenueHold(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'DELETE',
+      path: `${eventPath(eventId)}/venue-hold`,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The hold could not be released.');
   }
 }
 

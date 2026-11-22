@@ -252,10 +252,13 @@ export function VenueTypesForm({
   businessId,
   offers,
   csrfField,
+  instantOpen = false,
 }: {
   readonly businessId: string;
   readonly offers: VenueOffersView;
   readonly csrfField: React.ReactNode;
+  /** TASK-241c: `venue_instant_book` is on, so each type may offer instant booking. */
+  readonly instantOpen?: boolean;
 }): React.JSX.Element {
   const t = useTranslations('venue.types');
   const tApp = useTranslations('app');
@@ -337,6 +340,30 @@ export function VenueTypesForm({
                           defaultValue={offer?.units ?? 1}
                           error={errorOf(venueTypeControl(type.id, 'units'))}
                         />
+                        {instantOpen ? (
+                          <>
+                            <Checkbox
+                              name={venueTypeControl(type.id, 'instant')}
+                              value="on"
+                              defaultChecked={offer?.instantBook ?? false}
+                              label={t('instant')}
+                              description={t('instantHint')}
+                            />
+                            <Input
+                              name={venueTypeControl(type.id, 'notice')}
+                              type="number"
+                              min={0}
+                              max={720}
+                              inputMode="numeric"
+                              label={t('notice')}
+                              defaultValue={offer?.minNoticeHours ?? 24}
+                              error={
+                                errorOf(venueTypeControl(type.id, 'notice')) ??
+                                errorOf(venueTypeControl(type.id, 'instant'))
+                              }
+                            />
+                          </>
+                        ) : null}
                         {type.facilityFields.map((field) => {
                           const name = venueTypeControl(type.id, `detail.${field.key}`);
                           return (

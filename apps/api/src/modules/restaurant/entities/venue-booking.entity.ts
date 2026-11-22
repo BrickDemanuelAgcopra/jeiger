@@ -63,6 +63,14 @@ export class VenueBookingRow {
   @Column({ name: 'decided_at', type: 'timestamptz', nullable: true })
   decidedAt!: Date | null;
 
+  /** TASK-241c: a hold's deadline; set exactly while `held` (CHECK). */
+  @Column({ name: 'hold_expires_at', type: 'timestamptz', nullable: true })
+  holdExpiresAt!: Date | null;
+
+  /** TASK-241c: confirmed by instant booking rather than by the venue. */
+  @Column({ type: 'boolean', default: false })
+  instant!: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

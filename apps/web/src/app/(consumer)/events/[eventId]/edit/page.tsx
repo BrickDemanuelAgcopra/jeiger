@@ -60,6 +60,7 @@ import { ThemePicker } from '@/components/events/theme-picker';
 import { SectionGuideNav } from '@/components/events/section-guide-nav';
 import { VenuePicker } from '@/components/events/venue-picker';
 import { VenueSetupForm } from '@/components/events/venue-setup-form';
+import { VenueHoldPanel } from '@/components/events/venue-hold-panel';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
@@ -73,6 +74,7 @@ import {
   eventSchemes,
   eventView,
   eventVenueSetup,
+  eventVenueHold,
   eventCohosts,
   eventInvitationStyle,
   invitationStyleTemplates,
@@ -174,12 +176,17 @@ export default async function EditEventPage({
     // P100j: the builder's rules for this organizer; `null` for anybody else.
     eventTypeTakesRsvps(event.type) ? rsvpFormRules(event.id) : Promise.resolve(null),
     // TASK-240: venue types (the search filter and the set-up), behind `venue_types`.
-    myFlagsOf(['venue_types']),
+    myFlagsOf(['venue_types', 'venue_instant_book']),
   ]);
   if (rules === null) notFound();
 
   const [typeRegistry, venueSetup]: readonly [readonly VenueType[], EventVenueSetup | null] =
     flags.venue_types ? await Promise.all([venueTypes(), eventVenueSetup(event.id)]) : [[], null];
+  // TASK-241c: instant booking's hold, for an event at a venue.
+  const venueHold =
+    flags.venue_instant_book && event.venueBusinessId !== null
+      ? await eventVenueHold(event.id)
+      : null;
   // The full entries for the types this event may be set up as (their fields).
   const setupTypes =
     venueSetup === null
@@ -378,6 +385,15 @@ export default async function EditEventPage({
             }))}
             types={setupTypes}
             saved={{ venueTypeId: venueSetup.venueTypeId, details: venueSetup.details }}
+            locked={negotiating || !editable}
+          />
+        )}
+        {venueHold === null ? null : (
+          <VenueHoldPanel
+            csrf={csrf}
+            eventId={event.id}
+            options={venueHold}
+            now={new Date().toISOString()}
             locked={negotiating || !editable}
           />
         )}

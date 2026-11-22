@@ -315,6 +315,36 @@ export class FakeVenueBookingStore {
       if (this.cells[index]!.bookingId === bookingId) this.cells.splice(index, 1);
     }
   }
+
+  /* TASK-241c: holds. */
+
+  async insertHold(booking: NewVenueBooking, expiresAt: Date): Promise<VenueBookingRow> {
+    const inserted = await this.insert(booking);
+    const held = { ...inserted, status: 'held' as const, holdExpiresAt: expiresAt, instant: true };
+    this.rows.set(held.id, held);
+    return { ...held };
+  }
+
+  async expireLapsedHolds(eventId: string, now: Date): Promise<number> {
+    let moved = 0;
+    for (const row of this.rows.values()) {
+      if (
+        row.eventId === eventId &&
+        row.status === 'held' &&
+        row.holdExpiresAt !== null &&
+        row.holdExpiresAt <= now
+      ) {
+        row.status = 'expired';
+        await this.releaseCells(row.id);
+        moved += 1;
+      }
+    }
+    return moved;
+  }
+
+  async keepCells(bookingId: string): Promise<void> {
+    for (const cell of this.cells) if (cell.bookingId === bookingId) cell.expiresAt = null;
+  }
 }
 
 function isActive(status: VenueBookingStatus): boolean {
@@ -338,6 +368,8 @@ export function bookingRow(overrides: Partial<VenueBookingRow> = {}): VenueBooki
     conversationId: null,
     decidedBy: null,
     decidedAt: null,
+    holdExpiresAt: null,
+    instant: false,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,

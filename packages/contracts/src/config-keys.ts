@@ -432,6 +432,30 @@ const eventKeys = [
     description: 'Request venue availability at event send rather than at confirmation.',
   }),
   /*
+   * TASK-241c · `EVT-22` (PRD §12 q1348, ADR-180 §3–4). Instant booking: how
+   * long an organizer's hold on a venue's courts lasts before it lapses, and the
+   * lowest verification tier (`BIZ-9`) a venue must reach to offer it. Working
+   * defaults; both grant rather than decide against anybody.
+   */
+  define({
+    key: 'venue.hold_minutes',
+    schema: z.int().min(1).max(120),
+    default: 10,
+    scope: 'global',
+    source: 'PRD EVT-22, §12 q1348 — working default (ADR-180 §3)',
+    description:
+      'How long an instant booking holds the courts before Send (or the facility payment) confirms it.',
+  }),
+  define({
+    key: 'venue.instant_book_min_tier',
+    schema: z.enum(['listed', 'claimed', 'verified', 'licensed']),
+    default: 'verified',
+    scope: 'global',
+    source: 'PRD EVT-22, BIZ-9, §12 q1348 — owner decision 2026-11-22 (ADR-180 §4)',
+    description:
+      'The lowest verification tier a venue must hold to offer instant booking (listed, claimed, verified, licensed).',
+  }),
+  /*
    * P43 · `EVT-3`, `EVT-5`, `EVT-6`. Feature map §11's Super Admin column:
    * "Character limits, editor rules, file limits, scheduling limits, max
    * topics, host permissions, AI config, cancellation rules, restore/archive"

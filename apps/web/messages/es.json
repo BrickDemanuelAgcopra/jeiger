@@ -1457,7 +1457,9 @@
         "accepted": "aceptada",
         "declined": "rechazada",
         "proposed_time": "propuso otra hora",
-        "cancelled": "cancelada"
+        "cancelled": "cancelada",
+        "held": "reservada para ti",
+        "expired": "reserva caducada"
       },
       "participants": "Participantes",
       "noScheme": "Todavía no se ha elegido el reparto del coste.",
@@ -2322,6 +2324,28 @@
       "send": "{count, plural, one {Enviar # invitación} other {Enviar # invitaciones}}",
       "publishFirst": "Publica el Meetup primero: cada invitación abre su página.",
       "sent": "{sent, plural, one {# invitación enviada} other {# invitaciones enviadas}}{failed, plural, =0 {.} other {; # no se pudieron enviar — reenvíalas desde la lista.}}"
+    },
+    "venueHold": {
+      "heading": "Reserva instantánea",
+      "available": "Este local acepta reservas instantáneas. Retén {count, plural, one {una pista} other {# pistas}} durante {minutes} minutos; al enviar las invitaciones se confirman, sin esperar al local.",
+      "choose": "Elige {count, plural, one {una pista} other {# pistas}}",
+      "chooseHint": "No marques ninguna para tomar las primeras libres.",
+      "hold": "Retener {count, plural, one {la pista} other {las pistas}}",
+      "held": "Retenidas: {units}. Quedan {minutes}:{seconds}.",
+      "heldHint": "Envía las invitaciones antes de que caduque la retención para confirmarla. Si caduca, se pregunta al local como siempre.",
+      "release": "Liberar la retención",
+      "aUnit": "una pista",
+      "refusals": {
+        "off": "La reserva instantánea no está disponible.",
+        "no_venue": "Elige primero un local.",
+        "no_slot": "Indica primero la fecha, la hora y la duración; las pistas se retienen para ese horario.",
+        "no_setup": "Elige primero en Detalles del local para qué se usa.",
+        "not_instant": "Este local acepta solicitudes: se le pregunta al enviar y responde en su bandeja.",
+        "tier": "Este local aún no está verificado para reservas instantáneas, así que se le pregunta al enviar.",
+        "notice": "Es demasiado pronto para una reserva instantánea en este local, así que se le pregunta al enviar.",
+        "unit_taken": "No hay suficientes pistas libres en ese horario. Cambia la hora o se preguntará al local al enviar.",
+        "already_booked": "Este evento ya tiene una solicitud o reserva en el local."
+      }
     }
   },
   "messages": {

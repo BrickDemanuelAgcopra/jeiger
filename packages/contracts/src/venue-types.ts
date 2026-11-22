@@ -210,6 +210,14 @@ export const VenueOfferSchema = z
     venueTypeId: IdSchema,
     units: z.int().min(1).max(VENUE_UNITS_MAX),
     details: VenueDetailsSchema,
+    /**
+     * TASK-241c (`EVT-22`): an organizer may book this type's free units at once,
+     * with no decision, at least `minNoticeHours` ahead (Peerspace's rule; inside
+     * it the booking is a request). Only a venue at `venue.instant_book_min_tier`
+     * may turn it on. Absent: off, 24 hours.
+     */
+    instantBook: z.boolean().optional(),
+    minNoticeHours: z.int().min(0).max(720).optional(),
   })
   .strict();
 export type VenueOffer = z.infer<typeof VenueOfferSchema>;

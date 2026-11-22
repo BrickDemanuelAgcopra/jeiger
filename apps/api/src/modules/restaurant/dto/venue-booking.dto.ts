@@ -177,6 +177,15 @@ export class VenueBookingResponse {
   @ApiProperty({ format: 'uuid', nullable: true, type: String }) conversationId!: string | null;
   @ApiPropertyOptional({ type: [String], format: 'uuid', description: 'TASK-241a: units held.' })
   unitIds?: string[];
+  @ApiPropertyOptional({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'TASK-241c: a hold’s deadline.',
+  })
+  holdExpiresAt?: string | null;
+  @ApiPropertyOptional({ description: 'TASK-241c: confirmed by instant booking.' })
+  instant?: boolean;
   @ApiProperty({ format: 'date-time', nullable: true, type: String }) decidedAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;

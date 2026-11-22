@@ -172,8 +172,11 @@ function emptyToNull(value: string): string | null {
 /** The checkbox every type card carries; its value is the type's id. */
 export const VENUE_TYPE_FIELD = 'venueType';
 
-/** `type.<id>`, `type.<id>.units`, `type.<id>.detail.<key>`. */
-export function venueTypeControl(typeId: string, rest?: 'units' | `detail.${string}`): string {
+/** `type.<id>`, `type.<id>.units`, `type.<id>.instant`, `type.<id>.notice`, `type.<id>.detail.<key>`. */
+export function venueTypeControl(
+  typeId: string,
+  rest?: 'units' | 'instant' | 'notice' | `detail.${string}`,
+): string {
   return rest === undefined ? `type.${typeId}` : `type.${typeId}.${rest}`;
 }
 
@@ -184,6 +187,8 @@ export interface VenueOffersForm {
       readonly venueTypeId: string;
       readonly units: unknown;
       readonly details: Record<string, VenueDetailValue>;
+      readonly instantBook?: boolean;
+      readonly minNoticeHours?: unknown;
     }[];
   };
   /** `body.items[i].venueTypeId`, for turning an index back into a card. */
@@ -216,10 +221,20 @@ export function parseVenueOffersForm(
       read,
       `${venueTypeControl(type.id)}.detail.`,
     );
+    // TASK-241c: drawn only while instant booking is open; absent, the offer is
+    // saved without it (off, the API's default notice).
+    const instantDrawn = form.has(venueTypeControl(type.id, 'notice'));
+    const rawNotice = String(form.get(venueTypeControl(type.id, 'notice')) ?? '').trim();
     items.push({
       venueTypeId: type.id,
       units: /^\d+$/u.test(rawUnits) ? Number(rawUnits) : rawUnits,
       details,
+      ...(instantDrawn
+        ? {
+            instantBook: form.get(venueTypeControl(type.id, 'instant')) === 'on',
+            minNoticeHours: /^\d+$/u.test(rawNotice) ? Number(rawNotice) : rawNotice,
+          }
+        : {}),
     });
     for (const problem of venueDetailsProblems(type.facilityFields, details)) {
       problems.push({
@@ -244,6 +259,8 @@ export function venueOfferControlOf(path: string, order: readonly string[]): str
   if (typeId === undefined) return path;
   const rest = match[2];
   if (rest === 'units') return venueTypeControl(typeId, 'units');
+  if (rest === 'instantBook') return venueTypeControl(typeId, 'instant');
+  if (rest === 'minNoticeHours') return venueTypeControl(typeId, 'notice');
   const detail = rest === undefined ? null : /^details\.(.+)$/u.exec(rest);
   if (detail !== null && detail[1] !== undefined) {
     return venueTypeControl(typeId, `detail.${detail[1]}`);

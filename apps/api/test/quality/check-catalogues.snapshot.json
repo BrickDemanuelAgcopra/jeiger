@@ -524,7 +524,15 @@
     "other"
   ],
   "USER_REPORT_STATES": ["open", "actioned", "dismissed"],
-  "VENUE_BOOKING_STATUSES": ["requested", "accepted", "declined", "proposed_time", "cancelled"],
+  "VENUE_BOOKING_STATUSES": [
+    "requested",
+    "accepted",
+    "declined",
+    "proposed_time",
+    "cancelled",
+    "held",
+    "expired"
+  ],
   "VENUE_TYPE_KINDS": ["sport", "hospitality"],
   "VENUE_UNIT_STATUSES": ["active", "retired"],
   "VERIFICATION_KINDS": ["business", "license", "organizer"],

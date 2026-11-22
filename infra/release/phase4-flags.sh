@@ -98,6 +98,7 @@ readonly EARLIER=(
   meetup_guest_media
   greeting_cards
   venue_types venue_units venue_shared_space
+  venue_instant_book
 )
 
 readonly HELD_WHY='PRD §12 q864'

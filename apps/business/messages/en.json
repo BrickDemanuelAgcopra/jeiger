@@ -267,7 +267,10 @@
       "requiredMark": "(required)",
       "unanswered": "Not stated",
       "yes": "Yes",
-      "no": "No"
+      "no": "No",
+      "instant": "Instant booking",
+      "instantHint": "Organizers may book free units at once, with no answer from you. Needs a verified listing.",
+      "notice": "Minimum notice for instant booking (hours)"
     },
     "units": {
       "title": "Courts & spaces",
@@ -988,7 +991,9 @@
       "accepted": "Accepted",
       "declined": "Declined",
       "proposed_time": "Time proposed",
-      "cancelled": "Withdrawn"
+      "cancelled": "Withdrawn",
+      "held": "Held (instant)",
+      "expired": "Hold expired"
     },
     "actions": {
       "accept": "Accept",

@@ -93,6 +93,8 @@ import { WaitlistService } from './waitlist/waitlist.service.js';
 import { VENUE_OCCUPANCY } from '../business/venue/venue-occupancy.port.js';
 import { VenueBookingRow, VenueThemeNoticeRow } from './entities/venue-booking.entity.js';
 import { EventVenueBookingController } from './event-venue-booking.controller.js';
+import { EventVenueHoldController } from './event-venue-hold.controller.js';
+import { VenueHoldService } from './venue-hold.service.js';
 import { RestaurantDataRightsContributor } from './restaurant-data-rights.contributor.js';
 import { ThemeNoticeService } from './theme-notice.service.js';
 import { VenueBookingTriggerListener } from './venue-booking-trigger.listener.js';
@@ -143,6 +145,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
   controllers: [
     VenueBookingsController,
     EventVenueBookingController,
+    EventVenueHoldController,
     // P55 · §40's Events ▸ Venue Bookings, platform-wide.
     AdminVenueBookingsController,
     // P81 · `RST-1`: the guest, the account, the status link, the dashboard, the kiosk, §40.
@@ -227,6 +230,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueBookingEvents,
     ThemeNoticeService,
     VenueBookingService,
+    VenueHoldService,
     VenueBookingTriggerListener,
     VenueOccupancyProvider,
     { provide: VENUE_OCCUPANCY, useExisting: VenueOccupancyProvider },
