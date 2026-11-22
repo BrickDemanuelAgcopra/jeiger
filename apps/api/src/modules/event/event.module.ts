@@ -205,11 +205,15 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
 import { EventAnalyticsSource } from './analytics/event-analytics.source.js';
 import { MeetupAddressGateRegistry } from './access/meetup-address-gate.registry.js';
 import { MeetupMediaGateRegistry } from './access/meetup-media-gate.registry.js';
+import { EventVenueSetupController } from './venue-setup/event-venue-setup.controller.js';
+import { EventVenueSetupRow } from './venue-setup/event-venue-setup.entity.js';
+import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.js';
 
 @Global()
 @Module({
   imports: [
     TypeOrmModule.forFeature([
+      EventVenueSetupRow,
       EventDraftRow,
       EventRow,
       EventThemeRow,
@@ -243,6 +247,7 @@ import { MeetupMediaGateRegistry } from './access/meetup-media-gate.registry.js'
     // P52: `GET /events/form-rules`, before `GET /events/:eventId` for the same reason.
     EventFormRulesController,
     EventsController,
+    EventVenueSetupController,
     EventParticipantsController,
     // TASK-170 · `EVT-11`: the invitee picker, its own segment under `/events/:eventId`.
     InviteeSuggestionsController,
@@ -286,6 +291,7 @@ import { MeetupMediaGateRegistry } from './access/meetup-media-gate.registry.js'
     EventStore,
     EventEvents,
     EventAccess,
+    EventVenueSetupService,
     // P100b · `NET-1`: what a network event is, for every surface above (ADR-136).
     NetworkEventRules,
     EventCapabilities,

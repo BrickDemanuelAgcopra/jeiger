@@ -45,6 +45,8 @@ import {
   ProductSummarySchema,
   SearchFilterPanelSchema,
   SearchResponseSchema,
+  VenueResultSchema,
+  VenueTypeSchema,
   VoiceSearchResultSchema,
   dietaryMarksOf,
   type Category,
@@ -53,6 +55,7 @@ import {
   type SearchFilterPanel,
   type SearchQuery,
   type SearchResponse,
+  type VenueType,
   type VoiceSearchResult,
 } from '@jeiger/contracts';
 import { z } from 'zod';
@@ -360,9 +363,32 @@ export type ProductView = Product & Partial<ProductViewFields>;
  * Phase-1 discovery surface: `TASK-033`'s acceptance criterion is that a
  * venue-capable product appears in venue search, and the phone has to be able to
  * show it.
+ *
+ * Parsed as what the route answers, `VenueResult` (TASK-240): it had been read
+ * with the full listing's `BusinessSchema`, whose `description`, `specialties`
+ * and timestamps a search row does not carry. `venueTypeId` narrows the search
+ * to venues offering that venue type, and each row names the types it offers.
  */
-export async function venues(input: { readonly q?: string; readonly categoryId?: string }) {
-  return api({ path: `/businesses/venues${query({ ...input })}` }, listOf(BusinessSchema.loose()));
+export async function venues(input: {
+  readonly q?: string;
+  readonly categoryId?: string;
+  readonly venueTypeId?: string;
+}) {
+  return api(
+    { path: `/businesses/venues${query({ ...input })}` },
+    listOf(VenueResultSchema.loose()),
+  );
+}
+
+/**
+ * `GET /taxonomy/venue-types` — the active venue types and their fields
+ * (TASK-240, `TAX-5`): the venue search's filter and the event's venue-detail
+ * form are drawn from it, so a type an administrator adds appears with no
+ * release.
+ */
+export async function venueTypes(): Promise<readonly VenueType[]> {
+  const page = await api({ path: '/taxonomy/venue-types' }, listOf(VenueTypeSchema.loose()));
+  return page.items;
 }
 
 /* ---------------------------------------------------------------- catalogs */

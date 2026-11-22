@@ -99,6 +99,7 @@ export class BusinessesController {
       ...(query.radiusKm === undefined ? {} : { radiusKm: query.radiusKm }),
       ...(query.minCapacity === undefined ? {} : { minCapacity: query.minCapacity }),
       ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
+      ...(query.venueTypeId === undefined ? {} : { venueTypeId: query.venueTypeId }),
       ...(query.limit === undefined ? {} : { limit: query.limit }),
       ...(query.startsAt === undefined ? {} : { startsAt: query.startsAt }),
       ...(query.durationMin === undefined ? {} : { durationMin: query.durationMin }),

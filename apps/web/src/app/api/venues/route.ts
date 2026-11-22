@@ -8,6 +8,7 @@
  * origin instead of a probe of the API's validator. With `startsAt` (and the
  * duration and party size the form knows) every result carries P44's
  * availability hint — never a filter: the venue decides each request.
+ * `venueTypeId` (TASK-240) is a filter: only venues offering that type.
  */
 
 import { NextResponse } from 'next/server';
@@ -27,7 +28,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   return unguarded(async () => {
     const incoming = new URL(request.url).searchParams;
     const raw: Record<string, unknown> = {};
-    for (const key of ['q', 'categoryId', 'startsAt', ...NUMERIC]) {
+    for (const key of ['q', 'categoryId', 'venueTypeId', 'startsAt', ...NUMERIC]) {
       const value = incoming.get(key);
       if (value === null || value.length === 0) continue;
       raw[key] = NUMERIC.has(key) ? Number(value) : value;

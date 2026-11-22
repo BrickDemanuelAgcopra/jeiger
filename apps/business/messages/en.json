@@ -252,7 +252,23 @@
     "maxAdvanceDays": "How far ahead bookings may be made",
     "minNoticeHours": "Notice needed",
     "ineligible": "Businesses in your category cannot be marked as a venue on JEIGER.",
-    "upgrade": "Taking event bookings is part of a paid plan."
+    "upgrade": "Taking event bookings is part of a paid plan.",
+    "types": {
+      "title": "Venue types",
+      "explainer": "Choose what your place offers so organizers can find you when they search for, e.g., a pickleball court.",
+      "notCapable": "Turn on “Available as a venue” and save before choosing what your place offers.",
+      "none": "Your category has no venue types yet. Contact support if your place should offer one.",
+      "withdrawn": "{count, plural, one {# type you offered is} other {# types you offered are}} no longer available and will be removed when you save.",
+      "kinds": {
+        "sport": "Sports",
+        "hospitality": "Hospitality"
+      },
+      "units": "Number of {noun}s",
+      "requiredMark": "(required)",
+      "unanswered": "Not stated",
+      "yes": "Yes",
+      "no": "No"
+    }
   },
   "team": {
     "title": "Team",

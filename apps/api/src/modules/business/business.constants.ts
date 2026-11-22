@@ -83,6 +83,7 @@ export const BUSINESS_AUDIT_ACTIONS = {
   attributeRemove: 'business.attribute.remove',
   highlightsSet: 'business.highlights.set',
   venueSet: 'business.venue.set',
+  venueTypesSet: 'business.venue_types.set',
   serviceAreaWrite: 'business.service_area.write',
   serviceAreaRemove: 'business.service_area.remove',
   closureRequest: 'business.closure.request',

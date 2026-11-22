@@ -288,7 +288,7 @@ export class VenueBookingService {
         subjectType: BUSINESS_THREAD_SUBJECT_TYPES.venueBooking,
         subjectId: booking.id,
         title: `Venue request · ${title}`,
-        body: requestLine(booking, title),
+        body: requestLine(booking, title, facts.venueSetup ?? null),
       });
       await this.store.update(booking.id, { conversationId: thread.conversationId });
       booking.conversationId = thread.conversationId;
@@ -728,10 +728,12 @@ function matches(booking: VenueBookingRow, facts: EventBookingFacts): boolean {
   );
 }
 
-function requestLine(booking: VenueBookingRow, title: string): string {
+function requestLine(booking: VenueBookingRow, title: string, venueSetup: string | null): string {
   const lines = [
     `Venue request for “${title}”: ${booking.slotStart.toISOString()} to ${booking.slotEnd.toISOString()}, party of ${booking.partySize}.`,
   ];
+  // TASK-240 (`EVT-21`): what the organizer needs of the venue, in their words.
+  if (venueSetup !== null) lines.push(`Set-up: ${venueSetup}.`);
   if (booking.preorder.length > 0) {
     lines.push(
       `Pre-order: ${booking.preorder.map((item) => `${item.quantity} × ${item.name}`).join(', ')}.`,

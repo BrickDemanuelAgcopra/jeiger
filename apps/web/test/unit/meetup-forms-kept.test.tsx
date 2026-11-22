@@ -182,6 +182,7 @@ describe('Details', () => {
         event={draft}
         rules={{
           maxThemeProducts: 3,
+          minThemeProducts: 0,
           maxTopics: 3,
           maxParticipants: 50,
           titleMaxLength: 500,

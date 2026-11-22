@@ -252,7 +252,23 @@
     "maxAdvanceDays": "Con cuánta antelación se puede reservar",
     "minNoticeHours": "Aviso necesario",
     "ineligible": "Los negocios de tu categoría no pueden marcarse como espacio en JEIGER.",
-    "upgrade": "Aceptar reservas de eventos forma parte de un plan de pago."
+    "upgrade": "Aceptar reservas de eventos forma parte de un plan de pago.",
+    "types": {
+      "title": "Tipos de espacio",
+      "explainer": "Elige lo que ofrece tu local para que los organizadores te encuentren cuando busquen, por ejemplo, una pista de pickleball.",
+      "notCapable": "Activa “Disponible como espacio” y guarda antes de elegir lo que ofrece tu local.",
+      "none": "Tu categoría aún no tiene tipos de espacio. Contacta con soporte si tu local debería ofrecer alguno.",
+      "withdrawn": "{count, plural, one {# tipo que ofrecías ya no está disponible y se quitará} other {# tipos que ofrecías ya no están disponibles y se quitarán}} al guardar.",
+      "kinds": {
+        "sport": "Deportes",
+        "hospitality": "Hostelería"
+      },
+      "units": "Cantidad ({noun})",
+      "requiredMark": "(obligatorio)",
+      "unanswered": "Sin indicar",
+      "yes": "Sí",
+      "no": "No"
+    }
   },
   "team": {
     "title": "Equipo",

@@ -8908,6 +8908,54 @@
       }
     }
   },
+  "/api/v1/admin/venue-types": {
+    "get": {
+      "operationId": "AdminVenueTypesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:VenueTypeListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminVenueTypesController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:VenueTypeCreateDto!",
+      "responses": {
+        "201": "application/json:VenueTypeResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/venue-types/{id}": {
+    "patch": {
+      "operationId": "AdminVenueTypesController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string"
+      ],
+      "requestBody": "application/json:VenueTypePatchDto!",
+      "responses": {
+        "200": "application/json:VenueTypeResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/verification/attempts": {
     "get": {
       "operationId": "AdminVerificationController_queue_v1",
@@ -14989,6 +15037,39 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-types": {
+    "get": {
+      "operationId": "BusinessListingController_venueTypes_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessListingController_setVenueTypes_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:SetVenueTypesDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/verifications": {
     "get": {
       "operationId": "BusinessReportsController_listVerifications_v1",
@@ -15246,7 +15327,8 @@
         "query:partySize?:number",
         "query:q?:string",
         "query:radiusKm?:number",
-        "query:startsAt?:string"
+        "query:startsAt?:string",
+        "query:venueTypeId?:string"
       ],
       "requestBody": null,
       "responses": {
@@ -18325,6 +18407,37 @@
         "200": "application/json:VenueBookingResponse",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/venue-setup": {
+    "get": {
+      "operationId": "EventVenueSetupController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "EventVenueSetupController_write_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:EventVenueSetupBodyDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -27245,6 +27358,17 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:TrendingTopicResponse[]"
+      }
+    }
+  },
+  "/api/v1/taxonomy/venue-types": {
+    "get": {
+      "operationId": "TaxonomyController_venueTypeList_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:VenueTypeListResponse"
       }
     }
   },

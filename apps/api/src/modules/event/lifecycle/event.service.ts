@@ -676,6 +676,7 @@ export class EventService {
     if (official) await this.official.assertOpen(officialFlagContext(actor.userId, context));
     await this.assertSchedule(existing.startsAt, existing.durationMin, existing.timezone, context);
     await this.assertLeadTime(existing.startsAt, context);
+    await this.assertMinimumThemes(existing, context);
     if (isNetworkEvent(existing)) {
       // P100b: the network approved, the caller its admin, every group still in it.
       await this.networkRules.assertRunnable(actor.userId, this.networkRules.placementOf(existing));
@@ -1102,6 +1103,27 @@ export class EventService {
         }
       }),
     );
+  }
+
+  /**
+   * TASK-240 (PRD §12 q1347, owner 2026-11-21): a Meetup or Date Event is about
+   * its products, so it is not published (Send) with fewer than
+   * `event.min_theme_products` of them. Saving a draft never asks.
+   */
+  private async assertMinimumThemes(event: EventRow, context: ConfigContext): Promise<void> {
+    if (!isCostShareEventType(event.type)) return;
+    const min = await this.config.get('event.min_theme_products', context);
+    if (min === 0) return;
+    const themes = await this.themesOf(event.id);
+    if (themes.length < min) {
+      throw new EventRejectedError(
+        'invalid',
+        min === 1
+          ? 'Add at least one Theme product before sending.'
+          : `Add at least ${min} Theme products before sending.`,
+        { field: 'themeProductIds', min },
+      );
+    }
   }
 
   /** Where a host's permission is asked: the event's group, or its network and groups (P100b). */

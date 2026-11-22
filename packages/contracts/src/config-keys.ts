@@ -540,6 +540,18 @@ const eventKeys = [
     description: 'How many products one event may carry as its Theme.',
   }),
   define({
+    key: 'event.min_theme_products',
+    schema: z.int().min(0).max(100),
+    // One. The owner, 2026-11-21: "The products are always constant, the
+    // organizer should add at least one product in the form." Asked when a
+    // Meetup or Date Event is published (Send), never on a draft's save.
+    default: 1,
+    scope: 'brand',
+    source: 'PRD EVT-5, EVT-21; PRD §12 q1347 (owner, 2026-11-21)',
+    description:
+      'How many Theme products a Meetup or Date Event needs before it can be sent. 0 turns the rule off.',
+  }),
+  define({
     key: 'event.cancel_cutoff_minutes',
     schema: z.int().min(0).max(525_600),
     // Zero: an organizer may cancel right up to the start. After the start the

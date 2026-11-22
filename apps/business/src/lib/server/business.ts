@@ -13,13 +13,15 @@ import 'server-only';
  * that reads as "there is nothing here".
  */
 
-import type {
-  BusinessSchedule,
-  CustomCta,
-  PageUpgrades,
-  ServiceArea,
-  SubmissionStatus,
-  Verification,
+import {
+  VenueOffersViewSchema,
+  type BusinessSchedule,
+  type CustomCta,
+  type PageUpgrades,
+  type ServiceArea,
+  type SubmissionStatus,
+  type Verification,
+  type VenueOffersView,
 } from '@jeiger/contracts';
 
 import { readApi, type ReadResult } from '@/lib/server/read';
@@ -73,6 +75,17 @@ export interface BusinessDetail {
 
 export async function businessDetail(businessId: string): Promise<ReadResult<BusinessDetail>> {
   return readApi<BusinessDetail>(`/businesses/${encodeURIComponent(businessId)}`);
+}
+
+/**
+ * The venue types this listing offers and the ones it may add (TASK-240),
+ * parsed with the contracts schema so a drifted field reads as unavailable.
+ */
+export async function venueOffers(businessId: string): Promise<ReadResult<VenueOffersView>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-types`,
+    VenueOffersViewSchema,
+  );
 }
 
 /** The weekly grid, the dated overrides, the adopted template and the closures. */

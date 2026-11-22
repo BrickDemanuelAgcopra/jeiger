@@ -18,6 +18,13 @@
  * would put the other in `notes` where nothing can read it.
  */
 
+import {
+  venueDetailsFromForm,
+  venueDetailsProblems,
+  type FieldError,
+  type VenueDetailValue,
+  type VenueType,
+} from '@jeiger/contracts';
 import { z } from 'zod';
 
 import { parseWeeklyHours, type WeeklyHoursForm } from '@/lib/hours-form';
@@ -137,4 +144,109 @@ function intOrNull(value: string): number | null {
 function emptyToNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
+}
+
+/* ------------------------------------------------------------ venue types */
+
+/*
+ * What a venue offers (TASK-240, BIZ-8): the venue types it is, how many of
+ * each it has, and its answers to each type's facility questions.
+ *
+ * ## The controls are named by type, never by position
+ *
+ * `PUT /businesses/:id/venue-types` takes an array and answers its refusals by
+ * index (`items.1.details.surface`). The form is not an array — it is a list of
+ * checkable cards, any of which may be unticked — so every control carries its
+ * type's id (`type.<id>.units`, `type.<id>.detail.surface`) and the index is
+ * turned back into that id by `venueOfferControlOf`, using the order the body
+ * was built in. An error bound by position would land on whichever card
+ * happened to be second.
+ *
+ * ## The field list is the server's, re-read at save time
+ *
+ * The parser takes the `available` types the action has just read from the
+ * API, not ones the browser posted: a field the console added a minute ago is
+ * asked for, and a type the browser invented is not sent.
+ */
+
+/** The checkbox every type card carries; its value is the type's id. */
+export const VENUE_TYPE_FIELD = 'venueType';
+
+/** `type.<id>`, `type.<id>.units`, `type.<id>.detail.<key>`. */
+export function venueTypeControl(typeId: string, rest?: 'units' | `detail.${string}`): string {
+  return rest === undefined ? `type.${typeId}` : `type.${typeId}.${rest}`;
+}
+
+export interface VenueOffersForm {
+  /** The body for `PUT …/venue-types`, before `VenueOffersWriteSchema` checks it. */
+  readonly body: {
+    readonly items: {
+      readonly venueTypeId: string;
+      readonly units: unknown;
+      readonly details: Record<string, VenueDetailValue>;
+    }[];
+  };
+  /** `body.items[i].venueTypeId`, for turning an index back into a card. */
+  readonly order: readonly string[];
+  /** Facility answers `venueDetailsProblems` refused, already named by control. */
+  readonly problems: readonly FieldError[];
+}
+
+/**
+ * The ticked cards, in the order `available` lists them, as the write's body.
+ *
+ * A units box that is not a whole number is passed through as typed, so the
+ * schema names it beside its box rather than this guessing a number.
+ */
+export function parseVenueOffersForm(
+  form: FormData,
+  available: readonly VenueType[],
+): VenueOffersForm {
+  const ticked = new Set(form.getAll(VENUE_TYPE_FIELD).map(String));
+  const read = (name: string): string[] => form.getAll(name).map(String);
+
+  const items: VenueOffersForm['body']['items'][number][] = [];
+  const problems: FieldError[] = [];
+
+  for (const type of available) {
+    if (!ticked.has(type.id)) continue;
+    const rawUnits = String(form.get(venueTypeControl(type.id, 'units')) ?? '').trim();
+    const details = venueDetailsFromForm(
+      type.facilityFields,
+      read,
+      `${venueTypeControl(type.id)}.detail.`,
+    );
+    items.push({
+      venueTypeId: type.id,
+      units: /^\d+$/u.test(rawUnits) ? Number(rawUnits) : rawUnits,
+      details,
+    });
+    for (const problem of venueDetailsProblems(type.facilityFields, details)) {
+      problems.push({
+        path: venueTypeControl(type.id, `detail.${problem.path.replace(/^details\./u, '')}`),
+        code: problem.code,
+        message: problem.message,
+      });
+    }
+  }
+
+  return { body: { items }, order: items.map((item) => item.venueTypeId), problems };
+}
+
+/**
+ * An API or schema path (`items.1.details.surface`) as the control it belongs
+ * to (`type.<id>.detail.surface`). A path that names no item is kept as it is.
+ */
+export function venueOfferControlOf(path: string, order: readonly string[]): string {
+  const match = /^items\.(\d+)(?:\.(.+))?$/u.exec(path);
+  if (match === null) return path;
+  const typeId = order[Number(match[1])];
+  if (typeId === undefined) return path;
+  const rest = match[2];
+  if (rest === 'units') return venueTypeControl(typeId, 'units');
+  const detail = rest === undefined ? null : /^details\.(.+)$/u.exec(rest);
+  if (detail !== null && detail[1] !== undefined) {
+    return venueTypeControl(typeId, `detail.${detail[1]}`);
+  }
+  return venueTypeControl(typeId);
 }

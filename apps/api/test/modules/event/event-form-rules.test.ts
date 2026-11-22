@@ -1,5 +1,5 @@
 /**
- * `GET /events/form-rules` (P52): the five limits the event form states, each
+ * `GET /events/form-rules` (P52): the limits the event form states, each
  * read from its own `config` key — never a constant — at the global scope.
  */
 
@@ -15,12 +15,14 @@ describe('event form rules', () => {
       'event.max_participants': 12,
       'event.title_max_length': 90,
       'event.description_max_length': 3000,
+      'event.min_theme_products': 1,
     };
     const get = vi.fn(async (key: string, _context: object) => values[key]);
     const controller = new EventFormRulesController({ get } as never);
 
     await expect(controller.read()).resolves.toEqual({
       maxThemeProducts: 4,
+      minThemeProducts: 1,
       maxTopics: 5,
       maxParticipants: 12,
       titleMaxLength: 90,

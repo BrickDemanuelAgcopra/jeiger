@@ -41,6 +41,7 @@ import {
 import { CalendarDateSchema, WeeklyHoursSchema } from './business-hours.js';
 import type { AttributeType, AttributeWithOptions } from './taxonomy.js';
 import { VenueAvailabilityHintSchema } from './venue-booking.js';
+import { VenueTypeSummarySchema } from './venue-types.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -1171,6 +1172,8 @@ export const VenueSearchQuerySchema = z
     /** Only venues that seat at least this many. */
     minCapacity: z.int().min(1).max(1_000_000).optional(),
     categoryId: IdSchema.optional(),
+    /** TASK-240 (q1347): only venues that offer this venue type. */
+    venueTypeId: IdSchema.optional(),
     limit: z.int().min(1).max(100).optional(),
     cursor: z.string().max(500).optional(),
     /**
@@ -1199,6 +1202,8 @@ export const VenueResultSchema = z
     badges: z.array(BusinessBadgeSchema),
     /** P44. Present exactly when the query named a `startsAt`. */
     availability: VenueAvailabilityHintSchema.nullable(),
+    /** TASK-240 (q1347): the venue types it offers. Defaulted for the release before. */
+    venueTypes: z.array(VenueTypeSummarySchema).default([]),
   })
   .strict();
 export type VenueResult = z.infer<typeof VenueResultSchema>;

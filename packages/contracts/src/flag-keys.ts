@@ -659,6 +659,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_types',
+    description:
+      'Venue types (TASK-240): a venue states which types it offers (volleyball court, function ' +
+      'room…) with their facility details, the Create Event venue search filters on them, and an ' +
+      'organizer answers the chosen type’s event details. Off: both writes are refused and the ' +
+      'forms hide the sections; what was saved is kept and still read.',
+    source:
+      'PRD EVT-21, BIZ-8, TAX-5; PRD §12 q1347; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

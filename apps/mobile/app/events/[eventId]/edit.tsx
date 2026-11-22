@@ -31,10 +31,12 @@ import { Alert, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   allocateMinor,
+  compactVenueDetails,
   currencyDigits,
   estimatePartsOf,
   estimateTotalMinor,
   EVENT_PARTICIPANT_STATUS_LABELS,
+  isCostShareEventType,
   isOrganizerEvent,
   minorToMajorString,
   parseMajorToMinor,
@@ -43,6 +45,7 @@ import {
   sendReadiness,
   THEME_QUANTITY_MAX,
   themeQuantitiesOf,
+  venueDetailsProblems,
   zonedLocalToIso,
   type CostShareRow,
   type CostShareScheme,
@@ -50,9 +53,12 @@ import {
   type CostShareView,
   type EventFormRules,
   type EventParticipant,
+  type EventVenueSetup,
   type EventView,
   type LocalDateTime,
   type ReadinessItem,
+  type VenueDetailValue,
+  type VenueType,
   EventParticipantWriteSchema,
   participantFieldErrors,
 } from '@jeiger/contracts';
@@ -67,22 +73,34 @@ import {
   Input,
   Radio,
   Select,
+  Tag,
   useTheme,
 } from '@jeiger/ui-native';
 
 import { AiDescription } from '@/components/events/AiDescription';
 import { AiPlanner } from '@/components/events/AiPlanner';
+import { VenueDetailFields } from '@/components/events/VenueDetailFields';
 import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
 import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { ApiError } from '@/lib/api/client';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
-import { business, product, productSearch, venues } from '@/lib/api/discovery';
+import { business, product, productSearch, venues, venueTypes } from '@/lib/api/discovery';
 import * as events from '@/lib/api/events';
+import { myFlagsOf } from '@/lib/api/flags';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { AI_PLAN_COPY } from '@/lib/ai/copy';
 import { gate } from '@/lib/can';
 import { defaultPhoneCountry, phoneCountryOptions } from '@/lib/phone-country';
+import {
+  fieldErrorsByField,
+  problemsByField,
+  themesRuleText,
+  unitsText,
+  venueTypesHint,
+  withAnswer,
+  type VenueDetailsDraft,
+} from '@/lib/venue-details';
 
 /** The device's zone, as the default for an event that has none yet. */
 function deviceZone(): string {
@@ -93,7 +111,7 @@ function deviceZone(): string {
   }
 }
 
-const READINESS_TEXT: Readonly<Record<ReadinessItem, string>> = {
+const READINESS_TEXT: Readonly<Record<Exclude<ReadinessItem, 'themes'>, string>> = {
   title: 'Give the event a title',
   startsAt: 'Pick a date and a start time',
   duration: 'Say how long it runs',
@@ -104,6 +122,11 @@ const READINESS_TEXT: Readonly<Record<ReadinessItem, string>> = {
   costShare: 'The cost share has something to fix',
 };
 
+/** A checklist line; `themes` states the count, which is `event.min_theme_products`. */
+function readinessText(item: ReadinessItem, minThemeProducts: number): string {
+  return item === 'themes' ? themesRuleText(minThemeProducts) : READINESS_TEXT[item];
+}
+
 export default function EditEventScreen() {
   const theme = useTheme();
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
@@ -113,6 +136,12 @@ export default function EditEventScreen() {
   const [share, setShare] = useState<CostShareView | null>(null);
   const [schemes, setSchemes] = useState<readonly CostShareSchemeOption[]>([]);
   const [rules, setRules] = useState<EventFormRules | null>(null);
+  /**
+   * TASK-240 (q1347): the active venue types while the `venue_types` flag is
+   * on for this viewer, `null` while it is off — the venue filter and the
+   * Venue details section are then not drawn at all (the flag's own rule).
+   */
+  const [types, setTypes] = useState<readonly VenueType[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   /*
@@ -144,18 +173,24 @@ export default function EditEventScreen() {
       });
 
     try {
-      const [next, people, terms, options, limits] = await Promise.all([
+      const [next, people, terms, options, limits, flags] = await Promise.all([
         events.event(eventId),
         soften(events.participants(eventId), [] as readonly EventParticipant[]),
         soften(events.costShare(eventId), null),
         soften(events.schemes(eventId), [] as readonly CostShareSchemeOption[]),
         soften(events.formRules(), null),
+        // Never throws: a flag that cannot be resolved is off.
+        myFlagsOf(['venue_types']),
       ]);
+      const registry = flags.venue_types
+        ? await soften(venueTypes(), [] as readonly VenueType[])
+        : null;
       setEvent(next);
       setParticipants(people);
       setShare(terms);
       setSchemes(options);
       setRules(limits);
+      setTypes(registry);
       setFailure(first);
     } catch (caught) {
       setFailure(describeError(caught));
@@ -209,7 +244,8 @@ export default function EditEventScreen() {
     );
   }
 
-  const missing = sendReadiness(event, participants, share);
+  const minThemeProducts = rules?.minThemeProducts ?? 0;
+  const missing = sendReadiness(event, participants, share, minThemeProducts);
   const sendable = event.state === 'Draft' || event.state === 'PartiallyAccepted';
 
   return (
@@ -255,7 +291,17 @@ export default function EditEventScreen() {
           allowAi={allowAi}
           onSaved={read}
         />
-        <VenueSection event={event} onSaved={read} />
+        <VenueSection event={event} types={types} onSaved={read} />
+        {/* Keyed on the venue: the choices are the venue's own types, so a
+            different venue is a different form, read again. */}
+        {types === null ? null : (
+          <VenueDetailsSection
+            key={event.venueBusinessId ?? 'no-venue'}
+            eventId={event.id}
+            hasVenue={event.venueBusinessId !== null}
+            types={types}
+          />
+        )}
         <ThemesSection
           event={event}
           rules={rules}
@@ -288,6 +334,7 @@ export default function EditEventScreen() {
             eventId={event.id}
             eventType={event.type === 'date' ? 'date' : 'meetup'}
             missing={missing}
+            minThemeProducts={minThemeProducts}
           />
         ) : (
           <GlassSurface>
@@ -445,9 +492,20 @@ function DetailsSection({
   );
 }
 
-function VenueSection({ event, onSaved }: { event: EventView; onSaved: () => Promise<void> }) {
+function VenueSection({
+  event,
+  types,
+  onSaved,
+}: {
+  event: EventView;
+  /** The venue types to filter by; `null` while the `venue_types` flag is off. */
+  types: readonly VenueType[] | null;
+  onSaved: () => Promise<void>;
+}) {
   const theme = useTheme();
   const [selected, setSelected] = useState<readonly PickerOption[]>([]);
+  /** TASK-240: only venues offering this venue type; `null` is any venue. */
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -467,10 +525,25 @@ function VenueSection({ event, onSaved }: { event: EventView; onSaved: () => Pro
     })();
   }, [event.venueBusinessId]);
 
-  const search = useCallback(async (term: string): Promise<readonly PickerOption[]> => {
-    const page = await venues({ q: term });
-    return page.items.map((business_) => ({ id: business_.id, label: business_.name }));
-  }, []);
+  /*
+   * A new filter is a new function, so the picker searches the term again —
+   * `EntityPicker` re-runs when its `search` changes.
+   */
+  const filtering = types !== null;
+  const search = useCallback(
+    async (term: string): Promise<readonly PickerOption[]> => {
+      const page = await venues({
+        q: term,
+        ...(filtering && typeFilter !== null ? { venueTypeId: typeFilter } : {}),
+      });
+      return page.items.map((venue) => ({
+        id: venue.id,
+        label: venue.name,
+        hint: filtering ? venueTypesHint(venue.venueTypes) : undefined,
+      }));
+    },
+    [filtering, typeFilter],
+  );
 
   const save = useCallback(
     async (next: readonly PickerOption[]): Promise<void> => {
@@ -493,6 +566,37 @@ function VenueSection({ event, onSaved }: { event: EventView; onSaved: () => Pro
 
   return (
     <Section title="Venue" testID="section-venue">
+      {types === null || types.length === 0 ? null : (
+        <View style={{ gap: theme.space[2] }} testID="venue-type-filter">
+          <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
+            Kind of place
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+            <Tag
+              size="sm"
+              selected={typeFilter === null}
+              onToggle={() => setTypeFilter(null)}
+              accessibilityLabel="Any kind of place"
+              testID="venue-type-filter-any"
+            >
+              Any
+            </Tag>
+            {types.map((type) => (
+              <Tag
+                key={type.id}
+                size="sm"
+                selected={typeFilter === type.id}
+                // Pressing the chosen type again goes back to any.
+                onToggle={(on) => setTypeFilter(on ? type.id : null)}
+                accessibilityLabel={`Only venues with a ${type.name}`}
+                testID={`venue-type-filter-${type.id}`}
+              >
+                {type.name}
+              </Tag>
+            ))}
+          </View>
+        </View>
+      )}
       <EntityPicker
         label="Where"
         placeholder="Search venues"
@@ -516,6 +620,213 @@ function VenueSection({ event, onSaved }: { event: EventView; onSaved: () => Pro
   );
 }
 
+/**
+ * TASK-240 (`EVT-21`, q1347): what kind of place the event is held in and what
+ * it needs there — two courts, doubles, round robin.
+ *
+ * Its own save (`PUT /events/:id/venue-setup`), like every section. The
+ * choices are the API's: the venue's own types with a venue bound, every
+ * active type without one. The fields are the chosen type's `eventFields`
+ * from the registry, drawn by `VenueDetailFields`, checked here with
+ * `venueDetailsProblems` before anything is sent and by the API after.
+ */
+function VenueDetailsSection({
+  eventId,
+  hasVenue,
+  types,
+}: {
+  eventId: string;
+  hasVenue: boolean;
+  types: readonly VenueType[];
+}) {
+  const theme = useTheme();
+  const [setup, setSetup] = useState<EventVenueSetup | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [typeId, setTypeId] = useState<string | null>(null);
+  const [details, setDetails] = useState<VenueDetailsDraft>({});
+  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  /** Take what the API answered: the saved type, or the only choice there is. */
+  const adopt = useCallback((found: EventVenueSetup | null): void => {
+    setSetup(found);
+    const only = found?.choices.length === 1 ? (found.choices[0]?.id ?? null) : null;
+    setTypeId(found?.venueTypeId ?? only);
+    setDetails(found?.details ?? {});
+    setErrors({});
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    const start = async (): Promise<void> => {
+      try {
+        const found = await events.venueSetup(eventId);
+        if (live) adopt(found);
+      } catch (caught) {
+        if (live) setFailure(describeError(caught));
+      } finally {
+        if (live) setLoaded(true);
+      }
+    };
+    void start();
+    return () => {
+      live = false;
+    };
+  }, [adopt, eventId]);
+
+  /*
+   * The registry's definition first, because the API checks answers against
+   * today's type; the one the setup was read with only if the registry no
+   * longer lists it.
+   */
+  const fields =
+    typeId === null
+      ? []
+      : (types.find((type) => type.id === typeId)?.eventFields ??
+        (setup?.type?.id === typeId ? setup.type.eventFields : []));
+
+  const choose = (next: string): void => {
+    setTypeId(next);
+    // Answers belong to a type: another type starts empty, the saved one comes back.
+    setDetails(next === setup?.venueTypeId ? setup.details : {});
+    setErrors({});
+    setNotice(null);
+  };
+
+  const answer = (key: string, value: VenueDetailValue | undefined): void => {
+    setDetails((previous) => withAnswer(previous, key, value));
+    setNotice(null);
+  };
+
+  const write = async (venueTypeId: string | null): Promise<void> => {
+    setFailure(null);
+    setNotice(null);
+    if (venueTypeId !== null) {
+      const problems = venueDetailsProblems(fields, details);
+      if (problems.length > 0) {
+        setErrors(problemsByField(problems));
+        setFailure('Some answers need another look.');
+        return;
+      }
+    }
+    setBusy(true);
+    try {
+      const saved = await events.setVenueSetup(eventId, {
+        venueTypeId,
+        details: venueTypeId === null ? {} : compactVenueDetails(details),
+      });
+      adopt(saved);
+      setNotice(venueTypeId === null ? 'Venue details cleared.' : 'Venue details saved.');
+    } catch (caught) {
+      if (caught instanceof ApiError) setErrors(fieldErrorsByField(fieldErrorsOf(caught)));
+      setFailure(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const choices = setup?.choices ?? [];
+
+  return (
+    <Section title="Venue details" testID="section-venue-details">
+      {!loaded ? (
+        <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+          Loading…
+        </Text>
+      ) : choices.length === 0 ? (
+        <Text
+          style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
+          testID="venue-details-none"
+        >
+          {hasVenue
+            ? 'This venue has not listed what kind of place it is yet.'
+            : 'No kinds of place are available yet.'}
+        </Text>
+      ) : (
+        <>
+          <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+            {hasVenue
+              ? 'What you need at the venue. It sees these with the booking request.'
+              : 'What kind of place this is, and what the event needs there.'}
+          </Text>
+          <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
+            Kind of place (required)
+          </Text>
+          <Radio
+            label="Kind of place"
+            value={typeId ?? undefined}
+            onChange={choose}
+            options={choices.map((choice) => ({
+              value: choice.id,
+              label: choice.name,
+              disabled: busy,
+              ...(hasVenue && choice.units > 0 ? { description: `${unitsText(choice)} here` } : {}),
+            }))}
+            testID="venue-details-type"
+          />
+          {errors['venueTypeId'] === undefined ? null : (
+            <Text
+              accessibilityRole="alert"
+              style={{ ...theme.type.caption, color: theme.colors.danger }}
+              testID="venue-details-type-error"
+            >
+              {errors['venueTypeId']}
+            </Text>
+          )}
+          <VenueDetailFields
+            fields={fields}
+            details={details}
+            errors={errors}
+            onChange={answer}
+            disabled={busy}
+          />
+          {failure === null ? null : (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ ...theme.type.caption, color: theme.colors.danger }}
+              testID="venue-details-failure"
+            >
+              {failure}
+            </Text>
+          )}
+          {notice === null ? null : (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+              testID="venue-details-notice"
+            >
+              {notice}
+            </Text>
+          )}
+          <Button
+            onPress={() => void write(typeId)}
+            loading={busy}
+            disabled={busy || typeId === null}
+            testID="venue-details-save"
+          >
+            Save venue details
+          </Button>
+          {(setup?.venueTypeId ?? null) === null ? null : (
+            <Button
+              variant="ghost"
+              onPress={() => void write(null)}
+              disabled={busy}
+              testID="venue-details-clear"
+            >
+              Clear venue details
+            </Button>
+          )}
+        </>
+      )}
+      {!loaded || choices.length > 0 || failure === null ? null : (
+        <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>{failure}</Text>
+      )}
+    </Section>
+  );
+}
+
 function ThemesSection({
   event,
   rules,
@@ -532,6 +843,7 @@ function ThemesSection({
   onSaved: () => Promise<void>;
 }) {
   const theme = useTheme();
+  const minThemes = rules?.minThemeProducts ?? 0;
   const [selected, setSelected] = useState<readonly PickerOption[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [counting, setCounting] = useState<string | null>(null);
@@ -616,6 +928,21 @@ function ThemesSection({
         error={failure ?? undefined}
         testID="theme-picker"
       />
+      {/* TASK-240 (q1347): `event.min_theme_products`, below which Send is refused. */}
+      {minThemes > 0 && isCostShareEventType(event.type) ? (
+        <Text
+          style={{
+            ...theme.type.caption,
+            color:
+              event.themeProductIds.length < minThemes
+                ? theme.colors.danger
+                : theme.colors.foregroundSubtle,
+          }}
+          testID="theme-minimum"
+        >
+          {`${themesRuleText(minThemes)} before the invitations are sent.`}
+        </Text>
+      ) : null}
       {quantities === null
         ? null
         : selected.map((entry) => {
@@ -1065,10 +1392,12 @@ function SendSection({
   eventId,
   eventType,
   missing,
+  minThemeProducts,
 }: {
   eventId: string;
   eventType: 'meetup' | 'date';
   missing: readonly ReadinessItem[];
+  minThemeProducts: number;
 }) {
   const theme = useTheme();
   const keyFor = useIdempotencyKey();
@@ -1120,7 +1449,7 @@ function SendSection({
               testID={`readiness-${item}`}
               style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
             >
-              {`• ${READINESS_TEXT[item]}`}
+              {`• ${readinessText(item, minThemeProducts)}`}
             </Text>
           ))}
         </View>

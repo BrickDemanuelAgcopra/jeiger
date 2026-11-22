@@ -37,6 +37,11 @@ export interface EventBookingFacts {
   readonly partySize: number;
   /** Theme product ids in position order (`EVT-5`). */
   readonly themeProductIds: readonly string[];
+  /**
+   * TASK-240 (`EVT-21`): the venue type and the organizer's answers as one
+   * line, or null when none was given. Optional so a fake from before reads none.
+   */
+  readonly venueSetup?: string | null;
 }
 
 export interface EventBookingsPort {

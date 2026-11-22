@@ -88,6 +88,12 @@ export function SendPanel({
           </div>
         )}
         <EventFormError result={result} />
+        {/* TASK-240: too few Theme products — the API's sentence above, the way there here. */}
+        {result !== undefined && !result.ok && result.code === 'themes_required' ? (
+          <a href="#theme" className="self-start text-sm font-medium underline underline-offset-4">
+            {t('toTheme')}
+          </a>
+        ) : null}
         {result !== undefined && !result.ok && result.fieldErrors.length > 0 ? (
           <ul role="alert" className="flex flex-col gap-1 text-sm text-danger">
             {result.fieldErrors.map((error) => (

@@ -87,19 +87,13 @@ import type { BusinessRow } from '../entities/business.entity.js';
 import { HoursService } from '../hours/hours.service.js';
 import { BusinessService } from '../listing/business.service.js';
 import { VENUE_OCCUPANCY, type VenueOccupancyPort } from './venue-occupancy.port.js';
+import { VenueOffersService } from './venue-offers.service.js';
+import { VenueRejectedError } from './venue-rejected.error.js';
 
 /** The feature key `TAX-4` gates a venue on. */
 const VENUE_FEATURE = 'venue.book' as const;
 
-export class VenueRejectedError extends Error {
-  constructor(
-    readonly reason: 'not_found' | 'invalid' | 'too_large',
-    message: string,
-  ) {
-    super(message);
-    this.name = 'VenueRejectedError';
-  }
-}
+export { VenueRejectedError } from './venue-rejected.error.js';
 
 /**
  * What a booking needs to know about its venue (P44). The capacity is the
@@ -130,6 +124,8 @@ export class VenueService {
     private readonly hours: HoursService,
     @Inject(VENUE_INDEX) private readonly index: VenueIndexPort,
     @Optional() @Inject(VENUE_OCCUPANCY) private readonly occupancy?: VenueOccupancyPort,
+    // TASK-240: absent in a root built without it, where no venue offers a type.
+    @Optional() private readonly offers?: VenueOffersService,
   ) {}
 
   /**
@@ -230,15 +226,21 @@ export class VenueService {
     const radiusKm = query.radiusKm ?? (await this.config.get('search.default_radius_km', context));
     // One extra so `hasMore` is a fact rather than a guess, and a margin for
     // whatever eligibility removes.
-    const fetch = limit * 2 + 1;
+    // TASK-240: a venue-type filter is applied after the query too, so it
+    // over-fetches further rather than returning short pages.
+    const fetch = query.venueTypeId === undefined ? limit * 2 + 1 : limit * 4 + 1;
 
     const candidates = await this.candidates(query, radiusKm, fetch);
-    const eligible = await this.filterEligible(candidates);
+    const eligible = await this.filterByVenueType(
+      await this.filterEligible(candidates),
+      query.venueTypeId,
+    );
     const page = eligible.slice(0, limit);
 
-    const [badges, availability] = await Promise.all([
+    const [badges, availability, venueTypes] = await Promise.all([
       this.badges.badgesForMany(page, context),
       this.availabilityFor(page, query, now),
+      this.offers?.summariesFor(page.map((candidate) => candidate.id)) ?? new Map(),
     ]);
 
     return {
@@ -254,6 +256,7 @@ export class VenueService {
         categoryIds: candidate.categoryIds,
         badges: badges[index] ?? [],
         availability: availability[index] ?? null,
+        venueTypes: venueTypes.get(candidate.id) ?? [],
       })),
       hasMore: eligible.length > limit,
     };
@@ -438,6 +441,20 @@ export class VenueService {
     const categoryIds = await this.store.categoryIdsOf(businessId);
     const decision = await this.modes.eligible(VENUE_FEATURE, { categoryIds });
     return decision.eligible;
+  }
+
+  /** TASK-240: keep the venues offering `venueTypeId`; no filter keeps all. */
+  private async filterByVenueType<T extends { id: string }>(
+    candidates: readonly T[],
+    venueTypeId: string | undefined,
+  ): Promise<T[]> {
+    if (venueTypeId === undefined) return [...candidates];
+    if (this.offers === undefined || candidates.length === 0) return [];
+    const offering = await this.offers.offering(
+      candidates.map((candidate) => candidate.id),
+      venueTypeId,
+    );
+    return candidates.filter((candidate) => offering.has(candidate.id));
   }
 
   /**

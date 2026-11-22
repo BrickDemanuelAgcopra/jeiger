@@ -10,6 +10,7 @@
  * |---|---|---|
  * | `createEvent`, `copyEvent` | `POST /events`, `POST /events/:id/copy` | `@Requires(event.create.<type>)` |
  * | `saveEventDetails`, `setEventVenue`, `setEventThemes`, `setEventCover` | `PATCH /events/:id` | editor; online/hybrid asked in the service |
+ * | `setEventVenueSetup` | `PUT /events/:id/venue-setup` | editor; flag `venue_types` asked in the service |
  * | `setRecurrence` | `PUT /events/:id/recurrence` | `@Requires('event.recurring')` |
  * | `setCostShare` | `PUT /events/:id/cost-share` | `@Requires` `rps.challenge` or `event.create.<type>` |
  * | `sendInvitations` | `POST …/participants/publish-and-send` (a draft) or `POST …/participants/send` | `events.per_month` + `event.create.<type>`, or the kind alone; `Idempotency-Key` |
@@ -46,6 +47,7 @@ import {
   EventParticipantWriteSchema,
   EventPlanSuggestionSchema,
   EventTypeSchema,
+  EventVenueSetupWriteSchema,
   IdSchema,
   OrganizerEventSchema,
   PLANNED_HEADCOUNT_MIN,
@@ -57,6 +59,8 @@ import {
   answerRefusalOf,
   costShareSchemeSchema,
   resetsAtOf,
+  venueDetailsFromForm,
+  venueDetailsProblems,
   type RsvpAnswer,
   type EventPlanSuggestion,
   type FieldError,
@@ -70,6 +74,7 @@ import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { rememberPhoneCountry } from '@/lib/server/phone-countries';
 import { accessToken } from '@/lib/server/session';
+import { venueTypes } from '@/lib/server/taxonomy';
 import {
   failure,
   fromZod,
@@ -420,6 +425,72 @@ export async function setEventThemeQuantity(
     return success(null);
   } catch (error) {
     return fromApi(error, 'The quantity could not be saved.');
+  }
+}
+
+/**
+ * TASK-240 (PRD §12 q1347): `PUT /events/:id/venue-setup` — the venue type the
+ * event is held as and the details it asks (courts, singles or doubles, a
+ * banquet layout). An empty type clears it.
+ *
+ * The fields are read against the type the **API** lists, never a description
+ * the browser sent, with the contracts' own reader and checker, so a refusal
+ * lands beside its box before a request; the API judges again (the venue must
+ * offer the type) and its `details.<key>` problems come back the same way.
+ */
+export async function setEventVenueSetup(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const rawType = field(form, 'venueTypeId');
+  let body: { venueTypeId: string | null; details: Record<string, unknown> };
+  if (rawType === undefined) {
+    body = { venueTypeId: null, details: {} };
+  } else {
+    const type = (await venueTypes()).find((item) => item.id === rawType);
+    if (type === undefined) {
+      return failure('That venue type is not offered.', {
+        fieldErrors: [
+          { path: 'venueTypeId', code: 'unknown', message: 'Choose a venue type from the list.' },
+        ],
+      });
+    }
+    const details = venueDetailsFromForm(type.eventFields, (name) =>
+      form.getAll(name).filter((value): value is string => typeof value === 'string'),
+    );
+    const problems = venueDetailsProblems(type.eventFields, details);
+    if (problems.length > 0) {
+      return failure('Check the highlighted venue details.', {
+        fieldErrors: problems.map((problem) => ({
+          path: problem.path,
+          code: problem.code,
+          message: problem.message,
+        })),
+      });
+    }
+    body = { venueTypeId: type.id, details };
+  }
+
+  const parsed = EventVenueSetupWriteSchema.safeParse(body);
+  if (!parsed.success) return fromZod(parsed.error, 'Check the highlighted venue details.');
+
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'PUT',
+      path: `${eventPath(eventId)}/venue-setup`,
+      body: parsed.data,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The venue details could not be saved.');
   }
 }
 
@@ -862,7 +933,15 @@ export async function sendInvitations(
       idempotencyKey: key.data,
     });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 400) return costShareFailure(error);
+    if (error instanceof ApiError && error.status === 400) {
+      // TASK-240: too few Theme products — named so the panel can point at the section.
+      if (error.envelope.details?.['field'] === 'themeProductIds') {
+        return failure(error.envelope.message || 'Add a Theme product before sending.', {
+          code: 'themes_required',
+        });
+      }
+      return costShareFailure(error);
+    }
     return fromApi(error, 'The invitations could not be sent.');
   }
 

@@ -1114,9 +1114,10 @@
           "4": "Press Save. Each section saves on its own, so save before moving on."
         },
         "venue": {
-          "1": "Search for a venue registered on JEIGER and pick it.",
+          "1": "Search for a venue registered on JEIGER and pick it. Narrow the search by venue type, such as a pickleball court or a function room.",
           "2": "The venue gets a booking request and confirms it has room at that time.",
-          "3": "No venue? Leave it empty if you are meeting somewhere not on JEIGER."
+          "3": "Then choose the venue type and fill in its details: how many courts, singles or doubles, a seating layout. They travel with the request.",
+          "4": "No venue? Leave it empty if you are meeting somewhere not on JEIGER; you can still say what kind of place it is."
         },
         "theme": {
           "1": "Theme products are what the event is about: a dish, a ticket, an activity.",
@@ -1255,7 +1256,38 @@
       },
       "remaining": "{n} places left",
       "pick": "Choose {name} as the venue",
-      "choose": "Choose"
+      "choose": "Choose",
+      "typeFilter": "Venue type",
+      "anyType": "Any type",
+      "typesLabel": "Offers",
+      "typeChip": "{name} · {units, plural, one {# {noun}} other {# {noun}s}}"
+    },
+    "venueSetup": {
+      "heading": "Venue type and details",
+      "description": "Say what kind of place this is and what the event needs there, so the venue can prepare.",
+      "typeLabel": "Venue type",
+      "noType": "Not set",
+      "kind": {
+        "sport": "Sports",
+        "hospitality": "Hospitality"
+      },
+      "requiredLabel": "{label} (required)",
+      "rangeHint": "From {min} to {max}",
+      "unitHint": "In {unit}",
+      "choose": "Choose…",
+      "yes": "Yes",
+      "no": "No",
+      "unanswered": "No answer",
+      "problem": {
+        "required": "Answer this.",
+        "range": "Enter a number from {min} to {max}.",
+        "length": "Keep it to {max} characters.",
+        "number": "Enter a whole number.",
+        "option": "Choose one of the options."
+      },
+      "checkFields": "Check the highlighted details.",
+      "saved": "Venue details saved.",
+      "save": "Save venue details"
     },
     "theme": {
       "description": "The products this event is about. Up to {max}.",
@@ -1274,7 +1306,8 @@
       "each": "{price} each",
       "quantityOf": "How many of {name}",
       "quantityInvalid": "Enter a whole number from 1 to {max}.",
-      "quantitySaving": "{total} (saving…)"
+      "quantitySaving": "{total} (saving…)",
+      "minimum": "Add at least {min, plural, one {# product} other {# products}} before sending."
     },
     "participants": {
       "dateCap": "A Date Event is two people: you and one invitee.",
@@ -1366,10 +1399,12 @@
         "participants": "Add someone to invite.",
         "dateInvitee": "A Date Event invites exactly one person.",
         "scheme": "Choose how the cost is shared.",
-        "costShare": "Fix the cost-sharing errors."
+        "costShare": "Fix the cost-sharing errors.",
+        "themes": "Add at least one Theme product."
       },
       "send": "Send invitations",
-      "payoutNeeded": "With no venue, your guests pay their shares to you, so you need a payout account before you send."
+      "payoutNeeded": "With no venue, your guests pay their shares to you, so you need a payout account before you send.",
+      "toTheme": "Go to Theme"
     },
     "organizer": {
       "copy": "Copy event",
@@ -1520,7 +1555,8 @@
         "caption": "Scan to open this event. The code holds only its public link.",
         "png": "Download QR (PNG)",
         "svg": "Download QR (SVG)"
-      }
+      },
+      "venueSetup": "Venue set-up"
     },
     "mine": {
       "heading": "My events",

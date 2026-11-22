@@ -31,6 +31,8 @@ import {
   EventInvitationStyleSchema,
   EventPageSchema,
   EventParticipantListSchema,
+  EventVenueSetupSchema,
+  EventVenueSetupWriteSchema,
   EventViewSchema,
   OrganizerEventSchema,
   RsvpSettingsViewSchema,
@@ -45,6 +47,8 @@ import {
   type EventPage,
   type EventParticipant,
   type EventType,
+  type EventVenueSetup,
+  type EventVenueSetupWrite,
   type EventView,
   type OrganizerEvent,
   type RsvpAnswer,
@@ -105,6 +109,34 @@ export async function invitationStyle(eventId: string): Promise<EventInvitationS
 /** `GET /events/form-rules` — the limits the form states, resolved from `config`. */
 export async function formRules(): Promise<EventFormRules | null> {
   return optional(async () => api({ path: '/events/form-rules' }, EventFormRulesSchema.loose()));
+}
+
+/**
+ * `GET /events/:eventId/venue-setup` — the venue type the event is held as,
+ * its answers, and the types the organizer may choose (TASK-240, `EVT-21`).
+ * `null` when the route or the event is not there.
+ */
+export async function venueSetup(eventId: string): Promise<EventVenueSetup | null> {
+  return optional(async () =>
+    api({ path: `${eventPath(eventId)}/venue-setup` }, EventVenueSetupSchema.loose()),
+  );
+}
+
+/**
+ * `PUT /events/:eventId/venue-setup` — set (or, with `venueTypeId: null`,
+ * clear) the venue type and its answers. The body is parsed before it is sent,
+ * so a shape the API would refuse is a rejected promise here; a refused answer
+ * comes back as a 400 whose field errors name `details.<key>` (`fieldErrorsOf`).
+ */
+export async function setVenueSetup(
+  eventId: string,
+  input: EventVenueSetupWrite,
+): Promise<EventVenueSetup> {
+  const body = EventVenueSetupWriteSchema.parse(input);
+  return api(
+    { method: 'PUT', path: `${eventPath(eventId)}/venue-setup`, body },
+    EventVenueSetupSchema.loose(),
+  );
 }
 
 /** `GET /events/drafts/:draftId` — a product-card draft of this account's (`HOME-4`). */

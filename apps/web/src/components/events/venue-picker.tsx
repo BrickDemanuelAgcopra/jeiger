@@ -10,6 +10,10 @@
  * a filter: an unavailable venue is still listed and still pickable, because
  * the venue decides each request; the badge is what tells the organizer it is
  * likely to decline.
+ *
+ * TASK-240: with the flag `venue_types` on, a "Venue type" select beside the
+ * box narrows the search to venues offering that type (`venueTypeId`, a real
+ * filter), and each result shows what it offers as chips.
  */
 
 import { useActionState, useEffect, useId, useState } from 'react';
@@ -22,6 +26,11 @@ import { setEventVenue } from '@/actions/event.actions';
 import { EVENT_ADDRESS_ID, EventFields } from '@/components/events/event-fields';
 import { FormError } from '@/components/forms/form-parts';
 import { SearchMap } from '@/components/search/search-map';
+import {
+  VenueTypeChips,
+  VenueTypeSelect,
+  type VenueTypeOption,
+} from '@/components/events/venue-type-fields';
 
 export interface CurrentVenue {
   readonly id: string;
@@ -38,6 +47,8 @@ export interface VenuePickerProps {
   readonly durationMin: number | null;
   readonly partySize: number;
   readonly locked: boolean;
+  /** The active venue types to filter by; `null` while the flag `venue_types` is off. */
+  readonly venueTypes?: readonly VenueTypeOption[] | null;
 }
 
 /** How a hint reads as a badge tone. */
@@ -52,9 +63,12 @@ export function availabilityTone(
 
 export function VenuePicker(props: VenuePickerProps): React.JSX.Element {
   const { csrf, eventId, current, startsAt, durationMin, partySize, locked } = props;
+  const venueTypes = props.venueTypes ?? null;
   const t = useTranslations('events.venue');
   const router = useRouter();
   const resultsId = useId();
+  const typeFilterId = useId();
+  const [typeFilter, setTypeFilter] = useState('');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<readonly VenueResult[] | undefined>(undefined);
   const [searching, setSearching] = useState(false);
@@ -70,6 +84,7 @@ export function VenuePicker(props: VenuePickerProps): React.JSX.Element {
     setSearchFailed(false);
     const params = new URLSearchParams({ limit: '10' });
     if (query.trim().length > 0) params.set('q', query.trim());
+    if (venueTypes !== null && typeFilter.length > 0) params.set('venueTypeId', typeFilter);
     if (startsAt !== null) {
       params.set('startsAt', startsAt);
       if (durationMin !== null) params.set('durationMin', String(durationMin));
@@ -140,7 +155,7 @@ export function VenuePicker(props: VenuePickerProps): React.JSX.Element {
           {startsAt === null ? (
             <p className="text-xs text-foreground-muted">{t('setDateForAvailability')}</p>
           ) : null}
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <Input
               label={t('searchLabel')}
               value={query}
@@ -151,9 +166,21 @@ export function VenuePicker(props: VenuePickerProps): React.JSX.Element {
                   void search();
                 }
               }}
-              containerClassName="flex-1"
+              containerClassName="min-w-48 flex-1"
               aria-controls={resultsId}
             />
+            {venueTypes === null || venueTypes.length === 0 ? null : (
+              <div className="min-w-48 flex-1">
+                <VenueTypeSelect
+                  id={typeFilterId}
+                  label={t('typeFilter')}
+                  emptyLabel={t('anyType')}
+                  types={venueTypes}
+                  value={typeFilter}
+                  onChange={setTypeFilter}
+                />
+              </div>
+            )}
             <Button
               type="button"
               variant="secondary"
@@ -211,6 +238,7 @@ export function VenuePicker(props: VenuePickerProps): React.JSX.Element {
                           </Badge>
                         )}
                       </span>
+                      {venueTypes === null ? null : <VenueTypeChips types={venue.venueTypes} />}
                     </div>
                     <form action={formAction}>
                       <EventFields csrf={csrf} eventId={eventId} />

@@ -42,6 +42,7 @@ import {
   isOfficialEventType,
   isOrganizerEvent,
   schemeHidesCostInputs,
+  venueDetailLabel,
   withTrafficSource,
   type EventState,
 } from '@jeiger/contracts';
@@ -88,6 +89,7 @@ import {
   eventParticipants,
   eventRpsPayment,
   eventVenueBooking,
+  eventVenueSetup,
   eventInvitationStyle,
   eventView,
   myCohostInvitations,
@@ -202,6 +204,7 @@ export default async function EventPage({
     viewer,
     fundraising,
     donors,
+    venueSetup,
   ] = await Promise.all([
     // The cover, unless it is covered — an event page's banner has nowhere to
     // put the controls a cover needs (q633). The album below draws its own.
@@ -256,7 +259,23 @@ export default async function EventPage({
      */
     fundraisingKind ? fundraisingView(event.id) : Promise.resolve(null),
     fundraisingKind ? fundraisingDonors(event.id) : Promise.resolve(null),
+    // TASK-240: the venue type and its details; signed in only, and never fatal.
+    signedIn ? eventVenueSetup(event.id) : Promise.resolve(null),
   ]);
+  const setupType = venueSetup?.venueTypeId === null ? null : (venueSetup?.type ?? null);
+  const setupLines =
+    setupType === null || venueSetup === null
+      ? []
+      : setupType.eventFields.flatMap((field) => {
+          const value = venueSetup.details[field.key];
+          if (value === undefined) return [];
+          // Yes and No in the reader's language; the rest is the registry's own words.
+          const text =
+            typeof value === 'boolean'
+              ? t(value ? 'venueSetup.yes' : 'venueSetup.no')
+              : venueDetailLabel(field, value);
+          return [{ key: field.key, label: field.label, value: text }];
+        });
 
   const replies = new Map(
     await Promise.all(
@@ -672,7 +691,7 @@ export default async function EventPage({
         </section>
       )}
 
-      {venue === null && event.address === null ? null : (
+      {venue === null && event.address === null && setupType === null ? null : (
         <section aria-labelledby="venue-heading" className={glassPanel({ className: 'text-sm' })}>
           <h2 id="venue-heading" className="type-h3">
             {t('page.venue')}
@@ -696,6 +715,22 @@ export default async function EventPage({
             <p data-testid="venue-booking">
               {t('page.booking', { status: t(`page.bookingStatus.${booking.status}`) })}
             </p>
+          )}
+          {setupType === null ? null : (
+            <div className="flex flex-col gap-1" data-testid="venue-setup-summary">
+              <h3 className="type-label">{t('page.venueSetup')}</h3>
+              <p className="font-medium">{setupType.name}</p>
+              {setupLines.length === 0 ? null : (
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                  {setupLines.map((line) => (
+                    <div key={line.key} className="contents">
+                      <dt className="text-foreground-muted">{line.label}</dt>
+                      <dd>{line.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
           )}
         </section>
       )}

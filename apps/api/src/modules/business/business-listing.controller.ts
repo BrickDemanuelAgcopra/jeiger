@@ -48,6 +48,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import {
+  fieldErrorsFromZod,
+  VenueOffersWriteSchema,
+  type VenueOffersView,
+} from '@jeiger/contracts';
+
+import { asSubmitted } from '../../common/dto/as-submitted.js';
+import { ValidationFailedException } from '../../common/exceptions/validation-failed.exception.js';
 import { Requires } from '../entitlement/can/requires.decorator.js';
 import { RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
@@ -61,6 +69,7 @@ import {
   SetCategoriesDto,
   SetHighlightsDto,
   SetVenueCapabilityDto,
+  SetVenueTypesDto,
   UpdateBusinessDto,
 } from './dto/business.dto.js';
 import {
@@ -76,6 +85,7 @@ import {
 } from './dto/hours.dto.js';
 import { HoursRejectedError, HoursService } from './hours/hours.service.js';
 import { BusinessRejectedError, BusinessService } from './listing/business.service.js';
+import { VenueOfferProblemsError, VenueOffersService } from './venue/venue-offers.service.js';
 import { VenueRejectedError, VenueService } from './venue/venue.service.js';
 
 /** The permission every route on this controller is scoped by. */
@@ -90,6 +100,7 @@ export class BusinessListingController {
     private readonly businesses: BusinessService,
     private readonly hours: HoursService,
     private readonly venues: VenueService,
+    private readonly venueOffers: VenueOffersService,
   ) {}
 
   /**
@@ -435,6 +446,50 @@ export class BusinessListingController {
     return translate(async () => {
       const row = await this.venues.setCapability(params.businessId, body as never, principal.id);
       return { venueCapable: row.venueCapable, venueCapacity: row.venueCapacity };
+    });
+  }
+
+  /**
+   * TASK-240 (`BIZ-8`, PRD §12 q1347): the venue types this listing offers and
+   * the ones its categories let it add.
+   */
+  @Get('venue-types')
+  @RequiresPermission(EDIT, { scopeParam: 'businessId' })
+  @ApiOperation({ summary: 'The venue types this listing offers, and those it may add.' })
+  @ApiOkResponse({ description: '`VenueOffersView`.' })
+  async venueTypes(@Param() params: BusinessParamDto): Promise<VenueOffersView> {
+    return translate(async () => this.venueOffers.view(params.businessId));
+  }
+
+  /**
+   * Replace the offered venue types. Each must be open to this listing's
+   * categories, and its facility answers must fit the type's fields; every
+   * problem comes back as a field error (`items.0.details.surface`).
+   */
+  @Put('venue-types')
+  @RequiresPermission(EDIT, { scopeParam: 'businessId' })
+  @Requires('venue.book')
+  @ApiOperation({
+    summary: 'Set the venue types this listing offers, with units and facility details.',
+    description: 'Refused while the `venue_types` flag is off, or before the listing is a venue.',
+  })
+  @ApiOkResponse({ description: '`VenueOffersView`, as saved.' })
+  async setVenueTypes(
+    @CurrentUser() principal: Principal,
+    @Param() params: BusinessParamDto,
+    @Body() body: SetVenueTypesDto,
+  ): Promise<VenueOffersView> {
+    const parsed = VenueOffersWriteSchema.safeParse(asSubmitted(body));
+    if (!parsed.success) throw new ValidationFailedException(fieldErrorsFromZod(parsed.error));
+    return translate(async () => {
+      try {
+        return await this.venueOffers.replace(params.businessId, parsed.data, principal.id);
+      } catch (error) {
+        if (error instanceof VenueOfferProblemsError) {
+          throw new ValidationFailedException(error.fieldErrors);
+        }
+        throw error;
+      }
     });
   }
 }

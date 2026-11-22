@@ -29,6 +29,8 @@ export const TAXONOMY_AUDIT_ACTIONS = {
   catalogItemCreate: 'taxonomy.catalog_item.create',
   catalogItemUpdate: 'taxonomy.catalog_item.update',
   catalogItemDelete: 'taxonomy.catalog_item.delete',
+  venueTypeCreate: 'taxonomy.venue_type.create',
+  venueTypeUpdate: 'taxonomy.venue_type.update',
 } as const;
 
 /**
@@ -47,6 +49,7 @@ export const TAXONOMY_ENTITY_TYPES = {
   attributeOption: 'attribute_option',
   categoryEligibility: 'category_feature_eligibility',
   catalogItem: 'catalog_item',
+  venueType: 'venue_type',
 } as const;
 
 export type TaxonomyEntityType = (typeof TAXONOMY_ENTITY_TYPES)[keyof typeof TAXONOMY_ENTITY_TYPES];

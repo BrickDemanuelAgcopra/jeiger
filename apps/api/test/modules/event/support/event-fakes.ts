@@ -305,6 +305,8 @@ export const fakeConfig = (values: Record<string, unknown> = {}) =>
         'event.max_advance_days': 365,
         'event.max_duration_minutes': 10_080,
         'event.max_theme_products': 10,
+        // TASK-240: the catalogued default.
+        'event.min_theme_products': 1,
         'event.cancel_cutoff_minutes': 0,
         'event.participant_invites_per_day': 200,
         'event.max_participants': 50,

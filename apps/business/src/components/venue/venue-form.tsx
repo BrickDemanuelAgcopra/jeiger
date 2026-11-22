@@ -21,12 +21,22 @@
 
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Button, Input, Switch } from '@jeiger/ui';
+import {
+  VENUE_TEXT_MAX,
+  VENUE_TYPE_KINDS,
+  VENUE_UNITS_MAX,
+  type VenueDetailValue,
+  type VenueFieldDef,
+  type VenueOffersView,
+} from '@jeiger/contracts';
+import { Button, Checkbox, Input, RadioGroup, Select, Switch } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
-import { setVenueAction } from '@/actions/venue.actions';
+import { setVenueAction, setVenueTypesAction } from '@/actions/venue.actions';
 import { FormMessage } from '@/components/form-message';
+import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 import { rowsForDay, WEEKDAYS, type WeeklyHoursForm } from '@/lib/hours-form';
+import { VENUE_TYPE_FIELD, venueTypeControl } from '@/lib/venue-form';
 
 /** Venues take one booking window a day. The hours grid's argument, narrowed. */
 const ROWS = 1;
@@ -224,4 +234,249 @@ function asText(value: unknown): string {
 /** Minor units back to the decimal the form takes. Empty stays empty. */
 function asMinor(value: unknown): string {
   return typeof value === 'number' ? (value / 100).toFixed(2) : '';
+}
+
+/**
+ * What the venue offers (TASK-240, BIZ-8): one checkable card per venue type
+ * the listing may offer, grouped Sports / Hospitality. A ticked card asks how
+ * many units (courts, tables, rooms) and the type's facility questions, drawn
+ * from the field list an administrator keeps — nothing here knows what a
+ * pickleball court is. One Save replaces the whole set, so unticking a card
+ * and saving is how a type is withdrawn.
+ *
+ * Every control is named by its type's id (`type.<id>.detail.<key>`) and the
+ * action returns its refusals by that name, so an error lands beside the card
+ * it belongs to whatever order the cards were ticked in.
+ */
+export function VenueTypesForm({
+  businessId,
+  offers,
+  csrfField,
+}: {
+  readonly businessId: string;
+  readonly offers: VenueOffersView;
+  readonly csrfField: React.ReactNode;
+}): React.JSX.Element {
+  const t = useTranslations('venue.types');
+  const tApp = useTranslations('app');
+  const [state, action, pending] = useActionState<
+    ActionResult<{ count: number }> | undefined,
+    FormData
+  >(setVenueTypesAction, IDLE);
+
+  const offered = new Map(offers.items.map((item) => [item.venueTypeId, item]));
+  const [checked, setChecked] = useState<ReadonlySet<string>>(
+    () => new Set(offers.items.map((item) => item.venueTypeId)),
+  );
+  const errorOf = (name: string): string | undefined =>
+    state === undefined || state.ok
+      ? undefined
+      : state.fieldErrors.find((error) => error.path === name)?.message;
+
+  const availableIds = new Set(offers.available.map((type) => type.id));
+  const withdrawn = offers.items.filter((item) => !availableIds.has(item.venueTypeId)).length;
+
+  const toggle = (typeId: string, on: boolean): void => {
+    setChecked((previous) => {
+      const next = new Set(previous);
+      if (on) next.add(typeId);
+      else next.delete(typeId);
+      return next;
+    });
+  };
+
+  return (
+    // Dispatched from `onSubmit` (`submitWithoutReset`): a refused save keeps
+    // every ticked card and typed answer rather than React's post-action reset.
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-6">
+      {csrfField}
+      <input type="hidden" name="businessId" value={businessId} />
+
+      {withdrawn > 0 ? (
+        <p className="text-sm text-foreground-muted">{t('withdrawn', { count: withdrawn })}</p>
+      ) : null}
+      {offers.available.length === 0 ? (
+        <p className="text-sm text-foreground-muted">{t('none')}</p>
+      ) : null}
+
+      {VENUE_TYPE_KINDS.map((kind) => {
+        const types = offers.available.filter((type) => type.kind === kind);
+        if (types.length === 0) return null;
+        return (
+          <fieldset key={kind} className="space-y-3">
+            <legend className="type-label">{t(`kinds.${kind}`)}</legend>
+            <div className="grid gap-3">
+              {types.map((type) => {
+                const on = checked.has(type.id);
+                const offer = offered.get(type.id);
+                const cardError = errorOf(venueTypeControl(type.id));
+                return (
+                  <div
+                    key={type.id}
+                    data-venue-type={type.key}
+                    className="space-y-4 rounded-md border border-border bg-surface-muted p-4"
+                  >
+                    <Checkbox
+                      name={VENUE_TYPE_FIELD}
+                      value={type.id}
+                      checked={on}
+                      onCheckedChange={(value) => toggle(type.id, value === true)}
+                      label={type.name}
+                      description={type.description ?? undefined}
+                    />
+                    {cardError === undefined ? null : <FieldErrorText message={cardError} />}
+                    {on ? (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Input
+                          name={venueTypeControl(type.id, 'units')}
+                          type="number"
+                          min={1}
+                          max={VENUE_UNITS_MAX}
+                          inputMode="numeric"
+                          label={t('units', { noun: type.unitNoun })}
+                          defaultValue={offer?.units ?? 1}
+                          error={errorOf(venueTypeControl(type.id, 'units'))}
+                        />
+                        {type.facilityFields.map((field) => {
+                          const name = venueTypeControl(type.id, `detail.${field.key}`);
+                          return (
+                            <VenueFieldControl
+                              key={field.key}
+                              field={field}
+                              name={name}
+                              answer={offer?.details[field.key]}
+                              error={errorOf(name)}
+                            />
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      })}
+
+      <FormMessage state={state} success={tApp('saved')} />
+      <Button type="submit" loading={pending}>
+        {tApp('save')}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * One facility question, shaped by its type. A yes/no question is a radio
+ * group with a third "not stated" answer unless it is required, because a
+ * radio cannot be unticked and an optional question must be leavable; a
+ * multiple choice is checkboxes, which a phone can use and which show what is
+ * selected.
+ */
+function VenueFieldControl({
+  field,
+  name,
+  answer,
+  error,
+}: {
+  readonly field: VenueFieldDef;
+  readonly name: string;
+  readonly answer: VenueDetailValue | undefined;
+  readonly error: string | undefined;
+}): React.JSX.Element {
+  const t = useTranslations('venue.types');
+  const label = field.required ? `${field.label} ${t('requiredMark')}` : field.label;
+
+  if (field.type === 'number' || field.type === 'text') {
+    const number = field.type === 'number';
+    return (
+      <Input
+        name={name}
+        type={number ? 'number' : 'text'}
+        inputMode={number ? 'numeric' : undefined}
+        min={number ? field.min : undefined}
+        max={number ? field.max : undefined}
+        maxLength={number ? undefined : (field.maxLength ?? VENUE_TEXT_MAX)}
+        label={number && field.unit !== undefined ? `${label} (${field.unit})` : label}
+        hint={field.help}
+        defaultValue={typeof answer === 'number' || typeof answer === 'string' ? answer : ''}
+        error={error}
+      />
+    );
+  }
+
+  if (field.type === 'single_select') {
+    return (
+      <div className="space-y-1">
+        <Select
+          name={name}
+          label={label}
+          hint={field.help}
+          aria-invalid={error === undefined ? undefined : true}
+          defaultValue={typeof answer === 'string' ? answer : ''}
+          options={[
+            { value: '', label: t('unanswered') },
+            ...(field.options ?? []).map((option) => ({ value: option.key, label: option.label })),
+          ]}
+        />
+        {error === undefined ? null : <FieldErrorText message={error} />}
+      </div>
+    );
+  }
+
+  if (field.type === 'multi_select') {
+    const selected = Array.isArray(answer) ? answer : [];
+    return (
+      <fieldset className="space-y-2 sm:col-span-2">
+        <legend className="type-caption text-foreground-muted">{label}</legend>
+        {field.help === undefined ? null : (
+          <p className="type-caption text-foreground-subtle">{field.help}</p>
+        )}
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(field.options ?? []).map((option) => (
+            <Checkbox
+              key={option.key}
+              name={name}
+              value={option.key}
+              label={option.label}
+              defaultChecked={selected.includes(option.key)}
+            />
+          ))}
+        </div>
+        {error === undefined ? null : <FieldErrorText message={error} />}
+      </fieldset>
+    );
+  }
+
+  // `boolean`: yes, no, or (unless required) not stated.
+  const current = answer === true ? 'yes' : answer === false ? 'no' : 'unset';
+  return (
+    <fieldset className="space-y-2">
+      <legend className="type-caption text-foreground-muted">{label}</legend>
+      {field.help === undefined ? null : (
+        <p className="type-caption text-foreground-subtle">{field.help}</p>
+      )}
+      <RadioGroup
+        name={name}
+        layout="row"
+        defaultValue={field.required && current === 'unset' ? undefined : current}
+        aria-label={field.label}
+        options={[
+          { value: 'yes', label: t('yes') },
+          { value: 'no', label: t('no') },
+          ...(field.required ? [] : [{ value: 'unset', label: t('unanswered') }]),
+        ]}
+      />
+      {error === undefined ? null : <FieldErrorText message={error} />}
+    </fieldset>
+  );
+}
+
+function FieldErrorText({ message }: { readonly message: string }): React.JSX.Element {
+  return (
+    <p role="alert" className="type-caption text-danger">
+      {message}
+    </p>
+  );
 }

@@ -1,0 +1,208 @@
+/**
+ * What a venue offers — TASK-240 (`BIZ-8`, PRD §12 q1347, ADR-179).
+ *
+ * A venue-capable listing (`BIZ-4`) says which venue types it is — volleyball
+ * court, function room, hotel — how many units of each, and its answers to
+ * each type's facility fields. Which types it may choose is the registry's
+ * answer for its categories (`VenueTypeService.openTo`), so a hotel is offered
+ * "Hotel" and "Function room" and a dentist is offered nothing an administrator
+ * did not open to every venue.
+ *
+ * The set is replaced whole, under the business's advisory lock, with one audit
+ * row. The `venue_types` flag gates the write only: offers already saved are
+ * still read, by the dashboard and by the venue search.
+ */
+
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import {
+  compactVenueDetails,
+  venueDetailsProblems,
+  VenueOffersWriteSchema,
+  type FieldError,
+  type VenueOffer,
+  type VenueOffersView,
+  type VenueOffersWrite,
+  type VenueTypeSummary,
+} from '@jeiger/contracts';
+
+import { AuditService } from '../../config/audit.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
+import { VenueTypeService } from '../../taxonomy/venue-types/venue-type.service.js';
+import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
+import { BusinessEvents } from '../business.events.js';
+import { BusinessStore } from '../business.store.js';
+import { BusinessVenueTypeRow } from './business-venue-type.entity.js';
+import { VenueRejectedError } from './venue-rejected.error.js';
+
+/** A write whose items do not fit the types: one field error per problem. */
+export class VenueOfferProblemsError extends Error {
+  constructor(readonly fieldErrors: FieldError[]) {
+    super('The venue types are not valid.');
+    this.name = 'VenueOfferProblemsError';
+  }
+}
+
+@Injectable()
+export class VenueOffersService {
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly store: BusinessStore,
+    private readonly types: VenueTypeService,
+    private readonly flags: FlagsService,
+    private readonly audit: AuditService,
+    private readonly events: BusinessEvents,
+  ) {}
+
+  /** The dashboard's read: what is offered, and every type this listing may add. */
+  async view(businessId: string): Promise<VenueOffersView> {
+    const [items, available] = await Promise.all([
+      this.offersOf(businessId),
+      this.types.openTo(await this.store.categoryIdsOf(businessId)),
+    ]);
+    return { items, available };
+  }
+
+  async offersOf(businessId: string): Promise<VenueOffer[]> {
+    const rows = await this.dataSource
+      .getRepository(BusinessVenueTypeRow)
+      .find({ where: { businessId } });
+    return rows.map((row) => ({
+      venueTypeId: row.venueTypeId,
+      units: row.units,
+      details: row.details,
+    }));
+  }
+
+  /**
+   * Each listing's offers as search results show them, active types only, in
+   * the registry's order. One query for the page.
+   */
+  async summariesFor(businessIds: readonly string[]): Promise<Map<string, VenueTypeSummary[]>> {
+    const out = new Map<string, VenueTypeSummary[]>();
+    if (businessIds.length === 0) return out;
+    const rows = await this.dataSource
+      .getRepository(BusinessVenueTypeRow)
+      .createQueryBuilder('o')
+      .where('o.business_id = ANY(:ids)', { ids: [...businessIds] })
+      .getMany();
+    const types = await this.types.getMany(rows.map((row) => row.venueTypeId));
+    for (const row of rows) {
+      const type = types.get(row.venueTypeId);
+      if (type?.status !== 'active') continue;
+      const list = out.get(row.businessId) ?? [];
+      list.push({
+        id: type.id,
+        key: type.key,
+        kind: type.kind,
+        name: type.name,
+        unitNoun: type.unitNoun,
+        units: row.units,
+      });
+      out.set(row.businessId, list);
+    }
+    for (const list of out.values()) {
+      list.sort((a, b) => (types.get(a.id)?.position ?? 0) - (types.get(b.id)?.position ?? 0));
+    }
+    return out;
+  }
+
+  /** The listings among `businessIds` that offer `venueTypeId`. */
+  async offering(businessIds: readonly string[], venueTypeId: string): Promise<Set<string>> {
+    if (businessIds.length === 0) return new Set();
+    const rows = await this.dataSource
+      .getRepository(BusinessVenueTypeRow)
+      .createQueryBuilder('o')
+      .select('o.business_id', 'businessId')
+      .where('o.business_id = ANY(:ids)', { ids: [...businessIds] })
+      .andWhere('o.venue_type_id = :venueTypeId', { venueTypeId })
+      .getRawMany<{ businessId: string }>();
+    return new Set(rows.map((row) => row.businessId));
+  }
+
+  /** Replace the listing's offers. */
+  async replace(
+    businessId: string,
+    input: VenueOffersWrite,
+    actorId: string | null,
+  ): Promise<VenueOffersView> {
+    if (!(await this.flags.isOn('venue_types'))) {
+      throw new VenueRejectedError('invalid', 'Venue types are not available yet.');
+    }
+    const parsed = VenueOffersWriteSchema.safeParse(input);
+    if (!parsed.success)
+      throw new VenueRejectedError('invalid', 'The venue types are not well formed.');
+
+    const business = await this.store.findById(businessId);
+    if (business === undefined) throw new VenueRejectedError('not_found', 'No such business.');
+    if (!business.venueCapable && parsed.data.items.length > 0) {
+      throw new VenueRejectedError('invalid', 'Make the listing available as a venue first.');
+    }
+
+    const open = new Map(
+      (await this.types.openTo(await this.store.categoryIdsOf(businessId))).map((type) => [
+        type.id,
+        type,
+      ]),
+    );
+    const problems: FieldError[] = [];
+    const items = parsed.data.items.map((item, index) => {
+      const type = open.get(item.venueTypeId);
+      if (type === undefined) {
+        problems.push({
+          path: `items.${index}.venueTypeId`,
+          code: 'not_offered',
+          message: 'This listing cannot offer that venue type.',
+        });
+        return item;
+      }
+      for (const problem of venueDetailsProblems(type.facilityFields, item.details)) {
+        problems.push({
+          path: `items.${index}.${problem.path}`,
+          code: problem.code,
+          message: problem.message,
+        });
+      }
+      return {
+        venueTypeId: item.venueTypeId,
+        units: item.units,
+        details: compactVenueDetails(item.details),
+      };
+    });
+    if (problems.length > 0) throw new VenueOfferProblemsError(problems);
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+        `business_venue_types:${businessId}`,
+      ]);
+      const repository = manager.getRepository(BusinessVenueTypeRow);
+      const before = await repository.find({ where: { businessId } });
+      await repository.delete({ businessId });
+      if (items.length > 0) {
+        await repository.insert(
+          items.map((item) => ({
+            businessId,
+            venueTypeId: item.venueTypeId,
+            units: item.units,
+            details: item.details,
+          })),
+        );
+      }
+      await this.audit.record(
+        {
+          actorId,
+          action: BUSINESS_AUDIT_ACTIONS.venueTypesSet,
+          entityType: BUSINESS_ENTITY_TYPES.business,
+          entityId: businessId,
+          before: { venueTypes: before.map((row) => ({ id: row.venueTypeId, units: row.units })) },
+          after: { venueTypes: items.map((item) => ({ id: item.venueTypeId, units: item.units })) },
+        },
+        manager,
+      );
+    });
+
+    await this.events.updated({ businessId, change: 'venue', actorId });
+    return this.view(businessId);
+  }
+}

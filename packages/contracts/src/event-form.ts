@@ -106,6 +106,7 @@ export const READINESS_ITEMS = [
   'dateInvitee',
   'scheme',
   'costShare',
+  'themes',
 ] as const;
 export type ReadinessItem = (typeof READINESS_ITEMS)[number];
 
@@ -118,9 +119,12 @@ export type ReadinessItem = (typeof READINESS_ITEMS)[number];
  * (`CostShareView.errors`) is empty. The API is still the one that decides.
  */
 export function sendReadiness(
-  event: Pick<EventView, 'type' | 'title' | 'startsAt' | 'durationMin' | 'timezone'>,
+  event: Pick<EventView, 'type' | 'title' | 'startsAt' | 'durationMin' | 'timezone'> & {
+    readonly themeProductIds?: readonly string[];
+  },
   participants: readonly Pick<EventParticipant, 'id'>[],
   costShare: Pick<CostShareView, 'scheme' | 'errors'> | null,
+  minThemeProducts = 0,
 ): ReadinessItem[] {
   const missing: ReadinessItem[] = [];
   if (event.title === null || event.title.trim().length === 0) missing.push('title');
@@ -132,6 +136,8 @@ export function sendReadiness(
   if (isCostShareEventType(event.type)) {
     if (costShare?.scheme == null) missing.push('scheme');
     else if (costShare.errors.length > 0) missing.push('costShare');
+    // TASK-240 (q1347): `event.min_theme_products`, which publish also refuses.
+    if ((event.themeProductIds?.length ?? 0) < minThemeProducts) missing.push('themes');
   }
   return missing;
 }

@@ -49,13 +49,27 @@ export class EventFormRulesController {
 }
 
 export async function formRules(config: Pick<ConfigStore, 'get'>): Promise<EventFormRules> {
-  const [maxThemeProducts, maxTopics, maxParticipants, titleMaxLength, descriptionMaxLength] =
-    await Promise.all([
-      config.get('event.max_theme_products', {}),
-      config.get('taxonomy.max_topics_per_event', {}),
-      config.get('event.max_participants', {}),
-      config.get('event.title_max_length', {}),
-      config.get('event.description_max_length', {}),
-    ]);
-  return { maxThemeProducts, maxTopics, maxParticipants, titleMaxLength, descriptionMaxLength };
+  const [
+    maxThemeProducts,
+    maxTopics,
+    maxParticipants,
+    titleMaxLength,
+    descriptionMaxLength,
+    minThemeProducts,
+  ] = await Promise.all([
+    config.get('event.max_theme_products', {}),
+    config.get('taxonomy.max_topics_per_event', {}),
+    config.get('event.max_participants', {}),
+    config.get('event.title_max_length', {}),
+    config.get('event.description_max_length', {}),
+    config.get('event.min_theme_products', {}),
+  ]);
+  return {
+    maxThemeProducts,
+    minThemeProducts,
+    maxTopics,
+    maxParticipants,
+    titleMaxLength,
+    descriptionMaxLength,
+  };
 }

@@ -17,6 +17,7 @@
 import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
+  VenueTypeList,
   AttributeGroupWithAttributes,
   CatalogItem,
   Category,
@@ -40,6 +41,8 @@ import {
 } from './dto/taxonomy.dto.js';
 import { CategoryNotFoundError } from './categories/category.service.js';
 import { TopicService } from './topics/topic.service.js';
+import { VenueTypeService } from './venue-types/venue-type.service.js';
+import { VenueTypeListResponse } from './venue-types/venue-types.dto.js';
 
 @ApiTags('taxonomy')
 @Public()
@@ -50,7 +53,19 @@ export class TaxonomyController {
     private readonly topics: TopicService,
     private readonly attributes: AttributeService,
     private readonly catalogs: CatalogService,
+    private readonly venueTypes: VenueTypeService,
   ) {}
+
+  @Get('venue-types')
+  @ApiOperation({
+    summary: 'The active venue types and their fields (TASK-240, `TAX-5`).',
+    description:
+      'What the Create Event form and the venue dashboard render their venue-type sections from.',
+  })
+  @ApiOkResponse({ type: VenueTypeListResponse })
+  async venueTypeList(): Promise<VenueTypeList> {
+    return { items: await this.venueTypes.listActive() };
+  }
 
   @Get('categories')
   @ApiOperation({

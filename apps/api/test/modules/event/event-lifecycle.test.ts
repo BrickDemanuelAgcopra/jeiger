@@ -564,6 +564,34 @@ describe('publication (EVT-3)', () => {
     }
   });
 
+  // TASK-240 (PRD §12 q1347): a Meetup or Date Event is sent with a Theme product.
+  it('refuses to publish a Meetup with fewer than event.min_theme_products products', async () => {
+    store.seed(eventRow({ type: 'meetup' }));
+    const { service } = build(store);
+    try {
+      await service.publish(ACTOR, EVENT, false);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toMatchObject({
+        reason: 'invalid',
+        details: { field: 'themeProductIds', min: 1 },
+      });
+    }
+
+    await store.replaceThemes(EVENT, [PRODUCT]);
+    expect((await service.publish(ACTOR, EVENT, false)).status).toBe('published');
+  });
+
+  it('asks no product of a standard event, nor of any event when the minimum is 0', async () => {
+    store.seed(eventRow());
+    expect((await build(store).service.publish(ACTOR, EVENT, false)).status).toBe('published');
+
+    const OTHER_EVENT = 'eeeeeeee-0000-4000-8000-000000000002';
+    store.seed(eventRow({ id: OTHER_EVENT, type: 'date' }));
+    const { service } = build(store, { config: { 'event.min_theme_products': 0 } });
+    expect((await service.publish(ACTOR, OTHER_EVENT, false)).status).toBe('published');
+  });
+
   it('refuses a start inside event.min_lead_minutes, checked again at publish', async () => {
     store.seed(eventRow({ startsAt: new Date(Date.now() + 10 * 60_000) }));
     const { service } = build(store, { config: { 'event.min_lead_minutes': 60 } });

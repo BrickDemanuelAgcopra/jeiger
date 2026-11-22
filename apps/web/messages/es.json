@@ -1114,9 +1114,10 @@
           "4": "Pulsa Guardar. Cada sección se guarda por separado, así que guarda antes de seguir."
         },
         "venue": {
-          "1": "Busca un espacio registrado en JEIGER y elígelo.",
+          "1": "Busca un espacio registrado en JEIGER y elígelo. Puedes filtrar por tipo de espacio, como una pista de pickleball o un salón.",
           "2": "El espacio recibe una solicitud de reserva y confirma que tiene sitio a esa hora.",
-          "3": "¿Sin espacio? Déjalo vacío si quedáis en un sitio que no está en JEIGER."
+          "3": "Después elige el tipo de espacio y rellena sus detalles: cuántas pistas, individual o dobles, la disposición de las mesas. Viajan con la solicitud.",
+          "4": "¿Sin espacio? Déjalo vacío si quedáis en un sitio que no está en JEIGER; aun así puedes decir qué tipo de lugar es."
         },
         "theme": {
           "1": "Los productos del Tema son de lo que trata el evento: un plato, una entrada, una actividad.",
@@ -1255,7 +1256,38 @@
       },
       "remaining": "Quedan {n} plazas",
       "pick": "Elegir {name} como espacio",
-      "choose": "Elegir"
+      "choose": "Elegir",
+      "typeFilter": "Tipo de espacio",
+      "anyType": "Cualquier tipo",
+      "typesLabel": "Ofrece",
+      "typeChip": "{name} · {units, plural, one {# {noun}} other {# {noun}}}"
+    },
+    "venueSetup": {
+      "heading": "Tipo de espacio y detalles",
+      "description": "Indica qué tipo de lugar es y qué necesita el evento allí, para que el espacio pueda prepararse.",
+      "typeLabel": "Tipo de espacio",
+      "noType": "Sin indicar",
+      "kind": {
+        "sport": "Deportes",
+        "hospitality": "Hostelería"
+      },
+      "requiredLabel": "{label} (obligatorio)",
+      "rangeHint": "De {min} a {max}",
+      "unitHint": "En {unit}",
+      "choose": "Elige…",
+      "yes": "Sí",
+      "no": "No",
+      "unanswered": "Sin respuesta",
+      "problem": {
+        "required": "Responde a esto.",
+        "range": "Escribe un número del {min} al {max}.",
+        "length": "Máximo {max} caracteres.",
+        "number": "Escribe un número entero.",
+        "option": "Elige una de las opciones."
+      },
+      "checkFields": "Revisa los detalles marcados.",
+      "saved": "Detalles del espacio guardados.",
+      "save": "Guardar detalles del espacio"
     },
     "theme": {
       "description": "Los productos de los que trata este evento. Hasta {max}.",
@@ -1274,7 +1306,8 @@
       "each": "{price} cada uno",
       "quantityOf": "Cuántos de {name}",
       "quantityInvalid": "Escribe un número entero del 1 al {max}.",
-      "quantitySaving": "{total} (guardando…)"
+      "quantitySaving": "{total} (guardando…)",
+      "minimum": "Añade al menos {min, plural, one {# producto} other {# productos}} antes de enviar."
     },
     "participants": {
       "dateCap": "Un Date Event son dos personas: tú y una persona invitada.",
@@ -1366,10 +1399,12 @@
         "participants": "Añade a alguien a quien invitar.",
         "dateInvitee": "Un Date Event invita exactamente a una persona.",
         "scheme": "Elige cómo se reparte el coste.",
-        "costShare": "Corrige los errores del reparto."
+        "costShare": "Corrige los errores del reparto.",
+        "themes": "Añade al menos un producto del Tema."
       },
       "send": "Enviar invitaciones",
-      "payoutNeeded": "Sin local, tus invitados te pagan su parte a ti, así que necesitas una cuenta de cobros antes de enviar."
+      "payoutNeeded": "Sin local, tus invitados te pagan su parte a ti, así que necesitas una cuenta de cobros antes de enviar.",
+      "toTheme": "Ir al Tema"
     },
     "organizer": {
       "copy": "Copiar evento",
@@ -1520,7 +1555,8 @@
         "caption": "Escanéalo para abrir el evento. El código solo contiene su enlace público.",
         "png": "Descargar QR (PNG)",
         "svg": "Descargar QR (SVG)"
-      }
+      },
+      "venueSetup": "Preparación del espacio"
     },
     "mine": {
       "heading": "Mis eventos",

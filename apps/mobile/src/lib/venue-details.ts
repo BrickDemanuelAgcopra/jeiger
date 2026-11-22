@@ -1,0 +1,109 @@
+/**
+ * Venue types on the event form, the phone's own half (TASK-240, `EVT-21`,
+ * PRD §12 q1347).
+ *
+ * What a venue type asks and what counts as a valid answer are the contracts'
+ * (`VenueFieldDef`, `venueDetailsProblems`, `compactVenueDetails`), shared with
+ * the API and the web, so a field an administrator adds is drawn and checked
+ * here with no store release. What is left for this file is what only a phone
+ * has to decide: how a number typed into a text box becomes an answer, how a
+ * problem's `details.<key>` path finds its control, and the sentences.
+ */
+
+import type {
+  VenueDetailProblem,
+  VenueDetailValue,
+  VenueFieldDef,
+  VenueTypeSummary,
+} from '@jeiger/contracts';
+
+/** The answers as the form holds them; a blank answer is an absent key. */
+export type VenueDetailsDraft = Readonly<Record<string, VenueDetailValue>>;
+
+/**
+ * A number box's text as an answer. Digits are a whole number; empty is no
+ * answer; anything else is kept as typed so `venueDetailsProblems` names it
+ * ("Expected a whole number.") rather than the box silently dropping it —
+ * `venueDetailsFromForm`'s rule, for a control that hands over one string.
+ */
+export function numberAnswerOf(text: string): VenueDetailValue | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') return undefined;
+  return /^\d+$/u.test(trimmed) ? Number(trimmed) : trimmed;
+}
+
+/** The draft with one answer set, or removed when `value` is blank. */
+export function withAnswer(
+  draft: VenueDetailsDraft,
+  key: string,
+  value: VenueDetailValue | undefined,
+): VenueDetailsDraft {
+  const { [key]: _previous, ...rest } = draft;
+  if (
+    value === undefined ||
+    (typeof value === 'string' && value.length === 0) ||
+    (Array.isArray(value) && value.length === 0)
+  ) {
+    return rest;
+  }
+  return { ...rest, [key]: value };
+}
+
+/**
+ * Problems, and the API's field errors, keyed by the field they name.
+ * `details.players_per_side` → `players_per_side`; anything else (the type
+ * itself, `venueTypeId`) keeps its path.
+ */
+export function problemsByField(
+  problems: readonly Pick<VenueDetailProblem, 'path' | 'message'>[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const problem of problems) {
+    const key = problem.path.startsWith('details.')
+      ? problem.path.slice('details.'.length)
+      : problem.path;
+    out[key] ??= problem.message;
+  }
+  return out;
+}
+
+/** The same, from the `{ path: message }` map `fieldErrorsOf` answers. */
+export function fieldErrorsByField(
+  errors: Readonly<Record<string, string>>,
+): Record<string, string> {
+  return problemsByField(Object.entries(errors).map(([path, message]) => ({ path, message })));
+}
+
+/** "Whole number, 2 to 6 players": what a number box takes, under its label. */
+export function numberHint(field: VenueFieldDef): string {
+  const unit = field.unit === undefined ? '' : ` ${field.unit}`;
+  if (field.min !== undefined && field.max !== undefined) {
+    return `Whole number, ${String(field.min)} to ${String(field.max)}${unit}`;
+  }
+  if (field.min !== undefined) return `Whole number, at least ${String(field.min)}${unit}`;
+  if (field.max !== undefined) return `Whole number, at most ${String(field.max)}${unit}`;
+  return field.unit === undefined ? 'Whole number' : `Whole number of ${field.unit}`;
+}
+
+/** A field's label as drawn: required ones say so in words, not only a mark. */
+export function fieldLabel(field: Pick<VenueFieldDef, 'label' | 'required'>): string {
+  return field.required ? `${field.label} (required)` : field.label;
+}
+
+/** "2 courts", "1 room": how many of a type a venue offers. */
+export function unitsText(summary: Pick<VenueTypeSummary, 'units' | 'unitNoun'>): string {
+  return `${String(summary.units)} ${summary.unitNoun}${summary.units === 1 ? '' : 's'}`;
+}
+
+/** A venue search row's line under its name: "Pickleball court (4 courts) · Function room (1 room)". */
+export function venueTypesHint(
+  types: readonly Pick<VenueTypeSummary, 'name' | 'units' | 'unitNoun'>[],
+): string | undefined {
+  if (types.length === 0) return undefined;
+  return types.map((type) => `${type.name} (${unitsText(type)})`).join(' · ');
+}
+
+/** The Themes rule, as the section states it and as the send checklist names it. */
+export function themesRuleText(minThemeProducts: number): string {
+  return `Add at least ${String(minThemeProducts)} Theme product${minThemeProducts === 1 ? '' : 's'}`;
+}

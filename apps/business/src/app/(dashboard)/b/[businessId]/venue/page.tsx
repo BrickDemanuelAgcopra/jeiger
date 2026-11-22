@@ -32,11 +32,12 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { CsrfField } from '@/components/csrf-field';
-import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
-import { VenueForm } from '@/components/venue/venue-form';
+import { VenueForm, VenueTypesForm } from '@/components/venue/venue-form';
 import { can } from '@/lib/membership';
-import { businessDetail } from '@/lib/server/business';
+import { businessDetail, venueOffers } from '@/lib/server/business';
+import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
 
 const EDIT = 'permission.business.edit';
@@ -56,7 +57,17 @@ export default async function VenuePage({
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
 
-  const detail = await businessDetail(businessId);
+  const [detail, flags] = await Promise.all([
+    businessDetail(businessId),
+    myFlagsOf(['venue_types']),
+  ]);
+  /*
+   * Venue types (TASK-240) are read only when they can be drawn: the flag is
+   * on (`GET /flags/evaluate`, because no route carries `@Requires()` for it)
+   * and the listing is already a venue — the write refuses one that is not.
+   */
+  const capable = detail.ok && detail.data.venueCapable;
+  const offers = flags.venue_types && capable ? await venueOffers(businessId) : undefined;
 
   return (
     <>
@@ -75,6 +86,23 @@ export default async function VenuePage({
           <ReadNotice reason={detail.reason} />
         )}
       </Panel>
+      {flags.venue_types && detail.ok ? (
+        <Panel title={t('types.title')} description={t('types.explainer')}>
+          {!capable ? (
+            <EmptyNotice>{t('types.notCapable')}</EmptyNotice>
+          ) : offers === undefined ? null : !offers.ok ? (
+            <ReadNotice reason={offers.reason} />
+          ) : offers.data.available.length === 0 && offers.data.items.length === 0 ? (
+            <EmptyNotice>{t('types.none')}</EmptyNotice>
+          ) : (
+            <VenueTypesForm
+              businessId={businessId}
+              offers={offers.data}
+              csrfField={<CsrfField />}
+            />
+          )}
+        </Panel>
+      ) : null}
     </>
   );
 }

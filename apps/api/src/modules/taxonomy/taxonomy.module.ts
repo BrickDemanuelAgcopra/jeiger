@@ -63,6 +63,9 @@ import { TaxonomyEvents } from './taxonomy.events.js';
 import { AdminTopicsController } from './topics/admin-topics.controller.js';
 import { TopicService } from './topics/topic.service.js';
 import { TaxonomyStagingSeedContributor } from './staging-seed.contributor.js';
+import { AdminVenueTypesController } from './venue-types/admin-venue-types.controller.js';
+import { VenueTypeRow } from './venue-types/venue-type.entity.js';
+import { VenueTypeService } from './venue-types/venue-type.service.js';
 
 @Global()
 @Module({
@@ -77,6 +80,7 @@ import { TaxonomyStagingSeedContributor } from './staging-seed.contributor.js';
       CategoryAttributeGroupRow,
       CategoryFeatureEligibilityRow,
       CatalogItemRow,
+      VenueTypeRow,
     ]),
   ],
   controllers: [
@@ -88,6 +92,7 @@ import { TaxonomyStagingSeedContributor } from './staging-seed.contributor.js';
     AdminAttributeOptionsController,
     AdminCategoryEligibilityController,
     AdminCatalogsController,
+    AdminVenueTypesController,
   ],
   providers: [
     CategoryStore,
@@ -96,6 +101,7 @@ import { TaxonomyStagingSeedContributor } from './staging-seed.contributor.js';
     AttributeService,
     CatalogService,
     CategoryEligibilityService,
+    VenueTypeService,
     // Registers itself into `ModeEligibilityRegistry` in its own
     // `onModuleInit` — the contributor pattern, so `can()` never imports this
     // module.
@@ -105,6 +111,6 @@ import { TaxonomyStagingSeedContributor } from './staging-seed.contributor.js';
     // so `db:seed:staging` never learns this module's tables (P41 · TASK-041a).
     TaxonomyStagingSeedContributor,
   ],
-  exports: [CategoryService, TopicService, AttributeService, CatalogService],
+  exports: [CategoryService, TopicService, AttributeService, CatalogService, VenueTypeService],
 })
 export class TaxonomyModule {}

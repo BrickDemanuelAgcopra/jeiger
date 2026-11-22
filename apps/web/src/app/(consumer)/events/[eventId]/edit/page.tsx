@@ -41,6 +41,8 @@ import {
   isOrganizerEvent,
   participantCapFor,
   themeQuantitiesOf,
+  type EventVenueSetup,
+  type VenueType,
 } from '@jeiger/contracts';
 
 import { AiPlanner } from '@/components/events/ai-planner';
@@ -57,6 +59,7 @@ import { ParticipantsForm } from '@/components/events/participants-form';
 import { ThemePicker } from '@/components/events/theme-picker';
 import { SectionGuideNav } from '@/components/events/section-guide-nav';
 import { VenuePicker } from '@/components/events/venue-picker';
+import { VenueSetupForm } from '@/components/events/venue-setup-form';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
@@ -69,6 +72,7 @@ import {
   eventParticipants,
   eventSchemes,
   eventView,
+  eventVenueSetup,
   eventCohosts,
   eventInvitationStyle,
   invitationStyleTemplates,
@@ -77,11 +81,12 @@ import {
   rsvpSettings,
   themeProducts,
 } from '@/lib/server/events';
+import { myFlagsOf } from '@/lib/server/flags';
 import { cardImages, drawableUnasked, viewerImage } from '@/lib/server/media';
 import { phoneCountryOptions, viewerPhoneDefault } from '@/lib/server/phone-countries';
 import { hasSessionCookie } from '@/lib/server/session';
 import { friends, peopleIn } from '@/lib/server/social';
-import { topics } from '@/lib/server/taxonomy';
+import { topics, venueTypes } from '@/lib/server/taxonomy';
 import { MeetupGuestsPanel } from '@/components/events/meetup-guests-panel';
 import { MeetupInvitePanel } from '@/components/events/meetup-invite-panel';
 import { meetupGuestList, meetupRsvpSettings } from '@/lib/server/meetup-guests';
@@ -90,7 +95,7 @@ import { meetupGuestList, meetupRsvpSettings } from '@/lib/server/meetup-guests'
 const GUIDE_STEPS = {
   plan: 2,
   details: 4,
-  venue: 3,
+  venue: 4,
   theme: 3,
   participants: 3,
   'cost-share': 3,
@@ -137,6 +142,7 @@ export default async function EditEventPage({
     gates,
     rsvp,
     formRules,
+    flags,
   ] = await Promise.all([
     getTranslations('events'),
     getLocale(),
@@ -167,8 +173,29 @@ export default async function EditEventPage({
     eventTypeTakesRsvps(event.type) ? rsvpSettings(event.id) : Promise.resolve(null),
     // P100j: the builder's rules for this organizer; `null` for anybody else.
     eventTypeTakesRsvps(event.type) ? rsvpFormRules(event.id) : Promise.resolve(null),
+    // TASK-240: venue types (the search filter and the set-up), behind `venue_types`.
+    myFlagsOf(['venue_types']),
   ]);
   if (rules === null) notFound();
+
+  const [typeRegistry, venueSetup]: readonly [readonly VenueType[], EventVenueSetup | null] =
+    flags.venue_types ? await Promise.all([venueTypes(), eventVenueSetup(event.id)]) : [[], null];
+  // The full entries for the types this event may be set up as (their fields).
+  const setupTypes =
+    venueSetup === null
+      ? []
+      : [
+          ...typeRegistry.filter((type) => venueSetup.choices.some((c) => c.id === type.id)),
+          ...(venueSetup.type !== null &&
+          !typeRegistry.some((type) => type.id === venueSetup.type?.id)
+            ? [venueSetup.type]
+            : []),
+        ];
+  // Only a type whose fields this page can draw is offered.
+  const setupChoices =
+    venueSetup === null
+      ? []
+      : venueSetup.choices.filter((choice) => setupTypes.some((type) => type.id === choice.id));
 
   const [images, people, cover] = await Promise.all([
     cardImages(theme.map((product) => ({ id: product.id, imageIds: product.images }))),
@@ -200,7 +227,9 @@ export default async function EditEventPage({
       ? await eventCohosts(event.id)
       : { open: false, manage: false, max: 1, items: [] };
   const editable = event.status === 'draft' || event.status === 'published';
-  const missing = sendReadiness(event, participants, costShare);
+  // TASK-240: a Meetup or Date Event is sent with at least this many Theme products.
+  const minThemes = costShareKind === null ? 0 : rules.minThemeProducts;
+  const missing = sendReadiness(event, participants, costShare, minThemes);
   const timeZones = Intl.supportedValuesOf('timeZone');
 
   // TASK-177: the Canva status is asked only where `can()` already allows it.
@@ -332,13 +361,36 @@ export default async function EditEventPage({
           durationMin={event.durationMin}
           partySize={participants.length + 1}
           locked={negotiating || !editable}
+          venueTypes={
+            flags.venue_types
+              ? typeRegistry.map((type) => ({ id: type.id, name: type.name, kind: type.kind }))
+              : null
+          }
         />
+        {venueSetup === null || setupChoices.length === 0 ? null : (
+          <VenueSetupForm
+            csrf={csrf}
+            eventId={event.id}
+            choices={setupChoices.map((choice) => ({
+              id: choice.id,
+              name: choice.name,
+              kind: choice.kind,
+            }))}
+            types={setupTypes}
+            saved={{ venueTypeId: venueSetup.venueTypeId, details: venueSetup.details }}
+            locked={negotiating || !editable}
+          />
+        )}
       </Section>
 
       <Section
         id="theme"
         title={t('edit.sections.theme')}
-        description={t('theme.description', { max: rules.maxThemeProducts })}
+        description={
+          minThemes > 0
+            ? `${t('theme.description', { max: rules.maxThemeProducts })} ${t('theme.minimum', { min: minThemes })}`
+            : t('theme.description', { max: rules.maxThemeProducts })
+        }
       >
         <ThemePicker
           csrf={csrf}

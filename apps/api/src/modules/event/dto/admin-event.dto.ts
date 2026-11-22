@@ -186,6 +186,7 @@ export class AdminEventAttributeKeysResponse {
 
 export class AdminEventLimitsResponse {
   @ApiProperty() maxThemeProducts!: number;
+  @ApiProperty() minThemeProducts!: number;
   @ApiProperty() maxTopics!: number;
   @ApiProperty() maxParticipants!: number;
   @ApiProperty() titleMaxLength!: number;

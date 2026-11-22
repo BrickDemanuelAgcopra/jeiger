@@ -36,6 +36,7 @@ import {
   CategoryFeatureEligibilitySchema,
   CategorySchema,
   TopicSchema,
+  VenueTypeListSchema,
   type Attribute,
   type AttributeGroup,
   type AttributeGroupWithAttributes,
@@ -45,6 +46,7 @@ import {
   type CategoryFeatureEligibility,
   type ContentCatalog,
   type Topic,
+  type VenueType,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -91,6 +93,17 @@ export async function listCategories(query: CategoryQuery = {}): Promise<ReadRes
  */
 export async function publicCategories(): Promise<ReadResult<Category[]>> {
   return parsed(await readApi<unknown>('/taxonomy/categories'), CategorySchema.array());
+}
+
+/* ------------------------------------------------------------ venue types */
+
+/**
+ * Every venue type, disabled ones included (TASK-240, `permission.taxonomy.read`).
+ * There is no read by id: the editor finds its row in this list.
+ */
+export async function listVenueTypes(): Promise<ReadResult<VenueType[]>> {
+  const result = parsed(await readApi<unknown>('/admin/venue-types'), VenueTypeListSchema);
+  return result.ok ? { ok: true, data: result.data.items } : result;
 }
 
 /* ----------------------------------------------------------------- topics */

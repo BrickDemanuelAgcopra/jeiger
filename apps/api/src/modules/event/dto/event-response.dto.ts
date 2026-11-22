@@ -267,6 +267,7 @@ export function toParticipantResponse(view: ParticipantView): ParticipantRespons
 /** P52 · `GET /events/form-rules`. */
 export class EventFormRulesResponse {
   @ApiProperty({ description: '`event.max_theme_products`.' }) maxThemeProducts!: number;
+  @ApiProperty({ description: '`event.min_theme_products` (TASK-240).' }) minThemeProducts!: number;
   @ApiProperty({ description: '`taxonomy.max_topics_per_event`.' }) maxTopics!: number;
   @ApiProperty({ description: '`event.max_participants`.' }) maxParticipants!: number;
   @ApiProperty({ description: '`event.title_max_length`.' }) titleMaxLength!: number;

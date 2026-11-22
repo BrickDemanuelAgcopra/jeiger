@@ -34,6 +34,7 @@ import {
   EventWaitlistEntryViewSchema,
   EventWaitlistLineSchema,
   EventPageSchema,
+  EventVenueSetupSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -64,6 +65,7 @@ import {
   type EventPage,
   type EventParticipant,
   type EventView,
+  type EventVenueSetup,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -388,6 +390,19 @@ export async function commentReplies(commentId: string): Promise<readonly EventC
 /** The venue booking the event produced (`EVT-4`), for the organizer. */
 export async function eventVenueBooking(eventId: string): Promise<VenueBooking | null> {
   return readSignedIn(`${eventPath(eventId)}/venue-booking`, VenueBookingSchema);
+}
+
+/**
+ * TASK-240: the event's venue type and its details (`GET …/venue-setup`), for
+ * anybody who may see the event. `null` signed out, refused or unreadable —
+ * the set-up is an extra, never a reason for the page to fail.
+ */
+export async function eventVenueSetup(eventId: string): Promise<EventVenueSetup | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/venue-setup`, EventVenueSetupSchema);
+  } catch {
+    return null;
+  }
 }
 
 /** Whether this account has a calendar subscription URL. */

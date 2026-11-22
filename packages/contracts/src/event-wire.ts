@@ -203,6 +203,8 @@ export const IntegrationStartSchema = z
 export const EventFormRulesSchema = z
   .object({
     maxThemeProducts: z.int().min(0),
+    /** TASK-240: `event.min_theme_products`. Defaulted for the release before. */
+    minThemeProducts: z.int().min(0).default(0),
     maxTopics: z.int().min(0),
     maxParticipants: z.int().min(0),
     titleMaxLength: z.int().min(1),

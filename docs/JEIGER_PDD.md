@@ -791,6 +791,21 @@ Validation errors are returned as structured field errors so the form can highli
 ### 8.5 Venue booking
 `event.confirmed` (or `event.sent` if config `venue.request_on_send=true`) → `venue_bookings` row → routed into the business inbox as a "Venue request" thread with Accept / Decline / Propose time actions. Acceptance blocks capacity for the slot; Restaurant Suite integration can later map this to tables/rooms.
 
+### 8.5a Venue types and an event's venue set-up (`TAX-5`, `BIZ-8`, `EVT-21`; TASK-240, ADR-179)
+`venue_types(id, key UNIQUE, kind sport|hospitality, name, description, unit_noun, status, position,
+category_ids uuid[], facility_fields jsonb, event_fields jsonb)` is the administrator's registry
+(`/admin/venue-types`, `permission.taxonomy.*`; public `GET /taxonomy/venue-types`). A type is open to a
+business under one of its categories or beneath one (`venueTypeOpenTo`; no category = every venue).
+`business_venue_types(business_id, venue_type_id, units 1–999, details)` is what a venue offers
+(`GET|PUT /businesses/:id/venue-types`, `permission.business.edit` + `venue.book`, replaced whole under the
+business's advisory lock, audited `business.venue_types.set`). `event_venue_setups(event_id PK, venue_type_id,
+details)` is how one event uses it (`GET|PUT /events/:id/venue-setup`): the type must be one the venue offers,
+or any active type for an address; answers are checked by `venueDetailsProblems` against the type's
+`event_fields`; a set-up the venue no longer offers reads as none. `GET /businesses/venues?venueTypeId=`
+filters after the query and each result carries `venueTypes`. `EVENT_BOOKINGS.factsFor` adds `venueSetup`,
+printed on the venue request. Publishing a Meetup or Date Event (Send) refuses fewer than
+`event.min_theme_products` Theme products. Writes are gated by the flag `venue_types`.
+
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live
   states; `open` → `expired` after `services.lead_rules.projectOpenDays`, settled by whichever read or write
@@ -2140,6 +2155,7 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 | `settlement.retry_schedule_hours` (region) | [24, 48] | Saved-card retries after a decline — P77 (q482) |
 | `settlement.max_attempts` (region) | 3 | Saved-card attempts per share, the first included — P77 (q482) |
 | `settlement.deposit_retained_on_cancel` (region) | true | An organizer cancellation after the venue accepted keeps the venue's deposit — P77 (q481) |
+| `event.min_theme_products` (brand) | 1 | Theme products a Meetup or Date Event needs before Send; 0 turns the rule off — TASK-240 (q1347) |
 | `settlement.dispute_report_reason` | `payment_dispute` | The `report_reasons` key a disputed share is filed under — P77 (q485) |
 | `settlement.sweep_cron` / `settlement.sweep_batch_size` | `*/15 * * * *` / 200 | The sweep that re-drives charge times, retries, reminders, windows and payouts — P77 |
 | `event.counter.auto_reverify_venue` | false | Re-request venue on venue counter-proposal |

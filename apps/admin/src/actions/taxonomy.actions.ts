@@ -25,6 +25,8 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import type { Route } from 'next';
 import {
   CatalogItemCreateSchema,
   CatalogItemUpdateSchema,
@@ -39,6 +41,12 @@ import { failure, fromZod, success, type ActionResult } from '@/actions/action-r
 import { authorise } from '@/actions/guard';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
+import {
+  readVenueTypeCreateForm,
+  readVenueTypePatchForm,
+  VENUES_PATH,
+  venueTypePath,
+} from '@/lib/venue-types';
 
 /* ------------------------------------------------------------- categories */
 
@@ -419,6 +427,87 @@ export async function deleteCatalogItemAction(
   } catch (error) {
     return apiFailure(error, 'That item could not be removed.');
   }
+}
+
+/* ------------------------------------------------------------ venue types */
+
+/**
+ * Create a venue type (TASK-240, PRD TAX-5, q1347): `POST /admin/venue-types`.
+ *
+ * Both field lists arrive as one JSON field each (rows of boxes) and are
+ * judged by `VenueTypeWriteSchema` here before any request, so a row's refusal
+ * lands under that row; the API's 409 (key taken) and 422 (a category that is
+ * not one) come back as its own sentence and paths. Success redirects with a
+ * closed-list `?done=` — the list the page draws must be re-read, and a
+ * `refresh()` after a returned success left it stale.
+ */
+export async function createVenueTypeAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const read = readVenueTypeCreateForm(form);
+  if (!read.ok) {
+    return failure('That venue type could not be created as written.', {
+      fieldErrors: read.fieldErrors,
+      code: 'validation_failed',
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: '/admin/venue-types',
+      body: read.input,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error, 'That venue type could not be created.');
+  }
+  revalidatePath(VENUES_PATH);
+  redirect(`${VENUES_PATH}?done=venue_type_created` as Route);
+}
+
+/**
+ * Edit a venue type: `PATCH /admin/venue-types/:id`. Nothing is deleted —
+ * a type is withdrawn by setting its status to `disabled`, which keeps every
+ * answer venues and events already gave.
+ */
+export async function updateVenueTypeAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That venue type could not be identified.');
+
+  const read = readVenueTypePatchForm(form);
+  if (!read.ok) {
+    return failure('That venue type could not be saved as written.', {
+      fieldErrors: read.fieldErrors,
+      code: 'validation_failed',
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'PATCH',
+      path: `/admin/venue-types/${encodeURIComponent(id)}`,
+      body: read.input,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error, 'That venue type could not be saved.');
+  }
+  revalidatePath(VENUES_PATH);
+  revalidatePath(venueTypePath(id));
+  redirect(`${VENUES_PATH}?done=venue_type_saved` as Route);
 }
 
 /* ----------------------------------------------------------------- shared */

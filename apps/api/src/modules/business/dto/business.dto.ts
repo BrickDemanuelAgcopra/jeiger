@@ -197,6 +197,18 @@ export class SetHighlightsDto {
   highlights!: string[];
 }
 
+/** TASK-240 (`BIZ-8`): the venue types a listing offers, replaced whole. */
+export class SetVenueTypesDto {
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object' },
+    description:
+      '`{ venueTypeId, units, details }` per type; validated by `VenueOffersWriteSchema`.',
+  })
+  @IsArray()
+  items!: unknown[];
+}
+
 export class SetVenueCapabilityDto {
   @ApiProperty()
   @IsBoolean()
@@ -356,6 +368,14 @@ export class VenueSearchQueryDto {
   @IsOptional()
   @IsUUID('4')
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'TASK-240: only venues offering this venue type.',
+  })
+  @IsOptional()
+  @IsUUID('all')
+  venueTypeId?: string;
 
   @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
   @IsOptional()

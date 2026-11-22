@@ -34,14 +34,26 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import {
+  fieldErrorsFromZod,
+  VenueOffersViewSchema,
+  VenueOffersWriteSchema,
+  type FieldError,
+  type VenueOffersView,
+} from '@jeiger/contracts';
 
-import { fromZod, success, type ActionResult } from '@/actions/action-result';
+import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { apiFailure } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
-import { VenueFormSchema, parseVenueForm } from '@/lib/venue-form';
+import {
+  parseVenueForm,
+  parseVenueOffersForm,
+  VenueFormSchema,
+  venueOfferControlOf,
+} from '@/lib/venue-form';
 
 const EDIT = 'permission.business.edit';
 
@@ -72,4 +84,75 @@ export async function setVenueAction(
   } catch (error) {
     return apiFailure(error);
   }
+}
+
+/**
+ * What the venue offers (TASK-240, BIZ-8): the whole set of venue types, with
+ * units and facility answers, replaced in one `PUT`.
+ *
+ * The field lists are re-read from the API here rather than trusted from the
+ * page that drew the form, so a field an administrator added since is asked
+ * for. Every refusal — this parser's, the schema's, the API's — comes back
+ * named by **control** (`type.<id>.detail.surface`), because the API answers
+ * by index and the form is a set of cards, not a list. The flag
+ * (`venue_types`), an ineligible category (`reason: 'mode'`) and a listing
+ * that is not yet a venue are the API's refusals, shown as its own sentence.
+ */
+export async function setVenueTypesAction(
+  _previous: ActionResult<{ count: number }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ count: number }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+
+  const path = `/businesses/${encodeURIComponent(businessId)}/venue-types`;
+  const forward = await forwardedFromHeaders();
+
+  let available: VenueOffersView['available'];
+  try {
+    const view = VenueOffersViewSchema.safeParse(
+      await apiFetch<unknown>({ path, accessToken: allowed.auth.token, forward }),
+    );
+    if (!view.success) return failure('The venue types could not be read. Please try again.');
+    available = view.data.available;
+  } catch (error) {
+    return apiFailure(error);
+  }
+
+  const parsed = parseVenueOffersForm(form, available);
+  const controlOf = (error: FieldError): FieldError => ({
+    ...error,
+    path: venueOfferControlOf(error.path, parsed.order),
+  });
+
+  const body = VenueOffersWriteSchema.safeParse(parsed.body);
+  if (!body.success || parsed.problems.length > 0) {
+    const schemaErrors = body.success ? [] : fieldErrorsFromZod(body.error).map(controlOf);
+    return failure('Some venue type details need attention.', {
+      fieldErrors: [...parsed.problems, ...schemaErrors],
+      code: 'validation_failed',
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward,
+    });
+  } catch (error) {
+    const refused = apiFailure(error);
+    return refused.ok
+      ? refused
+      : failure(refused.message, {
+          fieldErrors: refused.fieldErrors.map(controlOf),
+          ...(refused.code === undefined ? {} : { code: refused.code }),
+        });
+  }
+
+  revalidatePath(businessPath(businessId, 'venue'));
+  return success({ count: body.data.items.length });
 }

@@ -78,6 +78,7 @@ export * from './business.js';
 export * from './business-actions.js';
 export * from './business-page.js';
 export * from './venue-booking.js';
+export * from './venue-types.js';
 export * from './group.js';
 // P100a · `NET-1`: Pro Networks.
 export * from './networks.js';

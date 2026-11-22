@@ -14,7 +14,13 @@ import 'server-only';
  */
 
 import { cacheLife, cacheTag } from 'next/cache';
-import type { Category, CategoryKind, Topic } from '@jeiger/contracts';
+import {
+  VenueTypeListSchema,
+  type Category,
+  type CategoryKind,
+  type Topic,
+  type VenueType,
+} from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
 
@@ -57,6 +63,27 @@ export async function topics(): Promise<readonly Topic[]> {
 
   try {
     return await apiFetch<Topic[]>({ path: '/taxonomy/topics' });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * TASK-240 (PRD §12 q1347): the active venue types, with the fields an event
+ * held at each one asks (`GET /taxonomy/venue-types`). Parsed with the wire
+ * schema, and an empty list when unreachable: the venue search then has no
+ * type filter and the Create Event form no "Venue type" section.
+ */
+export async function venueTypes(): Promise<readonly VenueType[]> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(TAXONOMY_CACHE_TAG);
+
+  try {
+    const parsed = VenueTypeListSchema.safeParse(
+      await apiFetch<unknown>({ path: '/taxonomy/venue-types' }),
+    );
+    return parsed.success ? parsed.data.items : [];
   } catch {
     return [];
   }
