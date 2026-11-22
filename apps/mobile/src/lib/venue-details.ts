@@ -14,6 +14,9 @@ import type {
   VenueDetailProblem,
   VenueDetailValue,
   VenueFieldDef,
+  VenueHoldRefusal,
+  VenueResult,
+  VenueTier,
   VenueTypeSummary,
 } from '@jeiger/contracts';
 
@@ -106,4 +109,47 @@ export function venueTypesHint(
 /** The Themes rule, as the section states it and as the send checklist names it. */
 export function themesRuleText(minThemeProducts: number): string {
   return `Add at least ${String(minThemeProducts)} Theme product${minThemeProducts === 1 ? '' : 's'}`;
+}
+
+/* ---------------------------------------------------- TASK-241c–f, the phone */
+
+/** The web's words for a tier (`events.venue.tiers`), word for word. */
+export const VENUE_TIER_WORDS = {
+  listed: 'Listed (unclaimed)',
+  claimed: 'Claimed',
+  verified: 'Verified',
+  licensed: 'Verified licence',
+} as const satisfies Record<VenueTier, string>;
+
+/** A venue search row's hint: its types, its tier, and whether it is only a place. */
+export function venueResultHint(
+  venue: Pick<VenueResult, 'venueTypes' | 'tier' | 'bookable'>,
+  withTypes: boolean,
+): string | undefined {
+  const parts = [
+    withTypes ? venueTypesHint(venue.venueTypes) : undefined,
+    venue.tier === undefined ? undefined : VENUE_TIER_WORDS[venue.tier],
+    venue.bookable === false ? 'Location only — no booking' : undefined,
+  ].filter((part): part is string => part !== undefined);
+  return parts.length === 0 ? undefined : parts.join(' · ');
+}
+
+/** The web's sentences for a refused hold (`events.venueHold.refusals`), word for word. */
+export const VENUE_HOLD_REFUSAL_TEXT = {
+  off: 'Instant booking is not available.',
+  no_venue: 'Choose a venue first.',
+  no_slot: 'Set the date, start time and duration first; the courts are held for that slot.',
+  no_setup: 'Choose what the venue is used as in Venue details first.',
+  not_instant: 'This venue takes requests: it is asked when you send, and answers in its inbox.',
+  tier: 'This venue is not verified for instant booking yet, so it is asked when you send.',
+  notice: 'This is too soon for instant booking at this venue, so it is asked when you send.',
+  unit_taken:
+    'Not enough courts are free for this slot. Change the time, or the venue is asked when you send.',
+  already_booked: 'This event already has a request or booking at the venue.',
+} as const satisfies Record<VenueHoldRefusal, string>;
+
+/** "7:05" left of a hold, from the clock captured when the screen read it. */
+export function holdTimeLeft(expiresAt: string, now: number): string {
+  const left = Math.max(0, Math.floor((Date.parse(expiresAt) - now) / 1000));
+  return `${String(Math.floor(left / 60))}:${String(left % 60).padStart(2, '0')}`;
 }

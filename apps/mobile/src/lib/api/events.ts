@@ -34,6 +34,9 @@ import {
   EventVenueSetupSchema,
   EventVenueSetupWriteSchema,
   EventViewSchema,
+  VenueFacilityPaymentSchema,
+  VenueHoldOptionsSchema,
+  VenueHoldWriteSchema,
   OrganizerEventSchema,
   RsvpSettingsViewSchema,
   RsvpViewSchema,
@@ -51,6 +54,8 @@ import {
   type EventVenueSetupWrite,
   type EventView,
   type OrganizerEvent,
+  type VenueFacilityPayment,
+  type VenueHoldOptions,
   type RsvpAnswer,
   type RsvpResponse,
   type RsvpSettingsView,
@@ -137,6 +142,51 @@ export async function setVenueSetup(
     { method: 'PUT', path: `${eventPath(eventId)}/venue-setup`, body },
     EventVenueSetupSchema.loose(),
   );
+}
+
+/**
+ * TASK-241c (`EVT-22`): may this event hold its venue's courts now, which are
+ * free for its slot, and the hold it has. `null` for anybody but the organizer.
+ */
+export async function venueHold(eventId: string): Promise<VenueHoldOptions | null> {
+  return optional(async () =>
+    api({ path: `${eventPath(eventId)}/venue-hold` }, VenueHoldOptionsSchema),
+  );
+}
+
+/**
+ * Hold the courts for the hold window (the venue's first free ones when none
+ * are named). A refusal is a 409 whose `details.reason` is a `VenueHoldRefusal`.
+ */
+export async function holdVenue(
+  eventId: string,
+  unitIds?: readonly string[],
+): Promise<VenueHoldOptions> {
+  const body = VenueHoldWriteSchema.parse(
+    unitIds === undefined || unitIds.length === 0 ? {} : { unitIds: [...unitIds] },
+  );
+  return api(
+    { method: 'POST', path: `${eventPath(eventId)}/venue-hold`, body },
+    VenueHoldOptionsSchema,
+  );
+}
+
+/** Give the hold back. */
+export async function releaseVenueHold(eventId: string): Promise<void> {
+  await apiVoid({ method: 'DELETE', path: `${eventPath(eventId)}/venue-hold` });
+}
+
+/**
+ * TASK-241d: what the organizer owes the venue for the courts. `null` when
+ * nothing is owed (an empty body), or for anybody else. The card itself is
+ * taken on the web page (`venuePaymentUrl`): this app carries no Stripe SDK.
+ */
+export async function venuePayment(eventId: string): Promise<VenueFacilityPayment | null> {
+  try {
+    return await api({ path: `${eventPath(eventId)}/venue-payment` }, VenueFacilityPaymentSchema);
+  } catch {
+    return null;
+  }
 }
 
 /** `GET /events/drafts/:draftId` — a product-card draft of this account's (`HOME-4`). */

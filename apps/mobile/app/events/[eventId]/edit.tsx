@@ -80,6 +80,7 @@ import {
 import { AiDescription } from '@/components/events/AiDescription';
 import { AiPlanner } from '@/components/events/AiPlanner';
 import { VenueDetailFields } from '@/components/events/VenueDetailFields';
+import { VenueHoldSection } from '@/components/events/VenueHoldSection';
 import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
 import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -96,8 +97,8 @@ import {
   fieldErrorsByField,
   problemsByField,
   themesRuleText,
+  venueResultHint,
   unitsText,
-  venueTypesHint,
   withAnswer,
   type VenueDetailsDraft,
 } from '@/lib/venue-details';
@@ -142,6 +143,8 @@ export default function EditEventScreen() {
    * Venue details section are then not drawn at all (the flag's own rule).
    */
   const [types, setTypes] = useState<readonly VenueType[] | null>(null);
+  /** TASK-241h: instant booking and the court payment, each behind its flag. */
+  const [courtFlags, setCourtFlags] = useState({ instant: false, payments: false });
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   /*
@@ -180,7 +183,7 @@ export default function EditEventScreen() {
         soften(events.schemes(eventId), [] as readonly CostShareSchemeOption[]),
         soften(events.formRules(), null),
         // Never throws: a flag that cannot be resolved is off.
-        myFlagsOf(['venue_types']),
+        myFlagsOf(['venue_types', 'venue_instant_book', 'venue_facility_payment']),
       ]);
       const registry = flags.venue_types
         ? await soften(venueTypes(), [] as readonly VenueType[])
@@ -191,6 +194,10 @@ export default function EditEventScreen() {
       setSchemes(options);
       setRules(limits);
       setTypes(registry);
+      setCourtFlags({
+        instant: flags.venue_instant_book,
+        payments: flags.venue_facility_payment,
+      });
       setFailure(first);
     } catch (caught) {
       setFailure(describeError(caught));
@@ -300,6 +307,15 @@ export default function EditEventScreen() {
             eventId={event.id}
             hasVenue={event.venueBusinessId !== null}
             types={types}
+          />
+        )}
+        {event.venueBusinessId === null || (!courtFlags.instant && !courtFlags.payments) ? null : (
+          <VenueHoldSection
+            key={event.venueBusinessId}
+            eventId={event.id}
+            instantOn={courtFlags.instant}
+            paymentsOn={courtFlags.payments}
+            locked={event.status !== 'draft' && event.status !== 'published'}
           />
         )}
         <ThemesSection
@@ -539,7 +555,8 @@ function VenueSection({
       return page.items.map((venue) => ({
         id: venue.id,
         label: venue.name,
-        hint: filtering ? venueTypesHint(venue.venueTypes) : undefined,
+        // TASK-241h: the types, the tier and "Location only", as the web picker shows them.
+        hint: venueResultHint(venue, filtering),
       }));
     },
     [filtering, typeFilter],
