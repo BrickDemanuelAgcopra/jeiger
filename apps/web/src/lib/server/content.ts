@@ -285,6 +285,8 @@ export interface ReviewListRequest {
   readonly sort?: ReviewSort;
   readonly minRating?: number;
   readonly hasMedia?: boolean;
+  /** TASK-241g: only reviews labelled Verified booking. */
+  readonly verifiedOnly?: boolean;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -296,6 +298,7 @@ export async function reviews(
   if (request.sort !== undefined) params.set('sort', request.sort);
   if (request.minRating !== undefined) params.set('minRating', String(request.minRating));
   if (request.hasMedia !== undefined) params.set('hasMedia', String(request.hasMedia));
+  if (request.verifiedOnly === true) params.set('verifiedOnly', 'true');
   params.set('limit', String(request.limit ?? 20));
   if (request.offset !== undefined) params.set('offset', String(request.offset));
 

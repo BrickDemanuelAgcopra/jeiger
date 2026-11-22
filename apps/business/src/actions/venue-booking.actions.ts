@@ -41,6 +41,7 @@
 
 import { revalidatePath } from 'next/cache';
 import {
+  VenueBookingAcceptSchema,
   VenueBookingNoteSchema,
   VenueBookingProposeTimeSchema,
   instantOfZoned,
@@ -105,8 +106,18 @@ async function decide(form: FormData, decision: keyof typeof PATHS): Promise<Boo
   const allowed = await authorise(form, businessId, DECIDE);
   if (!allowed.ok) return allowed;
 
-  const body = decision === 'propose_time' ? parseProposal(form) : parseNote(form);
-  if (!body.ok) return body;
+  const parsedBody = decision === 'propose_time' ? parseProposal(form) : parseNote(form);
+  if (!parsedBody.ok) return parsedBody;
+  // TASK-241a follow-up: the courts the venue ticked; none ticked is "the first free ones".
+  const unitIds = decision === 'accept' ? form.getAll('unitId').map(String) : [];
+  const accept = VenueBookingAcceptSchema.safeParse({
+    ...parsedBody.data,
+    ...(unitIds.length === 0 ? {} : { unitIds }),
+  });
+  if (decision === 'accept' && !accept.success) {
+    return failure('Those courts could not be read. Please choose again.');
+  }
+  const body = decision === 'accept' && accept.success ? success(accept.data) : parsedBody;
 
   let updated: VenueBooking;
   try {

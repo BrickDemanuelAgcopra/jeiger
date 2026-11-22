@@ -166,6 +166,12 @@ export class ReviewQueryDto {
   @IsBoolean()
   recommended?: boolean;
 
+  @ApiPropertyOptional({ description: 'TASK-241g: only reviews labelled Verified booking.' })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  verifiedOnly?: boolean;
+
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()
   @IsString()

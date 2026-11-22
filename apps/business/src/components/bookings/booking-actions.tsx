@@ -35,8 +35,9 @@ import {
   canTransitionVenueBooking,
   type VenueBooking,
   type VenueBookingStatus,
+  type VenueUnitChoices,
 } from '@jeiger/contracts';
-import { Button, Input } from '@jeiger/ui';
+import { Button, Checkbox, Input } from '@jeiger/ui';
 
 import {
   acceptBookingAction,
@@ -60,6 +61,12 @@ export interface BookingActionCopy {
   readonly declined: string;
   readonly proposed: string;
   readonly settled: string;
+  /** TASK-241a follow-up: the court picker on Accept. */
+  readonly units?: {
+    readonly legend: string;
+    readonly hint: string;
+    readonly taken: string;
+  };
 }
 
 export function BookingActions({
@@ -68,7 +75,10 @@ export function BookingActions({
   timezone,
   csrfField,
   copy,
+  unitChoices = null,
 }: {
+  /** TASK-241a follow-up: the courts this acceptance may give; null when not in play. */
+  readonly unitChoices?: VenueUnitChoices | null;
   readonly booking: VenueBooking;
   readonly businessId: string;
   /** The venue's IANA zone — what the typed date and time are read as. */
@@ -116,6 +126,25 @@ export function BookingActions({
             success={copy.accepted}
             className="space-y-2"
           >
+            {unitChoices === null || copy.units === undefined ? null : (
+              <fieldset className="space-y-2" data-testid="booking-units">
+                <legend className="type-label">
+                  {copy.units.legend.replace('{count}', String(unitChoices.requested))}
+                </legend>
+                <div className="flex flex-wrap gap-3">
+                  {unitChoices.units.map((unit) => (
+                    <Checkbox
+                      key={unit.id}
+                      name="unitId"
+                      value={unit.id}
+                      disabled={!unit.free}
+                      label={unit.free ? unit.label : `${unit.label} (${copy.units?.taken ?? ''})`}
+                    />
+                  ))}
+                </div>
+                <p className="text-xs text-foreground-muted">{copy.units.hint}</p>
+              </fieldset>
+            )}
             <Submit data-testid="booking-accept">{copy.accept}</Submit>
           </ActionForm>
         ) : null}

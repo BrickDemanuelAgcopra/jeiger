@@ -306,6 +306,12 @@ export const ReviewQuerySchema = z
     hasText: z.boolean().optional(),
     hasMedia: z.boolean().optional(),
     recommended: z.boolean().optional(),
+    /**
+     * TASK-241g (`REV-4`): only reviews labelled "Verified booking" — Amazon's
+     * "Verified purchase" filter: a choice the reader makes, never a default.
+     * Ignored while `reviews_verified_booking` is off.
+     */
+    verifiedOnly: z.boolean().optional(),
     /** A `review_liked` / `review_went_wrong` catalogue key. */
     feedbackKey: z.string().trim().min(1).max(100).optional(),
     /*

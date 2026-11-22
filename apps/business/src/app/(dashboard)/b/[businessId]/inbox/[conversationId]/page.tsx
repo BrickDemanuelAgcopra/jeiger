@@ -61,7 +61,7 @@ import { can } from '@/lib/membership';
 import { businessDetail } from '@/lib/server/business';
 import { messages, thread } from '@/lib/server/inbox';
 import { membership, viewerId } from '@/lib/server/memberships';
-import { venueBooking, venueBookings } from '@/lib/server/venue-bookings';
+import { venueBooking, venueBookingUnits, venueBookings } from '@/lib/server/venue-bookings';
 
 const INBOX = 'permission.inbox.manage';
 const DECIDE = 'permission.reservation.manage';
@@ -231,6 +231,7 @@ async function VenueRequestPanel({
           timezone={timezone ?? 'UTC'}
           csrfField={<CsrfField />}
           copy={await bookingActionCopy()}
+          unitChoices={await venueBookingUnits(businessId, booking.id)}
         />
       </div>
     </Panel>

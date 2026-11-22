@@ -18,6 +18,7 @@ import {
   MANAGER,
   NOW,
   OTHER_EVENT,
+  OTHER_VENUE,
   THIRD_EVENT,
   VENUE,
   bookingRow,
@@ -178,5 +179,38 @@ describe('courts on acceptance (TASK-241a)', () => {
     const booking = store.seed(bookingRow({ partySize: 4 }));
     await service.decide(VENUE, booking.id, 'accept', {}, MANAGER, NOW);
     expect(store.bookingUnits.get(booking.id)).toEqual(['pb-1', 'pb-2']);
+  });
+});
+
+describe('the court picker on Accept (TASK-241a follow-up)', () => {
+  it('lists the set-up type’s courts, free or not for the slot, and how many it asks for', async () => {
+    const { service, store } = setup();
+    const half = store.seed(bookingRow({ eventId: OTHER_EVENT, partySize: 4 }));
+    await service.decide(VENUE, half.id, 'accept', { unitIds: ['half-a'] }, MANAGER, NOW);
+
+    const pickle = store.seed(bookingRow({ partySize: 4 }));
+    const choices = await service.unitChoices(VENUE, pickle.id, NOW);
+    expect(choices?.requested).toBe(2);
+    expect(choices?.units.map((choice) => [choice.id, choice.free])).toEqual([
+      ['pb-1', false],
+      ['pb-2', false],
+      ['pb-3', true],
+      ['pb-4', true],
+    ]);
+  });
+
+  it('answers null when units are not in play, and refuses another venue’s booking', async () => {
+    const { service, store } = setup({ unitsOn: false });
+    const booking = store.seed(bookingRow({ partySize: 4 }));
+    expect(await service.unitChoices(VENUE, booking.id, NOW)).toBeNull();
+    await expect(service.unitChoices(OTHER_VENUE, booking.id, NOW)).rejects.toThrow(
+      'No such venue booking',
+    );
+  });
+
+  it('answers null for a booking already answered', async () => {
+    const { service, store } = setup();
+    const booking = store.seed(bookingRow({ partySize: 4, status: 'declined' }));
+    expect(await service.unitChoices(VENUE, booking.id, NOW)).toBeNull();
   });
 });

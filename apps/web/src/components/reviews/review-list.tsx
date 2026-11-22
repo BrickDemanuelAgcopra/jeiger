@@ -45,6 +45,11 @@ export interface ReviewListProps {
   readonly myReviewId: string | null;
   readonly sort: ReviewSort;
   /** The path these links and the re-render target share. */
+  /**
+   * TASK-241g (`REV-4`): the "Verified bookings only" filter — `null` hides it
+   * (the label is off); otherwise whether it is on. A choice, never a default.
+   */
+  readonly verifiedOnly?: boolean | null;
   readonly basePath: string;
   readonly locale: string;
 }
@@ -60,6 +65,7 @@ export async function ReviewList({
   myReviewId,
   sort,
   basePath,
+  verifiedOnly = null,
   locale,
 }: ReviewListProps): Promise<React.JSX.Element> {
   const t = await getTranslations('reviews');
@@ -129,7 +135,7 @@ export async function ReviewList({
           {REVIEW_SORTS.map((option) => (
             <li key={option}>
               <Link
-                href={option === 'default' ? basePath : `${basePath}?sort=${option}`}
+                href={reviewListHref(basePath, option, 0, verifiedOnly === true)}
                 // `aria-current="true"` rather than `page`: these are four
                 // views of one page, not four pages.
                 aria-current={option === sort ? 'true' : undefined}
@@ -140,6 +146,18 @@ export async function ReviewList({
             </li>
           ))}
         </ul>
+        {verifiedOnly === null || verifiedOnly === undefined ? null : (
+          <p className="mt-2">
+            <Link
+              href={reviewListHref(basePath, sort, 0, !verifiedOnly)}
+              aria-current={verifiedOnly ? 'true' : undefined}
+              className={chipVariants({ size: 'sm', selected: verifiedOnly })}
+              data-testid="reviews-verified-only"
+            >
+              {t('verifiedOnly')}
+            </Link>
+          </p>
+        )}
       </nav>
 
       {reviews.length === 0 ? (
@@ -171,7 +189,7 @@ export async function ReviewList({
       */}
       {total > reviews.length ? (
         <Link
-          href={`${basePath}?sort=${sort}&offset=${reviews.length}`}
+          href={reviewListHref(basePath, sort, reviews.length, verifiedOnly === true)}
           className="self-center text-sm underline underline-offset-4"
         >
           {t('more')}
@@ -179,4 +197,19 @@ export async function ReviewList({
       ) : null}
     </section>
   );
+}
+
+/** A link to this list with a sort, an offset and the verified filter, and nothing else. */
+export function reviewListHref(
+  basePath: string,
+  sort: ReviewSort,
+  offset: number,
+  verifiedOnly: boolean,
+): string {
+  const params = new URLSearchParams();
+  if (sort !== 'default') params.set('sort', sort);
+  if (offset > 0) params.set('offset', String(offset));
+  if (verifiedOnly) params.set('verified', '1');
+  const query = params.toString();
+  return query === '' ? basePath : `${basePath}?${query}`;
 }

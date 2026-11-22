@@ -973,7 +973,8 @@
         "product": "Ver el producto"
       }
     },
-    "verifiedBooking": "Reserva verificada"
+    "verifiedBooking": "Reserva verificada",
+    "verifiedOnly": "Solo reservas verificadas"
   },
   "collections": {
     "heading": "Tus colecciones",

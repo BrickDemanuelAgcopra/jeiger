@@ -1022,7 +1022,10 @@
       "accepted": "Accepted. The places are held and the organizer has been told.",
       "declined": "Declined. The organizer has been told.",
       "proposed": "Sent. The organizer answers by changing the event.",
-      "settled": "This request has been answered; there is nothing left to do."
+      "settled": "This request has been answered; there is nothing left to do.",
+      "unitsLegend": "Courts to give it (it asks for {count})",
+      "unitsHint": "Tick the courts, or leave them all unticked to give it the first free ones.",
+      "unitsTaken": "taken"
     },
     "routing": {
       "title": "How requests reach this inbox",

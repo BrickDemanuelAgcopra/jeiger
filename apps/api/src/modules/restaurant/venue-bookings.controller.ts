@@ -53,6 +53,7 @@ import {
   VenueCalendarQuerySchema,
   type VenueBookingDecision,
   type VenueCalendar,
+  type VenueUnitChoices,
 } from '@jeiger/contracts';
 
 import { WithBusinessCategoryContext } from '../business/category-context.guard.js';
@@ -153,6 +154,20 @@ export class VenueBookingsController {
       params.businessId,
       new Date(parsed.data.from),
       new Date(parsed.data.to),
+    );
+  }
+
+  /**
+   * TASK-241a follow-up: the courts an acceptance may give this booking, each
+   * free or not for its slot. An empty body when units are not in play.
+   */
+  @Get(':bookingId/units')
+  @RequiresPermission(MANAGE, { scopeParam: 'businessId' })
+  @ApiOperation({ summary: 'The courts an acceptance may give this booking, free or not.' })
+  @ApiOkResponse({ description: '`VenueUnitChoices`, or an empty body.' })
+  async units(@Param() params: VenueBookingParamDto): Promise<VenueUnitChoices | null> {
+    return translateVenueBookingError(async () =>
+      this.bookings.unitChoices(params.businessId, params.bookingId),
     );
   }
 

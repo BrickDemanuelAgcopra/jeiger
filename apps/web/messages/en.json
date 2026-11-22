@@ -973,7 +973,8 @@
         "product": "See the product"
       }
     },
-    "verifiedBooking": "Verified booking"
+    "verifiedBooking": "Verified booking",
+    "verifiedOnly": "Verified bookings only"
   },
   "collections": {
     "heading": "Your collections",

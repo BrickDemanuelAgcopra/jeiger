@@ -1022,7 +1022,10 @@
       "accepted": "Aceptada. Las plazas quedan reservadas y ya se ha avisado a quien organiza.",
       "declined": "Rechazada. Ya se ha avisado a quien organiza.",
       "proposed": "Enviada. Quien organiza responde modificando el evento.",
-      "settled": "Esta solicitud ya está respondida; no queda nada por hacer."
+      "settled": "Esta solicitud ya está respondida; no queda nada por hacer.",
+      "unitsLegend": "Pistas que asignar (pide {count})",
+      "unitsHint": "Marca las pistas, o déjalas sin marcar para asignar las primeras libres.",
+      "unitsTaken": "ocupada"
     },
     "routing": {
       "title": "Cómo llegan las solicitudes a esta bandeja",

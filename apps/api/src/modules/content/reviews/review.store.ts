@@ -96,6 +96,8 @@ export interface ReviewListFilter {
   readonly hasText?: boolean | undefined;
   readonly hasMedia?: boolean | undefined;
   readonly recommended?: boolean | undefined;
+  /** TASK-241g: only reviews with a `review_verified_bookings` row. */
+  readonly verifiedOnly?: boolean | undefined;
   readonly feedbackKey?: string | undefined;
   readonly limit: number;
   readonly offset: number;
@@ -860,6 +862,9 @@ export class ReviewStore {
     }
     if (filter.recommended !== undefined) {
       query.andWhere('r.recommended = :recommended', { recommended: filter.recommended });
+    }
+    if (filter.verifiedOnly === true) {
+      query.andWhere('EXISTS (SELECT 1 FROM review_verified_bookings v WHERE v.review_id = r.id)');
     }
     if (filter.feedbackKey !== undefined) {
       // `EXISTS` rather than a join: a review may carry several tags, and a

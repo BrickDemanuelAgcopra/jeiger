@@ -48,6 +48,7 @@ import {
   VENUE_BOOKING_DECISION_STATUS,
   VenueBookingProposeTimeSchema,
   canTransitionVenueBooking,
+  freeVenueUnits,
   isActiveVenueBooking,
   openSeatingHoldings,
   venueBookingStatusAt,
@@ -59,6 +60,7 @@ import {
   type VenueBookingDecision,
   type VenueBookingStatus,
   type VenueCalendar,
+  type VenueUnitChoices,
   type VenuePreorderItem,
   type VenueRouting,
 } from '@jeiger/contracts';
@@ -679,6 +681,42 @@ export class VenueBookingService {
       );
     }
     return { units, count };
+  }
+
+  /**
+   * The courts an acceptance may give this booking, each marked free or not for
+   * its slot — the same predicate the acceptance applies (`freeVenueUnits` over
+   * the live cell holds). `null` when units are not in play (flag off, no
+   * set-up, no units of its type) or the booking cannot be accepted.
+   */
+  async unitChoices(
+    businessId: string,
+    bookingId: string,
+    now: Date = new Date(),
+  ): Promise<VenueUnitChoices | null> {
+    const booking = await this.store.findById(bookingId);
+    if (booking === null || booking.businessId !== businessId) {
+      throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
+    }
+    if (!canTransitionVenueBooking(booking.status, 'accepted') || booking.status === 'held') {
+      return null;
+    }
+    const plan = await this.unitPlanFor(booking, {}).catch(() => null);
+    if (plan === null) return null;
+    const holds = await this.store.cellHolds(businessId, booking.slotStart, booking.slotEnd, now);
+    const free = new Set(
+      freeVenueUnits(plan.units, holds, { start: booking.slotStart, end: booking.slotEnd }).map(
+        (unit) => unit.id,
+      ),
+    );
+    return {
+      requested: plan.count,
+      units: plan.units.map((unit) => ({
+        id: unit.id,
+        label: unit.label,
+        free: free.has(unit.id),
+      })),
+    };
   }
 
   private async assignUnits(

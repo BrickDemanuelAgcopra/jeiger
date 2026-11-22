@@ -188,6 +188,8 @@ export class ReviewService {
       hasText: query.hasText,
       hasMedia: query.hasMedia,
       recommended: query.recommended,
+      // TASK-241g: honoured only while the label itself is on.
+      verifiedOnly: query.verifiedOnly === true && (await this.verifiedOn()),
       feedbackKey: query.feedbackKey,
       limit,
       offset,

@@ -31,7 +31,7 @@ import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
 import { businessDetail } from '@/lib/server/business';
 import { membership } from '@/lib/server/memberships';
-import { venueBooking, venueBookings } from '@/lib/server/venue-bookings';
+import { venueBooking, venueBookingUnits, venueBookings } from '@/lib/server/venue-bookings';
 
 const DECIDE = 'permission.reservation.manage';
 const INBOX = 'permission.inbox.manage';
@@ -101,6 +101,7 @@ export default async function BookingPage({
           timezone={timezone ?? 'UTC'}
           csrfField={<CsrfField />}
           copy={await bookingActionCopy()}
+          unitChoices={await venueBookingUnits(businessId, booking.id)}
         />
       </Panel>
 

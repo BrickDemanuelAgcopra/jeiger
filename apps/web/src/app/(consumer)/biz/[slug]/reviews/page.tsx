@@ -19,6 +19,7 @@ import { REVIEW_SORTS, type ReviewSort } from '@jeiger/contracts';
 
 import { ReviewComposer } from '@/components/reviews/review-composer';
 import { ReviewList } from '@/components/reviews/review-list';
+import { myFlagsOf } from '@/lib/server/flags';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { csrfToken } from '@/lib/server/csrf';
 import { myReview, reportReasons, reviews } from '@/lib/server/content';
@@ -51,6 +52,9 @@ export default async function BusinessReviewsPage({
 
   const sort = toSort(query['sort']);
   const offset = toOffset(query['offset']);
+  // TASK-241g: the verified filter, offered only while the label is on.
+  const verifiedOn = (await myFlagsOf(['reviews_verified_booking'])).reviews_verified_booking;
+  const verifiedOnly = verifiedOn && query['verified'] === '1';
 
   const [csrf, page, mine, reasons] = await Promise.all([
     csrfToken(),
@@ -60,6 +64,7 @@ export default async function BusinessReviewsPage({
       sort,
       limit: PAGE_SIZE,
       offset,
+      ...(verifiedOnly ? { verifiedOnly: true } : {}),
     }),
     // Only worth asking for a signed-in visitor; the endpoint needs a token and
     // answers 401 without one.
@@ -94,6 +99,7 @@ export default async function BusinessReviewsPage({
         myReviewId={mine?.id ?? null}
         sort={sort}
         basePath={basePath}
+        verifiedOnly={verifiedOn ? verifiedOnly : null}
         locale={data.locale}
       />
     </div>

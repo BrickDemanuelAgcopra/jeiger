@@ -37,5 +37,10 @@ export async function bookingActionCopy(): Promise<BookingActionCopy> {
     declined: t('declined'),
     proposed: t('proposed'),
     settled: t('settled'),
+    units: {
+      legend: String(t.raw('unitsLegend')),
+      hint: t('unitsHint'),
+      taken: t('unitsTaken'),
+    },
   };
 }

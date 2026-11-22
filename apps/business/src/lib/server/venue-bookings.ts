@@ -37,10 +37,12 @@ import 'server-only';
 
 import {
   VenueCalendarSchema,
+  VenueUnitChoicesSchema,
   type VenueBooking,
   type VenueBookingStatus,
   type VenueCalendar,
   type VenueRouting,
+  type VenueUnitChoices,
 } from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
@@ -113,4 +115,19 @@ export async function venueCalendar(
     })}`,
     VenueCalendarSchema,
   );
+}
+
+/**
+ * TASK-241a follow-up: the courts an acceptance may give this booking. `null`
+ * when units are not in play (the route answers an empty body) or unreadable.
+ */
+export async function venueBookingUnits(
+  businessId: string,
+  bookingId: string,
+): Promise<VenueUnitChoices | null> {
+  const result = await readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-bookings/${encodeURIComponent(bookingId)}/units`,
+    VenueUnitChoicesSchema,
+  );
+  return result.ok ? result.data : null;
 }

@@ -492,3 +492,17 @@ export type VenueMode = z.infer<typeof VenueModeSchema>;
 /** `PUT /businesses/:id/venue-mode` and the admin twin. */
 export const VenueModeWriteSchema = z.object({ mode: VenueModeSchema }).strict();
 export type VenueModeWrite = z.infer<typeof VenueModeWriteSchema>;
+
+/**
+ * `GET …/venue-bookings/:bookingId/units` (TASK-241a follow-up): the courts an
+ * acceptance may give this booking — each of the set-up's type, free or not for
+ * its slot — and how many it asks for. The venue ticks them, or leaves them
+ * for the first free ones. `null` from the route when units are not in play.
+ */
+export const VenueUnitChoicesSchema = z
+  .object({
+    requested: z.int().min(1),
+    units: z.array(z.object({ id: IdSchema, label: z.string(), free: z.boolean() }).strict()),
+  })
+  .strict();
+export type VenueUnitChoices = z.infer<typeof VenueUnitChoicesSchema>;

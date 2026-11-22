@@ -15038,6 +15038,24 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-bookings/{bookingId}/units": {
+    "get": {
+      "operationId": "VenueBookingsController_units_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-bookings/calendar": {
     "get": {
       "operationId": "VenueBookingsController_calendar_v1",
@@ -27141,7 +27159,8 @@
         "query:minRating?:number",
         "query:offset?:number",
         "query:recommended?:boolean",
-        "query:sort?:string"
+        "query:sort?:string",
+        "query:verifiedOnly?:boolean"
       ],
       "requestBody": null,
       "responses": {
