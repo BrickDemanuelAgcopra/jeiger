@@ -25,6 +25,7 @@ import {
   canTransitionVenueBooking,
   evaluateVenueAvailability,
   isActiveVenueBooking,
+  venueBookingStatusAt,
   occupancyOf,
   placesHeldFor,
   slotsOverlap,
@@ -42,6 +43,10 @@ const ALLOWED: ReadonlyArray<readonly [VenueBookingStatus, VenueBookingStatus]> 
   ['proposed_time', 'declined'],
   ['proposed_time', 'cancelled'],
   ['accepted', 'cancelled'],
+  // TASK-241c: an instant booking's hold is confirmed, lapses or is withdrawn.
+  ['held', 'accepted'],
+  ['held', 'expired'],
+  ['held', 'cancelled'],
 ];
 
 describe('the booking machine', () => {
@@ -64,12 +69,30 @@ describe('the booking machine', () => {
     expect(VENUE_BOOKING_TRANSITIONS.cancelled).toEqual([]);
   });
 
-  it('counts requested, accepted and proposed_time as active', () => {
+  it('counts requested, accepted, proposed_time and (TASK-241c) held as active', () => {
     expect([...ACTIVE_VENUE_BOOKING_STATUSES].toSorted()).toEqual(
-      ['accepted', 'proposed_time', 'requested'].toSorted(),
+      ['accepted', 'held', 'proposed_time', 'requested'].toSorted(),
     );
     expect(isActiveVenueBooking('declined')).toBe(false);
     expect(isActiveVenueBooking('cancelled')).toBe(false);
+    expect(isActiveVenueBooking('expired')).toBe(false);
+  });
+
+  it('reads a hold as expired at its deadline (TASK-241c)', () => {
+    const now = new Date('2026-12-01T18:00:00.000Z');
+    expect(
+      venueBookingStatusAt(
+        { status: 'held', holdExpiresAt: new Date('2026-12-01T18:00:00.000Z') },
+        now,
+      ),
+    ).toBe('expired');
+    expect(
+      venueBookingStatusAt(
+        { status: 'held', holdExpiresAt: new Date('2026-12-01T18:00:01.000Z') },
+        now,
+      ),
+    ).toBe('held');
+    expect(venueBookingStatusAt({ status: 'accepted', holdExpiresAt: null }, now)).toBe('accepted');
   });
 
   it('maps every decision to a status a request may move to', () => {

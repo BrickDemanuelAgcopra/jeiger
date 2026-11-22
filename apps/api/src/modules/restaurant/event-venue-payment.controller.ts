@@ -20,7 +20,6 @@ import {
   Post,
   ConflictException,
   ServiceUnavailableException,
-  Headers,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -85,10 +84,9 @@ export class EventVenuePaymentController {
   async pay(
     @CurrentUser() principal: Principal,
     @Param() params: EventVenueBookingParamDto,
-    @Headers('idempotency-key') idempotencyKey: string,
   ): Promise<VenueFacilityPayment> {
-    return translatePayment(async () =>
-      this.payments.checkout(principal.id, params.eventId, idempotencyKey),
-    );
+    // The interceptor replays a repeated Idempotency-Key; the charge itself is
+    // keyed on the payment row, so a second card step resumes the same intent.
+    return translatePayment(async () => this.payments.checkout(principal.id, params.eventId));
   }
 }

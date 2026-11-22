@@ -147,7 +147,11 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       bookingRow({ status: 'declined', decidedBy: MANAGER, decidedAt: STARTS_AT }),
     );
     const registry = { register: vi.fn() };
-    const dataSource = { transaction: async <T>(run: (m: unknown) => Promise<T>) => run({}) };
+    // TASK-241d: the court payments erasure forgets and export lists — none here.
+    const dataSource = {
+      transaction: async <T>(run: (m: unknown) => Promise<T>) => run({ query: async () => [] }),
+      query: async () => [],
+    };
     // P81's reservations and waitlist: nothing of this person's here.
     const restaurant = {
       detachUser: async () => 0,
@@ -197,6 +201,7 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       guestSurveys: [],
       guestProfiles: [],
       guestTexts: [],
+      venueCourtPayments: [],
     });
 
     expect(await contributor.erase(MANAGER)).toEqual({

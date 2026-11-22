@@ -511,8 +511,6 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventVenueHoldController', handlers: ['hold', 'release'], reason: 'universal' },
   // TASK-241d · `EVT-22`. Paying the venue the event already chose.
   { controller: 'EventVenuePaymentController', handlers: ['pay'], reason: 'universal' },
-  // TASK-241f · `BIZ-10`. Marking a listing not bookable takes nothing a plan sells.
-  { controller: 'BusinessVenueModeController', handlers: ['set'], reason: 'universal' },
   /*
    * P87b · `EVT-10`. The same split one feature further out: `POST
    * /me/event-templates` and `…/:id/apply` carry

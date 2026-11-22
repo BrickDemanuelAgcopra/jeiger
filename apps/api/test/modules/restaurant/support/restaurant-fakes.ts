@@ -335,6 +335,7 @@ export class FakeVenueBookingStore {
         row.holdExpiresAt <= now
       ) {
         row.status = 'expired';
+        // oxlint-disable-next-line no-await-in-loop -- a few rows in a fake
         await this.releaseCells(row.id);
         moved += 1;
       }

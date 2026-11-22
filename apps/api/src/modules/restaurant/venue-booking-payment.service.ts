@@ -205,7 +205,6 @@ export class VenueBookingPaymentService implements OnModuleInit {
   async checkout(
     userId: string,
     eventId: string,
-    idempotencyKey: string,
     now: Date = new Date(),
   ): Promise<VenueFacilityPayment> {
     const facts = await this.organizerFacts(userId, eventId);
@@ -226,7 +225,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
         region: null,
         reference: row.id,
         eventId: facts.eventId,
-        idempotencyKey: `venue-booking-payment:${row.id}:${idempotencyKey}`,
+        idempotencyKey: `venue-booking-payment:${row.id}`,
       });
       await this.dataSource
         .getRepository(VenueBookingPaymentRow)
@@ -454,16 +453,14 @@ export class VenueBookingPaymentService implements OnModuleInit {
     if (row.transactionId === null || row.refundTransactionId !== null) return;
     try {
       const outcome = await this.billing.refund(row.transactionId, Number(row.amountMinor), null);
-      await this.dataSource
-        .getRepository(VenueBookingPaymentRow)
-        .update(
-          { id: row.id },
-          {
-            status: 'refunded',
-            refundTransactionId: outcome.refundTransactionId,
-            paidAt: row.paidAt ?? new Date(),
-          },
-        );
+      await this.dataSource.getRepository(VenueBookingPaymentRow).update(
+        { id: row.id },
+        {
+          status: 'refunded',
+          refundTransactionId: outcome.refundTransactionId,
+          paidAt: row.paidAt ?? new Date(),
+        },
+      );
       this.logger.log(`venue payment ${row.id} refunded: ${why}`);
     } catch (error) {
       this.logger.error(

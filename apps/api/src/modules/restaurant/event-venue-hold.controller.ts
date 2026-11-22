@@ -28,6 +28,7 @@ import {
 import {
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -111,6 +112,7 @@ export class EventVenueHoldController {
   @Delete()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Give the hold back.' })
+  @ApiNoContentResponse({ description: 'Given back, or there was nothing to give back.' })
   @ApiNotFoundResponse({ description: 'Not your event.' })
   async release(
     @CurrentUser() principal: Principal,

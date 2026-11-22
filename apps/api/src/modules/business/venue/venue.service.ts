@@ -252,21 +252,27 @@ export class VenueService {
     ]);
 
     return {
-      items: page.map((candidate, index) => ({
-        id: candidate.id,
-        slug: candidate.slug,
-        name: candidate.name,
-        coordinates: candidate.coordinates,
-        distanceM: candidate.distanceM,
-        venueCapacity: candidate.venueCapacity,
-        venuePricing: (candidate.venuePricing ?? null) as VenuePricing | null,
-        priceLevel: (candidate.priceLevel ?? null) as VenueResult['priceLevel'],
-        categoryIds: candidate.categoryIds,
-        badges: badges[index] ?? [],
-        availability: availability[index] ?? null,
-        venueTypes: venueTypes.get(candidate.id) ?? [],
-        ...placeFieldsOf(places.get(candidate.id)),
-      })),
+      items: page.map((candidate, index) => {
+        const item: VenueResult = {
+          id: candidate.id,
+          slug: candidate.slug,
+          name: candidate.name,
+          coordinates: candidate.coordinates,
+          distanceM: candidate.distanceM,
+          venueCapacity: candidate.venueCapacity,
+          venuePricing: (candidate.venuePricing ?? null) as VenuePricing | null,
+          priceLevel: (candidate.priceLevel ?? null) as VenueResult['priceLevel'],
+          categoryIds: candidate.categoryIds,
+          badges: badges[index] ?? [],
+          availability: availability[index] ?? null,
+          venueTypes: venueTypes.get(candidate.id) ?? [],
+        };
+        // TASK-241e/f: the tier and whether it takes bookings, when either flag is on.
+        const place = places.get(candidate.id);
+        if (place?.tier != null) item.tier = place.tier;
+        if (place?.bookable === false) item.bookable = false;
+        return item;
+      }),
       hasMore: eligible.length > limit,
     };
   }
@@ -610,15 +616,4 @@ export class VenueService {
 
     return kept;
   }
-}
-
-/** The result fields `placeFactsFor` adds: none with both flags off, as before. */
-function placeFieldsOf(
-  place: { readonly tier: VenueTier | null; readonly bookable: boolean } | undefined,
-): { tier?: VenueTier; bookable?: boolean } {
-  if (place === undefined) return {};
-  return {
-    ...(place.tier === null ? {} : { tier: place.tier }),
-    ...(place.bookable ? {} : { bookable: false }),
-  };
 }
