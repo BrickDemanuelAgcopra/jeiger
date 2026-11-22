@@ -102,6 +102,12 @@ export function ReviewCard({
         {review.editedAt === null ? null : (
           <span className="text-xs text-foreground-subtle">{t('edited')}</span>
         )}
+        {/* TASK-241g (`REV-4`): booked here through JEIGER, and the booking ended. */}
+        {review.verifiedBooking === true ? (
+          <Badge tone="success" size="sm" data-testid="review-verified-booking">
+            {t('verifiedBooking')}
+          </Badge>
+        ) : null}
         {review.recommended ? null : (
           <Badge tone="glass" size="sm">
             {t('notRecommended')}

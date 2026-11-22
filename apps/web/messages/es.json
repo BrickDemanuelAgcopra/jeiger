@@ -972,7 +972,8 @@
         "group": "Ver el grupo",
         "product": "Ver el producto"
       }
-    }
+    },
+    "verifiedBooking": "Reserva verificada"
   },
   "collections": {
     "heading": "Tus colecciones",

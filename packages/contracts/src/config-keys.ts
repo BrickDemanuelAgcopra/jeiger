@@ -2836,6 +2836,28 @@ const reviewKeys = [
     description:
       'Ordering used when a caller names none. `default` is helpful votes, then recency.',
   }),
+  /*
+   * TASK-241g · `REV-4` (PRD §12 q1348, ADR-180 §7). How long after a booking
+   * ends it still verifies a review, and whether business reviews are kept to
+   * verified writers. The second decides against people, so it ships off.
+   */
+  define({
+    key: 'review.verified_window_days',
+    schema: z.int().min(1).max(3_650),
+    default: 365,
+    scope: 'global',
+    source: 'PRD REV-4, §12 q1348 — working default (ADR-180 §7)',
+    description:
+      'How many days after a venue booking ends it still labels its guests’ reviews verified.',
+  }),
+  define({
+    key: 'review.business_verified_only',
+    schema: z.boolean(),
+    default: false,
+    scope: 'global',
+    source: 'PRD REV-4, §12 q1348 — ships off (ADR-180 §7)',
+    description: 'Keep business reviews to writers with a finished booking there.',
+  }),
   define({
     key: 'review.edit_window_hours',
     schema: z.int().positive().max(8_760).nullable(),

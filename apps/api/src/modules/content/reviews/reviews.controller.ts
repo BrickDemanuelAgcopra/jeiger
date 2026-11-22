@@ -426,6 +426,7 @@ export function toReviewResponse(view: ReviewView): ReviewResponse {
     recommended: review.recommended,
     helpfulCount: review.helpfulCount,
     votedHelpful: view.votedHelpful,
+    ...(view.verifiedBooking === undefined ? {} : { verifiedBooking: view.verifiedBooking }),
     feedback: view.feedback.map((tag) => ({ kind: tag.kind, key: tag.key })),
     replies: view.replies.map(toReplyResponse),
     createdAt: review.createdAt.toISOString(),

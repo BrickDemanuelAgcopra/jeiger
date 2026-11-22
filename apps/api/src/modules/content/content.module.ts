@@ -140,6 +140,7 @@ import { ReviewOfTheDayRow } from './reviews/entities/review-of-the-day.entity.j
 import { ReviewOfTheDayService } from './reviews/recognition/review-of-the-day.service.js';
 import { ReviewRecognitionService } from './reviews/recognition/review-recognition.service.js';
 import { ReviewRecommendationService } from './reviews/recognition/review-recommendation.service.js';
+import { ReviewVerificationRegistry } from './reviews/review-verification.registry.js';
 import { ReviewAggregateService } from './reviews/review-aggregate.service.js';
 import { ReviewDataRightsContributor } from './reviews/review-data-rights.contributor.js';
 import { AdminQaController } from './qa/admin-qa.controller.js';
@@ -394,6 +395,8 @@ export class ContentModule {
          * is worker-only.
          */
         ReviewRecommendationService,
+        // TASK-241g · `REV-4`: where `restaurant` says who verifiably booked a place.
+        ReviewVerificationRegistry,
         ReviewRecognitionService,
         ReviewOfTheDayService,
         // P83a · `QA-1`. `QaEnforcementListener` carries
@@ -447,6 +450,8 @@ export class ContentModule {
         // else leaves this module — a module that wants to *write* a review
         // does it over HTTP.
         ContentSubjectRegistry,
+        // TASK-241g: the verified-booking source registers here.
+        ReviewVerificationRegistry,
         REVIEW_AGGREGATE_LOOKUP,
         REVIEW_EXCERPTS,
         CONTENT_QUICK_ACTIONS,

@@ -99,6 +99,7 @@ import { EventVenuePaymentController } from './event-venue-payment.controller.js
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
 import { VenueBookingPaymentListener } from './venue-booking-payment.listener.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
+import { VenueReviewVerificationSource } from './venue-review-verification.source.js';
 import { RestaurantDataRightsContributor } from './restaurant-data-rights.contributor.js';
 import { ThemeNoticeService } from './theme-notice.service.js';
 import { VenueBookingTriggerListener } from './venue-booking-trigger.listener.js';
@@ -243,6 +244,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueHoldService,
     VenueBookingPaymentService,
     VenueBookingPaymentListener,
+    // TASK-241g · `REV-4`: who verifiably booked a venue, for review labels.
+    VenueReviewVerificationSource,
     VenueBookingTriggerListener,
     VenueOccupancyProvider,
     { provide: VENUE_OCCUPANCY, useExisting: VenueOccupancyProvider },

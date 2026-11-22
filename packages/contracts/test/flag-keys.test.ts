@@ -191,6 +191,7 @@ const TASK241_FLAG_KEYS = [
   'venue_facility_payment',
   'venue_tiers',
   'venue_location_only',
+  'reviews_verified_booking',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

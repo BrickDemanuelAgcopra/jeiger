@@ -234,6 +234,8 @@ export const ReviewSchema = z
     replies: z.array(ReviewReplySchema),
     /** Whether the asking principal has already voted this review helpful. */
     votedHelpful: z.boolean().optional(),
+    /** TASK-241g (`REV-4`): booked through JEIGER and the booking ended. Absent: flag off. */
+    verifiedBooking: z.boolean().optional(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
     editedAt: IsoDateTimeSchema.nullable(),

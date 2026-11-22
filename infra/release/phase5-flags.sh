@@ -101,6 +101,7 @@ readonly HELD=(
   venue_instant_book
   venue_facility_payment
   venue_tiers venue_location_only
+  reviews_verified_booking
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

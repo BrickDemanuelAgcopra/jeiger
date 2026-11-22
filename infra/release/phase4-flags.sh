@@ -101,6 +101,7 @@ readonly EARLIER=(
   venue_instant_book
   venue_facility_payment
   venue_tiers venue_location_only
+  reviews_verified_booking
 )
 
 readonly HELD_WHY='PRD §12 q864'

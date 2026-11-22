@@ -730,6 +730,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'reviews_verified_booking',
+    description:
+      'Verified-booking reviews (TASK-241g): a business review whose writer organized or attended ' +
+      'an event the venue hosted (an accepted booking that has ended) is labelled Verified booking. ' +
+      'Off: no label, and review.business_verified_only is not applied.',
+    source:
+      'PRD RST-5, EVT-22, BIZ-9, BIZ-10, REV-4; PRD §12 q1348; ADR-180; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

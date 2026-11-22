@@ -67,6 +67,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import { CatalogService } from '../../taxonomy/catalogs/catalog.service.js';
@@ -76,6 +77,7 @@ import { ContentSubjectRegistry } from '../subjects/content-subject.registry.js'
 import { ReviewRecommendationService } from './recognition/review-recommendation.service.js';
 import { ReviewAggregateService } from './review-aggregate.service.js';
 import { ReviewEvents } from './review.events.js';
+import { ReviewVerificationRegistry } from './review-verification.registry.js';
 import { ReviewNotFoundError, ReviewStore, type FeedbackTally } from './review.store.js';
 import type { ReviewAggregateRow } from './entities/review-aggregate.entity.js';
 import type { ReviewReplyRow } from './entities/review-thread.entity.js';
@@ -108,6 +110,8 @@ export interface ReviewView {
   readonly replies: readonly ReviewReplyRow[];
   readonly feedback: readonly ReviewFeedbackTag[];
   readonly votedHelpful: boolean;
+  /** TASK-241g: the writer has a finished booking at the place reviewed. */
+  readonly verifiedBooking?: boolean;
 }
 
 export interface ReviewPage {
@@ -150,6 +154,9 @@ export class ReviewService {
      * the indexer has no `POLICY_SCAN`, so it never scans and never needs this.
      */
     @Optional() private readonly recommendation?: ReviewRecommendationService,
+    /** TASK-241g: who has verifiably booked the place. Absent: nobody is labelled. */
+    @Optional() private readonly verifications?: ReviewVerificationRegistry,
+    @Optional() private readonly flags?: FlagsService,
   ) {}
 
   /* --------------------------------------------------------------- reading */
@@ -339,6 +346,10 @@ export class ReviewService {
     if (created !== null) {
       await this.events.created(created);
       await this.announceNewReview(created, principal);
+    }
+    // TASK-241g: the "Verified booking" label, decided again on every write.
+    if (reviewId !== null) {
+      await this.recordVerification(entityType, entityId, principal.id, reviewId);
     }
 
     /*
@@ -632,12 +643,13 @@ export class ReviewService {
     if (rows.length === 0) return [];
 
     const ids = rows.map((row) => row.id);
-    const [replies, feedback, voted] = await Promise.all([
+    const [replies, feedback, voted, verified] = await Promise.all([
       this.store.listReplies(ids),
       this.store.listFeedback(ids),
       principal === null
         ? Promise.resolve(new Set<string>())
         : this.store.votedAmong(ids, principal.id),
+      this.verifiedAmong(ids),
     ]);
 
     const repliesByReview = new Map<string, ReviewReplyRow[]>();
@@ -661,7 +673,57 @@ export class ReviewService {
       ),
       feedback: tagsByReview.get(review.id) ?? [],
       votedHelpful: voted.has(review.id),
+      ...(verified === null ? {} : { verifiedBooking: verified.has(review.id) }),
     }));
+  }
+
+  /*
+   * ------------------------------------------- verified bookings (TASK-241g)
+   */
+
+  private async verifiedOn(): Promise<boolean> {
+    try {
+      return (await this.flags?.isOn('reviews_verified_booking')) ?? false;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The reviews among `ids` that carry the label; null with the flag off (no field). */
+  private async verifiedAmong(ids: readonly string[]): Promise<Set<string> | null> {
+    if (!(await this.verifiedOn())) return null;
+    const rows = await this.dataSource.query<{ review_id: string }[]>(
+      `SELECT review_id FROM review_verified_bookings WHERE review_id = ANY($1::uuid[])`,
+      [[...ids]],
+    );
+    return new Set(rows.map((row) => row.review_id));
+  }
+
+  /** Write or clear the label for this review, from the booking source's answer now. */
+  private async recordVerification(
+    entityType: ReviewEntityType,
+    entityId: string,
+    userId: string,
+    reviewId: string,
+  ): Promise<void> {
+    if (this.verifications === undefined || !(await this.verifiedOn())) return;
+    const bookingId = await this.verifications.verifiedBookingFor(
+      entityType,
+      userId,
+      entityId,
+      new Date(),
+    );
+    if (bookingId === null) {
+      await this.dataSource.query(`DELETE FROM review_verified_bookings WHERE review_id = $1`, [
+        reviewId,
+      ]);
+      return;
+    }
+    await this.dataSource.query(
+      `INSERT INTO review_verified_bookings (review_id, booking_id) VALUES ($1, $2)
+       ON CONFLICT (review_id) DO UPDATE SET booking_id = EXCLUDED.booking_id`,
+      [reviewId, bookingId],
+    );
   }
 
   private async load(reviewId: string): Promise<ReviewRow> {
@@ -706,6 +768,25 @@ export class ReviewService {
     entityId: string,
     principal: Principal,
   ): Promise<void> {
+    // TASK-241g: `review.business_verified_only` (off) keeps business reviews to
+    // writers with a finished booking there.
+    if (entityType === 'business' && (await this.verifiedOn())) {
+      const only = await this.config.get('review.business_verified_only');
+      const booking = only
+        ? await this.verifications?.verifiedBookingFor(
+            'business',
+            principal.id,
+            entityId,
+            new Date(),
+          )
+        : 'not asked';
+      if (booking == null) {
+        throw new ReviewRejectedError(
+          'forbidden',
+          'Reviews of this place are from people who booked it through JEIGER.',
+        );
+      }
+    }
     const eligibility = await this.subjects.mayReview(entityType, entityId, principal);
     if (!eligibility.allowed) {
       throw new ReviewRejectedError(

@@ -251,6 +251,8 @@ export interface ApiReview {
   readonly recommended: boolean;
   readonly helpfulCount: number;
   readonly votedHelpful: boolean;
+  /** TASK-241g: booked here through JEIGER and the booking ended; absent with the flag off. */
+  readonly verifiedBooking?: boolean;
   readonly feedback: readonly { readonly kind: string; readonly key: string }[];
   readonly replies: readonly ApiReviewReply[];
   readonly createdAt: string;

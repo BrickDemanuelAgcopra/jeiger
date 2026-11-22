@@ -322,6 +322,10 @@ export class ReviewResponse {
   @ApiProperty() helpfulCount!: number;
   @ApiProperty({ description: 'Whether the asking principal has already voted this helpful.' })
   votedHelpful!: boolean;
+  @ApiPropertyOptional({
+    description: 'TASK-241g: the writer booked this place through JEIGER and the booking ended.',
+  })
+  verifiedBooking?: boolean;
   @ApiProperty({ type: [FeedbackTagResponse] }) feedback!: FeedbackTagResponse[];
   @ApiProperty({
     type: [ReviewReplyResponse],
