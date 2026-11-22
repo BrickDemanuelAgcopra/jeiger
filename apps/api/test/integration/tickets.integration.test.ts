@@ -42,6 +42,7 @@ import { LifetimePlans1789008600000 } from '../../src/migrations/1789008600000-L
 import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-PriceBooks.js';
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
+import { applyMeetupRsvpColumns } from './support/meetup-rsvp-columns.js';
 import { CreateRsvpTables1789003000000 } from '../../src/migrations/1789003000000-CreateRsvpTables.js';
 import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
 import {
@@ -113,6 +114,8 @@ describe('paid tickets', () => {
       ]) {
         await new Migration().up(runner);
       }
+      // TASK-173/174/175 · the settings columns `RsvpSettingsRow` declares (run 45028008687).
+      await applyMeetupRsvpColumns(runner);
     } finally {
       await runner.release();
     }

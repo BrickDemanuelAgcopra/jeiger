@@ -1516,6 +1516,12 @@ jobs:
           # Actions cache (~9 min a build). Hosted runners keep that and `gha`.
           driver: ${{ case(vars.CI_RUNNER == 'hosted', 'docker-container', 'docker') }}
 
+      # Today's UTC date, so the runtime stage's `apt-get upgrade` layer is
+      # rebuilt once a day rather than cached past a Debian security fix.
+      - name: Today for the apt refresh
+        id: day
+        run: echo "value=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Build ${{ matrix.image.name }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -1530,7 +1536,9 @@ jobs:
           # another name and CI reported three green builds of the same thing.
           # `jq` renders the manifest's object as the `KEY=value` lines this
           # input takes, so the manifest stays the only list.
-          build-args: ${{ matrix.image.buildArgs }}
+          build-args: |
+            ${{ matrix.image.buildArgs }}
+            APT_REFRESH=${{ steps.day.outputs.value }}
           # CI proves the image builds. Publishing is `deploy.yml`'s job
           # (P39 · TASK-039), which runs on a tag and pushes to GHCR. Loaded
           # into the runner's daemon so the scan below reads what was built.

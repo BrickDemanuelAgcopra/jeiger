@@ -32,6 +32,7 @@ import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migration
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { CreateEventTickets1789007200000 } from '../../src/migrations/1789007200000-CreateEventTickets.js';
+import { applyMeetupRsvpColumns } from './support/meetup-rsvp-columns.js';
 import { RsvpNotifier } from '../../src/modules/rsvp/notifications/rsvp-notifier.service.js';
 import { RsvpReminders } from '../../src/modules/rsvp/reminders/rsvp-reminders.service.js';
 import { RsvpService } from '../../src/modules/rsvp/responding/rsvp.service.js';
@@ -116,6 +117,8 @@ describe('rsvps', () => {
        * integration file, not this one.
        */
       await new CreateEventTickets1789007200000().up(runner);
+      // TASK-173/174/175 · the settings columns `RsvpSettingsRow` declares (run 45028008687).
+      await applyMeetupRsvpColumns(runner);
     } finally {
       await runner.release();
     }

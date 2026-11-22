@@ -221,6 +221,12 @@ jobs:
         if: steps.exists.outputs.published == 'false'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Today's UTC date, so the runtime stage's `apt-get upgrade` layer is
+      # rebuilt once a day rather than cached past a Debian security fix.
+      - name: Today for the apt refresh
+        id: day
+        run: echo "value=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         id: build
         if: steps.exists.outputs.published == 'false'
@@ -229,7 +235,9 @@ jobs:
           context: .
           file: ${{ matrix.image.dockerfile }}
           target: ${{ matrix.image.target }}
-          build-args: ${{ matrix.image.buildArgs }}
+          build-args: |
+            ${{ matrix.image.buildArgs }}
+            APT_REFRESH=${{ steps.day.outputs.value }}
           push: true
           tags: |
             ${{ matrix.image.ref }}

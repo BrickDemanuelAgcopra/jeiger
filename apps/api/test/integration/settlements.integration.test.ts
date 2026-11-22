@@ -53,6 +53,7 @@ import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-Pric
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
 import { CreateSettlements1789005800000 } from '../../src/migrations/1789005800000-CreateSettlements.js';
+import { SettlementOrganizerPayee1789012850000 } from '../../src/migrations/1789012850000-SettlementOrganizerPayee.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import type {
   SettlementParty,
@@ -279,6 +280,8 @@ beforeAll(async () => {
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
     CreateSettlements1789005800000,
+    // TASK-222 · `payee_user_id`, which `SettlementRow` declares (run 45028008687).
+    SettlementOrganizerPayee1789012850000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
     TransactionAttribution1789008500000,
     // TASK-107b · `transactions.brand_id`, which `TransactionRow` declares.

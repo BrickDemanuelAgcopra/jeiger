@@ -94,7 +94,13 @@ ENV NODE_ENV=production \
 # security updates, and npm's own bundled dependencies (brace-expansion,
 # undici, tar, ip-address). The process is `node`; npm, npx, corepack and
 # yarn are package managers for a build that already happened.
-RUN apt-get update \
+# The day this layer was last refreshed (`ci.yml`/`deploy.yml` pass today's
+# UTC date). Without it the cached `apt-get upgrade` layer kept apt 2.6.1
+# after Debian shipped 2.6.2 for CVE-2026-109518, and the image scan failed
+# (full run 45028008687). Busts this layer once a day, nothing else.
+ARG APT_REFRESH=unset
+RUN echo "apt refresh ${APT_REFRESH}" \
+    && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
