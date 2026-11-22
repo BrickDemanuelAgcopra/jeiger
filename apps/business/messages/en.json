@@ -294,6 +294,15 @@
       "cellsList": "parts {cells}",
       "addUnit": "Add a unit to {space}",
       "addSpace": "Add a shared space"
+    },
+    "mode": {
+      "title": "Booking mode",
+      "explainer": "Whether organizers can book this listing, or only hold an event here.",
+      "label": "Booking mode",
+      "bookable": "A venue that takes bookings",
+      "bookableHint": "Organizers send booking requests (and instant bookings where you offer them).",
+      "locationOnly": "Location only",
+      "locationOnlyHint": "A place events are held at, such as a park or public court. Nobody can book it; it shows as “Location only” in the event form."
     }
   },
   "team": {

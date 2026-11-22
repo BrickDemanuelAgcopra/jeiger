@@ -294,6 +294,15 @@
       "cellsList": "partes {cells}",
       "addUnit": "Añadir una unidad a {space}",
       "addSpace": "Añadir un espacio compartido"
+    },
+    "mode": {
+      "title": "Modo de reserva",
+      "explainer": "Si los organizadores pueden reservar este negocio o solo celebrar un evento aquí.",
+      "label": "Modo de reserva",
+      "bookable": "Un local que acepta reservas",
+      "bookableHint": "Los organizadores envían solicitudes de reserva (y reservas instantáneas donde las ofrezcas).",
+      "locationOnly": "Solo ubicación",
+      "locationOnlyHint": "Un lugar donde se celebran eventos, como un parque o una pista pública. Nadie puede reservarlo; aparece como «Solo ubicación» en el formulario del evento."
     }
   },
   "team": {

@@ -16,9 +16,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { Badge } from '@jeiger/ui';
+import { venueTier } from '@jeiger/contracts';
 
 import { BusinessModerationForm } from '@/components/businesses/business-moderation-form';
 import { BusinessStatusForm } from '@/components/businesses/business-status-form';
+import { VenueModeForm } from '@/components/businesses/venue-mode-form';
 import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { ReportRow } from '@/components/businesses/report-row';
@@ -129,6 +131,13 @@ export default async function BusinessDetailPage({
             description="Suspending or removing takes the listing and its catalogue out of every public surface. The row stays."
           >
             <BusinessStatusForm businessId={row.id} status={row.status} csrfField={<CsrfField />} />
+          </Panel>
+
+          <Panel
+            title="Venue tier and booking mode"
+            description={`Tier: ${venueTier(row)} (derived from the claim and verifications). A location-only listing takes no booking request, hold or court payment (TASK-241e/f).`}
+          >
+            <VenueModeForm businessId={row.id} csrfField={<CsrfField />} />
           </Panel>
 
           <Panel

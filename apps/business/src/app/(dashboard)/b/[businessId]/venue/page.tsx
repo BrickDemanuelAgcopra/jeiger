@@ -36,8 +36,9 @@ import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { VenueForm, VenueTypesForm } from '@/components/venue/venue-form';
 import { VenueLayoutForm } from '@/components/venue/venue-layout-form';
+import { VenueModeForm } from '@/components/venue/venue-mode-form';
 import { can } from '@/lib/membership';
-import { businessDetail, venueLayout, venueOffers } from '@/lib/server/business';
+import { businessDetail, venueLayout, venueMode, venueOffers } from '@/lib/server/business';
 import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
 
@@ -69,6 +70,7 @@ export default async function VenuePage({
       'venue_shared_space',
       'venue_instant_book',
       'venue_facility_payment',
+      'venue_location_only',
     ]),
   ]);
   /*
@@ -80,6 +82,8 @@ export default async function VenuePage({
   const offers = flags.venue_types && capable ? await venueOffers(businessId) : undefined;
   // TASK-241a/b: the courts the offers became, and (shared spaces on) their layout.
   const layout = flags.venue_units && capable ? await venueLayout(businessId) : undefined;
+  // TASK-241f: bookable venue or location-only place.
+  const mode = flags.venue_location_only && capable ? await venueMode(businessId) : undefined;
   const offeredTypes =
     offers?.ok === true
       ? offers.data.available.filter((type) =>
@@ -129,6 +133,19 @@ export default async function VenuePage({
           )}
         </Panel>
       ) : null}
+      {mode === undefined ? null : (
+        <Panel title={t('mode.title')} description={t('mode.explainer')}>
+          {mode.ok ? (
+            <VenueModeForm
+              businessId={businessId}
+              mode={mode.data.mode}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={mode.reason} />
+          )}
+        </Panel>
+      )}
       {layout === undefined ? null : (
         <Panel title={t('units.title')} description={t('units.explainer')}>
           {layoutSaved ? (

@@ -476,3 +476,19 @@ export const VenueFacilityPaymentSchema = z
   })
   .strict();
 export type VenueFacilityPayment = z.infer<typeof VenueFacilityPaymentSchema>;
+
+/* ------------------------------------------ location-only places (TASK-241f) */
+
+/**
+ * `BIZ-10` (ADR-180 §6): a listing is either a bookable venue or a place an
+ * event is simply held at (a park, a public court). A place never receives a
+ * request, a hold or a payment; an unclaimed listing reads as one while
+ * `venue_tiers` is on.
+ */
+export const VENUE_MODES = ['bookable', 'location_only'] as const;
+export const VenueModeSchema = z.enum(VENUE_MODES);
+export type VenueMode = z.infer<typeof VenueModeSchema>;
+
+/** `PUT /businesses/:id/venue-mode` and the admin twin. */
+export const VenueModeWriteSchema = z.object({ mode: VenueModeSchema }).strict();
+export type VenueModeWrite = z.infer<typeof VenueModeWriteSchema>;

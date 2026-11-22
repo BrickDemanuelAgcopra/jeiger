@@ -15,6 +15,7 @@ import 'server-only';
 
 import {
   VenueLayoutSchema,
+  VenueModeSchema,
   VenueOffersViewSchema,
   type BusinessSchedule,
   type CustomCta,
@@ -23,8 +24,11 @@ import {
   type SubmissionStatus,
   type Verification,
   type VenueLayout,
+  type VenueMode,
   type VenueOffersView,
 } from '@jeiger/contracts';
+
+import { z } from 'zod';
 
 import { readApi, type ReadResult } from '@/lib/server/read';
 
@@ -83,6 +87,16 @@ export async function businessDetail(businessId: string): Promise<ReadResult<Bus
  * The venue types this listing offers and the ones it may add (TASK-240),
  * parsed with the contracts schema so a drifted field reads as unavailable.
  */
+/** TASK-241f (`BIZ-10`): bookable venue or location-only place. */
+export async function venueMode(
+  businessId: string,
+): Promise<ReadResult<{ readonly mode: VenueMode }>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-mode`,
+    z.object({ mode: VenueModeSchema }).strict(),
+  );
+}
+
 /** TASK-241a/b (`RST-5`): the venue's spaces and units. */
 export async function venueLayout(businessId: string): Promise<ReadResult<VenueLayout>> {
   return readApi(`/businesses/${encodeURIComponent(businessId)}/venue-spaces`, VenueLayoutSchema);

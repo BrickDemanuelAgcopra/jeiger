@@ -33,7 +33,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import { BUSINESS_STATUSES, REBRAND_OUTCOMES } from '@jeiger/contracts';
+import { BUSINESS_STATUSES, REBRAND_OUTCOMES, VenueModeWriteSchema } from '@jeiger/contracts';
 import { z } from 'zod';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
@@ -437,4 +437,34 @@ function apiFailure(error: unknown, fallback: string): ActionResult<never> {
     return failure(error.envelope.message, { fieldErrors: error.fieldErrors, code: error.code });
   }
   return failure(fallback);
+}
+
+/**
+ * TASK-241f (`BIZ-10`, ADR-180 §6): mark any listing a bookable venue or a
+ * location-only place. Audited by the service; refused while the
+ * `venue_location_only` flag is off.
+ */
+export async function setBusinessVenueModeAction(
+  _previous: ActionResult<{ mode: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ mode: string }>> {
+  const guard = await authorise(form, 'permission.business.verify');
+  if (!guard.ok) return guard;
+  const id = String(form.get('businessId') ?? '');
+  if (id.length === 0) return failure('That listing could not be identified.');
+  const parsed = VenueModeWriteSchema.safeParse({ mode: form.get('mode') });
+  if (!parsed.success) return failure('Choose bookable or location only.');
+  try {
+    const result = await apiFetch<{ mode: string }>({
+      method: 'PUT',
+      path: `/admin/businesses/${encodeURIComponent(id)}/venue-mode`,
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    revalidatePath(`${LISTINGS_PATH}/${id}`);
+    return success(result);
+  } catch (error) {
+    return apiFailure(error, 'The booking mode could not be changed.');
+  }
 }

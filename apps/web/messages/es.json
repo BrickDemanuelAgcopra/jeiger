@@ -1260,7 +1260,14 @@
       "typeFilter": "Tipo de espacio",
       "anyType": "Cualquier tipo",
       "typesLabel": "Ofrece",
-      "typeChip": "{name} · {units, plural, one {# {noun}} other {# {noun}}}"
+      "typeChip": "{name} · {units, plural, one {# {noun}} other {# {noun}}}",
+      "tiers": {
+        "listed": "Listado (sin reclamar)",
+        "claimed": "Reclamado",
+        "verified": "Verificado",
+        "licensed": "Licencia verificada"
+      },
+      "locationOnly": "Solo ubicación — sin reserva"
     },
     "venueSetup": {
       "heading": "Tipo de espacio y detalles",

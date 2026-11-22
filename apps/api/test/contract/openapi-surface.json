@@ -2210,6 +2210,24 @@
       }
     }
   },
+  "/api/v1/admin/businesses/{businessId}/venue-mode": {
+    "put": {
+      "operationId": "AdminVenueModeController_set_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:SetVenueModeDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/businesses/closures": {
     "get": {
       "operationId": "AdminBusinessesController_closures_v1",
@@ -15051,6 +15069,39 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:VenueBookingRoutingResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-mode": {
+    "get": {
+      "operationId": "BusinessVenueModeController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessVenueModeController_set_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:SetVenueModeDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

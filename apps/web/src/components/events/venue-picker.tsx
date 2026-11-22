@@ -237,6 +237,22 @@ export function VenuePicker(props: VenuePickerProps): React.JSX.Element {
                               : ` · ${t('remaining', { n: venue.availability.remainingCapacity })}`}
                           </Badge>
                         )}
+                        {/* TASK-241e: how far the listing has proved it is who it says. */}
+                        {venue.tier === undefined ? null : (
+                          <Badge
+                            tone={venue.tier === 'listed' ? 'neutral' : 'success'}
+                            size="sm"
+                            data-testid="venue-tier"
+                          >
+                            {t(`tiers.${venue.tier}`)}
+                          </Badge>
+                        )}
+                        {/* TASK-241f: a place takes no booking; the event is only held there. */}
+                        {venue.bookable === false ? (
+                          <Badge tone="neutral" size="sm" data-testid="venue-location-only">
+                            {t('locationOnly')}
+                          </Badge>
+                        ) : null}
                       </span>
                       {venueTypes === null ? null : <VenueTypeChips types={venue.venueTypes} />}
                     </div>

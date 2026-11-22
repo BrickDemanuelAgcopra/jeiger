@@ -710,6 +710,26 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_tiers',
+    description:
+      'Verification tiers (TASK-241e): venue search shows listed / claimed / verified / licensed, ' +
+      'and an unclaimed listing reads as a place that takes no booking request. Off: tiers are ' +
+      'not shown and every eligible venue is asked as before.',
+    source:
+      'PRD RST-5, EVT-22, BIZ-9, BIZ-10, REV-4; PRD §12 q1348; ADR-180; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
+    key: 'venue_location_only',
+    description:
+      'Location-only listings (TASK-241f): a venue may mark itself a place an event is held at, ' +
+      'never a bookable venue; picking it fills the address and sends no request, hold or payment. ' +
+      'Off: the mark is refused and ignored.',
+    source:
+      'PRD RST-5, EVT-22, BIZ-9, BIZ-10, REV-4; PRD §12 q1348; ADR-180; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

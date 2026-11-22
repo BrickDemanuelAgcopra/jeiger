@@ -188,6 +188,10 @@ import { BusinessVenueTypeRow } from './venue/business-venue-type.entity.js';
 import { VenueOffersService } from './venue/venue-offers.service.js';
 import { VenueSpaceRow, VenueUnitRow } from './venue/venue-unit.entity.js';
 import { VenueUnitsService } from './venue/venue-units.service.js';
+import {
+  AdminVenueModeController,
+  BusinessVenueModeController,
+} from './venue/venue-mode.controllers.js';
 import { VenueService } from './venue/venue.service.js';
 import { VerificationService } from './verification/verification.service.js';
 import { BusinessStagingSeedContributor } from './staging-seed.contributor.js';
@@ -329,6 +333,9 @@ export class BusinessModule {
         AdminOrganizationsController,
         // P101b: `/organizations/:id/lead-routing` and `…/lead-routes`, literals no route shadows.
         OrganizationLeadRoutingController,
+        // TASK-241f · `BIZ-10`: a listing marked a location-only place.
+        BusinessVenueModeController,
+        AdminVenueModeController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.

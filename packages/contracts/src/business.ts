@@ -1204,6 +1204,14 @@ export const VenueResultSchema = z
     availability: VenueAvailabilityHintSchema.nullable(),
     /** TASK-240 (q1347): the venue types it offers. Defaulted for the release before. */
     venueTypes: z.array(VenueTypeSummarySchema).default([]),
+    /** TASK-241e (`BIZ-9`): listed, claimed, verified or licensed — with `venue_tiers` on. */
+    tier: z.enum(['listed', 'claimed', 'verified', 'licensed']).optional(),
+    /**
+     * TASK-241f (`BIZ-10`): false for a place an event is only held at (location
+     * only, or unclaimed while tiers are on) — no request is ever made to it.
+     * Absent: bookable, as before.
+     */
+    bookable: z.boolean().optional(),
   })
   .strict();
 export type VenueResult = z.infer<typeof VenueResultSchema>;

@@ -247,6 +247,8 @@ describe('the admin surface', () => {
         'AdminVenueBookingsController',
         // TASK-240 · `TAX-5`: the venue-type registry (`permission.taxonomy.*`).
         'AdminVenueTypesController',
+        // TASK-241f · `BIZ-10`: marking any listing a location-only place.
+        'AdminVenueModeController',
         'AdminRsvpsController',
         'AdminSdkController',
         'AdminSdkInvoicesController',

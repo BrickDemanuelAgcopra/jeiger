@@ -39,6 +39,7 @@ import type { Route } from 'next';
 import {
   fieldErrorsFromZod,
   VenueLayoutWriteSchema,
+  VenueModeWriteSchema,
   VenueOffersViewSchema,
   VenueOffersWriteSchema,
   type FieldError,
@@ -218,4 +219,33 @@ export async function setVenueLayoutAction(
   // the remount would drop.
   revalidatePath(businessPath(businessId, 'venue'));
   redirect(`${businessPath(businessId, 'venue')}?done=layout` as Route);
+}
+
+/**
+ * TASK-241f (`BIZ-10`, ADR-180 §6): mark the listing a bookable venue or a
+ * location-only place, which no request, hold or payment ever reaches. The
+ * flag (`venue_location_only`) is the API's refusal.
+ */
+export async function setVenueModeAction(
+  _previous: ActionResult<{ mode: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ mode: string }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  const body = VenueModeWriteSchema.safeParse({ mode: form.get('mode') });
+  if (!body.success) return failure('Choose how the listing takes events.');
+  try {
+    const saved = await apiFetch<{ mode: string }>({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-mode`,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    revalidatePath(businessPath(businessId, 'venue'));
+    return success({ mode: saved.mode });
+  } catch (error) {
+    return apiFailure(error);
+  }
 }

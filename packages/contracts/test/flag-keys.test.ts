@@ -189,6 +189,8 @@ const TASK241_FLAG_KEYS = [
   'venue_shared_space',
   'venue_instant_book',
   'venue_facility_payment',
+  'venue_tiers',
+  'venue_location_only',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

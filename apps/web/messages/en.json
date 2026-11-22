@@ -1260,7 +1260,14 @@
       "typeFilter": "Venue type",
       "anyType": "Any type",
       "typesLabel": "Offers",
-      "typeChip": "{name} · {units, plural, one {# {noun}} other {# {noun}s}}"
+      "typeChip": "{name} · {units, plural, one {# {noun}} other {# {noun}s}}",
+      "tiers": {
+        "listed": "Listed (unclaimed)",
+        "claimed": "Claimed",
+        "verified": "Verified",
+        "licensed": "Verified licence"
+      },
+      "locationOnly": "Location only — no booking"
     },
     "venueSetup": {
       "heading": "Venue type and details",

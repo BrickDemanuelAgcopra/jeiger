@@ -140,8 +140,15 @@ export class VenueOffersService {
       this.store.findById(businessId),
     ]);
     if (row === null || business === undefined) return undefined;
+    // TASK-241f: a location-only place takes no booking, instant or otherwise.
+    const mode = await this.dataSource.query<{ mode: string }[]>(
+      `SELECT mode FROM business_venue_modes WHERE business_id = $1`,
+      [businessId],
+    );
+    const place =
+      mode[0]?.mode === 'location_only' && (await this.flags.isOn('venue_location_only'));
     return {
-      instantBook: row.instantBook,
+      instantBook: row.instantBook && !place,
       minNoticeHours: row.minNoticeHours,
       tier: venueTier(business),
     };

@@ -73,11 +73,15 @@ import {
   type VenuePricing,
   type VenueResult,
   type VenueSearchQuery,
+  venueTier,
+  type VenueMode,
+  type VenueTier,
 } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { ModeEligibilityRegistry } from '../../entitlement/mode/mode-eligibility.registry.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import { VENUE_INDEX, type VenueIndexPort } from '../../search/query/venue-index.port.js';
 import { BusinessBadgeService } from '../badges/business-badge.service.js';
 import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
@@ -126,6 +130,8 @@ export class VenueService {
     @Optional() @Inject(VENUE_OCCUPANCY) private readonly occupancy?: VenueOccupancyPort,
     // TASK-240: absent in a root built without it, where no venue offers a type.
     @Optional() private readonly offers?: VenueOffersService,
+    // TASK-241e/f: `venue_tiers`, `venue_location_only`. Absent reads as off.
+    @Optional() private readonly flags?: FlagsService,
   ) {}
 
   /**
@@ -237,10 +243,12 @@ export class VenueService {
     );
     const page = eligible.slice(0, limit);
 
-    const [badges, availability, venueTypes] = await Promise.all([
+    const [badges, availability, venueTypes, places] = await Promise.all([
       this.badges.badgesForMany(page, context),
       this.availabilityFor(page, query, now),
       this.offers?.summariesFor(page.map((candidate) => candidate.id)) ?? new Map(),
+      // TASK-241e/f: the tier and whether it takes bookings.
+      this.placeFactsFor(page.map((candidate) => candidate.id)),
     ]);
 
     return {
@@ -257,6 +265,7 @@ export class VenueService {
         badges: badges[index] ?? [],
         availability: availability[index] ?? null,
         venueTypes: venueTypes.get(candidate.id) ?? [],
+        ...placeFieldsOf(places.get(candidate.id)),
       })),
       hasMore: eligible.length > limit,
     };
@@ -440,7 +449,118 @@ export class VenueService {
 
     const categoryIds = await this.store.categoryIdsOf(businessId);
     const decision = await this.modes.eligible(VENUE_FEATURE, { categoryIds });
-    return decision.eligible;
+    if (!decision.eligible) return false;
+    // TASK-241e/f: a place (location only, or unclaimed while tiers are on) is
+    // where an event is held, never a venue asked for a booking.
+    const place = (await this.placeFactsFor([businessId])).get(businessId);
+    return place?.bookable ?? true;
+  }
+
+  /*
+   * ------------------------------------------ tiers and places (TASK-241e/f)
+   */
+
+  /**
+   * Each listing's tier and whether it takes bookings, in one read. The tier is
+   * `venueTier` over the claim and verification columns; `bookable` is false
+   * for a location-only place (`venue_location_only` on) or an unclaimed
+   * listing (`venue_tiers` on). With both flags off every listing is bookable
+   * and no tier is reported.
+   */
+  async placeFactsFor(
+    businessIds: readonly string[],
+  ): Promise<Map<string, { readonly tier: VenueTier | null; readonly bookable: boolean }>> {
+    const out = new Map<string, { tier: VenueTier | null; bookable: boolean }>();
+    if (businessIds.length === 0) return out;
+    const [tiersOn, placesOn] = await Promise.all([
+      this.flagOn('venue_tiers'),
+      this.flagOn('venue_location_only'),
+    ]);
+    if (!tiersOn && !placesOn) {
+      for (const id of businessIds) out.set(id, { tier: null, bookable: true });
+      return out;
+    }
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        owner_user_id: string | null;
+        verified_at: Date | null;
+        license_verified_at: Date | null;
+        mode: VenueMode | null;
+      }[]
+    >(
+      `SELECT b.id, b.owner_user_id, b.verified_at, b.license_verified_at, m.mode
+         FROM businesses b
+         LEFT JOIN business_venue_modes m ON m.business_id = b.id
+        WHERE b.id = ANY($1::uuid[])`,
+      [[...businessIds]],
+    );
+    for (const row of rows) {
+      const tier = venueTier({
+        ownerUserId: row.owner_user_id,
+        verifiedAt: row.verified_at,
+        licenseVerifiedAt: row.license_verified_at,
+      });
+      const locationOnly = placesOn && row.mode === 'location_only';
+      const unclaimed = tiersOn && tier === 'listed';
+      out.set(row.id, { tier: tiersOn ? tier : null, bookable: !locationOnly && !unclaimed });
+    }
+    return out;
+  }
+
+  /** The listing's own mark, `bookable` when it set none. */
+  async modeOf(businessId: string): Promise<VenueMode> {
+    const rows = await this.dataSource.query<{ mode: VenueMode }[]>(
+      `SELECT mode FROM business_venue_modes WHERE business_id = $1`,
+      [businessId],
+    );
+    return rows[0]?.mode ?? 'bookable';
+  }
+
+  /**
+   * Mark the listing bookable or location only — its owner from the dashboard,
+   * an administrator from the console; audited either way.
+   */
+  async setMode(businessId: string, mode: VenueMode, actorId: string | null): Promise<VenueMode> {
+    if (!(await this.flagOn('venue_location_only'))) {
+      throw new VenueRejectedError('invalid', 'Location-only listings are not available yet.');
+    }
+    const business = await this.store.findById(businessId);
+    if (business === undefined) throw new VenueRejectedError('not_found', 'No such business.');
+    await this.dataSource.transaction(async (manager) => {
+      const before = await manager.query<{ mode: VenueMode }[]>(
+        `SELECT mode FROM business_venue_modes WHERE business_id = $1 FOR UPDATE`,
+        [businessId],
+      );
+      await manager.query(
+        `INSERT INTO business_venue_modes (business_id, mode, updated_by, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (business_id) DO UPDATE
+           SET mode = EXCLUDED.mode, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [businessId, mode, actorId],
+      );
+      await this.audit.record(
+        {
+          actorId,
+          action: BUSINESS_AUDIT_ACTIONS.venueModeSet,
+          entityType: BUSINESS_ENTITY_TYPES.business,
+          entityId: businessId,
+          before: { mode: before[0]?.mode ?? 'bookable' },
+          after: { mode },
+        },
+        manager,
+      );
+    });
+    await this.events.updated({ businessId, change: 'venue', actorId });
+    return mode;
+  }
+
+  private async flagOn(key: 'venue_tiers' | 'venue_location_only'): Promise<boolean> {
+    try {
+      return (await this.flags?.isOn(key)) ?? false;
+    } catch {
+      return false;
+    }
   }
 
   /** TASK-240: keep the venues offering `venueTypeId`; no filter keeps all. */
@@ -490,4 +610,15 @@ export class VenueService {
 
     return kept;
   }
+}
+
+/** The result fields `placeFactsFor` adds: none with both flags off, as before. */
+function placeFieldsOf(
+  place: { readonly tier: VenueTier | null; readonly bookable: boolean } | undefined,
+): { tier?: VenueTier; bookable?: boolean } {
+  if (place === undefined) return {};
+  return {
+    ...(place.tier === null ? {} : { tier: place.tier }),
+    ...(place.bookable ? {} : { bookable: false }),
+  };
 }
