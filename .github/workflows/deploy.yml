@@ -224,7 +224,7 @@ jobs:
       # Today's UTC date, so the runtime stage's `apt-get upgrade` layer is
       # rebuilt once a day rather than cached past a Debian security fix.
       - name: Today for the apt refresh
-        id: day
+        id: apt_day
         run: echo "value=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
@@ -237,7 +237,7 @@ jobs:
           target: ${{ matrix.image.target }}
           build-args: |
             ${{ matrix.image.buildArgs }}
-            APT_REFRESH=${{ steps.day.outputs.value }}
+            APT_REFRESH=${{ steps.apt_day.outputs.value }}
           push: true
           tags: |
             ${{ matrix.image.ref }}
