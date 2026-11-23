@@ -18,7 +18,7 @@
  * arbitrary interval. Left empty, the badge does not expire.
  */
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, useTransition } from 'react';
 import { useTranslations, useFormatter } from 'next-intl';
 import type { Verification } from '@jeiger/contracts';
 import { Badge, Button, Input, Select } from '@jeiger/ui';
@@ -42,9 +42,20 @@ export function VerificationForm({
     FormData
   >(submitVerificationAction, IDLE);
   const [documents, setDocuments] = useState<readonly string[]>([]);
+  const [, startTransition] = useTransition();
+
+  /*
+   * Dispatched from onSubmit so a refusal keeps the reference and dates that
+   * were typed (React resets a `<form action>` after every answer).
+   */
+  const submit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => action(data));
+  };
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={submit} className="space-y-4">
       {csrfField}
       <input type="hidden" name="businessId" value={businessId} />
       {documents.map((id) => (
@@ -61,8 +72,8 @@ export function VerificationForm({
          * listing's verification screen has nothing to do with it.
          */
         options={[
-          { value: 'business', label: t('title') },
-          { value: 'license', label: t('kind') },
+          { value: 'business', label: t('kinds.business') },
+          { value: 'license', label: t('kinds.license') },
         ]}
       />
 
@@ -76,9 +87,11 @@ export function VerificationForm({
         accept="image/*,application/pdf"
         onUploaded={(media) => setDocuments((current) => [...current, media.id])}
       />
-      {documents.length === 0 ? null : (
-        <p className="text-sm text-foreground-muted">{documents.length}</p>
-      )}
+      <p className="text-sm text-foreground-muted">
+        {documents.length === 0
+          ? t('documentsNeeded')
+          : t('documentsAdded', { count: documents.length })}
+      </p>
 
       <FormMessage state={state} success={t('statuses.pending')} />
       <Button type="submit" loading={pending} disabled={documents.length === 0}>
@@ -103,7 +116,7 @@ export function VerificationList({
       {rows.map((row) => (
         <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
           <span>
-            {row.kind} · {format.dateTime(new Date(row.createdAt), 'short')}
+            {t(`kinds.${row.kind}`)} · {format.dateTime(new Date(row.createdAt), 'short')}
             {row.expiresAt === null
               ? ''
               : ` · ${t('expiresAt')} ${format.dateTime(new Date(row.expiresAt), 'short')}`}

@@ -123,9 +123,15 @@ function cellClass<K extends string>(column: Column<K>): string {
  * Every paged list in this console shows "20 of 143", and writing that inline
  * forty times is forty chances to show the page size where the total belongs.
  */
-export function pageSummary(shown: number, total: number, noun: string): string {
+export function pageSummary(
+  shown: number,
+  total: number,
+  noun: string,
+  /** The noun for exactly one, when it is not `noun` ("1 submission", not "1 submissions"). */
+  singular?: string,
+): string {
   if (total === 0) return `No ${noun}.`;
-  if (shown >= total) return `${total} ${noun}.`;
+  if (shown >= total) return `${total} ${total === 1 && singular !== undefined ? singular : noun}.`;
   return `${shown} of ${total} ${noun}.`;
 }
 

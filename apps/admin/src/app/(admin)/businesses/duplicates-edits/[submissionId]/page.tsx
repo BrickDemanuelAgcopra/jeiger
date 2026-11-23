@@ -19,6 +19,7 @@
  * review screen must not have.
  */
 
+import { TERMINAL_SUBMISSION_STATUSES } from '@jeiger/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -67,9 +68,16 @@ export default async function SubmissionDetailPage({
   }
 
   const row = submission.data;
-  const strongest = duplicates.ok
-    ? duplicates.data.items.find((entry) => entry.verdict !== 'distinct')
-    : undefined;
+  /*
+   * Never the listing this submission is about: once an add is approved its
+   * own new listing scored 1.00 against it (prod walk, 2026-11-22).
+   */
+  const candidates = duplicates.ok
+    ? duplicates.data.items.filter((entry) => entry.businessId !== row.businessId)
+    : [];
+  const strongest = candidates.find((entry) => entry.verdict !== 'distinct');
+  // A decided submission takes no further decision; the page says how it ended.
+  const decided = TERMINAL_SUBMISSION_STATUSES.includes(row.status);
 
   return (
     <>
@@ -153,7 +161,7 @@ export default async function SubmissionDetailPage({
               { key: 'phone', header: 'Phone' },
               { key: 'status', header: 'Listing status', mono: true },
             ]}
-            rows={[...duplicates.data.items].map((entry) => ({
+            rows={candidates.map((entry) => ({
               key: entry.businessId,
               cells: {
                 name: (
@@ -219,6 +227,7 @@ export default async function SubmissionDetailPage({
             emailVerified={row.emailVerifiedAt !== null}
             suggestedDuplicateId={strongest?.businessId}
             csrfField={<CsrfField />}
+            decided={decided}
           />
         </Panel>
       ) : (

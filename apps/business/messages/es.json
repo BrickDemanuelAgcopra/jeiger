@@ -110,6 +110,7 @@
   },
   "overview": {
     "title": "Resumen",
+    "hours": "Horario",
     "openNow": "Abierto ahora",
     "closedNow": "Cerrado ahora",
     "unknownHours": "Sin horario definido",
@@ -307,6 +308,7 @@
       "saved": "Guardado. Las reservas ya usan estas pistas y espacios.",
       "newSpace": "Sala principal",
       "newUnit": "Pista completa",
+      "newPartUnit": "Pista {n}",
       "spaceName": "Nombre del espacio",
       "cells": "Partes (celdas)",
       "label": "Nombre",
@@ -407,7 +409,14 @@
       "approved": "Aprobado",
       "rejected": "Rechazado",
       "expired": "Caducado"
-    }
+    },
+    "kinds": {
+      "business": "Registro de la empresa",
+      "license": "Licencia",
+      "organizer": "Organizador"
+    },
+    "documentsNeeded": "Sube al menos un documento (una foto o un PDF) antes de enviar.",
+    "documentsAdded": "{count, plural, one {# documento añadido} other {# documentos añadidos}}"
   },
   "billing": {
     "title": "Facturación",

@@ -83,7 +83,12 @@ export default async function DuplicatesEditsPage({
         title="Submissions"
         description={
           submissions.ok
-            ? pageSummary(submissions.data.items.length, submissions.data.total, 'submissions')
+            ? pageSummary(
+                submissions.data.items.length,
+                submissions.data.total,
+                'submissions',
+                'submission',
+              )
             : undefined
         }
         actions={
@@ -136,7 +141,11 @@ export default async function DuplicatesEditsPage({
                     {row.kind}
                   </Link>
                 ),
-                subject: row.businessId ?? 'new',
+                // The name the submission carries (an add, a rename), so two rows
+                // are not told apart by an id alone (prod walk, 2026-11-22).
+                subject: [submittedNameOf(row.payload), row.businessId?.slice(0, 8) ?? 'new']
+                  .filter((part) => part !== undefined)
+                  .join(' · '),
                 duplicate:
                   row.duplicateOfId === null ? (
                     <span className="text-xs text-foreground-subtle">none at intake</span>
@@ -219,4 +228,10 @@ export default async function DuplicatesEditsPage({
 function one(value: string | string[] | undefined): string | undefined {
   const first = Array.isArray(value) ? value[0] : value;
   return first === undefined || first.length === 0 ? undefined : first;
+}
+
+function submittedNameOf(payload: unknown): string | undefined {
+  if (typeof payload !== 'object' || payload === null) return undefined;
+  const name = (payload as { name?: unknown }).name;
+  return typeof name === 'string' && name.trim().length > 0 ? name.trim() : undefined;
 }

@@ -38,6 +38,7 @@ export function SubmissionDecision({
   emailVerified,
   suggestedDuplicateId,
   csrfField,
+  decided = false,
 }: {
   readonly submissionId: string;
   readonly kind: string;
@@ -46,6 +47,12 @@ export function SubmissionDecision({
   /** Pre-filled from the strongest suggestion, for a rejection that names it. */
   readonly suggestedDuplicateId: string | undefined;
   readonly csrfField: React.ReactNode;
+  /**
+   * The submission no longer moves (approved, rejected, withdrawn): the form
+   * stays, so the answer that named the new listing stays on screen, and its
+   * buttons go quiet (prod walk, 2026-11-22: all three stayed live).
+   */
+  readonly decided?: boolean;
 }): React.JSX.Element {
   const [state, action, pending] = useActionState<
     ActionResult<SubmissionWriteResult> | undefined,
@@ -101,7 +108,7 @@ export function SubmissionDecision({
           name="status"
           value="approved"
           loading={pending}
-          disabled={needsEmail && !emailVerified}
+          disabled={decided || (needsEmail && !emailVerified)}
         >
           Approve
         </Button>
@@ -111,10 +118,18 @@ export function SubmissionDecision({
           value="needs_info"
           variant="secondary"
           loading={pending}
+          disabled={decided}
         >
           Ask for more
         </Button>
-        <Button type="submit" name="status" value="rejected" variant="ghost" loading={pending}>
+        <Button
+          type="submit"
+          name="status"
+          value="rejected"
+          variant="ghost"
+          loading={pending}
+          disabled={decided}
+        >
           Reject
         </Button>
       </div>

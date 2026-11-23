@@ -70,7 +70,7 @@ export default async function OverviewPage({
       )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Panel title={t('overview.openNow')}>
+        <Panel title={t('overview.hours')}>
           {detail.ok ? (
             <p className="type-h3">
               {detail.data.openState === null

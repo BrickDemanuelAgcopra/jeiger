@@ -50,7 +50,7 @@ import { failure, fromZod, success, type ActionResult } from '@/actions/action-r
 import { authorise } from '@/actions/guard';
 import { apiFailure } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
-import { apiFetch } from '@/lib/server/api-client';
+import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import {
   parseVenueForm,
@@ -86,8 +86,36 @@ export async function setVenueAction(
     revalidatePath(businessPath(businessId));
     return success({ venueCapable: updated.venueCapable });
   } catch (error) {
-    return apiFailure(error);
+    return venueRefusal(error);
   }
+}
+
+/**
+ * A `can()` refusal on the venue switch, worded by its step. The API's own
+ * sentence is the same for every step ("You do not have access to this
+ * capability."), which on prod told a new venue nothing (2026-11-22).
+ */
+function venueRefusal(error: unknown): ActionResult<never> {
+  if (error instanceof ApiError && error.status === 403) {
+    const reason = error.denyReason;
+    if (reason === 'plan') {
+      return failure(
+        "Your business's plan does not include taking venue bookings. Choose a plan that does under Billing.",
+        { code: 'forbidden' },
+      );
+    }
+    if (reason === 'mode') {
+      return failure('Businesses in this category cannot be listed as venues.', {
+        code: 'forbidden',
+      });
+    }
+    if (reason === 'flag' || reason === 'geo') {
+      return failure('Venue bookings are not open where this business is yet.', {
+        code: 'forbidden',
+      });
+    }
+  }
+  return apiFailure(error);
 }
 
 /**

@@ -99,6 +99,7 @@ export default async function VerificationLicensesPage({
                 verifications.data.items.length,
                 verifications.data.total,
                 'verifications',
+                'verification',
               )
             : undefined
         }

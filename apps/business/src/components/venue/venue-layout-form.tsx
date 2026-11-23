@@ -151,7 +151,11 @@ export function VenueLayoutForm({
         id: null,
         venueTypeId: first.id,
         spaceKey,
-        label: t('newUnit'),
+        // One part, so not "Full court" (prod walk, 2026-11-22): numbered
+        // within its space until the venue names it.
+        label: t('newPartUnit', {
+          n: list.filter((unit) => unit.spaceKey === spaceKey).length + 1,
+        }),
         cells: [1],
       },
     ]);

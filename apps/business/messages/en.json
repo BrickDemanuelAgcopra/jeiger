@@ -110,6 +110,7 @@
   },
   "overview": {
     "title": "Overview",
+    "hours": "Opening hours",
     "openNow": "Open now",
     "closedNow": "Closed now",
     "unknownHours": "No opening hours set",
@@ -307,6 +308,7 @@
       "saved": "Saved. Bookings now take these courts and spaces.",
       "newSpace": "Main hall",
       "newUnit": "Full court",
+      "newPartUnit": "Court {n}",
       "spaceName": "Space name",
       "cells": "Parts (cells)",
       "label": "Name",
@@ -407,7 +409,14 @@
       "approved": "Approved",
       "rejected": "Rejected",
       "expired": "Expired"
-    }
+    },
+    "kinds": {
+      "business": "Business registration",
+      "license": "Licence",
+      "organizer": "Organizer"
+    },
+    "documentsNeeded": "Upload at least one document (a photo or PDF) before submitting.",
+    "documentsAdded": "{count, plural, one {# document added} other {# documents added}}"
   },
   "billing": {
     "title": "Billing",
