@@ -43,7 +43,6 @@ import {
   isPublicPath,
   isUnguarded,
   RETURN_TO_PARAM,
-  SIGN_IN_PATH,
 } from '@/lib/routes';
 import {
   buildCsp,
@@ -133,7 +132,13 @@ function redirectFor(request: NextRequest, pathname: string): NextResponse | nul
 
   if (!hasSession && !isPublicPath(pathname)) {
     const url = request.nextUrl.clone();
-    url.pathname = SIGN_IN_PATH;
+    /*
+     * Through `/api/auth/restore` first: a lapsed access cookie with a live
+     * refresh token (Path=/api/auth, invisible here) picks the session back up
+     * instead of asking for the password; with none, it goes on to `/login`.
+     * The sign-in page itself is public, so this cannot loop.
+     */
+    url.pathname = RESTORE_PATH;
     url.search = '';
     // Where to come back to, sanitised on the way *out* by `safeReturnTo`.
     url.searchParams.set(RETURN_TO_PARAM, `${pathname}${request.nextUrl.search}`);
@@ -149,6 +154,9 @@ function redirectFor(request: NextRequest, pathname: string): NextResponse | nul
 
   return null;
 }
+
+/** The route that picks a lapsed session back up (`app/api/auth/restore`). */
+const RESTORE_PATH = '/api/auth/restore';
 
 export const config = {
   matcher: [
