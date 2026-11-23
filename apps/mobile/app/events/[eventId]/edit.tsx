@@ -121,6 +121,7 @@ const READINESS_TEXT: Readonly<Record<Exclude<ReadinessItem, 'themes'>, string>>
   dateInvitee: 'A Date Event takes exactly one invitee',
   scheme: 'Choose how the cost is shared',
   costShare: 'The cost share has something to fix',
+  venuePayment: 'Pay the venue for the courts',
 };
 
 /** A checklist line; `themes` states the count, which is `event.min_theme_products`. */

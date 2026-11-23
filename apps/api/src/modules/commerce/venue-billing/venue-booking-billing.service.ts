@@ -41,9 +41,9 @@ export class VenueBookingBillingService implements VenueBookingBillingPort {
 
   constructor(
     billing: BillingService,
-    ledger: LedgerService,
+    private readonly ledger: LedgerService,
     private readonly refunds: RefundService,
-    @Inject(STRIPE_GATEWAY) stripe: StripeGatewayPort,
+    @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
   ) {
     this.charges = new PlatformChargeService(billing, ledger, stripe);
   }
@@ -77,6 +77,16 @@ export class VenueBookingBillingService implements VenueBookingBillingPort {
       }
       throw error;
     }
+  }
+
+  async reconcile(transactionId: string): Promise<void> {
+    const row = await this.ledger.findById(transactionId);
+    if (row === null || row.type !== VENUE_BOOKING_TRANSACTION_TYPE || row.providerRef === null) {
+      return;
+    }
+    if (row.status !== 'pending' && row.status !== 'requires_action') return;
+    const intent = await this.stripe.retrievePaymentIntent(row.providerRef);
+    if (intent.status === 'succeeded') await this.ledger.advance(row.id, 'succeeded');
   }
 
   async refund(

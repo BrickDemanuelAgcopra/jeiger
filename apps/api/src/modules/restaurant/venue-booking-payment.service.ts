@@ -194,6 +194,16 @@ export class VenueBookingPaymentService implements OnModuleInit {
     await this.organizerFacts(userId, eventId);
     const row = await this.latestFor(eventId);
     if (row === null) return null;
+    if (row.status === 'due' && row.transactionId !== null) {
+      // Stripe first: a card it took is paid now, not when the webhook lands.
+      try {
+        await this.billing.reconcile(row.transactionId);
+      } catch (error) {
+        this.logger.warn(
+          `court payment ${row.id}: Stripe could not be asked (${error instanceof Error ? error.message : String(error)})`,
+        );
+      }
+    }
     const settled =
       row.status === 'due' && row.transactionId !== null
         ? await this.settle(row.transactionId)
@@ -346,6 +356,19 @@ export class VenueBookingPaymentService implements OnModuleInit {
       .limit(limit)
       .getMany();
     for (const row of pending) {
+      /*
+       * Stripe first, before the overdue pass below voids anything: a card it
+       * took whose webhook never arrived must be paid (or refunded, when the
+       * booking has gone), never voided with the money kept.
+       */
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one Stripe read per open charge
+        await this.billing.reconcile(row.transactionId ?? '');
+      } catch (error) {
+        this.logger.warn(
+          `court payment ${row.id}: Stripe could not be asked (${error instanceof Error ? error.message : String(error)})`,
+        );
+      }
       // oxlint-disable-next-line no-await-in-loop -- one ledger read per open charge
       await this.settle(row.transactionId ?? '', now);
       moved += 1;

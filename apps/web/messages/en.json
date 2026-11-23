@@ -1416,7 +1416,8 @@
         "dateInvitee": "A Date Event invites exactly one person.",
         "scheme": "Choose how the cost is shared.",
         "costShare": "Fix the cost-sharing errors.",
-        "themes": "Add at least one Theme product."
+        "themes": "Add at least one Theme product.",
+        "venuePayment": "Pay the venue for the courts (Venue section)."
       },
       "send": "Send invitations",
       "payoutNeeded": "With no venue, your guests pay their shares to you, so you need a payout account before you send.",
@@ -2371,7 +2372,8 @@
       "pay": "Pay {total}",
       "paid": "Courts paid: {amount}.",
       "noStripe": "Card payments are not set up here yet, so the courts cannot be paid.",
-      "payFailed": "The payment did not go through. Nothing was charged."
+      "payFailed": "The payment did not go through. Nothing was charged.",
+      "received": "Payment received. Confirming the courts — this page updates in a moment."
     }
   },
   "messages": {

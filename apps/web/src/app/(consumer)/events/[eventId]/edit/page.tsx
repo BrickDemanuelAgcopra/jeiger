@@ -244,7 +244,11 @@ export default async function EditEventPage({
   const editable = event.status === 'draft' || event.status === 'published';
   // TASK-240: a Meetup or Date Event is sent with at least this many Theme products.
   const minThemes = costShareKind === null ? 0 : rules.minThemeProducts;
-  const missing = sendReadiness(event, participants, costShare, minThemes);
+  const missing = [
+    ...sendReadiness(event, participants, costShare, minThemes),
+    // The courts are owed and Send refuses until they are paid (prod walk, 2026-11-22).
+    ...(venuePayment?.status === 'due' ? (['venuePayment'] as const) : []),
+  ];
   const timeZones = Intl.supportedValuesOf('timeZone');
 
   // TASK-177: the Canva status is asked only where `can()` already allows it.

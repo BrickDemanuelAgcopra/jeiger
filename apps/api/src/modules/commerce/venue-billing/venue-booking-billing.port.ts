@@ -59,4 +59,12 @@ export interface VenueBookingBillingPort {
     amount: number,
     actorId: string | null,
   ): Promise<{ readonly refundTransactionId: string; readonly amount: number }>;
+  /**
+   * Ask Stripe what became of a charge still pending here, and record a
+   * success. The organizer's read calls it, so a card Stripe took is paid at
+   * once rather than when the webhook lands (prod walk, 2026-11-22: the card
+   * went through, the panel stayed "due" and the hold lapsed meanwhile).
+   * Never refuses; an unreachable Stripe leaves the row for the webhook.
+   */
+  reconcile(transactionId: string): Promise<void>;
 }

@@ -116,7 +116,21 @@ function ConfirmCourts({ total }: { readonly total: string }): React.JSX.Element
   const elements = useElements();
   const router = useRouter();
   const [error, setError] = useState<string | undefined>(undefined);
+  const [received, setReceived] = useState(false);
   const [confirming, startConfirming] = useTransition();
+
+  /*
+   * Stripe took the card: say so, and let the page re-read until the API
+   * reports the payment (its read asks Stripe itself). Drawing the same Pay
+   * button again read as "nothing happened" (prod walk, 2026-11-22).
+   */
+  if (received) {
+    return (
+      <output className="block text-sm" data-testid="venue-payment-received">
+        {t('received')}
+      </output>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -146,7 +160,10 @@ function ConfirmCourts({ total }: { readonly total: string }): React.JSX.Element
                 setError(outcome.error.message ?? t('payFailed'));
                 return;
               }
+              setReceived(true);
               router.refresh();
+              // A second look, for a read that landed before Stripe answered.
+              setTimeout(() => router.refresh(), 3000);
             } catch {
               setError(t('payFailed'));
             }

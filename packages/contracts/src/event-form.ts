@@ -107,6 +107,12 @@ export const READINESS_ITEMS = [
   'scheme',
   'costShare',
   'themes',
+  /**
+   * TASK-241d: the venue charges for its courts and they are not paid yet —
+   * publish refuses (`facility_payment_due`). The page appends it from the
+   * court payment it reads; `sendReadiness` has no payment to look at.
+   */
+  'venuePayment',
 ] as const;
 export type ReadinessItem = (typeof READINESS_ITEMS)[number];
 

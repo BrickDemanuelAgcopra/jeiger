@@ -1416,7 +1416,8 @@
         "dateInvitee": "Un Date Event invita exactamente a una persona.",
         "scheme": "Elige cómo se reparte el coste.",
         "costShare": "Corrige los errores del reparto.",
-        "themes": "Añade al menos un producto del Tema."
+        "themes": "Añade al menos un producto del Tema.",
+        "venuePayment": "Paga al local por las pistas (sección Local)."
       },
       "send": "Enviar invitaciones",
       "payoutNeeded": "Sin local, tus invitados te pagan su parte a ti, así que necesitas una cuenta de cobros antes de enviar.",
@@ -2371,7 +2372,8 @@
       "pay": "Pagar {total}",
       "paid": "Pistas pagadas: {amount}.",
       "noStripe": "Los pagos con tarjeta aún no están configurados aquí, así que no se pueden pagar las pistas.",
-      "payFailed": "El pago no se completó. No se cobró nada."
+      "payFailed": "El pago no se completó. No se cobró nada.",
+      "received": "Pago recibido. Confirmando las pistas; esta página se actualiza en un momento."
     }
   },
   "messages": {
