@@ -222,7 +222,9 @@ export function AddBusinessForm({
       </div>
 
       <FormMessage state={state} success={tAdd('sent')} />
-      <Button type="submit" loading={pending}>
+      {/* Sent is final: a second press would file the same listing twice
+          (prod walk, 2026-11-22). "My submissions" is where it goes next. */}
+      <Button type="submit" loading={pending} disabled={state?.ok === true}>
         {tPicker('add')}
       </Button>
     </form>
@@ -309,7 +311,9 @@ export function ClaimBusinessForm({
       )}
 
       <FormMessage state={state} success={tPicker('submissions')} />
-      <Button type="submit" loading={pending}>
+      {/* Sent is final: a second press would file the same listing twice
+          (prod walk, 2026-11-22). "My submissions" is where it goes next. */}
+      <Button type="submit" loading={pending} disabled={state?.ok === true}>
         {tPicker('claim')}
       </Button>
     </form>
