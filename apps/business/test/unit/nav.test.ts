@@ -13,7 +13,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { PERMISSIONS, ROLES, permissionsForGrants, type RoleGrant } from '@jeiger/contracts';
+import {
+  PERMISSIONS,
+  ROLES,
+  permissionsForGrants,
+  type Decision,
+  type RoleGrant,
+} from '@jeiger/contracts';
 
 import {
   BUILT_NODES,
@@ -23,6 +29,7 @@ import {
   THIS_TASK,
   canHere,
   nodeForSegment,
+  refusedOf,
   visibleNodes,
 } from '@/lib/nav';
 
@@ -296,5 +303,49 @@ describe('sections that follow the category', () => {
       'reservations',
       'venue.book',
     ]);
+  });
+});
+
+describe('which refusals leave a section out (q1349 revision)', () => {
+  const ALLOWED: Decision = { allowed: true };
+  const deny = (reason: 'flag' | 'mode' | 'plan' | 'geo'): Decision => ({ allowed: false, reason });
+
+  it('leaves out a section refused by its flag as well as by the category', () => {
+    // Prod on 2026-11-23: a pickleball club, `restaurant` off, `venue.book` allowed.
+    expect(
+      refusedOf({
+        reservations: deny('flag'),
+        raq: deny('flag'),
+        receptionist: deny('flag'),
+        portfolio: deny('mode'),
+        'venue.book': ALLOWED,
+      }).toSorted(),
+    ).toEqual(['portfolio', 'raq', 'receptionist', 'reservations']);
+  });
+
+  it('keeps a section refused by plan or geo', () => {
+    expect(
+      refusedOf({
+        reservations: deny('plan'),
+        raq: deny('geo'),
+        receptionist: ALLOWED,
+        portfolio: ALLOWED,
+        'venue.book': deny('mode'),
+      }),
+    ).toEqual(['venue.book']);
+  });
+
+  it('leaves nothing out when every key reads as the unreachable answer', () => {
+    const unreachable = deny('flag');
+    expect(
+      refusedOf({
+        reservations: unreachable,
+        raq: unreachable,
+        receptionist: unreachable,
+        portfolio: unreachable,
+        'venue.book': unreachable,
+      }),
+    ).toEqual([]);
+    expect(refusedOf({})).toEqual([]);
   });
 });

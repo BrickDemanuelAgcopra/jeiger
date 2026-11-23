@@ -31,7 +31,12 @@
  * instead of an empty table.
  */
 
-import type { CategoryEligibilityKey, PermissionKey } from '@jeiger/contracts';
+import type {
+  CategoryEligibilityKey,
+  Decision,
+  FeatureKey,
+  PermissionKey,
+} from '@jeiger/contracts';
 
 export type NavTask = `TASK-${string}`;
 
@@ -548,6 +553,34 @@ export const SECTION_CATEGORY_KEYS: readonly CategoryEligibilityKey[] = [
     NAV_NODES.flatMap((node) => (node.categoryKey === undefined ? [] : [node.categoryKey])),
   ),
 ];
+
+/** A refusal the sidebar acts on: the listing's category's, or the capability's flag. */
+const HIDING_REASONS: ReadonlySet<string> = new Set(['mode', 'flag']);
+
+/**
+ * The `TAX-4` keys to leave out, from one `/me/can` batch (TASK-242, PRD §12
+ * q1349 and its revision).
+ *
+ * A `mode` or `flag` refusal leaves a section out. **A failed read leaves
+ * nothing out**: the SDK answers an unreachable API with `{ allowed: false,
+ * reason: 'flag' }` for every key, which is a flag refusal in shape.
+ * `venue.book` has no flag gating it, so a real answer always holds at least
+ * one decision of another shape; a batch with none is treated as a failed
+ * read, because a missing screen is worse than an extra one.
+ */
+export function refusedOf(
+  decisions: Partial<Record<FeatureKey, Decision>>,
+): CategoryEligibilityKey[] {
+  const reached = SECTION_CATEGORY_KEYS.some((key) => {
+    const decision = decisions[key];
+    return decision !== undefined && (decision.allowed || decision.reason !== 'flag');
+  });
+  if (!reached) return [];
+  return SECTION_CATEGORY_KEYS.filter((key) => {
+    const decision = decisions[key];
+    return decision !== undefined && !decision.allowed && HIDING_REASONS.has(decision.reason);
+  });
+}
 
 /** The node a path is under, or `undefined` for a path outside the tree. */
 export function nodeForSegment(segment: string): NavNode | undefined {
