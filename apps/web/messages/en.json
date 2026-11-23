@@ -82,6 +82,13 @@
       "resendIn": "You can request a new code in {seconds}s",
       "changeNumber": "Use a different number"
     },
+    "businessVerify": {
+      "title": "Confirm a business address",
+      "confirmedTitle": "Address confirmed",
+      "confirmed": "Thank you. A reviewer can now look at the listing, and the person who added it will see the outcome in their business dashboard.",
+      "failedTitle": "This link has expired",
+      "failed": "That link is no longer valid. The person who added the listing can send a new one from their business dashboard."
+    },
     "verifyEmail": {
       "title": "Verify your email",
       "sent": "We've sent a link to {email}. Open it to finish setting up your account.",

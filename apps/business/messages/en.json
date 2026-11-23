@@ -71,6 +71,29 @@
     "submissions": "My submissions",
     "unreachable": "Your businesses could not be loaded. That is a JEIGER problem rather than an account problem — reloading is worth one try."
   },
+  "submissionRow": {
+    "unnamed": "A listing",
+    "awaitingEmail": "Waiting for the contact address to be confirmed. Open the link we emailed, or send it again.",
+    "resend": "Send the link again",
+    "resent": "Sent. Check the inbox of the address on the listing.",
+    "resendFailed": "The link could not be sent. Try again in a minute.",
+    "kind": {
+      "add": "New listing",
+      "claim": "Claim",
+      "transfer": "Transfer",
+      "relinquish": "Hand back",
+      "name_change": "Name change",
+      "rebrand": "Rebrand",
+      "relocation": "Move"
+    },
+    "status": {
+      "pending": "Awaiting review",
+      "needs_info": "More needed",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn"
+    }
+  },
   "badges": {
     "claimed": "Claimed",
     "verified": "Verified",

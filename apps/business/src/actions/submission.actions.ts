@@ -41,6 +41,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import {
   BusinessSubmissionPayloadSchema,
   type BusinessSubmission,
@@ -116,6 +117,36 @@ export async function addBusinessAction(
     allowed.token,
     'Some details need fixing before this can be sent. They are marked below.',
   );
+}
+
+/**
+ * Send a submission's contact-address link again
+ * (`POST /businesses/submissions/:id/resend`, the API's own recovery path).
+ *
+ * Nothing called that route until 2026-11-22: a link that expired or never
+ * arrived left the listing unapprovable for good. A plain form posted from
+ * "My submissions", so it lands back there with a closed-list outcome the
+ * page words (`?resent=1`, `?resent=0`).
+ */
+export async function resendSubmissionLinkAction(form: FormData): Promise<void> {
+  const allowed = await authoriseAccount(form);
+  if (!allowed.ok) redirect(`${ONBOARDING_PATH}?resent=0` as never);
+  const id = field(form, 'submissionId');
+  let sent = false;
+  if (id !== undefined && /^[0-9a-f-]{36}$/iu.test(id)) {
+    try {
+      await apiFetch({
+        method: 'POST',
+        path: `/businesses/submissions/${id}/resend`,
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      });
+      sent = true;
+    } catch {
+      sent = false;
+    }
+  }
+  redirect(`${ONBOARDING_PATH}?resent=${sent ? '1' : '0'}` as never);
 }
 
 /**

@@ -71,6 +71,29 @@
     "submissions": "Mis solicitudes",
     "unreachable": "No se pudieron cargar tus negocios. Es un problema de JEIGER, no de tu cuenta — merece la pena recargar una vez."
   },
+  "submissionRow": {
+    "unnamed": "Un negocio",
+    "awaitingEmail": "Falta confirmar la dirección de contacto. Abre el enlace que enviamos o pide otro.",
+    "resend": "Enviar el enlace de nuevo",
+    "resent": "Enviado. Revisa la bandeja de la dirección del negocio.",
+    "resendFailed": "No se pudo enviar el enlace. Inténtalo de nuevo en un minuto.",
+    "kind": {
+      "add": "Nuevo negocio",
+      "claim": "Reclamación",
+      "transfer": "Traspaso",
+      "relinquish": "Renuncia",
+      "name_change": "Cambio de nombre",
+      "rebrand": "Cambio de marca",
+      "relocation": "Traslado"
+    },
+    "status": {
+      "pending": "En revisión",
+      "needs_info": "Falta información",
+      "approved": "Aprobada",
+      "rejected": "Rechazada",
+      "withdrawn": "Retirada"
+    }
+  },
   "badges": {
     "claimed": "Reclamado",
     "verified": "Verificado",

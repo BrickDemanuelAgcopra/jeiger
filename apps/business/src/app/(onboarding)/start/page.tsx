@@ -16,19 +16,30 @@ import { Badge, Button } from '@jeiger/ui';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { ONBOARDING_PATH } from '@/lib/routes';
 import { mySubmissions } from '@/lib/server/business';
+import { CsrfField } from '@/components/csrf-field';
+import { resendSubmissionLinkAction } from '@/actions/submission.actions';
+import { submissionNameOf } from '@/lib/submission-row';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('picker');
   return { title: t('submissions') };
 }
 
-export default async function SubmissionsPage(): Promise<React.JSX.Element> {
-  const [page, t, tApp, format] = await Promise.all([
+export default async function SubmissionsPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const [page, t, tApp, tRow, format, params] = await Promise.all([
     mySubmissions(),
     getTranslations('picker'),
     getTranslations('app'),
+    getTranslations('submissionRow'),
     getFormatter(),
+    searchParams,
   ]);
+  // A closed list: anything else in the address bar says nothing.
+  const resent = params['resent'] === '1' ? 'sent' : params['resent'] === '0' ? 'failed' : null;
 
   return (
     <>
@@ -48,6 +59,11 @@ export default async function SubmissionsPage(): Promise<React.JSX.Element> {
       />
 
       <Panel title={t('submissions')}>
+        {resent === null ? null : (
+          <output className="mb-3 block text-sm">
+            {resent === 'sent' ? tRow('resent') : tRow('resendFailed')}
+          </output>
+        )}
         {!page.ok ? (
           <ReadNotice reason={page.reason} />
         ) : page.data.items.length === 0 ? (
@@ -60,14 +76,35 @@ export default async function SubmissionsPage(): Promise<React.JSX.Element> {
                 className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
               >
                 <span>
-                  <span className="font-mono text-xs">{submission.kind}</span>{' '}
-                  {format.dateTime(new Date(submission.createdAt), 'short')}
+                  <span className="font-medium">
+                    {submissionNameOf(submission.payload) ?? tRow('unnamed')}
+                  </span>{' '}
+                  <span className="text-foreground-muted">
+                    {tRow(`kind.${submission.kind}`)} ·{' '}
+                    {format.dateTime(new Date(submission.createdAt), 'short')}
+                  </span>
+                  {submission.status === 'pending' &&
+                  (submission.emailVerifiedAt ?? null) === null ? (
+                    <span className="block text-foreground-muted">{tRow('awaitingEmail')}</span>
+                  ) : null}
                   {submission.decisionNote === null ||
                   submission.decisionNote === undefined ? null : (
                     <span className="block text-foreground-muted">{submission.decisionNote}</span>
                   )}
                 </span>
-                <Badge size="sm">{submission.status}</Badge>
+                <span className="flex items-center gap-2">
+                  {submission.status === 'pending' &&
+                  (submission.emailVerifiedAt ?? null) === null ? (
+                    <form action={resendSubmissionLinkAction}>
+                      <CsrfField />
+                      <input type="hidden" name="submissionId" value={submission.id} />
+                      <Button type="submit" size="sm" variant="secondary">
+                        {tRow('resend')}
+                      </Button>
+                    </form>
+                  ) : null}
+                  <Badge size="sm">{tRow(`status.${submission.status}`)}</Badge>
+                </span>
               </li>
             ))}
           </ul>

@@ -17,6 +17,13 @@ const PUBLIC_PREFIXES: readonly string[] = [
   '/login',
   '/register',
   '/verify-email',
+  /*
+   * A business submission's contact-address link (feature map §8 "email
+   * verify"). The address may be a front desk with no JEIGER account, and the
+   * token is the whole credential, so a sign-in wall would make every listing
+   * unapprovable (found on prod, 2026-11-22: the page did not exist at all).
+   */
+  '/businesses/verify',
   '/password',
   '/mfa',
   // The masonry home feed is the landing page for signed-out visitors — the

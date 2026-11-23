@@ -171,6 +171,8 @@ export interface SubmissionView {
   readonly businessId: string | null;
   readonly payload: unknown;
   readonly decisionNote?: string | null;
+  /** When the contact address was confirmed; `null` while the emailed link is unopened. */
+  readonly emailVerifiedAt?: string | null;
   readonly createdAt: string;
 }
 

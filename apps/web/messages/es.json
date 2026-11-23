@@ -82,6 +82,13 @@
       "resendIn": "Podrás pedir otro código en {seconds}s",
       "changeNumber": "Usar otro número"
     },
+    "businessVerify": {
+      "title": "Confirmar la dirección de un negocio",
+      "confirmedTitle": "Dirección confirmada",
+      "confirmed": "Gracias. Un revisor ya puede ver el negocio, y quien lo añadió verá el resultado en su panel de empresa.",
+      "failedTitle": "Este enlace ha caducado",
+      "failed": "Este enlace ya no es válido. Quien añadió el negocio puede enviar uno nuevo desde su panel de empresa."
+    },
     "verifyEmail": {
       "title": "Verifica tu correo",
       "sent": "Enviamos un enlace a {email}. Ábrelo para terminar de configurar tu cuenta.",

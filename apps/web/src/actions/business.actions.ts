@@ -52,6 +52,34 @@ import {
   type ActionResult,
 } from '@/actions/action-result';
 
+/* ------------------------------------------------- contact address link */
+
+/**
+ * Redeem a business submission's contact-address link (`POST
+ * /businesses/submissions/verify`, `@Public()`).
+ *
+ * Called from the page load with the token from the email, like
+ * `verifyEmailAction`: no CSRF field and no session, because the token is the
+ * single-use credential and the browser that opens it may never have seen
+ * JEIGER.
+ */
+export async function verifyBusinessContactAction(token: string): Promise<ActionResult<null>> {
+  if (token.length < 8 || token.length > 200) {
+    return failure('That link is no longer valid.', { code: 'not_found' });
+  }
+  try {
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/businesses/submissions/verify',
+      body: { token },
+    });
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'That link is no longer valid.');
+  }
+}
+
 /* ------------------------------------------------------------------ helpers */
 
 async function guard(form: FormData): Promise<ActionFailure | { token: string }> {
