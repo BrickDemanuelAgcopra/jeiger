@@ -22,6 +22,7 @@ export class VenueBookingFactsProvider implements VenueBookingFactsPort {
       status: row.status,
       decidedAt: row.decidedAt,
       prepaid: (await this.payments?.prepaid(row.id)) ?? false,
+      court: (await this.payments?.courtCharge(row.id)) ?? null,
     };
   }
 }

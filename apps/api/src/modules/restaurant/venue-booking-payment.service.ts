@@ -30,6 +30,7 @@ import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   venueFacilityAmount,
+  venuePricedUnits,
   venueFacilityRefundable,
   type CurrencyCode,
   type VenueBookingPaymentStatus,
@@ -38,6 +39,7 @@ import {
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { VenueOffersService } from '../business/venue/venue-offers.service.js';
+import { VenueUnitsService } from '../business/venue/venue-units.service.js';
 import {
   PAYOUT_ACCOUNTS,
   type PayoutAccountsPort,
@@ -96,6 +98,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
     @Inject(PAYOUT_ACCOUNTS) private readonly payouts: PayoutAccountsPort,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Optional() private readonly publishGuards?: EventPublishGuardRegistry,
+    @Optional() private readonly venueUnits?: VenueUnitsService,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -136,7 +139,23 @@ export class VenueBookingPaymentService implements OnModuleInit {
     if (price === undefined) return null;
 
     const unitIds = (await this.bookingsStore.unitIdsFor([booking.id])).get(booking.id) ?? [];
-    const units = Math.max(1, unitIds.length || (facts.unitsRequested ?? 1));
+    /*
+     * Priced by how much of the space the held units take: a half court over
+     * two pickleball courts costs two courts (`venuePricedUnits`; prod walk,
+     * 2026-11-22, it cost one).
+     */
+    const layout =
+      unitIds.length === 0 || this.venueUnits === undefined
+        ? []
+        : await this.venueUnits.unitsOf(booking.businessId, typeId);
+    const units = Math.max(
+      1,
+      unitIds.length === 0
+        ? (facts.unitsRequested ?? 1)
+        : layout.length === 0
+          ? unitIds.length
+          : venuePricedUnits(unitIds, layout),
+    );
     const durationMin = Math.max(
       1,
       Math.round((booking.slotEnd.getTime() - booking.slotStart.getTime()) / MS_PER_MINUTE),
@@ -412,6 +431,17 @@ export class VenueBookingPaymentService implements OnModuleInit {
   }
 
   /** `VENUE_BOOKING_FACTS.prepaid`: the court was paid, so the settlement pays the organizer. */
+  /** What the courts cost for this booking, owed or paid; `null` when nothing is. */
+  async courtCharge(
+    bookingId: string,
+  ): Promise<{ readonly amountMinor: number; readonly currency: string } | null> {
+    const row = await this.dataSource
+      .getRepository(VenueBookingPaymentRow)
+      .findOne({ where: { bookingId } });
+    if (row === null || (row.status !== 'due' && row.status !== 'paid')) return null;
+    return { amountMinor: Number(row.amountMinor), currency: row.currency };
+  }
+
   async prepaid(bookingId: string): Promise<boolean> {
     const row = await this.dataSource
       .getRepository(VenueBookingPaymentRow)

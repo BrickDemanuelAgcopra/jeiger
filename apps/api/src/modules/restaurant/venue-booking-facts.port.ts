@@ -21,6 +21,12 @@ export interface VenueBookingFact {
    * organizer, never the venue a second time. Optional: a fake reads as not.
    */
   readonly prepaid?: boolean;
+  /**
+   * The court charge the organizer owes or paid for this booking (TASK-241d),
+   * so the cost share's venue line is what the venue actually charges. Absent
+   * or null: the venue prices no courts. Optional: a fake reads as none.
+   */
+  readonly court?: { readonly amountMinor: number; readonly currency: string } | null;
 }
 
 export interface VenueBookingFactsPort {

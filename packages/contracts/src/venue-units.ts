@@ -442,6 +442,43 @@ export function venueFacilityAmount(input: {
   return Math.floor((numerator + 30) / 60);
 }
 
+/**
+ * How many unit prices a set of held units costs (TASK-241d, prod walk
+ * 2026-11-22). A unit is priced in multiples of the **smallest unit of its type
+ * on its space**: with pickleball courts of one part each, a half court of two
+ * parts costs two courts and a full court of four costs four, so taking more of
+ * the hall costs more; a full court that is the only unit of its type costs one.
+ * Each unit is at least one price; a held id the layout does not know counts one.
+ */
+export function venuePricedUnits(
+  heldIds: readonly string[],
+  units: readonly {
+    readonly id: string;
+    readonly venueTypeId: string;
+    readonly spaceId: string;
+    readonly cells: readonly number[];
+    readonly status?: string;
+  }[],
+): number {
+  const byId = new Map(units.map((unit) => [unit.id, unit]));
+  let total = 0;
+  for (const id of heldIds) {
+    const unit = byId.get(id);
+    if (unit === undefined) {
+      total += 1;
+      continue;
+    }
+    let smallest = unit.cells.length;
+    for (const other of units) {
+      if (other.status !== undefined && other.status !== 'active') continue;
+      if (other.venueTypeId !== unit.venueTypeId || other.spaceId !== unit.spaceId) continue;
+      smallest = Math.min(smallest, other.cells.length);
+    }
+    total += Math.max(1, Math.round(unit.cells.length / Math.max(1, smallest)));
+  }
+  return total;
+}
+
 /** May an organizer who cancels at `now` be refunded, for a slot starting at `startsAt`? */
 export function venueFacilityRefundable(
   cancelCutoffHours: number | null,

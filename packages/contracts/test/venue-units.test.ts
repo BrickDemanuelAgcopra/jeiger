@@ -5,6 +5,7 @@ import {
   freeVenueUnits,
   pickVenueUnits,
   venueFacilityAmount,
+  venuePricedUnits,
   venueFacilityRefundable,
   venueTier,
   venueTierAtLeast,
@@ -256,5 +257,42 @@ describe('verification tiers (TASK-241e)', () => {
     ).toBe('licensed');
     expect(venueTierAtLeast('verified', 'claimed')).toBe(true);
     expect(venueTierAtLeast('claimed', 'verified')).toBe(false);
+  });
+});
+
+const hall = (id: string, cells: number[], type = 'pickleball') => ({
+  id,
+  venueTypeId: type,
+  spaceId: 'hall',
+  cells,
+  status: 'active',
+});
+
+describe('venuePricedUnits (prod walk, 2026-11-22)', () => {
+  const layout = [
+    hall('p1', [1]),
+    hall('p2', [2]),
+    hall('p3', [3]),
+    hall('p4', [4]),
+    hall('halfA', [1, 2]),
+    hall('halfB', [3, 4]),
+  ];
+
+  it('prices a half court as the two courts it takes', () => {
+    expect(venuePricedUnits(['halfA'], layout)).toBe(2);
+    expect(venuePricedUnits(['p1'], layout)).toBe(1);
+    expect(venuePricedUnits(['p3', 'p4'], layout)).toBe(2);
+    expect(venuePricedUnits(['halfA', 'halfB'], layout)).toBe(4);
+  });
+
+  it('prices a full court that is the only unit of its type as one', () => {
+    const gym = [{ id: 'full', venueTypeId: 'basketball', spaceId: 'gym', cells: [1, 2, 3, 4] }];
+    expect(venuePricedUnits(['full'], gym)).toBe(1);
+  });
+
+  it('ignores retired units and counts an unknown id as one', () => {
+    const withRetired = [...layout, { ...hall('tiny', [1]), status: 'retired' }];
+    expect(venuePricedUnits(['halfA'], withRetired)).toBe(2);
+    expect(venuePricedUnits(['nope'], layout)).toBe(1);
   });
 });

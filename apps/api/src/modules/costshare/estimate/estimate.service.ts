@@ -32,7 +32,7 @@
  * service only gathers the prices.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   estimateTotalMinor,
   type CostEstimate,
@@ -43,6 +43,10 @@ import {
 import { ProductRejectedError, ProductService } from '../../business/products/product.service.js';
 import { VenueService } from '../../business/venue/venue.service.js';
 import type { NegotiationSnapshot } from '../../event/negotiation/event-negotiation.port.js';
+import {
+  VENUE_BOOKING_FACTS,
+  type VenueBookingFactsPort,
+} from '../../restaurant/venue-booking-facts.port.js';
 
 /** A theme product's price as the listing states it, or why there is none. */
 export type ProductPrice =
@@ -58,7 +62,16 @@ export type ProductPrice =
 export interface EstimateInputs {
   readonly currency: string;
   readonly partySize: number;
-  readonly venue: { readonly businessId: string; readonly pricing: VenuePricing | null } | null;
+  readonly venue: {
+    readonly businessId: string;
+    readonly pricing: VenuePricing | null;
+    /**
+     * TASK-241d: the venue's court charge for this event's booking. When there
+     * is one it *is* the venue line (prod walk, 2026-11-22: the line read
+     * $0.00 beside a $40 court payment), replacing the general price list.
+     */
+    readonly court?: { readonly amountMinor: number; readonly currency: string } | null;
+  } | null;
   readonly products: readonly ProductPrice[];
   readonly overrideMinor: number | null;
   /** TASK-230: the organizer's costs beyond the venue and the products. */
@@ -96,6 +109,24 @@ function venueLine(
     refId: venue.businessId,
     quantity: partySize,
   };
+  const court = venue.court ?? null;
+  if (court !== null) {
+    return court.currency === currency
+      ? {
+          ...base,
+          unitMinor: null,
+          subtotalMinor: court.amountMinor,
+          currency: court.currency,
+          excluded: null,
+        }
+      : {
+          ...base,
+          unitMinor: null,
+          subtotalMinor: null,
+          currency: court.currency,
+          excluded: 'currency_mismatch',
+        };
+  }
   const pricing = venue.pricing;
   if (pricing === null) {
     return { ...base, unitMinor: null, subtotalMinor: null, currency: null, excluded: 'unpriced' };
@@ -174,6 +205,7 @@ export class EstimateService {
   constructor(
     private readonly products: ProductService,
     private readonly venues: VenueService,
+    @Optional() @Inject(VENUE_BOOKING_FACTS) private readonly bookings?: VenueBookingFactsPort,
   ) {}
 
   /** Gather the listings' prices for this event and compute. */
@@ -190,8 +222,9 @@ export class EstimateService {
           (participant.userId === null || participant.userId !== event.organizerUserId),
       ).length;
 
-    const [venuePricing, products] = await Promise.all([
+    const [venuePricing, court, products] = await Promise.all([
       event.venueBusinessId === null ? null : this.venues.pricingOf(event.venueBusinessId),
+      event.venueBusinessId === null ? null : this.courtOf(event.eventId, event.venueBusinessId),
       Promise.all(
         event.themeProductIds.map(async (productId) =>
           this.priceOf(productId, event.themeQuantities.get(productId) ?? 1),
@@ -205,11 +238,26 @@ export class EstimateService {
       venue:
         event.venueBusinessId === null
           ? null
-          : { businessId: event.venueBusinessId, pricing: venuePricing },
+          : { businessId: event.venueBusinessId, pricing: venuePricing, court },
       products,
       overrideMinor,
       otherCostMinor,
     });
+  }
+
+  /** The court charge of the event's live booking at this venue; `null` on any doubt. */
+  private async courtOf(
+    eventId: string,
+    businessId: string,
+  ): Promise<{ readonly amountMinor: number; readonly currency: string } | null> {
+    try {
+      const fact = await this.bookings?.bookingFor(eventId);
+      if (fact == null || fact.businessId !== businessId) return null;
+      if (fact.status !== 'held' && fact.status !== 'accepted') return null;
+      return fact.court ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private async priceOf(productId: string, quantity: number): Promise<ProductPrice> {

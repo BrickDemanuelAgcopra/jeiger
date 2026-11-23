@@ -20,7 +20,14 @@ import type { VenueCalendar, VenueCalendarEntry } from '@jeiger/contracts';
 import { layOutWeek } from '@/lib/booking-calendar';
 import { businessPath } from '@/lib/routes';
 
-type Placeable = VenueCalendarEntry & { readonly id: string };
+type Placeable = VenueCalendarEntry & {
+  readonly id: string;
+  /** Set on a booking drawn on a unit it does not hold but blocks (a shared cell). */
+  readonly blockedBy?: string;
+};
+
+/** Booking statuses that take their cells away from the other units. */
+const BLOCKING = new Set(['held', 'accepted']);
 
 export async function UnitCalendar({
   businessId,
@@ -44,10 +51,30 @@ export async function UnitCalendar({
   }
 
   const entries: Placeable[] = calendar.entries.map((entry) => ({ ...entry, id: entry.bookingId }));
+  const unitsById = new Map(calendar.layout.units.map((unit) => [unit.id, unit]));
+  /*
+   * A booking on one unit of a shared space also blocks every unit sharing a
+   * cell with it (half court A takes pickleball 1 and 2). Drawn on those rows
+   * too, marked, so the manager sees why they cannot be booked (prod walk,
+   * 2026-11-22: the rows stayed empty).
+   */
+  const blockerOf = (row: (typeof active)[number], entry: Placeable): string | undefined => {
+    if (!BLOCKING.has(entry.status)) return undefined;
+    for (const heldId of entry.unitIds) {
+      const held = unitsById.get(heldId);
+      if (held === undefined || held.spaceId !== row.spaceId) continue;
+      if (held.cells.some((cell) => row.cells.includes(cell))) return held.label;
+    }
+    return undefined;
+  };
   const rows = active.map((unit) => ({
     unit,
     week: layOutWeek(
-      entries.filter((entry) => entry.unitIds.includes(unit.id)),
+      entries.flatMap((entry): Placeable[] => {
+        if (entry.unitIds.includes(unit.id)) return [entry];
+        const blockedBy = blockerOf(unit, entry);
+        return blockedBy === undefined ? [] : [{ ...entry, blockedBy }];
+      }),
       { weekStart, timezone: zone, now },
     ),
   }));
@@ -112,6 +139,14 @@ export async function UnitCalendar({
                               <span className="block truncate">
                                 {booking.eventTitle ?? t('untitled')}
                               </span>
+                              {booking.blockedBy === undefined ? null : (
+                                <span
+                                  className="block text-foreground-muted"
+                                  data-testid="unit-blocked"
+                                >
+                                  {t('blockedBy', { unit: booking.blockedBy })}
+                                </span>
+                              )}
                             </Link>
                           </li>
                         ))}

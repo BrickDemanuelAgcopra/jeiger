@@ -1093,6 +1093,7 @@
       "unit": "Unidad",
       "onSpace": "en {space}",
       "untitled": "Evento sin título",
+      "blockedBy": "Bloqueada por {unit}",
       "unassigned": "{count, plural, one {# reserva aceptada no tiene} other {# reservas aceptadas no tienen}} unidad: aceptadas antes de que existieran las unidades, o para un evento sin detalles del local."
     }
   },
