@@ -758,7 +758,7 @@ export default async function EventPage({
                       // A Draft has invited nobody yet (prod walk, 2026-11-23).
                       status: t(
                         state === 'Draft' && row.status === 'Invited'
-                          ? 'costShare.status.notSent'
+                          ? 'costShare.notSent'
                           : `costShare.status.${row.status}`,
                       ),
                     }),

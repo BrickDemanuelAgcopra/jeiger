@@ -120,7 +120,7 @@ export function ParticipantsForm({
                 <Badge size="sm">
                   {t(
                     draft && participant.status === 'Invited'
-                      ? 'status.notSent'
+                      ? 'notSent'
                       : `status.${participant.status}`,
                   )}
                 </Badge>

@@ -1335,8 +1335,7 @@
         "Invited": "Invited",
         "Accepted": "Accepted",
         "Rejected": "Rejected",
-        "CounterProposed": "Counter-proposed",
-        "notSent": "Not invited yet"
+        "CounterProposed": "Counter-proposed"
       },
       "remove": "Remove {name}",
       "removeShort": "Remove",
@@ -1362,7 +1361,8 @@
         "group_members": "In your group"
       },
       "typedHeading": "Someone not on JEIGER",
-      "typedHint": "Their name, and an email or a phone number for the invitation."
+      "typedHint": "Their name, and an email or a phone number for the invitation.",
+      "notSent": "Not invited yet"
     },
     "costShare": {
       "headcountLabel": "People you expect, including you",
@@ -1393,8 +1393,7 @@
         "Invited": "Invited",
         "Accepted": "Accepted",
         "Rejected": "Rejected",
-        "CounterProposed": "Counter-proposed",
-        "notSent": "Not invited yet"
+        "CounterProposed": "Counter-proposed"
       },
       "shareOf": "{name}'s share in percent",
       "total": "Total",
@@ -1404,7 +1403,8 @@
       "description": {
         "meetup": "Organizer covers all, an equal split, or a custom percentage for each person.",
         "date": "Play Rock-Paper-Scissors for it, cover it yourself, split it 50-50, or set your own split."
-      }
+      },
+      "notSent": "Not invited yet"
     },
     "send": {
       "heading": "Send invitations",

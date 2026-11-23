@@ -1335,8 +1335,7 @@
         "Invited": "Invitado",
         "Accepted": "Aceptado",
         "Rejected": "Rechazado",
-        "CounterProposed": "Contrapropuesta",
-        "notSent": "Aún sin invitar"
+        "CounterProposed": "Contrapropuesta"
       },
       "remove": "Quitar a {name}",
       "removeShort": "Quitar",
@@ -1362,7 +1361,8 @@
         "group_members": "En tu grupo"
       },
       "typedHeading": "Alguien que no está en JEIGER",
-      "typedHint": "Su nombre, y un correo o un teléfono para la invitación."
+      "typedHint": "Su nombre, y un correo o un teléfono para la invitación.",
+      "notSent": "Aún sin invitar"
     },
     "costShare": {
       "headcountLabel": "Personas que esperas, contándote a ti",
@@ -1393,8 +1393,7 @@
         "Invited": "Invitado",
         "Accepted": "Aceptado",
         "Rejected": "Rechazado",
-        "CounterProposed": "Contrapropuesta",
-        "notSent": "Aún sin invitar"
+        "CounterProposed": "Contrapropuesta"
       },
       "shareOf": "Parte de {name} en porcentaje",
       "total": "Total",
@@ -1404,7 +1403,8 @@
       "description": {
         "meetup": "El organizador lo paga todo, a partes iguales, o un porcentaje propio para cada persona.",
         "date": "Jugáoslo a Piedra, Papel o Tijera, págalo tú, a medias, o fija tu propio reparto."
-      }
+      },
+      "notSent": "Aún sin invitar"
     },
     "send": {
       "heading": "Enviar invitaciones",

@@ -357,7 +357,7 @@ export function CostShareForm({
                           {t(`role.${row.role}`)}
                           {row.status === null
                             ? ''
-                            : ` · ${t(draft && row.status === 'Invited' ? 'status.notSent' : `status.${row.status}`)}`}
+                            : ` · ${t(draft && row.status === 'Invited' ? 'notSent' : `status.${row.status}`)}`}
                         </span>
                       </span>
                       {error === undefined ? null : (
