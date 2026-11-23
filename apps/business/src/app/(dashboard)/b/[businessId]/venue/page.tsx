@@ -27,7 +27,8 @@
  *   `upgradePath` in the envelope.
  */
 
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
@@ -94,6 +95,21 @@ export default async function VenuePage({
   return (
     <>
       <PageHeader title={t('title')} description={t('subtitle')} />
+      {/*
+       * A venue with no time zone reads "Availability not stated" to every
+       * organizer, and only the Hours page sets one (prod walk, 2026-11-23).
+       */}
+      {detail.ok && detail.data.venueCapable && detail.data.timezone === null ? (
+        <output className="mb-4 block text-sm" data-testid="venue-no-timezone">
+          {t('noTimezone')}{' '}
+          <Link
+            href={`/b/${businessId}/hours` as Route}
+            className="font-semibold underline underline-offset-4"
+          >
+            {t('noTimezoneLink')}
+          </Link>
+        </output>
+      ) : null}
       <Panel title={t('capable')}>
         {detail.ok ? (
           <VenueForm

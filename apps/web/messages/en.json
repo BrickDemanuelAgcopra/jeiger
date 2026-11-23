@@ -1087,7 +1087,8 @@
       "titleLabel": "Title",
       "create": "Continue",
       "dateWith": "A date with {name}",
-      "yourMatch": "your match"
+      "yourMatch": "your match",
+      "upgradeOthers": "{count, plural, one {{kinds} needs} other {{kinds} need}} a plan upgrade. The kinds below are included in yours."
     },
     "edit": {
       "heading": "Edit event",
@@ -1145,7 +1146,7 @@
         },
         "send": {
           "1": "The section lists anything still missing. Fix each line.",
-          "2": "When everything is ready, press Send invitations. Each participant gets an email and a text.",
+          "2": "When everything is ready, press Send invitations. Each participant gets an email, and a text if you added a phone number.",
           "3": "After sending, the venue, Theme, participants and cost terms are fixed."
         }
       }
@@ -1334,7 +1335,8 @@
         "Invited": "Invited",
         "Accepted": "Accepted",
         "Rejected": "Rejected",
-        "CounterProposed": "Counter-proposed"
+        "CounterProposed": "Counter-proposed",
+        "notSent": "Not invited yet"
       },
       "remove": "Remove {name}",
       "removeShort": "Remove",
@@ -1391,7 +1393,8 @@
         "Invited": "Invited",
         "Accepted": "Accepted",
         "Rejected": "Rejected",
-        "CounterProposed": "Counter-proposed"
+        "CounterProposed": "Counter-proposed",
+        "notSent": "Not invited yet"
       },
       "shareOf": "{name}'s share in percent",
       "total": "Total",
@@ -1405,7 +1408,7 @@
     },
     "send": {
       "heading": "Send invitations",
-      "ready": "Everything is ready. Each participant gets an email and a text with the details.",
+      "ready": "Everything is ready. Each participant gets the details by email, and by text if you added a phone number.",
       "notReady": "Before sending:",
       "missing": {
         "title": "Give the event a title.",

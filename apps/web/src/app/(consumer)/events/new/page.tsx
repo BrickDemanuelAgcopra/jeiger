@@ -187,8 +187,15 @@ export default async function NewEventPage({
       ) : (
         <>
           {draft === null && upgradable.length > 0 ? (
+            /*
+             * Some kinds are included and some are not: say which, quoted, so
+             * "Event" is not read as every event (prod walk, 2026-11-23).
+             */
             <p className="text-xs text-foreground-muted">
-              {t('upgrade', { kind: upgradable.map((kind) => t(`type.${kind}`)).join(' / ') })}
+              {t('upgradeOthers', {
+                kinds: upgradable.map((kind) => `“${t(`type.${kind}`)}”`).join(', '),
+                count: upgradable.length,
+              })}
             </p>
           ) : null}
           <NewEventForm

@@ -85,6 +85,8 @@ export interface CostShareFormProps {
   readonly schemes: readonly CostShareSchemeOption[];
   readonly locale: string;
   readonly locked: boolean;
+  /** The event is still a Draft: nobody has been invited yet (prod walk, 2026-11-23). */
+  readonly draft?: boolean;
 }
 
 export function CostShareForm({
@@ -95,6 +97,7 @@ export function CostShareForm({
   schemes,
   locale,
   locked,
+  draft = false,
 }: CostShareFormProps): React.JSX.Element {
   const t = useTranslations('events.costShare');
   const router = useRouter();
@@ -352,7 +355,9 @@ export function CostShareForm({
                         <span className="type-body-sm font-semibold">{row.name}</span>
                         <span className="type-caption text-foreground-muted">
                           {t(`role.${row.role}`)}
-                          {row.status === null ? '' : ` · ${t(`status.${row.status}`)}`}
+                          {row.status === null
+                            ? ''
+                            : ` · ${t(draft && row.status === 'Invited' ? 'status.notSent' : `status.${row.status}`)}`}
                         </span>
                       </span>
                       {error === undefined ? null : (

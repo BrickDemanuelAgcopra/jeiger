@@ -508,6 +508,7 @@ export default async function EditEventPage({
           cap={participantCapFor(event.type, rules.maxParticipants)}
           isDate={event.type === 'date'}
           locked={negotiating || !editable}
+          draft={!negotiating}
           phoneCountries={phoneCountryOptions(locale)}
           phoneDefault={await viewerPhoneDefault()}
           invitees={
@@ -590,6 +591,7 @@ export default async function EditEventPage({
               schemes={schemes}
               locale={locale}
               locked={negotiating}
+              draft={!negotiating}
             />
           </Section>
 

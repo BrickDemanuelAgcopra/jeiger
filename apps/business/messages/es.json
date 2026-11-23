@@ -328,7 +328,9 @@
       "bookableHint": "Los organizadores envían solicitudes de reserva (y reservas instantáneas donde las ofrezcas).",
       "locationOnly": "Solo ubicación",
       "locationOnlyHint": "Un lugar donde se celebran eventos, como un parque o una pista pública. Nadie puede reservarlo; aparece como «Solo ubicación» en el formulario del evento."
-    }
+    },
+    "noTimezone": "Los organizadores ven este lugar como \"Disponibilidad no indicada\" hasta que tenga una zona horaria.",
+    "noTimezoneLink": "Indica la zona horaria en la página de horario"
   },
   "team": {
     "title": "Equipo",

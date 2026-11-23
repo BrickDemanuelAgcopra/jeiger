@@ -160,6 +160,7 @@ describe('form helpers', () => {
 
   it('labels and compacts answers', () => {
     expect(venueDetailLabel(FIELDS[0]!, 2)).toBe('2 courts');
+    expect(venueDetailLabel(FIELDS[0]!, 1)).toBe('1 court');
     expect(venueDetailLabel(FIELDS[1]!, 'doubles')).toBe('Doubles');
     expect(venueDetailLabel(FIELDS[2]!, ['balls', 'paddles'])).toBe('Balls, Paddles');
     expect(compactVenueDetails({ a: '', b: [], c: false })).toEqual({ c: false });

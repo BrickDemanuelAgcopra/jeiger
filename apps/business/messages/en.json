@@ -328,7 +328,9 @@
       "bookableHint": "Organizers send booking requests (and instant bookings where you offer them).",
       "locationOnly": "Location only",
       "locationOnlyHint": "A place events are held at, such as a park or public court. Nobody can book it; it shows as “Location only” in the event form."
-    }
+    },
+    "noTimezone": "Organizers see this venue as \"Availability not stated\" until it has a time zone.",
+    "noTimezoneLink": "Set the time zone on the Hours page"
   },
   "team": {
     "title": "Team",

@@ -55,6 +55,8 @@ export interface ParticipantsFormProps {
   readonly cap: number;
   readonly isDate: boolean;
   readonly locked: boolean;
+  /** The event is still a Draft: nobody has been invited yet (prod walk, 2026-11-23). */
+  readonly draft?: boolean;
   /** TASK-133. Every country the phone box can read, named for the viewer. */
   readonly phoneCountries: readonly { readonly value: string; readonly label: string }[];
   /** Where the picker starts, and which step of the default chose it (`lib/server/phone-countries.ts`). */
@@ -73,6 +75,7 @@ export function ParticipantsForm({
   phoneCountries,
   phoneDefault,
   invitees,
+  draft = false,
 }: ParticipantsFormProps): React.JSX.Element {
   const t = useTranslations('events.participants');
   const router = useRouter();
@@ -114,7 +117,13 @@ export function ParticipantsForm({
                 </span>
               </span>
               <span className="flex items-center gap-2">
-                <Badge size="sm">{t(`status.${participant.status}`)}</Badge>
+                <Badge size="sm">
+                  {t(
+                    draft && participant.status === 'Invited'
+                      ? 'status.notSent'
+                      : `status.${participant.status}`,
+                  )}
+                </Badge>
                 {locked ? null : (
                   <form action={removeAction}>
                     <EventFields csrf={csrf} eventId={eventId} />

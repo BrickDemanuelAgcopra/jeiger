@@ -752,7 +752,16 @@ export default async function EventPage({
                 name: row.name,
                 role: t(`costShare.role.${row.role}`),
                 percent: row.pct ?? 0,
-                ...(row.status === null ? {} : { status: t(`costShare.status.${row.status}`) }),
+                ...(row.status === null
+                  ? {}
+                  : {
+                      // A Draft has invited nobody yet (prod walk, 2026-11-23).
+                      status: t(
+                        state === 'Draft' && row.status === 'Invited'
+                          ? 'costShare.status.notSent'
+                          : `costShare.status.${row.status}`,
+                      ),
+                    }),
               }))}
               totalMinor={costShare.estimate.effectiveMinor}
               currency={costShare.estimate.currency}

@@ -310,6 +310,7 @@ export class VenueBookingService {
     booking: VenueBookingRow,
     facts: EventBookingFacts,
     venueName?: string,
+    instant = false,
   ): Promise<void> {
     if (facts.organizerUserId === null) return;
     const title = facts.title ?? 'Untitled event';
@@ -319,8 +320,12 @@ export class VenueBookingService {
         customerId: facts.organizerUserId,
         subjectType: BUSINESS_THREAD_SUBJECT_TYPES.venueBooking,
         subjectId: booking.id,
-        title: `Venue request · ${title}`,
-        body: requestLine(booking, title, facts.venueSetup ?? null),
+        /*
+         * An instant booking is already confirmed: the venue is told so, not
+         * asked to answer (prod walk, 2026-11-23).
+         */
+        title: instant ? `Instant booking · ${title}` : `Venue request · ${title}`,
+        body: requestLine(booking, title, facts.venueSetup ?? null, facts.timezone, instant),
       });
       await this.store.update(booking.id, { conversationId: thread.conversationId });
       booking.conversationId = thread.conversationId;
@@ -639,7 +644,7 @@ export class VenueBookingService {
     });
     if (confirmed === null) return null;
 
-    await this.route(confirmed, facts, venue?.name);
+    await this.route(confirmed, facts, venue?.name, true);
     if (confirmed.conversationId !== null) {
       await this.threads.postSystemLine(
         confirmed.conversationId,
@@ -975,9 +980,16 @@ function matches(booking: VenueBookingRow, facts: EventBookingFacts): boolean {
   );
 }
 
-function requestLine(booking: VenueBookingRow, title: string, venueSetup: string | null): string {
+function requestLine(
+  booking: VenueBookingRow,
+  title: string,
+  venueSetup: string | null,
+  timezone: string | null,
+  instant: boolean,
+): string {
+  const head = instant ? 'Instant booking' : 'Venue request';
   const lines = [
-    `Venue request for “${title}”: ${booking.slotStart.toISOString()} to ${booking.slotEnd.toISOString()}, party of ${booking.partySize}.`,
+    `${head} for “${title}”: ${slotText(booking.slotStart, booking.slotEnd, timezone)}, party of ${booking.partySize}.`,
   ];
   // TASK-240 (`EVT-21`): what the organizer needs of the venue, in their words.
   if (venueSetup !== null) lines.push(`Set-up: ${venueSetup}.`);
@@ -986,8 +998,35 @@ function requestLine(booking: VenueBookingRow, title: string, venueSetup: string
       `Pre-order: ${booking.preorder.map((item) => `${item.quantity} × ${item.name}`).join(', ')}.`,
     );
   }
-  lines.push('Accept, decline or propose another time.');
+  lines.push(
+    instant
+      ? 'Confirmed as booked: there is nothing to answer.'
+      : 'Accept, decline or propose another time.',
+  );
   return lines.join('\n');
+}
+
+/**
+ * "Sat, Nov 28, 2026, 10:00 AM – 12:00 PM (America/Chicago)": the slot in the
+ * event's own zone, named, rather than two UTC instants (prod walk,
+ * 2026-11-23). No zone, or one Intl does not know, reads in UTC and says so.
+ */
+function slotText(start: Date, end: Date, timezone: string | null): string {
+  const zone = timezone ?? 'UTC';
+  try {
+    const format = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      weekday: 'short',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    return `${format.formatRange(start, end)} (${zone})`;
+  } catch {
+    return `${start.toISOString()} to ${end.toISOString()} (UTC)`;
+  }
 }
 
 function decisionLine(

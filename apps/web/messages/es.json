@@ -1087,7 +1087,8 @@
       "titleLabel": "Título",
       "create": "Continuar",
       "dateWith": "Una cita con {name}",
-      "yourMatch": "tu match"
+      "yourMatch": "tu match",
+      "upgradeOthers": "{count, plural, one {{kinds} requiere} other {{kinds} requieren}} mejorar tu plan. Los tipos de abajo están incluidos en el tuyo."
     },
     "edit": {
       "heading": "Editar evento",
@@ -1145,7 +1146,7 @@
         },
         "send": {
           "1": "La sección enumera lo que aún falta. Corrige cada línea.",
-          "2": "Cuando todo esté listo, pulsa Enviar invitaciones. Cada participante recibe un correo y un mensaje de texto.",
+          "2": "Cuando todo esté listo, pulsa Enviar invitaciones. Cada participante recibe un correo, y un mensaje de texto si añadiste un número de teléfono.",
           "3": "Después del envío, el espacio, el Tema, los participantes y el reparto quedan fijados."
         }
       }
@@ -1334,7 +1335,8 @@
         "Invited": "Invitado",
         "Accepted": "Aceptado",
         "Rejected": "Rechazado",
-        "CounterProposed": "Contrapropuesta"
+        "CounterProposed": "Contrapropuesta",
+        "notSent": "Aún sin invitar"
       },
       "remove": "Quitar a {name}",
       "removeShort": "Quitar",
@@ -1391,7 +1393,8 @@
         "Invited": "Invitado",
         "Accepted": "Aceptado",
         "Rejected": "Rechazado",
-        "CounterProposed": "Contrapropuesta"
+        "CounterProposed": "Contrapropuesta",
+        "notSent": "Aún sin invitar"
       },
       "shareOf": "Parte de {name} en porcentaje",
       "total": "Total",
@@ -1405,7 +1408,7 @@
     },
     "send": {
       "heading": "Enviar invitaciones",
-      "ready": "Todo listo. Cada participante recibe un correo y un SMS con los detalles.",
+      "ready": "Todo listo. Cada participante recibe los detalles por correo, y por SMS si añadiste un número de teléfono.",
       "notReady": "Antes de enviar:",
       "missing": {
         "title": "Ponle un título al evento.",

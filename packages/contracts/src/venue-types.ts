@@ -456,8 +456,19 @@ export function venueDetailLabel(field: VenueFieldDef, value: VenueDetailValue):
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) return value.map(optionLabel).join(', ');
   if (field.type === 'single_select' && typeof value === 'string') return optionLabel(value);
-  if (typeof value === 'number' && field.unit !== undefined) return `${value} ${field.unit}`;
+  if (typeof value === 'number' && field.unit !== undefined) {
+    return `${value} ${value === 1 ? singularUnit(field.unit) : field.unit}`;
+  }
   return String(value);
+}
+
+/**
+ * "court" for one of "courts" (prod walk, 2026-11-23: "1 courts"). A unit is a
+ * plural noun the seed or a venue typed; one that does not end in a plain "s"
+ * ("kg", "glass") is kept as it is.
+ */
+function singularUnit(unit: string): string {
+  return /[^s]s$/u.test(unit) ? unit.slice(0, -1) : unit;
 }
 
 /* --------------------------------------------------------------- the seed */
