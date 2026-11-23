@@ -118,6 +118,13 @@ export default async function VenuePage({
             <EmptyNotice>{t('types.none')}</EmptyNotice>
           ) : (
             <VenueTypesForm
+              /*
+               * Remounted when a count changes: a layout save sets each type's
+               * count from its units, and an uncontrolled box kept the old one
+               * — saving it then retired the extra courts (prod walk,
+               * 2026-11-22: 4 shown, 6 laid out).
+               */
+              key={offers.data.items.map((item) => `${item.venueTypeId}:${item.units}`).join(',')}
               businessId={businessId}
               offers={offers.data}
               csrfField={<CsrfField />}
