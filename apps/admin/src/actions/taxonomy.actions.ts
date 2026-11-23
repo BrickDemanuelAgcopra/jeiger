@@ -31,6 +31,7 @@ import {
   CatalogItemCreateSchema,
   CatalogItemUpdateSchema,
   CategoryCreateSchema,
+  CategoryFeatureEligibilityInputSchema,
   CategoryUpdateSchema,
   TopicCreateSchema,
   TopicMergeSchema,
@@ -100,6 +101,69 @@ export async function createCategoryAction(
     return success(created);
   } catch (error) {
     return apiFailure(error, 'That category could not be created.');
+  }
+}
+
+/* --------------------------------------------- category eligibility (TAX-4) */
+
+/**
+ * Set whether a capability is available to a category: `PUT
+ * /admin/category-eligibility`, an upsert on (category, capability). TASK-242:
+ * the console listed these rules and offered no way to write one, and the
+ * business dashboard's sections now follow them (PRD §12 q1349).
+ */
+export async function setCategoryEligibilityAction(
+  _previous: ActionResult<{ readonly id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ readonly id: string }>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const parsed = CategoryFeatureEligibilityInputSchema.safeParse({
+    categoryId: text(form, 'categoryId') ?? '',
+    featureKey: text(form, 'featureKey') ?? '',
+    enabled: text(form, 'enabled') === 'true',
+    note: text(form, 'note') ?? null,
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That rule could not be saved.');
+
+  try {
+    const saved = await apiFetch<{ id: string }>({
+      method: 'PUT',
+      path: '/admin/category-eligibility',
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    revalidatePath(CATEGORIES_PATH);
+    return success({ id: saved.id });
+  } catch (error) {
+    return apiFailure(error, 'That rule could not be saved.');
+  }
+}
+
+/** Remove one rule; the capability then follows the next category up, or none. */
+export async function removeCategoryEligibilityAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That rule could not be identified.');
+
+  try {
+    await apiFetch<void>({
+      method: 'DELETE',
+      path: `/admin/category-eligibility/${encodeURIComponent(id)}`,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    revalidatePath(CATEGORIES_PATH);
+    return success(null);
+  } catch (error) {
+    return apiFailure(error, 'That rule could not be removed.');
   }
 }
 

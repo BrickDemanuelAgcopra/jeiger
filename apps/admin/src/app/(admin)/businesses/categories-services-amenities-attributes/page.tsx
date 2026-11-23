@@ -30,6 +30,10 @@ import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import { CategoryRow, CreateCategoryForm } from '@/components/taxonomy/category-forms';
+import {
+  RemoveEligibilityButton,
+  SetEligibilityForm,
+} from '@/components/taxonomy/eligibility-forms';
 import { can } from '@/lib/operator';
 import { currentSession } from '@/lib/server/roles';
 import {
@@ -231,6 +235,7 @@ export default async function CategoriesPage(): Promise<React.JSX.Element> {
               { key: 'enabled', header: 'Decision' },
               { key: 'note', header: 'Note' },
               { key: 'updated', header: 'Changed', mono: true },
+              ...(canEdit ? [{ key: 'remove', header: '' }] : []),
             ]}
             rows={eligibility.data.map((rule) => ({
               key: rule.id,
@@ -244,12 +249,23 @@ export default async function CategoriesPage(): Promise<React.JSX.Element> {
                 ),
                 note: rule.note ?? '—',
                 updated: rule.updatedAt.slice(0, 10),
+                ...(canEdit
+                  ? { remove: <RemoveEligibilityButton id={rule.id} csrfField={<CsrfField />} /> }
+                  : {}),
               },
             }))}
           />
         ) : (
           <ReadNotice reason={eligibility.reason} />
         )}
+        {canEdit && categories.ok ? (
+          <div className="mt-4">
+            <SetEligibilityForm
+              categories={categories.data.filter((category) => category.kind === 'business')}
+              csrfField={<CsrfField />}
+            />
+          </div>
+        ) : null}
       </Panel>
     </>
   );
