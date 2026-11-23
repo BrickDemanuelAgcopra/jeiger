@@ -740,6 +740,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'dashboard_category_sections',
+    description:
+      'The business dashboard follows the listing’s category (TASK-242): a sidebar section whose ' +
+      'TAX-4 capability the categories are not eligible for (Reservations, Menus, AI Receptionist, ' +
+      'Portfolio, Quotes, Venue, Bookings) is left out. Off: every section is drawn by role alone.',
+    source:
+      'PRD TAX-4, BIZ-1; PRD §12 q1349; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'canva',
     description:
       'Hosts connect their Canva account and design a Meetup cover in Canva; the export comes ' +

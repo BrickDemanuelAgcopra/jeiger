@@ -31,7 +31,7 @@
  * instead of an empty table.
  */
 
-import type { PermissionKey } from '@jeiger/contracts';
+import type { CategoryEligibilityKey, PermissionKey } from '@jeiger/contracts';
 
 export type NavTask = `TASK-${string}`;
 
@@ -81,6 +81,12 @@ export interface NavNode {
    * listing's own status and nothing a permission gates.
    */
   readonly permission: PermissionKey | null;
+  /**
+   * TASK-242 (`TAX-4`, PRD §12 q1349): the per-category capability the section
+   * is for. A listing whose categories `can()` refuses it (`reason: 'mode'`)
+   * is not drawn the section — no restaurant screens for a pickleball club.
+   */
+  readonly categoryKey?: CategoryEligibilityKey;
 }
 
 interface NavSource {
@@ -89,6 +95,7 @@ interface NavSource {
   readonly messageKey: string;
   readonly permission: PermissionKey | null;
   readonly task?: NavTask;
+  readonly categoryKey?: CategoryEligibilityKey;
 }
 
 /**
@@ -127,6 +134,7 @@ const SECTIONS: readonly NavSource[] = [
   {
     label: 'Venue',
     segment: 'venue',
+    categoryKey: 'venue.book',
     messageKey: 'nav.venue',
     permission: 'permission.business.edit',
   },
@@ -151,6 +159,7 @@ const SECTIONS: readonly NavSource[] = [
   {
     label: 'Bookings',
     segment: 'bookings',
+    categoryKey: 'venue.book',
     messageKey: 'nav.bookings',
     permission: 'permission.reservation.manage',
     task: 'TASK-054',
@@ -270,6 +279,7 @@ const SECTIONS: readonly NavSource[] = [
   {
     label: 'Quotes',
     segment: 'quotes',
+    categoryKey: 'raq',
     messageKey: 'nav.quotes',
     permission: 'permission.inbox.manage',
     task: 'TASK-093b',
@@ -305,6 +315,7 @@ const SECTIONS: readonly NavSource[] = [
   {
     label: 'Reservations',
     segment: 'reservations',
+    categoryKey: 'reservations',
     messageKey: 'nav.reservations',
     permission: 'permission.reservation.manage',
     task: 'TASK-081b',
@@ -321,6 +332,7 @@ const SECTIONS: readonly NavSource[] = [
   {
     label: 'Menus',
     segment: 'menus',
+    categoryKey: 'reservations',
     messageKey: 'nav.menus',
     permission: 'permission.menu.manage',
     task: 'TASK-098b',
@@ -340,6 +352,7 @@ const SECTIONS: readonly NavSource[] = [
   {
     label: 'AI Receptionist',
     segment: 'receptionist',
+    categoryKey: 'receptionist',
     messageKey: 'nav.receptionist',
     permission: 'permission.reservation.manage',
     task: 'TASK-099c',
@@ -370,6 +383,7 @@ const SECTIONS: readonly NavSource[] = [
   {
     label: 'Portfolio',
     segment: 'portfolio',
+    categoryKey: 'portfolio',
     messageKey: 'nav.portfolio',
     permission: 'permission.marketing.manage',
     task: 'TASK-082b',
@@ -480,14 +494,19 @@ const SECTIONS: readonly NavSource[] = [
   },
 ];
 
-export const NAV_NODES: readonly NavNode[] = SECTIONS.map((section) => ({
-  label: section.label,
-  segment: section.segment,
-  messageKey: section.messageKey,
-  task: section.task ?? THIS_TASK,
-  built: isBuilt(section.task ?? THIS_TASK),
-  permission: section.permission,
-}));
+export const NAV_NODES: readonly NavNode[] = SECTIONS.map((section) => {
+  const node: NavNode = {
+    label: section.label,
+    segment: section.segment,
+    messageKey: section.messageKey,
+    task: section.task ?? THIS_TASK,
+    built: isBuilt(section.task ?? THIS_TASK),
+    permission: section.permission,
+  };
+  return section.categoryKey === undefined
+    ? node
+    : Object.assign(node, { categoryKey: section.categoryKey });
+});
 
 /** The nodes this prompt actually implements — what `e2e/a11y.spec.ts` sweeps. */
 export const BUILT_NODES: readonly NavNode[] = NAV_NODES.filter((node) => node.built);
@@ -505,10 +524,30 @@ export function canHere(permissions: readonly string[], permission: PermissionKe
   return permissions.includes(permission);
 }
 
-/** The sections this membership may see, in order. */
-export function visibleNodes(permissions: readonly string[]): readonly NavNode[] {
-  return NAV_NODES.filter((node) => canHere(permissions, node.permission));
+/**
+ * The sections this membership may see, in order.
+ *
+ * `refused` (TASK-242): the `TAX-4` keys this listing's categories are not
+ * eligible for; a section for one of them is left out. Empty — the flag off,
+ * or nothing refused — draws by permission alone.
+ */
+export function visibleNodes(
+  permissions: readonly string[],
+  refused: readonly CategoryEligibilityKey[] = [],
+): readonly NavNode[] {
+  return NAV_NODES.filter(
+    (node) =>
+      canHere(permissions, node.permission) &&
+      (node.categoryKey === undefined || !refused.includes(node.categoryKey)),
+  );
 }
+
+/** The `TAX-4` keys the sections are for, each once — what the layout asks `can()`. */
+export const SECTION_CATEGORY_KEYS: readonly CategoryEligibilityKey[] = [
+  ...new Set(
+    NAV_NODES.flatMap((node) => (node.categoryKey === undefined ? [] : [node.categoryKey])),
+  ),
+];
 
 /** The node a path is under, or `undefined` for a path outside the tree. */
 export function nodeForSegment(segment: string): NavNode | undefined {

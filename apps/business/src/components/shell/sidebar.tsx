@@ -25,6 +25,7 @@
  */
 
 import Link from 'next/link';
+import type { CategoryEligibilityKey } from '@jeiger/contracts';
 import { cn, sidebarLinkVariants } from '@jeiger/ui';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
@@ -32,13 +33,19 @@ import { useTranslations } from 'next-intl';
 
 import { visibleNodes, type NavNode } from '@/lib/nav';
 
+/** TASK-242: a stable empty list, so the default is not a new array each render. */
+const NONE_REFUSED: readonly CategoryEligibilityKey[] = [];
+
 export function Sidebar({
   businessId,
   permissions,
+  refused = NONE_REFUSED,
 }: {
   readonly businessId: string;
   /** Resolved **at this listing** — never the flattened platform-wide list. */
   readonly permissions: readonly string[];
+  /** TASK-242: the `TAX-4` keys this listing's categories are not eligible for. */
+  readonly refused?: readonly CategoryEligibilityKey[];
 }): React.JSX.Element {
   const pathname = usePathname();
   const t = useTranslations();
@@ -49,7 +56,7 @@ export function Sidebar({
       aria-label={t('nav.sections')}
       className="flex h-full flex-col gap-0.5 overflow-y-auto p-3"
     >
-      {visibleNodes(permissions).map((node) => {
+      {visibleNodes(permissions, refused).map((node) => {
         const href = node.segment.length === 0 ? root : `${root}/${node.segment}`;
         return (
           <NavLink

@@ -81,7 +81,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 | Topics (event max 5, group topics), trending/popular topics, merge, disable | Select interests | Tag events/groups | Topic CRUD, limits, merge tool, trending config | M |
 | Business attributes: amenities, services, payment methods, accessibility, parking, Wi-Fi, pet, tipping, ambience, dietary, price level | Filter/view | Configure | `categories → attribute_groups → attributes → options` manager; filter mapping | Y |
 | Dating profile field catalog (filterable / premium / region / required / rec-signal) | — | — | Profile field catalog manager | B |
-| Category feature eligibility (RAQ, reservation, portfolio, receptionist…) | — | — | Eligibility rules per category | Y |
+| Category feature eligibility (RAQ, reservation, portfolio, receptionist…) | — | **TASK-242 (q1349): the dashboard's sidebar leaves out a section the listing's categories are not eligible for — Reservations and Menus (`reservations`), AI Receptionist (`receptionist`), Portfolio (`portfolio`), Quotes (`raq`), Venue and Bookings (`venue.book`) — so a pickleball club sees no restaurant screens and a florist no court screens; flag `dashboard_category_sections`** | Eligibility rules per category — **the same rules decide the sidebar (TASK-242)** | Y |
 
 ## 4. Location & Geography
 

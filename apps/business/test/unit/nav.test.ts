@@ -19,6 +19,7 @@ import {
   BUILT_NODES,
   BUILT_TASKS,
   NAV_NODES,
+  SECTION_CATEGORY_KEYS,
   THIS_TASK,
   canHere,
   nodeForSegment,
@@ -244,5 +245,56 @@ describe('BUILT_NODES', () => {
   it('is what the a11y sweep walks, and holds only shipped screens', () => {
     expect(BUILT_NODES.every((node) => node.built)).toBe(true);
     expect(BUILT_NODES.length).toBeGreaterThan(10);
+  });
+});
+
+/**
+ * TASK-242 (`TAX-4`, PRD §12 q1349): a section for a capability the listing's
+ * categories are not eligible for is left out — a pickleball club is drawn no
+ * restaurant screens and a florist no court screens.
+ */
+const keyOf = (segment: string): string | undefined => nodeForSegment(segment)?.categoryKey;
+
+describe('sections that follow the category', () => {
+  const owner = (refused: Parameters<typeof visibleNodes>[1] = []): readonly string[] =>
+    visibleNodes(permissionsOf('business.owner'), refused).map((node) => node.segment);
+
+  it('draws every section when nothing is refused (the flag off)', () => {
+    expect(owner()).toEqual(visibleNodes(permissionsOf('business.owner')).map((n) => n.segment));
+    expect(owner()).toEqual(
+      expect.arrayContaining(['reservations', 'menus', 'venue', 'bookings', 'quotes']),
+    );
+  });
+
+  it('leaves out the restaurant suite for a listing refused reservations', () => {
+    const segments = owner(['reservations']);
+    expect(segments).not.toContain('reservations');
+    expect(segments).not.toContain('menus');
+    expect(segments).toEqual(expect.arrayContaining(['venue', 'bookings', 'listing', 'hours']));
+  });
+
+  it('leaves out Venue and Bookings for a listing refused venue.book', () => {
+    const segments = owner(['venue.book']);
+    expect(segments).not.toContain('venue');
+    expect(segments).not.toContain('bookings');
+    expect(segments).toEqual(expect.arrayContaining(['reservations', 'menus']));
+  });
+
+  it('maps each category-scoped section to its TAX-4 key, each key asked once', () => {
+    expect(keyOf('reservations')).toBe('reservations');
+    expect(keyOf('menus')).toBe('reservations');
+    expect(keyOf('receptionist')).toBe('receptionist');
+    expect(keyOf('portfolio')).toBe('portfolio');
+    expect(keyOf('quotes')).toBe('raq');
+    expect(keyOf('venue')).toBe('venue.book');
+    expect(keyOf('bookings')).toBe('venue.book');
+    expect(keyOf('listing')).toBeUndefined();
+    expect([...SECTION_CATEGORY_KEYS].toSorted()).toEqual([
+      'portfolio',
+      'raq',
+      'receptionist',
+      'reservations',
+      'venue.book',
+    ]);
   });
 });

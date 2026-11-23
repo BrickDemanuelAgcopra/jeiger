@@ -93,6 +93,14 @@ export async function canAt(businessId: string, key: FeatureKey): Promise<Decisi
   return clientForRequest('businessId', businessId).can(key);
 }
 
+/** Several keys for one business, one round trip (TASK-242's sidebar). */
+export async function canAllAt(
+  businessId: string,
+  keys: readonly FeatureKey[],
+): Promise<Partial<Record<FeatureKey, Decision>>> {
+  return clientForRequest('businessId', businessId).canAll(keys);
+}
+
 /**
  * The same for the group an organizer console page acts on (ADR-177): the
  * Primary Organizer's plans when the viewer holds the key's group route

@@ -102,6 +102,7 @@ readonly EARLIER=(
   venue_facility_payment
   venue_tiers venue_location_only
   reviews_verified_booking
+  dashboard_category_sections
 )
 
 readonly HELD_WHY='PRD §12 q864'

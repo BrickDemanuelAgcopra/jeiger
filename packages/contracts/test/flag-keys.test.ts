@@ -193,6 +193,8 @@ const TASK241_FLAG_KEYS = [
   'venue_location_only',
   'reviews_verified_booking',
 ];
+/** TASK-242 · `TAX-4`: the dashboard follows the listing's category (PRD §12 q1349). */
+const TASK242_FLAG_KEYS = ['dashboard_category_sections'];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',
   'meetup_reminders',
@@ -268,6 +270,7 @@ describe('FLAG_KEYS', () => {
         ...TASK222_FLAG_KEYS,
         ...TASK240_FLAG_KEYS,
         ...TASK241_FLAG_KEYS,
+        ...TASK242_FLAG_KEYS,
       ].toSorted(),
     );
   });

@@ -27,6 +27,7 @@ import { LocationSwitcher } from '@/components/shell/location-switcher';
 import { Sidebar } from '@/components/shell/sidebar';
 import { badgeKeysOf } from '@/lib/membership';
 import { memberships } from '@/lib/server/memberships';
+import { refusedSectionKeys } from '@/lib/server/section-eligibility';
 
 export default async function BusinessLayout({
   children,
@@ -39,6 +40,8 @@ export default async function BusinessLayout({
 
   const current = mine.find((entry) => entry.id === businessId);
   if (current === undefined) notFound();
+  // TASK-242: the sections this listing's categories are not eligible for.
+  const refused = await refusedSectionKeys(businessId);
 
   return (
     <div className="flex min-h-0 flex-1 gap-3 p-3">
@@ -53,7 +56,7 @@ export default async function BusinessLayout({
             'sticky top-20 max-h-[calc(100dvh-5.75rem)] overflow-y-auto',
           )}
         >
-          <Sidebar businessId={businessId} permissions={current.permissions} />
+          <Sidebar businessId={businessId} permissions={current.permissions} refused={refused} />
         </div>
       </aside>
 
