@@ -6,6 +6,7 @@
  *   by type; this holds the words to `apps/web/messages/en.json`);
  * - an open venue offers its free courts and holds the ticked ones;
  * - a priced court shows what is owed and opens the web page for the card;
+ * - a venue in external mode (TASK-243g) opens its own booking page instead;
  * - the search hint names the tier and "Location only", as the web picker does.
  */
 
@@ -123,6 +124,24 @@ describe('the section', () => {
     expect((await screen.findByTestId('venue-hold-refusal')).props.children).toBe(
       VENUE_HOLD_REFUSAL_TEXT.notice,
     );
+  });
+
+  it('sends the organizer to the venue’s own site in external mode (TASK-243g)', async () => {
+    const site = 'https://bookings.example-lanes.ph/reserve';
+    mockEvents.venueHold.mockResolvedValue({
+      ...OPEN,
+      available: false,
+      refusal: 'external',
+      freeUnits: [],
+      externalBookingUrl: site,
+    });
+    await draw();
+    expect((await screen.findByTestId('venue-hold-refusal')).props.children).toBe(
+      VENUE_HOLD_REFUSAL_TEXT.external,
+    );
+    expect(screen.queryByTestId('venue-hold-submit')).toBeNull();
+    await fireEvent.press(screen.getByTestId('venue-hold-external'));
+    expect(mockOpen).toHaveBeenCalledWith(site);
   });
 
   it('shows what the courts cost and opens the web page for the card', async () => {

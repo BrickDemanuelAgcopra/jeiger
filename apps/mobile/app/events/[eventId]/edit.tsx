@@ -184,7 +184,12 @@ export default function EditEventScreen() {
         soften(events.schemes(eventId), [] as readonly CostShareSchemeOption[]),
         soften(events.formRules(), null),
         // Never throws: a flag that cannot be resolved is off.
-        myFlagsOf(['venue_types', 'venue_instant_book', 'venue_facility_payment']),
+        myFlagsOf([
+          'venue_types',
+          'venue_instant_book',
+          'venue_facility_payment',
+          'venue_external_booking',
+        ]),
       ]);
       const registry = flags.venue_types
         ? await soften(venueTypes(), [] as readonly VenueType[])
@@ -196,7 +201,8 @@ export default function EditEventScreen() {
       setRules(limits);
       setTypes(registry);
       setCourtFlags({
-        instant: flags.venue_instant_book,
+        // TASK-243g: the hold read also answers a venue that books on its own site.
+        instant: flags.venue_instant_book || flags.venue_external_booking,
         payments: flags.venue_facility_payment,
       });
       setFailure(first);

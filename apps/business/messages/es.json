@@ -309,7 +309,11 @@
         "preferred": "Contiguos si están libres",
         "required": "Siempre contiguos"
       },
-      "placesNote": "Se vende por plaza de jugador a una hora de salida, no como unidad completa. Los organizadores envían una solicitud hasta que haya hojas de salida."
+      "placesNote": "Se vende por plaza de jugador a una hora de salida, no como unidad completa. Los organizadores envían una solicitud hasta que haya hojas de salida.",
+      "external": "Página de reservas en tu propio sitio",
+      "externalHint": "Si la indicas, los organizadores reservan en tu sitio: JEIGER no retiene ni envía solicitudes y no cobra nada. Déjala vacía para recibir reservas aquí.",
+      "integrationDown": "Nuestro sistema de reservas no está disponible",
+      "integrationDownHint": "Mientras esté marcado, la reserva instantánea se retira y los organizadores envían solicitudes. Desmárcalo cuando tu sistema vuelva."
     },
     "units": {
       "title": "Pistas y espacios",

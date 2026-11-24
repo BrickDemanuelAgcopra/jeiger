@@ -57,6 +57,14 @@ export class BusinessVenueTypeRow {
   @Column({ type: 'text', default: 'none' })
   adjacency!: VenueUnitAdjacency;
 
+  /** TASK-243g: the venue's own booking page for this type; null: booked through JEIGER. */
+  @Column({ name: 'external_booking_url', type: 'text', nullable: true })
+  externalBookingUrl!: string | null;
+
+  /** TASK-243g: the venue's booking system is down, which withdraws instant booking. */
+  @Column({ name: 'integration_unavailable', type: 'boolean', default: false })
+  integrationUnavailable!: boolean;
+
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 }

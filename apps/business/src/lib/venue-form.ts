@@ -23,6 +23,7 @@ import {
   parsePrintedPrice,
   venueDetailsFromForm,
   venueDetailsProblems,
+  vetVenueBookingUrl,
   type FieldError,
   type VenueDetailValue,
   type VenueType,
@@ -186,6 +187,8 @@ export function venueTypeControl(
     | 'turnaround'
     | 'perUnit'
     | 'adjacency'
+    | 'external'
+    | 'integrationDown'
     | `detail.${string}`,
 ): string {
   return rest === undefined ? `type.${typeId}` : `type.${typeId}.${rest}`;
@@ -205,6 +208,8 @@ export interface VenueOffersForm {
       readonly turnaroundMinutes?: unknown;
       readonly maxPerUnit?: unknown;
       readonly adjacency?: unknown;
+      readonly externalBookingUrl?: unknown;
+      readonly integrationUnavailable?: boolean;
     }[];
   };
   /** `body.items[i].venueTypeId`, for turning an index back into a card. */
@@ -268,6 +273,18 @@ export function parseVenueOffersForm(
     const rawTurnaround = String(form.get(venueTypeControl(type.id, 'turnaround')) ?? '').trim();
     const rawPerUnit = String(form.get(venueTypeControl(type.id, 'perUnit')) ?? '').trim();
     const rawAdjacency = String(form.get(venueTypeControl(type.id, 'adjacency')) ?? '').trim();
+    // TASK-243g: the venue's own booking page and its outage mark, drawn only behind
+    // `venue_external_booking`; a page that is not a vetted https address is named here.
+    const externalDrawn = form.has(venueTypeControl(type.id, 'external'));
+    const rawExternal = String(form.get(venueTypeControl(type.id, 'external')) ?? '').trim();
+    if (externalDrawn && rawExternal !== '' && vetVenueBookingUrl(rawExternal) === null) {
+      problems.push({
+        path: venueTypeControl(type.id, 'external'),
+        code: 'invalid',
+        message:
+          'Give the venue’s booking page as a full https:// address, for example https://book.example.com.',
+      });
+    }
     items.push({
       venueTypeId: type.id,
       units: /^\d+$/u.test(rawUnits) ? Number(rawUnits) : rawUnits,
@@ -293,6 +310,12 @@ export function parseVenueOffersForm(
                   ? Number(rawPerUnit)
                   : rawPerUnit,
             adjacency: rawAdjacency === '' ? 'none' : rawAdjacency,
+          }
+        : {}),
+      ...(externalDrawn
+        ? {
+            externalBookingUrl: rawExternal === '' ? null : rawExternal,
+            integrationUnavailable: form.get(venueTypeControl(type.id, 'integrationDown')) === 'on',
           }
         : {}),
       ...(priceDrawn
@@ -333,6 +356,8 @@ export function venueOfferControlOf(path: string, order: readonly string[]): str
   if (rest === 'turnaroundMinutes') return venueTypeControl(typeId, 'turnaround');
   if (rest === 'maxPerUnit') return venueTypeControl(typeId, 'perUnit');
   if (rest === 'adjacency') return venueTypeControl(typeId, 'adjacency');
+  if (rest === 'externalBookingUrl') return venueTypeControl(typeId, 'external');
+  if (rest === 'integrationUnavailable') return venueTypeControl(typeId, 'integrationDown');
   const detail = rest === undefined ? null : /^details\.(.+)$/u.exec(rest);
   if (detail !== null && detail[1] !== undefined) {
     return venueTypeControl(typeId, `detail.${detail[1]}`);

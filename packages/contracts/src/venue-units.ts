@@ -37,6 +37,7 @@ import {
   VenuePaymentLineSchema,
 } from './venue-extras.js';
 import { VenueTeeHoldOptionsSchema, VenueTeeHolesSchema } from './venue-tee-sheets.js';
+import { VenueBookingUrlSchema } from './venue-types.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
 /** A unit is retired, never deleted: bookings that held it still name it. */
@@ -525,6 +526,8 @@ export const VENUE_HOLD_REFUSALS = [
   'extra_unavailable',
   // TASK-243e: more golfers than one tee time takes — an outing, asked by request and quoted.
   'outing',
+  // TASK-243g: the venue takes this booking on its own site (`externalBookingUrl`).
+  'external',
 ] as const;
 export const VenueHoldRefusalSchema = z.enum(VENUE_HOLD_REFUSALS);
 export type VenueHoldRefusal = z.infer<typeof VenueHoldRefusalSchema>;
@@ -555,6 +558,8 @@ export const VenueHoldOptionsSchema = z
     tee: VenueTeeHoldOptionsSchema.optional(),
     /** TASK-243d: present only where the offer sells extras. */
     extras: VenueExtraHoldOptionsSchema.optional(),
+    /** TASK-243g: the venue's own booking page, present only with the `external` refusal. */
+    externalBookingUrl: VenueBookingUrlSchema.optional(),
   })
   .strict();
 export type VenueHoldOptions = z.infer<typeof VenueHoldOptionsSchema>;

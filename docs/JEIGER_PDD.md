@@ -887,6 +887,16 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   a check whose booking is refunded later reads `void`. Redeeming records the credit; the later booking's facility
   payment is not reduced (the venue settles it, as at the counter). The organizer reads theirs at the event's venue
   (`GET /events/:id/venue-rain-checks`). Erasure deletes the holder's checks. Flag `venue_rain_checks`.
+- **External booking mode (243g, `BIZ-10`).** An offer (`business_venue_types`) gains `external_booking_url` (the
+  venue's own booking page, vetted by `vetVenueBookingUrl`: `https:` to a host name, never an address, a local name,
+  credentials before the host, a space or a control character, ≤ 500 characters) and `integration_unavailable`. With
+  a page set, the hold answers `external` with the page (`GET /events/:id/venue-hold`'s `externalBookingUrl`) and
+  refuses a hold whether or not instant booking is open, and the trigger sends no request — so nothing is held,
+  requested or charged, and the event keeps the venue as its place (the organizer books on the venue's site). An offer
+  with a page takes no instant booking (the write refuses the pair). The outage mark withdraws instant booking — the
+  hold reads the offer as not instant, so the organizer's booking becomes a request — until the venue clears it, which
+  brings instant booking back unchanged. Both fields only behind flag `venue_external_booking`: off, the write refuses
+  them and the reads ignore them.
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live

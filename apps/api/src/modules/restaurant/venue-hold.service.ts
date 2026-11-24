@@ -157,6 +157,11 @@ export class VenueHoldService {
     if (typeof planned === 'string') {
       // TASK-243c: a start between tee times still shows the day's tee times to move to.
       const tee = planned === 'no_tee_time' ? await this.teeOptionsAway(facts, now) : undefined;
+      // TASK-243g: the venue's own booking page, where the organizer books instead.
+      const external =
+        planned === 'external' && facts.venueBusinessId !== null && facts.venueSetupTypeId
+          ? await this.offers.externalBookingUrl(facts.venueBusinessId, facts.venueSetupTypeId)
+          : null;
       return {
         available: false,
         refusal: planned,
@@ -165,6 +170,7 @@ export class VenueHoldService {
         freeUnits: [],
         hold: live === null ? null : await this.holdView(live),
         ...(tee === undefined ? {} : { tee }),
+        ...(external === null ? {} : { externalBookingUrl: external }),
       };
     }
     if (planned.tee !== null && this.tee !== undefined) {
@@ -476,11 +482,16 @@ export class VenueHoldService {
     holdMinutes: number,
     now: Date,
   ): Promise<Plan | VenueHoldRefusal> {
-    if (!(await this.flags.isOn('venue_instant_book'))) return 'off';
     const venueId = facts.venueBusinessId;
+    const typeId = facts.venueSetupTypeId ?? null;
+    // TASK-243g (`BIZ-10`): an offer the venue books on its own site is never held
+    // here, whether or not instant booking is open — the organizer is sent there.
+    if (venueId !== null && typeId !== null) {
+      if ((await this.offers.externalBookingUrl(venueId, typeId)) !== null) return 'external';
+    }
+    if (!(await this.flags.isOn('venue_instant_book'))) return 'off';
     if (venueId === null) return 'no_venue';
     if (facts.startsAt === null || facts.durationMin === null) return 'no_slot';
-    const typeId = facts.venueSetupTypeId ?? null;
     if (typeId === null) return 'no_setup';
 
     const offer = await this.offers.instantOffer(venueId, typeId);

@@ -69,6 +69,7 @@ import {
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { ProductService } from '../business/products/product.service.js';
+import { VenueOffersService } from '../business/venue/venue-offers.service.js';
 import { VenueService } from '../business/venue/venue.service.js';
 import {
   VenueUnitsService,
@@ -173,6 +174,8 @@ export class VenueBookingService {
     private readonly flags: FlagsService,
     /** TASK-243c: golf tee times. Absent in hand-built services: no places are taken. */
     @Optional() private readonly tee?: VenueTeeService,
+    /** TASK-243g: external booking links. Absent in hand-built services: none. */
+    @Optional() private readonly offers?: VenueOffersService,
   ) {}
 
   /*
@@ -272,6 +275,18 @@ export class VenueBookingService {
     if (existing !== null) {
       if (existing.conversationId === null) await this.route(existing, facts);
       return existing;
+    }
+
+    // TASK-243g (`BIZ-10`): the venue takes this booking on its own site, so it is
+    // never asked here and nothing is charged; the event keeps it as its place.
+    const typeId = facts.venueSetupTypeId ?? null;
+    if (typeId !== null && this.offers !== undefined) {
+      if ((await this.offers.externalBookingUrl(venueId, typeId)) !== null) {
+        this.logger.log(
+          `venue ${venueId} books event ${facts.eventId} on its own site; not requested`,
+        );
+        return null;
+      }
     }
 
     const venue = await this.venues.bookingProfile(venueId);

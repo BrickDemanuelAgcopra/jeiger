@@ -86,6 +86,7 @@ export default async function VenuePage({
       'venue_location_only',
       'venue_tee_sheets',
       'venue_extras',
+      'venue_external_booking',
     ]),
   ]);
   /*
@@ -178,6 +179,7 @@ export default async function VenuePage({
               csrfField={<CsrfField />}
               instantOpen={flags.venue_instant_book}
               paymentsOpen={flags.venue_facility_payment}
+              externalOpen={flags.venue_external_booking}
               currency={
                 typeof (detail.data.venuePricing as { currency?: unknown } | null)?.currency ===
                 'string'

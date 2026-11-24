@@ -86,6 +86,21 @@ describe('the instant booking panel', () => {
     expect(container.innerHTML).toBe('');
   });
 
+  it('sends the organizer to the venue’s own site in external mode (TASK-243g)', () => {
+    const site = 'https://bookings.example-lanes.ph/reserve';
+    draw({
+      ...BASE,
+      available: false,
+      refusal: 'external',
+      freeUnits: [],
+      externalBookingUrl: site,
+    });
+    const link = screen.getByRole('link', { name: 'Book on the venue’s site' });
+    expect(link.getAttribute('href')).toBe(site);
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.queryByRole('button', { name: 'Hold the courts' })).toBeNull();
+  });
+
   it('counts down whole seconds and never below zero', () => {
     expect(remainingOf('2026-12-01T18:01:30.000Z', Date.parse(NOW))).toEqual({
       minutes: 1,

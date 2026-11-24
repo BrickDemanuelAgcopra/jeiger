@@ -100,3 +100,9 @@ event, and RSVPs never touch venue inventory.
   a refunded booking gets none and a check whose booking is refunded is void. Redeeming one records the credit
   against the later booking and does not reduce that booking's facility payment, which needs a payment that can be
   reduced before its card step — a later decision. Lost lane time is the same record in minutes.
+- External booking (TASK-243g, flag `venue_external_booking`) is two columns on the offer, not a fifth listing mode: the
+  research's "external" is per bookable thing (a club may take court bookings here and tee times on its own site), so
+  `business_venue_modes` keeps `bookable` | `location_only`. The link is vetted by one contracts rule the write, the
+  dashboard and the phone share; an external offer is never held or requested, so no payment row can exist for it.
+  "Integration unavailable" is a mark the venue sets, not a probe — JEIGER integrates with no venue system yet (§5) —
+  and it withdraws instant booking by reading the offer as not instant, so clearing it restores the offer unchanged.

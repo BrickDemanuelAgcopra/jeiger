@@ -2410,7 +2410,8 @@
         "no_tee_time": "This start is not one of the course’s tee times. Move the start to a tee time, or the course is asked when you send.",
         "tee_full": "Not enough places are free at this tee time. Change the time, or the course is asked when you send.",
         "extra_unavailable": "Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send.",
-        "outing": "More golfers than one tee time takes is an outing: send the invitations and the course is asked by request, then answers with a quote."
+        "outing": "More golfers than one tee time takes is an outing: send the invitations and the course is asked by request, then answers with a quote.",
+        "external": "This venue takes bookings on its own site, not through JEIGER: nothing is held or charged here, and the event keeps the venue as its place. Book there, then send your invitations."
       },
       "extras": {
         "legend": "Extras, taken with the hold and paid with it. Leave 0 for none.",
@@ -2441,7 +2442,8 @@
         "dayHeading": "Tee times that day with places free:",
         "dayTime": "{time} ({free} free)",
         "dayFull": "Every tee time that day is full."
-      }
+      },
+      "external": "Book on the venue’s site"
     },
     "venuePayment": {
       "heading": "Pay the venue",

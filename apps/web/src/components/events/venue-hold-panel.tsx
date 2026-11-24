@@ -26,7 +26,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Button, Checkbox, formatMoney, Input, Select } from '@jeiger/ui';
+import { Button, buttonVariants, Checkbox, cn, formatMoney, Input, Select } from '@jeiger/ui';
 import type {
   VenueExtraHoldOptions,
   VenueHoldOptions,
@@ -149,6 +149,18 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
           <p className="text-sm text-foreground-muted" data-testid="venue-hold-refusal">
             {t(`refusals.${reason}`)}
           </p>
+          {reason === 'external' && options.externalBookingUrl !== undefined ? (
+            // TASK-243g: the venue books this on its own site; nothing is held or charged here.
+            <a
+              href={options.externalBookingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(buttonVariants({ variant: 'secondary' }), 'self-start')}
+              data-testid="venue-hold-external"
+            >
+              {t('external')}
+            </a>
+          ) : null}
           {tee === undefined || tee.teeTimes.length === 0 ? null : (
             <TeeTimesOfDay tee={tee} timeOf={timeOf} />
           )}

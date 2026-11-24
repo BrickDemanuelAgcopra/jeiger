@@ -453,6 +453,8 @@ export interface HarnessOptions {
   readonly unitsOn?: boolean;
   /** TASK-243b: the offer's lane rules; absent, the behaviour before them. */
   readonly laneRules?: Partial<VenueLaneRules>;
+  /** TASK-243g: the offer's own booking page (flag on); absent, booked through JEIGER. */
+  readonly externalBookingUrl?: string;
 }
 
 export function harness(options: HarnessOptions = {}): Harness {
@@ -562,6 +564,10 @@ export function harness(options: HarnessOptions = {}): Harness {
     // TASK-241a: the venue's units, and whether `venue_units` is on.
     units as never,
     flags as never,
+    // TASK-243c: no tee sheets here.
+    undefined,
+    // TASK-243g: the offer's external booking page, when a test gives one.
+    { externalBookingUrl: async () => options.externalBookingUrl ?? null } as never,
   );
 
   return {

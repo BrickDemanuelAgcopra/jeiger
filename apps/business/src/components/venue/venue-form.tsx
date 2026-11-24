@@ -22,6 +22,7 @@
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  VENUE_BOOKING_URL_MAX,
   VENUE_MAX_PER_UNIT_MAX,
   VENUE_TEXT_MAX,
   VENUE_TURNAROUND_MAX,
@@ -258,6 +259,7 @@ export function VenueTypesForm({
   csrfField,
   instantOpen = false,
   paymentsOpen = false,
+  externalOpen = false,
   currency = null,
 }: {
   readonly businessId: string;
@@ -267,6 +269,8 @@ export function VenueTypesForm({
   readonly instantOpen?: boolean;
   /** TASK-241d: `venue_facility_payment` is on, so each type may price its courts. */
   readonly paymentsOpen?: boolean;
+  /** TASK-243g: `venue_external_booking` is on, so each type may be booked on the venue's own site. */
+  readonly externalOpen?: boolean;
   /** TASK-241d: the venue's pricing currency, which a court price is in. */
   readonly currency?: string | null;
 }): React.JSX.Element {
@@ -371,6 +375,28 @@ export function VenueTypesForm({
                                 errorOf(venueTypeControl(type.id, 'notice')) ??
                                 errorOf(venueTypeControl(type.id, 'instant'))
                               }
+                            />
+                          </>
+                        ) : null}
+                        {externalOpen ? (
+                          <>
+                            <Input
+                              name={venueTypeControl(type.id, 'external')}
+                              type="url"
+                              inputMode="url"
+                              autoComplete="off"
+                              maxLength={VENUE_BOOKING_URL_MAX}
+                              label={t('external')}
+                              hint={t('externalHint')}
+                              defaultValue={offer?.externalBookingUrl ?? ''}
+                              error={errorOf(venueTypeControl(type.id, 'external'))}
+                            />
+                            <Checkbox
+                              name={venueTypeControl(type.id, 'integrationDown')}
+                              value="on"
+                              defaultChecked={offer?.integrationUnavailable ?? false}
+                              label={t('integrationDown')}
+                              description={t('integrationDownHint')}
                             />
                           </>
                         ) : null}

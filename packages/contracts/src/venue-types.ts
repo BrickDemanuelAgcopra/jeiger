@@ -237,6 +237,43 @@ export const VENUE_UNIT_ADJACENCIES = ['none', 'preferred', 'required'] as const
 export const VenueUnitAdjacencySchema = z.enum(VENUE_UNIT_ADJACENCIES);
 export type VenueUnitAdjacency = z.infer<typeof VenueUnitAdjacencySchema>;
 
+/**
+ * TASK-243g (`BIZ-10`, ADR-181 §5): a venue's own booking site, vetted. Only
+ * `https:`, a host name (never an address, `localhost` or a single label), no
+ * user name or password before the host, no space or control character, at most
+ * {@link VENUE_BOOKING_URL_MAX} characters. Written as string work rather than
+ * `URL`, because the phone's runtime parses URLs differently.
+ */
+export const VENUE_BOOKING_URL_MAX = 500;
+const VENUE_BOOKING_URL =
+  /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s]*)?$/iu;
+const RESERVED_TLDS = new Set(['localhost', 'local', 'internal', 'invalid', 'test', 'example']);
+
+/** The link as it is stored (trimmed), or `null` when it is not one a venue may send organizers to. */
+export function vetVenueBookingUrl(raw: string): string | null {
+  const url = raw.trim();
+  if (url.length === 0 || url.length > VENUE_BOOKING_URL_MAX) return null;
+  // A control character never belongs in a link (checked by code, not a regex class,
+  // so the phone's engine parses this module whatever it supports).
+  for (let index = 0; index < url.length; index += 1) {
+    const code = url.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return null;
+  }
+  if (!VENUE_BOOKING_URL.test(url)) return null;
+  const authority = url.slice('https://'.length).split(/[/?#]/u)[0] ?? '';
+  const [host = '', port] = authority.split(':');
+  if (port !== undefined && Number(port) > 65_535) return null;
+  const tld = host.split('.').pop()?.toLowerCase() ?? '';
+  return RESERVED_TLDS.has(tld) ? null : url;
+}
+
+export const VenueBookingUrlSchema = z
+  .string()
+  .max(VENUE_BOOKING_URL_MAX)
+  .refine((value) => vetVenueBookingUrl(value) === value, {
+    message: 'Give the venue’s booking page as a full https:// address.',
+  });
+
 /** The longest turnaround an offer may state, and the most people per unit. */
 export const VENUE_TURNAROUND_MAX = 240;
 export const VENUE_MAX_PER_UNIT_MAX = 100;
@@ -279,6 +316,18 @@ export const VenueOfferSchema = z
     maxPerUnit: z.int().min(1).max(VENUE_MAX_PER_UNIT_MAX).nullable().optional(),
     /** TASK-243b: must a multi-unit booking take neighbouring units? Absent: `none`. */
     adjacency: VenueUnitAdjacencySchema.optional(),
+    /**
+     * TASK-243g (`BIZ-10`): set, organizers book this type on the venue's own
+     * site — JEIGER takes no hold, sends no request and charges nothing, and the
+     * event keeps the venue as its place. Null or absent: booked through JEIGER.
+     */
+    externalBookingUrl: VenueBookingUrlSchema.nullable().optional(),
+    /**
+     * TASK-243g: the venue's booking system is down. While set, instant booking
+     * is withdrawn (organizers' bookings become requests); clearing it brings
+     * instant booking back as it was. Absent: false.
+     */
+    integrationUnavailable: z.boolean().optional(),
   })
   .strict();
 export type VenueOffer = z.infer<typeof VenueOfferSchema>;

@@ -2410,7 +2410,8 @@
         "no_tee_time": "Este inicio no es una de las salidas del campo. Mueve el inicio a una salida, o se consultará al campo cuando envíes.",
         "tee_full": "No quedan suficientes plazas en esta salida. Cambia la hora, o se consultará al campo cuando envíes.",
         "extra_unavailable": "No quedan suficientes unidades de un extra que pediste para esta hora. Pide menos, o se consultará al lugar cuando envíes.",
-        "outing": "Más jugadores de los que caben en una salida es un torneo de grupo: envía las invitaciones y se consultará al campo, que responderá con un presupuesto."
+        "outing": "Más jugadores de los que caben en una salida es un torneo de grupo: envía las invitaciones y se consultará al campo, que responderá con un presupuesto.",
+        "external": "Este lugar recibe reservas en su propio sitio, no a través de JEIGER: aquí no se retiene ni se cobra nada, y el evento conserva el lugar. Reserva allí y luego envía tus invitaciones."
       },
       "extras": {
         "legend": "Extras, tomados con la reserva y pagados con ella. Deja 0 si no quieres ninguno.",
@@ -2441,7 +2442,8 @@
         "dayHeading": "Salidas de ese día con plazas libres:",
         "dayTime": "{time} ({free} libres)",
         "dayFull": "Todas las salidas de ese día están completas."
-      }
+      },
+      "external": "Reservar en el sitio del lugar"
     },
     "venuePayment": {
       "heading": "Pagar al local",

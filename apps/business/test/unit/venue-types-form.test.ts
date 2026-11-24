@@ -170,6 +170,74 @@ describe('parseVenueOffersForm', () => {
   });
 });
 
+describe('external booking on a card (TASK-243g)', () => {
+  const SITE = 'https://book.example-lanes.ph/reserve';
+
+  it('sends the page and the outage mark when the boxes are drawn', () => {
+    const parsed = parseVenueOffersForm(
+      form({
+        [VENUE_TYPE_FIELD]: ROOM,
+        [venueTypeControl(ROOM, 'units')]: '2',
+        [venueTypeControl(ROOM, 'external')]: ` ${SITE} `,
+        [venueTypeControl(ROOM, 'integrationDown')]: 'on',
+      }),
+      [functionRoom],
+    );
+    expect(parsed.problems).toEqual([]);
+    expect(parsed.body.items[0]).toMatchObject({
+      externalBookingUrl: SITE,
+      integrationUnavailable: true,
+    });
+    expect(VenueOffersWriteSchema.safeParse(parsed.body).success).toBe(true);
+  });
+
+  it('an empty box clears the page; boxes not drawn send neither field', () => {
+    const cleared = parseVenueOffersForm(
+      form({
+        [VENUE_TYPE_FIELD]: ROOM,
+        [venueTypeControl(ROOM, 'units')]: '2',
+        [venueTypeControl(ROOM, 'external')]: '',
+      }),
+      [functionRoom],
+    );
+    expect(cleared.body.items[0]).toMatchObject({
+      externalBookingUrl: null,
+      integrationUnavailable: false,
+    });
+    const hidden = parseVenueOffersForm(
+      form({ [VENUE_TYPE_FIELD]: ROOM, [venueTypeControl(ROOM, 'units')]: '2' }),
+      [functionRoom],
+    );
+    expect(hidden.body.items[0]).not.toHaveProperty('externalBookingUrl');
+    expect(hidden.body.items[0]).not.toHaveProperty('integrationUnavailable');
+  });
+
+  it('names a page that is not a vetted https address beside its box', () => {
+    for (const bad of ['http://lanes.ph', 'lanes.ph/book', 'https://10.0.0.4/book']) {
+      const parsed = parseVenueOffersForm(
+        form({
+          [VENUE_TYPE_FIELD]: ROOM,
+          [venueTypeControl(ROOM, 'units')]: '2',
+          [venueTypeControl(ROOM, 'external')]: bad,
+        }),
+        [functionRoom],
+      );
+      expect(parsed.problems.map((problem) => problem.path)).toEqual([
+        venueTypeControl(ROOM, 'external'),
+      ]);
+    }
+  });
+
+  it('maps the API’s paths back to the two boxes', () => {
+    expect(venueOfferControlOf('items.0.externalBookingUrl', [ROOM])).toBe(
+      venueTypeControl(ROOM, 'external'),
+    );
+    expect(venueOfferControlOf('items.0.integrationUnavailable', [ROOM])).toBe(
+      venueTypeControl(ROOM, 'integrationDown'),
+    );
+  });
+});
+
 describe('venueOfferControlOf', () => {
   const order = [COURT, ROOM];
 

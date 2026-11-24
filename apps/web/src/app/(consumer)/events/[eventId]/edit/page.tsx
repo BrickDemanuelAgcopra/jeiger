@@ -189,6 +189,7 @@ export default async function EditEventPage({
       'venue_facility_payment',
       'venue_quotes',
       'venue_rain_checks',
+      'venue_external_booking',
     ]),
   ]);
   if (rules === null) notFound();
@@ -196,8 +197,9 @@ export default async function EditEventPage({
   const [typeRegistry, venueSetup]: readonly [readonly VenueType[], EventVenueSetup | null] =
     flags.venue_types ? await Promise.all([venueTypes(), eventVenueSetup(event.id)]) : [[], null];
   // TASK-241c: instant booking's hold, for an event at a venue.
+  // TASK-243g: or a venue that books on its own site, which the same read answers.
   const venueHold =
-    flags.venue_instant_book && event.venueBusinessId !== null
+    (flags.venue_instant_book || flags.venue_external_booking) && event.venueBusinessId !== null
       ? await eventVenueHold(event.id)
       : null;
   // TASK-241d: what the organizer owes the venue for the courts.

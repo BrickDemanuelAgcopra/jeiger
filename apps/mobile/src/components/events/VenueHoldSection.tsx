@@ -204,9 +204,24 @@ export function VenueHoldSection({
               )}
             </>
           ) : hold.refusal === null ? null : (
-            <Text style={muted} testID="venue-hold-refusal">
-              {VENUE_HOLD_REFUSAL_TEXT[hold.refusal]}
-            </Text>
+            <>
+              <Text style={muted} testID="venue-hold-refusal">
+                {VENUE_HOLD_REFUSAL_TEXT[hold.refusal]}
+              </Text>
+              {hold.refusal === 'external' && hold.externalBookingUrl !== undefined ? (
+                // TASK-243g: the venue books this on its own site; nothing is held here.
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    const url = hold.externalBookingUrl;
+                    if (url !== undefined) void WebBrowser.openBrowserAsync(url);
+                  }}
+                  testID="venue-hold-external"
+                >
+                  Book on the venue’s site
+                </Button>
+              ) : null}
+            </>
           )}
         </View>
       )}

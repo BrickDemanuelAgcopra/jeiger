@@ -52,10 +52,16 @@ interface Options {
   readonly facts?: Partial<EventBookingFacts>;
   /** TASK-243b: the offer's lane rules. */
   readonly rules?: Partial<VenueLaneRules>;
+  /** TASK-243g: the offer's own booking page. */
+  readonly external?: string;
 }
 
 function setup(options: Options = {}) {
-  const h = harness({ units: UNITS, unitsOn: true });
+  const h = harness({
+    units: UNITS,
+    unitsOn: true,
+    ...(options.external === undefined ? {} : { externalBookingUrl: options.external }),
+  });
   h.facts.set(
     EVENT,
     facts({
@@ -83,6 +89,7 @@ function setup(options: Options = {}) {
         minNoticeHours: options.notice ?? 24,
         tier: options.tier ?? 'verified',
       }),
+      externalBookingUrl: async () => options.external ?? null,
     } as never,
     {
       unitsOf: async () => UNITS,
@@ -264,5 +271,46 @@ describe('golf and bowling rules on a hold (TASK-243a/b)', () => {
     ).toBe('unit_taken');
     const held = await holds.hold(ORGANIZER, EVENT, { unitIds: ['pb-2', 'pb-3'] }, NOW);
     expect(held.hold?.unitIds).toEqual(['pb-2', 'pb-3']);
+  });
+});
+
+/*
+ * TASK-243g acceptance (`BIZ-10`, ADR-181 §5): a venue in external mode shows
+ * "Book on the venue's site" and takes no hold — and no request, so nothing is
+ * charged — whether or not instant booking is open.
+ */
+describe('external booking mode (TASK-243g)', () => {
+  const SITE = 'https://bookings.example-lanes.ph/reserve?lane=1';
+
+  it('answers the venue’s own page instead of a hold, and refuses a hold', async () => {
+    const { holds, store } = setup({ external: SITE });
+
+    const options = await holds.options(ORGANIZER, EVENT, NOW);
+    expect(options).toMatchObject({
+      available: false,
+      refusal: 'external',
+      externalBookingUrl: SITE,
+      freeUnits: [],
+    });
+    expect(await refusalOf(() => holds.hold(ORGANIZER, EVENT, {}, NOW))).toBe('external');
+    expect(store.active()).toHaveLength(0);
+    expect(store.cells).toHaveLength(0);
+  });
+
+  it('is external with instant booking off too', async () => {
+    const { holds } = setup({ external: SITE, flag: false });
+    expect(await refusalOf(() => holds.hold(ORGANIZER, EVENT, {}, NOW))).toBe('external');
+  });
+
+  it('never sends the venue a request at Send, so nothing is charged; the event keeps the venue', async () => {
+    const { service, store, threads } = setup({ external: SITE });
+    expect(await service.onTrigger(EVENT, 'confirmed')).toBeNull();
+    expect(store.rows.size).toBe(0);
+    expect(threads.lines).toHaveLength(0);
+  });
+
+  it('a venue booked through JEIGER is asked as before', async () => {
+    const { service } = setup();
+    expect((await service.onTrigger(EVENT, 'confirmed'))?.status).toBe('requested');
   });
 });

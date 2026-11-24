@@ -154,6 +154,8 @@ export const VENUE_HOLD_REFUSAL_TEXT = {
     'Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send.',
   outing:
     'More golfers than one tee time takes is an outing: send the invitations and the course is asked by request, then answers with a quote.',
+  external:
+    'This venue takes bookings on its own site, not through JEIGER: nothing is held or charged here, and the event keeps the venue as its place. Book there, then send your invitations.',
 } as const satisfies Record<VenueHoldRefusal, string>;
 
 /** "7:05" left of a hold, from the clock captured when the screen read it. */

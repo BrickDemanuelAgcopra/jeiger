@@ -90,7 +90,23 @@ export class VenueOffersService {
       turnaroundMinutes: row.turnaroundMinutes,
       maxPerUnit: row.maxPerUnit,
       adjacency: row.adjacency,
+      externalBookingUrl: row.externalBookingUrl,
+      integrationUnavailable: row.integrationUnavailable,
     }));
+  }
+
+  /**
+   * TASK-243g (`BIZ-10`): the venue's own booking page for this type, while
+   * `venue_external_booking` is on; `null` when the offer is booked through
+   * JEIGER, is not offered, or the flag is off. The hold and the request both
+   * ask it, so an external offer takes neither.
+   */
+  async externalBookingUrl(businessId: string, venueTypeId: string): Promise<string | null> {
+    const row = await this.dataSource
+      .getRepository(BusinessVenueTypeRow)
+      .findOne({ where: { businessId, venueTypeId } });
+    if (row?.externalBookingUrl == null) return null;
+    return (await this.flags.isOn('venue_external_booking')) ? row.externalBookingUrl : null;
   }
 
   /**
@@ -159,8 +175,11 @@ export class VenueOffersService {
     );
     const place =
       mode[0]?.mode === 'location_only' && (await this.flags.isOn('venue_location_only'));
+    // TASK-243g: a booking system marked down withdraws instant booking until cleared.
+    const integrationUnavailable =
+      row.integrationUnavailable && (await this.flags.isOn('venue_external_booking'));
     return {
-      instantBook: row.instantBook && !place,
+      instantBook: row.instantBook && !place && !integrationUnavailable,
       minNoticeHours: row.minNoticeHours,
       tier: venueTier(business),
     };
@@ -266,8 +285,39 @@ export class VenueOffersService {
         turnaroundMinutes: item.turnaroundMinutes ?? 0,
         maxPerUnit: item.maxPerUnit ?? null,
         adjacency: item.adjacency ?? ('none' as const),
+        externalBookingUrl: item.externalBookingUrl ?? null,
+        integrationUnavailable: item.integrationUnavailable ?? false,
       };
     });
+    // TASK-243g (`BIZ-10`): an external link or an outage mark only behind its flag,
+    // and an offer booked on the venue's own site takes no instant booking here.
+    if (items.some((item) => item.externalBookingUrl !== null || item.integrationUnavailable)) {
+      const externalOn = await this.flags.isOn('venue_external_booking');
+      items.forEach((item, index) => {
+        if (!externalOn) {
+          if (item.externalBookingUrl !== null) {
+            problems.push({
+              path: `items.${index}.externalBookingUrl`,
+              code: 'not_available',
+              message: 'Booking on the venue’s own site is not available yet.',
+            });
+          }
+          if (item.integrationUnavailable) {
+            problems.push({
+              path: `items.${index}.integrationUnavailable`,
+              code: 'not_available',
+              message: 'Marking the booking system unavailable is not available yet.',
+            });
+          }
+        } else if (item.externalBookingUrl !== null && item.instantBook) {
+          problems.push({
+            path: `items.${index}.instantBook`,
+            code: 'external',
+            message: 'An offer booked on the venue’s own site takes no instant booking here.',
+          });
+        }
+      });
+    }
     // TASK-243a (ADR-181 §3): a `places` type (a golf course) is sold by player
     // place at a tee time, never held whole — instant booking only once tee
     // sheets are open (TASK-243c), which hold places rather than the course.
@@ -345,6 +395,8 @@ export class VenueOffersService {
             turnaroundMinutes: item.turnaroundMinutes,
             maxPerUnit: item.maxPerUnit,
             adjacency: item.adjacency,
+            externalBookingUrl: item.externalBookingUrl,
+            integrationUnavailable: item.integrationUnavailable,
           })),
         );
       }

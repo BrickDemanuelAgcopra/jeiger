@@ -198,6 +198,42 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-rain-checks.test.ts"
+    },
+    {
+      "id": "external-no-hold",
+      "file": "apps/api/src/modules/restaurant/venue-hold.service.ts",
+      "find": "      if ((await this.offers.externalBookingUrl(venueId, typeId)) !== null) return 'external';",
+      "replace": "      if ((await this.offers.externalBookingUrl(venueId, typeId)) === undefined) return 'external';",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-hold.test.ts"
+    },
+    {
+      "id": "external-no-request",
+      "file": "apps/api/src/modules/restaurant/venue-booking.service.ts",
+      "find": "      if ((await this.offers.externalBookingUrl(venueId, typeId)) !== null) {",
+      "replace": "      if ((await this.offers.externalBookingUrl(venueId, typeId)) === undefined) {",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-hold.test.ts"
+    },
+    {
+      "id": "integration-down-withdraws-instant",
+      "file": "apps/api/src/modules/business/venue/venue-offers.service.ts",
+      "find": "      instantBook: row.instantBook && !place && !integrationUnavailable,",
+      "replace": "      instantBook: row.instantBook && !place,",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/business/venue-external-booking.test.ts"
+    },
+    {
+      "id": "external-url-reserved-names",
+      "file": "packages/contracts/src/venue-types.ts",
+      "find": "  return RESERVED_TLDS.has(tld) ? null : url;",
+      "replace": "  return url;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-external-booking.test.ts"
     }
   ]
 }

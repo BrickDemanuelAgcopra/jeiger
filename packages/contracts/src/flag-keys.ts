@@ -762,6 +762,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_external_booking',
+    description:
+      'External booking mode (TASK-243g): a venue offer may send organizers to its own booking ' +
+      'site (a vetted https link); JEIGER then neither holds, requests nor charges, and the event ' +
+      'keeps the venue as its place. A venue may also mark its booking system unavailable, which ' +
+      'withdraws instant booking until it clears the mark. Off: both fields are refused and ignored.',
+    source:
+      'PRD BIZ-10, RST-7; PRD §12 q1350; ADR-181 §5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_extras',
     description:
       'Priced extras with stock (TASK-243d): a venue sells carts, shoes or rental clubs beside an ' +

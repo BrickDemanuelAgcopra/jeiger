@@ -139,6 +139,7 @@ function setup(options: Options = {}) {
     { factsFor: async (id: string) => h.facts.get(id), titlesFor: async () => new Map() },
     {
       instantOffer: async () => ({ instantBook: true, minNoticeHours: 24, tier: 'verified' }),
+      externalBookingUrl: async () => null,
     } as never,
     {
       unitsOf: async () => [],

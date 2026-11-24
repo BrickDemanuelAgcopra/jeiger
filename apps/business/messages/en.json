@@ -309,7 +309,11 @@
         "preferred": "Side by side when free",
         "required": "Always side by side"
       },
-      "placesNote": "Sold by player place at a start time, not as a whole unit. Organizers send a request until tee sheets are available."
+      "placesNote": "Sold by player place at a start time, not as a whole unit. Organizers send a request until tee sheets are available.",
+      "external": "Booking page on your own site",
+      "externalHint": "Set, organizers book this on your site instead: JEIGER takes no hold or request and charges nothing. Leave empty to take bookings here.",
+      "integrationDown": "Our booking system is unavailable",
+      "integrationDownHint": "While ticked, instant booking is withdrawn and organizers send requests instead. Untick it when your system is back."
     },
     "units": {
       "title": "Courts & spaces",
