@@ -17,6 +17,7 @@ import {
   VenueLayoutSchema,
   VenueModeSchema,
   VenueOffersViewSchema,
+  VenueExtrasViewSchema,
   VenueTeeSheetViewSchema,
   type BusinessSchedule,
   type CustomCta,
@@ -27,6 +28,7 @@ import {
   type VenueLayout,
   type VenueMode,
   type VenueOffersView,
+  type VenueExtrasView,
   type VenueTeeSheetView,
 } from '@jeiger/contracts';
 
@@ -192,4 +194,15 @@ export interface SubmissionView {
 /** Everything this account has submitted — `/start`'s "My submissions". */
 export async function mySubmissions(): Promise<ReadResult<{ items: SubmissionView[] }>> {
   return readApi<{ items: SubmissionView[] }>('/businesses/submissions/mine');
+}
+
+/** TASK-243d: an offer's priced extras. */
+export async function venueExtras(
+  businessId: string,
+  venueTypeId: string,
+): Promise<ReadResult<VenueExtrasView>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-extras/${encodeURIComponent(venueTypeId)}`,
+    VenueExtrasViewSchema,
+  );
 }

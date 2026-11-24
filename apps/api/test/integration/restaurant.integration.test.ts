@@ -29,6 +29,7 @@ import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-
 import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
+import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
@@ -417,6 +418,8 @@ beforeAll(async () => {
     VenueBookingPayments1789013050000,
     // TASK-243c: a booking's lifecycle frees and keeps its tee-time places.
     VenueTeePlaces1789013110000,
+    // TASK-243d: a booking's extras are lines of its court payment.
+    VenueBookingExtras1789013130000,
   ]) {
     await new Migration().up(runner);
   }

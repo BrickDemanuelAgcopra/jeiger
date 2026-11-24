@@ -535,6 +535,7 @@
   ],
   "VENUE_BOOKING_MODELS": ["exclusive", "places"],
   "VENUE_BOOKING_PAYMENT_STATUSES": ["due", "paid", "refunded", "void"],
+  "VENUE_EXTRA_CHARGES": ["per_item", "per_person"],
   "VENUE_MODES": ["bookable", "location_only"],
   "VENUE_TEE_BLOCK_REASONS": ["closure", "tournament", "maintenance", "other"],
   "VENUE_TEE_PAIRINGS": ["open", "exclusive_option", "exclusive_only"],

@@ -852,6 +852,15 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   `GET /businesses/:id/tee-times` read it through `VenueTeeService`, under the venue advisory lock for writes;
   the court payment is places × the round's price (`basis: player`). Owner screen: Venue ▸ Tee sheet
   (`/businesses/:id/tee-sheets/:venueTypeId`). Flag `venue_tee_sheets` (off: golf takes requests only).
+- **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
+  `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
+  `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's
+  `extras: [{ extraId, quantity }]` writes `venue_booking_extras` (booking_id, extra_id, terms copied: name, charge,
+  unit price, quantity, items = quantity or ⌈people ÷ persons_per_item⌉) under the venue advisory lock; a line is in
+  use while its booking stands (`accepted`, or `held` before its deadline) over `[slot_start, slot_end)`, and one
+  more fits when stock − `venueExtraPeakUse` over the slot ≥ items — else the hold refuses `extra_unavailable`.
+  The facility payment adds the lines to what is owed (`lines` on the view); extras beside an unpriced court
+  still open a payment in the venue's currency. Requests (`RST-4`) take no extras yet. Flag `venue_extras`.
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live

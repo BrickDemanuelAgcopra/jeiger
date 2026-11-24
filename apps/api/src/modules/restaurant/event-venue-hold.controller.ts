@@ -46,14 +46,39 @@ import {
   IsUUID,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
-import { VENUE_TEE_HOLES, type VenueHoldOptions, type VenueHoldWrite } from '@jeiger/contracts';
+import { Type } from 'class-transformer';
+import {
+  fieldErrorsFromZod,
+  VENUE_EXTRA_QUANTITY_MAX,
+  VENUE_EXTRAS_MAX,
+  VENUE_TEE_HOLES,
+  VenueExtraAsksSchema,
+  type VenueHoldOptions,
+  type VenueHoldWrite,
+} from '@jeiger/contracts';
+
+import { ValidationFailedException } from '../../common/exceptions/validation-failed.exception.js';
 
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import { EventVenueBookingParamDto } from './dto/venue-booking.dto.js';
 import { translateVenueBookingError } from './venue-booking-errors.js';
 import { VenueHoldRefusedError, VenueHoldService } from './venue-hold.service.js';
+
+/** TASK-243d: one extra asked for with the hold. */
+export class VenueExtraAskDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsUUID()
+  extraId!: string;
+
+  @ApiPropertyOptional({ description: 'Items, or people for an extra charged per person.' })
+  @IsInt()
+  @Min(1)
+  @Max(VENUE_EXTRA_QUANTITY_MAX)
+  quantity!: number;
+}
 
 export class VenueHoldDto {
   @ApiPropertyOptional({
@@ -86,6 +111,17 @@ export class VenueHoldDto {
   @IsOptional()
   @IsIn(VENUE_TEE_HOLES)
   holes?: 9 | 18;
+
+  @ApiPropertyOptional({
+    type: [VenueExtraAskDto],
+    description: 'TASK-243d: priced extras to take with the hold (carts, shoes, rental clubs).',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(VENUE_EXTRAS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => VenueExtraAskDto)
+  extras?: VenueExtraAskDto[];
 }
 
 /** The fields that were sent, and only those (a DTO carries every field, `undefined`). */
@@ -95,7 +131,25 @@ function holdWriteOf(body: VenueHoldDto): VenueHoldWrite {
     ...(body.places === undefined ? {} : { places: body.places }),
     ...(body.exclusive === undefined ? {} : { exclusive: body.exclusive }),
     ...(body.holes === undefined ? {} : { holes: body.holes }),
+    ...(body.extras === undefined ? {} : { extras: extrasOf(body.extras) }),
   };
+}
+
+/** The asked extras as plain values, each extra once (a duplicate is a 400 on `extras`). */
+function extrasOf(extras: readonly VenueExtraAskDto[]): VenueHoldWrite['extras'] {
+  const parsed = VenueExtraAsksSchema.safeParse(
+    extras.map((ask) => ({ extraId: ask.extraId, quantity: ask.quantity })),
+  );
+  if (!parsed.success) {
+    throw new ValidationFailedException(
+      fieldErrorsFromZod(parsed.error).map(({ path, code, message }) => ({
+        path: path === '' ? 'extras' : `extras.${path}`,
+        code,
+        message,
+      })),
+    );
+  }
+  return parsed.data;
 }
 
 /** A refused hold is a 409 carrying the reason the form words. */

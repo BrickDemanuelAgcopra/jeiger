@@ -81,6 +81,20 @@ export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Elem
               price: money(payment.unitPriceMinor),
             })}
       </p>
+      {payment.lines === undefined || payment.lines.length === 0 ? null : (
+        <ul className="flex flex-col gap-1 text-sm" data-testid="venue-payment-lines">
+          {payment.lines.map((line) => (
+            <li key={line.name}>
+              {t(line.charge === 'per_person' ? 'linePerPerson' : 'line', {
+                quantity: line.quantity,
+                name: line.name,
+                price: money(line.unitPriceMinor),
+                amount: money(line.amountMinor),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="text-xs text-foreground-muted">{t('why')}</p>
       {secret !== null && publishableKey !== undefined ? (
         <Elements stripe={stripeFor(publishableKey)} options={{ clientSecret: secret }}>

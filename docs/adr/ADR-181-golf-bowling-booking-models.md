@@ -84,3 +84,8 @@ event, and RSVPs never touch venue inventory.
   A golf request accepted at one of the sheet's tee times takes its places too; one accepted off the sheet,
   or for more players than a tee time holds (an outing, TASK-243e), counts nothing — the course decided it
   by hand.
+- Priced extras (TASK-243d, flag `venue_extras`) are two migrations on the same split: `venue_extras` keyed by the
+  offer, and `venue_booking_extras` keyed by the booking alone with no foreign key to the extra, so a line keeps its
+  copied terms after the extra is edited or deleted. Stock is peak concurrent use over the booking's slot, counted
+  under the venue advisory lock, never a sum of overlapping rows. Only an instant hold takes extras; a request
+  accepted by the venue carries none (the venue adds them by hand), which a later task may change.

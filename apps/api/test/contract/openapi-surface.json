@@ -14865,6 +14865,41 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-extras/{venueTypeId}": {
+    "get": {
+      "operationId": "BusinessVenueExtrasController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessVenueExtrasController_set_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": "application/json:SetVenueExtrasDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/tee-sheets/{venueTypeId}": {
     "get": {
       "operationId": "BusinessTeeSheetsController_get_v1",

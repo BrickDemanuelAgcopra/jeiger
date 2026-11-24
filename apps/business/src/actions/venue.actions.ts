@@ -60,6 +60,7 @@ import {
   venueOfferControlOf,
 } from '@/lib/venue-form';
 import { parseTeeBlockForm, parseTeeSheetForm } from '@/lib/tee-sheet-form';
+import { parseVenueExtrasForm } from '@/lib/venue-extras-form';
 
 const EDIT = 'permission.business.edit';
 
@@ -396,4 +397,40 @@ export async function removeTeeBlockAction(
   }
   revalidatePath(businessPath(businessId, 'venue'));
   redirect(`${businessPath(businessId, 'venue')}?done=teeBlock` as Route);
+}
+
+/*
+ * ----------------------------------- priced extras with stock (TASK-243d, RST-6/7)
+ */
+
+/** Save an offer's extras; prices are read in the currency re-read from the API. */
+export async function setVenueExtrasAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const venueTypeId = String(form.get('venueTypeId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  try {
+    const currency = await venueCurrencyOf(businessId, allowed.auth.token);
+    const read = parseVenueExtrasForm(form, currency);
+    if (!read.ok) {
+      return failure('Some of the extras need attention.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-extras/${encodeURIComponent(venueTypeId)}`,
+      body: read.write,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=extras` as Route);
 }

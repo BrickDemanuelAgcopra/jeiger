@@ -41,9 +41,11 @@ import { VenueLayoutForm } from '@/components/venue/venue-layout-form';
 import { VenueModeForm } from '@/components/venue/venue-mode-form';
 import { can } from '@/lib/membership';
 import { TeeSheetForm } from '@/components/venue/tee-sheet-form';
+import { VenueExtrasForm } from '@/components/venue/venue-extras-form';
 import {
   businessDetail,
   teeSheet,
+  venueExtras,
   venueLayout,
   venueMode,
   venueOffers,
@@ -68,6 +70,7 @@ export default async function VenuePage({
   const [{ businessId }, query] = await Promise.all([params, searchParams]);
   const layoutSaved = query['done'] === 'layout';
   const teeBlockSaved = query['done'] === 'teeBlock';
+  const extrasSaved = query['done'] === 'extras';
   const [mine, t] = await Promise.all([membership(businessId), getTranslations('venue')]);
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
@@ -82,6 +85,7 @@ export default async function VenuePage({
       'venue_facility_payment',
       'venue_location_only',
       'venue_tee_sheets',
+      'venue_extras',
     ]),
   ]);
   /*
@@ -108,6 +112,12 @@ export default async function VenuePage({
   const teeSheets = await Promise.all(
     golfTypes.map(async (type) => ({ type, read: await teeSheet(businessId, type.id) })),
   );
+  // TASK-243d: every offered type may sell priced extras (carts, shoes, rental clubs).
+  const extrasReads = flags.venue_extras
+    ? await Promise.all(
+        offeredTypes.map(async (type) => ({ type, read: await venueExtras(businessId, type.id) })),
+      )
+    : [];
   const currency =
     detail.ok &&
     typeof (detail.data.venuePricing as { currency?: unknown } | null)?.currency === 'string'
@@ -207,6 +217,29 @@ export default async function VenuePage({
               businessId={businessId}
               view={read.data}
               currency={currency}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={read.reason} />
+          )}
+        </Panel>
+      ))}
+      {extrasReads.map(({ type, read }) => (
+        <Panel
+          key={`extras-${type.id}`}
+          title={t('extras.title', { name: type.name })}
+          description={t('extras.explainer')}
+        >
+          {extrasSaved ? (
+            <output className="mb-3 block text-sm" data-testid="venue-extras-saved">
+              {t('extras.saved')}
+            </output>
+          ) : null}
+          {read.ok ? (
+            <VenueExtrasForm
+              key={read.data.extras.map((extra) => extra.id).join(',')}
+              businessId={businessId}
+              view={read.data}
               csrfField={<CsrfField />}
             />
           ) : (

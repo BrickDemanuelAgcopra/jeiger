@@ -2366,7 +2366,18 @@
         "unit_taken": "Not enough courts are free for this slot. Change the time, or the venue is asked when you send.",
         "already_booked": "This event already has a request or booking at the venue.",
         "no_tee_time": "This start is not one of the course’s tee times. Move the start to a tee time, or the course is asked when you send.",
-        "tee_full": "Not enough places are free at this tee time. Change the time, or the course is asked when you send."
+        "tee_full": "Not enough places are free at this tee time. Change the time, or the course is asked when you send.",
+        "extra_unavailable": "Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send."
+      },
+      "extras": {
+        "legend": "Extras, taken with the hold and paid with it. Leave 0 for none.",
+        "labelPerItem": "{name} — {price} each",
+        "labelPerPerson": "{name} — {price} per person",
+        "free": "{count, plural, =0 {None free for this time.} one {# free for this time.} other {# free for this time.}}",
+        "freePerPerson": "{count, plural, =0 {None free for this time.} other {# free for this time}} — one serves {persons}.",
+        "noPrice": "no price stated",
+        "held": "With it: {list}.",
+        "anExtra": "an extra"
       },
       "tee": {
         "available": "This course takes instant bookings. Your tee time {time} has {free, plural, one {# place} other {# places}} free; hold yours for {minutes} minutes and sending the invitations confirms them.",
@@ -2399,6 +2410,8 @@
       "noStripe": "Card payments are not set up here yet, so the courts cannot be paid.",
       "payFailed": "The payment did not go through. Nothing was charged.",
       "received": "Payment received. Confirming the courts — this page updates in a moment.",
+      "line": "{quantity} × {name} at {price}: {amount}",
+      "linePerPerson": "{quantity, plural, one {# person} other {# people}} × {name} at {price}: {amount}",
       "owedPlayers": "{amount} for the round: {units, plural, one {# player} other {# players}} × {price} each."
     }
   },

@@ -102,6 +102,7 @@ readonly EARLIER=(
   venue_facility_payment
   venue_tiers venue_location_only
   venue_tee_sheets
+  venue_extras
   reviews_verified_booking
   dashboard_category_sections
 )

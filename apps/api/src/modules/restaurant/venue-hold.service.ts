@@ -54,6 +54,10 @@ import {
 import { FlagsService } from '../flags/flags.service.js';
 import type { VenueBookingRow } from './entities/venue-booking.entity.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
+import {
+  VenueBookingExtrasService,
+  VenueExtraUnavailableError,
+} from './venue-booking-extras.service.js';
 import { VenueBookingEvents } from './venue-booking.events.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
@@ -101,6 +105,8 @@ export class VenueHoldService {
     @Optional() private readonly payments?: VenueBookingPaymentService,
     /** TASK-243c: golf tee times. Absent in hand-built services: a golf course is then never held. */
     @Optional() private readonly tee?: VenueTeeService,
+    /** TASK-243d: priced extras taken with a hold. Absent in hand-built services: none are. */
+    @Optional() private readonly extras?: VenueBookingExtrasService,
   ) {}
 
   /** May this event hold its venue now, what is free for its slot, and the hold it has. */
@@ -110,6 +116,39 @@ export class VenueHoldService {
     now: Date = new Date(),
   ): Promise<VenueHoldOptions> {
     const facts = await this.organizerFacts(userId, eventId);
+    const options = await this.optionsFor(eventId, facts, now);
+    // TASK-243d: the offer's extras, with what is free over the event's slot.
+    const typeId = facts.venueSetupTypeId ?? null;
+    const venueId = facts.venueBusinessId;
+    if (
+      this.extras === undefined ||
+      options.refusal === 'off' ||
+      typeId === null ||
+      venueId === null ||
+      facts.startsAt === null ||
+      facts.durationMin === null
+    ) {
+      return options;
+    }
+    const slot = {
+      start: facts.startsAt,
+      end: new Date(facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE),
+    };
+    const extras = await this.extras.offered(
+      venueId,
+      typeId,
+      slot,
+      now,
+      options.hold?.bookingId ?? null,
+    );
+    return extras === undefined ? options : { ...options, extras };
+  }
+
+  private async optionsFor(
+    eventId: string,
+    facts: EventBookingFacts,
+    now: Date,
+  ): Promise<VenueHoldOptions> {
     const holdMinutes = await this.config.get('venue.hold_minutes');
     const planned = await this.plan(facts, holdMinutes, now);
     const active = await this.store.findActiveForEvent(eventId);
@@ -250,9 +289,13 @@ export class VenueHoldService {
           manager,
         );
         await this.store.holdUnits(row, chosen, planned.cellSlot, expiresAt, manager);
+        await this.takeExtras(row, facts, input, now, manager);
         return row;
       });
     } catch (error) {
+      if (error instanceof VenueExtraUnavailableError) {
+        throw new VenueHoldRefusedError('extra_unavailable');
+      }
       const code = (error as { code?: string }).code;
       if (code === EXCLUSION_VIOLATION) throw new VenueHoldRefusedError('unit_taken');
       if (code === UNIQUE_VIOLATION) throw new VenueHoldRefusedError('already_booked');
@@ -365,9 +408,13 @@ export class VenueHoldService {
             `A tee time here takes ${sheet.minPlayers} to ${sheet.playersPerTeeTime} players.`,
           );
         }
+        await this.takeExtras(row, facts, input, now, manager);
         return row;
       });
     } catch (error) {
+      if (error instanceof VenueExtraUnavailableError) {
+        throw new VenueHoldRefusedError('extra_unavailable');
+      }
       if ((error as { code?: string }).code === UNIQUE_VIOLATION) {
         throw new VenueHoldRefusedError('already_booked');
       }
@@ -377,6 +424,27 @@ export class VenueHoldService {
     await this.bookingEvents.updated(held, userId);
     await this.payments?.openFor(held, facts, expiresAt);
     return this.options(userId, eventId, now);
+  }
+
+  /**
+   * TASK-243d: take the extras asked for with the hold, under the venue lock
+   * `clearForHold` took. Asking for extras where none are sold is refused, never
+   * dropped: the organizer would otherwise pay for less than they chose.
+   */
+  private async takeExtras(
+    row: VenueBookingRow,
+    facts: EventBookingFacts,
+    input: VenueHoldWrite,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<void> {
+    const asks = input.extras ?? [];
+    if (asks.length === 0) return;
+    const typeId = facts.venueSetupTypeId ?? null;
+    if (this.extras === undefined || typeId === null) {
+      throw new VenueBookingRejectedError('invalid', 'This venue does not offer extras.');
+    }
+    await this.extras.take(row, typeId, asks, now, manager);
   }
 
   /** A golf event whose start is not a tee time: the day's tee times, to move it to one. */

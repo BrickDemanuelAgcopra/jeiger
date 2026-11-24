@@ -522,13 +522,23 @@ export async function holdEventVenue(
   // TASK-243c: a golf course's places, a whole tee time and the round.
   const places = field(form, 'places');
   const holes = field(form, 'holes');
+  // TASK-243d: each extra's box (`extra.<id>`) carries how many; an empty or zero box asks none.
+  const extras = [...form.entries()].flatMap(([name, value]) => {
+    if (!name.startsWith('extra.') || typeof value !== 'string' || value.trim() === '') return [];
+    const quantity = Number(value);
+    return quantity === 0 ? [] : [{ extraId: name.slice('extra.'.length), quantity }];
+  });
   const parsed = VenueHoldWriteSchema.safeParse({
     ...(unitIds.length === 0 ? {} : { unitIds }),
     ...(places === undefined ? {} : { places: Number(places) }),
     ...(form.get('exclusive') === 'on' ? { exclusive: true } : {}),
     ...(holes === undefined ? {} : { holes: Number(holes) }),
+    ...(extras.length === 0 ? {} : { extras }),
   });
   if (!parsed.success) {
+    if (parsed.error.issues.some((issue) => issue.path[0] === 'extras')) {
+      return failure('Write how many of each extra as a whole number, from 0 to 99.');
+    }
     return failure(
       places === undefined
         ? 'Choose the courts from the list.'

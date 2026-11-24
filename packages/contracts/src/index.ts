@@ -78,6 +78,7 @@ export * from './business.js';
 export * from './business-actions.js';
 export * from './business-page.js';
 export * from './venue-booking.js';
+export * from './venue-extras.js';
 export * from './venue-tee-sheets.js';
 export * from './venue-types.js';
 export * from './venue-units.js';

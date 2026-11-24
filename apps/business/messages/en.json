@@ -342,6 +342,28 @@
     },
     "noTimezone": "Organizers see this venue as \"Availability not stated\" until it has a time zone.",
     "noTimezoneLink": "Set the time zone on the Hours page",
+    "extras": {
+      "title": "Extras: {name}",
+      "explainer": "What you sell beside this offer — carts, shoes, rental clubs, push carts, bumpers. An organizer's instant hold takes them for the booked time while stock lasts, and they are added to what the organizer pays you. For left- and right-handed clubs, add two extras.",
+      "saved": "Extras saved.",
+      "none": "No extras yet. Fill in a row to add one.",
+      "removeHint": "To remove an extra, empty its name and save.",
+      "newRow": "New extra",
+      "row": "Extra: {name}",
+      "name": "Name",
+      "charge": "Charged",
+      "chargeOption": {
+        "per_item": "Per item",
+        "per_person": "Per person"
+      },
+      "price": "Price ({currency})",
+      "noCurrency": "Set the pricing currency above first.",
+      "persons": "People per item",
+      "personsHint": "Per person only: a cart seats 2.",
+      "stock": "How many exist",
+      "stockHint": "Empty when not counted.",
+      "active": "Offered"
+    },
     "teeSheet": {
       "title": "Tee sheet: {name}",
       "explainer": "Your tee times, how many players each takes and who may share one. Organizers hold places at a tee time; the course is never booked whole.",

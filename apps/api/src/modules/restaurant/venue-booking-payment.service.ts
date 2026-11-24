@@ -35,6 +35,7 @@ import {
   type CurrencyCode,
   type VenueBookingPaymentStatus,
   type VenueFacilityPayment,
+  type VenuePaymentLine,
 } from '@jeiger/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -63,6 +64,7 @@ import { FEE_ENGINE, type FeeEnginePort } from '../monetization/fees/fee.port.js
 import type { VenueBookingRow } from './entities/venue-booking.entity.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
+import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
 import { VenueTeeService } from './venue-tee.service.js';
@@ -102,6 +104,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     @Optional() private readonly venueUnits?: VenueUnitsService,
     /** TASK-243c: a golf booking is priced per player. Absent in hand-built services. */
     @Optional() private readonly tee?: VenueTeeService,
+    /** TASK-243d: extras taken with the booking are lines of its payment. */
+    @Optional() private readonly extras?: VenueBookingExtrasService,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -138,18 +142,55 @@ export class VenueBookingPaymentService implements OnModuleInit {
     if (!(await this.flags.isOn('venue_facility_payment'))) return null;
     const typeId = facts.venueSetupTypeId ?? null;
     if (typeId === null || facts.organizerUserId === null) return null;
+    const base = await this.basePrice(booking, facts, typeId);
+    // TASK-243d: extras taken with the booking add their lines to what is owed.
+    const lines = (await this.extras?.linesFor(booking.id)) ?? [];
+    const extrasAmount = lines.reduce((sum, line) => sum + line.amountMinor, 0);
+    if (base === null) {
+      // Extras sold beside an unpriced court are still paid for, in the venue's currency.
+      const currency =
+        extrasAmount === 0 ? null : await this.extras?.currencyFor(booking.businessId, typeId);
+      if (currency == null) return null;
+      return this.insertDue(booking, facts.organizerUserId, dueAt, {
+        units: 1,
+        durationMin: minutesOf(booking),
+        unitPriceMinor: 0,
+        amount: extrasAmount,
+        currency,
+        cancelCutoffHours: null,
+      });
+    }
+    return this.insertDue(booking, facts.organizerUserId, dueAt, {
+      ...base,
+      amount: base.amount + extrasAmount,
+    });
+  }
+
+  /** What the courts or places alone cost, or `null` when the offer is not priced. */
+  private async basePrice(
+    booking: VenueBookingRow,
+    facts: EventBookingFacts,
+    typeId: string,
+  ): Promise<{
+    readonly units: number;
+    readonly durationMin: number;
+    readonly unitPriceMinor: number;
+    readonly amount: number;
+    readonly currency: string;
+    readonly cancelCutoffHours: number | null;
+  } | null> {
     // TASK-243c: places at a tee time cost places × the round's price per player.
     const tee = await this.tee?.priceFor(booking, typeId);
     if (tee === null) return null;
     if (tee !== undefined) {
-      return this.insertDue(booking, facts.organizerUserId, dueAt, {
+      return {
         units: tee.places,
         durationMin: minutesOf(booking),
         unitPriceMinor: tee.pricePerPlayerMinor,
         amount: tee.pricePerPlayerMinor * tee.places,
         currency: tee.currency,
         cancelCutoffHours: tee.cancelCutoffHours,
-      });
+      };
     }
     const price = await this.offers.courtPrice(booking.businessId, typeId);
     if (price === undefined) return null;
@@ -178,14 +219,14 @@ export class VenueBookingPaymentService implements OnModuleInit {
       units,
       durationMin,
     });
-    return this.insertDue(booking, facts.organizerUserId, dueAt, {
+    return {
       units,
       durationMin,
       unitPriceMinor: price.unitPriceMinor,
       amount,
       currency: price.currency,
       cancelCutoffHours: price.cancelCutoffHours,
-    });
+    };
   }
 
   /** Write the booking's due payment once (a redelivery finds the row it wrote). */
@@ -265,7 +306,17 @@ export class VenueBookingPaymentService implements OnModuleInit {
       row.status === 'due' && row.transactionId !== null
         ? await this.settle(row.transactionId)
         : row;
-    return view(settled ?? row, null, await this.perPlayer(row.bookingId));
+    return view(
+      settled ?? row,
+      null,
+      await this.perPlayer(row.bookingId),
+      await this.linesOf(row.bookingId),
+    );
+  }
+
+  /** TASK-243d: the extras' lines of a booking's payment. */
+  private async linesOf(bookingId: string): Promise<VenuePaymentLine[]> {
+    return (await this.extras?.linesFor(bookingId)) ?? [];
   }
 
   /** TASK-243c: a booking holding tee-time places was priced per player. */
@@ -304,7 +355,12 @@ export class VenueBookingPaymentService implements OnModuleInit {
         .update({ id: row.id, status: 'due' }, { transactionId: result.transactionId });
       row.transactionId = result.transactionId;
       const settled = result.status === 'succeeded' ? await this.settle(result.transactionId) : row;
-      return view(settled ?? row, result.clientSecret, await this.perPlayer(row.bookingId));
+      return view(
+        settled ?? row,
+        result.clientSecret,
+        await this.perPlayer(row.bookingId),
+        await this.linesOf(row.bookingId),
+      );
     } catch (error) {
       if (error instanceof VenueBookingBillingRejectedError) {
         throw new VenuePaymentRejectedError(
@@ -622,9 +678,11 @@ function view(
   row: VenueBookingPaymentRow,
   clientSecret: string | null,
   perPlayer = false,
+  lines: readonly VenuePaymentLine[] = [],
 ): VenueFacilityPayment {
   return {
     ...(perPlayer ? { basis: 'player' as const } : {}),
+    ...(lines.length === 0 ? {} : { lines: [...lines] }),
     id: row.id,
     bookingId: row.bookingId,
     status: row.status as VenueBookingPaymentStatus,

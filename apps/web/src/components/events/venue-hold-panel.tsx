@@ -15,6 +15,10 @@
  * where the course sells one, with the pairing said beside it. A start between
  * tee times lists the day's tee times to move to.
  *
+ * TASK-243d (`RST-6`, `RST-7`): where the venue sells extras (carts, shoes,
+ * rental clubs), the hold takes how many of each the organizer writes, while
+ * stock lasts over the slot; they are paid with the courts or places.
+ *
  * The countdown paints first from the server's `now` (identical hydration) and
  * is not a live region; a lapsed hold reads as none on the next load.
  */
@@ -23,7 +27,12 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button, Checkbox, formatMoney, Input, Select } from '@jeiger/ui';
-import type { VenueHoldOptions, VenueHoldRefusal, VenueTeeHoldOptions } from '@jeiger/contracts';
+import type {
+  VenueExtraHoldOptions,
+  VenueHoldOptions,
+  VenueHoldRefusal,
+  VenueTeeHoldOptions,
+} from '@jeiger/contracts';
 
 import { holdEventVenue, releaseEventVenueHold } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
@@ -115,6 +124,18 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
               seconds: String(remainingOf(options.hold.expiresAt, clock).seconds).padStart(2, '0'),
             })}
           </p>
+          {options.extras === undefined || options.extras.held.length === 0 ? null : (
+            <p className="text-sm" data-testid="venue-hold-extras-held">
+              {t('extras.held', {
+                list: options.extras.held
+                  .map((ask) => {
+                    const extra = options.extras?.offered.find((one) => one.id === ask.extraId);
+                    return `${String(ask.quantity)} × ${extra?.name ?? t('extras.anExtra')}`;
+                  })
+                  .join(', '),
+              })}
+            </p>
+          )}
           <p className="text-sm text-foreground-muted">{t('heldHint')}</p>
           <EventFormError result={release.result} />
           {locked ? null : (
@@ -147,6 +168,9 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
             timeOf={timeOf}
             locked={locked}
           />
+          {options.extras === undefined ? null : (
+            <ExtrasFields extras={options.extras} locked={locked} />
+          )}
           <EventFormError result={hold.result} />
           {locked ? null : (
             <Button type="submit" loading={hold.pending} className="self-start">
@@ -171,6 +195,9 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
             ))}
           </fieldset>
           <p className="text-xs text-foreground-muted">{t('chooseHint')}</p>
+          {options.extras === undefined ? null : (
+            <ExtrasFields extras={options.extras} locked={locked} />
+          )}
           <EventFormError result={hold.result} />
           {locked ? null : (
             <Button type="submit" loading={hold.pending} className="self-start">
@@ -243,6 +270,44 @@ function TeeHoldFields(props: {
       <p className="text-xs text-foreground-muted" data-testid="venue-hold-pairing">
         {t(`pairing.${tee.pairing}`, { size: tee.playersPerTeeTime })}
       </p>
+    </fieldset>
+  );
+}
+
+/** How many of each extra to take with the hold; each box says its price and what is free. */
+function ExtrasFields(props: {
+  readonly extras: VenueExtraHoldOptions;
+  readonly locked: boolean;
+}): React.JSX.Element {
+  const { extras, locked } = props;
+  const t = useTranslations('events.venueHold.extras');
+  const locale = useLocale();
+  const priceOf = (minor: number): string =>
+    extras.currency === null ? t('noPrice') : formatMoney(minor, extras.currency, locale);
+  return (
+    <fieldset className="flex flex-col gap-3" disabled={locked} data-testid="venue-hold-extras">
+      <legend className="text-sm text-foreground-muted">{t('legend')}</legend>
+      {extras.offered.map((extra) => (
+        <Input
+          key={extra.id}
+          name={`extra.${extra.id}`}
+          type="number"
+          min={0}
+          max={Math.min(99, extra.free === null ? 99 : extra.free * (extra.personsPerItem ?? 1))}
+          defaultValue={0}
+          label={t(extra.charge === 'per_person' ? 'labelPerPerson' : 'labelPerItem', {
+            name: extra.name,
+            price: priceOf(extra.priceMinor),
+          })}
+          hint={
+            extra.free === null
+              ? undefined
+              : extra.charge === 'per_person'
+                ? t('freePerPerson', { count: extra.free, persons: extra.personsPerItem ?? 1 })
+                : t('free', { count: extra.free })
+          }
+        />
+      ))}
     </fieldset>
   );
 }

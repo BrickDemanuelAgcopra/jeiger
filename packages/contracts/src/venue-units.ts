@@ -31,6 +31,11 @@ import { z } from 'zod';
 
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { VenueBookingStatusSchema } from './venue-booking.js';
+import {
+  VenueExtraAsksSchema,
+  VenueExtraHoldOptionsSchema,
+  VenuePaymentLineSchema,
+} from './venue-extras.js';
 import { VenueTeeHoldOptionsSchema, VenueTeeHolesSchema } from './venue-tee-sheets.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
@@ -496,6 +501,8 @@ export const VenueHoldWriteSchema = z
     places: z.int().min(1).max(8).optional(),
     exclusive: z.boolean().optional(),
     holes: VenueTeeHolesSchema.optional(),
+    /** TASK-243d: priced extras taken with the hold (carts, shoes, rental clubs). */
+    extras: VenueExtraAsksSchema.optional(),
   })
   .strict();
 export type VenueHoldWrite = z.infer<typeof VenueHoldWriteSchema>;
@@ -514,6 +521,8 @@ export const VENUE_HOLD_REFUSALS = [
   // TASK-243c: the event's start is not one of the course's tee times, or it is full.
   'no_tee_time',
   'tee_full',
+  // TASK-243d: an extra asked for has too few left over the event's slot.
+  'extra_unavailable',
 ] as const;
 export const VenueHoldRefusalSchema = z.enum(VENUE_HOLD_REFUSALS);
 export type VenueHoldRefusal = z.infer<typeof VenueHoldRefusalSchema>;
@@ -542,6 +551,8 @@ export const VenueHoldOptionsSchema = z
       .nullable(),
     /** TASK-243c: present only for a golf course with a tee sheet. */
     tee: VenueTeeHoldOptionsSchema.optional(),
+    /** TASK-243d: present only where the offer sells extras. */
+    extras: VenueExtraHoldOptionsSchema.optional(),
   })
   .strict();
 export type VenueHoldOptions = z.infer<typeof VenueHoldOptionsSchema>;
@@ -635,6 +646,11 @@ export const VenueFacilityPaymentSchema = z
      * `unitPriceMinor`, no hours); absent for units × hours.
      */
     basis: z.literal('player').optional(),
+    /**
+     * TASK-243d: the extras taken with the booking, each a line of `amountMinor`
+     * beside the courts or places; absent when none were.
+     */
+    lines: z.array(VenuePaymentLineSchema).optional(),
   })
   .strict();
 export type VenueFacilityPayment = z.infer<typeof VenueFacilityPaymentSchema>;

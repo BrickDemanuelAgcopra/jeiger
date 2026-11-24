@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a/b/c mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a/b/c/d mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -90,6 +90,42 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-tee-hold.test.ts"
+    },
+    {
+      "id": "extras-stock-refuses",
+      "file": "apps/api/src/modules/restaurant/venue-booking-extras.service.ts",
+      "find": "      if (free !== null && free < line.items) throw new VenueExtraUnavailableError(line.name);",
+      "replace": "      if (free !== null && free < 0) throw new VenueExtraUnavailableError(line.name);",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-extras-hold.test.ts"
+    },
+    {
+      "id": "extras-peak-touching-spans",
+      "file": "packages/contracts/src/venue-extras.ts",
+      "find": "  edges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);",
+      "replace": "  edges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-extras.test.ts"
+    },
+    {
+      "id": "extras-per-person-seats",
+      "file": "packages/contracts/src/venue-extras.ts",
+      "find": "  return Math.ceil(quantity / Math.max(1, extra.personsPerItem ?? 1));",
+      "replace": "  return quantity;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-extras.test.ts"
+    },
+    {
+      "id": "extras-lines-paid",
+      "file": "apps/api/src/modules/restaurant/venue-booking-payment.service.ts",
+      "find": "      amount: base.amount + extrasAmount,",
+      "replace": "      amount: base.amount,",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-extras-hold.test.ts"
     }
   ]
 }

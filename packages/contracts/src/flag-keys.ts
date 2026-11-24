@@ -740,6 +740,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_extras',
+    description:
+      'Priced extras with stock (TASK-243d): a venue sells carts, shoes or rental clubs beside an ' +
+      'offer, an instant hold takes them for the slot while stock lasts, and they become lines of ' +
+      'the facility payment. Off: the extras screen is refused and holds take no extras.',
+    source:
+      'PRD RST-6, RST-7; PRD §12 q1350; ADR-181 §5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'reviews_verified_booking',
     description:
       'Verified-booking reviews (TASK-241g): a business review whose writer organized or attended ' +

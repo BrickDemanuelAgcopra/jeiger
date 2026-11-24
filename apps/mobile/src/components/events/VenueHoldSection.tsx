@@ -236,6 +236,11 @@ export function VenueHoldSection({
                   ? `${formatMoney(payment.amountMinor, payment.currency)} for the round: ${String(payment.units)} player${payment.units === 1 ? '' : 's'} × ${formatMoney(payment.unitPriceMinor, payment.currency)} each.`
                   : `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
               </Text>
+              {(payment.lines ?? []).map((line) => (
+                <Text key={line.name} style={muted} testID="venue-payment-line">
+                  {`${String(line.quantity)}${line.charge === 'per_person' ? (line.quantity === 1 ? ' person' : ' people') : ''} × ${line.name} at ${formatMoney(line.unitPriceMinor, payment.currency)}: ${formatMoney(line.amountMinor, payment.currency)}`}
+                </Text>
+              ))}
               <Text style={muted}>
                 This venue charges for its courts up front. The invitations go once it is paid, and
                 the cost share then repays you.

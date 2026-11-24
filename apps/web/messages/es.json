@@ -2366,7 +2366,18 @@
         "unit_taken": "No hay suficientes pistas libres en ese horario. Cambia la hora o se preguntará al local al enviar.",
         "already_booked": "Este evento ya tiene una solicitud o reserva en el local.",
         "no_tee_time": "Este inicio no es una de las salidas del campo. Mueve el inicio a una salida, o se consultará al campo cuando envíes.",
-        "tee_full": "No quedan suficientes plazas en esta salida. Cambia la hora, o se consultará al campo cuando envíes."
+        "tee_full": "No quedan suficientes plazas en esta salida. Cambia la hora, o se consultará al campo cuando envíes.",
+        "extra_unavailable": "No quedan suficientes unidades de un extra que pediste para esta hora. Pide menos, o se consultará al lugar cuando envíes."
+      },
+      "extras": {
+        "legend": "Extras, tomados con la reserva y pagados con ella. Deja 0 si no quieres ninguno.",
+        "labelPerItem": "{name} — {price} cada uno",
+        "labelPerPerson": "{name} — {price} por persona",
+        "free": "{count, plural, =0 {Ninguno libre a esta hora.} one {# libre a esta hora.} other {# libres a esta hora.}}",
+        "freePerPerson": "{count, plural, =0 {Ninguno libre a esta hora.} one {# libre a esta hora} other {# libres a esta hora}}; cada uno sirve a {persons}.",
+        "noPrice": "sin precio indicado",
+        "held": "Con ella: {list}.",
+        "anExtra": "un extra"
       },
       "tee": {
         "available": "Este campo acepta reservas inmediatas. Tu salida de las {time} tiene {free, plural, one {# plaza libre} other {# plazas libres}}; retén las tuyas {minutes} minutos y enviar las invitaciones las confirma.",
@@ -2399,6 +2410,8 @@
       "noStripe": "Los pagos con tarjeta aún no están configurados aquí, así que no se pueden pagar las pistas.",
       "payFailed": "El pago no se completó. No se cobró nada.",
       "received": "Pago recibido. Confirmando las pistas; esta página se actualiza en un momento.",
+      "line": "{quantity} × {name} a {price}: {amount}",
+      "linePerPerson": "{quantity, plural, one {# persona} other {# personas}} × {name} a {price}: {amount}",
       "owedPlayers": "{amount} por el recorrido: {units, plural, one {# jugador} other {# jugadores}} × {price} cada uno."
     }
   },

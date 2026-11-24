@@ -342,6 +342,28 @@
     },
     "noTimezone": "Los organizadores ven este lugar como \"Disponibilidad no indicada\" hasta que tenga una zona horaria.",
     "noTimezoneLink": "Indica la zona horaria en la página de horario",
+    "extras": {
+      "title": "Extras: {name}",
+      "explainer": "Lo que vendes junto a esta oferta: carritos, zapatos, palos de alquiler, carros de mano, barandillas. La reserva instantánea de un organizador los toma para la hora reservada mientras haya existencias, y se suman a lo que el organizador te paga. Para palos de diestro y de zurdo, añade dos extras.",
+      "saved": "Extras guardados.",
+      "none": "Aún no hay extras. Rellena una fila para añadir uno.",
+      "removeHint": "Para quitar un extra, vacía su nombre y guarda.",
+      "newRow": "Extra nuevo",
+      "row": "Extra: {name}",
+      "name": "Nombre",
+      "charge": "Se cobra",
+      "chargeOption": {
+        "per_item": "Por unidad",
+        "per_person": "Por persona"
+      },
+      "price": "Precio ({currency})",
+      "noCurrency": "Primero indica la moneda de precios arriba.",
+      "persons": "Personas por unidad",
+      "personsHint": "Solo por persona: un carrito lleva 2.",
+      "stock": "Cuántos hay",
+      "stockHint": "Vacío si no se cuentan.",
+      "active": "Ofrecido"
+    },
     "teeSheet": {
       "title": "Hoja de salidas: {name}",
       "explainer": "Tus salidas, cuántos jugadores admite cada una y quién puede compartirla. Los organizadores retienen plazas en una salida; el campo nunca se reserva entero.",

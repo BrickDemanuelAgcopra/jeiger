@@ -150,6 +150,8 @@ export const VENUE_HOLD_REFUSAL_TEXT = {
     'This start is not one of the course’s tee times. Move the start to a tee time, or the course is asked when you send.',
   tee_full:
     'Not enough places are free at this tee time. Change the time, or the course is asked when you send.',
+  extra_unavailable:
+    'Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send.',
 } as const satisfies Record<VenueHoldRefusal, string>;
 
 /** "7:05" left of a hold, from the clock captured when the screen read it. */
