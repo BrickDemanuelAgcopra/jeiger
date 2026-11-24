@@ -68,18 +68,23 @@ export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Elem
     >
       <h3 className="type-label">{t('heading')}</h3>
       <p className="text-sm" data-testid="venue-payment-amount">
-        {payment.basis === 'player'
-          ? t('owedPlayers', {
+        {payment.basis === 'quote'
+          ? t('owedQuote', {
               amount: money(payment.amountMinor),
-              units: payment.units,
-              price: money(payment.unitPriceMinor),
+              total: money(payment.quoteTotalMinor ?? payment.amountMinor),
             })
-          : t('owed', {
-              amount: money(payment.amountMinor),
-              units: payment.units,
-              hours,
-              price: money(payment.unitPriceMinor),
-            })}
+          : payment.basis === 'player'
+            ? t('owedPlayers', {
+                amount: money(payment.amountMinor),
+                units: payment.units,
+                price: money(payment.unitPriceMinor),
+              })
+            : t('owed', {
+                amount: money(payment.amountMinor),
+                units: payment.units,
+                hours,
+                price: money(payment.unitPriceMinor),
+              })}
       </p>
       {payment.lines === undefined || payment.lines.length === 0 ? null : (
         <ul className="flex flex-col gap-1 text-sm" data-testid="venue-payment-lines">

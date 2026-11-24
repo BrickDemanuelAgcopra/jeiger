@@ -232,9 +232,11 @@ export function VenueHoldSection({
                 style={{ ...theme.type.body, color: theme.colors.foreground }}
                 testID="venue-payment-amount"
               >
-                {payment.basis === 'player'
-                  ? `${formatMoney(payment.amountMinor, payment.currency)} for the round: ${String(payment.units)} player${payment.units === 1 ? '' : 's'} × ${formatMoney(payment.unitPriceMinor, payment.currency)} each.`
-                  : `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
+                {payment.basis === 'quote'
+                  ? `${formatMoney(payment.amountMinor, payment.currency)} now: the deposit on the venue’s quote of ${formatMoney(payment.quoteTotalMinor ?? payment.amountMinor, payment.currency)}.`
+                  : payment.basis === 'player'
+                    ? `${formatMoney(payment.amountMinor, payment.currency)} for the round: ${String(payment.units)} player${payment.units === 1 ? '' : 's'} × ${formatMoney(payment.unitPriceMinor, payment.currency)} each.`
+                    : `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
               </Text>
               {(payment.lines ?? []).map((line) => (
                 <Text key={line.name} style={muted} testID="venue-payment-line">

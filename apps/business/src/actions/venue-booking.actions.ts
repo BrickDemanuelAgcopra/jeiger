@@ -39,7 +39,7 @@
  * calendar must not see the request still waiting.
  */
 
-import { revalidatePath } from 'next/cache';
+import { refresh, revalidatePath } from 'next/cache';
 import {
   VenueBookingAcceptSchema,
   VenueBookingNoteSchema,
@@ -54,6 +54,7 @@ import { businessPath } from '@/lib/routes';
 import { apiFetch, ApiError } from '@/lib/server/api-client';
 import { apiFailure } from '@/lib/server/api-failure';
 import { forwardedFromHeaders } from '@/lib/server/bff';
+import { parseVenueQuoteForm } from '@/lib/venue-quote-form';
 
 const DECIDE = 'permission.reservation.manage';
 
@@ -285,4 +286,62 @@ function bookingFailure(error: unknown): ActionResult<never> {
 
 function numberOf(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/*
+ * --------------------------------------- outings and parties (TASK-243e, RST-4)
+ */
+
+/**
+ * Quote a request: lines, deposit, dates and a cancellation schedule. Prices
+ * are read in the currency and dates in the zone re-read from the API, never a
+ * hidden field the browser could change. A new quote replaces one already sent.
+ */
+export async function sendQuoteAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const bookingId = String(form.get('bookingId') ?? '');
+  const allowed = await authorise(form, businessId, DECIDE);
+  if (!allowed.ok) return allowed;
+  try {
+    const detail = await apiFetch<{
+      venuePricing?: { currency?: unknown } | null;
+      timezone?: string | null;
+    }>({
+      method: 'GET',
+      path: `/businesses/${encodeURIComponent(businessId)}`,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    const currency = detail.venuePricing?.currency;
+    if (typeof currency !== 'string' || currency.length !== 3) {
+      return failure('Set the venue’s pricing currency on the Venue page before sending a quote.');
+    }
+    if (typeof detail.timezone !== 'string') {
+      return failure('Set the listing’s time zone on the Hours page before sending a quote.');
+    }
+    const read = parseVenueQuoteForm(form, currency, detail.timezone);
+    if (!read.ok) {
+      return failure('Some of the quote needs attention.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    await apiFetch<unknown>({
+      method: 'POST',
+      path:
+        `/businesses/${encodeURIComponent(businessId)}` +
+        `/venue-bookings/${encodeURIComponent(bookingId)}/quote`,
+      body: read.write,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return bookingFailure(error);
+  }
+  revalidatePath(businessPath(businessId, `bookings/${bookingId}`));
+  refresh();
+  return success(null);
 }

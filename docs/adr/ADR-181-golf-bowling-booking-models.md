@@ -89,3 +89,8 @@ event, and RSVPs never touch venue inventory.
   copied terms after the extra is edited or deleted. Stock is peak concurrent use over the booking's slot, counted
   under the venue advisory lock, never a sum of overlapping rows. Only an instant hold takes extras; a request
   accepted by the venue carries none (the venue adds them by hand), which a later task may change.
+- Quotes (TASK-243e, flag `venue_quotes`) keep §4's shape: a quote is an answer to a request, never a booking mode,
+  and accepting it runs the venue's own acceptance, so no second path to `accepted` exists. One payment per booking
+  stays (`UNIQUE (booking_id)`): the accepted quote's deposit is that payment, and the balance date is said, not
+  collected — collecting it needs a second payment row per booking, a later decision. A party room is a priced line
+  with its own interval; it is not held as inventory beside the lanes until a venue lays the room out as a unit.

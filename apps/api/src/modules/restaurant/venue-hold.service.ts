@@ -502,6 +502,9 @@ export class VenueHoldService {
       const tee = this.tee;
       const golf = tee === undefined ? undefined : await tee.offerFor(venueId, typeId);
       if (tee === undefined || golf === undefined) return 'not_instant';
+      // TASK-243e: more golfers than one tee time takes is an outing — one request,
+      // quoted by the course, never a hold of a foursome or several.
+      if (facts.partySize > golf.sheet.playersPerTeeTime) return 'outing';
       const teePlan = await tee.planFor(venueId, typeId, golf, facts.startsAt);
       if (teePlan === 'no_tee_time') return 'no_tee_time';
       return {

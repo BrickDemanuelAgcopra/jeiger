@@ -32,6 +32,9 @@ import {
   venueFacilityAmount,
   venuePricedUnits,
   venueFacilityRefundable,
+  venueQuoteDue,
+  venueQuoteRefundAmount,
+  venueQuoteRefundPercent,
   type CurrencyCode,
   type VenueBookingPaymentStatus,
   type VenueFacilityPayment,
@@ -65,6 +68,7 @@ import type { VenueBookingRow } from './entities/venue-booking.entity.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
+import { VenueQuoteStore } from './venue-quote.store.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
 import { VenueTeeService } from './venue-tee.service.js';
@@ -106,6 +110,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     @Optional() private readonly tee?: VenueTeeService,
     /** TASK-243d: extras taken with the booking are lines of its payment. */
     @Optional() private readonly extras?: VenueBookingExtrasService,
+    /** TASK-243e: an accepted quote sets what is owed (its deposit) and what a cancellation refunds. */
+    @Optional() private readonly quotes?: VenueQuoteStore,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -142,6 +148,23 @@ export class VenueBookingPaymentService implements OnModuleInit {
     if (!(await this.flags.isOn('venue_facility_payment'))) return null;
     const typeId = facts.venueSetupTypeId ?? null;
     if (typeId === null || facts.organizerUserId === null) return null;
+    // TASK-243e: an accepted quote is the price — its deposit (or the whole) falls due.
+    const quote = await this.quotes?.acceptedFor(booking.id);
+    if (quote != null) {
+      const due = venueQuoteDue(quote);
+      const depositDue =
+        quote.depositDueAt !== null && quote.depositDueAt.getTime() > Date.now()
+          ? quote.depositDueAt
+          : dueAt;
+      return this.insertDue(booking, facts.organizerUserId, depositDue, {
+        units: 1,
+        durationMin: minutesOf(booking),
+        unitPriceMinor: due,
+        amount: due,
+        currency: quote.currency,
+        cancelCutoffHours: null,
+      });
+    }
     const base = await this.basePrice(booking, facts, typeId);
     // TASK-243d: extras taken with the booking add their lines to what is owed.
     const lines = (await this.extras?.linesFor(booking.id)) ?? [];
@@ -311,7 +334,13 @@ export class VenueBookingPaymentService implements OnModuleInit {
       null,
       await this.perPlayer(row.bookingId),
       await this.linesOf(row.bookingId),
+      await this.quoteTotalOf(row.bookingId),
     );
+  }
+
+  /** TASK-243e: what the accepted quote comes to, when the payment is one's deposit. */
+  private async quoteTotalOf(bookingId: string): Promise<number | null> {
+    return (await this.quotes?.acceptedFor(bookingId))?.totalMinor ?? null;
   }
 
   /** TASK-243d: the extras' lines of a booking's payment. */
@@ -360,6 +389,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
         result.clientSecret,
         await this.perPlayer(row.bookingId),
         await this.linesOf(row.bookingId),
+        await this.quoteTotalOf(row.bookingId),
       );
     } catch (error) {
       if (error instanceof VenueBookingBillingRejectedError) {
@@ -448,6 +478,20 @@ export class VenueBookingPaymentService implements OnModuleInit {
     }
     if (row.status !== 'paid') return;
     const venueSide = status === 'declined';
+    // TASK-243e: a quoted booking the organizer withdraws gets its schedule's share back.
+    const quote = venueSide ? null : await this.quotes?.acceptedFor(bookingId);
+    if (quote != null) {
+      const percent = venueQuoteRefundPercent(quote.cancellation, row.slotStart, now);
+      const amount = venueQuoteRefundAmount(Number(row.amountMinor), percent);
+      if (amount > 0) {
+        await this.refund(
+          row,
+          `withdrawn: ${String(percent)}% back by the quote's schedule`,
+          amount,
+        );
+      }
+      return;
+    }
     if (venueSide || venueFacilityRefundable(row.cancelCutoffHours, row.slotStart, now)) {
       await this.refund(
         row,
@@ -601,10 +645,14 @@ export class VenueBookingPaymentService implements OnModuleInit {
     return true;
   }
 
-  private async refund(row: VenueBookingPaymentRow, why: string): Promise<void> {
+  private async refund(
+    row: VenueBookingPaymentRow,
+    why: string,
+    amount: number = Number(row.amountMinor),
+  ): Promise<void> {
     if (row.transactionId === null || row.refundTransactionId !== null) return;
     try {
-      const outcome = await this.billing.refund(row.transactionId, Number(row.amountMinor), null);
+      const outcome = await this.billing.refund(row.transactionId, amount, null);
       await this.dataSource.getRepository(VenueBookingPaymentRow).update(
         { id: row.id },
         {
@@ -679,9 +727,11 @@ function view(
   clientSecret: string | null,
   perPlayer = false,
   lines: readonly VenuePaymentLine[] = [],
+  quoteTotalMinor: number | null = null,
 ): VenueFacilityPayment {
   return {
     ...(perPlayer ? { basis: 'player' as const } : {}),
+    ...(quoteTotalMinor === null ? {} : { basis: 'quote' as const, quoteTotalMinor }),
     ...(lines.length === 0 ? {} : { lines: [...lines] }),
     id: row.id,
     bookingId: row.bookingId,

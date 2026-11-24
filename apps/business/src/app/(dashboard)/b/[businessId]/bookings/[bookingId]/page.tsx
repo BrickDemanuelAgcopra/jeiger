@@ -24,14 +24,21 @@ import { getTranslations } from 'next-intl/server';
 import { BookingActions } from '@/components/bookings/booking-actions';
 import { BookingCard } from '@/components/bookings/booking-card';
 import { CsrfField } from '@/components/csrf-field';
+import { VenueQuotePanel } from '@/components/bookings/venue-quote-form';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { bookingActionCopy } from '@/lib/booking-copy';
 import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
 import { businessDetail } from '@/lib/server/business';
+import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
-import { venueBooking, venueBookingUnits, venueBookings } from '@/lib/server/venue-bookings';
+import {
+  venueBooking,
+  venueBookingUnits,
+  venueBookings,
+  venueQuote,
+} from '@/lib/server/venue-bookings';
 
 const DECIDE = 'permission.reservation.manage';
 const INBOX = 'permission.inbox.manage';
@@ -79,6 +86,9 @@ export default async function BookingPage({
     to: booking.slotEnd,
   });
   const page = overlapping.ok ? overlapping.data.items : [booking];
+  // TASK-243e: an outing or a party is answered with a quote.
+  const flags = await myFlagsOf(['venue_quotes']);
+  const quote = flags.venue_quotes ? await venueQuote(businessId, booking.id) : undefined;
 
   return (
     <>
@@ -104,6 +114,23 @@ export default async function BookingPage({
           unitChoices={await venueBookingUnits(businessId, booking.id)}
         />
       </Panel>
+
+      {quote === undefined ? null : (
+        <Panel title={t('quote.title')} description={t('quote.explainer')}>
+          {quote.ok ? (
+            <VenueQuotePanel
+              businessId={businessId}
+              bookingId={booking.id}
+              quote={quote.data}
+              open={booking.status === 'requested'}
+              timezone={timezone ?? 'UTC'}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={quote.reason} />
+          )}
+        </Panel>
+      )}
 
       {booking.conversationId !== null && can(mine, INBOX) ? (
         <Panel title={t('thread')} description={t('threadHint')}>

@@ -861,6 +861,19 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   more fits when stock − `venueExtraPeakUse` over the slot ≥ items — else the hold refuses `extra_unavailable`.
   The facility payment adds the lines to what is owed (`lines` on the view); extras beside an unpriced court
   still open a payment in the venue's currency. Requests (`RST-4`) take no extras yet. Flag `venue_extras`.
+- **Quotes (243e).** `venue_booking_quotes` per request (lines jsonb `{label, quantity, unitPriceMinor, startsAt,
+  endsAt}`, currency = the venue's pricing currency, total, deposit, deposit/balance/final-headcount dates,
+  cancellation jsonb `{daysBefore, refundPercent}`, expires_at, note, status `sent` → `accepted` | `declined` |
+  `withdrawn`; one `sent`/`accepted` per booking by partial unique index). The venue quotes a `requested` booking
+  (`POST /businesses/:id/venue-bookings/:bookingId/quote`, `permission.reservation.manage` + `venue.book`); a new quote
+  withdraws the last. The organizer (`/events/:id/venue-quote`, `accept` / `decline`) accepting a standing, unexpired
+  quote marks it accepted and runs the venue's own `decide('accept')` (capacity, courts, lanes as ever; refused → the
+  quote is `sent` again); the facility payment then asks `venueQuoteDue` (the deposit, else the whole), due at the
+  deposit date or `venue.payment_due_hours`, `basis: quote`. An organizer's cancellation of a paid quoted booking
+  refunds `venueQuoteRefundPercent` of it (the step with the most days still that far out; no schedule: all). A golf
+  party larger than `players_per_tee_time` is refused an instant hold (`outing`) and requested as one booking, which
+  the acceptance never splits (`teePlanFor` takes no places for it). The balance is shown, not collected (one
+  payment per booking). Flag `venue_quotes`.
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live

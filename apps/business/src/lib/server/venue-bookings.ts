@@ -37,11 +37,13 @@ import 'server-only';
 
 import {
   VenueCalendarSchema,
+  VenueQuoteSchema,
   VenueUnitChoicesSchema,
   type VenueBooking,
   type VenueBookingStatus,
   type VenueCalendar,
   type VenueRouting,
+  type VenueQuote,
   type VenueUnitChoices,
 } from '@jeiger/contracts';
 
@@ -130,4 +132,19 @@ export async function venueBookingUnits(
     VenueUnitChoicesSchema,
   );
   return result.ok ? result.data : null;
+}
+
+/**
+ * TASK-243e: the latest quote on a request. The API answers an empty body
+ * before one is sent, which reads as `null`; a read that failed is a reason.
+ */
+export async function venueQuote(
+  businessId: string,
+  bookingId: string,
+): Promise<ReadResult<VenueQuote | null>> {
+  const result = await readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-bookings/${encodeURIComponent(bookingId)}/quote`,
+    VenueQuoteSchema.nullish(),
+  );
+  return result.ok ? { ok: true, data: result.data ?? null } : result;
 }

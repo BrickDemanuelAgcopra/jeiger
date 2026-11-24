@@ -125,6 +125,14 @@ export class VenueOffersService {
     };
   }
 
+  /** TASK-243e: the venue's pricing currency, which a quote is written in; `null` when unstated. */
+  async pricingCurrency(businessId: string): Promise<string | null> {
+    const business = await this.store.findById(businessId);
+    const currency = (business?.venuePricing as { currency?: unknown } | null | undefined)
+      ?.currency;
+    return typeof currency === 'string' && currency.length === 3 ? currency : null;
+  }
+
   /**
    * TASK-241c: one offer as instant booking reads it, with the listing's tier
    * (`venueTier`, derived from the claim and verification columns). `undefined`

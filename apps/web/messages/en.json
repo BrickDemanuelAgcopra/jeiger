@@ -2345,6 +2345,28 @@
       "publishFirst": "Publish the Meetup first: each invitation opens its page.",
       "sent": "{sent, plural, one {# invitation sent} other {# invitations sent}}{failed, plural, =0 {.} other {; # could not be sent — resend them from the list.}}"
     },
+    "venueQuote": {
+      "heading": "The venue's quote",
+      "status": {
+        "sent": "The venue quoted {total}. Accept it to book; the deposit is then due below.",
+        "accepted": "You accepted the quote of {total}.",
+        "declined": "You declined the quote of {total}. The venue may send another.",
+        "withdrawn": "The venue replaced this quote of {total}.",
+        "expired": "The quote of {total} expired. Ask the venue for a new one."
+      },
+      "line": "{quantity} × {label} at {price}: {amount}",
+      "lineTimed": "{quantity} × {label} at {price}: {amount} ({day}, {from}–{to})",
+      "deposit": "Deposit on acceptance: {deposit}.",
+      "whole": "The whole {total} is due on acceptance.",
+      "depositDue": "Deposit due by {date}.",
+      "balanceDue": "Balance due by {date}.",
+      "headcountDue": "Final headcount by {date}.",
+      "cancelAll": "Cancelled at any time: everything paid comes back.",
+      "cancelStep": "Cancelled {days, plural, =0 {up to the day} one {at least # day before} other {at least # days before}}: {percent}% back.",
+      "expires": "Open until {date}.",
+      "accept": "Accept the quote",
+      "decline": "Decline"
+    },
     "venueHold": {
       "heading": "Instant booking",
       "available": "This venue takes instant bookings. Hold {count, plural, one {a court} other {# courts}} for {minutes} minutes; sending the invitations confirms them, with no wait for the venue.",
@@ -2367,7 +2389,8 @@
         "already_booked": "This event already has a request or booking at the venue.",
         "no_tee_time": "This start is not one of the course’s tee times. Move the start to a tee time, or the course is asked when you send.",
         "tee_full": "Not enough places are free at this tee time. Change the time, or the course is asked when you send.",
-        "extra_unavailable": "Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send."
+        "extra_unavailable": "Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send.",
+        "outing": "More golfers than one tee time takes is an outing: send the invitations and the course is asked by request, then answers with a quote."
       },
       "extras": {
         "legend": "Extras, taken with the hold and paid with it. Leave 0 for none.",
@@ -2412,6 +2435,7 @@
       "received": "Payment received. Confirming the courts — this page updates in a moment.",
       "line": "{quantity} × {name} at {price}: {amount}",
       "linePerPerson": "{quantity, plural, one {# person} other {# people}} × {name} at {price}: {amount}",
+      "owedQuote": "{amount} now: the deposit on the venue's quote of {total}.",
       "owedPlayers": "{amount} for the round: {units, plural, one {# player} other {# players}} × {price} each."
     }
   },

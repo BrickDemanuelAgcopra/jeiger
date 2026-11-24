@@ -523,6 +523,8 @@ export const VENUE_HOLD_REFUSALS = [
   'tee_full',
   // TASK-243d: an extra asked for has too few left over the event's slot.
   'extra_unavailable',
+  // TASK-243e: more golfers than one tee time takes — an outing, asked by request and quoted.
+  'outing',
 ] as const;
 export const VenueHoldRefusalSchema = z.enum(VENUE_HOLD_REFUSALS);
 export type VenueHoldRefusal = z.infer<typeof VenueHoldRefusalSchema>;
@@ -643,9 +645,12 @@ export const VenueFacilityPaymentSchema = z
     clientSecret: z.string().nullable(),
     /**
      * TASK-243c: `player` when priced per player (a tee time: `units` places ×
-     * `unitPriceMinor`, no hours); absent for units × hours.
+     * `unitPriceMinor`, no hours); TASK-243e: `quote` when it is what an
+     * accepted quote asks; absent for units × hours.
      */
-    basis: z.literal('player').optional(),
+    basis: z.enum(['player', 'quote']).optional(),
+    /** TASK-243e: with `basis: quote`, what the accepted quote comes to (the amount is its deposit or whole). */
+    quoteTotalMinor: z.int().min(0).optional(),
     /**
      * TASK-243d: the extras taken with the booking, each a line of `amountMinor`
      * beside the courts or places; absent when none were.

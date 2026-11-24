@@ -740,6 +740,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_quotes',
+    description:
+      'Outings and parties (TASK-243e): a venue answers a booking request with a quote (lines, ' +
+      'expiry, deposit, balance and headcount dates, cancellation schedule); the organizer ' +
+      'accepting it accepts the booking and owes the deposit. Off: requests are accepted or ' +
+      'declined as before, and the quote routes are refused.',
+    source:
+      'PRD RST-4, RST-6, RST-7; PRD §12 q1350; ADR-181 §4; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_extras',
     description:
       'Priced extras with stock (TASK-243d): a venue sells carts, shoes or rental clubs beside an ' +

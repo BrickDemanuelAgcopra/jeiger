@@ -152,6 +152,8 @@ export const VENUE_HOLD_REFUSAL_TEXT = {
     'Not enough places are free at this tee time. Change the time, or the course is asked when you send.',
   extra_unavailable:
     'Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send.',
+  outing:
+    'More golfers than one tee time takes is an outing: send the invitations and the course is asked by request, then answers with a quote.',
 } as const satisfies Record<VenueHoldRefusal, string>;
 
 /** "7:05" left of a hold, from the clock captured when the screen read it. */

@@ -37,6 +37,7 @@ import {
   EventVenueSetupSchema,
   VenueHoldOptionsSchema,
   VenueFacilityPaymentSchema,
+  VenueQuoteSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -70,6 +71,7 @@ import {
   type EventVenueSetup,
   type VenueHoldOptions,
   type VenueFacilityPayment,
+  type VenueQuote,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -430,6 +432,18 @@ export async function eventVenueHold(eventId: string): Promise<VenueHoldOptions 
 export async function eventVenuePayment(eventId: string): Promise<VenueFacilityPayment | null> {
   try {
     return await readSignedIn(`${eventPath(eventId)}/venue-payment`, VenueFacilityPaymentSchema);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-243e: the venue's quote on this event's request (`GET …/venue-quote`).
+ * `null` before one is sent (an empty body), for anybody else, or when unreadable.
+ */
+export async function eventVenueQuote(eventId: string): Promise<VenueQuote | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/venue-quote`, VenueQuoteSchema);
   } catch {
     return null;
   }

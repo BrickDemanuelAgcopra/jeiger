@@ -2345,6 +2345,28 @@
       "publishFirst": "Publica el Meetup primero: cada invitación abre su página.",
       "sent": "{sent, plural, one {# invitación enviada} other {# invitaciones enviadas}}{failed, plural, =0 {.} other {; # no se pudieron enviar — reenvíalas desde la lista.}}"
     },
+    "venueQuote": {
+      "heading": "El presupuesto del lugar",
+      "status": {
+        "sent": "El lugar presupuestó {total}. Acéptalo para reservar; después se debe el depósito abajo.",
+        "accepted": "Aceptaste el presupuesto de {total}.",
+        "declined": "Rechazaste el presupuesto de {total}. El lugar puede enviar otro.",
+        "withdrawn": "El lugar sustituyó este presupuesto de {total}.",
+        "expired": "El presupuesto de {total} caducó. Pide uno nuevo al lugar."
+      },
+      "line": "{quantity} × {label} a {price}: {amount}",
+      "lineTimed": "{quantity} × {label} a {price}: {amount} ({day}, {from}–{to})",
+      "deposit": "Depósito al aceptar: {deposit}.",
+      "whole": "El total de {total} se debe al aceptar.",
+      "depositDue": "Depósito antes del {date}.",
+      "balanceDue": "Saldo antes del {date}.",
+      "headcountDue": "Número final de asistentes antes del {date}.",
+      "cancelAll": "Si se cancela en cualquier momento, se devuelve todo lo pagado.",
+      "cancelStep": "Si se cancela {days, plural, =0 {hasta el mismo día} one {al menos # día antes} other {al menos # días antes}}: se devuelve el {percent}%.",
+      "expires": "Abierto hasta el {date}.",
+      "accept": "Aceptar el presupuesto",
+      "decline": "Rechazar"
+    },
     "venueHold": {
       "heading": "Reserva instantánea",
       "available": "Este local acepta reservas instantáneas. Retén {count, plural, one {una pista} other {# pistas}} durante {minutes} minutos; al enviar las invitaciones se confirman, sin esperar al local.",
@@ -2367,7 +2389,8 @@
         "already_booked": "Este evento ya tiene una solicitud o reserva en el local.",
         "no_tee_time": "Este inicio no es una de las salidas del campo. Mueve el inicio a una salida, o se consultará al campo cuando envíes.",
         "tee_full": "No quedan suficientes plazas en esta salida. Cambia la hora, o se consultará al campo cuando envíes.",
-        "extra_unavailable": "No quedan suficientes unidades de un extra que pediste para esta hora. Pide menos, o se consultará al lugar cuando envíes."
+        "extra_unavailable": "No quedan suficientes unidades de un extra que pediste para esta hora. Pide menos, o se consultará al lugar cuando envíes.",
+        "outing": "Más jugadores de los que caben en una salida es un torneo de grupo: envía las invitaciones y se consultará al campo, que responderá con un presupuesto."
       },
       "extras": {
         "legend": "Extras, tomados con la reserva y pagados con ella. Deja 0 si no quieres ninguno.",
@@ -2412,6 +2435,7 @@
       "received": "Pago recibido. Confirmando las pistas; esta página se actualiza en un momento.",
       "line": "{quantity} × {name} a {price}: {amount}",
       "linePerPerson": "{quantity, plural, one {# persona} other {# personas}} × {name} a {price}: {amount}",
+      "owedQuote": "{amount} ahora: el depósito del presupuesto de {total} del lugar.",
       "owedPlayers": "{amount} por el recorrido: {units, plural, one {# jugador} other {# jugadores}} × {price} cada uno."
     }
   },

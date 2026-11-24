@@ -606,6 +606,38 @@ export async function payEventVenue(
   }
 }
 
+/**
+ * TASK-243e (`RST-4`): answer the venue's quote. Accepting accepts the booking
+ * (the venue's own acceptance runs, so a venue now full refuses) and the
+ * deposit falls due; declining leaves the request open for another quote.
+ */
+export async function answerVenueQuote(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const answer = field(form, 'answer');
+  if (answer !== 'accept' && answer !== 'decline') return failure('Choose Accept or Decline.');
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/venue-quote/${answer}`,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(
+      error,
+      answer === 'accept' ? 'The quote could not be accepted.' : 'The quote could not be declined.',
+    );
+  }
+}
+
 /** TASK-241c: give the hold back. */
 export async function releaseEventVenueHold(
   _previous: ActionResult<null> | undefined,

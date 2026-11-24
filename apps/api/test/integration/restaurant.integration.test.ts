@@ -30,6 +30,7 @@ import { VenueBookingHolds1789013030000 } from '../../src/migrations/17890130300
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
+import { VenueBookingQuotes1789013140000 } from '../../src/migrations/1789013140000-VenueBookingQuotes.js';
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
@@ -420,6 +421,8 @@ beforeAll(async () => {
     VenueTeePlaces1789013110000,
     // TASK-243d: a booking's extras are lines of its court payment.
     VenueBookingExtras1789013130000,
+    // TASK-243e: a request's quotes.
+    VenueBookingQuotes1789013140000,
   ]) {
     await new Migration().up(runner);
   }
