@@ -377,9 +377,14 @@ test.describe('a confirmed Date Event reaches its venue', () => {
       })
       .toBe('accepted');
 
-    // The capacity view moves with it: the party now holds its places.
+    // An answered request leaves "Needs an answer" and stays on the calendar as
+    // accepted (the prod walk of 2026-11-23 found it still counted as waiting).
     await page.goto(`/b/${businessId}/bookings?week=${week}`);
-    await expect(shown(page, 'booking-card').first()).toHaveAttribute('data-status', 'accepted');
+    await expect(shown(page, 'calendar-booking').first()).toHaveAttribute(
+      'data-status',
+      'accepted',
+    );
+    await expect(page.getByTestId('booking-card').filter({ visible: true })).toHaveCount(0);
 
     /* --------------------------------------- 4 · the organizer is told */
 

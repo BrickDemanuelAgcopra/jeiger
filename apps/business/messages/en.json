@@ -995,7 +995,7 @@
     "oneHint": "The request, what it would hold, and what was pre-ordered.",
     "request": "Venue request",
     "queue": "Needs an answer ({count})",
-    "queueHint": "Requests in the week shown below that nobody has answered yet.",
+    "queueHint": "Requests in the week shown below that are waiting on your answer, including ones where you proposed another time.",
     "queueEmpty": "Nothing is waiting on you this week.",
     "calendar": "Bookings calendar",
     "calendarHint": "One week at a time, in this venue’s own time zone.",

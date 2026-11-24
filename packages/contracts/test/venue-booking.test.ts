@@ -25,6 +25,7 @@ import {
   canTransitionVenueBooking,
   evaluateVenueAvailability,
   isActiveVenueBooking,
+  venueBookingAwaitsVenue,
   venueBookingStatusAt,
   occupancyOf,
   placesHeldFor,
@@ -76,6 +77,17 @@ describe('the booking machine', () => {
     expect(isActiveVenueBooking('declined')).toBe(false);
     expect(isActiveVenueBooking('cancelled')).toBe(false);
     expect(isActiveVenueBooking('expired')).toBe(false);
+  });
+
+  it('waits on the venue only for a request or its own proposed time', () => {
+    const waiting = VENUE_BOOKING_STATUSES.filter((status) => venueBookingAwaitsVenue(status));
+    expect([...waiting].toSorted()).toEqual(['proposed_time', 'requested']);
+    // Each one is a status the venue can still answer with every decision but propose.
+    for (const status of waiting) {
+      expect(canTransitionVenueBooking(status, 'accepted'), status).toBe(true);
+    }
+    expect(venueBookingAwaitsVenue('accepted')).toBe(false);
+    expect(venueBookingAwaitsVenue('held')).toBe(false);
   });
 
   it('reads a hold as expired at its deadline (TASK-241c)', () => {

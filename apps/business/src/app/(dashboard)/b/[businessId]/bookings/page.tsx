@@ -14,7 +14,8 @@
  * ## Two reads over one window, and the queue is a filter of the page
  *
  * The calendar's week decides the window; the queue is the rows in that window
- * still waiting on somebody. The alternative — a second unbounded read for
+ * still waiting on the venue (`venueBookingAwaitsVenue`: a request, or a time it
+ * proposed). An accepted booking or an instant hold is on the calendars only. The alternative — a second unbounded read for
  * "everything outstanding" — was rejected because the two lists would then
  * disagree about the same booking while a decision was in flight, and because
  * `occupancyOf` needs one page to count over.
@@ -35,7 +36,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { isActiveVenueBooking, type VenueBooking } from '@jeiger/contracts';
+import { venueBookingAwaitsVenue, type VenueBooking } from '@jeiger/contracts';
 
 import { BookingCard } from '@/components/bookings/booking-card';
 import { BookingsCalendar } from '@/components/bookings/bookings-calendar';
@@ -98,7 +99,9 @@ export default async function BookingsPage({
   const byUnit = flags.venue_units ? await venueCalendar(businessId, shown) : undefined;
 
   const items: readonly VenueBooking[] = page.ok ? page.data.items : [];
-  const waiting = items.filter((booking) => isActiveVenueBooking(booking.status));
+  // Only what the venue can still answer: an accepted booking or a hold is on
+  // the calendars below, not in "Needs an answer" (prod walk, 2026-11-23).
+  const waiting = items.filter((booking) => venueBookingAwaitsVenue(booking.status));
   const week = layOutWeek(items, { weekStart, timezone: zone, now: new Date() });
 
   return (

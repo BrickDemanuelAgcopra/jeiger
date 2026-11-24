@@ -995,7 +995,7 @@
     "oneHint": "La solicitud, las plazas que ocuparía y lo que se ha encargado por adelantado.",
     "request": "Solicitud de espacio",
     "queue": "Pendientes de respuesta ({count})",
-    "queueHint": "Solicitudes de la semana que se muestra abajo que nadie ha respondido todavía.",
+    "queueHint": "Solicitudes de la semana que se muestra abajo que esperan tu respuesta, incluidas aquellas en las que propusiste otra hora.",
     "queueEmpty": "Esta semana no hay nada pendiente.",
     "calendar": "Calendario de reservas",
     "calendarHint": "Una semana cada vez, en la zona horaria del propio espacio.",

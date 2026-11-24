@@ -118,6 +118,18 @@ export function canTransitionVenueBooking(
   return VENUE_BOOKING_TRANSITIONS[from].includes(to);
 }
 
+/**
+ * Whether a booking is still waiting on the **venue's** answer: the dashboard's
+ * "Needs an answer" queue. Read off the machine — the venue can still decline
+ * it — so a `requested` or `proposed_time` row is in it, while an accepted one
+ * (it can only be cancelled) and a hold (the platform confirms it, the venue
+ * never answers) are not. The prod walk of 2026-11-23 found an accepted booking
+ * counted there, because the queue was `isActiveVenueBooking`.
+ */
+export function venueBookingAwaitsVenue(status: VenueBookingStatus): boolean {
+  return canTransitionVenueBooking(status, 'declined');
+}
+
 /** PDD §8.5's three inbox actions. */
 export const VENUE_BOOKING_DECISIONS = ['accept', 'decline', 'propose_time'] as const;
 export const VenueBookingDecisionSchema = z.enum(VENUE_BOOKING_DECISIONS);
