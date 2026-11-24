@@ -53,13 +53,17 @@ for (const list of lists) {
       failures += 1;
       continue;
     }
+    const dir = PACKAGE_DIRS[mutation.package];
+    if (dir === undefined) {
+      console.log(`FAIL ${mutation.id}: unknown package ${mutation.package}`);
+      failures += 1;
+      continue;
+    }
     if (checkOnly) {
       console.log(`ok   ${mutation.id}: guard found once`);
       continue;
     }
 
-    const dir = PACKAGE_DIRS[mutation.package];
-    if (dir === undefined) throw new Error(`${mutation.id}: unknown package ${mutation.package}`);
     const aside = join(tmpdir(), `mutation-${mutation.id}-${process.pid}`);
     copyFileSync(path, aside);
     try {

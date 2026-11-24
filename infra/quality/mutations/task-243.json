@@ -186,7 +186,7 @@
       "file": "apps/api/src/modules/restaurant/venue-rain-check.service.ts",
       "find": "          void: check.refunded,",
       "replace": "          void: false,",
-      "package": "@jeiger/api",
+      "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-rain-checks.test.ts"
     },
@@ -195,7 +195,7 @@
       "file": "apps/api/src/modules/restaurant/venue-rain-check.service.ts",
       "find": "  const paid = booking.payment?.status === 'paid' ? booking.payment : null;",
       "replace": "  const paid = null as VenueRainCheckBookingFacts['payment'];",
-      "package": "@jeiger/api",
+      "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-rain-checks.test.ts"
     }
