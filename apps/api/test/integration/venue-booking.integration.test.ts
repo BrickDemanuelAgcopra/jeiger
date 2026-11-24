@@ -28,6 +28,7 @@ import { VenueBookingPayments1789013050000 } from '../../src/migrations/17890130
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
 import { VenueBookingQuotes1789013140000 } from '../../src/migrations/1789013140000-VenueBookingQuotes.js';
+import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000-VenueRainChecks.js';
 import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
@@ -96,6 +97,8 @@ describe('venue bookings', () => {
       await new VenueBookingExtras1789013130000().up(runner);
       // TASK-243e: a request's quotes.
       await new VenueBookingQuotes1789013140000().up(runner);
+      // TASK-243f: rain checks keyed by the booking.
+      await new VenueRainChecks1789013150000().up(runner);
     } finally {
       await runner.release();
     }
@@ -670,6 +673,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueRainChecks1789013150000().down(runner);
         await new VenueBookingQuotes1789013140000().down(runner);
         await new VenueBookingExtras1789013130000().down(runner);
         await new VenueTeePlaces1789013110000().down(runner);
@@ -688,6 +692,7 @@ describe('venue bookings', () => {
         await new VenueTeePlaces1789013110000().up(runner);
         await new VenueBookingExtras1789013130000().up(runner);
         await new VenueBookingQuotes1789013140000().up(runner);
+        await new VenueRainChecks1789013150000().up(runner);
       } finally {
         await runner.release();
       }

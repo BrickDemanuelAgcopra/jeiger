@@ -751,6 +751,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_rain_checks',
+    description:
+      'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +
+      'minutes) for a closure, an interrupted round or lost lane time, and redeem it against a ' +
+      'later booking of the same organizer at the same venue; never a cash refund. Off: the rain ' +
+      'check routes are refused.',
+    source:
+      'PRD RST-7; PRD §12 q1350; ADR-181 §5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_extras',
     description:
       'Priced extras with stock (TASK-243d): a venue sells carts, shoes or rental clubs beside an ' +

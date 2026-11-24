@@ -104,6 +104,7 @@ readonly HELD=(
   venue_tee_sheets
   venue_extras
   venue_quotes
+  venue_rain_checks
   reviews_verified_booking
   dashboard_category_sections
 )

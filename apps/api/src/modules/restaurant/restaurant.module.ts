@@ -101,6 +101,13 @@ import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
 import { VenueBookingExtrasStore } from './venue-booking-extras.store.js';
 import { VenueQuoteService } from './venue-quote.service.js';
 import { VenueQuoteStore } from './venue-quote.store.js';
+import { VenueRainCheckService } from './venue-rain-check.service.js';
+import { VenueRainCheckStore } from './venue-rain-check.store.js';
+import {
+  BusinessVenueBookingRainCheckController,
+  BusinessVenueRainChecksController,
+  EventVenueRainChecksController,
+} from './venue-rain-checks.controller.js';
 import {
   BusinessVenueQuoteController,
   EventVenueQuoteController,
@@ -172,6 +179,9 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueTeeTimesController,
     BusinessVenueQuoteController,
     EventVenueQuoteController,
+    BusinessVenueRainChecksController,
+    BusinessVenueBookingRainCheckController,
+    EventVenueRainChecksController,
     // P55 · §40's Events ▸ Venue Bookings, platform-wide.
     AdminVenueBookingsController,
     // P81 · `RST-1`: the guest, the account, the status link, the dashboard, the kiosk, §40.
@@ -264,6 +274,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueBookingExtrasService,
     VenueQuoteStore,
     VenueQuoteService,
+    VenueRainCheckStore,
+    VenueRainCheckService,
     VenueBookingPaymentService,
     VenueBookingPaymentListener,
     // TASK-241g · `REV-4`: who verifiably booked a venue, for review labels.

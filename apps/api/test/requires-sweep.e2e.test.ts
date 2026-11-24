@@ -511,6 +511,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventVenueHoldController', handlers: ['hold', 'release'], reason: 'universal' },
   // TASK-241d · `EVT-22`. Paying the venue the event already chose.
   { controller: 'EventVenuePaymentController', handlers: ['pay'], reason: 'universal' },
+  // TASK-243e · `RST-4`. Answering the quote the venue sent on the organizer's own request.
+  {
+    controller: 'EventVenueQuoteController',
+    handlers: ['accept', 'decline'],
+    reason: 'universal',
+  },
   /*
    * P87b · `EVT-10`. The same split one feature further out: `POST
    * /me/event-templates` and `…/:id/apply` carry

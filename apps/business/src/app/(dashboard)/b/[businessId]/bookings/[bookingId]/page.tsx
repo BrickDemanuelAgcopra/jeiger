@@ -25,6 +25,7 @@ import { BookingActions } from '@/components/bookings/booking-actions';
 import { BookingCard } from '@/components/bookings/booking-card';
 import { CsrfField } from '@/components/csrf-field';
 import { VenueQuotePanel } from '@/components/bookings/venue-quote-form';
+import { VenueRainChecksPanel } from '@/components/bookings/venue-rain-checks';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { bookingActionCopy } from '@/lib/booking-copy';
@@ -38,6 +39,7 @@ import {
   venueBookingUnits,
   venueBookings,
   venueQuote,
+  venueRainChecks,
 } from '@/lib/server/venue-bookings';
 
 const DECIDE = 'permission.reservation.manage';
@@ -87,8 +89,12 @@ export default async function BookingPage({
   });
   const page = overlapping.ok ? overlapping.data.items : [booking];
   // TASK-243e: an outing or a party is answered with a quote.
-  const flags = await myFlagsOf(['venue_quotes']);
+  const flags = await myFlagsOf(['venue_quotes', 'venue_rain_checks']);
   const quote = flags.venue_quotes ? await venueQuote(businessId, booking.id) : undefined;
+  // TASK-243f: rain checks and lost time, issued for this booking or spent on it.
+  const rainChecks = flags.venue_rain_checks
+    ? await venueRainChecks(businessId, booking.id)
+    : undefined;
 
   return (
     <>
@@ -128,6 +134,22 @@ export default async function BookingPage({
             />
           ) : (
             <ReadNotice reason={quote.reason} />
+          )}
+        </Panel>
+      )}
+
+      {rainChecks === undefined ? null : (
+        <Panel title={t('rainChecks.title')} description={t('rainChecks.explainer')}>
+          {rainChecks.ok ? (
+            <VenueRainChecksPanel
+              businessId={businessId}
+              bookingId={booking.id}
+              checks={rainChecks.data}
+              timezone={timezone ?? 'UTC'}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={rainChecks.reason} />
           )}
         </Panel>
       )}

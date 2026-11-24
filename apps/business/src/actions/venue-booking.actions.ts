@@ -44,8 +44,11 @@ import {
   VenueBookingAcceptSchema,
   VenueBookingNoteSchema,
   VenueBookingProposeTimeSchema,
+  VenueRainCheckClosureResultSchema,
+  VenueRainCheckSchema,
   instantOfZoned,
   type VenueBooking,
+  type VenueRainCheckClosureResult,
 } from '@jeiger/contracts';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
@@ -55,6 +58,11 @@ import { apiFetch, ApiError } from '@/lib/server/api-client';
 import { apiFailure } from '@/lib/server/api-failure';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { parseVenueQuoteForm } from '@/lib/venue-quote-form';
+import {
+  parseRainCheckClosureForm,
+  parseRainCheckIssueForm,
+  parseRainCheckRedeemForm,
+} from '@/lib/venue-rain-check-form';
 
 const DECIDE = 'permission.reservation.manage';
 
@@ -344,4 +352,149 @@ export async function sendQuoteAction(
   revalidatePath(businessPath(businessId, `bookings/${bookingId}`));
   refresh();
   return success(null);
+}
+
+/*
+ * ------------------------------- rain checks and lost time (TASK-243f, RST-7)
+ */
+
+/** The venue's currency and zone, re-read from the API: never a hidden field. */
+async function venueTerms(
+  businessId: string,
+  token: string,
+): Promise<{ currency: string | null; timezone: string | null }> {
+  const detail = await apiFetch<{
+    venuePricing?: { currency?: unknown } | null;
+    timezone?: string | null;
+  }>({
+    method: 'GET',
+    path: `/businesses/${encodeURIComponent(businessId)}`,
+    accessToken: token,
+    forward: await forwardedFromHeaders(),
+  });
+  const currency = detail.venuePricing?.currency;
+  return {
+    currency: typeof currency === 'string' && currency.length === 3 ? currency : null,
+    timezone: typeof detail.timezone === 'string' ? detail.timezone : null,
+  };
+}
+
+const NO_ZONE = 'Set the listing’s time zone on the Hours page before issuing rain checks.';
+
+/** Issue a rain check or a lost-time credit for this booking. */
+export async function issueRainCheckAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const bookingId = String(form.get('bookingId') ?? '');
+  const allowed = await authorise(form, businessId, DECIDE);
+  if (!allowed.ok) return allowed;
+  try {
+    const terms = await venueTerms(businessId, allowed.auth.token);
+    if (terms.timezone === null) return failure(NO_ZONE);
+    const read = parseRainCheckIssueForm(form, terms.currency, terms.timezone);
+    if (!read.ok) {
+      return failure('Some of the rain check needs attention.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    await apiFetch<unknown>({
+      method: 'POST',
+      path:
+        `/businesses/${encodeURIComponent(businessId)}` +
+        `/venue-bookings/${encodeURIComponent(bookingId)}/rain-check`,
+      body: read.write,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return bookingFailure(error);
+  }
+  revalidatePath(businessPath(businessId, `bookings/${bookingId}`));
+  refresh();
+  return success(null);
+}
+
+/** Spend some of a check on this booking; its unit and currency are re-read from the API. */
+export async function redeemRainCheckAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const bookingId = String(form.get('bookingId') ?? '');
+  const rainCheckId = String(form.get('rainCheckId') ?? '');
+  const allowed = await authorise(form, businessId, DECIDE);
+  if (!allowed.ok) return allowed;
+  try {
+    const checks = VenueRainCheckSchema.array().parse(
+      await apiFetch<unknown>({
+        method: 'GET',
+        path:
+          `/businesses/${encodeURIComponent(businessId)}/venue-rain-checks` +
+          `?bookingId=${encodeURIComponent(bookingId)}`,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    const check = checks.find((one) => one.id === rainCheckId);
+    if (check === undefined) return failure('That rain check is not one this booking can use.');
+    const read = parseRainCheckRedeemForm(form, bookingId, check.unit, check.currency);
+    if (!read.ok) {
+      return failure('Say how much to use.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    await apiFetch<unknown>({
+      method: 'POST',
+      path:
+        `/businesses/${encodeURIComponent(businessId)}` +
+        `/venue-rain-checks/${encodeURIComponent(rainCheckId)}/redeem`,
+      body: read.write,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return bookingFailure(error);
+  }
+  revalidatePath(businessPath(businessId, `bookings/${bookingId}`));
+  refresh();
+  return success(null);
+}
+
+/** A closure: a rain check for every booking standing in the window. */
+export async function closureRainChecksAction(
+  _previous: ActionResult<VenueRainCheckClosureResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<VenueRainCheckClosureResult>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, DECIDE);
+  if (!allowed.ok) return allowed;
+  let result: VenueRainCheckClosureResult;
+  try {
+    const terms = await venueTerms(businessId, allowed.auth.token);
+    if (terms.timezone === null) return failure(NO_ZONE);
+    const read = parseRainCheckClosureForm(form, terms.timezone);
+    if (!read.ok) {
+      return failure('Some of the closure needs attention.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    result = VenueRainCheckClosureResultSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `/businesses/${encodeURIComponent(businessId)}/venue-rain-checks/closure`,
+        body: read.write,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+  } catch (error) {
+    return bookingFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'bookings'));
+  return success(result);
 }

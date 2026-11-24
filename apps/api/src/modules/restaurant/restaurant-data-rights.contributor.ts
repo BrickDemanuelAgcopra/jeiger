@@ -201,10 +201,35 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
          ) SELECT id FROM forgotten`,
         [userId],
       );
+      /*
+       * TASK-243f: a rain check is a credit held by the account, so it goes with
+       * it (its redemptions cascade); staff who issued or redeemed one are forgotten.
+       */
+      const rainChecks = await manager.query<{ id: string }[]>(
+        `WITH gone AS (
+           DELETE FROM venue_rain_checks WHERE holder_user_id = $1 RETURNING id
+         ) SELECT id FROM gone`,
+        [userId],
+      );
+      const rainCheckStaff = await manager.query<{ id: string }[]>(
+        `WITH issued AS (
+           UPDATE venue_rain_checks SET issued_by = NULL WHERE issued_by = $1 RETURNING id
+         ), redeemed AS (
+           UPDATE venue_rain_check_redemptions SET redeemed_by = NULL
+            WHERE redeemed_by = $1 RETURNING id
+         ) SELECT id FROM issued UNION ALL SELECT id FROM redeemed`,
+        [userId],
+      );
       return {
         retained:
-          decisions + reservations + staff + surveys + guestbook.retained + courtPayments.length,
-        removed: parties + guestbook.removed,
+          decisions +
+          reservations +
+          staff +
+          surveys +
+          guestbook.retained +
+          courtPayments.length +
+          rainCheckStaff.length,
+        removed: parties + guestbook.removed + rainChecks.length,
       };
     });
     return { removed: { postgres: outcome.removed }, retained: { postgres: outcome.retained } };

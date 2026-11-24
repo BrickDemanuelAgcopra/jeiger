@@ -31,6 +31,7 @@ import { VenueBookingPayments1789013050000 } from '../../src/migrations/17890130
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
 import { VenueBookingQuotes1789013140000 } from '../../src/migrations/1789013140000-VenueBookingQuotes.js';
+import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000-VenueRainChecks.js';
 import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
 import { CreateGuestSurveys1789007000000 } from '../../src/migrations/1789007000000-CreateGuestSurveys.js';
 import { CreateGuestManager1789008950000 } from '../../src/migrations/1789008950000-CreateGuestManager.js';
@@ -423,6 +424,8 @@ beforeAll(async () => {
     VenueBookingExtras1789013130000,
     // TASK-243e: a request's quotes.
     VenueBookingQuotes1789013140000,
+    // TASK-243f: erasure deletes the account's rain checks and forgets the staff.
+    VenueRainChecks1789013150000,
   ]) {
     await new Migration().up(runner);
   }

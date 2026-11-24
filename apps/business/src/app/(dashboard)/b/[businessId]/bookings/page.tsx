@@ -42,6 +42,8 @@ import { BookingCard } from '@/components/bookings/booking-card';
 import { BookingsCalendar } from '@/components/bookings/bookings-calendar';
 import { RoutingPanel } from '@/components/bookings/routing-panel';
 import { UnitCalendar } from '@/components/bookings/unit-calendar';
+import { VenueRainCheckClosureForm } from '@/components/bookings/venue-rain-checks';
+import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { layOutWeek, weekFromParam, windowOfWeek } from '@/lib/booking-calendar';
@@ -93,7 +95,7 @@ export default async function BookingsPage({
   const [page, routing, flags] = await Promise.all([
     venueBookings(businessId, shown),
     venueRouting(businessId),
-    myFlagsOf(['venue_units']),
+    myFlagsOf(['venue_units', 'venue_rain_checks']),
   ]);
   // TASK-241a: the same week split by court, while `venue_units` is on.
   const byUnit = flags.venue_units ? await venueCalendar(businessId, shown) : undefined;
@@ -158,6 +160,17 @@ export default async function BookingsPage({
           )}
         </Panel>
       )}
+
+      {/* TASK-243f: a closure gives every booking it reached a rain check. */}
+      {flags.venue_rain_checks && timezone !== null ? (
+        <Panel title={t('rainChecks.closureTitle')} description={t('rainChecks.closureSubtitle')}>
+          <VenueRainCheckClosureForm
+            businessId={businessId}
+            timezone={timezone}
+            csrfField={<CsrfField />}
+          />
+        </Panel>
+      ) : null}
 
       <Panel title={t('routing.title')} description={t('routing.subtitle')}>
         {routing.ok ? (

@@ -2367,6 +2367,26 @@
       "accept": "Aceptar el presupuesto",
       "decline": "Rechazar"
     },
+    "venueRainChecks": {
+      "heading": "Vales en este lugar",
+      "explainer": "Créditos que el lugar te dio por un cierre, una ronda interrumpida o tiempo de pista perdido. Pide al lugar que use uno en una reserva posterior allí; no son reembolsos en efectivo.",
+      "kind": {
+        "rain_check": "Vale por lluvia",
+        "lost_time": "Tiempo perdido"
+      },
+      "status": {
+        "open": "vigente",
+        "used": "agotado",
+        "expired": "vencido",
+        "void": "anulado (esa reserva fue reembolsada)"
+      },
+      "unitAmount": {
+        "value": "{amount}",
+        "places": "{amount, plural, one {# plaza} other {# plazas}}",
+        "minutes": "{amount, plural, one {# minuto} other {# minutos}}"
+      },
+      "line": "{kind}, {status}: quedan {remaining} de {amount}, hasta el {date}."
+    },
     "venueHold": {
       "heading": "Reserva instantánea",
       "available": "Este local acepta reservas instantáneas. Retén {count, plural, one {una pista} other {# pistas}} durante {minutes} minutos; al enviar las invitaciones se confirman, sin esperar al local.",

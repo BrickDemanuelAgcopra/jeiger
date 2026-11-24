@@ -2367,6 +2367,26 @@
       "accept": "Accept the quote",
       "decline": "Decline"
     },
+    "venueRainChecks": {
+      "heading": "Rain checks at this venue",
+      "explainer": "Credits the venue gave you for a closure, an interrupted round or lost lane time. Ask the venue to use one on a later booking there; they are not cash refunds.",
+      "kind": {
+        "rain_check": "Rain check",
+        "lost_time": "Lost time"
+      },
+      "status": {
+        "open": "open",
+        "used": "used up",
+        "expired": "expired",
+        "void": "void (that booking was refunded)"
+      },
+      "unitAmount": {
+        "value": "{amount}",
+        "places": "{amount, plural, one {# place} other {# places}}",
+        "minutes": "{amount, plural, one {# minute} other {# minutes}}"
+      },
+      "line": "{kind}, {status}: {remaining} left of {amount}, until {date}."
+    },
     "venueHold": {
       "heading": "Instant booking",
       "available": "This venue takes instant bookings. Hold {count, plural, one {a court} other {# courts}} for {minutes} minutes; sending the invitations confirms them, with no wait for the venue.",

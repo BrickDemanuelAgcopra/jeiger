@@ -63,6 +63,7 @@ import { VenueSetupForm } from '@/components/events/venue-setup-form';
 import { VenueHoldPanel } from '@/components/events/venue-hold-panel';
 import { VenuePaymentPanel } from '@/components/events/venue-payment-panel';
 import { VenueQuoteCard } from '@/components/events/venue-quote-card';
+import { VenueRainChecksCard } from '@/components/events/venue-rain-checks-card';
 import { stripePublishableKey } from '@/lib/server/env';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
@@ -80,6 +81,7 @@ import {
   eventVenueHold,
   eventVenuePayment,
   eventVenueQuote,
+  eventVenueRainChecks,
   eventCohosts,
   eventInvitationStyle,
   invitationStyleTemplates,
@@ -181,7 +183,13 @@ export default async function EditEventPage({
     // P100j: the builder's rules for this organizer; `null` for anybody else.
     eventTypeTakesRsvps(event.type) ? rsvpFormRules(event.id) : Promise.resolve(null),
     // TASK-240: venue types (the search filter and the set-up), behind `venue_types`.
-    myFlagsOf(['venue_types', 'venue_instant_book', 'venue_facility_payment', 'venue_quotes']),
+    myFlagsOf([
+      'venue_types',
+      'venue_instant_book',
+      'venue_facility_payment',
+      'venue_quotes',
+      'venue_rain_checks',
+    ]),
   ]);
   if (rules === null) notFound();
 
@@ -200,6 +208,11 @@ export default async function EditEventPage({
   // TASK-243e: the venue's quote on an outing or party request.
   const venueQuote =
     flags.venue_quotes && event.venueBusinessId !== null ? await eventVenueQuote(event.id) : null;
+  // TASK-243f: rain checks the organizer holds at this venue.
+  const venueRainChecks =
+    flags.venue_rain_checks && event.venueBusinessId !== null
+      ? await eventVenueRainChecks(event.id)
+      : [];
   // The full entries for the types this event may be set up as (their fields).
   const setupTypes =
     venueSetup === null
@@ -422,6 +435,13 @@ export default async function EditEventPage({
             quote={venueQuote}
             timezone={event.timezone ?? defaultTimeZone}
             locked={negotiating || !editable}
+          />
+        )}
+        {venueRainChecks.length === 0 ? null : (
+          <VenueRainChecksCard
+            eventId={event.id}
+            checks={venueRainChecks}
+            timezone={event.timezone ?? defaultTimeZone}
           />
         )}
         {venuePayment === null ? null : (

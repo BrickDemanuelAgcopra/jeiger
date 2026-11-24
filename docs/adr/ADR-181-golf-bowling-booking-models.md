@@ -94,3 +94,9 @@ event, and RSVPs never touch venue inventory.
   stays (`UNIQUE (booking_id)`): the accepted quote's deposit is that payment, and the balance date is said, not
   collected — collecting it needs a second payment row per booking, a later decision. A party room is a priced line
   with its own interval; it is not held as inventory beside the lanes until a venue lays the room out as a unit.
+- Rain checks (TASK-243f, flag `venue_rain_checks`) are a credit, not a payment: `venue_rain_checks` keyed by the booking
+  they were issued for, held by its organizer, worth money, places or minutes, with redemptions as rows under the
+  check's lock. A closure issues one per booking it reached, at most one per booking and kind. They never become cash:
+  a refunded booking gets none and a check whose booking is refunded is void. Redeeming one records the credit
+  against the later booking and does not reduce that booking's facility payment, which needs a payment that can be
+  reduced before its card step — a later decision. Lost lane time is the same record in minutes.

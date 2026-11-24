@@ -38,12 +38,14 @@ import 'server-only';
 import {
   VenueCalendarSchema,
   VenueQuoteSchema,
+  VenueRainCheckSchema,
   VenueUnitChoicesSchema,
   type VenueBooking,
   type VenueBookingStatus,
   type VenueCalendar,
   type VenueRouting,
   type VenueQuote,
+  type VenueRainCheck,
   type VenueUnitChoices,
 } from '@jeiger/contracts';
 
@@ -147,4 +149,18 @@ export async function venueQuote(
     VenueQuoteSchema.nullish(),
   );
   return result.ok ? { ok: true, data: result.data ?? null } : result;
+}
+
+/**
+ * TASK-243f: the rain checks a booking's page shows — issued for it, spent on
+ * it, and every one its organizer holds at this venue.
+ */
+export async function venueRainChecks(
+  businessId: string,
+  bookingId: string,
+): Promise<ReadResult<VenueRainCheck[]>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-rain-checks?bookingId=${encodeURIComponent(bookingId)}`,
+    VenueRainCheckSchema.array(),
+  );
 }

@@ -162,6 +162,42 @@
       "package": "@jeiger/contracts",
       "runner": "vitest",
       "test": "test/venue-quotes.test.ts"
+    },
+    {
+      "id": "rain-check-same-venue",
+      "file": "packages/contracts/src/venue-rain-checks.ts",
+      "find": "  if (target.businessId !== check.businessId) return 'other_venue';",
+      "replace": "  if (target.businessId === '') return 'other_venue';",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-rain-checks.test.ts"
+    },
+    {
+      "id": "rain-check-not-over",
+      "file": "packages/contracts/src/venue-rain-checks.ts",
+      "find": "  if (input.amount > check.remaining) return 'too_much';",
+      "replace": "  if (input.amount > check.remaining + input.amount) return 'too_much';",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-rain-checks.test.ts"
+    },
+    {
+      "id": "rain-check-void-on-refund",
+      "file": "apps/api/src/modules/restaurant/venue-rain-check.service.ts",
+      "find": "          void: check.refunded,",
+      "replace": "          void: false,",
+      "package": "@jeiger/api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-rain-checks.test.ts"
+    },
+    {
+      "id": "rain-check-closure-paid-value",
+      "file": "apps/api/src/modules/restaurant/venue-rain-check.service.ts",
+      "find": "  const paid = booking.payment?.status === 'paid' ? booking.payment : null;",
+      "replace": "  const paid = null as VenueRainCheckBookingFacts['payment'];",
+      "package": "@jeiger/api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-rain-checks.test.ts"
     }
   ]
 }

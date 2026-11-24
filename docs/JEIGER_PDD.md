@@ -874,6 +874,19 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   party larger than `players_per_tee_time` is refused an instant hold (`outing`) and requested as one booking, which
   the acceptance never splits (`teePlanFor` takes no places for it). The balance is shown, not collected (one
   payment per booking). Flag `venue_quotes`.
+- **Rain checks and lost time (243f).** `venue_rain_checks` (business, the booking issued for, holder = that event's
+  organizer, kind `rain_check` | `lost_time`, reason `closure` | `weather` | `interrupted_round` | `lane_fault` |
+  `other`, unit `value` (with currency) | `places` | `minutes` (lost time only), amount, restrictions, expires_at,
+  issued_by; `UNIQUE (booking_id, kind)`) and `venue_rain_check_redemptions` (the booking it was spent on, amount,
+  redeemed_by) — what is left is the amount less their sum. Staff (`permission.reservation.manage`) issue one by hand
+  (`POST /businesses/:id/venue-bookings/:bookingId/rain-check`) or for a closure (`POST …/venue-rain-checks/closure`:
+  every booking `accepted` or `held` before its deadline overlapping the window gets what it paid the venue, else its
+  tee places or party; a re-run issues nothing twice), and redeem one (`POST …/venue-rain-checks/:id/redeem`) under the
+  check's row lock: `venueRainCheckRefusal` admits only a later standing booking of the same organizer at the same
+  venue, within what is left, before expiry. Never cash: no route pays one out, a refunded booking is issued none, and
+  a check whose booking is refunded later reads `void`. Redeeming records the credit; the later booking's facility
+  payment is not reduced (the venue settles it, as at the counter). The organizer reads theirs at the event's venue
+  (`GET /events/:id/venue-rain-checks`). Erasure deletes the holder's checks. Flag `venue_rain_checks`.
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live

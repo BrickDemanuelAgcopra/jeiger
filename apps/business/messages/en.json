@@ -1112,6 +1112,65 @@
         "expired": "The quote ({total}) expired unanswered."
       }
     },
+    "rainChecks": {
+      "title": "Rain checks and lost time",
+      "explainer": "A credit the venue gives for a round cut short, a closure or lane time lost to a fault. It is held by the organizer and used on a later booking here; it is never a cash refund.",
+      "none": "No rain checks for this booking or its organizer here.",
+      "kind": {
+        "rain_check": "Rain check",
+        "lost_time": "Lost time"
+      },
+      "reason": {
+        "closure": "Closure",
+        "weather": "Weather",
+        "interrupted_round": "Interrupted round",
+        "lane_fault": "Lane fault",
+        "other": "Other"
+      },
+      "status": {
+        "open": "open",
+        "used": "used up",
+        "expired": "expired",
+        "void": "void: the booking was refunded"
+      },
+      "unit": {
+        "value": "Money",
+        "places": "Places",
+        "minutes": "Minutes"
+      },
+      "unitAmount": {
+        "value": "{amount}",
+        "places": "{amount, plural, one {# place} other {# places}}",
+        "minutes": "{amount, plural, one {# minute} other {# minutes}}"
+      },
+      "worth": "Worth {amount}; {remaining} left; usable until {date}.",
+      "forThis": "Issued for this booking.",
+      "forOther": "Issued for an earlier booking of this organizer.",
+      "usedHere": "{amount} used on this booking on {date}.",
+      "usedElsewhere": "{amount} used on another booking on {date}.",
+      "issueHint": "Issue one credit for this booking: money in the venue’s currency, player places, or minutes of lane time (lost time only).",
+      "kindLabel": "Kind",
+      "reasonLabel": "Reason",
+      "unitLabel": "Worth",
+      "amount": "Amount",
+      "amountHint": "Money as printed (2500.00), or a whole number of places or minutes.",
+      "expires": "Usable until",
+      "restrictions": "Restrictions",
+      "restrictionsHint": "Optional, for example: weekdays only, same course.",
+      "issue": "Issue",
+      "issued": "Issued. The organizer has been told.",
+      "redeemAmount": "Use on this booking",
+      "redeem": "Redeem",
+      "redeemed": "Redeemed.",
+      "closureTitle": "Closure rain checks",
+      "closureSubtitle": "Closed for weather or anything else: every booking standing in the window gets a rain check.",
+      "closureHint": "Times are the venue’s clock ({zone}). Each booking gets what it paid the venue, otherwise its places; one that already has a rain check is not given another.",
+      "closureDate": "Day",
+      "closureFrom": "From",
+      "closureTo": "To",
+      "closureSubmit": "Issue rain checks",
+      "closureDone": "{issued, plural, =0 {No new rain checks} one {# rain check issued} other {# rain checks issued}}; {already, plural, =0 {none already had one} one {# booking already had one} other {# bookings already had one}}."
+    },
     "title": "Bookings",
     "subtitle": "Event venue requests: accept them, decline them, or propose another time.",
     "one": "Venue request",

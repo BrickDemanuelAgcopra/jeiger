@@ -38,6 +38,7 @@ import {
   VenueHoldOptionsSchema,
   VenueFacilityPaymentSchema,
   VenueQuoteSchema,
+  VenueRainCheckSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -72,6 +73,7 @@ import {
   type VenueHoldOptions,
   type VenueFacilityPayment,
   type VenueQuote,
+  type VenueRainCheck,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -446,6 +448,20 @@ export async function eventVenueQuote(eventId: string): Promise<VenueQuote | nul
     return await readSignedIn(`${eventPath(eventId)}/venue-quote`, VenueQuoteSchema);
   } catch {
     return null;
+  }
+}
+
+/** TASK-243f: the rain checks the organizer holds at this event's venue; none on any failure. */
+export async function eventVenueRainChecks(eventId: string): Promise<readonly VenueRainCheck[]> {
+  try {
+    return (
+      (await readSignedIn(
+        `${eventPath(eventId)}/venue-rain-checks`,
+        VenueRainCheckSchema.array(),
+      )) ?? []
+    );
+  } catch {
+    return [];
   }
 }
 

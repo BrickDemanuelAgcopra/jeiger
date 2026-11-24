@@ -1112,6 +1112,65 @@
         "expired": "El presupuesto ({total}) caducó sin respuesta."
       }
     },
+    "rainChecks": {
+      "title": "Vales por lluvia y tiempo perdido",
+      "explainer": "Un crédito que el lugar da por una ronda interrumpida, un cierre o tiempo de pista perdido por una avería. Lo tiene el organizador y se usa en una reserva posterior aquí; nunca es un reembolso en efectivo.",
+      "none": "No hay vales para esta reserva ni para su organizador aquí.",
+      "kind": {
+        "rain_check": "Vale por lluvia",
+        "lost_time": "Tiempo perdido"
+      },
+      "reason": {
+        "closure": "Cierre",
+        "weather": "Clima",
+        "interrupted_round": "Ronda interrumpida",
+        "lane_fault": "Avería de pista",
+        "other": "Otro"
+      },
+      "status": {
+        "open": "vigente",
+        "used": "agotado",
+        "expired": "vencido",
+        "void": "anulado: la reserva fue reembolsada"
+      },
+      "unit": {
+        "value": "Dinero",
+        "places": "Plazas",
+        "minutes": "Minutos"
+      },
+      "unitAmount": {
+        "value": "{amount}",
+        "places": "{amount, plural, one {# plaza} other {# plazas}}",
+        "minutes": "{amount, plural, one {# minuto} other {# minutos}}"
+      },
+      "worth": "Vale {amount}; quedan {remaining}; se puede usar hasta el {date}.",
+      "forThis": "Emitido para esta reserva.",
+      "forOther": "Emitido para una reserva anterior de este organizador.",
+      "usedHere": "{amount} usado en esta reserva el {date}.",
+      "usedElsewhere": "{amount} usado en otra reserva el {date}.",
+      "issueHint": "Emite un crédito para esta reserva: dinero en la moneda del lugar, plazas de jugador o minutos de pista (solo tiempo perdido).",
+      "kindLabel": "Tipo",
+      "reasonLabel": "Motivo",
+      "unitLabel": "Valor",
+      "amount": "Cantidad",
+      "amountHint": "Dinero como se imprime (2500.00), o un número entero de plazas o minutos.",
+      "expires": "Se puede usar hasta",
+      "restrictions": "Restricciones",
+      "restrictionsHint": "Opcional, por ejemplo: solo entre semana, mismo campo.",
+      "issue": "Emitir",
+      "issued": "Emitido. Se avisó al organizador.",
+      "redeemAmount": "Usar en esta reserva",
+      "redeem": "Canjear",
+      "redeemed": "Canjeado.",
+      "closureTitle": "Vales por cierre",
+      "closureSubtitle": "Cerrado por clima u otro motivo: cada reserva vigente en ese intervalo recibe un vale.",
+      "closureHint": "Las horas son las del lugar ({zone}). Cada reserva recibe lo que pagó al lugar, o si no, sus plazas; una que ya tiene vale no recibe otro.",
+      "closureDate": "Día",
+      "closureFrom": "Desde",
+      "closureTo": "Hasta",
+      "closureSubmit": "Emitir vales",
+      "closureDone": "{issued, plural, =0 {Ningún vale nuevo} one {# vale emitido} other {# vales emitidos}}; {already, plural, =0 {ninguna tenía ya uno} one {# reserva ya tenía uno} other {# reservas ya tenían uno}}."
+    },
     "title": "Reservas de eventos",
     "subtitle": "Solicitudes de espacio para eventos: acéptalas, recházalas o propón otra hora.",
     "one": "Solicitud de espacio",
