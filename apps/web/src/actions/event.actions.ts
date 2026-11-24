@@ -519,8 +519,22 @@ export async function holdEventVenue(
   const unitIds = form
     .getAll('unitId')
     .filter((value): value is string => typeof value === 'string');
-  const parsed = VenueHoldWriteSchema.safeParse(unitIds.length === 0 ? {} : { unitIds });
-  if (!parsed.success) return failure('Choose the courts from the list.');
+  // TASK-243c: a golf course's places, a whole tee time and the round.
+  const places = field(form, 'places');
+  const holes = field(form, 'holes');
+  const parsed = VenueHoldWriteSchema.safeParse({
+    ...(unitIds.length === 0 ? {} : { unitIds }),
+    ...(places === undefined ? {} : { places: Number(places) }),
+    ...(form.get('exclusive') === 'on' ? { exclusive: true } : {}),
+    ...(holes === undefined ? {} : { holes: Number(holes) }),
+  });
+  if (!parsed.success) {
+    return failure(
+      places === undefined
+        ? 'Choose the courts from the list.'
+        : 'Choose how many places, from 1 to 8.',
+    );
+  }
 
   try {
     await apiFetch<unknown>({
@@ -539,7 +553,10 @@ export async function holdEventVenue(
         return failure(error.envelope.message, { code: `hold:${reason.data}` });
       }
     }
-    return fromApi(error, 'The courts could not be held.');
+    return fromApi(
+      error,
+      places === undefined ? 'The courts could not be held.' : 'The places could not be held.',
+    );
   }
 }
 

@@ -10,15 +10,20 @@
  * notice is too short, the venue does not offer it, the courts are taken — the
  * panel says why, and the venue is asked as before when the event is sent.
  *
+ * TASK-243c (`RST-7`): a golf course is held by **places** at the event's tee
+ * time, never by course — "Book N places", or "Reserve the whole tee time" only
+ * where the course sells one, with the pairing said beside it. A start between
+ * tee times lists the day's tee times to move to.
+ *
  * The countdown paints first from the server's `now` (identical hydration) and
  * is not a live region; a lapsed hold reads as none on the next load.
  */
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
-import { Button, Checkbox } from '@jeiger/ui';
-import type { VenueHoldOptions, VenueHoldRefusal } from '@jeiger/contracts';
+import { useLocale, useTranslations } from 'next-intl';
+import { Button, Checkbox, formatMoney, Input, Select } from '@jeiger/ui';
+import type { VenueHoldOptions, VenueHoldRefusal, VenueTeeHoldOptions } from '@jeiger/contracts';
 
 import { holdEventVenue, releaseEventVenueHold } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
@@ -29,6 +34,8 @@ export interface VenueHoldPanelProps {
   readonly csrf: string;
   readonly eventId: string;
   readonly options: VenueHoldOptions;
+  /** The event's zone, for the tee times (TASK-243c). */
+  readonly timezone?: string;
   /** The server's clock when the page was drawn. */
   readonly now: string;
   readonly locked: boolean;
@@ -40,9 +47,19 @@ export function remainingOf(expiresAt: string, now: number): { minutes: number; 
   return { minutes: Math.floor(left / 60), seconds: left % 60 };
 }
 
+/** A tee time as the event's wall clock reads it. */
+export function teeClock(at: string, locale: string, timezone: string | undefined): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(timezone === undefined ? {} : { timeZone: timezone }),
+  }).format(new Date(at));
+}
+
 export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | null {
-  const { csrf, eventId, options, now, locked } = props;
+  const { csrf, eventId, options, now, locked, timezone } = props;
   const t = useTranslations('events.venueHold');
+  const locale = useLocale();
   const router = useRouter();
   const hold = useKeptForm(holdEventVenue);
   const release = useKeptForm(releaseEventVenueHold);
@@ -64,6 +81,8 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
   const reason: VenueHoldRefusal | null = refusedBy ?? (options.available ? null : options.refusal);
   const live = options.hold !== null && Date.parse(options.hold.expiresAt) > clock;
   const labelOf = new Map(options.freeUnits.map((unit) => [unit.id, unit.label]));
+  const tee = options.tee;
+  const timeOf = (at: string): string => teeClock(at, locale, timezone);
 
   return (
     <section
@@ -84,7 +103,14 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
           <EventFields csrf={csrf} eventId={eventId} />
           <p className="text-sm" data-testid="venue-hold-held">
             {t('held', {
-              units: options.hold.unitIds.map((id) => labelOf.get(id) ?? t('aUnit')).join(', '),
+              units:
+                tee?.held == null
+                  ? options.hold.unitIds.map((id) => labelOf.get(id) ?? t('aUnit')).join(', ')
+                  : t('tee.heldPlaces', {
+                      count: tee.held.places,
+                      time: tee.teeTime === null ? '' : timeOf(tee.teeTime),
+                      whole: tee.held.exclusive ? 'yes' : 'no',
+                    }),
               minutes: remainingOf(options.hold.expiresAt, clock).minutes,
               seconds: String(remainingOf(options.hold.expiresAt, clock).seconds).padStart(2, '0'),
             })}
@@ -98,9 +124,36 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
           )}
         </form>
       ) : reason !== null ? (
-        <p className="text-sm text-foreground-muted" data-testid="venue-hold-refusal">
-          {t(`refusals.${reason}`)}
-        </p>
+        <>
+          <p className="text-sm text-foreground-muted" data-testid="venue-hold-refusal">
+            {t(`refusals.${reason}`)}
+          </p>
+          {tee === undefined || tee.teeTimes.length === 0 ? null : (
+            <TeeTimesOfDay tee={tee} timeOf={timeOf} />
+          )}
+        </>
+      ) : tee !== undefined ? (
+        <form
+          action={hold.formProps.action}
+          onSubmit={hold.formProps.onSubmit}
+          className="flex flex-col gap-3"
+          data-testid="venue-hold-tee"
+        >
+          <EventFields csrf={csrf} eventId={eventId} />
+          <TeeHoldFields
+            tee={tee}
+            asked={options.unitsRequested}
+            holdMinutes={options.holdMinutes}
+            timeOf={timeOf}
+            locked={locked}
+          />
+          <EventFormError result={hold.result} />
+          {locked ? null : (
+            <Button type="submit" loading={hold.pending} className="self-start">
+              {t('tee.hold')}
+            </Button>
+          )}
+        </form>
       ) : (
         <form
           action={hold.formProps.action}
@@ -127,6 +180,93 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
         </form>
       )}
     </section>
+  );
+}
+
+/** Places, the round and (where sold) the whole tee time, with who may join said beside them. */
+function TeeHoldFields(props: {
+  readonly tee: VenueTeeHoldOptions;
+  readonly asked: number;
+  readonly holdMinutes: number;
+  readonly timeOf: (at: string) => string;
+  readonly locked: boolean;
+}): React.JSX.Element {
+  const { tee, asked, holdMinutes, timeOf, locked } = props;
+  const t = useTranslations('events.venueHold.tee');
+  const locale = useLocale();
+  const here = tee.teeTimes.find((time) => time.at === tee.teeTime);
+  const priceOf = (minor: number | null): string =>
+    minor === null || tee.currency === null
+      ? t('noPrice')
+      : formatMoney(minor, tee.currency, locale);
+
+  return (
+    <fieldset className="flex flex-col gap-3" disabled={locked}>
+      <legend className="text-sm text-foreground-muted">
+        {t('available', {
+          time: tee.teeTime === null ? '' : timeOf(tee.teeTime),
+          free: here?.free ?? 0,
+          minutes: holdMinutes,
+        })}
+      </legend>
+      <Input
+        name="places"
+        type="number"
+        label={t('places')}
+        min={tee.minPlayers}
+        max={Math.min(tee.playersPerTeeTime, here?.free ?? tee.playersPerTeeTime)}
+        defaultValue={asked}
+        hint={t('placesHint', { min: tee.minPlayers, max: tee.playersPerTeeTime })}
+      />
+      {tee.products.length > 1 ? (
+        <Select
+          name="holes"
+          label={t('round')}
+          defaultValue={String(tee.products[0]?.holes ?? 18)}
+          options={tee.products.map((product) => ({
+            value: String(product.holes),
+            label: t('roundOption', {
+              holes: product.holes,
+              price: priceOf(product.pricePerPlayerMinor),
+            }),
+          }))}
+        />
+      ) : (
+        <p className="text-sm">
+          {t('roundOne', {
+            holes: tee.products[0]?.holes ?? 18,
+            price: priceOf(tee.products[0]?.pricePerPlayerMinor ?? null),
+          })}
+        </p>
+      )}
+      {tee.pairing === 'exclusive_option' ? <Checkbox name="exclusive" label={t('whole')} /> : null}
+      <p className="text-xs text-foreground-muted" data-testid="venue-hold-pairing">
+        {t(`pairing.${tee.pairing}`, { size: tee.playersPerTeeTime })}
+      </p>
+    </fieldset>
+  );
+}
+
+/** The day's tee times with the places free, for an organizer moving the start to one. */
+function TeeTimesOfDay(props: {
+  readonly tee: VenueTeeHoldOptions;
+  readonly timeOf: (at: string) => string;
+}): React.JSX.Element {
+  const t = useTranslations('events.venueHold.tee');
+  const open = props.tee.teeTimes.filter((time) => time.free > 0);
+  return (
+    <div className="flex flex-col gap-1" data-testid="venue-hold-tee-times">
+      <p className="text-sm">{t('dayHeading')}</p>
+      {open.length === 0 ? (
+        <p className="text-sm text-foreground-muted">{t('dayFull')}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2 text-sm">
+          {open.slice(0, 24).map((time) => (
+            <li key={time.at}>{t('dayTime', { time: props.timeOf(time.at), free: time.free })}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

@@ -1,0 +1,319 @@
+/**
+ * Golf tee sheets — TASK-243c (`RST-7`; PRD §12 q1350, ADR-181 §3).
+ *
+ * A round of golf is never an exclusive rental of the course: a tee time is a
+ * start with a number of player places (four, usually), and two groups who do
+ * not know each other may share it unless the course sells a whole tee time to
+ * one group. So a golf offer has a **tee sheet** — the first and last tee time of
+ * a day, the interval, the days it runs, the places per tee time, the smallest
+ * booking, the pairing policy and the price per player for each round it sells —
+ * and the tee times are **derived** from it in the listing's zone, never stored.
+ * Closures, tournaments and maintenance are dated **blocks** over it.
+ *
+ * A booking takes `places` at one tee time; the sum of live places is checked
+ * under the venue lock by `teeBookingFit`, the one rule the hold, the acceptance
+ * and the tee-time list all apply.
+ */
+
+import { z } from 'zod';
+
+import {
+  CalendarDateSchema,
+  instantOfZoned,
+  localDateOf,
+  zonedPartsOf,
+  type CalendarDate,
+} from './business-hours.js';
+import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+
+/** Who may share a tee time: anyone, a whole tee time on request, or always whole. */
+export const VENUE_TEE_PAIRINGS = ['open', 'exclusive_option', 'exclusive_only'] as const;
+export const VenueTeePairingSchema = z.enum(VENUE_TEE_PAIRINGS);
+export type VenueTeePairing = z.infer<typeof VenueTeePairingSchema>;
+
+/** What a dated block is for; every one closes its tee times alike. */
+export const VENUE_TEE_BLOCK_REASONS = ['closure', 'tournament', 'maintenance', 'other'] as const;
+export const VenueTeeBlockReasonSchema = z.enum(VENUE_TEE_BLOCK_REASONS);
+export type VenueTeeBlockReason = z.infer<typeof VenueTeeBlockReasonSchema>;
+
+/** The rounds a course sells. */
+export const VENUE_TEE_HOLES = [9, 18] as const;
+export type VenueTeeHoles = (typeof VENUE_TEE_HOLES)[number];
+export const VenueTeeHolesSchema = z.union([z.literal(9), z.literal(18)]);
+
+export const VENUE_TEE_PLAYERS_MAX = 8;
+export const VENUE_TEE_INTERVAL_MIN = 4;
+export const VENUE_TEE_INTERVAL_MAX = 60;
+export const VENUE_TEE_PRICE_MAX = 10_000_000;
+
+/** A local wall-clock time, `HH:MM` (24-hour). */
+export const VenueTeeClockSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time like 07:30');
+export type VenueTeeClock = z.infer<typeof VenueTeeClockSchema>;
+
+/** Minutes after midnight for an `HH:MM`. */
+export function teeClockMinutes(clock: string): number {
+  const [hour, minute] = clock.split(':').map(Number);
+  return (hour ?? 0) * 60 + (minute ?? 0);
+}
+
+/** `HH:MM` for minutes after midnight. */
+export function teeClockOf(minutes: number): VenueTeeClock {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+export const VenueTeeProductSchema = z
+  .object({
+    holes: VenueTeeHolesSchema,
+    /** Per player, in the venue's currency's minor units; null: not sold through JEIGER. */
+    pricePerPlayerMinor: z.int().min(0).max(VENUE_TEE_PRICE_MAX).nullable(),
+  })
+  .strict();
+export type VenueTeeProduct = z.infer<typeof VenueTeeProductSchema>;
+
+/** `PUT /businesses/:id/tee-sheets/:venueTypeId`, and what the read answers. */
+export const VenueTeeSheetSchema = z
+  .object({
+    firstTee: VenueTeeClockSchema,
+    lastTee: VenueTeeClockSchema,
+    intervalMin: z.int().min(VENUE_TEE_INTERVAL_MIN).max(VENUE_TEE_INTERVAL_MAX),
+    /** Weekdays it runs, 0 = Sunday … 6 = Saturday. */
+    days: z
+      .array(z.int().min(0).max(6))
+      .min(1)
+      .max(7)
+      .refine((days) => new Set(days).size === days.length, 'Each day once'),
+    playersPerTeeTime: z.int().min(1).max(VENUE_TEE_PLAYERS_MAX),
+    /** The smallest group one booking may be. */
+    minPlayers: z.int().min(1).max(VENUE_TEE_PLAYERS_MAX),
+    pairing: VenueTeePairingSchema,
+    products: z
+      .array(VenueTeeProductSchema)
+      .min(1)
+      .max(VENUE_TEE_HOLES.length)
+      .refine(
+        (products) => new Set(products.map((product) => product.holes)).size === products.length,
+        'Each round once',
+      ),
+  })
+  .strict()
+  .refine((sheet) => teeClockMinutes(sheet.lastTee) >= teeClockMinutes(sheet.firstTee), {
+    message: 'The last tee time is before the first',
+    path: ['lastTee'],
+  })
+  .refine((sheet) => sheet.minPlayers <= sheet.playersPerTeeTime, {
+    message: 'The smallest booking is more than a tee time holds',
+    path: ['minPlayers'],
+  });
+export type VenueTeeSheet = z.infer<typeof VenueTeeSheetSchema>;
+
+/** `POST /businesses/:id/tee-sheets/:venueTypeId/blocks`. */
+export const VenueTeeBlockWriteSchema = z
+  .object({
+    startsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema,
+    reason: VenueTeeBlockReasonSchema,
+    note: z.string().trim().max(200).nullable().optional(),
+  })
+  .strict()
+  .refine((block) => Date.parse(block.endsAt) > Date.parse(block.startsAt), {
+    message: 'The block must end after it starts',
+    path: ['endsAt'],
+  });
+export type VenueTeeBlockWrite = z.infer<typeof VenueTeeBlockWriteSchema>;
+
+export const VenueTeeBlockSchema = z
+  .object({
+    id: IdSchema,
+    startsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema,
+    reason: VenueTeeBlockReasonSchema,
+    note: z.string().nullable(),
+  })
+  .strict();
+export type VenueTeeBlock = z.infer<typeof VenueTeeBlockSchema>;
+
+/** `GET /businesses/:id/tee-sheets/:venueTypeId`: the sheet (null before one is saved) and its blocks ahead. */
+export const VenueTeeSheetViewSchema = z
+  .object({
+    venueTypeId: IdSchema,
+    timezone: z.string().nullable(),
+    sheet: VenueTeeSheetSchema.nullable(),
+    blocks: z.array(VenueTeeBlockSchema),
+  })
+  .strict();
+export type VenueTeeSheetView = z.infer<typeof VenueTeeSheetViewSchema>;
+
+/* ------------------------------------------------------- derived tee times */
+
+type BlockSpan = { readonly startsAt: Date | string; readonly endsAt: Date | string };
+
+const at = (value: Date | string): number =>
+  typeof value === 'string' ? Date.parse(value) : value.getTime();
+
+function blocked(instant: number, blocks: readonly BlockSpan[]): boolean {
+  return blocks.some((block) => at(block.startsAt) <= instant && instant < at(block.endsAt));
+}
+
+/**
+ * The tee times of one local date, in the listing's zone, as instants: every
+ * `intervalMin` from the first tee to the last on a day the sheet runs, less
+ * those inside a block. A wall time a spring-forward skips does not exist that
+ * day and is left out rather than moved.
+ */
+export function teeTimesOn(
+  sheet: Pick<VenueTeeSheet, 'firstTee' | 'lastTee' | 'intervalMin' | 'days'>,
+  date: CalendarDate,
+  timezone: string,
+  blocks: readonly BlockSpan[] = [],
+): Date[] {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  if (!sheet.days.includes(weekday)) return [];
+  const out: Date[] = [];
+  const seen = new Set<number>();
+  const last = teeClockMinutes(sheet.lastTee);
+  for (
+    let minutes = teeClockMinutes(sheet.firstTee);
+    minutes <= last;
+    minutes += sheet.intervalMin
+  ) {
+    const hour = Math.floor(minutes / 60);
+    const minute = minutes % 60;
+    const instant = instantOfZoned(timezone, { year, month, day, hour, minute });
+    const read = zonedPartsOf(timezone, instant);
+    if (read.hour !== hour || read.minute !== minute || read.day !== day) continue;
+    const ms = instant.getTime();
+    if (seen.has(ms) || blocked(ms, blocks)) continue;
+    seen.add(ms);
+    out.push(instant);
+  }
+  return out;
+}
+
+/** Is `instant` one of the sheet's tee times (and not blocked)? */
+export function isTeeTime(
+  sheet: Pick<VenueTeeSheet, 'firstTee' | 'lastTee' | 'intervalMin' | 'days'>,
+  instant: Date,
+  timezone: string,
+  blocks: readonly BlockSpan[] = [],
+): boolean {
+  const date = localDateOf(timezone, instant);
+  return teeTimesOn(sheet, date, timezone, blocks).some(
+    (time) => time.getTime() === instant.getTime(),
+  );
+}
+
+/* ------------------------------------------------------------- capacity */
+
+/** What one live booking holds at a tee time. */
+export interface VenueTeeHolding {
+  readonly places: number;
+  readonly exclusive: boolean;
+}
+
+/** Places still free at a tee time: none once a group holds it whole. */
+export function teePlacesFree(playersPerTeeTime: number, held: readonly VenueTeeHolding[]): number {
+  if (held.some((holding) => holding.exclusive)) return 0;
+  const taken = held.reduce((sum, holding) => sum + holding.places, 0);
+  return Math.max(0, playersPerTeeTime - taken);
+}
+
+/** May a booking be a whole tee time for one group? */
+export function teeExclusiveOffered(pairing: VenueTeePairing): boolean {
+  return pairing !== 'open';
+}
+
+/** Why a tee-time booking does not fit. */
+export const VENUE_TEE_REFUSALS = ['tee_full', 'group_size', 'exclusive_not_offered'] as const;
+export type VenueTeeRefusal = (typeof VENUE_TEE_REFUSALS)[number];
+
+/**
+ * Does a booking of `places` (whole, when `exclusive`) fit a tee time already
+ * holding `held`? Under `exclusive_only` every booking is whole; under `open`
+ * none may be. A whole booking needs the tee time empty; a shared one needs no
+ * whole booking there and enough places left. The answer says whether it is
+ * whole, so the row records what the rule decided.
+ */
+export function teeBookingFit(input: {
+  readonly sheet: Pick<VenueTeeSheet, 'playersPerTeeTime' | 'minPlayers' | 'pairing'>;
+  readonly held: readonly VenueTeeHolding[];
+  readonly places: number;
+  readonly exclusive: boolean;
+}):
+  | { readonly ok: true; readonly exclusive: boolean }
+  | { readonly ok: false; readonly refusal: VenueTeeRefusal } {
+  const { sheet, held, places } = input;
+  if (input.exclusive && !teeExclusiveOffered(sheet.pairing)) {
+    return { ok: false, refusal: 'exclusive_not_offered' };
+  }
+  const exclusive = sheet.pairing === 'exclusive_only' || input.exclusive;
+  if (!Number.isInteger(places) || places < sheet.minPlayers || places > sheet.playersPerTeeTime) {
+    return { ok: false, refusal: 'group_size' };
+  }
+  if (exclusive) {
+    return held.length === 0 ? { ok: true, exclusive } : { ok: false, refusal: 'tee_full' };
+  }
+  return teePlacesFree(sheet.playersPerTeeTime, held) >= places
+    ? { ok: true, exclusive }
+    : { ok: false, refusal: 'tee_full' };
+}
+
+/** The round a booking pays for: the one asked for when sold, else the first listed. */
+export function teeProductFor(
+  products: readonly VenueTeeProduct[],
+  holes: VenueTeeHoles | null | undefined,
+): VenueTeeProduct | undefined {
+  return products.find((product) => product.holes === holes) ?? products[0];
+}
+
+/* --------------------------------------------------------- the public list */
+
+export const VenueTeeTimeSchema = z
+  .object({
+    at: IsoDateTimeSchema,
+    /** Places a new booking could still take (0 when held whole). */
+    free: z.int().min(0),
+  })
+  .strict();
+export type VenueTeeTime = z.infer<typeof VenueTeeTimeSchema>;
+
+/** `GET /businesses/:id/tee-times?venueTypeId&date&players`. */
+export const VenueTeeTimesSchema = z
+  .object({
+    venueTypeId: IdSchema,
+    date: CalendarDateSchema,
+    timezone: z.string(),
+    playersPerTeeTime: z.int().min(1),
+    minPlayers: z.int().min(1),
+    pairing: VenueTeePairingSchema,
+    products: z.array(VenueTeeProductSchema),
+    /** With `players`, only the tee times with that many places free. */
+    teeTimes: z.array(VenueTeeTimeSchema),
+  })
+  .strict();
+export type VenueTeeTimes = z.infer<typeof VenueTeeTimesSchema>;
+
+/** What a golf event's hold panel draws (`VenueHoldOptions.tee`). */
+export const VenueTeeHoldOptionsSchema = z
+  .object({
+    pairing: VenueTeePairingSchema,
+    playersPerTeeTime: z.int().min(1),
+    minPlayers: z.int().min(1),
+    products: z.array(VenueTeeProductSchema),
+    currency: z.string().length(3).nullable(),
+    /** The event's start when it is one of the sheet's tee times, else null. */
+    teeTime: IsoDateTimeSchema.nullable(),
+    /** The other tee times of the event's day, for moving the start to one. */
+    teeTimes: z.array(VenueTeeTimeSchema),
+    /** What the event's live hold took, if any. */
+    held: z
+      .object({ places: z.int().min(1), exclusive: z.boolean(), holes: VenueTeeHolesSchema })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type VenueTeeHoldOptions = z.infer<typeof VenueTeeHoldOptionsSchema>;

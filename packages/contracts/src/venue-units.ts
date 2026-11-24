@@ -31,6 +31,7 @@ import { z } from 'zod';
 
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { VenueBookingStatusSchema } from './venue-booking.js';
+import { VenueTeeHoldOptionsSchema, VenueTeeHolesSchema } from './venue-tee-sheets.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
 /** A unit is retired, never deleted: bookings that held it still name it. */
@@ -484,9 +485,18 @@ export function venueTierAtLeast(tier: VenueTier, floor: VenueTier): boolean {
 
 /* ---------------------------------------------- instant booking (TASK-241c) */
 
-/** `POST /events/:eventId/venue-hold`: which units to hold (the first free ones when absent). */
+/**
+ * `POST /events/:eventId/venue-hold`: which units to hold (the first free ones
+ * when absent). For a golf course (TASK-243c) the units are tee-time places:
+ * how many, whether the group takes the tee time whole, and which round.
+ */
 export const VenueHoldWriteSchema = z
-  .object({ unitIds: z.array(IdSchema).min(1).max(50).optional() })
+  .object({
+    unitIds: z.array(IdSchema).min(1).max(50).optional(),
+    places: z.int().min(1).max(8).optional(),
+    exclusive: z.boolean().optional(),
+    holes: VenueTeeHolesSchema.optional(),
+  })
   .strict();
 export type VenueHoldWrite = z.infer<typeof VenueHoldWriteSchema>;
 
@@ -501,6 +511,9 @@ export const VENUE_HOLD_REFUSALS = [
   'notice',
   'unit_taken',
   'already_booked',
+  // TASK-243c: the event's start is not one of the course's tee times, or it is full.
+  'no_tee_time',
+  'tee_full',
 ] as const;
 export const VenueHoldRefusalSchema = z.enum(VENUE_HOLD_REFUSALS);
 export type VenueHoldRefusal = z.infer<typeof VenueHoldRefusalSchema>;
@@ -527,6 +540,8 @@ export const VenueHoldOptionsSchema = z
       })
       .strict()
       .nullable(),
+    /** TASK-243c: present only for a golf course with a tee sheet. */
+    tee: VenueTeeHoldOptionsSchema.optional(),
   })
   .strict();
 export type VenueHoldOptions = z.infer<typeof VenueHoldOptionsSchema>;
@@ -615,6 +630,11 @@ export const VenueFacilityPaymentSchema = z
     paidAt: IsoDateTimeSchema.nullable(),
     /** Present only on the checkout's answer: what Stripe Elements confirms. */
     clientSecret: z.string().nullable(),
+    /**
+     * TASK-243c: `player` when priced per player (a tee time: `units` places ×
+     * `unitPriceMinor`, no hours); absent for units × hours.
+     */
+    basis: z.literal('player').optional(),
   })
   .strict();
 export type VenueFacilityPayment = z.infer<typeof VenueFacilityPaymentSchema>;

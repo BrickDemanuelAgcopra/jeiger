@@ -405,6 +405,7 @@ export default async function EditEventPage({
             csrf={csrf}
             eventId={event.id}
             options={venueHold}
+            timezone={event.timezone ?? defaultTimeZone}
             now={new Date().toISOString()}
             locked={negotiating || !editable}
           />

@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a/b mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a/b/c mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -31,8 +31,8 @@
     {
       "id": "hold-places-model",
       "file": "apps/api/src/modules/restaurant/venue-hold.service.ts",
-      "find": "    if (rules.bookingModel !== 'exclusive') return 'not_instant';",
-      "replace": "    if (rules.bookingModel === 'exclusive' && false) return 'not_instant';",
+      "find": "    if (rules.bookingModel !== 'exclusive') {",
+      "replace": "    if (rules.bookingModel === 'exclusive' && rules.bookingModel !== 'exclusive') {",
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-hold.test.ts"
@@ -45,6 +45,51 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-hold.test.ts"
+    },
+    {
+      "id": "tee-shared-places-sum",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "  return teePlacesFree(sheet.playersPerTeeTime, held) >= places",
+      "replace": "  return places > 0",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-tee-sheets.test.ts"
+    },
+    {
+      "id": "tee-whole-needs-empty",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "    return held.length === 0 ? { ok: true, exclusive } : { ok: false, refusal: 'tee_full' };",
+      "replace": "    return { ok: true, exclusive };",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-tee-sheets.test.ts"
+    },
+    {
+      "id": "tee-whole-offered",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "  if (input.exclusive && !teeExclusiveOffered(sheet.pairing)) {",
+      "replace": "  if (input.exclusive && teeExclusiveOffered(sheet.pairing) && !input.exclusive) {",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-tee-sheets.test.ts"
+    },
+    {
+      "id": "tee-hold-refuses-full",
+      "file": "apps/api/src/modules/restaurant/venue-hold.service.ts",
+      "find": "        if (refusal === 'tee_full') throw new VenueHoldRefusedError('tee_full');",
+      "replace": "        if (refusal === 'tee_full') void refusal;",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-tee-hold.test.ts"
+    },
+    {
+      "id": "tee-blocks-close",
+      "file": "apps/api/src/modules/restaurant/venue-tee.service.ts",
+      "find": "    if (!isTeeTime(offer.sheet, startsAt, timezone, blocks)) return 'no_tee_time';",
+      "replace": "    if (!isTeeTime(offer.sheet, startsAt, timezone, blocks.slice(0, 0))) return 'no_tee_time';",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-tee-hold.test.ts"
     }
   ]
 }

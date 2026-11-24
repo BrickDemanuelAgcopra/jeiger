@@ -94,6 +94,9 @@ import { VENUE_OCCUPANCY } from '../business/venue/venue-occupancy.port.js';
 import { VenueBookingRow, VenueThemeNoticeRow } from './entities/venue-booking.entity.js';
 import { EventVenueBookingController } from './event-venue-booking.controller.js';
 import { EventVenueHoldController } from './event-venue-hold.controller.js';
+import { VenueTeeTimesController } from './venue-tee-times.controller.js';
+import { VenueTeeService } from './venue-tee.service.js';
+import { VenueTeeStore } from './venue-tee.store.js';
 import { VenueHoldService } from './venue-hold.service.js';
 import { EventVenuePaymentController } from './event-venue-payment.controller.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
@@ -157,6 +160,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     EventVenueBookingController,
     EventVenueHoldController,
     EventVenuePaymentController,
+    // TASK-243c · `RST-7`: a golf course's tee times, public.
+    VenueTeeTimesController,
     // P55 · §40's Events ▸ Venue Bookings, platform-wide.
     AdminVenueBookingsController,
     // P81 · `RST-1`: the guest, the account, the status link, the dashboard, the kiosk, §40.
@@ -242,6 +247,9 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     ThemeNoticeService,
     VenueBookingService,
     VenueHoldService,
+    // TASK-243c · `RST-7`: places at a golf tee time.
+    VenueTeeStore,
+    VenueTeeService,
     VenueBookingPaymentService,
     VenueBookingPaymentListener,
     // TASK-241g · `REV-4`: who verifiably booked a venue, for review labels.

@@ -2364,7 +2364,29 @@
         "tier": "Este local aún no está verificado para reservas instantáneas, así que se le pregunta al enviar.",
         "notice": "Es demasiado pronto para una reserva instantánea en este local, así que se le pregunta al enviar.",
         "unit_taken": "No hay suficientes pistas libres en ese horario. Cambia la hora o se preguntará al local al enviar.",
-        "already_booked": "Este evento ya tiene una solicitud o reserva en el local."
+        "already_booked": "Este evento ya tiene una solicitud o reserva en el local.",
+        "no_tee_time": "Este inicio no es una de las salidas del campo. Mueve el inicio a una salida de abajo, o se consultará al campo cuando envíes.",
+        "tee_full": "No quedan suficientes plazas en esta salida. Cambia la hora, o se consultará al campo cuando envíes."
+      },
+      "tee": {
+        "available": "Este campo acepta reservas inmediatas. Tu salida de las {time} tiene {free, plural, one {# plaza libre} other {# plazas libres}}; retén las tuyas {minutes} minutos y enviar las invitaciones las confirma.",
+        "places": "Plazas a reservar",
+        "placesHint": "De {min} a {max} jugadores por salida.",
+        "round": "Recorrido",
+        "roundOption": "{holes} hoyos · {price} por jugador",
+        "roundOne": "{holes} hoyos · {price} por jugador.",
+        "noPrice": "precio en el campo",
+        "whole": "Reservar la salida completa para mi grupo",
+        "pairing": {
+          "open": "Pueden emparejarse otros golfistas con tu grupo para completar la salida de {size}.",
+          "exclusive_option": "Pueden emparejarse otros golfistas con tu grupo para completar la salida de {size}, salvo que reserves la salida completa.",
+          "exclusive_only": "Este campo da a cada grupo su propia salida; nadie se empareja contigo."
+        },
+        "hold": "Retener las plazas",
+        "heldPlaces": "{count, plural, one {# plaza} other {# plazas}} a las {time}{whole, select, yes {, la salida completa} other {}}",
+        "dayHeading": "Salidas de ese día con plazas libres:",
+        "dayTime": "{time} ({free} libres)",
+        "dayFull": "Todas las salidas de ese día están completas."
       }
     },
     "venuePayment": {
@@ -2376,7 +2398,8 @@
       "paid": "Pistas pagadas: {amount}.",
       "noStripe": "Los pagos con tarjeta aún no están configurados aquí, así que no se pueden pagar las pistas.",
       "payFailed": "El pago no se completó. No se cobró nada.",
-      "received": "Pago recibido. Confirmando las pistas; esta página se actualiza en un momento."
+      "received": "Pago recibido. Confirmando las pistas; esta página se actualiza en un momento.",
+      "owedPlayers": "{amount} por el recorrido: {units, plural, one {# jugador} other {# jugadores}} × {price} cada uno."
     }
   },
   "messages": {

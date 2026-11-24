@@ -261,10 +261,17 @@ export class VenueOffersService {
       };
     });
     // TASK-243a (ADR-181 §3): a `places` type (a golf course) is sold by player
-    // place at a tee time, never held whole — no instant booking until tee sheets.
+    // place at a tee time, never held whole — instant booking only once tee
+    // sheets are open (TASK-243c), which hold places rather than the course.
+    const teeSheets = await this.flags.isOn('venue_tee_sheets');
     items.forEach((item, index) => {
       const type = open.get(item.venueTypeId);
-      if (item.instantBook && type !== undefined && venueBookingModelOf(type) === 'places') {
+      if (
+        item.instantBook &&
+        !teeSheets &&
+        type !== undefined &&
+        venueBookingModelOf(type) === 'places'
+      ) {
         problems.push({
           path: `items.${index}.instantBook`,
           code: 'not_available',

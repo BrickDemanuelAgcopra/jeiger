@@ -730,6 +730,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_tee_sheets',
+    description:
+      'Golf tee sheets (TASK-243c): a golf course states its tee times, places per tee time and ' +
+      'price per player, and an organizer holds places at one tee time instantly. Off: a golf ' +
+      'course takes booking requests only and the tee-sheet screen is refused.',
+    source:
+      'PRD RST-7; PRD §12 q1350; ADR-181 §3; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'reviews_verified_booking',
     description:
       'Verified-booking reviews (TASK-241g): a business review whose writer organized or attended ' +

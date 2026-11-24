@@ -25,6 +25,7 @@ import { CreateVenueBookings1789002600000 } from '../../src/migrations/178900260
 import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-VenueCellHolds.js';
 import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
+import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
@@ -87,6 +88,8 @@ describe('venue bookings', () => {
       await new VenueBookingHolds1789013030000().up(runner);
       // TASK-241d: court payments reference the booking.
       await new VenueBookingPayments1789013050000().up(runner);
+      // TASK-243c: a booking's lifecycle frees and keeps its tee-time places.
+      await new VenueTeePlaces1789013110000().up(runner);
     } finally {
       await runner.release();
     }
@@ -661,6 +664,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueTeePlaces1789013110000().down(runner);
         await new VenueBookingPayments1789013050000().down(runner);
         await new VenueBookingHolds1789013030000().down(runner);
         await new VenueCellHolds1789013010000().down(runner);
@@ -673,6 +677,7 @@ describe('venue bookings', () => {
         await new VenueCellHolds1789013010000().up(runner);
         await new VenueBookingHolds1789013030000().up(runner);
         await new VenueBookingPayments1789013050000().up(runner);
+        await new VenueTeePlaces1789013110000().up(runner);
       } finally {
         await runner.release();
       }

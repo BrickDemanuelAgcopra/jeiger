@@ -101,6 +101,7 @@ readonly HELD=(
   venue_instant_book
   venue_facility_payment
   venue_tiers venue_location_only
+  venue_tee_sheets
   reviews_verified_booking
   dashboard_category_sections
 )

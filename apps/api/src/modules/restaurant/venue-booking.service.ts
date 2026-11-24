@@ -41,7 +41,7 @@
  * invisible in the inbox.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   BUSINESS_THREAD_SUBJECT_TYPES,
@@ -95,6 +95,7 @@ import { ThemeNoticeService } from './theme-notice.service.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingEvents } from './venue-booking.events.js';
 import { VenueBookingStore, type VenueBookingFilter } from './venue-booking.store.js';
+import { VenueTeeService, type VenueTeeAsk, type VenueTeePlan } from './venue-tee.service.js';
 
 const UNIQUE_VIOLATION = '23505';
 /** `venue_cell_holds_no_overlap`: a cell already held over an overlapping slot. */
@@ -170,6 +171,8 @@ export class VenueBookingService {
     private readonly floor: GuestManagerStore,
     private readonly units: VenueUnitsService,
     private readonly flags: FlagsService,
+    /** TASK-243c: golf tee times. Absent in hand-built services: no places are taken. */
+    @Optional() private readonly tee?: VenueTeeService,
   ) {}
 
   /*
@@ -434,6 +437,7 @@ export class VenueBookingService {
       capacity = venue.capacity;
     }
     const unitPlan = decision === 'accept' ? await this.unitPlanFor(booking, input) : null;
+    const teePlan = decision === 'accept' ? await this.teePlanFor(booking) : null;
 
     const decided = await this.dataSource.transaction(async (manager) => {
       // The venue lock first, then the row: every acceptance takes them in this
@@ -455,6 +459,17 @@ export class VenueBookingService {
       // exclusion constraint has the last word on.
       if (unitPlan !== null) {
         await this.assignUnits(row, unitPlan, input.unitIds, now, manager);
+      }
+      // TASK-243c: a golf request at a tee time takes its places, or is refused when full.
+      if (teePlan !== null && this.tee !== undefined) {
+        const refusal = await this.tee.take(teePlan.plan, row, teePlan.ask, null, now, manager);
+        if (refusal !== null) {
+          throw new VenueBookingRejectedError(
+            'unit_taken',
+            `That tee time does not have ${teePlan.ask.places} places free.`,
+            { requested: teePlan.ask.places },
+          );
+        }
       }
 
       const patch = {
@@ -703,6 +718,35 @@ export class VenueBookingService {
       );
     }
     return { units, count, rules };
+  }
+
+  /**
+   * TASK-243c: the places an acceptance of a golf request takes — when tee
+   * sheets are on for the course, the booking starts at one of its tee times and
+   * the party fits one tee time. Otherwise null: the course accepted it by hand
+   * (a start off the sheet, or a group bigger than a tee time — an outing,
+   * TASK-243e) and nothing is counted.
+   */
+  private async teePlanFor(
+    booking: VenueBookingRow,
+  ): Promise<{ plan: VenueTeePlan; ask: VenueTeeAsk } | null> {
+    if (this.tee === undefined) return null;
+    const facts = await this.events.factsFor(booking.eventId);
+    const typeId = facts?.venueSetupTypeId ?? null;
+    if (typeId === null) return null;
+    const offer = await this.tee.offerFor(booking.businessId, typeId);
+    if (offer === undefined) return null;
+    const { sheet } = offer;
+    if (booking.partySize > sheet.playersPerTeeTime) return null;
+    const plan = await this.tee.planFor(booking.businessId, typeId, offer, booking.slotStart);
+    if (plan === 'no_tee_time') return null;
+    return {
+      plan,
+      ask: {
+        places: Math.max(sheet.minPlayers, booking.partySize),
+        exclusive: sheet.pairing === 'exclusive_only',
+      },
+    };
   }
 
   /**

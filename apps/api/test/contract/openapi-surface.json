@@ -14865,6 +14865,95 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/tee-sheets/{venueTypeId}": {
+    "get": {
+      "operationId": "BusinessTeeSheetsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessTeeSheetsController_set_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": "application/json:SetTeeSheetDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/tee-sheets/{venueTypeId}/blocks": {
+    "post": {
+      "operationId": "BusinessTeeSheetsController_addBlock_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": "application/json:AddTeeBlockDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/tee-sheets/{venueTypeId}/blocks/{blockId}": {
+    "delete": {
+      "operationId": "BusinessTeeSheetsController_removeBlock_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:blockId!:string",
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/tee-times": {
+    "get": {
+      "operationId": "VenueTeeTimesController_list_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string",
+        "query:date!:string",
+        "query:players?:number",
+        "query:venueTypeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/to-go": {
     "get": {
       "operationId": "GuestOperationsController_toGoOrders_v1",

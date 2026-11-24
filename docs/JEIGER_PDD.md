@@ -840,8 +840,18 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   max_per_unit)`; `pickVenueUnits(…, { adjacency })` takes one contiguous run of cells in one space when asked.
   The hold (`VenueHoldService`), the acceptance (`VenueBookingService.assignUnits`) and the unit choices read
   the offer through `VenueOffersService.laneRules`.
-- **Tee sheets (243c, pending).** `venue_tee_sheets` per golf offer, `venue_tee_blocks`, `venue_tee_places`
-  (booking_id, tee_time, places, exclusive); capacity summed under the venue advisory lock; flag `venue_tee_sheets`.
+- **Tee sheets (243c).** `venue_tee_sheets` per golf offer (minutes after local midnight for the first and last
+  tee, interval, weekdays, players per tee time, smallest booking, pairing `open` | `exclusive_option` |
+  `exclusive_only`, rounds with a price per player) and dated `venue_tee_blocks`; tee times are derived by
+  `teeTimesOn` in the listing's zone (a spring-forward wall time is skipped, a block closes its span).
+  `venue_tee_places` (booking_id, tee_time, places, exclusive, holes, expires_at) live and die with the booking:
+  `VenueBookingStore` frees, keeps and expires them beside the cell holds, and a row counts while its booking
+  stands and its hold has not lapsed. `teeBookingFit` is the one rule: a whole tee time needs it empty and only
+  where the pairing offers it, a shared one needs no whole booking and enough places. The hold
+  (`VenueHoldService`), the acceptance of a golf request at a tee time and the public
+  `GET /businesses/:id/tee-times` read it through `VenueTeeService`, under the venue advisory lock for writes;
+  the court payment is places × the round's price (`basis: player`). Owner screen: Venue ▸ Tee sheet
+  (`/businesses/:id/tee-sheets/:venueTypeId`). Flag `venue_tee_sheets` (off: golf takes requests only).
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live

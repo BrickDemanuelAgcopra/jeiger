@@ -186,6 +186,8 @@ import { ProductStore } from './products/product.store.js';
 import { ProductsController } from './products/products.controller.js';
 import { BusinessVenueTypeRow } from './venue/business-venue-type.entity.js';
 import { VenueOffersService } from './venue/venue-offers.service.js';
+import { BusinessTeeSheetsController } from './venue/tee-sheets.controller.js';
+import { TeeSheetsService } from './venue/tee-sheets.service.js';
 import { VenueSpaceRow, VenueUnitRow } from './venue/venue-unit.entity.js';
 import { VenueUnitsService } from './venue/venue-units.service.js';
 import {
@@ -336,6 +338,8 @@ export class BusinessModule {
         // TASK-241f · `BIZ-10`: a listing marked a location-only place.
         BusinessVenueModeController,
         AdminVenueModeController,
+        // TASK-243c · `RST-7`: a golf offer's tee sheet and blocks.
+        BusinessTeeSheetsController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -359,6 +363,7 @@ export class BusinessModule {
         VenueService,
         VenueOffersService,
         VenueUnitsService,
+        TeeSheetsService,
         BusinessActivityService,
         ProductStore,
         ProductLikeStore,
@@ -527,6 +532,7 @@ export class BusinessModule {
         VenueService,
         VenueOffersService,
         VenueUnitsService,
+        TeeSheetsService,
         HoursService,
         ProductService,
         PRODUCT_FEED,

@@ -42,6 +42,7 @@ import {
   VenueModeWriteSchema,
   VenueOffersViewSchema,
   VenueOffersWriteSchema,
+  VenueTeeSheetViewSchema,
   type FieldError,
   type VenueOffersView,
 } from '@jeiger/contracts';
@@ -58,6 +59,7 @@ import {
   VenueFormSchema,
   venueOfferControlOf,
 } from '@/lib/venue-form';
+import { parseTeeBlockForm, parseTeeSheetForm } from '@/lib/tee-sheet-form';
 
 const EDIT = 'permission.business.edit';
 
@@ -276,4 +278,122 @@ export async function setVenueModeAction(
   } catch (error) {
     return apiFailure(error);
   }
+}
+
+/*
+ * ------------------------------------------- golf tee sheets (TASK-243c, RST-7)
+ */
+
+/** What the action needs of the listing: the pricing currency the API owns. */
+async function venueCurrencyOf(businessId: string, token: string): Promise<string | null> {
+  const detail = await apiFetch<{ venuePricing?: { currency?: unknown } | null }>({
+    method: 'GET',
+    path: `/businesses/${encodeURIComponent(businessId)}`,
+    accessToken: token,
+    forward: await forwardedFromHeaders(),
+  });
+  const currency = detail.venuePricing?.currency;
+  return typeof currency === 'string' && currency.length === 3 ? currency : null;
+}
+
+function teeSheetPath(businessId: string, venueTypeId: string): string {
+  return `/businesses/${encodeURIComponent(businessId)}/tee-sheets/${encodeURIComponent(venueTypeId)}`;
+}
+
+/** Save a golf offer's tee sheet; prices are read in the currency re-read from the API. */
+export async function setTeeSheetAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const venueTypeId = String(form.get('venueTypeId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  try {
+    const currency = await venueCurrencyOf(businessId, allowed.auth.token);
+    const read = parseTeeSheetForm(form, currency);
+    if (!read.ok) {
+      return failure('Some of the tee sheet needs attention.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: teeSheetPath(businessId, venueTypeId),
+      body: read.sheet,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  return success(null);
+}
+
+/** Close the tee times in a span, written as the listing's wall clock (zone re-read from the API). */
+export async function addTeeBlockAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const venueTypeId = String(form.get('venueTypeId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  try {
+    const view = VenueTeeSheetViewSchema.parse(
+      await apiFetch<unknown>({
+        method: 'GET',
+        path: teeSheetPath(businessId, venueTypeId),
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    if (view.timezone === null) {
+      return failure('Set the listing’s time zone on the Hours page before adding a block.');
+    }
+    const read = parseTeeBlockForm(form, view.timezone);
+    if (!read.ok) {
+      return failure('The block needs attention.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `${teeSheetPath(businessId, venueTypeId)}/blocks`,
+      body: read.block,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=teeBlock` as Route);
+}
+
+/** Reopen the tee times a block closed. */
+export async function removeTeeBlockAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const venueTypeId = String(form.get('venueTypeId') ?? '');
+  const blockId = String(form.get('blockId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  try {
+    await apiFetch<unknown>({
+      method: 'DELETE',
+      path: `${teeSheetPath(businessId, venueTypeId)}/blocks/${encodeURIComponent(blockId)}`,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=teeBlock` as Route);
 }

@@ -65,6 +65,7 @@ import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
+import { VenueTeeService } from './venue-tee.service.js';
 
 const MS_PER_HOUR = 3_600_000;
 const MS_PER_MINUTE = 60_000;
@@ -99,6 +100,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Optional() private readonly publishGuards?: EventPublishGuardRegistry,
     @Optional() private readonly venueUnits?: VenueUnitsService,
+    /** TASK-243c: a golf booking is priced per player. Absent in hand-built services. */
+    @Optional() private readonly tee?: VenueTeeService,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -135,6 +138,19 @@ export class VenueBookingPaymentService implements OnModuleInit {
     if (!(await this.flags.isOn('venue_facility_payment'))) return null;
     const typeId = facts.venueSetupTypeId ?? null;
     if (typeId === null || facts.organizerUserId === null) return null;
+    // TASK-243c: places at a tee time cost places × the round's price per player.
+    const tee = await this.tee?.priceFor(booking, typeId);
+    if (tee === null) return null;
+    if (tee !== undefined) {
+      return this.insertDue(booking, facts.organizerUserId, dueAt, {
+        units: tee.places,
+        durationMin: minutesOf(booking),
+        unitPriceMinor: tee.pricePerPlayerMinor,
+        amount: tee.pricePerPlayerMinor * tee.places,
+        currency: tee.currency,
+        cancelCutoffHours: tee.cancelCutoffHours,
+      });
+    }
     const price = await this.offers.courtPrice(booking.businessId, typeId);
     if (price === undefined) return null;
 
@@ -156,17 +172,39 @@ export class VenueBookingPaymentService implements OnModuleInit {
           ? unitIds.length
           : venuePricedUnits(unitIds, layout),
     );
-    const durationMin = Math.max(
-      1,
-      Math.round((booking.slotEnd.getTime() - booking.slotStart.getTime()) / MS_PER_MINUTE),
-    );
+    const durationMin = minutesOf(booking);
     const amount = venueFacilityAmount({
       unitPriceMinor: price.unitPriceMinor,
       units,
       durationMin,
     });
+    return this.insertDue(booking, facts.organizerUserId, dueAt, {
+      units,
+      durationMin,
+      unitPriceMinor: price.unitPriceMinor,
+      amount,
+      currency: price.currency,
+      cancelCutoffHours: price.cancelCutoffHours,
+    });
+  }
+
+  /** Write the booking's due payment once (a redelivery finds the row it wrote). */
+  private async insertDue(
+    booking: VenueBookingRow,
+    payerUserId: string,
+    dueAt: Date,
+    priced: {
+      readonly units: number;
+      readonly durationMin: number;
+      readonly unitPriceMinor: number;
+      readonly amount: number;
+      readonly currency: string;
+      readonly cancelCutoffHours: number | null;
+    },
+  ): Promise<VenueBookingPaymentRow | null> {
+    const { amount } = priced;
     if (amount <= 0) return null;
-    const fee = await this.feeOf(amount, price.currency);
+    const fee = await this.feeOf(amount, priced.currency);
 
     const repository = this.dataSource.getRepository(VenueBookingPaymentRow);
     await repository
@@ -176,16 +214,16 @@ export class VenueBookingPaymentService implements OnModuleInit {
         bookingId: booking.id,
         eventId: booking.eventId,
         businessId: booking.businessId,
-        payerUserId: facts.organizerUserId,
+        payerUserId,
         status: 'due',
-        units,
-        durationMin,
-        unitPriceMinor: price.unitPriceMinor,
+        units: priced.units,
+        durationMin: priced.durationMin,
+        unitPriceMinor: priced.unitPriceMinor,
         amountMinor: amount,
         feeMinor: Math.min(fee.amount, amount),
         feeScheduleId: fee.scheduleId,
-        currency: price.currency,
-        cancelCutoffHours: price.cancelCutoffHours,
+        currency: priced.currency,
+        cancelCutoffHours: priced.cancelCutoffHours,
         slotStart: booking.slotStart,
         slotEnd: booking.slotEnd,
         dueAt,
@@ -227,7 +265,12 @@ export class VenueBookingPaymentService implements OnModuleInit {
       row.status === 'due' && row.transactionId !== null
         ? await this.settle(row.transactionId)
         : row;
-    return view(settled ?? row, null);
+    return view(settled ?? row, null, await this.perPlayer(row.bookingId));
+  }
+
+  /** TASK-243c: a booking holding tee-time places was priced per player. */
+  private async perPlayer(bookingId: string): Promise<boolean> {
+    return (await this.tee?.holdsPlaces(bookingId)) ?? false;
   }
 
   /** Start (or resume) the card step for a due payment. */
@@ -261,7 +304,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
         .update({ id: row.id, status: 'due' }, { transactionId: result.transactionId });
       row.transactionId = result.transactionId;
       const settled = result.status === 'succeeded' ? await this.settle(result.transactionId) : row;
-      return view(settled ?? row, result.clientSecret);
+      return view(settled ?? row, result.clientSecret, await this.perPlayer(row.bookingId));
     } catch (error) {
       if (error instanceof VenueBookingBillingRejectedError) {
         throw new VenuePaymentRejectedError(
@@ -567,8 +610,21 @@ export class VenueBookingPaymentService implements OnModuleInit {
   }
 }
 
-function view(row: VenueBookingPaymentRow, clientSecret: string | null): VenueFacilityPayment {
+/** A booking's slot in whole minutes, at least one. */
+function minutesOf(booking: VenueBookingRow): number {
+  return Math.max(
+    1,
+    Math.round((booking.slotEnd.getTime() - booking.slotStart.getTime()) / MS_PER_MINUTE),
+  );
+}
+
+function view(
+  row: VenueBookingPaymentRow,
+  clientSecret: string | null,
+  perPlayer = false,
+): VenueFacilityPayment {
   return {
+    ...(perPlayer ? { basis: 'player' as const } : {}),
     id: row.id,
     bookingId: row.bookingId,
     status: row.status as VenueBookingPaymentStatus,

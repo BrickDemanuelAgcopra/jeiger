@@ -79,3 +79,8 @@ event, and RSVPs never touch venue inventory.
 - Everything ships behind the existing flags (`venue_types`, `venue_units`, `venue_instant_book`); the lane
   rules default to the old behaviour (0 minutes, no per-lane cap, `none`), so no existing venue changes.
 - Golf needs its own tables, its own refusals and a tee-sheet screen (TASK-243c, flag `venue_tee_sheets`).
+  Shipped as two migrations: the sheet and its blocks (keyed by the offer) and `venue_tee_places` (keyed by
+  the booking alone, so the suites that hand-list the booking migrations take it without the offer tables).
+  A golf request accepted at one of the sheet's tee times takes its places too; one accepted off the sheet,
+  or for more players than a tee time holds (an outing, TASK-243e), counts nothing — the course decided it
+  by hand.

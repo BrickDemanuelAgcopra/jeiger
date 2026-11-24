@@ -341,7 +341,58 @@
       "locationOnlyHint": "Un lugar donde se celebran eventos, como un parque o una pista pública. Nadie puede reservarlo; aparece como «Solo ubicación» en el formulario del evento."
     },
     "noTimezone": "Los organizadores ven este lugar como \"Disponibilidad no indicada\" hasta que tenga una zona horaria.",
-    "noTimezoneLink": "Indica la zona horaria en la página de horario"
+    "noTimezoneLink": "Indica la zona horaria en la página de horario",
+    "teeSheet": {
+      "title": "Hoja de salidas: {name}",
+      "explainer": "Tus salidas, cuántos jugadores admite cada una y quién puede compartirla. Los organizadores retienen plazas en una salida; el campo nunca se reserva entero.",
+      "none": "Aún no hay hoja de salidas: hasta que guardes una, el golf se reserva por solicitud.",
+      "firstTee": "Primera salida",
+      "lastTee": "Última salida",
+      "interval": "Minutos entre salidas",
+      "days": "Días con salidas",
+      "day": {
+        "0": "Dom",
+        "1": "Lun",
+        "2": "Mar",
+        "3": "Mié",
+        "4": "Jue",
+        "5": "Vie",
+        "6": "Sáb"
+      },
+      "players": "Jugadores por salida",
+      "playersHint": "Normalmente 4.",
+      "minPlayers": "Reserva mínima (jugadores)",
+      "pairing": "Quién puede compartir una salida",
+      "pairingOption": {
+        "open": "Cualquiera: se emparejan grupos pequeños para completarla",
+        "exclusive_option": "Emparejada, salvo que un grupo reserve la salida completa",
+        "exclusive_only": "Cada grupo tiene su propia salida"
+      },
+      "rounds": "Recorridos que vendes",
+      "sells": "Vender {holes} hoyos",
+      "price": "Precio por jugador, {holes} hoyos ({currency})",
+      "noCurrency": "Indica arriba la moneda de precios para cobrar; sin precio, el recorrido se paga en el campo.",
+      "blocks": "Salidas cerradas",
+      "noBlocks": "No hay nada cerrado próximamente.",
+      "blockLine": "{from} a {to}: {reason}",
+      "removeBlock": "Reabrir",
+      "noTimezone": "Indica la zona horaria del negocio en la página de Horario para cerrar salidas.",
+      "blockHint": "Las horas son las locales del campo ({zone}). No se ofrecen las salidas dentro del intervalo.",
+      "blockStartDate": "Desde (fecha)",
+      "blockStartTime": "Desde (hora)",
+      "blockEndDate": "Hasta (fecha)",
+      "blockEndTime": "Hasta (hora)",
+      "blockReason": "Motivo",
+      "blockNote": "Nota (opcional)",
+      "addBlock": "Cerrar estas salidas",
+      "blockSaved": "Salidas cerradas actualizadas.",
+      "reason": {
+        "closure": "Cerrado",
+        "tournament": "Torneo",
+        "maintenance": "Mantenimiento",
+        "other": "Otro"
+      }
+    }
   },
   "team": {
     "title": "Equipo",

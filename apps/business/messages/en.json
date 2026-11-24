@@ -341,7 +341,58 @@
       "locationOnlyHint": "A place events are held at, such as a park or public court. Nobody can book it; it shows as “Location only” in the event form."
     },
     "noTimezone": "Organizers see this venue as \"Availability not stated\" until it has a time zone.",
-    "noTimezoneLink": "Set the time zone on the Hours page"
+    "noTimezoneLink": "Set the time zone on the Hours page",
+    "teeSheet": {
+      "title": "Tee sheet: {name}",
+      "explainer": "Your tee times, how many players each takes and who may share one. Organizers hold places at a tee time; the course is never booked whole.",
+      "none": "No tee sheet yet: until you save one, golf is booked by request.",
+      "firstTee": "First tee time",
+      "lastTee": "Last tee time",
+      "interval": "Minutes between tee times",
+      "days": "Days you run tee times",
+      "day": {
+        "0": "Sun",
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat"
+      },
+      "players": "Players per tee time",
+      "playersHint": "Usually 4.",
+      "minPlayers": "Smallest booking (players)",
+      "pairing": "Who may share a tee time",
+      "pairingOption": {
+        "open": "Anyone: smaller groups are paired to fill it",
+        "exclusive_option": "Paired, unless a group reserves the whole tee time",
+        "exclusive_only": "Each group gets its own tee time"
+      },
+      "rounds": "Rounds you sell",
+      "sells": "Sell {holes} holes",
+      "price": "Price per player, {holes} holes ({currency})",
+      "noCurrency": "Set the pricing currency above to take payment; without a price the round is paid at the course.",
+      "blocks": "Closed tee times",
+      "noBlocks": "Nothing is closed ahead.",
+      "blockLine": "{from} to {to}: {reason}",
+      "removeBlock": "Reopen",
+      "noTimezone": "Set the listing’s time zone on the Hours page to close tee times.",
+      "blockHint": "Times are the course’s local time ({zone}). Tee times inside the span are not offered.",
+      "blockStartDate": "From (date)",
+      "blockStartTime": "From (time)",
+      "blockEndDate": "Until (date)",
+      "blockEndTime": "Until (time)",
+      "blockReason": "Why",
+      "blockNote": "Note (optional)",
+      "addBlock": "Close these tee times",
+      "blockSaved": "Closed tee times updated.",
+      "reason": {
+        "closure": "Closed",
+        "tournament": "Tournament",
+        "maintenance": "Maintenance",
+        "other": "Other"
+      }
+    }
   },
   "team": {
     "title": "Team",

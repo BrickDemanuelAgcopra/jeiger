@@ -31,6 +31,7 @@ import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { venueBookingModelOf } from '@jeiger/contracts';
 
 import { CsrfField } from '@/components/csrf-field';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -39,7 +40,14 @@ import { VenueForm, VenueTypesForm } from '@/components/venue/venue-form';
 import { VenueLayoutForm } from '@/components/venue/venue-layout-form';
 import { VenueModeForm } from '@/components/venue/venue-mode-form';
 import { can } from '@/lib/membership';
-import { businessDetail, venueLayout, venueMode, venueOffers } from '@/lib/server/business';
+import { TeeSheetForm } from '@/components/venue/tee-sheet-form';
+import {
+  businessDetail,
+  teeSheet,
+  venueLayout,
+  venueMode,
+  venueOffers,
+} from '@/lib/server/business';
 import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
 
@@ -59,6 +67,7 @@ export default async function VenuePage({
 }): Promise<React.JSX.Element> {
   const [{ businessId }, query] = await Promise.all([params, searchParams]);
   const layoutSaved = query['done'] === 'layout';
+  const teeBlockSaved = query['done'] === 'teeBlock';
   const [mine, t] = await Promise.all([membership(businessId), getTranslations('venue')]);
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
@@ -72,6 +81,7 @@ export default async function VenuePage({
       'venue_instant_book',
       'venue_facility_payment',
       'venue_location_only',
+      'venue_tee_sheets',
     ]),
   ]);
   /*
@@ -91,6 +101,18 @@ export default async function VenuePage({
           offers.data.items.some((item) => item.venueTypeId === type.id),
         )
       : [];
+  // TASK-243c: each offered type sold by player place (a golf course) has a tee sheet.
+  const golfTypes = flags.venue_tee_sheets
+    ? offeredTypes.filter((type) => venueBookingModelOf(type) === 'places')
+    : [];
+  const teeSheets = await Promise.all(
+    golfTypes.map(async (type) => ({ type, read: await teeSheet(businessId, type.id) })),
+  );
+  const currency =
+    detail.ok &&
+    typeof (detail.data.venuePricing as { currency?: unknown } | null)?.currency === 'string'
+      ? (detail.data.venuePricing as { currency: string }).currency
+      : null;
 
   return (
     <>
@@ -169,6 +191,29 @@ export default async function VenuePage({
           )}
         </Panel>
       )}
+      {teeSheets.map(({ type, read }) => (
+        <Panel
+          key={type.id}
+          title={t('teeSheet.title', { name: type.name })}
+          description={t('teeSheet.explainer')}
+        >
+          {teeBlockSaved ? (
+            <output className="mb-3 block text-sm" data-testid="tee-block-saved">
+              {t('teeSheet.blockSaved')}
+            </output>
+          ) : null}
+          {read.ok ? (
+            <TeeSheetForm
+              businessId={businessId}
+              view={read.data}
+              currency={currency}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={read.reason} />
+          )}
+        </Panel>
+      ))}
       {layout === undefined ? null : (
         <Panel title={t('units.title')} description={t('units.explainer')}>
           {layoutSaved ? (

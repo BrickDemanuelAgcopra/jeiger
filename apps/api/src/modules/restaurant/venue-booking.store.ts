@@ -134,16 +134,20 @@ export class VenueBookingStore {
       [eventId, now],
     );
     if (rows.length > 0) {
-      await manager.query(`DELETE FROM venue_cell_holds WHERE booking_id = ANY($1::uuid[])`, [
-        rows.map((row) => row.id),
-      ]);
+      const ids = rows.map((row) => row.id);
+      await manager.query(`DELETE FROM venue_cell_holds WHERE booking_id = ANY($1::uuid[])`, [ids]);
+      // TASK-243c: and its tee-time places.
+      await manager.query(`DELETE FROM venue_tee_places WHERE booking_id = ANY($1::uuid[])`, [ids]);
     }
     return rows.length;
   }
 
-  /** Make a hold's cells permanent: an accepted booking's cells do not lapse. */
+  /** Make a hold's cells (and tee-time places, TASK-243c) permanent: an accepted booking's do not lapse. */
   async keepCells(bookingId: string, manager: EntityManager): Promise<void> {
     await manager.query(`UPDATE venue_cell_holds SET expires_at = NULL WHERE booking_id = $1`, [
+      bookingId,
+    ]);
+    await manager.query(`UPDATE venue_tee_places SET expires_at = NULL WHERE booking_id = $1`, [
       bookingId,
     ]);
   }
@@ -293,6 +297,10 @@ export class VenueBookingStore {
       `DELETE FROM venue_cell_holds WHERE business_id = $1 AND expires_at IS NOT NULL AND expires_at <= $2`,
       [businessId, now],
     );
+    await manager.query(
+      `DELETE FROM venue_tee_places WHERE business_id = $1 AND expires_at IS NOT NULL AND expires_at <= $2`,
+      [businessId, now],
+    );
   }
 
   /**
@@ -336,9 +344,10 @@ export class VenueBookingStore {
     );
   }
 
-  /** Free every cell a booking holds (its unit list is kept as history). */
+  /** Free every cell a booking holds, and its tee-time places (its unit list is kept as history). */
   async releaseCells(bookingId: string, manager: EntityManager): Promise<void> {
     await manager.query(`DELETE FROM venue_cell_holds WHERE booking_id = $1`, [bookingId]);
+    await manager.query(`DELETE FROM venue_tee_places WHERE booking_id = $1`, [bookingId]);
   }
 
   /** Serialise every acceptance for one venue for the rest of this transaction. */

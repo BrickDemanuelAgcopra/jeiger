@@ -17,6 +17,7 @@ import {
   VenueLayoutSchema,
   VenueModeSchema,
   VenueOffersViewSchema,
+  VenueTeeSheetViewSchema,
   type BusinessSchedule,
   type CustomCta,
   type PageUpgrades,
@@ -26,6 +27,7 @@ import {
   type VenueLayout,
   type VenueMode,
   type VenueOffersView,
+  type VenueTeeSheetView,
 } from '@jeiger/contracts';
 
 import { z } from 'zod';
@@ -100,6 +102,17 @@ export async function venueMode(
 /** TASK-241a/b (`RST-5`): the venue's spaces and units. */
 export async function venueLayout(businessId: string): Promise<ReadResult<VenueLayout>> {
   return readApi(`/businesses/${encodeURIComponent(businessId)}/venue-spaces`, VenueLayoutSchema);
+}
+
+/** TASK-243c (`RST-7`): a golf offer's tee sheet and blocks ahead. */
+export async function teeSheet(
+  businessId: string,
+  venueTypeId: string,
+): Promise<ReadResult<VenueTeeSheetView>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/tee-sheets/${encodeURIComponent(venueTypeId)}`,
+    VenueTeeSheetViewSchema,
+  );
 }
 
 export async function venueOffers(businessId: string): Promise<ReadResult<VenueOffersView>> {

@@ -146,7 +146,11 @@ export function VenueHoldSection({
                 style={{ ...theme.type.body, color: theme.colors.foreground }}
                 testID="venue-hold-held"
               >
-                {`Held: ${hold.hold.unitIds.map((id) => labelOf.get(id) ?? 'a court').join(', ')}. ${holdTimeLeft(hold.hold.expiresAt, at)} left when you opened this.`}
+                {`Held: ${
+                  hold.tee?.held == null
+                    ? hold.hold.unitIds.map((id) => labelOf.get(id) ?? 'a court').join(', ')
+                    : `${String(hold.tee.held.places)} place${hold.tee.held.places === 1 ? '' : 's'} at the tee time${hold.tee.held.exclusive ? ', the whole tee time' : ''}`
+                }. ${holdTimeLeft(hold.hold.expiresAt, at)} left when you opened this.`}
               </Text>
               <Text style={muted}>
                 Send the invitations before the hold runs out to confirm it. If it runs out, the
@@ -166,7 +170,9 @@ export function VenueHoldSection({
           ) : hold.available ? (
             <>
               <Text style={muted}>
-                {`This venue takes instant bookings. Hold ${String(hold.unitsRequested)} court${hold.unitsRequested === 1 ? '' : 's'} for ${String(hold.holdMinutes)} minutes; sending the invitations confirms them.`}
+                {hold.tee === undefined
+                  ? `This venue takes instant bookings. Hold ${String(hold.unitsRequested)} court${hold.unitsRequested === 1 ? '' : 's'} for ${String(hold.holdMinutes)} minutes; sending the invitations confirms them.`
+                  : `This course takes instant bookings. Hold ${String(hold.unitsRequested)} place${hold.unitsRequested === 1 ? '' : 's'} at your tee time for ${String(hold.holdMinutes)} minutes; sending the invitations confirms them.`}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
                 {hold.freeUnits.map((unit) => (
@@ -226,7 +232,9 @@ export function VenueHoldSection({
                 style={{ ...theme.type.body, color: theme.colors.foreground }}
                 testID="venue-payment-amount"
               >
-                {`${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
+                {payment.basis === 'player'
+                  ? `${formatMoney(payment.amountMinor, payment.currency)} for the round: ${String(payment.units)} player${payment.units === 1 ? '' : 's'} × ${formatMoney(payment.unitPriceMinor, payment.currency)} each.`
+                  : `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
               </Text>
               <Text style={muted}>
                 This venue charges for its courts up front. The invitations go once it is paid, and

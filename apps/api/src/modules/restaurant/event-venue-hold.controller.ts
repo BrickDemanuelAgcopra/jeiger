@@ -35,8 +35,19 @@ import {
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsOptional, IsUUID } from 'class-validator';
-import type { VenueHoldOptions } from '@jeiger/contracts';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
+import { VENUE_TEE_HOLES, type VenueHoldOptions, type VenueHoldWrite } from '@jeiger/contracts';
 
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
@@ -56,6 +67,35 @@ export class VenueHoldDto {
   @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   unitIds?: string[];
+
+  @ApiPropertyOptional({ description: 'TASK-243c: places at the tee time (a golf course).' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8)
+  places?: number;
+
+  @ApiPropertyOptional({
+    description: 'TASK-243c: take the whole tee time, where the course offers it.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  exclusive?: boolean;
+
+  @ApiPropertyOptional({ enum: VENUE_TEE_HOLES, description: 'TASK-243c: the round.' })
+  @IsOptional()
+  @IsIn(VENUE_TEE_HOLES)
+  holes?: 9 | 18;
+}
+
+/** The fields that were sent, and only those (a DTO carries every field, `undefined`). */
+function holdWriteOf(body: VenueHoldDto): VenueHoldWrite {
+  return {
+    ...(body.unitIds === undefined ? {} : { unitIds: body.unitIds }),
+    ...(body.places === undefined ? {} : { places: body.places }),
+    ...(body.exclusive === undefined ? {} : { exclusive: body.exclusive }),
+    ...(body.holes === undefined ? {} : { holes: body.holes }),
+  };
 }
 
 /** A refused hold is a 409 carrying the reason the form words. */
@@ -101,11 +141,7 @@ export class EventVenueHoldController {
     @Body() body: VenueHoldDto,
   ): Promise<VenueHoldOptions> {
     return translateHold(async () =>
-      this.holds.hold(
-        principal.id,
-        params.eventId,
-        body.unitIds === undefined ? {} : { unitIds: body.unitIds },
-      ),
+      this.holds.hold(principal.id, params.eventId, holdWriteOf(body)),
     );
   }
 

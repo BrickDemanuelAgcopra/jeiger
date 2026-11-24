@@ -37,7 +37,7 @@ import {
   type VenueHoldRefusal,
   type VenueHoldWrite,
 } from '@jeiger/contracts';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 
 import { VenueOffersService } from '../business/venue/venue-offers.service.js';
 import {
@@ -57,6 +57,7 @@ import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingEvents } from './venue-booking.events.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
+import { VenueTeeService, type VenueTeePlan } from './venue-tee.service.js';
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
@@ -81,6 +82,8 @@ interface Plan {
   readonly units: VenueUnitFacts[];
   readonly count: number;
   readonly holdMinutes: number;
+  /** TASK-243c: a golf course's tee time — places are held there, never units. */
+  readonly tee: VenueTeePlan | null;
 }
 
 @Injectable()
@@ -96,6 +99,8 @@ export class VenueHoldService {
     private readonly bookingEvents: VenueBookingEvents,
     /** TASK-241d: a priced hold owes its court before Send. Absent in hand-built services. */
     @Optional() private readonly payments?: VenueBookingPaymentService,
+    /** TASK-243c: golf tee times. Absent in hand-built services: a golf course is then never held. */
+    @Optional() private readonly tee?: VenueTeeService,
   ) {}
 
   /** May this event hold its venue now, what is free for its slot, and the hold it has. */
@@ -111,6 +116,8 @@ export class VenueHoldService {
     const live = liveHold(active, now);
 
     if (typeof planned === 'string') {
+      // TASK-243c: a start between tee times still shows the day's tee times to move to.
+      const tee = planned === 'no_tee_time' ? await this.teeOptionsAway(facts, now) : undefined;
       return {
         available: false,
         refusal: planned,
@@ -118,6 +125,35 @@ export class VenueHoldService {
         unitsRequested: facts.unitsRequested ?? 1,
         freeUnits: [],
         hold: live === null ? null : await this.holdView(live),
+        ...(tee === undefined ? {} : { tee }),
+      };
+    }
+    if (planned.tee !== null && this.tee !== undefined) {
+      const teeTime = planned.tee.teeTime;
+      const options = await this.tee.holdOptions(
+        planned.venueId,
+        planned.tee.venueTypeId,
+        planned.tee.offer,
+        planned.slot.start,
+        teeTime,
+        live?.id ?? null,
+        now,
+      );
+      const here = options.teeTimes.find((time) => Date.parse(time.at) === teeTime.getTime());
+      const blocked = active !== null && live === null && active.status !== 'held';
+      const refusal: VenueHoldRefusal | null = blocked
+        ? 'already_booked'
+        : (here?.free ?? 0) < options.minPlayers
+          ? 'tee_full'
+          : null;
+      return {
+        available: refusal === null,
+        refusal,
+        holdMinutes,
+        unitsRequested: teePlacesAsked(facts.partySize, options),
+        freeUnits: [],
+        hold: live === null ? null : await this.holdView(live),
+        tee: options,
       };
     }
     const holds = await this.store.cellHolds(
@@ -166,6 +202,9 @@ export class VenueHoldService {
     const holdMinutes = await this.config.get('venue.hold_minutes');
     const planned = await this.plan(facts, holdMinutes, now);
     if (typeof planned === 'string') throw new VenueHoldRefusedError(planned);
+    if (planned.tee !== null) {
+      return this.holdTee(userId, eventId, facts, planned, planned.tee, input, now);
+    }
     // TASK-243b: picking units by hand cannot go below the people-per-unit floor;
     // fewer ids than that are refused as `unit_taken` by `pickVenueUnits`.
     const count =
@@ -179,21 +218,7 @@ export class VenueHoldService {
     let held: VenueBookingRow;
     try {
       held = await this.dataSource.transaction(async (manager) => {
-        await this.store.lockVenue(planned.venueId, manager);
-        await this.store.expireLapsedHolds(eventId, now, manager);
-        await this.store.deleteLapsedHolds(planned.venueId, now, manager);
-
-        const standing = await this.store.findActiveForEvent(eventId, manager);
-        if (standing !== null) {
-          if (standing.status !== 'held') throw new VenueHoldRefusedError('already_booked');
-          // Holding again replaces the hold: other courts, or a fresh window.
-          await this.store.update(
-            standing.id,
-            { status: 'cancelled', holdExpiresAt: null },
-            manager,
-          );
-          await this.store.releaseCells(standing.id, manager);
-        }
+        await this.clearForHold(eventId, planned.venueId, now, manager);
 
         const holds = await this.store.cellHolds(
           planned.venueId,
@@ -260,6 +285,115 @@ export class VenueHoldService {
    * ---------------------------------------------------------------- private
    */
 
+  /**
+   * Under the venue lock: settle this event's lapsed holds, free the venue's
+   * lapsed cells and places, and cancel a standing hold — holding again
+   * replaces it (other courts, another round, or a fresh window). A booking
+   * that is more than a hold is `already_booked`.
+   */
+  private async clearForHold(
+    eventId: string,
+    venueId: string,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<void> {
+    await this.store.lockVenue(venueId, manager);
+    await this.store.expireLapsedHolds(eventId, now, manager);
+    await this.store.deleteLapsedHolds(venueId, now, manager);
+    const standing = await this.store.findActiveForEvent(eventId, manager);
+    if (standing !== null) {
+      if (standing.status !== 'held') throw new VenueHoldRefusedError('already_booked');
+      await this.store.update(standing.id, { status: 'cancelled', holdExpiresAt: null }, manager);
+      await this.store.releaseCells(standing.id, manager);
+    }
+  }
+
+  /**
+   * TASK-243c: hold places at the event's tee time — `places` of them (the
+   * party, inside the course's smallest and largest booking), or the whole tee
+   * time where the course offers it — for the hold window, as a court hold is.
+   */
+  private async holdTee(
+    userId: string,
+    eventId: string,
+    facts: EventBookingFacts,
+    planned: Plan,
+    tee: VenueTeePlan,
+    input: VenueHoldWrite,
+    now: Date,
+  ): Promise<VenueHoldOptions> {
+    const service = this.tee;
+    if (service === undefined) throw new VenueHoldRefusedError('not_instant');
+    const { sheet } = tee.offer;
+    const places = input.places ?? teePlacesAsked(facts.partySize, sheet);
+    const expiresAt = new Date(now.getTime() + planned.holdMinutes * MS_PER_MINUTE);
+
+    let held: VenueBookingRow;
+    try {
+      held = await this.dataSource.transaction(async (manager) => {
+        await this.clearForHold(eventId, planned.venueId, now, manager);
+        const row = await this.store.insertHold(
+          {
+            eventId,
+            businessId: planned.venueId,
+            slotStart: planned.slot.start,
+            slotEnd: planned.slot.end,
+            partySize: facts.partySize,
+            preorder: [],
+          },
+          expiresAt,
+          manager,
+        );
+        const refusal = await service.take(
+          tee,
+          row,
+          { places, exclusive: input.exclusive ?? false, holes: input.holes },
+          expiresAt,
+          now,
+          manager,
+        );
+        if (refusal === 'tee_full') throw new VenueHoldRefusedError('tee_full');
+        if (refusal === 'exclusive_not_offered') {
+          throw new VenueBookingRejectedError(
+            'invalid',
+            'This course does not sell a whole tee time to one group.',
+          );
+        }
+        if (refusal === 'group_size') {
+          throw new VenueBookingRejectedError(
+            'invalid',
+            `A tee time here takes ${sheet.minPlayers} to ${sheet.playersPerTeeTime} players.`,
+          );
+        }
+        return row;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === UNIQUE_VIOLATION) {
+        throw new VenueHoldRefusedError('already_booked');
+      }
+      throw error;
+    }
+
+    await this.bookingEvents.updated(held, userId);
+    await this.payments?.openFor(held, facts, expiresAt);
+    return this.options(userId, eventId, now);
+  }
+
+  /** A golf event whose start is not a tee time: the day's tee times, to move it to one. */
+  private async teeOptionsAway(
+    facts: EventBookingFacts,
+    now: Date,
+  ): Promise<VenueHoldOptions['tee']> {
+    const venueId = facts.venueBusinessId;
+    const typeId = facts.venueSetupTypeId ?? null;
+    if (this.tee === undefined || venueId === null || typeId === null || facts.startsAt === null) {
+      return undefined;
+    }
+    const offer = await this.tee.offerFor(venueId, typeId);
+    if (offer === undefined) return undefined;
+    return this.tee.holdOptions(venueId, typeId, offer, facts.startsAt, null, null, now);
+  }
+
   private async organizerFacts(userId: string, eventId: string): Promise<EventBookingFacts> {
     const facts = await this.events.factsFor(eventId);
     if (facts?.organizerUserId !== userId) {
@@ -289,14 +423,35 @@ export class VenueHoldService {
       return 'notice';
     }
 
+    const slot = {
+      start: facts.startsAt,
+      end: new Date(facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE),
+    };
+    const rules = await this.units.laneRules(venueId, typeId);
+    // TASK-243a/c: a `places` type (a golf course) is never held as an exclusive
+    // unit: it holds places at one of its sheet's tee times, or takes requests.
+    if (rules.bookingModel !== 'exclusive') {
+      const tee = this.tee;
+      const golf = tee === undefined ? undefined : await tee.offerFor(venueId, typeId);
+      if (tee === undefined || golf === undefined) return 'not_instant';
+      const teePlan = await tee.planFor(venueId, typeId, golf, facts.startsAt);
+      if (teePlan === 'no_tee_time') return 'no_tee_time';
+      return {
+        facts,
+        venueId,
+        slot,
+        cellSlot: slot,
+        rules,
+        units: [],
+        count: 0,
+        holdMinutes,
+        tee: teePlan,
+      };
+    }
     const units = (await this.units.unitsOf(venueId, typeId)).filter(
       (unit) => unit.status === 'active',
     );
     if (units.length === 0) return 'unit_taken';
-    // TASK-243a: a `places` type (a golf course) is never held as an exclusive
-    // unit — until tee sheets ship (TASK-243c) it takes requests only.
-    const rules = await this.units.laneRules(venueId, typeId);
-    if (rules.bookingModel !== 'exclusive') return 'not_instant';
     // TASK-243b: at least ⌈party ÷ people per unit⌉ units (8 bowlers at 6 a lane: 2).
     const count = venueUnitsNeeded({
       requested: facts.unitsRequested ?? 1,
@@ -304,10 +459,6 @@ export class VenueHoldService {
       maxPerUnit: rules.maxPerUnit,
     });
     if (units.length < count) return 'unit_taken';
-    const slot = {
-      start: facts.startsAt,
-      end: new Date(facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE),
-    };
     return {
       facts,
       venueId,
@@ -317,6 +468,7 @@ export class VenueHoldService {
       units,
       count,
       holdMinutes,
+      tee: null,
     };
   }
 
@@ -327,6 +479,14 @@ export class VenueHoldService {
       unitIds: (await this.store.unitIdsFor([row.id])).get(row.id) ?? [],
     };
   }
+}
+
+/** Places a golf hold asks for by default: the party, inside the course's smallest and largest booking. */
+function teePlacesAsked(
+  partySize: number,
+  sheet: { readonly minPlayers: number; readonly playersPerTeeTime: number },
+): number {
+  return Math.min(sheet.playersPerTeeTime, Math.max(sheet.minPlayers, partySize, 1));
 }
 
 /** The booking if it is a hold still standing at `now`, else null. */
