@@ -171,20 +171,16 @@ export function parseTeeBlockForm(form: FormData, timezone: string): TeeBlockRea
   if (!parsed.success) {
     return {
       ok: false,
-      fieldErrors: fieldErrorsFromZod(parsed.error).map((error) =>
-        error.path === 'endsAt'
+      fieldErrors: fieldErrorsFromZod(parsed.error).map(({ path, code }) =>
+        path === 'endsAt'
           ? {
-              ...error,
               path: TEE_BLOCK_CONTROL.endDate,
+              code,
               message: 'The block must end after it starts.',
             }
-          : error.path === 'reason'
-            ? { ...error, path: TEE_BLOCK_CONTROL.reason, message: 'Choose what the block is for.' }
-            : {
-                ...error,
-                path: TEE_BLOCK_CONTROL.note,
-                message: 'Keep the note to 200 characters.',
-              },
+          : path === 'reason'
+            ? { path: TEE_BLOCK_CONTROL.reason, code, message: 'Choose what the block is for.' }
+            : { path: TEE_BLOCK_CONTROL.note, code, message: 'Keep the note to 200 characters.' },
       ),
     };
   }

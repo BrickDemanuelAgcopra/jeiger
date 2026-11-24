@@ -2365,7 +2365,7 @@
         "notice": "Es demasiado pronto para una reserva instantánea en este local, así que se le pregunta al enviar.",
         "unit_taken": "No hay suficientes pistas libres en ese horario. Cambia la hora o se preguntará al local al enviar.",
         "already_booked": "Este evento ya tiene una solicitud o reserva en el local.",
-        "no_tee_time": "Este inicio no es una de las salidas del campo. Mueve el inicio a una salida de abajo, o se consultará al campo cuando envíes.",
+        "no_tee_time": "Este inicio no es una de las salidas del campo. Mueve el inicio a una salida, o se consultará al campo cuando envíes.",
         "tee_full": "No quedan suficientes plazas en esta salida. Cambia la hora, o se consultará al campo cuando envíes."
       },
       "tee": {
