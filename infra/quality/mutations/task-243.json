@@ -1,0 +1,50 @@
+{
+  "$comment": "TASK-243a/b mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "mutations": [
+    {
+      "id": "contiguous-run-span",
+      "file": "packages/contracts/src/venue-units.ts",
+      "find": "  return Math.max(...cells) - Math.min(...cells) + 1 === distinct.size;",
+      "replace": "  return distinct.size > 0;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-lane-rules.test.ts"
+    },
+    {
+      "id": "adjacency-required-refuses",
+      "file": "packages/contracts/src/venue-units.ts",
+      "find": "    if (run !== null || adjacency === 'required') return run;",
+      "replace": "    if (run !== null) return run;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-lane-rules.test.ts"
+    },
+    {
+      "id": "units-needed-per-unit",
+      "file": "packages/contracts/src/venue-units.ts",
+      "find": "  return Math.max(requested, Math.ceil(Math.max(0, input.partySize) / max));",
+      "replace": "  return requested;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-lane-rules.test.ts"
+    },
+    {
+      "id": "hold-places-model",
+      "file": "apps/api/src/modules/restaurant/venue-hold.service.ts",
+      "find": "    if (rules.bookingModel !== 'exclusive') return 'not_instant';",
+      "replace": "    if (rules.bookingModel === 'exclusive' && false) return 'not_instant';",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-hold.test.ts"
+    },
+    {
+      "id": "hold-turnaround",
+      "file": "apps/api/src/modules/restaurant/venue-hold.service.ts",
+      "find": "      cellSlot: venueHoldSlot(slot, rules.turnaroundMinutes),",
+      "replace": "      cellSlot: slot,",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-hold.test.ts"
+    }
+  ]
+}

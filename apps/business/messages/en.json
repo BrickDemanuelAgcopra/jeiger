@@ -298,7 +298,18 @@
       "price": "Price per {noun} per hour ({currency})",
       "priceHint": "Set, organizers pay for the courts up front before inviting players. Leave empty for no price.",
       "cutoff": "Refund cut-off (hours before the start)",
-      "cutoffHint": "An organizer who cancels later than this is not refunded. Leave empty to always refund."
+      "cutoffHint": "An organizer who cancels later than this is not refunded. Leave empty to always refund.",
+      "turnaround": "Turnaround after each booking (minutes)",
+      "turnaroundHint": "The {noun} stays unavailable this long after a booking ends, for resetting and cleaning.",
+      "perUnit": "Most people per {noun}",
+      "perUnitHint": "Sets the fewest needed for a group: 8 bowlers at 6 a lane need 2 lanes. Leave empty for no limit.",
+      "adjacency": "Several {noun}s for one group",
+      "adjacencyOption": {
+        "none": "Any free ones",
+        "preferred": "Side by side when free",
+        "required": "Always side by side"
+      },
+      "placesNote": "Sold by player place at a start time, not as a whole unit. Organizers send a request until tee sheets are available."
     },
     "units": {
       "title": "Courts & spaces",

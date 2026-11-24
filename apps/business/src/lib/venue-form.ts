@@ -177,7 +177,16 @@ export const VENUE_TYPE_FIELD = 'venueType';
 /** `type.<id>`, `type.<id>.units`, `type.<id>.instant`, `type.<id>.notice`, `type.<id>.detail.<key>`. */
 export function venueTypeControl(
   typeId: string,
-  rest?: 'units' | 'instant' | 'notice' | 'price' | 'cutoff' | `detail.${string}`,
+  rest?:
+    | 'units'
+    | 'instant'
+    | 'notice'
+    | 'price'
+    | 'cutoff'
+    | 'turnaround'
+    | 'perUnit'
+    | 'adjacency'
+    | `detail.${string}`,
 ): string {
   return rest === undefined ? `type.${typeId}` : `type.${typeId}.${rest}`;
 }
@@ -193,6 +202,9 @@ export interface VenueOffersForm {
       readonly minNoticeHours?: unknown;
       readonly unitPriceMinor?: unknown;
       readonly cancelCutoffHours?: unknown;
+      readonly turnaroundMinutes?: unknown;
+      readonly maxPerUnit?: unknown;
+      readonly adjacency?: unknown;
     }[];
   };
   /** `body.items[i].venueTypeId`, for turning an index back into a card. */
@@ -251,6 +263,11 @@ export function parseVenueOffersForm(
     // saved without it (off, the API's default notice).
     const instantDrawn = form.has(venueTypeControl(type.id, 'notice'));
     const rawNotice = String(form.get(venueTypeControl(type.id, 'notice')) ?? '').trim();
+    // TASK-243b: the lane rules, drawn for a type sold as exclusive units only.
+    const rulesDrawn = form.has(venueTypeControl(type.id, 'turnaround'));
+    const rawTurnaround = String(form.get(venueTypeControl(type.id, 'turnaround')) ?? '').trim();
+    const rawPerUnit = String(form.get(venueTypeControl(type.id, 'perUnit')) ?? '').trim();
+    const rawAdjacency = String(form.get(venueTypeControl(type.id, 'adjacency')) ?? '').trim();
     items.push({
       venueTypeId: type.id,
       units: /^\d+$/u.test(rawUnits) ? Number(rawUnits) : rawUnits,
@@ -259,6 +276,23 @@ export function parseVenueOffersForm(
         ? {
             instantBook: form.get(venueTypeControl(type.id, 'instant')) === 'on',
             minNoticeHours: /^\d+$/u.test(rawNotice) ? Number(rawNotice) : rawNotice,
+          }
+        : {}),
+      ...(rulesDrawn
+        ? {
+            turnaroundMinutes:
+              rawTurnaround === ''
+                ? 0
+                : /^\d+$/u.test(rawTurnaround)
+                  ? Number(rawTurnaround)
+                  : rawTurnaround,
+            maxPerUnit:
+              rawPerUnit === ''
+                ? null
+                : /^\d+$/u.test(rawPerUnit)
+                  ? Number(rawPerUnit)
+                  : rawPerUnit,
+            adjacency: rawAdjacency === '' ? 'none' : rawAdjacency,
           }
         : {}),
       ...(priceDrawn
@@ -296,6 +330,9 @@ export function venueOfferControlOf(path: string, order: readonly string[]): str
   if (rest === 'minNoticeHours') return venueTypeControl(typeId, 'notice');
   if (rest === 'unitPriceMinor') return venueTypeControl(typeId, 'price');
   if (rest === 'cancelCutoffHours') return venueTypeControl(typeId, 'cutoff');
+  if (rest === 'turnaroundMinutes') return venueTypeControl(typeId, 'turnaround');
+  if (rest === 'maxPerUnit') return venueTypeControl(typeId, 'perUnit');
+  if (rest === 'adjacency') return venueTypeControl(typeId, 'adjacency');
   const detail = rest === undefined ? null : /^details\.(.+)$/u.exec(rest);
   if (detail !== null && detail[1] !== undefined) {
     return venueTypeControl(typeId, `detail.${detail[1]}`);

@@ -19,7 +19,11 @@ import type {
   OpenSystemThreadInput,
   OpenedThread,
 } from '../../../../src/modules/social/inbox/business-threads.port.js';
-import type { VenueUnitFacts } from '../../../../src/modules/business/venue/venue-units.service.js';
+import {
+  DEFAULT_VENUE_LANE_RULES,
+  type VenueLaneRules,
+  type VenueUnitFacts,
+} from '../../../../src/modules/business/venue/venue-units.service.js';
 import type { VenueBookingRow } from '../../../../src/modules/restaurant/entities/venue-booking.entity.js';
 import { VenueBookingEvents } from '../../../../src/modules/restaurant/venue-booking.events.js';
 import { VenueBookingService } from '../../../../src/modules/restaurant/venue-booking.service.js';
@@ -447,6 +451,8 @@ export interface HarnessOptions {
   /** TASK-241a/b: the venue's units, and whether `venue_units` is on. */
   readonly units?: readonly VenueUnitFacts[];
   readonly unitsOn?: boolean;
+  /** TASK-243b: the offer's lane rules; absent, the behaviour before them. */
+  readonly laneRules?: Partial<VenueLaneRules>;
 }
 
 export function harness(options: HarnessOptions = {}): Harness {
@@ -523,6 +529,10 @@ export function harness(options: HarnessOptions = {}): Harness {
           businessId === VENUE && (venueTypeId === undefined || unit.venueTypeId === venueTypeId),
       ),
     ),
+    laneRules: vi.fn(async (): Promise<VenueLaneRules> => ({
+      ...DEFAULT_VENUE_LANE_RULES,
+      ...options.laneRules,
+    })),
   };
   const flags = { isOn: async (key: string) => key === 'venue_units' && options.unitsOn === true };
 

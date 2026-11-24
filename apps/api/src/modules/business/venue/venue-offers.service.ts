@@ -18,6 +18,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
   compactVenueDetails,
+  venueBookingModelOf,
   venueDetailsProblems,
   venueTier,
   venueTierAtLeast,
@@ -86,6 +87,9 @@ export class VenueOffersService {
       minNoticeHours: row.minNoticeHours,
       unitPriceMinor: row.unitPriceMinor,
       cancelCutoffHours: row.cancelCutoffHours,
+      turnaroundMinutes: row.turnaroundMinutes,
+      maxPerUnit: row.maxPerUnit,
+      adjacency: row.adjacency,
     }));
   }
 
@@ -251,7 +255,22 @@ export class VenueOffersService {
         minNoticeHours: item.minNoticeHours ?? DEFAULT_MIN_NOTICE_HOURS,
         unitPriceMinor: item.unitPriceMinor ?? null,
         cancelCutoffHours: item.cancelCutoffHours ?? null,
+        turnaroundMinutes: item.turnaroundMinutes ?? 0,
+        maxPerUnit: item.maxPerUnit ?? null,
+        adjacency: item.adjacency ?? ('none' as const),
       };
+    });
+    // TASK-243a (ADR-181 §3): a `places` type (a golf course) is sold by player
+    // place at a tee time, never held whole — no instant booking until tee sheets.
+    items.forEach((item, index) => {
+      const type = open.get(item.venueTypeId);
+      if (item.instantBook && type !== undefined && venueBookingModelOf(type) === 'places') {
+        problems.push({
+          path: `items.${index}.instantBook`,
+          code: 'not_available',
+          message: `${type.name} is booked by request until tee sheets are available.`,
+        });
+      }
     });
     // TASK-241d: a court price is in the venue's pricing currency, so there must be one.
     const currency = (business.venuePricing as { currency?: unknown } | null)?.currency;
@@ -308,6 +327,9 @@ export class VenueOffersService {
             minNoticeHours: item.minNoticeHours,
             unitPriceMinor: item.unitPriceMinor,
             cancelCutoffHours: item.cancelCutoffHours,
+            turnaroundMinutes: item.turnaroundMinutes,
+            maxPerUnit: item.maxPerUnit,
+            adjacency: item.adjacency,
           })),
         );
       }

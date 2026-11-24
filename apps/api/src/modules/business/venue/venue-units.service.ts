@@ -29,7 +29,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   defaultVenueUnitLabel,
+  venueBookingModelOf,
   VenueLayoutWriteSchema,
+  VenueUnitAdjacencySchema,
+  type VenueBookingModel,
+  type VenueUnitAdjacency,
   type FieldError,
   type VenueLayout,
   type VenueLayoutWrite,
@@ -58,6 +62,23 @@ export interface VenueUnitFacts {
   readonly status: VenueUnitStatus;
   readonly position: number;
 }
+
+/** TASK-243b: how a venue allocates one type's units (`VenueUnitsService.laneRules`). */
+export interface VenueLaneRules {
+  readonly turnaroundMinutes: number;
+  readonly maxPerUnit: number | null;
+  readonly adjacency: VenueUnitAdjacency;
+  /** TASK-243a: a `places` type (golf) is never allocated units exclusively. */
+  readonly bookingModel: VenueBookingModel;
+}
+
+/** The rules of a venue that states none: the behaviour before TASK-243b. */
+export const DEFAULT_VENUE_LANE_RULES: VenueLaneRules = {
+  turnaroundMinutes: 0,
+  maxPerUnit: null,
+  adjacency: 'none',
+  bookingModel: 'exclusive',
+};
 
 /** A layout whose parts do not fit the venue: one field error per problem. */
 export class VenueLayoutProblemsError extends Error {
@@ -96,6 +117,34 @@ export class VenueUnitsService {
   async unitsOf(businessId: string, venueTypeId?: string): Promise<VenueUnitFacts[]> {
     await this.ensure(businessId);
     return this.facts(businessId, venueTypeId);
+  }
+
+  /**
+   * TASK-243b (`RST-6`, ADR-181 §1): how this venue allocates units of one
+   * type — the offer's turnaround, people per unit and adjacency — and the
+   * type's booking model (TASK-243a). A type the venue does not offer reads
+   * as the old behaviour.
+   */
+  async laneRules(businessId: string, venueTypeId: string): Promise<VenueLaneRules> {
+    const [rows, type] = await Promise.all([
+      this.dataSource.query<
+        { turnaround_minutes: number; max_per_unit: number | null; adjacency: string }[]
+      >(
+        `SELECT turnaround_minutes, max_per_unit, adjacency
+           FROM business_venue_types
+          WHERE business_id = $1 AND venue_type_id = $2`,
+        [businessId, venueTypeId],
+      ),
+      this.types.get(venueTypeId),
+    ]);
+    const row = rows[0];
+    const adjacency = VenueUnitAdjacencySchema.safeParse(row?.adjacency);
+    return {
+      turnaroundMinutes: row === undefined ? 0 : Number(row.turnaround_minutes),
+      maxPerUnit: row?.max_per_unit == null ? null : Number(row.max_per_unit),
+      adjacency: adjacency.success ? adjacency.data : 'none',
+      bookingModel: type === undefined ? 'exclusive' : venueBookingModelOf(type),
+    };
   }
 
   /*

@@ -1,0 +1,5 @@
+- [ ] TASK-243c · RST-7 · **Golf tee sheets and player-place bookings** (ADR-181 §3).
+- **Scope:** `venue_tee_sheets` (first/last tee local time, interval, days, players per tee time, min booking, holes products, pairing policy, price per player per product), `venue_tee_blocks` (closures, tournaments, maintenance), `venue_tee_places` (booking_id, tee_time, places, exclusive); derived tee times in the listing's zone (pure contracts `teeTimesOn`); capacity summed under the venue advisory lock; `GET /businesses/:id/tee-times?date&players`, a tee-time hold through the existing `held` booking; facility payment per player; Business ▸ Tee sheet screen; web Create Event tee-time + places picker ("Book N places" vs "Reserve an exclusive group" only when offered, pairing disclosure); flag `venue_tee_sheets` (off).
+- **Acceptance:** an 08:00 tee time of 4 sells 2 places to one event and 2 to another; a third booking is refused; an exclusive group is offered only under `exclusive_option`; CI run id green.
+
+Part: Part G

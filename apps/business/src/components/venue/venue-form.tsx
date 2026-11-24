@@ -22,9 +22,13 @@
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  VENUE_MAX_PER_UNIT_MAX,
   VENUE_TEXT_MAX,
+  VENUE_TURNAROUND_MAX,
   VENUE_TYPE_KINDS,
+  VENUE_UNIT_ADJACENCIES,
   VENUE_UNITS_MAX,
+  venueBookingModelOf,
   type VenueDetailValue,
   type VenueFieldDef,
   type VenueOffersView,
@@ -394,6 +398,45 @@ export function VenueTypesForm({
                             />
                           </>
                         ) : null}
+                        {venueBookingModelOf(type) === 'exclusive' ? (
+                          <>
+                            <Input
+                              name={venueTypeControl(type.id, 'turnaround')}
+                              type="number"
+                              min={0}
+                              max={VENUE_TURNAROUND_MAX}
+                              inputMode="numeric"
+                              label={t('turnaround')}
+                              hint={t('turnaroundHint', { noun: type.unitNoun })}
+                              defaultValue={offer?.turnaroundMinutes ?? 0}
+                              error={errorOf(venueTypeControl(type.id, 'turnaround'))}
+                            />
+                            <Input
+                              name={venueTypeControl(type.id, 'perUnit')}
+                              type="number"
+                              min={1}
+                              max={VENUE_MAX_PER_UNIT_MAX}
+                              inputMode="numeric"
+                              label={t('perUnit', { noun: type.unitNoun })}
+                              hint={t('perUnitHint')}
+                              defaultValue={offer?.maxPerUnit ?? ''}
+                              error={errorOf(venueTypeControl(type.id, 'perUnit'))}
+                            />
+                            <Select
+                              name={venueTypeControl(type.id, 'adjacency')}
+                              label={t('adjacency', { noun: type.unitNoun })}
+                              defaultValue={offer?.adjacency ?? 'none'}
+                              options={VENUE_UNIT_ADJACENCIES.map((value) => ({
+                                value,
+                                label: t(`adjacencyOption.${value}`),
+                              }))}
+                            />
+                          </>
+                        ) : (
+                          <p className="type-caption text-foreground-muted sm:col-span-2">
+                            {t('placesNote')}
+                          </p>
+                        )}
                         {type.facilityFields.map((field) => {
                           const name = venueTypeControl(type.id, `detail.${field.key}`);
                           return (

@@ -11,7 +11,12 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { TaxonomyStatus, VenueFieldDef, VenueTypeKind } from '@jeiger/contracts';
+import type {
+  TaxonomyStatus,
+  VenueBookingModel,
+  VenueFieldDef,
+  VenueTypeKind,
+} from '@jeiger/contracts';
 
 @Entity({ name: 'venue_types' })
 export class VenueTypeRow {
@@ -32,6 +37,10 @@ export class VenueTypeRow {
 
   @Column({ name: 'unit_noun', type: 'text' })
   unitNoun!: string;
+
+  /** TASK-243a (ADR-181): `exclusive` units by time, or `places` at a start (golf). */
+  @Column({ name: 'booking_model', type: 'text', default: 'exclusive' })
+  bookingModel!: VenueBookingModel;
 
   @Column({ type: 'text' })
   status!: TaxonomyStatus;

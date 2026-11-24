@@ -5,7 +5,7 @@
  */
 
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
-import type { VenueDetails } from '@jeiger/contracts';
+import type { VenueDetails, VenueUnitAdjacency } from '@jeiger/contracts';
 
 @Entity({ name: 'business_venue_types' })
 export class BusinessVenueTypeRow {
@@ -44,6 +44,18 @@ export class BusinessVenueTypeRow {
   /** TASK-241d: refunded when cancelled at least this long before; null: always. */
   @Column({ name: 'cancel_cutoff_hours', type: 'smallint', nullable: true })
   cancelCutoffHours!: number | null;
+
+  /** TASK-243b: minutes the units stay taken after a booking's slot (a lane's turnaround). */
+  @Column({ name: 'turnaround_minutes', type: 'smallint', default: 0 })
+  turnaroundMinutes!: number;
+
+  /** TASK-243b: the most people one unit takes (bowlers per lane); null: no cap. */
+  @Column({ name: 'max_per_unit', type: 'smallint', nullable: true })
+  maxPerUnit!: number | null;
+
+  /** TASK-243b: whether a multi-unit booking takes neighbouring units. */
+  @Column({ type: 'text', default: 'none' })
+  adjacency!: VenueUnitAdjacency;
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;

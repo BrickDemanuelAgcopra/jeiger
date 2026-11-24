@@ -9,7 +9,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { VenueUnitFacts } from '../../../src/modules/business/venue/venue-units.service.js';
+import {
+  DEFAULT_VENUE_LANE_RULES,
+  type VenueLaneRules,
+  type VenueUnitFacts,
+} from '../../../src/modules/business/venue/venue-units.service.js';
 import type { EventBookingFacts } from '../../../src/modules/event/bookings/event-bookings.port.js';
 import {
   VenueHoldRefusedError,
@@ -46,6 +50,8 @@ interface Options {
   readonly tier?: 'listed' | 'claimed' | 'verified' | 'licensed';
   readonly notice?: number;
   readonly facts?: Partial<EventBookingFacts>;
+  /** TASK-243b: the offer's lane rules. */
+  readonly rules?: Partial<VenueLaneRules>;
 }
 
 function setup(options: Options = {}) {
@@ -78,7 +84,13 @@ function setup(options: Options = {}) {
         tier: options.tier ?? 'verified',
       }),
     } as never,
-    { unitsOf: async () => UNITS } as never,
+    {
+      unitsOf: async () => UNITS,
+      laneRules: async (): Promise<VenueLaneRules> => ({
+        ...DEFAULT_VENUE_LANE_RULES,
+        ...options.rules,
+      }),
+    } as never,
     {
       isOn: async (key: string) => key === 'venue_instant_book' && (options.flag ?? true),
     } as never,
@@ -203,5 +215,54 @@ describe('instant booking holds (TASK-241c)', () => {
     await holds.release(ORGANIZER, EVENT, NOW);
     expect(store.active()).toHaveLength(0);
     expect(store.cells).toHaveLength(0);
+  });
+});
+
+/*
+ * TASK-243a/b (`RST-6`, PRD §12 q1350, ADR-181): the same four courts read as
+ * lanes in a row — a golf course is never held, a bowling group gets enough
+ * lanes for its size, side by side when asked, and the lanes stay taken
+ * through the turnaround.
+ */
+describe('golf and bowling rules on a hold (TASK-243a/b)', () => {
+  it('never holds a type sold by player place (a golf course): the form sends a request', async () => {
+    const { holds, store } = setup({ rules: { bookingModel: 'places' } });
+    expect(await refusalOf(() => holds.hold(ORGANIZER, EVENT, {}, NOW))).toBe('not_instant');
+    expect((await holds.options(ORGANIZER, EVENT, NOW)).refusal).toBe('not_instant');
+    expect(store.active()).toHaveLength(0);
+  });
+
+  it('asks for ⌈party ÷ people per lane⌉ lanes: 7 bowlers at 3 a lane take 3', async () => {
+    const { holds } = setup({
+      rules: { maxPerUnit: 3 },
+      facts: { unitsRequested: 1, partySize: 7 },
+    });
+    expect((await holds.options(ORGANIZER, EVENT, NOW)).unitsRequested).toBe(3);
+    // Picking two by hand is below the floor of three.
+    expect(
+      await refusalOf(() => holds.hold(ORGANIZER, EVENT, { unitIds: ['pb-1', 'pb-2'] }, NOW)),
+    ).toBe('unit_taken');
+    const held = await holds.hold(ORGANIZER, EVENT, {}, NOW);
+    expect(held.hold?.unitIds).toEqual(['pb-1', 'pb-2', 'pb-3']);
+  });
+
+  it('holds the lanes through the turnaround, leaving the booking’s own slot alone', async () => {
+    const { holds, store } = setup({ rules: { turnaroundMinutes: 15 } });
+    await holds.hold(ORGANIZER, EVENT, {}, NOW);
+    const [row] = store.active();
+    const end = new Date(STARTS.getTime() + 120 * 60_000);
+    expect(row?.slotEnd.getTime()).toBe(end.getTime());
+    expect(store.cells.every((cell) => cell.end.getTime() === end.getTime() + 15 * 60_000)).toBe(
+      true,
+    );
+  });
+
+  it('takes side-by-side lanes when the offer requires them, and refuses lanes that are not', async () => {
+    const { holds } = setup({ rules: { adjacency: 'required' } });
+    expect(
+      await refusalOf(() => holds.hold(ORGANIZER, EVENT, { unitIds: ['pb-1', 'pb-3'] }, NOW)),
+    ).toBe('unit_taken');
+    const held = await holds.hold(ORGANIZER, EVENT, { unitIds: ['pb-2', 'pb-3'] }, NOW);
+    expect(held.hold?.unitIds).toEqual(['pb-2', 'pb-3']);
   });
 });

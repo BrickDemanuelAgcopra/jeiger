@@ -40,6 +40,27 @@ export const VENUE_TYPE_KINDS = ['sport', 'hospitality'] as const;
 export const VenueTypeKindSchema = z.enum(VENUE_TYPE_KINDS);
 export type VenueTypeKind = z.infer<typeof VenueTypeKindSchema>;
 
+/**
+ * How a type's inventory is sold (TASK-243a, ADR-181, PRD §12 q1350):
+ *
+ * - `exclusive`: one resource for a defined interval — a court, a lane, a room.
+ *   Units over cells, held exclusively (`RST-5`).
+ * - `places`: a number of participant places at a scheduled start — a golf tee
+ *   time. Never an exclusive rental of the whole course: until tee sheets ship
+ *   (TASK-243c), a `places` type takes requests only — no units are assigned and
+ *   no instant hold is made.
+ */
+export const VENUE_BOOKING_MODELS = ['exclusive', 'places'] as const;
+export const VenueBookingModelSchema = z.enum(VENUE_BOOKING_MODELS);
+export type VenueBookingModel = z.infer<typeof VenueBookingModelSchema>;
+
+/** A type's booking model; absent (a reader's fixture from before TASK-243a) is `exclusive`. */
+export function venueBookingModelOf(type: {
+  readonly bookingModel?: VenueBookingModel | undefined;
+}): VenueBookingModel {
+  return type.bookingModel ?? 'exclusive';
+}
+
 /** The control a field renders as; the same five `TAX-3` attributes use. */
 export const VENUE_FIELD_TYPES = [
   'boolean',
@@ -156,6 +177,8 @@ export const VenueTypeSchema = z
     description: z.string().nullable(),
     /** "court", "table", "field", "room": what one bookable unit is called. */
     unitNoun: z.string(),
+    /** TASK-243a: how its inventory is sold; the API always sends it, absent reads `exclusive`. */
+    bookingModel: VenueBookingModelSchema.optional(),
     status: TaxonomyStatusSchema,
     position: z.int(),
     categoryIds: z.array(IdSchema),
@@ -177,6 +200,7 @@ export const VenueTypeWriteSchema = z
     name: z.string().trim().min(1).max(80),
     description: z.string().trim().max(500).nullable().optional(),
     unitNoun: z.string().trim().min(1).max(30),
+    bookingModel: VenueBookingModelSchema.optional(),
     status: TaxonomyStatusSchema.optional(),
     position: z.int().min(0).max(10_000).optional(),
     categoryIds: z.array(IdSchema).max(50).optional(),
@@ -204,6 +228,19 @@ export function venueTypeOpenTo(
 
 /* --------------------------------------------------------- a venue's offer */
 
+/**
+ * TASK-243b: whether the units of one multi-unit booking must neighbour each
+ * other — one contiguous run of cells in one space (lanes 5–7). `preferred`
+ * takes a run when one is free and any free units otherwise.
+ */
+export const VENUE_UNIT_ADJACENCIES = ['none', 'preferred', 'required'] as const;
+export const VenueUnitAdjacencySchema = z.enum(VENUE_UNIT_ADJACENCIES);
+export type VenueUnitAdjacency = z.infer<typeof VenueUnitAdjacencySchema>;
+
+/** The longest turnaround an offer may state, and the most people per unit. */
+export const VENUE_TURNAROUND_MAX = 240;
+export const VENUE_MAX_PER_UNIT_MAX = 100;
+
 /** One type a venue offers: how many units, and its facility answers. */
 export const VenueOfferSchema = z
   .object({
@@ -230,6 +267,18 @@ export const VenueOfferSchema = z
      * start is refunded in full; later, nothing. Null: always refunded.
      */
     cancelCutoffHours: z.int().min(0).max(720).nullable().optional(),
+    /**
+     * TASK-243b (`RST-6`, ADR-181 §1): the units stay taken this many minutes
+     * after a booking's slot ends (a lane's turnaround). Absent: 0.
+     */
+    turnaroundMinutes: z.int().min(0).max(VENUE_TURNAROUND_MAX).optional(),
+    /**
+     * TASK-243b: the most people one unit takes (bowlers per lane); a booking
+     * then needs at least ⌈party ÷ this⌉ units. Null or absent: no cap.
+     */
+    maxPerUnit: z.int().min(1).max(VENUE_MAX_PER_UNIT_MAX).nullable().optional(),
+    /** TASK-243b: must a multi-unit booking take neighbouring units? Absent: `none`. */
+    adjacency: VenueUnitAdjacencySchema.optional(),
   })
   .strict();
 export type VenueOffer = z.infer<typeof VenueOfferSchema>;
@@ -480,6 +529,8 @@ export interface VenueTypeSeed {
   readonly name: string;
   readonly description: string;
   readonly unitNoun: string;
+  /** TASK-243a: absent is `exclusive`. */
+  readonly bookingModel?: VenueBookingModel;
   readonly categorySlugs: readonly string[];
   readonly facilityFields: readonly VenueFieldDef[];
   readonly eventFields: readonly VenueFieldDef[];
@@ -1120,6 +1171,210 @@ export const VENUE_TYPE_SEED: readonly VenueTypeSeed[] = [
         false,
         true,
       ),
+    ],
+  },
+];
+
+/**
+ * TASK-243a (`RST-6`, `RST-7`; PRD §12 q1350, ADR-181 §2): the golf course and
+ * the bowling center, from the owner's research. A list of its own, inserted by
+ * its own migration once their categories exist, so the TASK-240 migration never
+ * writes them on a fresh database open to every venue. Every field stays the
+ * administrator's to change.
+ */
+export const VENUE_TYPE_SEED_GOLF_BOWLING: readonly VenueTypeSeed[] = [
+  {
+    key: 'golf-course',
+    kind: 'sport',
+    name: 'Golf course',
+    description:
+      'Sold by player place at scheduled tee times, never as an exclusive rental of the whole course.',
+    unitNoun: 'course',
+    bookingModel: 'places',
+    categorySlugs: ['golf-courses'],
+    facilityFields: [
+      choice(
+        'access',
+        'Access',
+        [
+          ['public', 'Public'],
+          ['semi_private', 'Semi-private'],
+          ['private', 'Private (members and guests)'],
+          ['resort', 'Resort'],
+        ],
+        true,
+      ),
+      choice(
+        'holes',
+        'Rounds offered',
+        [
+          ['nine', '9 holes'],
+          ['eighteen', '18 holes'],
+        ],
+        true,
+        true,
+      ),
+      count('par', 'Par (18 holes)', 27, 80),
+      count('players_per_tee_time', 'Players per tee time', 1, 6, true, 'players'),
+      count('tee_interval_min', 'Minutes between tee times', 5, 30, false, 'min'),
+      choice(
+        'pairing',
+        'Pairing',
+        [
+          ['open', 'Open places may be sold to other golfers'],
+          ['exclusive_option', 'Groups may reserve the whole tee time'],
+          ['exclusive_only', 'Every tee time is one group'],
+        ],
+        true,
+      ),
+      choice(
+        'carts',
+        'Carts',
+        [
+          ['walking_ok', 'Walking allowed, carts optional'],
+          ['cart_required', 'Cart required'],
+          ['cart_included', 'Cart included in the green fee'],
+          ['no_carts', 'Walking only'],
+        ],
+        true,
+      ),
+      choice('cart_price_basis', 'Cart price', [
+        ['per_cart', 'Per cart'],
+        ['per_rider', 'Per rider sharing a cart'],
+      ]),
+      choice('caddies', 'Caddies', [
+        ['none', 'None'],
+        ['optional', 'Optional'],
+        ['required', 'Required'],
+      ]),
+      yesNo('rental_clubs', 'Rental club sets (left and right handed)'),
+      choice(
+        'facilities',
+        'Facilities',
+        [
+          ['driving_range', 'Driving range'],
+          ['practice_green', 'Practice green'],
+          ['pro_shop', 'Pro shop'],
+          ['restaurant', 'Restaurant'],
+          ['lockers', 'Lockers and showers'],
+          ['meeting_room', 'Meeting room'],
+        ],
+        false,
+        true,
+      ),
+      count('check_in_lead_min', 'Check in before the tee time', 0, 120, false, 'min'),
+      note('dress_code', 'Dress code and footwear', 200),
+      note('weather_policy', 'Weather, frost and rain-check policy', 300),
+      yesNo('handicap_required', 'Handicap required to play'),
+    ],
+    eventFields: [
+      count('players', 'Players', 1, 200, true, 'players'),
+      choice(
+        'holes',
+        'Holes',
+        [
+          ['nine', '9 holes'],
+          ['eighteen', '18 holes'],
+        ],
+        true,
+      ),
+      choice(
+        'group',
+        'Booking',
+        [
+          ['places', 'Book player places (open places may be paired)'],
+          ['exclusive', 'Reserve an exclusive group, where the course offers it'],
+          ['outing', 'Request an outing or tournament'],
+        ],
+        true,
+      ),
+      count('tee_times', 'Tee times needed', 1, 40, false, 'tee times'),
+      choice('carts', 'Carts', [
+        ['walking', 'Walking'],
+        ['shared', 'Shared carts'],
+        ['private', 'One cart each'],
+      ]),
+      count('rental_sets', 'Rental club sets', 0, 40, false, 'sets'),
+      yesNo('caddie_wanted', 'Caddie wanted'),
+      choice('format', 'Format', [
+        ['casual', 'Casual round'],
+        ['scramble', 'Scramble'],
+        ['stroke_play', 'Stroke play'],
+        ['match_play', 'Match play'],
+        ['custom', 'Custom'],
+      ]),
+      choice('start', 'Start', [
+        ['standard', 'Standard tee times'],
+        ['shotgun', 'Shotgun start (outings)'],
+      ]),
+      note('outing_services', 'Outing services (catering, signage, scoring, room)', 300),
+    ],
+  },
+  {
+    key: 'bowling-center',
+    kind: 'sport',
+    name: 'Bowling center',
+    description: 'Lanes booked by time, side by side for a group, with shoes, bumpers and parties.',
+    unitNoun: 'lane',
+    categorySlugs: ['bowling-alleys'],
+    facilityFields: [
+      choice(
+        'variant',
+        'Bowling',
+        [
+          ['ten_pin', 'Ten-pin'],
+          ['duckpin', 'Duckpin'],
+          ['candlepin', 'Candlepin'],
+          ['nine_pin', 'Nine-pin'],
+        ],
+        true,
+      ),
+      count('max_bowlers_per_lane', 'Most bowlers per lane', 1, 10, true, 'bowlers'),
+      yesNo('vip_lanes', 'VIP or private-area lanes'),
+      yesNo('bumpers', 'Bumpers'),
+      yesNo('ramps', 'Ball ramps for accessibility'),
+      choice(
+        'shoes',
+        'Shoes',
+        [
+          ['included', 'Rental shoes included'],
+          ['extra', 'Rental shoes extra'],
+          ['own_only', 'Own bowling shoes only'],
+        ],
+        true,
+      ),
+      yesNo('lightweight_balls', 'Lightweight and children’s balls'),
+      yesNo('party_room', 'Party room'),
+      choice('food', 'Food and drink', [
+        ['menu', 'Menu and packages'],
+        ['snacks', 'Snacks only'],
+        ['none', 'None'],
+      ]),
+      yesNo('outside_food', 'Outside food or cake allowed'),
+      choice('booking_products', 'Sold as', [
+        ['lane_hour', 'Lane by the hour'],
+        ['per_game', 'Per person per game'],
+        ['package', 'Packages'],
+      ]),
+      note('late_policy', 'Late arrival and time-limit policy', 300),
+    ],
+    eventFields: [
+      count('bowlers', 'Bowlers', 1, 300, true, 'bowlers'),
+      count('lanes', 'Lanes needed', 1, 60, false, 'lanes'),
+      count('spectators', 'Spectators', 0, 300),
+      count('children', 'Children among the bowlers', 0, 300),
+      count('shoe_rentals', 'Shoe rentals', 0, 300),
+      yesNo('bumpers_needed', 'Bumpers needed'),
+      choice('visit', 'Visit', [
+        ['casual', 'Casual bowling'],
+        ['birthday', 'Birthday party'],
+        ['corporate', 'Corporate event'],
+        ['league', 'League night'],
+        ['tournament', 'Tournament'],
+        ['private_hire', 'Private hire'],
+      ]),
+      yesNo('party_room_needed', 'Party room needed'),
+      note('food', 'Food and drink (package, cake, dietary needs)', 300),
     ],
   },
 ];

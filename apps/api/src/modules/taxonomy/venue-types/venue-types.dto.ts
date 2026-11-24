@@ -19,8 +19,10 @@ import {
 } from 'class-validator';
 import {
   TAXONOMY_STATUSES,
+  VENUE_BOOKING_MODELS,
   VENUE_TYPE_KINDS,
   type TaxonomyStatus,
+  type VenueBookingModel,
   type VenueTypeKind,
 } from '@jeiger/contracts';
 
@@ -50,6 +52,11 @@ export class VenueTypeCreateDto {
   @IsString()
   @Length(1, 30)
   unitNoun!: string;
+
+  @ApiPropertyOptional({ enum: VENUE_BOOKING_MODELS })
+  @IsOptional()
+  @IsIn(VENUE_BOOKING_MODELS)
+  bookingModel?: VenueBookingModel;
 
   @ApiPropertyOptional({ enum: TAXONOMY_STATUSES })
   @IsOptional()
@@ -111,6 +118,11 @@ export class VenueTypePatchDto {
   @Length(1, 30)
   unitNoun?: string;
 
+  @ApiPropertyOptional({ enum: VENUE_BOOKING_MODELS })
+  @IsOptional()
+  @IsIn(VENUE_BOOKING_MODELS)
+  bookingModel?: VenueBookingModel;
+
   @ApiPropertyOptional({ enum: TAXONOMY_STATUSES })
   @IsOptional()
   @IsIn(TAXONOMY_STATUSES)
@@ -153,6 +165,7 @@ export class VenueTypeResponse {
   @ApiProperty() name!: string;
   @ApiProperty({ nullable: true, type: String }) description!: string | null;
   @ApiProperty() unitNoun!: string;
+  @ApiProperty({ enum: VENUE_BOOKING_MODELS }) bookingModel!: VenueBookingModel;
   @ApiProperty({ enum: TAXONOMY_STATUSES }) status!: TaxonomyStatus;
   @ApiProperty() position!: number;
   @ApiProperty({ type: [String] }) categoryIds!: string[];

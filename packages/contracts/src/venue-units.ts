@@ -31,7 +31,7 @@ import { z } from 'zod';
 
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { VenueBookingStatusSchema } from './venue-booking.js';
-import type { VenueDetailValue, VenueFieldDef } from './venue-types.js';
+import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
 /** A unit is retired, never deleted: bookings that held it still name it. */
 export const VENUE_UNIT_STATUSES = ['active', 'retired'] as const;
@@ -263,8 +263,20 @@ export function pickVenueUnits<U extends VenueUnitCells>(
   slot: { readonly start: Date; readonly end: Date },
   count: number,
   preferred?: readonly string[],
+  options: { readonly adjacency?: VenueUnitAdjacency } = {},
 ): U[] | null {
   const free = freeVenueUnits(units, holds, slot);
+  const adjacency = options.adjacency ?? 'none';
+  // TASK-243b: neighbouring units, when asked for and more than one is taken.
+  if (adjacency !== 'none' && count > 1) {
+    if (preferred !== undefined && preferred.length > 0) {
+      const picked = pickVenueUnits(units, holds, slot, count, preferred);
+      if (picked === null) return null;
+      return adjacency === 'required' && !venueUnitsContiguous(picked) ? null : picked;
+    }
+    const run = contiguousVenueRun(free, count);
+    if (run !== null || adjacency === 'required') return run;
+  }
   // `.sort()` on the array `freeVenueUnits` just made, not `.toSorted()`: the
   // phone calls this and Hermes has none of the ES2023 change-by-copy methods.
   const smallestFirst = free.filter(() => true);
@@ -287,6 +299,99 @@ export function pickVenueUnits<U extends VenueUnitCells>(
     if (chosen.length === count) return chosen;
   }
   return null;
+}
+
+/**
+ * TASK-243b (`RST-6`, ADR-181 §1): do these units, together, cover one
+ * contiguous run of cells in one space, with no cell taken twice? Lanes 5, 6
+ * and 7 do; lanes 5 and 7 do not; a pair over {5,6} and lane 7 do.
+ */
+export function venueUnitsContiguous(units: readonly VenueUnitCells[]): boolean {
+  if (units.length === 0) return false;
+  const spaceId = units[0]?.spaceId;
+  if (units.some((unit) => unit.spaceId !== spaceId)) return false;
+  const cells: number[] = [];
+  for (const unit of units) cells.push(...unit.cells);
+  const distinct = new Set(cells);
+  if (distinct.size !== cells.length) return false;
+  return Math.max(...cells) - Math.min(...cells) + 1 === distinct.size;
+}
+
+/**
+ * `count` free units that neighbour each other, or `null` when no space has
+ * such a run free. From every starting cell of every space (in the order the
+ * spaces are given, cells ascending) it lays units end to end, each the
+ * smallest free unit beginning at the next cell; the run with the smallest
+ * footprint wins, the earliest on a tie — so three bowling groups take lanes
+ * 1–3 rather than a pair and a lane, and a pair over lanes 1–2 never hides
+ * the single lanes 1 and 2.
+ */
+export function contiguousVenueRun<U extends VenueUnitCells>(
+  free: readonly U[],
+  count: number,
+): U[] | null {
+  // space → first cell → the units beginning there whose own cells are contiguous.
+  const bySpace = new Map<string, Map<number, U[]>>();
+  for (const unit of free) {
+    if (unit.cells.length === 0 || !venueUnitsContiguous([unit])) continue;
+    const starts = bySpace.get(unit.spaceId) ?? new Map<number, U[]>();
+    const first = Math.min(...unit.cells);
+    const list = starts.get(first) ?? [];
+    list.push(unit);
+    starts.set(first, list);
+    bySpace.set(unit.spaceId, starts);
+  }
+  let best: { units: U[]; footprint: number } | null = null;
+  for (const starts of bySpace.values()) {
+    for (const list of starts.values()) list.sort((a, b) => a.cells.length - b.cells.length);
+    const firstCells = [...starts.keys()];
+    firstCells.sort((a, b) => a - b);
+    for (const startCell of firstCells) {
+      const chosen: U[] = [];
+      let next = startCell;
+      while (chosen.length < count) {
+        const unit = starts.get(next)?.[0];
+        if (unit === undefined) break;
+        chosen.push(unit);
+        next += unit.cells.length;
+      }
+      if (chosen.length !== count) continue;
+      const footprint = next - startCell;
+      if (best === null || footprint < best.footprint) best = { units: chosen, footprint };
+    }
+  }
+  return best?.units ?? null;
+}
+
+/**
+ * TASK-243b: how many units a booking needs — what its set-up asks for, and at
+ * least ⌈party ÷ maxPerUnit⌉ when the offer caps people per unit (8 bowlers at
+ * 6 a lane need 2). Only the capacity floor: allocation still applies adjacency
+ * and the conflict rule.
+ */
+export function venueUnitsNeeded(input: {
+  readonly requested: number;
+  readonly partySize: number;
+  readonly maxPerUnit: number | null | undefined;
+}): number {
+  const requested = Math.max(1, Math.trunc(input.requested));
+  const max = input.maxPerUnit;
+  if (max === null || max === undefined || max < 1) return requested;
+  return Math.max(requested, Math.ceil(Math.max(0, input.partySize) / max));
+}
+
+/**
+ * TASK-243b: the interval a booking's cells are held for — its slot, plus the
+ * offer's turnaround after it (a lane being reset). The booking's own slot,
+ * what the organizer and the calendar read, is unchanged.
+ */
+export function venueHoldSlot(
+  slot: { readonly start: Date; readonly end: Date },
+  turnaroundMinutes: number | null | undefined,
+): { readonly start: Date; readonly end: Date } {
+  const minutes = Math.max(0, Math.trunc(turnaroundMinutes ?? 0));
+  if (minutes === 0) return slot;
+  return { start: slot.start, end: new Date(slot.end.getTime() + minutes * 60_000) };
 }
 
 /**

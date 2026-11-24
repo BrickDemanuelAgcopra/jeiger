@@ -831,6 +831,18 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   attendee via `EventAttendanceRegistry`); `review.business_verified_only` refuses unverified business reviews.
 `event.min_theme_products` Theme products. Writes are gated by the flag `venue_types`.
 
+### 8.5c Golf courses and bowling centers (`RST-6`, `RST-7`; TASK-243a–i, ADR-181)
+- **Types (243a).** `venue_types` rows `golf-course` (unit noun tee time) and `bowling-center` (lane) from
+  `VENUE_TYPE_SEED_GOLF_BOWLING`, under categories `sports-recreation/golf-courses` and `/bowling-alleys`.
+- **Lane rules (243b).** `business_venue_types.turnaround_minutes` (0–240, default 0), `max_per_unit` (null | 1–100),
+  `adjacency` (`none` | `preferred` | `required`, default `none`). Cell holds are written for
+  `venueHoldSlot(slot, turnaround)` = `[start, end + turnaround)`; units needed = `venueUnitsNeeded(asked, party,
+  max_per_unit)`; `pickVenueUnits(…, { adjacency })` takes one contiguous run of cells in one space when asked.
+  The hold (`VenueHoldService`), the acceptance (`VenueBookingService.assignUnits`) and the unit choices read
+  the offer through `VenueOffersService.laneRules`.
+- **Tee sheets (243c, pending).** `venue_tee_sheets` per golf offer, `venue_tee_blocks`, `venue_tee_places`
+  (booking_id, tee_time, places, exclusive); capacity summed under the venue advisory lock; flag `venue_tee_sheets`.
+
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live
   states; `open` → `expired` after `services.lead_rules.projectOpenDays`, settled by whichever read or write

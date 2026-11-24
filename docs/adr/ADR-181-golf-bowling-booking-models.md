@@ -1,0 +1,81 @@
+# ADR-181 — Golf courses and bowling centers on the venue booking model
+
+- **Status:** Accepted (working defaults, owner research 2026-11-24; the owner may change them)
+- **Date:** 2026-11-24
+- **Tasks:** TASK-243a–i
+- **Refs:** PRD `RST-6`, `RST-7`, §12 q1350 · PDD §8.5c · ADR-179, ADR-180, ADR-052
+
+## Context
+
+The owner attached research on golf course and bowling center booking and asked how to add both to venue
+hosting "without conflict to what already exists", then ship. The research names four booking models
+(exclusive resource by time, capacity at a scheduled start, session/package, managed event allocation), keeps
+the four booking modes (instant, request, external, location only), and lists owner/customer forms, charge
+bases, exceptions, dashboards and a delivery order: bowling first, then standard golf tee times, then group
+events, then advanced operations.
+
+What already exists (ADR-179, ADR-180):
+
+| Research concept                                                                       | JEIGER today                                                                                    |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Venue identity, verification, contacts, photos, payouts                                | Business listing, `BIZ-9` tiers, `PAYOUT_ACCOUNTS`                                              |
+| Bookable resource kinds with their own form fields                                     | `venue_types` registry (facility + event fields as data)                                        |
+| Exclusive resource by time                                                             | Units over spaces of cells, `venue_cell_holds` exclusion constraint (`RST-5`)                   |
+| Instant booking / request to book / location only                                      | `EVT-22` holds, `RST-4` requests, `BIZ-10` places                                               |
+| Hold, then pay, then confirm                                                           | `held` booking, `venue.hold_minutes`, facility payment (TASK-241d)                              |
+| Organizer pays the venue once; participants repay the organizer; platform fee separate | Facility payment → settlement payee = organizer (`CS-8`), fee stream `commission_venue_booking` |
+| Verified reviews after the visit                                                       | `REV-4`                                                                                         |
+
+So the three financial relationships the research insists on are already separate, and **"players joining the
+organizer's event fill places the organizer bought" is already the model**: a venue booking belongs to one
+event, and RSVPs never touch venue inventory.
+
+## Decision
+
+1. **Bowling is the court model plus three offer rules (TASK-243b), no new table.** A lane bank is a space
+   whose cells are the lanes in physical order; a lane is a one-cell unit; a competition pair is a unit over
+   two neighbouring cells, which the exclusion constraint already makes conflict with either lane. Each offer
+   (`business_venue_types`) gains:
+   - `turnaround_minutes` (0–240): the cell holds cover `[start, end + turnaround)`, so the turnaround buffer is
+     refused by the same constraint. The booking's slot (what the organizer and the calendar read) is unchanged.
+   - `max_per_unit` (null or 1–100): units needed = max(what the set-up asks, ⌈party ÷ max_per_unit⌉) — the
+     research's ⌈8 ÷ 6⌉ = 2. Only the capacity floor: allocation still applies adjacency and the constraint.
+   - `adjacency` (`none` | `preferred` | `required`): a multi-unit pick chooses units in one space whose cells
+     form one contiguous run. `required` refuses (`unit_taken`) when no run is free — the form then offers
+     a request, which is the research's "ask for consent to split"; `preferred` falls back to any free units.
+     The pure `pickVenueUnits` (contracts) gains the adjacency option, so the hold, the acceptance and the
+     calendar answer with one predicate.
+2. **Golf and bowling are venue types, seeded as data (TASK-243a).** "Golf course" (unit noun _tee time_) and
+   "Bowling center" (unit noun _lane_) join the registry with the research's facility and event fields
+   (holes, carts, caddies, rentals, dress code; lanes, bumpers, shoes, party room…), tied to two new
+   sports categories (`golf-courses`, `bowling-alleys`). Every field stays the administrator's to edit. They
+   are a separate seed list so the TASK-240 migration never inserts them on a fresh database before their
+   categories exist.
+3. **Golf tee times are a capacity model, not an exclusive resource (TASK-243c).** A round is never a
+   four-hour exclusive rental of the course. `venue_tee_sheets` (one per golf offer) states the local first and
+   last tee time, the interval, the days, players per tee time, the smallest booking, holes products and the
+   pairing policy (`open` | `exclusive_option` | `exclusive_only`); tee-time instances are **derived** from the
+   sheet in the listing's zone, never stored; closures and blocks are rows. A booking holds
+   `venue_tee_places(booking_id, tee_time, places, exclusive)`; capacity is checked by summing live places
+   **under the venue advisory lock** (a rule that sums across rows, ADR-052) — an exclusion constraint cannot
+   express "≤ 4 players". "Book two places" and "Reserve an exclusive group" are distinct choices; an exclusive
+   group takes every place and is offered only when the sheet's policy allows. The facility payment gains a
+   per-player basis (`places × price`). Standard starts only; crossover and shotgun starts wait for TASK-243i.
+4. **Request an outing / Plan a party are requests, not new modes (TASK-243e).** They are request-to-book
+   (`RST-4`) with the type's event fields (expected golfers, format, tee times wanted; bowlers, party room,
+   catering), plus a quote with a deposit schedule. A request for more players than one tee time holds goes
+   to this workflow rather than silently creating unrelated reservations.
+5. **Not adopted now, each its own task:** priced extras with stock over the period of use (shoes, carts,
+   clubs — 243d), rain-check entitlements (243f), an external booking link mode (243g), sport-specific review
+   criteria (243h), crossover/shotgun golf, league billing, scoring/tee-sheet integrations (243i). No
+   integration with GolfNow, Lightspeed, AlleyTrak or a scoring system is promised before its commercial
+   access is validated.
+
+## Consequences
+
+- TASK-243a/b add rows and columns only (`ADD COLUMN … DEFAULT`, `INSERT … ON CONFLICT DO NOTHING`); the release
+  before reads none of them, so `helm rollback` serves on. A booking held with a turnaround keeps its longer
+  cell hold after a rollback, which only errs toward refusing an overlap.
+- Everything ships behind the existing flags (`venue_types`, `venue_units`, `venue_instant_book`); the lane
+  rules default to the old behaviour (0 minutes, no per-lane cap, `none`), so no existing venue changes.
+- Golf needs its own tables, its own refusals and a tee-sheet screen (TASK-243c, flag `venue_tee_sheets`).

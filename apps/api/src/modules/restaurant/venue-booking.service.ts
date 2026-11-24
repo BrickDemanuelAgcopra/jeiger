@@ -53,6 +53,8 @@ import {
   openSeatingHoldings,
   venueBookingStatusAt,
   pickVenueUnits,
+  venueHoldSlot,
+  venueUnitsNeeded,
   peakOccupancy,
   type ConfigContext,
   type EventState,
@@ -68,7 +70,11 @@ import { DataSource, type EntityManager } from 'typeorm';
 
 import { ProductService } from '../business/products/product.service.js';
 import { VenueService } from '../business/venue/venue.service.js';
-import { VenueUnitsService, type VenueUnitFacts } from '../business/venue/venue-units.service.js';
+import {
+  VenueUnitsService,
+  type VenueLaneRules,
+  type VenueUnitFacts,
+} from '../business/venue/venue-units.service.js';
 import { FlagsService } from '../flags/flags.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { RbacService } from '../config/rbac/rbac.service.js';
@@ -668,7 +674,7 @@ export class VenueBookingService {
   private async unitPlanFor(
     booking: VenueBookingRow,
     input: VenueBookingDecisionInput,
-  ): Promise<{ units: VenueUnitFacts[]; count: number } | null> {
+  ): Promise<{ units: VenueUnitFacts[]; count: number; rules: VenueLaneRules } | null> {
     if (!(await this.flags.isOn('venue_units'))) return null;
     const facts = await this.events.factsFor(booking.eventId);
     const typeId = facts?.venueSetupTypeId ?? null;
@@ -677,7 +683,18 @@ export class VenueBookingService {
       (unit) => unit.status === 'active',
     );
     if (units.length === 0) return null;
-    const count = input.unitIds?.length ?? facts?.unitsRequested ?? 1;
+    // TASK-243a: a `places` type (a golf course) is accepted without holding a
+    // course exclusively; tee-time places are TASK-243c's.
+    const rules = await this.units.laneRules(booking.businessId, typeId);
+    if (rules.bookingModel !== 'exclusive') return null;
+    // TASK-243b: at least ⌈party ÷ people per unit⌉ units.
+    const count =
+      input.unitIds?.length ??
+      venueUnitsNeeded({
+        requested: facts?.unitsRequested ?? 1,
+        partySize: booking.partySize,
+        maxPerUnit: rules.maxPerUnit,
+      });
     if (count > units.length) {
       throw new VenueBookingRejectedError(
         'unit_taken',
@@ -685,7 +702,7 @@ export class VenueBookingService {
         { requested: count, units: units.length },
       );
     }
-    return { units, count };
+    return { units, count, rules };
   }
 
   /**
@@ -708,12 +725,12 @@ export class VenueBookingService {
     }
     const plan = await this.unitPlanFor(booking, {}).catch(() => null);
     if (plan === null) return null;
-    const holds = await this.store.cellHolds(businessId, booking.slotStart, booking.slotEnd, now);
-    const free = new Set(
-      freeVenueUnits(plan.units, holds, { start: booking.slotStart, end: booking.slotEnd }).map(
-        (unit) => unit.id,
-      ),
+    const cellSlot = venueHoldSlot(
+      { start: booking.slotStart, end: booking.slotEnd },
+      plan.rules.turnaroundMinutes,
     );
+    const holds = await this.store.cellHolds(businessId, cellSlot.start, cellSlot.end, now);
+    const free = new Set(freeVenueUnits(plan.units, holds, cellSlot).map((unit) => unit.id));
     return {
       requested: plan.count,
       units: plan.units.map((unit) => ({
@@ -726,20 +743,32 @@ export class VenueBookingService {
 
   private async assignUnits(
     row: VenueBookingRow,
-    plan: { readonly units: VenueUnitFacts[]; readonly count: number },
+    plan: {
+      readonly units: VenueUnitFacts[];
+      readonly count: number;
+      readonly rules: VenueLaneRules;
+    },
     preferred: readonly string[] | undefined,
     now: Date,
     manager: EntityManager,
   ): Promise<void> {
-    const slot = { start: row.slotStart, end: row.slotEnd };
+    // TASK-243b: the cells stay taken through the offer's turnaround.
+    const slot = venueHoldSlot(
+      { start: row.slotStart, end: row.slotEnd },
+      plan.rules.turnaroundMinutes,
+    );
     await this.store.deleteLapsedHolds(row.businessId, now, manager);
     const holds = await this.store.cellHolds(row.businessId, slot.start, slot.end, now, manager);
-    const chosen = pickVenueUnits(plan.units, holds, slot, plan.count, preferred);
+    const chosen = pickVenueUnits(plan.units, holds, slot, plan.count, preferred, {
+      adjacency: plan.rules.adjacency,
+    });
     if (chosen === null) {
       throw new VenueBookingRejectedError(
         'unit_taken',
         preferred === undefined || preferred.length === 0
-          ? `Fewer than ${plan.count} free for this slot.`
+          ? plan.rules.adjacency === 'required'
+            ? `No ${plan.count} neighbouring units are free for this slot.`
+            : `Fewer than ${plan.count} free for this slot.`
           : 'One of those is taken for this slot, or two of them overlap.',
         { requested: plan.count },
       );

@@ -298,7 +298,18 @@
       "price": "Precio por {noun} y hora ({currency})",
       "priceHint": "Si lo indicas, los organizadores pagan las pistas por adelantado antes de invitar. Déjalo vacío si no tiene precio.",
       "cutoff": "Límite de reembolso (horas antes del inicio)",
-      "cutoffHint": "Quien cancele más tarde no recibe reembolso. Déjalo vacío para reembolsar siempre."
+      "cutoffHint": "Quien cancele más tarde no recibe reembolso. Déjalo vacío para reembolsar siempre.",
+      "turnaround": "Tiempo de preparación tras cada reserva (minutos)",
+      "turnaroundHint": "El {noun} no está disponible durante este tiempo después de una reserva, para prepararlo y limpiarlo.",
+      "perUnit": "Máximo de personas por {noun}",
+      "perUnitHint": "Fija el mínimo que necesita un grupo: 8 jugadores a 6 por pista necesitan 2 pistas. Déjalo vacío para no poner límite.",
+      "adjacency": "Varios {noun}s para un grupo",
+      "adjacencyOption": {
+        "none": "Cualquiera libre",
+        "preferred": "Contiguos si están libres",
+        "required": "Siempre contiguos"
+      },
+      "placesNote": "Se vende por plaza de jugador a una hora de salida, no como unidad completa. Los organizadores envían una solicitud hasta que haya hojas de salida."
     },
     "units": {
       "title": "Pistas y espacios",

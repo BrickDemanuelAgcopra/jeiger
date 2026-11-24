@@ -30,7 +30,9 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import {
   freeVenueUnits,
   pickVenueUnits,
+  venueHoldSlot,
   venueTierAtLeast,
+  venueUnitsNeeded,
   type VenueHoldOptions,
   type VenueHoldRefusal,
   type VenueHoldWrite,
@@ -38,7 +40,11 @@ import {
 import { DataSource } from 'typeorm';
 
 import { VenueOffersService } from '../business/venue/venue-offers.service.js';
-import { VenueUnitsService, type VenueUnitFacts } from '../business/venue/venue-units.service.js';
+import {
+  VenueUnitsService,
+  type VenueLaneRules,
+  type VenueUnitFacts,
+} from '../business/venue/venue-units.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import {
   EVENT_BOOKINGS,
@@ -69,6 +75,9 @@ interface Plan {
   readonly facts: EventBookingFacts;
   readonly venueId: string;
   readonly slot: { readonly start: Date; readonly end: Date };
+  /** TASK-243b: what the cells are held for — the slot plus the offer's turnaround. */
+  readonly cellSlot: { readonly start: Date; readonly end: Date };
+  readonly rules: VenueLaneRules;
   readonly units: VenueUnitFacts[];
   readonly count: number;
   readonly holdMinutes: number;
@@ -113,8 +122,8 @@ export class VenueHoldService {
     }
     const holds = await this.store.cellHolds(
       planned.venueId,
-      planned.slot.start,
-      planned.slot.end,
+      planned.cellSlot.start,
+      planned.cellSlot.end,
       now,
     );
     // The event's own live hold does not make its units look taken to itself.
@@ -124,11 +133,16 @@ export class VenueHoldService {
       (hold) =>
         !ownUnits.some((unit) => unit.spaceId === hold.spaceId && unit.cells.includes(hold.cell)),
     );
-    const free = freeVenueUnits(planned.units, foreign, planned.slot);
+    const free = freeVenueUnits(planned.units, foreign, planned.cellSlot);
     const blocked = active !== null && live === null && active.status !== 'held';
+    // TASK-243b: enough free units, and neighbouring ones when the offer requires it.
+    const fits =
+      pickVenueUnits(planned.units, foreign, planned.cellSlot, planned.count, undefined, {
+        adjacency: planned.rules.adjacency,
+      }) !== null;
     const refusal: VenueHoldRefusal | null = blocked
       ? 'already_booked'
-      : free.length < planned.count
+      : !fits
         ? 'unit_taken'
         : null;
     return {
@@ -152,7 +166,14 @@ export class VenueHoldService {
     const holdMinutes = await this.config.get('venue.hold_minutes');
     const planned = await this.plan(facts, holdMinutes, now);
     if (typeof planned === 'string') throw new VenueHoldRefusedError(planned);
-    const count = input.unitIds?.length ?? planned.count;
+    // TASK-243b: picking units by hand cannot go below the people-per-unit floor;
+    // fewer ids than that are refused as `unit_taken` by `pickVenueUnits`.
+    const count =
+      input.unitIds === undefined
+        ? planned.count
+        : planned.rules.maxPerUnit === null
+          ? input.unitIds.length
+          : Math.max(input.unitIds.length, planned.count);
     const expiresAt = new Date(now.getTime() + holdMinutes * MS_PER_MINUTE);
 
     let held: VenueBookingRow;
@@ -176,12 +197,19 @@ export class VenueHoldService {
 
         const holds = await this.store.cellHolds(
           planned.venueId,
-          planned.slot.start,
-          planned.slot.end,
+          planned.cellSlot.start,
+          planned.cellSlot.end,
           now,
           manager,
         );
-        const chosen = pickVenueUnits(planned.units, holds, planned.slot, count, input.unitIds);
+        const chosen = pickVenueUnits(
+          planned.units,
+          holds,
+          planned.cellSlot,
+          count,
+          input.unitIds,
+          { adjacency: planned.rules.adjacency },
+        );
         if (chosen === null) throw new VenueHoldRefusedError('unit_taken');
 
         const row = await this.store.insertHold(
@@ -196,7 +224,7 @@ export class VenueHoldService {
           expiresAt,
           manager,
         );
-        await this.store.holdUnits(row, chosen, planned.slot, expiresAt, manager);
+        await this.store.holdUnits(row, chosen, planned.cellSlot, expiresAt, manager);
         return row;
       });
     } catch (error) {
@@ -264,15 +292,28 @@ export class VenueHoldService {
     const units = (await this.units.unitsOf(venueId, typeId)).filter(
       (unit) => unit.status === 'active',
     );
-    const count = facts.unitsRequested ?? 1;
+    if (units.length === 0) return 'unit_taken';
+    // TASK-243a: a `places` type (a golf course) is never held as an exclusive
+    // unit — until tee sheets ship (TASK-243c) it takes requests only.
+    const rules = await this.units.laneRules(venueId, typeId);
+    if (rules.bookingModel !== 'exclusive') return 'not_instant';
+    // TASK-243b: at least ⌈party ÷ people per unit⌉ units (8 bowlers at 6 a lane: 2).
+    const count = venueUnitsNeeded({
+      requested: facts.unitsRequested ?? 1,
+      partySize: facts.partySize,
+      maxPerUnit: rules.maxPerUnit,
+    });
     if (units.length < count) return 'unit_taken';
+    const slot = {
+      start: facts.startsAt,
+      end: new Date(facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE),
+    };
     return {
       facts,
       venueId,
-      slot: {
-        start: facts.startsAt,
-        end: new Date(facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE),
-      },
+      slot,
+      cellSlot: venueHoldSlot(slot, rules.turnaroundMinutes),
+      rules,
       units,
       count,
       holdMinutes,
