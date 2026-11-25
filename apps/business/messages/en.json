@@ -420,7 +420,8 @@
         "closure": "Closed",
         "tournament": "Tournament",
         "maintenance": "Maintenance",
-        "other": "Other"
+        "other": "Other",
+        "shotgun": "Shotgun outing"
       }
     }
   },
@@ -1112,6 +1113,15 @@
       "depositSummary": "Deposit {deposit} on acceptance.",
       "wholeSummary": "The whole is due on acceptance.",
       "expiresSummary": "Open until {date}.",
+      "shotgun": "Shotgun start (golf)",
+      "shotgunHint": "Every group tees off at the booking's start, each on its own hole. Accepting the quote closes the tee sheet for the round: one turn per nine, so the course needs its turn set. Leave the round empty for a quote without one.",
+      "shotgunHoles": "Round",
+      "shotgunNone": "No shotgun start",
+      "shotgunNine": "9 holes",
+      "shotgunEighteen": "18 holes",
+      "shotgunHole": "Hole {hole}: groups",
+      "shotgunSummary": "Shotgun start, {holes} holes: {starts}.",
+      "shotgunStart": "hole {hole} × {groups}",
       "status": {
         "sent": "Quote sent: {total}, waiting for the organizer.",
         "accepted": "Quote accepted: {total}.",

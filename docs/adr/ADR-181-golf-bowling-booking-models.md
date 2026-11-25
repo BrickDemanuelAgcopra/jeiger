@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (working defaults, owner research 2026-11-24; the owner may change them)
 - **Date:** 2026-11-24
-- **Tasks:** TASK-243a–k
+- **Tasks:** TASK-243a–l
 - **Refs:** PRD `RST-6`, `RST-7`, §12 q1350 · PDD §8.5c · ADR-179, ADR-180, ADR-052
 
 ## Context
@@ -61,7 +61,7 @@ event, and RSVPs never touch venue inventory.
    express "≤ 4 players". "Book two places" and "Reserve an exclusive group" are distinct choices; an exclusive
    group takes every place and is offered only when the sheet's policy allows. The facility payment gains a
    per-player basis (`places × price`). TASK-243c sold standard starts only; the turn and back-nine starts came with
-   TASK-243j and crossover with TASK-243k (Consequences); shotgun starts are TASK-243l.
+   TASK-243j, crossover with TASK-243k and shotgun starts with TASK-243l (Consequences).
 4. **Request an outing / Plan a party are requests, not new modes (TASK-243e).** They are request-to-book
    (`RST-4`) with the type's event fields (expected golfers, format, tee times wanted; bowlers, party room,
    catering), plus a quote with a deposit schedule. A request for more players than one tee time holds goes
@@ -129,3 +129,9 @@ event, and RSVPs never touch venue inventory.
   where it turns. The release before reads every turn as a back-nine one: after a rollback a crossing round is counted
   at hole 10 instead of hole 1, so the front-nine tee time it crosses to may be sold once more until the course clears
   the switch.
+- A shotgun start (TASK-243l) is an outing quote's `shotgun` (the round and the groups per starting hole), never a
+  booking mode: its acceptance writes a `shotgun` tee block over the round's length — the turn once per nine — so
+  the derived tee times disappear exactly as for a tournament. The block is keyed by the booking, so a retried
+  acceptance writes one. The release before reads the reason as `other` and still closes the window. A tee time
+  before the window whose 18-hole round would turn into it is not refused (only starts are blocked), and a
+  cancelled outing leaves its block for the course to remove.

@@ -25,6 +25,11 @@
  * 18-hole rounds starting on hole 10 too. Such a round crosses to hole 1 at the
  * turn and holds its places at that front-nine tee time, so every round that
  * turns is held on the nine it did not start on.
+ *
+ * TASK-243l: a **shotgun** outing starts every group at once, each on its own
+ * hole. It is a quote (TASK-243e) naming the groups per starting hole, and its
+ * acceptance blocks the sheet (`shotgun`) for the round's length — one turn per
+ * nine played (`teeShotgunWindow`), so a course with no turn cannot quote one.
  */
 
 import { z } from 'zod';
@@ -44,7 +49,13 @@ export const VenueTeePairingSchema = z.enum(VENUE_TEE_PAIRINGS);
 export type VenueTeePairing = z.infer<typeof VenueTeePairingSchema>;
 
 /** What a dated block is for; every one closes its tee times alike. */
-export const VENUE_TEE_BLOCK_REASONS = ['closure', 'tournament', 'maintenance', 'other'] as const;
+export const VENUE_TEE_BLOCK_REASONS = [
+  'closure',
+  'tournament',
+  'maintenance',
+  'other',
+  'shotgun',
+] as const;
 export const VenueTeeBlockReasonSchema = z.enum(VENUE_TEE_BLOCK_REASONS);
 export type VenueTeeBlockReason = z.infer<typeof VenueTeeBlockReasonSchema>;
 
@@ -282,6 +293,22 @@ export function teeTurnTime(
   if (nine === 'back' && sheet.crossover !== true) return null;
   const steps = Math.ceil(turn / sheet.intervalMin);
   return new Date(teeTime.getTime() + steps * sheet.intervalMin * 60_000);
+}
+
+/**
+ * TASK-243l: the window a shotgun round of `holes` starting at `startsAt`
+ * occupies the course — the turn once per nine played — or null when the sheet
+ * states no turn (nothing says how long a nine takes).
+ */
+export function teeShotgunWindow(
+  sheet: Pick<VenueTeeSheet, 'turnMin'>,
+  startsAt: Date,
+  holes: VenueTeeHoles,
+): { readonly startsAt: Date; readonly endsAt: Date } | null {
+  const turn = sheet.turnMin ?? null;
+  if (turn === null) return null;
+  const nines = holes / 9;
+  return { startsAt, endsAt: new Date(startsAt.getTime() + nines * turn * 60_000) };
 }
 
 /**

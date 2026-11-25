@@ -15,10 +15,21 @@
  *   for another quote or the venue's answer.
  *
  * Behind `venue_quotes`, asked here (no plan sells it separately).
+ *
+ * TASK-243l: a **shotgun** quote names the round and the groups per starting
+ * hole. It is refused unless the course's sheet states its turn (the round's
+ * length), and accepting it closes the sheet for that length (`blockShotgun`)
+ * before the booking is accepted — a refused acceptance reopens it.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { venueQuoteTotal, type VenueQuote, type VenueQuoteWrite } from '@jeiger/contracts';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  venueQuoteTotal,
+  venueShotgunGroups,
+  type VenueQuote,
+  type VenueQuoteShotgun,
+  type VenueQuoteWrite,
+} from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 
@@ -35,6 +46,14 @@ import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
 import { VenueQuoteStore, type VenueQuoteRow } from './venue-quote.store.js';
+import { VenueTeeService } from './venue-tee.service.js';
+
+/** TASK-243l: the tee sheet a shotgun outing closes. */
+interface ShotgunWindow {
+  readonly venueTypeId: string;
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+}
 
 @Injectable()
 export class VenueQuoteService {
@@ -49,6 +68,7 @@ export class VenueQuoteService {
     private readonly offers: VenueOffersService,
     private readonly flags: FlagsService,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly tee?: VenueTeeService,
   ) {}
 
   /*
@@ -73,6 +93,13 @@ export class VenueQuoteService {
         'invalid',
         'Set the venue’s pricing currency before sending a quote.',
       );
+    }
+    if (write.shotgun != null) {
+      const asked = await this.bookingsStore.findById(bookingId);
+      if (asked === null || asked.businessId !== businessId) {
+        throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
+      }
+      await this.shotgunWindow(asked, write.shotgun);
     }
     await this.dataSource.transaction(async (manager) => {
       const booking = await this.bookingsStore.findForUpdate(bookingId, manager);
@@ -142,6 +169,8 @@ export class VenueQuoteService {
     await this.assertOpen();
     await this.organizerFacts(userId, eventId);
     const { booking, quote } = await this.standing(eventId, now);
+    const shotgun =
+      quote.shotgun === null ? null : await this.shotgunWindow(booking, quote.shotgun);
     /*
      * The quote is marked first: the acceptance announces the booking, and the
      * payment that answers it must find the quote accepted. Refused, it goes
@@ -151,6 +180,17 @@ export class VenueQuoteService {
       throw new VenueBookingRejectedError('illegal_transition', 'This quote was already answered.');
     }
     try {
+      if (shotgun !== null && quote.shotgun !== null && this.tee !== undefined) {
+        await this.tee.blockShotgun({
+          businessId: booking.businessId,
+          venueTypeId: shotgun.venueTypeId,
+          bookingId: booking.id,
+          startsAt: shotgun.startsAt,
+          endsAt: shotgun.endsAt,
+          note: `Shotgun outing: ${String(venueShotgunGroups(quote.shotgun))} groups, ${String(quote.shotgun.holes)} holes.`,
+          actorId: userId,
+        });
+      }
       // The venue's own acceptance, so capacity, courts and lanes are checked as ever.
       await this.bookings.decide(
         booking.businessId,
@@ -161,6 +201,7 @@ export class VenueQuoteService {
         now,
       );
     } catch (error) {
+      if (shotgun !== null) await this.tee?.releaseShotgun(booking.id);
       await this.store.reopen(quote.id);
       throw error;
     }
@@ -209,6 +250,34 @@ export class VenueQuoteService {
       );
     }
     return { booking, quote };
+  }
+
+  /**
+   * TASK-243l: the window a shotgun quote closes on the booking's golf offer —
+   * refused when the event names no offer or its sheet states no turn.
+   */
+  private async shotgunWindow(
+    booking: VenueBookingRow,
+    shotgun: VenueQuoteShotgun,
+  ): Promise<ShotgunWindow> {
+    const facts = await this.events.factsFor(booking.eventId);
+    const venueTypeId = facts?.venueSetupTypeId ?? null;
+    const window =
+      venueTypeId === null || this.tee === undefined
+        ? null
+        : await this.tee.shotgunWindow(
+            booking.businessId,
+            venueTypeId,
+            booking.slotStart,
+            shotgun.holes,
+          );
+    if (venueTypeId === null || window === null) {
+      throw new VenueBookingRejectedError(
+        'invalid',
+        'A shotgun start needs the course’s tee sheet with its turn (the minutes to the 10th tee).',
+      );
+    }
+    return { venueTypeId, ...window };
   }
 
   private async assertOpen(): Promise<void> {
@@ -271,6 +340,7 @@ function viewOf(quote: VenueQuoteRow, now: Date): VenueQuote {
     cancellation: quote.cancellation,
     expiresAt: quote.expiresAt.toISOString(),
     note: quote.note,
+    shotgun: quote.shotgun,
     sentAt: quote.sentAt.toISOString(),
     decidedAt: iso(quote.decidedAt),
   };

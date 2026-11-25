@@ -1,11 +1,13 @@
 /**
- * Golf tee sheets against a real PostgreSQL — TASK-243j/k (`RST-7`; ADR-181 §3).
+ * Golf tee sheets against a real PostgreSQL — TASK-243j/k/l (`RST-7`; ADR-181 §3).
  *
  * The unit specs read the sheet through a fake; this proves what only the
  * table can: `TeeSheetsService` writes and reads the turn (`turn_min`) and the
  * two-tee switch (`crossover`) through its own SQL, a sheet saved without them
  * reads as one nine with no crossover, and the migrations' CHECKs refuse a
- * crossover with no turn and a turn out of range.
+ * crossover with no turn and a turn out of range. TASK-243l: an accepted
+ * shotgun outing's block is written once per booking, closes its window like
+ * any block, and is removed by the booking alone.
  */
 
 import { DataSource } from 'typeorm';
@@ -20,6 +22,7 @@ const BUSINESS = 'dddddddd-0000-4000-8000-0000000243aa';
 const COUNTRY = 'dddddddd-0000-4000-8000-0000000243ab';
 const GOLF = 'dddddddd-0000-4000-8000-0000000243ac';
 const ACTOR = 'aaaaaaaa-0000-4000-8000-0000000243ad';
+const OUTING = 'bbbbbbbb-0000-4000-8000-0000000243ae';
 
 const SHEET: VenueTeeSheet = {
   firstTee: '07:00',
@@ -127,5 +130,37 @@ describe('tee sheets: the turn and two-tee starts (TASK-243j/k)', () => {
         ]),
       ),
     ).toBe('23514');
+  });
+
+  it('writes a shotgun block once per booking and removes it by the booking (TASK-243l)', async () => {
+    await sheets.put(BUSINESS, GOLF, { ...SHEET, turnMin: 130 }, ACTOR);
+    const startsAt = new Date('2027-03-02T08:00:00.000Z');
+    const endsAt = new Date('2027-03-02T12:20:00.000Z');
+    const shotgun = {
+      businessId: BUSINESS,
+      venueTypeId: GOLF,
+      bookingId: OUTING,
+      startsAt,
+      endsAt,
+      note: 'Shotgun outing: 10 groups, 18 holes.',
+      actorId: ACTOR,
+    };
+    await sheets.addShotgunBlock(shotgun);
+    await sheets.addShotgunBlock(shotgun);
+    const blocks = await sheets.blocksBetween(
+      BUSINESS,
+      GOLF,
+      new Date('2027-03-02T00:00:00.000Z'),
+      new Date('2027-03-03T00:00:00.000Z'),
+    );
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({
+      reason: 'shotgun',
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+    });
+
+    await sheets.removeShotgunBlock(OUTING);
+    expect(await sheets.blocksBetween(BUSINESS, GOLF, startsAt, endsAt)).toHaveLength(0);
   });
 });

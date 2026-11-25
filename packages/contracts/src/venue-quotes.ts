@@ -14,6 +14,11 @@
  *
  * A quote is replaced, never edited: a new one withdraws the one before, so
  * what the organizer accepted is exactly what was sent.
+ *
+ * TASK-243l: a golf quote may be a **shotgun start** — every group tees off at
+ * the booking's start, each on its own hole. The quote names the round (9 or 18
+ * holes) and the groups per starting hole; accepting it blocks the tee sheet for
+ * the round's length.
  */
 
 import { z } from 'zod';
@@ -61,6 +66,39 @@ export const VenueQuoteCancellationStepSchema = z
   .strict();
 export type VenueQuoteCancellationStep = z.infer<typeof VenueQuoteCancellationStepSchema>;
 
+/** TASK-243l: the holes a shotgun group may start on, and the groups one hole takes. */
+export const VENUE_SHOTGUN_HOLE_MAX = 18;
+export const VENUE_SHOTGUN_GROUPS_MAX = 3;
+
+export const VenueQuoteShotgunStartSchema = z
+  .object({
+    hole: z.int().min(1).max(VENUE_SHOTGUN_HOLE_MAX),
+    groups: z.int().min(1).max(VENUE_SHOTGUN_GROUPS_MAX),
+  })
+  .strict();
+export type VenueQuoteShotgunStart = z.infer<typeof VenueQuoteShotgunStartSchema>;
+
+/** TASK-243l: a shotgun start — the round, and the groups on each starting hole. */
+export const VenueQuoteShotgunSchema = z
+  .object({
+    holes: z.union([z.literal(9), z.literal(18)]),
+    starts: z.array(VenueQuoteShotgunStartSchema).min(1).max(VENUE_SHOTGUN_HOLE_MAX),
+  })
+  .strict()
+  .refine(
+    (shotgun) => new Set(shotgun.starts.map((start) => start.hole)).size === shotgun.starts.length,
+    {
+      path: ['starts'],
+      message: 'Name each starting hole once.',
+    },
+  );
+export type VenueQuoteShotgun = z.infer<typeof VenueQuoteShotgunSchema>;
+
+/** TASK-243l: the groups a shotgun start sends out. */
+export function venueShotgunGroups(shotgun: Pick<VenueQuoteShotgun, 'starts'>): number {
+  return shotgun.starts.reduce((sum, start) => sum + start.groups, 0);
+}
+
 /** What a line costs. */
 export function venueQuoteLineAmount(line: {
   readonly quantity: number;
@@ -94,6 +132,8 @@ export const VenueQuoteWriteSchema = z
     /** The organizer may accept until this instant. */
     expiresAt: IsoDateTimeSchema,
     note: z.string().trim().max(500).nullable(),
+    /** TASK-243l: a golf outing's shotgun start; absent or null for any other quote. */
+    shotgun: VenueQuoteShotgunSchema.nullable().optional(),
   })
   .strict()
   .refine((quote) => venueQuoteTotal(quote.lines) <= VENUE_QUOTE_AMOUNT_MAX, {
@@ -124,6 +164,8 @@ export const VenueQuoteSchema = z
     cancellation: z.array(VenueQuoteCancellationStepSchema),
     expiresAt: IsoDateTimeSchema,
     note: z.string().nullable(),
+    /** TASK-243l: the shotgun start the quote names, if any. */
+    shotgun: VenueQuoteShotgunSchema.nullable().optional(),
     sentAt: IsoDateTimeSchema,
     decidedAt: IsoDateTimeSchema.nullable(),
   })

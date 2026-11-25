@@ -6,10 +6,19 @@
  * organizer accepting the quote accepts the booking and owes the deposit. An
  * expired quote cannot be accepted, a declined one leaves the request open, and
  * a new quote withdraws the one before.
+ *
+ * TASK-243l acceptance: a shotgun outing accepted for 08:00 removes that
+ * morning's tee times from the sheet for the round's length, and the quote names
+ * the starting holes.
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import type { VenueQuoteWrite, VenueTeeSheet } from '@jeiger/contracts';
+import type {
+  CalendarDate,
+  VenueQuoteShotgun,
+  VenueQuoteWrite,
+  VenueTeeSheet,
+} from '@jeiger/contracts';
 
 import type { VenueTeeOffer } from '../../../src/modules/business/venue/tee-sheets.service.js';
 import {
@@ -116,6 +125,7 @@ class FakeQuoteStore {
       cancellation: write.cancellation,
       expiresAt: new Date(write.expiresAt),
       note: write.note,
+      shotgun: write.shotgun ?? null,
       sentAt: input.now,
       decidedAt: null,
     });
@@ -177,21 +187,46 @@ class FakePaymentRepository {
   }
 }
 
-function setup() {
+/** `venue_tee_blocks` in memory: the rows `blocksBetween` reads and a shotgun acceptance writes. */
+interface FakeBlock {
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+  readonly reason: string;
+  readonly bookingId: string | null;
+}
+
+function setup(sheet: VenueTeeSheet = SHEET) {
   const h = harness();
   h.facts.set(
     EVENT,
     facts({ venueSetupTypeId: GOLF, partySize: 40, startsAt: EIGHT, durationMin: 300 }),
   );
   const offer: VenueTeeOffer = {
-    sheet: SHEET,
+    sheet,
     timezone: 'UTC',
     currency: 'PHP',
     cancelCutoffHours: null,
   };
   const teeRows: unknown[] = [];
+  const blocks: FakeBlock[] = [];
   const tee = new VenueTeeService(
-    { sheetFor: async () => offer, blocksBetween: async () => [] } as never,
+    {
+      sheetFor: async () => offer,
+      blocksBetween: async () => blocks,
+      addShotgunBlock: async (input: { bookingId: string; startsAt: Date; endsAt: Date }) => {
+        if (blocks.some((block) => block.bookingId === input.bookingId)) return;
+        blocks.push({
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          reason: 'shotgun',
+          bookingId: input.bookingId,
+        });
+      },
+      removeShotgunBlock: async (bookingId: string) => {
+        const index = blocks.findIndex((block) => block.bookingId === bookingId);
+        if (index >= 0) blocks.splice(index, 1);
+      },
+    } as never,
     {
       heldBetween: async () => [],
       insert: async (row: unknown) => {
@@ -240,6 +275,7 @@ function setup() {
     { pricingCurrency: async () => 'PHP' } as never,
     flags as never,
     { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) } as never,
+    tee,
   );
   const repository = new FakePaymentRepository();
   const payments = new VenueBookingPaymentService(
@@ -261,7 +297,7 @@ function setup() {
     undefined,
     quoteStore as never,
   );
-  return { ...h, holds, quotes, quoteStore, payments, teeRows };
+  return { ...h, holds, quotes, quoteStore, payments, teeRows, tee, offer, blocks };
 }
 
 async function refusalOf(run: () => Promise<unknown>): Promise<string> {
@@ -350,5 +386,95 @@ describe('outings: one request, quoted (TASK-243e)', () => {
     await expect(
       quotes.send(VENUE, request?.id ?? '', QUOTE, 'venue-manager', NOW),
     ).rejects.toMatchObject({ reason: 'illegal_transition' });
+  });
+});
+
+describe('shotgun starts (TASK-243l)', () => {
+  const SHOTGUN: VenueQuoteShotgun = {
+    holes: 18,
+    starts: [
+      { hole: 1, groups: 2 },
+      { hole: 2, groups: 2 },
+      { hole: 10, groups: 1 },
+    ],
+  };
+  const DATE = EIGHT.toISOString().slice(0, 10) as CalendarDate;
+  const at = (hours: number, minutes: number): string =>
+    new Date(EIGHT.getTime() + ((hours - 8) * 60 + minutes) * 60_000).toISOString();
+  const outing = () =>
+    facts({ venueSetupTypeId: GOLF, partySize: 40, startsAt: EIGHT, durationMin: 300 });
+
+  it('a shotgun outing accepted for 08:00 removes that morning’s tee times for the round’s length, and the quote names the starting holes', async () => {
+    const { quotes, service, tee, offer, blocks } = setup({ ...SHEET, turnMin: 130 });
+    const request = await service.requestFor(outing());
+
+    const sent = await quotes.send(
+      VENUE,
+      request?.id ?? '',
+      { ...QUOTE, shotgun: SHOTGUN },
+      'venue-manager',
+      NOW,
+    );
+    expect(sent.shotgun?.holes).toBe(18);
+    expect(sent.shotgun?.starts.map((start) => start.hole)).toEqual([1, 2, 10]);
+    const before = (await tee.teeTimesOn(VENUE, GOLF, offer, DATE, NOW)).map((time) => time.at);
+    expect(before).toContain(at(8, 0));
+    expect(blocks).toHaveLength(0);
+
+    await quotes.accept(ORGANIZER, EVENT, NOW);
+    expect(blocks).toEqual([
+      expect.objectContaining({ reason: 'shotgun', startsAt: EIGHT, bookingId: request?.id }),
+    ]);
+    // 18 holes at a 130-minute turn: two nines, 08:00 to 12:20.
+    const after = (await tee.teeTimesOn(VENUE, GOLF, offer, DATE, NOW)).map((time) => time.at);
+    expect(after.filter((time) => time >= at(8, 0) && time < at(12, 20))).toEqual([]);
+    expect(after).toContain(at(7, 50));
+    expect(after).toContain(at(12, 20));
+    expect((await quotes.forOrganizer(ORGANIZER, EVENT, NOW))?.shotgun).toEqual(SHOTGUN);
+  });
+
+  it('a nine-hole shotgun closes one turn', async () => {
+    const { quotes, service, tee, offer } = setup({ ...SHEET, turnMin: 130 });
+    const request = await service.requestFor(outing());
+    await quotes.send(
+      VENUE,
+      request?.id ?? '',
+      { ...QUOTE, shotgun: { ...SHOTGUN, holes: 9 } },
+      'venue-manager',
+      NOW,
+    );
+    await quotes.accept(ORGANIZER, EVENT, NOW);
+    const after = (await tee.teeTimesOn(VENUE, GOLF, offer, DATE, NOW)).map((time) => time.at);
+    expect(after).not.toContain(at(10, 0));
+    expect(after).toContain(at(10, 10));
+  });
+
+  it('refuses a shotgun quote on a course whose sheet states no turn', async () => {
+    const { quotes, service, quoteStore } = setup();
+    const request = await service.requestFor(outing());
+    await expect(
+      quotes.send(VENUE, request?.id ?? '', { ...QUOTE, shotgun: SHOTGUN }, 'venue-manager', NOW),
+    ).rejects.toMatchObject({ reason: 'invalid' });
+    expect(quoteStore.rows).toHaveLength(0);
+  });
+
+  it('reopens the sheet when the acceptance is refused', async () => {
+    const h = setup({ ...SHEET, turnMin: 130 });
+    const request = await h.service.requestFor(outing());
+    await h.quotes.send(
+      VENUE,
+      request?.id ?? '',
+      { ...QUOTE, shotgun: SHOTGUN },
+      'venue-manager',
+      NOW,
+    );
+    vi.spyOn(h.service, 'decide').mockRejectedValueOnce(
+      new VenueBookingRejectedError('invalid', 'The course is full.'),
+    );
+    await expect(h.quotes.accept(ORGANIZER, EVENT, NOW)).rejects.toBeInstanceOf(
+      VenueBookingRejectedError,
+    );
+    expect(h.blocks).toHaveLength(0);
+    expect(h.quoteStore.rows.map((row) => row.status)).toEqual(['sent']);
   });
 });

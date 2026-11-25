@@ -868,6 +868,12 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   front nine — no new column: a turn is always on the other nine (`teeOtherNine`), so `teeHoldingsAt` counts a row at
   its turn on the nine it did not start on, and `teeRouteFit` checks the turn there. Without the switch an 18-hole
   hole-10 start is `route_not_offered`. The sheet, tee times and hold options carry `crossover`.
+- **Shotgun starts (243l).** `venue_booking_quotes.shotgun` (jsonb, `VenueQuoteShotgunSchema`: `holes` 9 | 18,
+  `starts` of `{hole 1–18, groups 1–3}`, each hole once). Sending one needs the event's golf offer to have a sheet
+  with a turn (`teeShotgunWindow`: start → start + turn × holes/9). Accepting writes a `venue_tee_blocks` row
+  (`reason = 'shotgun'`, `booking_id`, partial unique index → once per booking) **before** the venue's own accept;
+  a refused accept deletes it and reopens the quote. Every block closes the tee times inside it, so nothing else
+  is sold there. A cancelled outing's block is not removed automatically; the course removes it on the tee sheet.
 - **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
   `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
   `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's

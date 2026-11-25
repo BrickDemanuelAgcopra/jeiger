@@ -25,7 +25,15 @@ import {
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsArray, IsInt, IsISO8601, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsArray,
+  IsInt,
+  IsISO8601,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { fieldErrorsFromZod, VenueQuoteWriteSchema, type VenueQuote } from '@jeiger/contracts';
 
 import { asSubmitted } from '../../common/dto/as-submitted.js';
@@ -87,6 +95,17 @@ export class SendVenueQuoteDto {
   @IsString()
   @MaxLength(500)
   note?: string | null;
+
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+    description:
+      'TASK-243l: a golf shotgun start, `{ holes: 9 | 18, starts: [{ hole, groups }] }`.',
+  })
+  @IsOptional()
+  @IsObject()
+  shotgun?: unknown;
 }
 
 @ApiTags('venue-bookings')
@@ -127,6 +146,7 @@ export class BusinessVenueQuoteController {
       balanceDueAt: body.balanceDueAt ?? null,
       finalHeadcountAt: body.finalHeadcountAt ?? null,
       note: body.note ?? null,
+      shotgun: body.shotgun ?? null,
     });
     if (!parsed.success) throw new ValidationFailedException(fieldErrorsFromZod(parsed.error));
     return translateVenueBookingError(async () =>

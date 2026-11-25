@@ -2375,6 +2375,8 @@
       },
       "line": "{quantity} × {label} at {price}: {amount}",
       "lineTimed": "{quantity} × {label} at {price}: {amount} ({day}, {from}–{to})",
+      "shotgun": "Shotgun start, {holes} holes: every group tees off at {time}, each on its own hole.",
+      "shotgunStart": "Hole {hole}: {groups, plural, one {# group} other {# groups}}",
       "deposit": "Deposit on acceptance: {deposit}.",
       "whole": "The whole {total} is due on acceptance.",
       "depositDue": "Deposit due by {date}.",

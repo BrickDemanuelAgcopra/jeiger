@@ -22,6 +22,7 @@ import {
   teePlacesFree,
   teeProductFor,
   teeRouteFit,
+  teeShotgunWindow,
   teeTimesOn,
   teeTurnTime,
   type CalendarDate,
@@ -276,6 +277,38 @@ export class VenueTeeService {
       currency: offer.currency,
       cancelCutoffHours: offer.cancelCutoffHours,
     };
+  }
+
+  /**
+   * TASK-243l: the window a shotgun round of `holes` from `startsAt` closes on
+   * the sheet, or null when there is no sheet to book by or it states no turn.
+   */
+  async shotgunWindow(
+    businessId: string,
+    venueTypeId: string,
+    startsAt: Date,
+    holes: VenueTeeHoles,
+  ): Promise<{ readonly startsAt: Date; readonly endsAt: Date } | null> {
+    const offer = await this.offerFor(businessId, venueTypeId);
+    return offer === undefined ? null : teeShotgunWindow(offer.sheet, startsAt, holes);
+  }
+
+  /** TASK-243l: close the sheet for an accepted shotgun outing (once per booking). */
+  blockShotgun(input: {
+    readonly businessId: string;
+    readonly venueTypeId: string;
+    readonly bookingId: string;
+    readonly startsAt: Date;
+    readonly endsAt: Date;
+    readonly note: string;
+    readonly actorId: string;
+  }): Promise<void> {
+    return this.sheets.addShotgunBlock(input);
+  }
+
+  /** TASK-243l: reopen what `blockShotgun` closed. */
+  releaseShotgun(bookingId: string): Promise<void> {
+    return this.sheets.removeShotgunBlock(bookingId);
   }
 
   /** Whether a booking is priced per player (it holds tee-time places). */

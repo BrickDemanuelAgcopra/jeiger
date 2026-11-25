@@ -436,6 +436,7 @@ export default async function EditEventPage({
             eventId={event.id}
             quote={venueQuote}
             timezone={event.timezone ?? defaultTimeZone}
+            startsAt={event.startsAt}
             locked={negotiating || !editable}
           />
         )}

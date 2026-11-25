@@ -8,9 +8,11 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import {
   VenueQuoteCancellationStepSchema,
   VenueQuoteLineSchema,
+  VenueQuoteShotgunSchema,
   VenueQuoteStatusSchema,
   type VenueQuoteCancellationStep,
   type VenueQuoteLine,
+  type VenueQuoteShotgun,
   type VenueQuoteStatus,
   type VenueQuoteWrite,
 } from '@jeiger/contracts';
@@ -32,6 +34,8 @@ export interface VenueQuoteRow {
   readonly cancellation: VenueQuoteCancellationStep[];
   readonly expiresAt: Date;
   readonly note: string | null;
+  /** TASK-243l: the shotgun start the quote names, if any. */
+  readonly shotgun: VenueQuoteShotgun | null;
   readonly sentAt: Date;
   readonly decidedAt: Date | null;
 }
@@ -51,13 +55,14 @@ interface RawRow {
   cancellation: unknown;
   expires_at: Date;
   note: string | null;
+  shotgun: unknown;
   sent_at: Date;
   decided_at: Date | null;
 }
 
 const COLUMNS = `id, booking_id, business_id, status, currency, lines, total_minor, deposit_minor,
-  deposit_due_at, balance_due_at, final_headcount_at, cancellation, expires_at, note, sent_at,
-  decided_at`;
+  deposit_due_at, balance_due_at, final_headcount_at, cancellation, expires_at, note, shotgun,
+  sent_at, decided_at`;
 
 const date = (value: Date | string | null): Date | null =>
   value === null ? null : new Date(value);
@@ -65,6 +70,7 @@ const date = (value: Date | string | null): Date | null =>
 function rowOf(raw: RawRow): VenueQuoteRow {
   const lines = z.array(VenueQuoteLineSchema).safeParse(raw.lines);
   const steps = z.array(VenueQuoteCancellationStepSchema).safeParse(raw.cancellation);
+  const shotgun = raw.shotgun == null ? null : VenueQuoteShotgunSchema.safeParse(raw.shotgun);
   return {
     id: raw.id,
     bookingId: raw.booking_id,
@@ -80,6 +86,7 @@ function rowOf(raw: RawRow): VenueQuoteRow {
     cancellation: steps.success ? steps.data : [],
     expiresAt: new Date(raw.expires_at),
     note: raw.note,
+    shotgun: shotgun?.success === true ? shotgun.data : null,
     sentAt: new Date(raw.sent_at),
     decidedAt: date(raw.decided_at),
   };
@@ -121,8 +128,9 @@ export class VenueQuoteStore {
     await manager.query(
       `INSERT INTO venue_booking_quotes
          (booking_id, business_id, currency, lines, total_minor, deposit_minor, deposit_due_at,
-          balance_due_at, final_headcount_at, cancellation, expires_at, note, sent_by, sent_at)
-       VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)`,
+          balance_due_at, final_headcount_at, cancellation, expires_at, note, sent_by, sent_at,
+          shotgun)
+       VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15::jsonb)`,
       [
         input.bookingId,
         input.businessId,
@@ -138,6 +146,7 @@ export class VenueQuoteStore {
         write.note,
         input.sentBy,
         input.now,
+        write.shotgun == null ? null : JSON.stringify(write.shotgun),
       ],
     );
   }

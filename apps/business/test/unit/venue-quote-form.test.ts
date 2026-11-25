@@ -93,3 +93,55 @@ describe('the quote form (TASK-243e)', () => {
     ]);
   });
 });
+
+describe('a shotgun start on the quote form (TASK-243l)', () => {
+  it('reads the round and the groups per starting hole, leaving empty holes out', () => {
+    const read = parseVenueQuoteForm(
+      form({
+        ...OUTING,
+        [QUOTE_CONTROL.shotgunHoles]: '18',
+        [QUOTE_CONTROL.shotgunGroups(1)]: '2',
+        [QUOTE_CONTROL.shotgunGroups(2)]: '0',
+        [QUOTE_CONTROL.shotgunGroups(10)]: '1',
+      }),
+      'PHP',
+      'Asia/Manila',
+    );
+    expect(read.ok ? read.write.shotgun : undefined).toEqual({
+      holes: 18,
+      starts: [
+        { hole: 1, groups: 2 },
+        { hole: 10, groups: 1 },
+      ],
+    });
+  });
+
+  it('has none without a round, and names the round when no hole has a group', () => {
+    const none = parseVenueQuoteForm(
+      form({ ...OUTING, [QUOTE_CONTROL.shotgunGroups(1)]: '2' }),
+      'PHP',
+      'Asia/Manila',
+    );
+    expect(none.ok ? none.write.shotgun : undefined).toBeNull();
+    const empty = parseVenueQuoteForm(
+      form({ ...OUTING, [QUOTE_CONTROL.shotgunHoles]: '9' }),
+      'PHP',
+      'Asia/Manila',
+    );
+    expect(empty.ok ? [] : empty.fieldErrors.map((error) => error.path)).toEqual([
+      QUOTE_CONTROL.shotgunHoles,
+    ]);
+    const crowded = parseVenueQuoteForm(
+      form({
+        ...OUTING,
+        [QUOTE_CONTROL.shotgunHoles]: '18',
+        [QUOTE_CONTROL.shotgunGroups(4)]: '7',
+      }),
+      'PHP',
+      'Asia/Manila',
+    );
+    expect(crowded.ok ? [] : crowded.fieldErrors.map((error) => error.path)).toEqual([
+      QUOTE_CONTROL.shotgunHoles,
+    ]);
+  });
+});

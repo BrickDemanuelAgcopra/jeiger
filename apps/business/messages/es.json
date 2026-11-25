@@ -420,7 +420,8 @@
         "closure": "Cerrado",
         "tournament": "Torneo",
         "maintenance": "Mantenimiento",
-        "other": "Otro"
+        "other": "Otro",
+        "shotgun": "Salida simultánea"
       }
     }
   },
@@ -1112,6 +1113,15 @@
       "depositSummary": "Depósito de {deposit} al aceptar.",
       "wholeSummary": "El total se debe al aceptar.",
       "expiresSummary": "Abierto hasta el {date}.",
+      "shotgun": "Salida simultánea (golf)",
+      "shotgunHint": "Todos los grupos salen a la hora de la reserva, cada uno desde su propio hoyo. Al aceptar el presupuesto se cierra la hoja de salidas durante la ronda: una vuelta por cada nueve, así que el campo necesita su vuelta configurada. Deja la ronda vacía para un presupuesto sin ella.",
+      "shotgunHoles": "Ronda",
+      "shotgunNone": "Sin salida simultánea",
+      "shotgunNine": "9 hoyos",
+      "shotgunEighteen": "18 hoyos",
+      "shotgunHole": "Hoyo {hole}: grupos",
+      "shotgunSummary": "Salida simultánea, {holes} hoyos: {starts}.",
+      "shotgunStart": "hoyo {hole} × {groups}",
       "status": {
         "sent": "Presupuesto enviado: {total}, esperando al organizador.",
         "accepted": "Presupuesto aceptado: {total}.",

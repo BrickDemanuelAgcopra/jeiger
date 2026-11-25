@@ -10,6 +10,9 @@
  * Accept accepts the booking and the deposit then falls due below; Decline
  * leaves the request open for another quote. Only a quote still standing
  * offers either.
+ *
+ * TASK-243l: a shotgun quote also says the round and the groups on each
+ * starting hole; every group tees off at the event's start.
  */
 
 import { useEffect } from 'react';
@@ -29,11 +32,13 @@ export interface VenueQuoteCardProps {
   readonly quote: VenueQuote;
   /** The event's zone, for the dates and a line's own time. */
   readonly timezone: string;
+  /** TASK-243l: the event's start, when every shotgun group tees off. */
+  readonly startsAt?: string | null;
   readonly locked: boolean;
 }
 
 export function VenueQuoteCard(props: VenueQuoteCardProps): React.JSX.Element {
-  const { csrf, eventId, quote, timezone, locked } = props;
+  const { csrf, eventId, quote, timezone, locked, startsAt } = props;
   const t = useTranslations('events.venueQuote');
   const locale = useLocale();
   const router = useRouter();
@@ -94,6 +99,23 @@ export function VenueQuoteCard(props: VenueQuoteCardProps): React.JSX.Element {
           </li>
         ))}
       </ul>
+      {quote.shotgun == null ? null : (
+        <div className="flex flex-col gap-1 text-sm" data-testid="venue-quote-shotgun">
+          <p>
+            {t('shotgun', {
+              holes: quote.shotgun.holes,
+              time: startsAt == null ? '' : clock(startsAt),
+            })}
+          </p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-foreground-muted">
+            {quote.shotgun.starts.map((start) => (
+              <li key={start.hole}>
+                {t('shotgunStart', { hole: start.hole, groups: start.groups })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="text-sm">
         {quote.depositMinor > 0
           ? t('deposit', { deposit: money(quote.depositMinor) })

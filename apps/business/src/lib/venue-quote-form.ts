@@ -7,11 +7,15 @@
  * drops that row. Prices are read in the venue's currency by the parser printed
  * prices use, dates as the venue's wall clock in its zone (a date alone is the
  * end of that day). A box that cannot be read is a field error on that box.
+ *
+ * TASK-243l: a shotgun start is the round (empty: none) and a box per hole for
+ * the groups starting there; an empty box is no group on that hole.
  */
 
 import {
   fieldErrorsFromZod,
   parsePrintedPrice,
+  VENUE_SHOTGUN_HOLE_MAX,
   VenueQuoteWriteSchema,
   zonedLocalToIso,
   type FieldError,
@@ -36,7 +40,15 @@ export const QUOTE_CONTROL = {
   headcountDue: 'headcountDue',
   expires: 'expires',
   note: 'note',
+  shotgunHoles: 'shotgunHoles',
+  shotgunGroups: (hole: number) => `shotgun.${String(hole)}.groups`,
 } as const;
+
+/** TASK-243l: the holes a shotgun group may start on, 1 to 18. */
+export const SHOTGUN_HOLES: readonly number[] = Array.from(
+  { length: VENUE_SHOTGUN_HOLE_MAX },
+  (_, index) => index + 1,
+);
 
 export type VenueQuoteRead =
   | { readonly ok: true; readonly write: VenueQuoteWrite }
@@ -127,6 +139,7 @@ export function parseVenueQuoteForm(
     });
   }
 
+  const shotgun = readShotgun(form, problems);
   const note = text(form, QUOTE_CONTROL.note);
   const candidate = {
     lines,
@@ -137,6 +150,7 @@ export function parseVenueQuoteForm(
     cancellation,
     expiresAt: endOfDay(QUOTE_CONTROL.expires, true) ?? '',
     note: note === '' ? null : note,
+    shotgun,
   };
   if (problems.length > 0) return { ok: false, fieldErrors: problems };
   const parsed = VenueQuoteWriteSchema.safeParse(candidate);
@@ -151,6 +165,26 @@ export function parseVenueQuoteForm(
     };
   }
   return { ok: true, write: parsed.data };
+}
+
+/** TASK-243l: the shotgun start, or null when no round is chosen. */
+function readShotgun(form: FormData, problems: FieldError[]): unknown {
+  const holes = text(form, QUOTE_CONTROL.shotgunHoles);
+  if (holes === '') return null;
+  const starts: { hole: number; groups: number }[] = [];
+  for (const hole of SHOTGUN_HOLES) {
+    const groups = text(form, QUOTE_CONTROL.shotgunGroups(hole));
+    if (groups === '' || groups === '0') continue;
+    starts.push({ hole, groups: Number(groups) });
+  }
+  if (starts.length === 0) {
+    problems.push({
+      path: QUOTE_CONTROL.shotgunHoles,
+      code: 'required',
+      message: 'Put at least one group on a starting hole.',
+    });
+  }
+  return { holes: Number(holes), starts };
 }
 
 /** The box a schema path belongs to. */
@@ -169,5 +203,6 @@ function controlOf(path: string, lineRows: readonly number[], stepRows: readonly
   }
   if (head === 'depositMinor') return QUOTE_CONTROL.deposit;
   if (head === 'note') return QUOTE_CONTROL.note;
+  if (head === 'shotgun') return QUOTE_CONTROL.shotgunHoles;
   return QUOTE_CONTROL.expires;
 }

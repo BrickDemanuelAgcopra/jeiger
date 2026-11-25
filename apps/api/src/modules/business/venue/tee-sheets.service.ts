@@ -161,6 +161,44 @@ export class TeeSheetsService {
     return this.view(businessId, venueTypeId);
   }
 
+  /**
+   * TASK-243l: close the sheet for an accepted shotgun outing. Keyed by the
+   * booking (a partial unique index), so a retried acceptance writes one block.
+   */
+  async addShotgunBlock(input: {
+    readonly businessId: string;
+    readonly venueTypeId: string;
+    readonly bookingId: string;
+    readonly startsAt: Date;
+    readonly endsAt: Date;
+    readonly note: string;
+    readonly actorId: string;
+  }): Promise<void> {
+    await this.dataSource.query(
+      `INSERT INTO venue_tee_blocks
+         (business_id, venue_type_id, starts_at, ends_at, reason, note, created_by, booking_id)
+       VALUES ($1, $2, $3, $4, 'shotgun', $5, $6, $7)
+       ON CONFLICT (booking_id) WHERE booking_id IS NOT NULL DO NOTHING`,
+      [
+        input.businessId,
+        input.venueTypeId,
+        input.startsAt,
+        input.endsAt,
+        input.note,
+        input.actorId,
+        input.bookingId,
+      ],
+    );
+  }
+
+  /** TASK-243l: reopen the tee times a shotgun outing's acceptance closed. */
+  async removeShotgunBlock(bookingId: string): Promise<void> {
+    await this.dataSource.query(
+      `DELETE FROM venue_tee_blocks WHERE booking_id = $1 AND reason = 'shotgun'`,
+      [bookingId],
+    );
+  }
+
   async removeBlock(
     businessId: string,
     venueTypeId: string,

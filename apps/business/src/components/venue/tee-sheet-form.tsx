@@ -311,7 +311,10 @@ function TeeBlocks({
               name={TEE_BLOCK_CONTROL.reason}
               label={t('blockReason')}
               defaultValue="closure"
-              options={VENUE_TEE_BLOCK_REASONS.map((reason) => ({
+              options={VENUE_TEE_BLOCK_REASONS.filter(
+                // TASK-243l: an accepted shotgun quote writes its own block.
+                (reason) => reason !== 'shotgun',
+              ).map((reason) => ({
                 value: reason,
                 label: t(`reason.${reason}`),
               }))}

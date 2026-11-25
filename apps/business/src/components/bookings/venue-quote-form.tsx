@@ -9,18 +9,26 @@
  * lanes or the course), a deposit and when it is due, the balance and final
  * headcount dates, a cancellation schedule and how long the quote stands. The
  * organizer accepting it accepts the booking; a new quote replaces the last.
+ *
+ * TASK-243l: a golf outing may be quoted as a shotgun start — the round and the
+ * groups per starting hole; accepting it closes the tee sheet for the round.
  */
 
 import { useActionState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Button, formatMoney, Input } from '@jeiger/ui';
+import { Button, formatMoney, Input, Select } from '@jeiger/ui';
 import type { VenueQuote } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { sendQuoteAction } from '@/actions/venue-booking.actions';
 import { FormMessage } from '@/components/form-message';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
-import { QUOTE_CONTROL, QUOTE_LINE_ROWS, QUOTE_STEP_ROWS } from '@/lib/venue-quote-form';
+import {
+  QUOTE_CONTROL,
+  QUOTE_LINE_ROWS,
+  QUOTE_STEP_ROWS,
+  SHOTGUN_HOLES,
+} from '@/lib/venue-quote-form';
 
 export function VenueQuotePanel({
   businessId,
@@ -80,6 +88,16 @@ export function VenueQuotePanel({
               </li>
             ))}
           </ul>
+          {quote.shotgun == null ? null : (
+            <p data-testid="venue-quote-shotgun">
+              {t('shotgunSummary', {
+                holes: quote.shotgun.holes,
+                starts: quote.shotgun.starts
+                  .map((start) => t('shotgunStart', { hole: start.hole, groups: start.groups }))
+                  .join(', '),
+              })}
+            </p>
+          )}
           <p>
             {quote.depositMinor > 0
               ? t('depositSummary', { deposit: money(quote.depositMinor) })
@@ -195,6 +213,33 @@ export function VenueQuotePanel({
                 />
               </div>
             ))}
+          </fieldset>
+          <fieldset className="space-y-3" data-testid="venue-quote-shotgun-form">
+            <legend className="text-sm font-medium">{t('shotgun')}</legend>
+            <p className="text-xs text-foreground-muted">{t('shotgunHint')}</p>
+            <Select
+              name={QUOTE_CONTROL.shotgunHoles}
+              label={t('shotgunHoles')}
+              defaultValue=""
+              hint={errorOf(QUOTE_CONTROL.shotgunHoles)}
+              options={[
+                { value: '', label: t('shotgunNone') },
+                { value: '9', label: t('shotgunNine') },
+                { value: '18', label: t('shotgunEighteen') },
+              ]}
+            />
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+              {SHOTGUN_HOLES.map((hole) => (
+                <Input
+                  key={hole}
+                  name={QUOTE_CONTROL.shotgunGroups(hole)}
+                  type="number"
+                  min={0}
+                  max={3}
+                  label={t('shotgunHole', { hole })}
+                />
+              ))}
+            </div>
           </fieldset>
           <Input
             name={QUOTE_CONTROL.expires}

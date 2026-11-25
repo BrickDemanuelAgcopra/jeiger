@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a–k mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a–l mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -324,6 +324,42 @@
       "package": "@jeiger/contracts",
       "runner": "vitest",
       "test": "test/venue-tee-routes.test.ts"
+    },
+    {
+      "id": "shotgun-one-turn-per-nine",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "  const nines = holes / 9;",
+      "replace": "  const nines = 1;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-shotgun.test.ts"
+    },
+    {
+      "id": "shotgun-acceptance-blocks-sheet",
+      "file": "apps/api/src/modules/restaurant/venue-quote.service.ts",
+      "find": "      if (shotgun !== null && quote.shotgun !== null && this.tee !== undefined) {",
+      "replace": "      if (shotgun === undefined && quote.shotgun !== null && this.tee !== undefined) {",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-quote.test.ts"
+    },
+    {
+      "id": "shotgun-needs-turn",
+      "file": "apps/api/src/modules/restaurant/venue-quote.service.ts",
+      "find": "    if (venueTypeId === null || window === null) {",
+      "replace": "    if (venueTypeId === null) {",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-quote.test.ts"
+    },
+    {
+      "id": "shotgun-refused-acceptance-reopens",
+      "file": "apps/api/src/modules/restaurant/venue-quote.service.ts",
+      "find": "      if (shotgun !== null) await this.tee?.releaseShotgun(booking.id);",
+      "replace": "",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-quote.test.ts"
     }
   ]
 }
