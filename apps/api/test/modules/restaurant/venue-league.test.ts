@@ -74,6 +74,9 @@ interface Charge {
   succeeded: boolean;
 }
 
+/** The week an event id stands for: the fakes mint occurrence ids ending in their week number. */
+const weekNoOf = (eventId: string): number => Number(eventId.slice(-12));
+
 function world(
   options: {
     readonly weeks?: number;
@@ -98,7 +101,6 @@ function world(
   const id = (prefix: string): string =>
     `${prefix}-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`;
 
-  const weekNoOf = (eventId: string): number => Number(eventId.slice(-12));
   const activeBooking = (eventId: string): Booking | null =>
     [...bookings.values()].find(
       (row) => row.eventId === eventId && ['held', 'accepted', 'requested'].includes(row.status),
