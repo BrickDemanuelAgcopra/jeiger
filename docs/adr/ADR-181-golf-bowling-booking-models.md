@@ -60,14 +60,16 @@ event, and RSVPs never touch venue inventory.
    **under the venue advisory lock** (a rule that sums across rows, ADR-052) — an exclusion constraint cannot
    express "≤ 4 players". "Book two places" and "Reserve an exclusive group" are distinct choices; an exclusive
    group takes every place and is offered only when the sheet's policy allows. The facility payment gains a
-   per-player basis (`places × price`). Standard starts only; crossover and shotgun starts wait for TASK-243i.
+   per-player basis (`places × price`). Standard starts only; the turn, crossover and shotgun starts are TASK-243j, 243k and 243l.
 4. **Request an outing / Plan a party are requests, not new modes (TASK-243e).** They are request-to-book
    (`RST-4`) with the type's event fields (expected golfers, format, tee times wanted; bowlers, party room,
    catering), plus a quote with a deposit schedule. A request for more players than one tee time holds goes
    to this workflow rather than silently creating unrelated reservations.
 5. **Not adopted now, each its own task:** priced extras with stock over the period of use (shoes, carts,
    clubs — 243d), rain-check entitlements (243f), an external booking link mode (243g), sport-specific review
-   criteria (243h), crossover/shotgun golf, league billing, scoring/tee-sheet integrations (243i). No
+   criteria (243h); TASK-243i split the rest: 9/18 routes (243j), crossover (243k), shotgun (243l), league billing
+   (243m), a bowling waitlist (243n), session extensions (243o), dynamic venue pricing (243p) and scoring/tee-sheet/POS
+   integrations (243q). No
    integration with GolfNow, Lightspeed, AlleyTrak or a scoring system is promised before its commercial
    access is validated.
 
