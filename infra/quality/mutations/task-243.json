@@ -276,18 +276,18 @@
       "file": "packages/contracts/src/venue-tee-sheets.ts",
       "find": "      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === ms),",
       "replace": "      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === -ms),",
-      "package": "api",
+      "package": "@jeiger/contracts",
       "runner": "vitest",
-      "test": "test/modules/restaurant/venue-tee-hold.test.ts"
+      "test": "test/venue-tee-routes.test.ts"
     },
     {
       "id": "route-checks-turn",
       "file": "packages/contracts/src/venue-tee-sheets.ts",
       "find": "  if (turnTime === null) return { ok: true, exclusive: start.exclusive, turnTime };",
       "replace": "  if (turnTime === null || start.ok) return { ok: true, exclusive: start.exclusive, turnTime };",
-      "package": "api",
+      "package": "@jeiger/contracts",
       "runner": "vitest",
-      "test": "test/modules/restaurant/venue-tee-hold.test.ts"
+      "test": "test/venue-tee-routes.test.ts"
     },
     {
       "id": "back-nine-nine-holes-only",
