@@ -71,6 +71,13 @@ function build(options: { flag?: boolean } = {}) {
     verifiedBookingFor: async () => null,
     criteriaFor: async (userId) => answers.get(userId) ?? null,
   });
+  // An event source that would offer criteria: only the service's business-only
+  // rule keeps an organizer's (event) review from taking a venue's criteria.
+  verifications.register({
+    entityType: 'event',
+    verifiedBookingFor: async () => null,
+    criteriaFor: async (userId) => answers.get(userId) ?? null,
+  });
   const service = new ReviewService(
     dataSource as never,
     store as never,
