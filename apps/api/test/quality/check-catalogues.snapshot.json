@@ -555,6 +555,7 @@
   ],
   "VENUE_RAIN_CHECK_UNITS": ["value", "places", "minutes"],
   "VENUE_TEE_BLOCK_REASONS": ["closure", "tournament", "maintenance", "other"],
+  "VENUE_TEE_NINES": ["front", "back"],
   "VENUE_TEE_PAIRINGS": ["open", "exclusive_option", "exclusive_only"],
   "VENUE_TYPE_KINDS": ["sport", "hospitality"],
   "VENUE_UNIT_ADJACENCIES": ["none", "preferred", "required"],

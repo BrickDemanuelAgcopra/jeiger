@@ -47,6 +47,7 @@ interface SheetRow {
   min_players: number;
   pairing: string;
   products: unknown;
+  turn_min: number | null;
 }
 
 interface BlockRow {
@@ -102,8 +103,8 @@ export class TeeSheetsService {
     await this.dataSource.query(
       `INSERT INTO venue_tee_sheets
          (business_id, venue_type_id, first_tee_min, last_tee_min, interval_min, days,
-          players_per_tee_time, min_players, pairing, products, updated_by, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6::smallint[], $7, $8, $9, $10::jsonb, $11, now())
+          players_per_tee_time, min_players, pairing, products, updated_by, updated_at, turn_min)
+       VALUES ($1, $2, $3, $4, $5, $6::smallint[], $7, $8, $9, $10::jsonb, $11, now(), $12)
        ON CONFLICT (business_id, venue_type_id) DO UPDATE SET
          first_tee_min = EXCLUDED.first_tee_min,
          last_tee_min = EXCLUDED.last_tee_min,
@@ -113,6 +114,7 @@ export class TeeSheetsService {
          min_players = EXCLUDED.min_players,
          pairing = EXCLUDED.pairing,
          products = EXCLUDED.products,
+         turn_min = EXCLUDED.turn_min,
          updated_by = EXCLUDED.updated_by,
          updated_at = now()`,
       [
@@ -127,6 +129,7 @@ export class TeeSheetsService {
         sheet.pairing,
         JSON.stringify(sheet.products),
         actorId,
+        sheet.turnMin ?? null,
       ],
     );
     return this.view(businessId, venueTypeId);
@@ -242,7 +245,7 @@ export class TeeSheetsService {
   private async readSheet(businessId: string, venueTypeId: string): Promise<VenueTeeSheet | null> {
     const rows = await this.dataSource.query<SheetRow[]>(
       `SELECT first_tee_min, last_tee_min, interval_min, days, players_per_tee_time,
-              min_players, pairing, products
+              min_players, pairing, products, turn_min
          FROM venue_tee_sheets WHERE business_id = $1 AND venue_type_id = $2`,
       [businessId, venueTypeId],
     );
@@ -258,6 +261,7 @@ export class TeeSheetsService {
       minPlayers: Number(row.min_players),
       pairing: VenueTeePairingSchema.catch('open').parse(row.pairing),
       products: products.success ? products.data : [],
+      turnMin: row.turn_min === null ? null : Number(row.turn_min),
     };
   }
 

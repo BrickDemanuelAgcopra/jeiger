@@ -2460,7 +2460,11 @@
         "heldPlaces": "{count, plural, one {# plaza} other {# plazas}} a las {time}{whole, select, yes {, la salida completa} other {}}",
         "dayHeading": "Salidas de ese día con plazas libres:",
         "dayTime": "{time} ({free} libres)",
-        "dayFull": "Todas las salidas de ese día están completas."
+        "dayFull": "Todas las salidas de ese día están completas.",
+        "backNine": "Empezar una vuelta de 9 hoyos en el hoyo 10 ({free} libres allí)",
+        "turn": "Este campo tiene dos nueves: una vuelta de 18 hoyos llega al hoyo 10 unos {minutes} minutos después de empezar, y sus plazas también quedan reservadas allí.",
+        "heldBack": "Su vuelta empieza en el hoyo 10.",
+        "heldTurn": "Sus 18 hoyos llegan al hoyo 10 a las {time}; sus plazas también quedan reservadas allí."
       },
       "external": "Reservar en el sitio del lugar"
     },

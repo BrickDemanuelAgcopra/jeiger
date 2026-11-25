@@ -387,6 +387,8 @@
       },
       "players": "Jugadores por salida",
       "playersHint": "Normalmente 4.",
+      "turn": "Vuelta (minutos hasta el hoyo 10)",
+      "turnHint": "Para un campo con dos nueves: las salidas también empiezan en el hoyo 10, y una vuelta de 18 hoyos vuelve a ocupar sus plazas en la salida de los segundos nueve a la que llega. Déjelo vacío si hay un solo nueve.",
       "minPlayers": "Reserva mínima (jugadores)",
       "pairing": "Quién puede compartir una salida",
       "pairingOption": {

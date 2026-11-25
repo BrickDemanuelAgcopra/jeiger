@@ -103,6 +103,17 @@ export class SetTeeSheetDto {
   })
   @IsArray()
   products!: unknown[];
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    example: 130,
+    description:
+      'TASK-243j: minutes from the first tee to the tenth — the course has two nines and a back-nine start. Null: one start.',
+  })
+  @IsOptional()
+  @IsInt()
+  turnMin?: number | null;
 }
 
 /** Validated by `VenueTeeBlockWriteSchema`. */

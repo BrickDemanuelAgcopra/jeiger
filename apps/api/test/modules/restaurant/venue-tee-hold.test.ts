@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { VenueTeeBlock, VenueTeeHoles, VenueTeeSheet } from '@jeiger/contracts';
+import type { VenueTeeBlock, VenueTeeHoles, VenueTeeNine, VenueTeeSheet } from '@jeiger/contracts';
 
 import type { VenueTeeOffer } from '../../../src/modules/business/venue/tee-sheets.service.js';
 import {
@@ -66,9 +66,9 @@ class FakeTeeStore {
   ): Promise<VenueTeePlacesRow[]> {
     return this.rows.filter((row) => {
       const booking = this.bookings.rows.get(row.bookingId);
+      const at = (instant: Date | null) => instant !== null && instant >= from && instant < to;
       return (
-        row.teeTime >= from &&
-        row.teeTime < to &&
+        (at(row.teeTime) || at(row.turnTime)) &&
         (row.expiresAt === null || row.expiresAt > now) &&
         booking !== undefined &&
         ['requested', 'accepted', 'held', 'proposed_time'].includes(booking.status) &&
@@ -83,6 +83,8 @@ class FakeTeeStore {
     places: number;
     exclusive: boolean;
     holes: VenueTeeHoles;
+    nine: VenueTeeNine;
+    turnTime: Date | null;
     expiresAt: Date | null;
   }): Promise<void> {
     this.rows.push({ ...row });
@@ -173,7 +175,13 @@ describe('places at a golf tee time (TASK-243c)', () => {
 
     const first = await holds.hold(ORGANIZER, EVENT, { places: 2 }, NOW);
     expect(first.tee?.teeTime).toBe(EIGHT.toISOString());
-    expect(first.tee?.held).toEqual({ places: 2, exclusive: false, holes: 18 });
+    expect(first.tee?.held).toEqual({
+      places: 2,
+      exclusive: false,
+      holes: 18,
+      nine: 'front',
+      turnTime: null,
+    });
 
     await holds.hold(ORGANIZER, OTHER_EVENT, { places: 2 }, NOW);
     expect(teeStore.rows.map((row) => row.places)).toEqual([2, 2]);
@@ -265,5 +273,119 @@ describe('places at a golf tee time (TASK-243c)', () => {
     const { holds, store } = setup({ sheet: null });
     expect(await refusalOf(() => holds.hold(ORGANIZER, EVENT, {}, NOW))).toBe('not_instant');
     expect(store.active()).toHaveLength(0);
+  });
+});
+
+/**
+ * TASK-243j acceptance (`RST-7`, ADR-181 §3): with a 2h10 turn, an 18-hole round
+ * at 08:00 takes its places again at the 10:10 back-nine tee time, and a 9-hole
+ * round on the back nine that would overfill it is refused; a course with no
+ * turn behaves as before.
+ */
+describe('golf routes and the turn (TASK-243j)', () => {
+  const TEN_TEN = new Date(EIGHT.getTime() + 130 * 60_000);
+  const TWO_NINES: Partial<VenueTeeSheet> = {
+    turnMin: 130,
+    products: [
+      { holes: 9, pricePerPlayerMinor: 3500 },
+      { holes: 18, pricePerPlayerMinor: 6000 },
+    ],
+  };
+
+  function atTenTen(h: ReturnType<typeof setup>, id: string): void {
+    h.facts.set(
+      id,
+      facts({
+        eventId: id,
+        venueSetupTypeId: GOLF,
+        partySize: 2,
+        startsAt: TEN_TEN,
+        durationMin: 120,
+      }),
+    );
+  }
+
+  it('an 18-hole booking at 08:00 shows its places taken at the 10:10 back-nine tee time', async () => {
+    const h = setup({ sheet: TWO_NINES });
+    const held = await h.holds.hold(ORGANIZER, EVENT, { places: 4, holes: 18 }, NOW);
+    expect(held.tee?.held).toMatchObject({
+      holes: 18,
+      nine: 'front',
+      turnTime: TEN_TEN.toISOString(),
+    });
+    expect(held.tee?.turnMin).toBe(130);
+
+    atTenTen(h, OTHER_EVENT);
+    const options = await h.holds.options(ORGANIZER, OTHER_EVENT, NOW);
+    const tenTen = options.tee?.teeTimes.find((time) => time.at === TEN_TEN.toISOString());
+    // Hole 1 at 10:10 is free; hole 10 is the 08:00 group's.
+    expect(tenTen).toEqual({ at: TEN_TEN.toISOString(), free: 4, freeBack: 0 });
+    expect(
+      await refusalOf(() =>
+        h.holds.hold(ORGANIZER, OTHER_EVENT, { places: 1, holes: 9, nine: 'back' }, NOW),
+      ),
+    ).toBe('tee_full');
+    // The front nine at 10:10 still sells.
+    const front = await h.holds.hold(ORGANIZER, OTHER_EVENT, { places: 2, holes: 9 }, NOW);
+    expect(front.tee?.held).toMatchObject({ nine: 'front', turnTime: null });
+  });
+
+  it('shares the back-nine tee time between a turning round and a back-nine start, up to its places', async () => {
+    const h = setup({ sheet: TWO_NINES });
+    await h.holds.hold(ORGANIZER, EVENT, { places: 2, holes: 18 }, NOW);
+    atTenTen(h, OTHER_EVENT);
+    const back = await h.holds.hold(
+      ORGANIZER,
+      OTHER_EVENT,
+      { places: 2, holes: 9, nine: 'back' },
+      NOW,
+    );
+    expect(back.tee?.held).toMatchObject({ holes: 9, nine: 'back', turnTime: null });
+    atTenTen(h, THIRD_EVENT);
+    expect(
+      await refusalOf(() =>
+        h.holds.hold(ORGANIZER, THIRD_EVENT, { places: 1, holes: 9, nine: 'back' }, NOW),
+      ),
+    ).toBe('tee_full');
+  });
+
+  it('refuses an 18-hole round whose turn is already full, though its start is free', async () => {
+    const h = setup({ sheet: TWO_NINES });
+    atTenTen(h, OTHER_EVENT);
+    await h.holds.hold(ORGANIZER, OTHER_EVENT, { places: 4, holes: 9, nine: 'back' }, NOW);
+    expect(
+      await refusalOf(() => h.holds.hold(ORGANIZER, EVENT, { places: 1, holes: 18 }, NOW)),
+    ).toBe('tee_full');
+    // A 9-hole round from hole 1 never reaches the turn, so it fits.
+    await h.holds.hold(ORGANIZER, EVENT, { places: 1, holes: 9 }, NOW);
+  });
+
+  it('rounds the turn up to the next tee time on the sheet', async () => {
+    const h = setup({ sheet: { ...TWO_NINES, turnMin: 125 } });
+    const held = await h.holds.hold(ORGANIZER, EVENT, { places: 2, holes: 18 }, NOW);
+    expect(held.tee?.held?.turnTime).toBe(TEN_TEN.toISOString());
+  });
+
+  it('starts only 9-hole rounds on the back nine, and only where the course has a turn', async () => {
+    const twoNines = setup({ sheet: TWO_NINES });
+    await expect(
+      twoNines.holds.hold(ORGANIZER, EVENT, { places: 2, holes: 18, nine: 'back' }, NOW),
+    ).rejects.toBeInstanceOf(VenueBookingRejectedError);
+    const oneNine = setup({ sheet: { products: TWO_NINES.products ?? [] } });
+    await expect(
+      oneNine.holds.hold(ORGANIZER, EVENT, { places: 2, holes: 9, nine: 'back' }, NOW),
+    ).rejects.toBeInstanceOf(VenueBookingRejectedError);
+  });
+
+  it('a course with no turn is unchanged: one start, no turn, no back-nine places', async () => {
+    const h = setup();
+    const held = await h.holds.hold(ORGANIZER, EVENT, { places: 4 }, NOW);
+    expect(held.tee?.held).toMatchObject({ nine: 'front', turnTime: null });
+    expect(held.tee?.turnMin).toBeNull();
+    atTenTen(h, OTHER_EVENT);
+    const options = await h.holds.options(ORGANIZER, OTHER_EVENT, NOW);
+    const tenTen = options.tee?.teeTimes.find((time) => time.at === TEN_TEN.toISOString());
+    expect(tenTen).toEqual({ at: TEN_TEN.toISOString(), free: 4 });
+    expect(h.teeStore.rows[0]?.turnTime).toBeNull();
   });
 });

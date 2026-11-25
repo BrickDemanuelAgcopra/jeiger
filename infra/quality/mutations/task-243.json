@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a–h mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a–j mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -270,6 +270,42 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/content/review-sport-criteria.test.ts"
+    },
+    {
+      "id": "turn-held-on-back-nine",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === ms),",
+      "replace": "      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === -ms),",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-tee-hold.test.ts"
+    },
+    {
+      "id": "route-checks-turn",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "  if (turnTime === null) return { ok: true, exclusive: start.exclusive, turnTime };",
+      "replace": "  if (turnTime === null || start.ok) return { ok: true, exclusive: start.exclusive, turnTime };",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-tee-hold.test.ts"
+    },
+    {
+      "id": "back-nine-nine-holes-only",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "  if (nine === 'back' && ((sheet.turnMin ?? null) === null || holes !== 9)) {",
+      "replace": "  if (nine === 'back' && (sheet.turnMin ?? null) === null) {",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-tee-routes.test.ts"
+    },
+    {
+      "id": "take-reads-turn-window",
+      "file": "apps/api/src/modules/restaurant/venue-tee.service.ts",
+      "find": "      new Date((turn ?? plan.teeTime).getTime() + 1),",
+      "replace": "      new Date(plan.teeTime.getTime() + 1),",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-tee-hold.test.ts"
     }
   ]
 }

@@ -29,6 +29,7 @@ import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-
 import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
+import { VenueTeePlacesRoute1789013190000 } from '../../src/migrations/1789013190000-VenueTeePlacesRoute.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
 import { VenueBookingQuotes1789013140000 } from '../../src/migrations/1789013140000-VenueBookingQuotes.js';
 import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000-VenueRainChecks.js';
@@ -420,6 +421,8 @@ beforeAll(async () => {
     VenueBookingPayments1789013050000,
     // TASK-243c: a booking's lifecycle frees and keeps its tee-time places.
     VenueTeePlaces1789013110000,
+    // TASK-243j: which nine a booking starts on, and its turn.
+    VenueTeePlacesRoute1789013190000,
     // TASK-243d: a booking's extras are lines of its court payment.
     VenueBookingExtras1789013130000,
     // TASK-243e: a request's quotes.

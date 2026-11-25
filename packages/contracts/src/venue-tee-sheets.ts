@@ -13,6 +13,14 @@
  * A booking takes `places` at one tee time; the sum of live places is checked
  * under the venue lock by `teeBookingFit`, the one rule the hold, the acceptance
  * and the tee-time list all apply.
+ *
+ * TASK-243j: a course with two nines states its **turn** — the minutes a group
+ * takes from the first tee to the tenth. Each tee time then has two starts, hole
+ * 1 (the front nine) and hole 10 (the back nine), each with its own places. A
+ * 9-hole round may start on either; an 18-hole round starts on hole 1 and also
+ * takes its places at the back-nine tee time it reaches at the turn
+ * (`teeTurnTime`). Without a turn there is one start, exactly as before.
+ * Eighteen holes starting on hole 10 (crossover) are TASK-243k's.
  */
 
 import { z } from 'zod';
@@ -45,6 +53,14 @@ export const VENUE_TEE_PLAYERS_MAX = 8;
 export const VENUE_TEE_INTERVAL_MIN = 4;
 export const VENUE_TEE_INTERVAL_MAX = 60;
 export const VENUE_TEE_PRICE_MAX = 10_000_000;
+/** TASK-243j: the shortest and longest turn a course may state, in minutes. */
+export const VENUE_TEE_TURN_MIN = 60;
+export const VENUE_TEE_TURN_MAX = 300;
+
+/** TASK-243j: which nine a round starts on — hole 1 or hole 10. */
+export const VENUE_TEE_NINES = ['front', 'back'] as const;
+export const VenueTeeNineSchema = z.enum(VENUE_TEE_NINES);
+export type VenueTeeNine = z.infer<typeof VenueTeeNineSchema>;
 
 /** A local wall-clock time, `HH:MM` (24-hour). */
 export const VenueTeeClockSchema = z
@@ -98,6 +114,11 @@ export const VenueTeeSheetSchema = z
         (products) => new Set(products.map((product) => product.holes)).size === products.length,
         'Each round once',
       ),
+    /**
+     * TASK-243j: minutes from the first tee to the tenth — the course has two
+     * nines and a back-nine start. Null or absent: one start, no turn.
+     */
+    turnMin: z.int().min(VENUE_TEE_TURN_MIN).max(VENUE_TEE_TURN_MAX).nullable().optional(),
   })
   .strict()
   .refine((sheet) => teeClockMinutes(sheet.lastTee) >= teeClockMinutes(sheet.firstTee), {
@@ -215,6 +236,50 @@ export interface VenueTeeHolding {
   readonly exclusive: boolean;
 }
 
+/** One booking's places as the store reads them: where it starts and, for an 18-hole round, where it turns. */
+export interface VenueTeeRouteHolding extends VenueTeeHolding {
+  readonly teeTime: Date;
+  readonly nine: VenueTeeNine;
+  /** The back-nine tee time an 18-hole round reaches at the turn; null for any other round. */
+  readonly turnTime: Date | null;
+}
+
+/**
+ * TASK-243j: the back-nine tee time an 18-hole round from hole 1 reaches — the
+ * turn rounded up to the sheet's interval, so it is one of the back nine's tee
+ * times — or null when the round does not cross (a 9-hole round, a back-nine
+ * start, a course with no turn).
+ */
+export function teeTurnTime(
+  sheet: Pick<VenueTeeSheet, 'intervalMin' | 'turnMin'>,
+  teeTime: Date,
+  holes: VenueTeeHoles,
+  nine: VenueTeeNine,
+): Date | null {
+  const turn = sheet.turnMin ?? null;
+  if (turn === null || holes !== 18 || nine !== 'front') return null;
+  const steps = Math.ceil(turn / sheet.intervalMin);
+  return new Date(teeTime.getTime() + steps * sheet.intervalMin * 60_000);
+}
+
+/**
+ * TASK-243j: what is held at one start (`nine`) of the tee time `instant` — the
+ * rounds that start there, and, on the back nine, the 18-hole rounds that reach
+ * it at the turn.
+ */
+export function teeHoldingsAt(
+  rows: readonly VenueTeeRouteHolding[],
+  instant: Date,
+  nine: VenueTeeNine,
+): VenueTeeHolding[] {
+  const ms = instant.getTime();
+  return rows.filter(
+    (row) =>
+      (row.nine === nine && row.teeTime.getTime() === ms) ||
+      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === ms),
+  );
+}
+
 /** Places still free at a tee time: none once a group holds it whole. */
 export function teePlacesFree(playersPerTeeTime: number, held: readonly VenueTeeHolding[]): number {
   if (held.some((holding) => holding.exclusive)) return 0;
@@ -228,7 +293,13 @@ export function teeExclusiveOffered(pairing: VenueTeePairing): boolean {
 }
 
 /** Why a tee-time booking does not fit. */
-export const VENUE_TEE_REFUSALS = ['tee_full', 'group_size', 'exclusive_not_offered'] as const;
+export const VENUE_TEE_REFUSALS = [
+  'tee_full',
+  'group_size',
+  'exclusive_not_offered',
+  // TASK-243j: a back-nine start on a course with one nine, or 18 holes from hole 10 (TASK-243k).
+  'route_not_offered',
+] as const;
 export type VenueTeeRefusal = (typeof VENUE_TEE_REFUSALS)[number];
 
 /**
@@ -262,6 +333,49 @@ export function teeBookingFit(input: {
     : { ok: false, refusal: 'tee_full' };
 }
 
+/**
+ * TASK-243j: does a round fit both tee times it occupies? A booking starting on
+ * `nine` at `teeTime` is checked there; an 18-hole round from hole 1 on a course
+ * with a turn is checked again at the back-nine tee time it reaches, with the
+ * same places and the same whole-or-shared answer. `held` is every live holding
+ * around both instants; the answer carries the turn time to record.
+ */
+export function teeRouteFit(input: {
+  readonly sheet: Pick<
+    VenueTeeSheet,
+    'playersPerTeeTime' | 'minPlayers' | 'pairing' | 'intervalMin' | 'turnMin'
+  >;
+  readonly held: readonly VenueTeeRouteHolding[];
+  readonly teeTime: Date;
+  readonly nine: VenueTeeNine;
+  readonly holes: VenueTeeHoles;
+  readonly places: number;
+  readonly exclusive: boolean;
+}):
+  | { readonly ok: true; readonly exclusive: boolean; readonly turnTime: Date | null }
+  | { readonly ok: false; readonly refusal: VenueTeeRefusal } {
+  const { sheet, held, teeTime, nine, holes } = input;
+  if (nine === 'back' && ((sheet.turnMin ?? null) === null || holes !== 9)) {
+    return { ok: false, refusal: 'route_not_offered' };
+  }
+  const start = teeBookingFit({
+    sheet,
+    held: teeHoldingsAt(held, teeTime, nine),
+    places: input.places,
+    exclusive: input.exclusive,
+  });
+  if (!start.ok) return start;
+  const turnTime = teeTurnTime(sheet, teeTime, holes, nine);
+  if (turnTime === null) return { ok: true, exclusive: start.exclusive, turnTime };
+  const turn = teeBookingFit({
+    sheet,
+    held: teeHoldingsAt(held, turnTime, 'back'),
+    places: input.places,
+    exclusive: start.exclusive,
+  });
+  return turn.ok ? { ok: true, exclusive: start.exclusive, turnTime } : turn;
+}
+
 /** The round a booking pays for: the one asked for when sold, else the first listed. */
 export function teeProductFor(
   products: readonly VenueTeeProduct[],
@@ -277,6 +391,8 @@ export const VenueTeeTimeSchema = z
     at: IsoDateTimeSchema,
     /** Places a new booking could still take (0 when held whole). */
     free: z.int().min(0),
+    /** TASK-243j: the same at the back-nine start (hole 10); present only on a course with a turn. */
+    freeBack: z.int().min(0).optional(),
   })
   .strict();
 export type VenueTeeTime = z.infer<typeof VenueTeeTimeSchema>;
@@ -291,6 +407,8 @@ export const VenueTeeTimesSchema = z
     minPlayers: z.int().min(1),
     pairing: VenueTeePairingSchema,
     products: z.array(VenueTeeProductSchema),
+    /** TASK-243j: the course's turn in minutes, when it has two nines. */
+    turnMin: z.int().min(1).nullable().optional(),
     /** With `players`, only the tee times with that many places free. */
     teeTimes: z.array(VenueTeeTimeSchema),
   })
@@ -304,6 +422,8 @@ export const VenueTeeHoldOptionsSchema = z
     playersPerTeeTime: z.int().min(1),
     minPlayers: z.int().min(1),
     products: z.array(VenueTeeProductSchema),
+    /** TASK-243j: the course's turn in minutes, when it has two nines (a back-nine start is offered). */
+    turnMin: z.int().min(1).nullable().optional(),
     currency: z.string().length(3).nullable(),
     /** The event's start when it is one of the sheet's tee times, else null. */
     teeTime: IsoDateTimeSchema.nullable(),
@@ -311,7 +431,14 @@ export const VenueTeeHoldOptionsSchema = z
     teeTimes: z.array(VenueTeeTimeSchema),
     /** What the event's live hold took, if any. */
     held: z
-      .object({ places: z.int().min(1), exclusive: z.boolean(), holes: VenueTeeHolesSchema })
+      .object({
+        places: z.int().min(1),
+        exclusive: z.boolean(),
+        holes: VenueTeeHolesSchema,
+        /** TASK-243j: the nine the round starts on, and the tee time it turns at. */
+        nine: VenueTeeNineSchema.optional(),
+        turnTime: IsoDateTimeSchema.nullable().optional(),
+      })
       .strict()
       .nullable(),
   })

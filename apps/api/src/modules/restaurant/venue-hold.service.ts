@@ -396,7 +396,7 @@ export class VenueHoldService {
         const refusal = await service.take(
           tee,
           row,
-          { places, exclusive: input.exclusive ?? false, holes: input.holes },
+          { places, exclusive: input.exclusive ?? false, holes: input.holes, nine: input.nine },
           expiresAt,
           now,
           manager,
@@ -406,6 +406,12 @@ export class VenueHoldService {
           throw new VenueBookingRejectedError(
             'invalid',
             'This course does not sell a whole tee time to one group.',
+          );
+        }
+        if (refusal === 'route_not_offered') {
+          throw new VenueBookingRejectedError(
+            'invalid',
+            'This course starts only 9-hole rounds on the back nine, and only where it has two nines.',
           );
         }
         if (refusal === 'group_size') {

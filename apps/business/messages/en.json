@@ -387,6 +387,8 @@
       },
       "players": "Players per tee time",
       "playersHint": "Usually 4.",
+      "turn": "Turn (minutes to the 10th tee)",
+      "turnHint": "For a course with two nines: tee times then also start on hole 10, and an 18-hole round holds its places again at the back-nine tee time it reaches. Leave empty for one nine.",
       "minPlayers": "Smallest booking (players)",
       "pairing": "Who may share a tee time",
       "pairingOption": {

@@ -26,6 +26,7 @@ import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-
 import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
+import { VenueTeePlacesRoute1789013190000 } from '../../src/migrations/1789013190000-VenueTeePlacesRoute.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
 import { VenueBookingQuotes1789013140000 } from '../../src/migrations/1789013140000-VenueBookingQuotes.js';
 import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000-VenueRainChecks.js';
@@ -34,6 +35,7 @@ import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-bo
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
 import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
 import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
+import { VenueTeeStore } from '../../src/modules/restaurant/venue-tee.store.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -93,6 +95,8 @@ describe('venue bookings', () => {
       await new VenueBookingPayments1789013050000().up(runner);
       // TASK-243c: a booking's lifecycle frees and keeps its tee-time places.
       await new VenueTeePlaces1789013110000().up(runner);
+      // TASK-243j: which nine a booking starts on, and its turn.
+      await new VenueTeePlacesRoute1789013190000().up(runner);
       // TASK-243d: the extras a booking took.
       await new VenueBookingExtras1789013130000().up(runner);
       // TASK-243e: a request's quotes.
@@ -585,6 +589,83 @@ describe('venue bookings', () => {
     });
   });
 
+  describe('tee places on two nines (TASK-243j)', () => {
+    const GOLF = 'dddddddd-0000-4000-8000-00000000d0aa';
+    const EIGHT = new Date('2030-06-07T08:00:00.000Z');
+    const TEN_TEN = new Date('2030-06-07T10:10:00.000Z');
+
+    it('reads a round at its start and, on the back nine, at its turn — and nothing else', async () => {
+      await dataSource.query('TRUNCATE venue_tee_places');
+      const tee = new VenueTeeStore(dataSource);
+      const [turning, back, elsewhere] = await Promise.all([
+        request(EVENTS[0], { start: EIGHT }),
+        request(EVENTS[1], { start: TEN_TEN }),
+        request(EVENTS[2], { start: new Date(TEN_TEN.getTime() + HOUR) }),
+      ]);
+      const place = (
+        bookingId: string,
+        teeTime: Date,
+        nine: 'front' | 'back',
+        turnTime: Date | null,
+        holes: 9 | 18,
+      ) =>
+        dataSource.transaction((manager) =>
+          tee.insert(
+            {
+              bookingId,
+              businessId: VENUE,
+              venueTypeId: GOLF,
+              teeTime,
+              places: 2,
+              exclusive: false,
+              holes,
+              nine,
+              turnTime,
+              expiresAt: null,
+            },
+            manager,
+          ),
+        );
+      await place(turning.id, EIGHT, 'front', TEN_TEN, 18);
+      await place(back.id, TEN_TEN, 'back', null, 9);
+      await place(elsewhere.id, new Date(TEN_TEN.getTime() + HOUR), 'front', null, 9);
+
+      const atTenTen = await tee.heldBetween(
+        VENUE,
+        GOLF,
+        TEN_TEN,
+        new Date(TEN_TEN.getTime() + 1),
+        START,
+        null,
+      );
+      expect(atTenTen.map((row) => row.bookingId).toSorted()).toEqual(
+        [turning.id, back.id].toSorted(),
+      );
+      expect(atTenTen.find((row) => row.bookingId === turning.id)).toMatchObject({
+        nine: 'front',
+        turnTime: TEN_TEN,
+        holes: 18,
+      });
+      expect(await tee.forBooking(back.id)).toMatchObject({ nine: 'back', turnTime: null });
+
+      // A row written by the release before (no route given) starts on hole 1 and turns nowhere.
+      await dataSource.query(`UPDATE venue_tee_places SET turn_time = NULL WHERE booking_id = $1`, [
+        turning.id,
+      ]);
+      expect(
+        await tee.heldBetween(VENUE, GOLF, TEN_TEN, new Date(TEN_TEN.getTime() + 1), START, null),
+      ).toHaveLength(1);
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `UPDATE venue_tee_places SET start_nine = 'middle' WHERE booking_id = $1`,
+            [back.id],
+          ),
+        ),
+      ).toBe('23514');
+    });
+  });
+
   describe('the migration’s invariants', () => {
     it('allows one active booking per event, and a new one once the first is closed', async () => {
       const first = await request(EVENTS[0]);
@@ -676,6 +757,7 @@ describe('venue bookings', () => {
         await new VenueRainChecks1789013150000().down(runner);
         await new VenueBookingQuotes1789013140000().down(runner);
         await new VenueBookingExtras1789013130000().down(runner);
+        await new VenueTeePlacesRoute1789013190000().down(runner);
         await new VenueTeePlaces1789013110000().down(runner);
         await new VenueBookingPayments1789013050000().down(runner);
         await new VenueBookingHolds1789013030000().down(runner);
@@ -690,6 +772,7 @@ describe('venue bookings', () => {
         await new VenueBookingHolds1789013030000().up(runner);
         await new VenueBookingPayments1789013050000().up(runner);
         await new VenueTeePlaces1789013110000().up(runner);
+        await new VenueTeePlacesRoute1789013190000().up(runner);
         await new VenueBookingExtras1789013130000().up(runner);
         await new VenueBookingQuotes1789013140000().up(runner);
         await new VenueRainChecks1789013150000().up(runner);

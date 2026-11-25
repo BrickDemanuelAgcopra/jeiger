@@ -4,7 +4,8 @@
  * One module names the controls and reads them, so the form and the action
  * cannot disagree: the sheet (first and last tee time, interval, days, places,
  * smallest booking, pairing, a price per player for each round sold) and a
- * dated block written as the listing's wall clock. Prices are read in the
+ * dated block written as the listing's wall clock. TASK-243j adds the turn: the
+ * minutes to the tenth tee, empty for a course with one nine. Prices are read in the
  * venue's own currency by the parser printed prices use; a box that cannot be
  * read is a field error on that box, never a silent `null`.
  */
@@ -32,6 +33,7 @@ export const TEE_CONTROL = {
   playersPerTeeTime: 'playersPerTeeTime',
   minPlayers: 'minPlayers',
   pairing: 'pairing',
+  turnMin: 'turnMin',
   price: (holes: number) => `price${String(holes)}`,
   sells: (holes: number) => `sells${String(holes)}`,
 } as const;
@@ -88,6 +90,8 @@ export function parseTeeSheetForm(form: FormData, currency: string | null): TeeS
     minPlayers: number(TEE_CONTROL.minPlayers),
     pairing: text(form, TEE_CONTROL.pairing),
     products,
+    // TASK-243j: empty is a course with one nine.
+    turnMin: text(form, TEE_CONTROL.turnMin) === '' ? null : number(TEE_CONTROL.turnMin),
   };
   const parsed = VenueTeeSheetSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -117,6 +121,7 @@ const TEE_SENTENCES: Readonly<Record<string, string>> = {
   playersPerTeeTime: 'A tee time takes 1 to 8 players.',
   minPlayers: 'The smallest booking is 1 player up to what a tee time takes.',
   pairing: 'Choose who may share a tee time.',
+  turnMin: 'Write the turn as 60 to 300 minutes, or leave it empty for a course with one nine.',
 };
 
 export const TEE_BLOCK_CONTROL = {

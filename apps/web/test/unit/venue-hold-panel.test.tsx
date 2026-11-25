@@ -101,6 +101,57 @@ describe('the instant booking panel', () => {
     expect(screen.queryByRole('button', { name: 'Hold the courts' })).toBeNull();
   });
 
+  it('offers a back-nine start only where the course has a turn, and says the turn (TASK-243j)', () => {
+    const at = '2026-12-02T10:10:00.000Z';
+    const tee: NonNullable<VenueHoldOptions['tee']> = {
+      pairing: 'open',
+      playersPerTeeTime: 4,
+      minPlayers: 1,
+      products: [
+        { holes: 9, pricePerPlayerMinor: 3500 },
+        { holes: 18, pricePerPlayerMinor: 6000 },
+      ],
+      turnMin: 130,
+      currency: 'GBP',
+      teeTime: at,
+      teeTimes: [{ at, free: 4, freeBack: 1 }],
+      held: null,
+    };
+    draw({ ...BASE, freeUnits: [], tee });
+    expect(
+      screen.getByLabelText('Start a 9-hole round on the 10th tee (1 free there)'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('venue-hold-route').textContent).toContain('about 130 minutes');
+    cleanup();
+    draw({ ...BASE, freeUnits: [], tee: { ...tee, turnMin: null, teeTimes: [{ at, free: 4 }] } });
+    expect(screen.queryByTestId('venue-hold-route')).toBeNull();
+    cleanup();
+    draw({
+      ...BASE,
+      freeUnits: [],
+      hold: {
+        bookingId: '0193a7c2-5d1e-7b3f-8a9c-0000000000aa',
+        expiresAt: '2026-12-01T18:07:05.000Z',
+        unitIds: [],
+      },
+      tee: {
+        ...tee,
+        teeTime: '2026-12-02T08:00:00.000Z',
+        held: {
+          places: 2,
+          exclusive: false,
+          holes: 18,
+          nine: 'front',
+          turnTime: at,
+        },
+      },
+    });
+    // The clock is the host's here (no zone is passed), so the time itself is not asserted.
+    expect(screen.getByTestId('venue-hold-held-route').textContent).toMatch(
+      /^Your 18 holes reach the 10th tee at .+; your places are held there too\.$/,
+    );
+  });
+
   it('counts down whole seconds and never below zero', () => {
     expect(remainingOf('2026-12-01T18:01:30.000Z', Date.parse(NOW))).toEqual({
       minutes: 1,

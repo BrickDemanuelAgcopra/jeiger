@@ -124,6 +124,7 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
               seconds: String(remainingOf(options.hold.expiresAt, clock).seconds).padStart(2, '0'),
             })}
           </p>
+          {tee?.held == null ? null : <TeeHeldRoute held={tee.held} timeOf={timeOf} />}
           {options.extras === undefined || options.extras.held.length === 0 ? null : (
             <p className="text-sm" data-testid="venue-hold-extras-held">
               {t('extras.held', {
@@ -279,10 +280,38 @@ function TeeHoldFields(props: {
         </p>
       )}
       {tee.pairing === 'exclusive_option' ? <Checkbox name="exclusive" label={t('whole')} /> : null}
+      {tee.turnMin == null ? null : (
+        <div className="flex flex-col gap-1" data-testid="venue-hold-route">
+          <Checkbox name="backNine" label={t('backNine', { free: here?.freeBack ?? 0 })} />
+          <p className="text-xs text-foreground-muted">{t('turn', { minutes: tee.turnMin })}</p>
+        </div>
+      )}
       <p className="text-xs text-foreground-muted" data-testid="venue-hold-pairing">
         {t(`pairing.${tee.pairing}`, { size: tee.playersPerTeeTime })}
       </p>
     </fieldset>
+  );
+}
+
+/** TASK-243j: where a held round starts, and the back-nine tee time an 18-hole round turns at. */
+function TeeHeldRoute(props: {
+  readonly held: NonNullable<VenueTeeHoldOptions['held']>;
+  readonly timeOf: (at: string) => string;
+}): React.JSX.Element | null {
+  const { held, timeOf } = props;
+  const t = useTranslations('events.venueHold.tee');
+  if (held.nine === 'back') {
+    return (
+      <p className="text-xs text-foreground-muted" data-testid="venue-hold-held-route">
+        {t('heldBack')}
+      </p>
+    );
+  }
+  if (held.turnTime == null) return null;
+  return (
+    <p className="text-xs text-foreground-muted" data-testid="venue-hold-held-route">
+      {t('heldTurn', { time: timeOf(held.turnTime) })}
+    </p>
   );
 }
 

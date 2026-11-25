@@ -124,3 +124,16 @@ describe('a closed span (TASK-243c)', () => {
     ]);
   });
 });
+
+describe('the turn (TASK-243j)', () => {
+  it('reads the turn: empty is one nine, a number is the minutes to the tenth tee', () => {
+    const none = parseTeeSheetForm(sheetForm(), 'GBP');
+    expect(none.ok && none.sheet.turnMin).toBeNull();
+    const two = parseTeeSheetForm(sheetForm({ [TEE_CONTROL.turnMin]: '130' }), 'GBP');
+    expect(two.ok && two.sheet.turnMin).toBe(130);
+    const wrong = parseTeeSheetForm(sheetForm({ [TEE_CONTROL.turnMin]: '20' }), 'GBP');
+    expect(wrong.ok).toBe(false);
+    if (wrong.ok) return;
+    expect(wrong.fieldErrors.map((error) => error.path)).toEqual([TEE_CONTROL.turnMin]);
+  });
+});

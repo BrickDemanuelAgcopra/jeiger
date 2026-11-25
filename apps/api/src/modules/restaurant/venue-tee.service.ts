@@ -18,13 +18,16 @@ import { Injectable } from '@nestjs/common';
 import {
   isTeeTime,
   localDateOf,
-  teeBookingFit,
+  teeHoldingsAt,
   teePlacesFree,
   teeProductFor,
+  teeRouteFit,
   teeTimesOn,
+  teeTurnTime,
   type CalendarDate,
   type VenueTeeHoldOptions,
   type VenueTeeHoles,
+  type VenueTeeNine,
   type VenueTeeRefusal,
   type VenueTeeTime,
   type VenueTeeTimes,
@@ -32,7 +35,7 @@ import {
 import type { EntityManager } from 'typeorm';
 
 import { TeeSheetsService, type VenueTeeOffer } from '../business/venue/tee-sheets.service.js';
-import { VenueTeeStore, type VenueTeePlacesRow } from './venue-tee.store.js';
+import { VenueTeeStore } from './venue-tee.store.js';
 
 const DAY_MS = 86_400_000;
 
@@ -50,6 +53,8 @@ export interface VenueTeeAsk {
   readonly places: number;
   readonly exclusive: boolean;
   readonly holes?: VenueTeeHoles | undefined;
+  /** TASK-243j: the nine the round starts on (hole 1 when absent). */
+  readonly nine?: VenueTeeNine | undefined;
 }
 
 @Injectable()
@@ -104,13 +109,17 @@ export class VenueTeeService {
       this.sheets.blocksBetween(businessId, venueTypeId, from, to),
       this.store.heldBetween(businessId, venueTypeId, from, to, now, exclude),
     ]);
-    const byTime = groupByTime(held);
-    return teeTimesOn(offer.sheet, date, offer.timezone, blocks)
+    const { sheet } = offer;
+    const twoNines = (sheet.turnMin ?? null) !== null;
+    return teeTimesOn(sheet, date, offer.timezone, blocks)
       .filter((time) => time.getTime() > now.getTime())
-      .map((time) => ({
-        at: time.toISOString(),
-        free: teePlacesFree(offer.sheet.playersPerTeeTime, byTime.get(time.getTime()) ?? []),
-      }));
+      .map((time): VenueTeeTime => {
+        const free = teePlacesFree(sheet.playersPerTeeTime, teeHoldingsAt(held, time, 'front'));
+        if (!twoNines) return { at: time.toISOString(), free };
+        // TASK-243j: hole 10's places, less the 18-hole rounds turning there.
+        const freeBack = teePlacesFree(sheet.playersPerTeeTime, teeHoldingsAt(held, time, 'back'));
+        return { at: time.toISOString(), free, freeBack };
+      });
   }
 
   /** `GET /businesses/:id/tee-times`: a day's tee times, narrowed to those `players` fit. */
@@ -133,6 +142,7 @@ export class VenueTeeService {
       minPlayers: sheet.minPlayers,
       pairing: sheet.pairing,
       products: sheet.products,
+      turnMin: sheet.turnMin ?? null,
       teeTimes: players === undefined ? times : times.filter((time) => time.free >= players),
     };
   }
@@ -158,19 +168,30 @@ export class VenueTeeService {
       playersPerTeeTime: sheet.playersPerTeeTime,
       minPlayers: sheet.minPlayers,
       products: sheet.products,
+      turnMin: sheet.turnMin ?? null,
       currency: offer.currency,
       teeTime: teeTime?.toISOString() ?? null,
       teeTimes,
       held:
         held === null
           ? null
-          : { places: held.places, exclusive: held.exclusive, holes: held.holes },
+          : {
+              places: held.places,
+              exclusive: held.exclusive,
+              holes: held.holes,
+              nine: held.nine,
+              turnTime: held.turnTime?.toISOString() ?? null,
+            },
     };
   }
 
   /**
    * Take the places for `booking` — inside the caller's transaction, under the
    * venue lock it already holds. Answers the refusal, or null once taken.
+   *
+   * TASK-243j: the round is checked at its start and, for 18 holes from hole 1
+   * on a course with a turn, at the back-nine tee time it reaches
+   * (`teeRouteFit`), so the holdings read span both instants.
    */
   async take(
     plan: VenueTeePlan,
@@ -180,23 +201,30 @@ export class VenueTeeService {
     now: Date,
     manager: EntityManager,
   ): Promise<VenueTeeRefusal | null> {
+    const { sheet } = plan.offer;
+    const product = teeProductFor(sheet.products, ask.holes);
+    const holes = product?.holes ?? 18;
+    const nine = ask.nine ?? 'front';
+    const turn = teeTurnTime(sheet, plan.teeTime, holes, nine);
     const held = await this.store.heldBetween(
       plan.businessId,
       plan.venueTypeId,
       plan.teeTime,
-      new Date(plan.teeTime.getTime() + 1),
+      new Date((turn ?? plan.teeTime).getTime() + 1),
       now,
       booking.id,
       manager,
     );
-    const fit = teeBookingFit({
-      sheet: plan.offer.sheet,
+    const fit = teeRouteFit({
+      sheet,
       held,
+      teeTime: plan.teeTime,
+      nine,
+      holes,
       places: ask.places,
       exclusive: ask.exclusive,
     });
     if (!fit.ok) return fit.refusal;
-    const product = teeProductFor(plan.offer.sheet.products, ask.holes);
     await this.store.insert(
       {
         bookingId: booking.id,
@@ -205,7 +233,9 @@ export class VenueTeeService {
         teeTime: plan.teeTime,
         places: ask.places,
         exclusive: fit.exclusive,
-        holes: product?.holes ?? 18,
+        holes,
+        nine,
+        turnTime: fit.turnTime,
         expiresAt,
       },
       manager,
@@ -250,15 +280,4 @@ export class VenueTeeService {
   async holdsPlaces(bookingId: string): Promise<boolean> {
     return (await this.store.forBooking(bookingId)) !== null;
   }
-}
-
-function groupByTime(rows: readonly VenueTeePlacesRow[]): Map<number, VenueTeePlacesRow[]> {
-  const out = new Map<number, VenueTeePlacesRow[]>();
-  for (const row of rows) {
-    const key = row.teeTime.getTime();
-    const list = out.get(key) ?? [];
-    list.push(row);
-    out.set(key, list);
-  }
-  return out;
 }

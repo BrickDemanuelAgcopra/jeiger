@@ -54,9 +54,11 @@ import {
   VENUE_EXTRA_QUANTITY_MAX,
   VENUE_EXTRAS_MAX,
   VENUE_TEE_HOLES,
+  VENUE_TEE_NINES,
   VenueExtraAsksSchema,
   type VenueHoldOptions,
   type VenueHoldWrite,
+  type VenueTeeNine,
 } from '@jeiger/contracts';
 
 import { ValidationFailedException } from '../../common/exceptions/validation-failed.exception.js';
@@ -113,6 +115,15 @@ export class VenueHoldDto {
   holes?: 9 | 18;
 
   @ApiPropertyOptional({
+    enum: VENUE_TEE_NINES,
+    description:
+      'TASK-243j: start a 9-hole round on the back nine (hole 10), where the course has a turn.',
+  })
+  @IsOptional()
+  @IsIn(VENUE_TEE_NINES)
+  nine?: VenueTeeNine;
+
+  @ApiPropertyOptional({
     type: [VenueExtraAskDto],
     description: 'TASK-243d: priced extras to take with the hold (carts, shoes, rental clubs).',
   })
@@ -131,6 +142,7 @@ function holdWriteOf(body: VenueHoldDto): VenueHoldWrite {
     ...(body.places === undefined ? {} : { places: body.places }),
     ...(body.exclusive === undefined ? {} : { exclusive: body.exclusive }),
     ...(body.holes === undefined ? {} : { holes: body.holes }),
+    ...(body.nine === undefined ? {} : { nine: body.nine }),
     ...(body.extras === undefined ? {} : { extras: extrasOf(body.extras) }),
   };
 }

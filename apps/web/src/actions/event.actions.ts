@@ -533,6 +533,8 @@ export async function holdEventVenue(
     ...(places === undefined ? {} : { places: Number(places) }),
     ...(form.get('exclusive') === 'on' ? { exclusive: true } : {}),
     ...(holes === undefined ? {} : { holes: Number(holes) }),
+    // TASK-243j: a 9-hole round from the 10th tee, where the course has a turn.
+    ...(form.get('backNine') === 'on' ? { nine: 'back' } : {}),
     ...(extras.length === 0 ? {} : { extras }),
   });
   if (!parsed.success) {

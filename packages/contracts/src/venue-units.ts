@@ -36,7 +36,11 @@ import {
   VenueExtraHoldOptionsSchema,
   VenuePaymentLineSchema,
 } from './venue-extras.js';
-import { VenueTeeHoldOptionsSchema, VenueTeeHolesSchema } from './venue-tee-sheets.js';
+import {
+  VenueTeeHoldOptionsSchema,
+  VenueTeeHolesSchema,
+  VenueTeeNineSchema,
+} from './venue-tee-sheets.js';
 import { VenueBookingUrlSchema } from './venue-types.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
@@ -502,6 +506,8 @@ export const VenueHoldWriteSchema = z
     places: z.int().min(1).max(8).optional(),
     exclusive: z.boolean().optional(),
     holes: VenueTeeHolesSchema.optional(),
+    /** TASK-243j: start a 9-hole round on the back nine (hole 10); a course with a turn only. */
+    nine: VenueTeeNineSchema.optional(),
     /** TASK-243d: priced extras taken with the hold (carts, shoes, rental clubs). */
     extras: VenueExtraAsksSchema.optional(),
   })

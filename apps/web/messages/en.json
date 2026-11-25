@@ -2460,7 +2460,11 @@
         "heldPlaces": "{count, plural, one {# place} other {# places}} at {time}{whole, select, yes {, the whole tee time} other {}}",
         "dayHeading": "Tee times that day with places free:",
         "dayTime": "{time} ({free} free)",
-        "dayFull": "Every tee time that day is full."
+        "dayFull": "Every tee time that day is full.",
+        "backNine": "Start a 9-hole round on the 10th tee ({free} free there)",
+        "turn": "This course has two nines: an 18-hole round reaches the 10th tee about {minutes} minutes after it starts, and its places are held there too.",
+        "heldBack": "Your round starts on the 10th tee.",
+        "heldTurn": "Your 18 holes reach the 10th tee at {time}; your places are held there too."
       },
       "external": "Book on the venue’s site"
     },

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (working defaults, owner research 2026-11-24; the owner may change them)
 - **Date:** 2026-11-24
-- **Tasks:** TASK-243a–i
+- **Tasks:** TASK-243a–j
 - **Refs:** PRD `RST-6`, `RST-7`, §12 q1350 · PDD §8.5c · ADR-179, ADR-180, ADR-052
 
 ## Context
@@ -60,7 +60,8 @@ event, and RSVPs never touch venue inventory.
    **under the venue advisory lock** (a rule that sums across rows, ADR-052) — an exclusion constraint cannot
    express "≤ 4 players". "Book two places" and "Reserve an exclusive group" are distinct choices; an exclusive
    group takes every place and is offered only when the sheet's policy allows. The facility payment gains a
-   per-player basis (`places × price`). Standard starts only; the turn, crossover and shotgun starts are TASK-243j, 243k and 243l.
+   per-player basis (`places × price`). TASK-243c sold standard starts only; the turn and back-nine starts came with
+   TASK-243j (Consequences), and crossover and shotgun starts are TASK-243k and 243l.
 4. **Request an outing / Plan a party are requests, not new modes (TASK-243e).** They are request-to-book
    (`RST-4`) with the type's event fields (expected golfers, format, tee times wanted; bowlers, party room,
    catering), plus a quote with a deposit schedule. A request for more players than one tee time holds goes
@@ -116,3 +117,10 @@ event, and RSVPs never touch venue inventory.
   "played"; a cancelled one opens staff and booking accuracy only, so service feedback never reads as a round played. The
   criteria are the venue's — an organizer is reviewed as an event or group, which never takes them. Per-criterion averages
   on the listing's summary are left for a later decision.
+- The turn (TASK-243j) is one nullable column on the sheet and two on the places, not a second places table: a round is
+  still one row per booking (`UNIQUE (booking_id)` holds), recording where it starts and, for 18 holes from hole 1, the
+  back-nine tee time it reaches (the turn rounded up to the interval, so it is a tee time the back nine sells). Capacity
+  at a back-nine tee time counts both, under the same venue lock, by one contracts rule (`teeRouteFit`). Back-nine starts
+  are 9-hole rounds only; 18 holes from hole 10 is crossover (TASK-243k). After a rollback the release before counts a
+  back-nine row at its tee time as a front start and does not count a turn — erring toward refusing at the front, and
+  toward overfilling the back nine only through bookings that release itself takes.

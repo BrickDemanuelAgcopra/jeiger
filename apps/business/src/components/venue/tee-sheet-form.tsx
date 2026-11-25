@@ -8,6 +8,10 @@
  * and the rounds it sells with a price per player. Dated blocks close tee
  * times for a closure, a tournament or maintenance. Organizers then hold places
  * at a tee time; the course is never held whole.
+ *
+ * TASK-243j: a course with two nines states its turn (minutes to the tenth
+ * tee); its tee times then also start on hole 10, and an 18-hole round holds
+ * its places again at the back-nine tee time it reaches.
  */
 
 import { useActionState } from 'react';
@@ -145,6 +149,16 @@ export function TeeSheetForm({
             }))}
           />
         </div>
+        <Input
+          name={TEE_CONTROL.turnMin}
+          type="number"
+          min={60}
+          max={300}
+          label={t('turn')}
+          hint={t('turnHint')}
+          defaultValue={sheet?.turnMin ?? ''}
+          error={errorOf(TEE_CONTROL.turnMin)}
+        />
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">{t('rounds')}</legend>
           {VENUE_TEE_HOLES.map((holes) => (

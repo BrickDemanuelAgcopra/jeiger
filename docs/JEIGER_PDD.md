@@ -852,6 +852,17 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   `GET /businesses/:id/tee-times` read it through `VenueTeeService`, under the venue advisory lock for writes;
   the court payment is places × the round's price (`basis: player`). Owner screen: Venue ▸ Tee sheet
   (`/businesses/:id/tee-sheets/:venueTypeId`). Flag `venue_tee_sheets` (off: golf takes requests only).
+- **Golf routes and the turn (243j).** `venue_tee_sheets.turn_min` (null, or 60–300): minutes from the first tee to
+  the tenth. Set, every derived tee time has two starts, hole 1 (`front`) and hole 10 (`back`), each with
+  `players_per_tee_time` places. `venue_tee_places` gains `start_nine` (`VENUE_TEE_NINES`, default `front`) and
+  `turn_time`: an 18-hole round from hole 1 records the back-nine tee time it reaches, `teeTurnTime` = start +
+  ⌈turn ÷ interval⌉ × interval, and holds the same places there. `teeHoldingsAt(rows, instant, nine)` counts the rounds
+  starting on that nine plus, on the back nine, the rounds turning there; `teeRouteFit` applies `teeBookingFit` at the
+  start and again at the turn (same places, same whole-or-shared answer) and refuses `route_not_offered` for a
+  back-nine start on a course with no turn or for 18 holes from hole 10 (crossover, TASK-243k). The capacity read
+  takes rows starting **or** turning in the window. A hold takes `nine: 'back'` (`POST /events/:id/venue-hold`); tee
+  times answer `freeBack`, the sheet and hold options `turnMin`, and a held round `nine`/`turnTime`. An acceptance
+  starts on hole 1. A course with no turn reads and writes exactly as 243c.
 - **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
   `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
   `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's

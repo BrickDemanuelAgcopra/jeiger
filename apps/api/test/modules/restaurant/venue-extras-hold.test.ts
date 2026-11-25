@@ -7,7 +7,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { VenueExtra, VenueExtraUse, VenueTeeHoles, VenueTeeSheet } from '@jeiger/contracts';
+import type {
+  VenueExtra,
+  VenueExtraUse,
+  VenueTeeHoles,
+  VenueTeeNine,
+  VenueTeeSheet,
+} from '@jeiger/contracts';
 
 import type { VenueTeeOffer } from '../../../src/modules/business/venue/tee-sheets.service.js';
 import {
@@ -102,9 +108,9 @@ class FakeTeeStore {
   ): Promise<VenueTeePlacesRow[]> {
     return this.rows.filter((row) => {
       const booking = this.bookings.rows.get(row.bookingId);
+      const at = (instant: Date | null) => instant !== null && instant >= from && instant < to;
       return (
-        row.teeTime >= from &&
-        row.teeTime < to &&
+        (at(row.teeTime) || at(row.turnTime)) &&
         (row.expiresAt === null || row.expiresAt > now) &&
         booking !== undefined &&
         ['accepted', 'held'].includes(booking.status) &&
@@ -119,6 +125,8 @@ class FakeTeeStore {
     places: number;
     exclusive: boolean;
     holes: VenueTeeHoles;
+    nine: VenueTeeNine;
+    turnTime: Date | null;
     expiresAt: Date | null;
   }): Promise<void> {
     this.rows.push({ ...row });
