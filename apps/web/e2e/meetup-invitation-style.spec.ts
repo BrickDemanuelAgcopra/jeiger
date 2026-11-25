@@ -170,8 +170,17 @@ test.describe('Meetup Invitation Style (TASK-172)', () => {
       .analyze();
     expect(axe.violations.map((violation) => violation.id)).toEqual([]);
 
+    // The saved form calls router.refresh() after it says "Style saved."; a goto
+    // made while that refresh is in flight is interrupted by it (WebKit, 243g CI).
+    const refreshed = page.waitForResponse(
+      async (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === `/events/${eventId}/edit` &&
+        (await response.request().headerValue('rsc')) === '1',
+    );
     await editor.getByRole('button', { name: 'Save style' }).click();
     await expect(editor.getByText('Style saved.')).toBeVisible();
+    await refreshed;
     expect(await invitationStyleRow(eventId)).toMatchObject({
       palette: 'midnight',
       custom_hue: null,
@@ -181,7 +190,9 @@ test.describe('Meetup Invitation Style (TASK-172)', () => {
     });
 
     /* --- The event page draws it ----------------------------------------- */
-    await page.goto(`/events/${eventId}`);
+    await expect(async () => {
+      await page.goto(`/events/${eventId}`);
+    }).toPass({ timeout: 20_000 });
     const frame = page.getByTestId('invitation-style');
     await expect(frame).toBeVisible();
     await expect(frame.getByRole('heading', { level: 1 })).toContainText(`${PREFIX} supper`);
