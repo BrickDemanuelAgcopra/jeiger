@@ -39,6 +39,7 @@ import {
 import { ReservationService } from './reservations/reservation.service.js';
 import { GuestManagerSettingsService } from './guest-manager/guest-manager-settings.service.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
+import { VenueLeagueService } from './venue-league.service.js';
 import { SurveyService } from './surveys/survey.service.js';
 import { WaitlistService } from './waitlist/waitlist.service.js';
 
@@ -62,6 +63,8 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
     private readonly guestManager: GuestManagerSettingsService,
     /** TASK-241d: court payments, settled and paid out by the same run. */
     @Optional() private readonly venuePayments?: VenueBookingPaymentService,
+    /** TASK-243m: league weeks, booked and charged by the same run. */
+    @Optional() private readonly leagues?: VenueLeagueService,
   ) {
     super(queues);
   }
@@ -98,9 +101,12 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
       // no-show path, one short transaction per booking.
       const noShows = await this.guestManager.autoRemoveNoShows(now, SWEEP_BATCH);
       const courts = (await this.venuePayments?.sweep(now, SWEEP_BATCH)) ?? 0;
+      // After the court payments: a league week paid by a webhook is settled first.
+      const leagueWeeks = (await this.leagues?.sweep(now, SWEEP_BATCH)) ?? 0;
       this.log.log(
         `restaurant sweep: ${expired} lapsed hold(s) and ${surveys} lapsed survey link(s) marked ` +
-          `expired, ${noShows} no-show(s) auto-removed, ${courts} court payment(s) moved`,
+          `expired, ${noShows} no-show(s) auto-removed, ${courts} court payment(s) moved, ` +
+          `${leagueWeeks} league week(s) booked or charged`,
       );
       return;
     }

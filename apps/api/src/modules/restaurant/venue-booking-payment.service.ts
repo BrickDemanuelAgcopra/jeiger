@@ -24,6 +24,10 @@
  *   through `PAYOUT_ACCOUNTS` (`business`), one transfer keyed on the payment.
  *
  * Send is refused while a payment is due (`EventPublishGuardRegistry`).
+ *
+ * TASK-243m: a league week's payment opens due at the week's charge instant and
+ * is charged off-session (`chargeSaved`) by the league; it is never withdrawn
+ * for being unpaid — a failed charge leaves that week unpaid, the week stands.
  */
 
 import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
@@ -68,6 +72,7 @@ import type { VenueBookingRow } from './entities/venue-booking.entity.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
+import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueQuoteStore } from './venue-quote.store.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
@@ -112,6 +117,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     @Optional() private readonly extras?: VenueBookingExtrasService,
     /** TASK-243e: an accepted quote sets what is owed (its deposit) and what a cancellation refunds. */
     @Optional() private readonly quotes?: VenueQuoteStore,
+    /** TASK-243m: a league week is due at its charge instant. */
+    @Optional() private readonly leagues?: VenueLeagueStore,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -148,6 +155,9 @@ export class VenueBookingPaymentService implements OnModuleInit {
     if (!(await this.flags.isOn('venue_facility_payment'))) return null;
     const typeId = facts.venueSetupTypeId ?? null;
     if (typeId === null || facts.organizerUserId === null) return null;
+    // TASK-243m: a league's week is charged by the league, at its own instant.
+    const leagueChargeAt = await this.leagues?.chargeAtFor(booking.eventId);
+    if (leagueChargeAt != null) dueAt = leagueChargeAt;
     // TASK-243e: an accepted quote is the price — its deposit (or the whole) falls due.
     const quote = await this.quotes?.acceptedFor(booking.id);
     if (quote != null) {
@@ -539,6 +549,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     const overdue = await repository
       .createQueryBuilder('p')
       .where(`p.status = 'due' AND p.due_at <= :now`, { now })
+      // TASK-243m: a league week left unpaid stands; it is never withdrawn for it.
+      .andWhere(`NOT EXISTS (SELECT 1 FROM venue_league_weeks w WHERE w.booking_id = p.booking_id)`)
       .limit(limit)
       .getMany();
     for (const row of overdue) {
@@ -563,6 +575,52 @@ export class VenueBookingPaymentService implements OnModuleInit {
       if (await this.payout(row, now)) moved += 1;
     }
     return moved;
+  }
+
+  /**
+   * TASK-243m: one off-session attempt at a booking's due payment on the payer's
+   * saved card (a league week). `idempotencyKey` is unique per attempt. Answers
+   * what happened: `nothing_due` when the payment is not (or no longer) due,
+   * otherwise the charge's outcome — a success is settled at once.
+   */
+  async chargeSaved(
+    bookingId: string,
+    idempotencyKey: string,
+    now: Date = new Date(),
+  ): Promise<
+    | { readonly status: 'nothing_due' }
+    | {
+        readonly status: 'succeeded' | 'pending' | 'failed' | 'no_method';
+        readonly transactionId: string | null;
+        readonly code: string | null;
+      }
+  > {
+    const repository = this.dataSource.getRepository(VenueBookingPaymentRow);
+    const row = await repository.findOne({ where: { bookingId } });
+    if (row?.status !== 'due' || row.payerUserId === null) return { status: 'nothing_due' };
+    const outcome = await this.billing.chargeSaved({
+      payerUserId: row.payerUserId,
+      amount: Number(row.amountMinor),
+      feeAmount: Number(row.feeMinor),
+      feeScheduleId: row.feeScheduleId,
+      currency: row.currency as CurrencyCode,
+      region: null,
+      reference: row.id,
+      eventId: row.eventId,
+      idempotencyKey,
+    });
+    if (outcome.transactionId !== null) {
+      await repository.update(
+        { id: row.id, status: 'due' },
+        { transactionId: outcome.transactionId },
+      );
+      if (outcome.status === 'succeeded') await this.settle(outcome.transactionId, now);
+    }
+    return {
+      status: outcome.status,
+      transactionId: outcome.transactionId,
+      code: outcome.code ?? null,
+    };
   }
 
   /** Is a court payment still owed for this event's standing booking? */

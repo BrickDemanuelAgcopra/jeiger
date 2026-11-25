@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (working defaults, owner research 2026-11-24; the owner may change them)
 - **Date:** 2026-11-24
-- **Tasks:** TASK-243a–l
+- **Tasks:** TASK-243a–m
 - **Refs:** PRD `RST-6`, `RST-7`, §12 q1350 · PDD §8.5c · ADR-179, ADR-180, ADR-052
 
 ## Context
@@ -135,3 +135,11 @@ event, and RSVPs never touch venue inventory.
   acceptance writes one. The release before reads the reason as `other` and still closes the window. A tee time
   before the window whose 18-hole round would turn into it is not refused (only starts are blocked), and a
   cancelled outing leaves its block for the course to remove.
+- League billing (TASK-243m, q1351) is not a new booking kind: a league is a weekly, counted event series whose
+  every occurrence is an ordinary instant booking with its own facility payment, so the calendar, the payout,
+  rain checks and reviews treat each week as a booking. What is new is who pays and when — off-session on the
+  organizer's saved card at a fixed lead before each week, a set number of times — and that a league week is
+  never withdrawn for being unpaid (the owner: a missed week is still paid; a failed charge leaves the week
+  unpaid). Two tables keyed by the series and the booking, so nothing is added to `events` or
+  `venue_bookings`. After a rollback the weeks already booked stand as instant bookings and the older release
+  withdraws any left unpaid at its due instant; nothing more is booked or charged.

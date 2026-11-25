@@ -130,6 +130,23 @@ export class EventVenueSetupService {
     return this.setupOf(event);
   }
 
+  /**
+   * TASK-243m: give each of `targetIds` the set-up `sourceId` has (a series'
+   * new dates take the date they are copied from). A target that already has
+   * one keeps it; a source with none copies nothing.
+   */
+  async copy(sourceId: string, targetIds: readonly string[]): Promise<void> {
+    if (targetIds.length === 0) return;
+    await this.dataSource.query(
+      `INSERT INTO event_venue_setups (event_id, venue_type_id, details, updated_by)
+       SELECT target.id, s.venue_type_id, s.details, s.updated_by
+         FROM event_venue_setups s, unnest($2::uuid[]) AS target(id)
+        WHERE s.event_id = $1
+       ON CONFLICT (event_id) DO NOTHING`,
+      [sourceId, [...targetIds]],
+    );
+  }
+
   /** The venue's offered types, or every active type when the event has no venue. */
   private async choicesFor(venueBusinessId: string | null): Promise<EventVenueSetup['choices']> {
     if (venueBusinessId !== null) {

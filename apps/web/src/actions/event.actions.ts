@@ -12,6 +12,7 @@
  * | `saveEventDetails`, `setEventVenue`, `setEventThemes`, `setEventCover` | `PATCH /events/:id` | editor; online/hybrid asked in the service |
  * | `setEventVenueSetup` | `PUT /events/:id/venue-setup` | editor; flag `venue_types` asked in the service |
  * | `payEventVenue` | `POST /events/:id/venue-payment` | organizer; `Idempotency-Key`; flag `venue_facility_payment` decided whether anything is owed |
+ * | `changeVenueLeague` | `POST /events/:id/venue-league`, `…/venue-league/cancel` | organizer; `Idempotency-Key`; flag `venue_leagues` asked in the service |
  * | `holdEventVenue`, `releaseEventVenueHold` | `POST`/`DELETE /events/:id/venue-hold` | organizer; flag `venue_instant_book` and the venue's offer asked in the service |
  * | `setRecurrence` | `PUT /events/:id/recurrence` | `@Requires('event.recurring')` |
  * | `setCostShare` | `PUT /events/:id/cost-share` | `@Requires` `rps.challenge` or `event.create.<type>` |
@@ -636,6 +637,43 @@ export async function answerVenueQuote(
     return fromApi(
       error,
       answer === 'accept' ? 'The quote could not be accepted.' : 'The quote could not be declined.',
+    );
+  }
+}
+
+/**
+ * TASK-243m (`RST-6`): turn the event's weekly series into a league (every week
+ * booked, each charged on the saved card before it starts), or stop it. The key
+ * is minted by the card when the organizer presses and reused on a retry.
+ */
+export async function changeVenueLeague(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const move = field(form, 'move');
+  if (move !== 'start' && move !== 'cancel') return failure('Choose Start or Cancel.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/venue-league${move === 'cancel' ? '/cancel' : ''}`,
+      accessToken: guarded.token,
+      idempotencyKey,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(
+      error,
+      move === 'start'
+        ? 'The league could not be started. Nothing was charged.'
+        : 'The league could not be cancelled.',
     );
   }
 }

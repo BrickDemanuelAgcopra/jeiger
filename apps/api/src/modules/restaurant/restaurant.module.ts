@@ -114,6 +114,9 @@ import {
 } from './venue-quotes.controller.js';
 import { VenueHoldService } from './venue-hold.service.js';
 import { EventVenuePaymentController } from './event-venue-payment.controller.js';
+import { EventVenueLeagueController } from './event-venue-league.controller.js';
+import { VenueLeagueService } from './venue-league.service.js';
+import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
 import { VenueBookingPaymentListener } from './venue-booking-payment.listener.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
@@ -175,6 +178,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     EventVenueBookingController,
     EventVenueHoldController,
     EventVenuePaymentController,
+    // TASK-243m · `RST-6`: a weekly series booked and charged as a league.
+    EventVenueLeagueController,
     // TASK-243c · `RST-7`: a golf course's tee times, public.
     VenueTeeTimesController,
     BusinessVenueQuoteController,
@@ -278,6 +283,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueRainCheckService,
     VenueBookingPaymentService,
     VenueBookingPaymentListener,
+    VenueLeagueStore,
+    VenueLeagueService,
     // TASK-241g · `REV-4`: who verifiably booked a venue, for review labels.
     VenueReviewVerificationSource,
     VenueBookingTriggerListener,
@@ -299,6 +306,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     GuestManagerSettingsService,
     // TASK-241d: the court payments the restaurant sweep settles and pays out.
     VenueBookingPaymentService,
+    // TASK-243m: the league weeks the same sweep books and charges.
+    VenueLeagueService,
     // P98a: where an ordering adapter registers (`register`), wherever it is written.
     OrderingRegistry,
   ],

@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a–l mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a–m mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -360,6 +360,51 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-quote.test.ts"
+    },
+    {
+      "id": "league-weekly-only",
+      "file": "packages/contracts/src/venue-leagues.ts",
+      "find": "  if (parts.get('FREQ') !== 'WEEKLY') return null;",
+      "replace": "",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-leagues.test.ts"
+    },
+    {
+      "id": "league-retry-from-charge-instant",
+      "file": "packages/contracts/src/venue-leagues.ts",
+      "find": "  return offset === undefined ? null : new Date(chargeAt.getTime() + offset * MS_PER_HOUR);",
+      "replace": "  return offset === undefined ? null : chargeAt;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-leagues.test.ts"
+    },
+    {
+      "id": "league-needs-saved-card",
+      "file": "apps/api/src/modules/restaurant/venue-league.service.ts",
+      "find": "    if (!(await this.billing.hasSavedMethod(userId))) return refuse('no_saved_card');",
+      "replace": "",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-league.test.ts"
+    },
+    {
+      "id": "league-cancel-stops-charges",
+      "file": "apps/api/src/modules/restaurant/venue-league.service.ts",
+      "find": "      await this.store.cancelLeague(found.id, userId, now, manager);",
+      "replace": "",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-league.test.ts"
+    },
+    {
+      "id": "league-spent-schedule-unpaid",
+      "file": "apps/api/src/modules/restaurant/venue-league.service.ts",
+      "find": "    const next = venueLeagueNextAttemptAt(week.chargeAt, attempts, league.retryHours);",
+      "replace": "    const next = venueLeagueNextAttemptAt(week.chargeAt, 0, league.retryHours);",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-league.test.ts"
     }
   ]
 }

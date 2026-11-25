@@ -35,7 +35,7 @@
  * created once however many runs race.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
@@ -77,6 +77,7 @@ import {
   untilOf,
 } from './recurrence-engine.js';
 import { EventSeriesStore } from './event-series.store.js';
+import { EventVenueSetupService } from '../venue-setup/event-venue-setup.service.js';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -123,6 +124,8 @@ export class EventSeriesService {
     private readonly publisher: EventEvents,
     private readonly topics: TopicService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
+    /** TASK-243m: copies each date's venue set-up. Absent in hand-built services. */
+    @Optional() private readonly setups?: EventVenueSetupService,
   ) {}
 
   /*
@@ -388,6 +391,25 @@ export class EventSeriesService {
               );
             }),
           ),
+        );
+      }
+    }
+    /*
+     * TASK-243m: the venue set-up (the type and the organizer's answers, TASK-240)
+     * travels with each copy, so every date can be booked as the first was — a
+     * league books each week of its series. After commit and never fatal: a date
+     * without one is booked by request, as before.
+     */
+    if (this.setups !== undefined && created.length > 0) {
+      try {
+        await this.setups.copy(
+          created[0]?.sourceId ?? '',
+          created.map((entry) => entry.id),
+        );
+      } catch (error) {
+        this.logger.warn(
+          `series ${seriesId}: the venue set-up was not copied to its new dates: ` +
+            (error instanceof Error ? error.message : 'unknown error'),
         );
       }
     }

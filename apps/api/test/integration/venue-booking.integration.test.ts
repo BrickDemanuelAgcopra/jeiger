@@ -31,11 +31,13 @@ import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130
 import { VenueBookingQuotes1789013140000 } from '../../src/migrations/1789013140000-VenueBookingQuotes.js';
 import { VenueQuoteShotgun1789013220000 } from '../../src/migrations/1789013220000-VenueQuoteShotgun.js';
 import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000-VenueRainChecks.js';
+import { VenueLeagues1789013230000 } from '../../src/migrations/1789013230000-VenueLeagues.js';
 import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
 import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
 import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
+import { VenueLeagueStore } from '../../src/modules/restaurant/venue-league.store.js';
 import { VenueTeeStore } from '../../src/modules/restaurant/venue-tee.store.js';
 
 const env = {
@@ -106,6 +108,8 @@ describe('venue bookings', () => {
       await new VenueQuoteShotgun1789013220000().up(runner);
       // TASK-243f: rain checks keyed by the booking.
       await new VenueRainChecks1789013150000().up(runner);
+      // TASK-243m: league weeks name their booking; the payment sweep skips them.
+      await new VenueLeagues1789013230000().up(runner);
     } finally {
       await runner.release();
     }
@@ -117,7 +121,7 @@ describe('venue bookings', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
+      'TRUNCATE venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
     );
     store = new VenueBookingStore(dataSource);
   });
@@ -388,6 +392,173 @@ describe('venue bookings', () => {
           ),
         ),
       ).toBe('23514');
+    });
+  });
+
+  /**
+   * TASK-243m (`RST-6`): league billing's SQL — the weeks' claims, the charge
+   * schedule's reads, one league per series, and the facility payment's
+   * "withdraw unpaid" pass leaving a league week standing.
+   */
+  describe('league weeks', () => {
+    const ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a001';
+    const TYPE = '11111111-0000-4000-8000-000000000001';
+    const SERIES = '22222222-0000-4000-8000-000000000001';
+    const NOW = new Date('2030-06-01T12:00:00.000Z');
+    const DAY = 24 * HOUR;
+
+    async function accepted(eventId: string, start: Date = START) {
+      const booking = await request(eventId, { start });
+      await dataSource.query(
+        `UPDATE venue_bookings SET status = 'accepted', capacity_blocked = true WHERE id = $1`,
+        [booking.id],
+      );
+      return booking;
+    }
+
+    async function duePayment(booking: { id: string; eventId: string }, dueAt: Date) {
+      await dataSource.query(
+        `INSERT INTO venue_booking_payments
+           (booking_id, event_id, business_id, payer_user_id, units, duration_min,
+            unit_price_minor, amount_minor, currency, slot_start, slot_end, due_at)
+         VALUES ($1, $2, $3, $4, 2, 120, 2000, 8000, 'USD', $5, $6, $7)`,
+        [
+          booking.id,
+          booking.eventId,
+          VENUE,
+          ORGANIZER,
+          START,
+          new Date(START.getTime() + 2 * HOUR),
+          dueAt,
+        ],
+      );
+    }
+
+    const newLeague = async (leagues: VenueLeagueStore) =>
+      leagues.insertLeague({
+        seriesId: SERIES,
+        businessId: VENUE,
+        organizerUserId: ORGANIZER,
+        venueTypeId: TYPE,
+        weeks: 2,
+        chargeLeadHours: 72,
+        retryHours: [24, 48],
+      });
+
+    it('is one league per series that is not cancelled, and a week is written once', async () => {
+      const leagues = new VenueLeagueStore(dataSource);
+      const league = await newLeague(leagues);
+      expect(league).toMatchObject({ status: 'active', weeks: 2, retryHours: [24, 48] });
+      expect(await sqlstate(async () => newLeague(leagues))).toBe('23505');
+
+      const chargeAt = new Date(START.getTime() - 72 * HOUR);
+      const weeks = [{ weekNo: 1, eventId: EVENTS[0], startsAt: START, chargeAt }];
+      await leagues.insertWeeks(league.id, weeks);
+      await leagues.insertWeeks(league.id, weeks);
+      expect(await leagues.weeksOf(league.id)).toHaveLength(1);
+      expect(await leagues.leaguesMissingWeeks(10)).toHaveLength(1);
+      expect(await leagues.chargeAtFor(EVENTS[0])).toEqual(chargeAt);
+
+      await dataSource.transaction(async (manager) =>
+        leagues.cancelLeague(league.id, ORGANIZER, NOW, manager),
+      );
+      // Cancelled: its weeks are no league's to charge, and the series may start another.
+      expect(await leagues.chargeAtFor(EVENTS[0])).toBeNull();
+      expect((await newLeague(leagues)).status).toBe('active');
+      expect((await leagues.forSeries(SERIES))?.status).toBe('active');
+    });
+
+    it('claims a week once, books it, charges it on schedule and leaves it unpaid when spent', async () => {
+      const leagues = new VenueLeagueStore(dataSource);
+      const league = await newLeague(leagues);
+      const chargeAt = new Date(START.getTime() - 72 * HOUR);
+      await leagues.insertWeeks(league.id, [
+        { weekNo: 1, eventId: EVENTS[0], startsAt: START, chargeAt },
+        { weekNo: 2, eventId: EVENTS[1], startsAt: new Date(START.getTime() + 7 * DAY), chargeAt },
+      ]);
+      const [week] = await leagues.weeksToBook(NOW, 10);
+      const lease = new Date(NOW.getTime() + 15 * 60_000);
+      expect(await leagues.claimToBook(week!.id, lease, NOW)).toBe(true);
+      expect(await leagues.claimToBook(week!.id, lease, NOW)).toBe(false);
+      expect((await leagues.weeksToBook(NOW, 10)).map((row) => row.eventId)).toEqual([EVENTS[1]]);
+
+      const booking = await accepted(EVENTS[0]);
+      await duePayment(booking, chargeAt);
+      await leagues.setBooked(week!.id, booking.id, chargeAt, NOW);
+      const second = (await leagues.weeksOf(league.id))[1]!;
+      await leagues.setRefused(second.id, 'unit_taken', NOW);
+
+      // Not before its instant; due at it; a second claim in the same run is refused.
+      expect(await leagues.weeksToCharge(new Date(chargeAt.getTime() - 1), 10)).toEqual([]);
+      const due = await leagues.weeksToCharge(chargeAt, 10);
+      expect(due.map((row) => row.eventId)).toEqual([EVENTS[0]]);
+      expect(due[0]).toMatchObject({
+        bookingStatus: 'accepted',
+        paymentStatus: 'due',
+        amountMinor: 8000,
+        currency: 'USD',
+      });
+      expect(await leagues.claimToCharge(week!.id, lease, chargeAt)).toBe(true);
+      expect(await leagues.claimToCharge(week!.id, lease, chargeAt)).toBe(false);
+
+      await leagues.setFailed(week!.id, 'card_declined', 3, null, chargeAt);
+      expect(await leagues.weeksToCharge(new Date(START.getTime() + 30 * DAY), 10)).toEqual([]);
+      const [unpaid] = await leagues.weeksOf(league.id);
+      expect(unpaid).toMatchObject({
+        attempts: 3,
+        nextAttemptAt: null,
+        lastFailure: 'card_declined',
+      });
+
+      // Every week has started with nothing left to try: the league is over.
+      expect(await leagues.leaguesToEnd(new Date(START.getTime() + 8 * DAY), 10)).toEqual([
+        league.id,
+      ]);
+      expect(await leagues.leaguesToEnd(NOW, 10)).toEqual([]);
+    });
+
+    it('the facility payment never withdraws a league week left unpaid', async () => {
+      const leagues = new VenueLeagueStore(dataSource);
+      const league = await newLeague(leagues);
+      const past = new Date(Date.now() - HOUR);
+      const leagueBooking = await accepted(EVENTS[0]);
+      const plainBooking = await accepted(EVENTS[1], new Date(START.getTime() + 4 * HOUR));
+      await duePayment(leagueBooking, past);
+      await duePayment(plainBooking, past);
+      await leagues.insertWeeks(league.id, [
+        { weekNo: 1, eventId: EVENTS[0], startsAt: START, chargeAt: past },
+      ]);
+      const [week] = await leagues.weeksOf(league.id);
+      await leagues.setBooked(week!.id, leagueBooking.id, past, new Date());
+
+      const cancelForEvent = vi.fn();
+      const payments = new VenueBookingPaymentService(
+        dataSource,
+        store,
+        { confirmHold: vi.fn(), cancelForEvent } as never,
+        { factsFor: async () => undefined, titlesFor: async () => new Map() } as never,
+        {} as never,
+        { isOn: async () => true } as never,
+        { get: async () => 24 } as never,
+        { checkout: vi.fn(), refund: vi.fn(), reconcile: vi.fn() } as never,
+        { findById: async () => null } as never,
+        { resolveFee: async () => ({ feeAmount: 0, row: null }) } as never,
+        { payableAccount: async () => null } as never,
+        { createTransfer: vi.fn() } as never,
+      );
+      await payments.sweep(new Date(), 50);
+
+      expect(cancelForEvent).toHaveBeenCalledTimes(1);
+      expect(cancelForEvent).toHaveBeenCalledWith(EVENTS[1], expect.any(String), null);
+      const rows = await dataSource.query<{ booking_id: string; status: string }[]>(
+        `SELECT booking_id, status FROM venue_booking_payments`,
+      );
+      expect(new Map(rows.map((row) => [row.booking_id, row.status]))).toEqual(
+        new Map([
+          [leagueBooking.id, 'due'],
+          [plainBooking.id, 'void'],
+        ]),
+      );
     });
   });
 
@@ -757,6 +928,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueLeagues1789013230000().down(runner);
         await new VenueRainChecks1789013150000().down(runner);
         await new VenueQuoteShotgun1789013220000().down(runner);
         await new VenueBookingQuotes1789013140000().down(runner);
@@ -781,6 +953,7 @@ describe('venue bookings', () => {
         await new VenueBookingQuotes1789013140000().up(runner);
         await new VenueQuoteShotgun1789013220000().up(runner);
         await new VenueRainChecks1789013150000().up(runner);
+        await new VenueLeagues1789013230000().up(runner);
       } finally {
         await runner.release();
       }

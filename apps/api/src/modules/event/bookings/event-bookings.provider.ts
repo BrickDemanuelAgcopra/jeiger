@@ -7,8 +7,13 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { venueDetailLabel, venueUnitsRequested } from '@jeiger/contracts';
 
 import { EventStore } from '../event.store.js';
+import { EventSeriesStore } from '../recurrence/event-series.store.js';
 import { EventVenueSetupService } from '../venue-setup/event-venue-setup.service.js';
-import type { EventBookingFacts, EventBookingsPort } from './event-bookings.port.js';
+import type {
+  EventBookingFacts,
+  EventBookingsPort,
+  EventSeriesFacts,
+} from './event-bookings.port.js';
 
 @Injectable()
 export class EventBookingsProvider implements EventBookingsPort {
@@ -18,6 +23,8 @@ export class EventBookingsProvider implements EventBookingsPort {
     private readonly store: EventStore,
     // TASK-240: absent in a root without it, where no request carries a set-up.
     @Optional() private readonly setups?: EventVenueSetupService,
+    /** TASK-243m: absent in a root without it, where no league is made. */
+    @Optional() private readonly series?: EventSeriesStore,
   ) {}
 
   async factsFor(eventId: string): Promise<EventBookingFacts | undefined> {
@@ -54,6 +61,27 @@ export class EventBookingsProvider implements EventBookingsPort {
       venueSetup: setup.line,
       venueSetupTypeId: setup.venueTypeId,
       unitsRequested: setup.unitsRequested,
+      seriesId: row.seriesId,
+    };
+  }
+
+  /** TASK-243m: the series' rule and its occurrences so far, in rule order. */
+  async seriesFor(seriesId: string): Promise<EventSeriesFacts | undefined> {
+    if (this.series === undefined) return undefined;
+    const series = await this.series.findById(seriesId);
+    if (series === undefined) return undefined;
+    const occurrences = await this.series.occurrencesOf(seriesId);
+    return {
+      seriesId: series.id,
+      status: series.status,
+      rrule: series.rrule,
+      maxOccurrences: series.maxOccurrences,
+      organizerUserId: series.organizerUserId,
+      occurrences: occurrences.map((row) => ({
+        eventId: row.id,
+        occurrenceStartsAt: row.occurrenceStartsAt ?? row.startsAt ?? row.createdAt,
+        status: row.status,
+      })),
     };
   }
 

@@ -202,6 +202,7 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
       guestProfiles: [],
       guestTexts: [],
       venueCourtPayments: [],
+      venueLeagues: [],
     });
 
     expect(await contributor.erase(MANAGER)).toEqual({

@@ -8,6 +8,11 @@
  * and the venue is paid the rest by a payout after the slot. The outcome comes
  * back as `venue.booking.payment.updated`; `modules/restaurant` re-reads the
  * row through `LEDGER`.
+ *
+ * TASK-243m (`RST-6`): a league's weekly payments are charged while nobody is
+ * there, so the port gains `DUES_BILLING`'s off-session half — `hasSavedMethod`
+ * and `chargeSaved` — on the same ledger type, stream and intent key, so the
+ * webhooks, the announcer and the settlement need nothing new.
  */
 
 import type { CurrencyCode } from '@jeiger/contracts';
@@ -29,6 +34,16 @@ export interface VenueBookingCheckoutRequest {
   readonly idempotencyKey: string;
 }
 
+/** TASK-243m: one off-session attempt; `idempotencyKey` is unique per attempt. */
+export type VenueBookingChargeRequest = VenueBookingCheckoutRequest;
+
+export interface VenueBookingChargeOutcome {
+  readonly status: 'succeeded' | 'pending' | 'failed' | 'no_method';
+  readonly transactionId: string | null;
+  /** Stripe's decline code, or why nothing was attempted. */
+  readonly code?: string | undefined;
+}
+
 export interface VenueBookingCheckoutResult {
   readonly transactionId: string;
   readonly status: 'pending' | 'requires_action' | 'succeeded' | 'cancelled';
@@ -46,6 +61,13 @@ export class VenueBookingBillingRejectedError extends Error {
 }
 
 export interface VenueBookingBillingPort {
+  /** TASK-243m: can an off-session charge be made at all (a default saved card)? */
+  hasSavedMethod(userId: string): Promise<boolean>;
+  /**
+   * TASK-243m: a league week, off-session on the payer's default card. Never
+   * throws for a decline: a decline is an outcome (`failed`, with its code).
+   */
+  chargeSaved(request: VenueBookingChargeRequest): Promise<VenueBookingChargeOutcome>;
   /** @throws VenueBookingBillingRejectedError */
   checkout(request: VenueBookingCheckoutRequest): Promise<VenueBookingCheckoutResult>;
   /**

@@ -751,6 +751,18 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_leagues',
+    description:
+      'League billing (TASK-243m): an organizer turns a weekly, counted event series at an ' +
+      'instant-booking venue into a league — every week is booked and its facility payment is ' +
+      'charged on the organizer’s saved card before it starts, a set number of times. A ' +
+      'failed charge leaves that week unpaid; cancelling stops later charges. Off: the league ' +
+      'routes are refused and the sweep books and charges nothing.',
+    source:
+      'PRD RST-6, RST-7; PRD §12 q1351; ADR-181 §5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_rain_checks',
     description:
       'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +

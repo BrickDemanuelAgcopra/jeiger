@@ -145,6 +145,16 @@ export interface RestaurantExportSection {
   readonly guestSurveys: GuestSurveyExport[];
   readonly guestProfiles: GuestProfileExport[];
   readonly guestTexts: GuestTextExport[];
+  /** TASK-243m: the leagues this account ran as an organizer. */
+  readonly venueLeagues?: {
+    readonly leagueId: string;
+    readonly seriesId: string;
+    readonly businessId: string;
+    readonly status: string;
+    readonly weeks: number;
+    readonly createdAt: string;
+    readonly cancelledAt: string | null;
+  }[];
   /** TASK-241d: the courts this account prepaid as an organizer. */
   readonly venueCourtPayments?: {
     readonly paymentId: string;
@@ -220,8 +230,30 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
          ) SELECT id FROM issued UNION ALL SELECT id FROM redeemed`,
         [userId],
       );
+      /*
+       * TASK-243m: a league stops with its organizer — nothing is charged to an
+       * account that is gone — and keeps its weeks for the venue, forgetting who
+       * ran it.
+       */
+      const leagues = await manager.query<{ id: string }[]>(
+        `WITH forgotten AS (
+           UPDATE venue_leagues
+              SET organizer_user_id = NULL,
+                  status = CASE WHEN status = 'active' THEN 'cancelled' ELSE status END,
+                  cancelled_at = CASE WHEN status = 'active' THEN $2 ELSE cancelled_at END
+            WHERE organizer_user_id = $1 RETURNING id
+         ) SELECT id FROM forgotten`,
+        [userId, now],
+      );
+      if (leagues.length > 0) {
+        await manager.query(
+          `UPDATE venue_league_weeks SET next_attempt_at = NULL WHERE league_id = ANY($1::uuid[])`,
+          [leagues.map((row) => row.id)],
+        );
+      }
       return {
         retained:
+          leagues.length +
           decisions +
           reservations +
           staff +
@@ -236,7 +268,7 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
   }
 
   async exportFor(userId: string): Promise<RestaurantExportSection> {
-    const [rows, reservations, parties, surveys, guestbook, courts] = await Promise.all([
+    const [rows, reservations, parties, surveys, guestbook, courts, leagues] = await Promise.all([
       this.store.decidedBy(userId),
       this.restaurant.reservationRowsOfUser(userId),
       this.restaurant.waitlistRowsOfUser(userId),
@@ -257,8 +289,32 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
            FROM venue_booking_payments WHERE payer_user_id = $1 ORDER BY created_at`,
         [userId],
       ),
+      this.dataSource.query<
+        {
+          id: string;
+          series_id: string;
+          business_id: string;
+          status: string;
+          weeks: number;
+          created_at: Date;
+          cancelled_at: Date | null;
+        }[]
+      >(
+        `SELECT id, series_id, business_id, status, weeks, created_at, cancelled_at
+           FROM venue_leagues WHERE organizer_user_id = $1 ORDER BY created_at`,
+        [userId],
+      ),
     ]);
     return {
+      venueLeagues: leagues.map((row) => ({
+        leagueId: row.id,
+        seriesId: row.series_id,
+        businessId: row.business_id,
+        status: row.status,
+        weeks: Number(row.weeks),
+        createdAt: new Date(row.created_at).toISOString(),
+        cancelledAt: row.cancelled_at === null ? null : new Date(row.cancelled_at).toISOString(),
+      })),
       venueCourtPayments: courts.map((row) => ({
         paymentId: row.id,
         eventId: row.event_id,

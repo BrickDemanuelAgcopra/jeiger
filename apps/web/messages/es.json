@@ -2408,6 +2408,45 @@
       },
       "line": "{kind}, {status}: quedan {remaining} de {amount}, hasta el {date}."
     },
+    "venueLeague": {
+      "heading": "Liga",
+      "status": {
+        "active": "Una liga de {weeks} semanas: {paid} pagado de {total} hasta ahora. Cada semana se cobra en tu tarjeta guardada antes de empezar.",
+        "ended": "Esta liga de {weeks} semanas ha terminado: {paid} pagado de {total}.",
+        "cancelled": "Esta liga se canceló: se pagó {paid}. No se cobra ninguna semana posterior."
+      },
+      "week": "Semana {week}",
+      "state": {
+        "scheduled": "reservada",
+        "unbooked": "sin reservar",
+        "retrying": "tarjeta rechazada, se intenta de nuevo",
+        "paid": "pagada",
+        "refunded": "reembolsada",
+        "unpaid": "sin pagar",
+        "cancelled": "cancelada"
+      },
+      "chargeAt": "Se cobra el {date}.",
+      "retryAt": "Próximo intento el {date}.",
+      "unpaidHint": "La tarjeta fue rechazada {attempts, plural, one {una vez} other {# veces}}. La semana sigue reservada y sin pagar; la liga continúa.",
+      "unbookedHint": "El lugar no tenía espacio esta semana, así que no se cobra.",
+      "laterWeeks": "{count, plural, one {# semana posterior se reserva} other {# semanas posteriores se reservan}} a medida que se añaden las fechas.",
+      "offer": "Reserva las {weeks} semanas en este lugar como una liga.",
+      "ruleCharged": "Cada semana se cobra en tu tarjeta guardada unos días antes de empezar, un número fijo de veces: nunca una suscripción sin fin.",
+      "ruleMissed": "Una semana a la que nadie asiste se cobra igual: las pistas se reservaron para ti.",
+      "ruleFailed": "Si un cobro falla se vuelve a intentar; si sigue fallando, esa semana queda sin pagar y la liga continúa.",
+      "cancelRule": "Cancelar detiene todos los cobros posteriores. Una semana ya pagada solo se reembolsa antes del plazo de cancelación del lugar.",
+      "start": "Empezar la liga de {weeks} semanas",
+      "cancel": "Cancelar la liga",
+      "refusal": {
+        "not_weekly": "Una liga es un evento que se repite cada semana un número fijo de veces.",
+        "not_published": "Publica el evento que se repite antes de empezar una liga.",
+        "no_venue": "Elige primero el lugar y lo que reservas allí.",
+        "not_instant": "Este lugar no ofrece reserva inmediata para esto, así que no puede tener una liga aquí.",
+        "not_priced": "Este lugar no tiene precio para esto, así que no hay nada que cobrar cada semana.",
+        "no_saved_card": "Guarda primero una tarjeta en tu configuración de pagos: cada semana se cobra en ella antes de empezar.",
+        "already_league": "Esta serie ya es una liga."
+      }
+    },
     "venueHold": {
       "heading": "Reserva instantánea",
       "available": "Este local acepta reservas instantáneas. Retén {count, plural, one {una pista} other {# pistas}} durante {minutes} minutos; al enviar las invitaciones se confirman, sin esperar al local.",

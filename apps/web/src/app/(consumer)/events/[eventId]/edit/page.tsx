@@ -64,6 +64,7 @@ import { VenueHoldPanel } from '@/components/events/venue-hold-panel';
 import { VenuePaymentPanel } from '@/components/events/venue-payment-panel';
 import { VenueQuoteCard } from '@/components/events/venue-quote-card';
 import { VenueRainChecksCard } from '@/components/events/venue-rain-checks-card';
+import { VenueLeagueCard } from '@/components/events/venue-league-card';
 import { stripePublishableKey } from '@/lib/server/env';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
@@ -82,6 +83,7 @@ import {
   eventVenuePayment,
   eventVenueQuote,
   eventVenueRainChecks,
+  eventVenueLeague,
   eventCohosts,
   eventInvitationStyle,
   invitationStyleTemplates,
@@ -190,6 +192,7 @@ export default async function EditEventPage({
       'venue_quotes',
       'venue_rain_checks',
       'venue_external_booking',
+      'venue_leagues',
     ]),
   ]);
   if (rules === null) notFound();
@@ -215,6 +218,11 @@ export default async function EditEventPage({
     flags.venue_rain_checks && event.venueBusinessId !== null
       ? await eventVenueRainChecks(event.id)
       : [];
+  // TASK-243m: an occurrence of a repeating series at a venue may be booked as a league.
+  const venueLeague =
+    flags.venue_leagues && event.venueBusinessId !== null && event.seriesId !== null
+      ? await eventVenueLeague(event.id)
+      : null;
   // The full entries for the types this event may be set up as (their fields).
   const setupTypes =
     venueSetup === null
@@ -445,6 +453,15 @@ export default async function EditEventPage({
             eventId={event.id}
             checks={venueRainChecks}
             timezone={event.timezone ?? defaultTimeZone}
+          />
+        )}
+        {venueLeague === null ? null : (
+          <VenueLeagueCard
+            csrf={csrf}
+            eventId={event.id}
+            view={venueLeague}
+            timezone={event.timezone ?? defaultTimeZone}
+            locked={!editable}
           />
         )}
         {venuePayment === null ? null : (

@@ -49,6 +49,31 @@ export interface EventBookingFacts {
    */
   readonly venueSetupTypeId?: string | null;
   readonly unitsRequested?: number;
+  /**
+   * TASK-243m (`RST-6`): the repeating series this event is an occurrence of,
+   * or null. Optional so a fake from before reads none.
+   */
+  readonly seriesId?: string | null;
+}
+
+/**
+ * TASK-243m: what a league needs about a series — its rule (to know it is
+ * weekly and counted) and the occurrences that exist so far, in rule order.
+ */
+export interface EventSeriesFacts {
+  readonly seriesId: string;
+  /** `draft`, `active`, `ended` or `cancelled` (`EventSeriesStatus`). */
+  readonly status: string;
+  /** Normalised `RRULE` value, no prefix, no `DTSTART`. */
+  readonly rrule: string;
+  readonly maxOccurrences: number;
+  readonly organizerUserId: string | null;
+  readonly occurrences: readonly {
+    readonly eventId: string;
+    /** The rule's instant for this occurrence (kept when one is moved on its own). */
+    readonly occurrenceStartsAt: Date;
+    readonly status: EventStatus;
+  }[];
 }
 
 export interface EventBookingsPort {
@@ -65,6 +90,13 @@ export interface EventBookingsPort {
    * caller renders "Untitled event" rather than losing the row.
    */
   titlesFor(eventIds: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
+
+  /**
+   * TASK-243m: a series and its occurrences so far, or `undefined` for an id
+   * that names none. Optional so the fakes from before need nothing; a port
+   * without it has no series a league could be made of.
+   */
+  seriesFor?(seriesId: string): Promise<EventSeriesFacts | undefined>;
 }
 
 export const EVENT_BOOKINGS = Symbol.for('jeiger:event:bookings');

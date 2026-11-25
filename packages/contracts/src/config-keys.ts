@@ -456,6 +456,27 @@ const eventKeys = [
       'How long an organizer has to prepay the court after a priced venue request is accepted, before it is withdrawn.',
   }),
   define({
+    key: 'venue.league_charge_lead_hours',
+    schema: z.int().min(1).max(336),
+    // Three days: room for two retries a day apart before the week is played.
+    default: 72,
+    scope: 'global',
+    source: 'PRD RST-6, RST-7, §12 q1351 — working default (ADR-181 §5, TASK-243m)',
+    description:
+      'How long before each league week starts its facility payment is charged on the organizer’s saved card.',
+  }),
+  define({
+    key: 'venue.league_retry_hours',
+    schema: DuesHoursSchema,
+    // A day and two days after the first attempt, so the last falls before the week.
+    default: [24, 48],
+    scope: 'global',
+    source:
+      'PRD RST-6, RST-7, §12 q1351 — working default (ADR-181 §5); mirrors dues.retry_schedule_hours',
+    description:
+      'Hours after a league week’s first charge at which a declined card is tried again, in order. When the list is spent the week stays unpaid; the league goes on.',
+  }),
+  define({
     key: 'venue.instant_book_min_tier',
     schema: z.enum(['listed', 'claimed', 'verified', 'licensed']),
     default: 'verified',

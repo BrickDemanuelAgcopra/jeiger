@@ -39,6 +39,7 @@ import {
   VenueFacilityPaymentSchema,
   VenueQuoteSchema,
   VenueRainCheckSchema,
+  VenueLeagueViewSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -74,6 +75,7 @@ import {
   type VenueFacilityPayment,
   type VenueQuote,
   type VenueRainCheck,
+  type VenueLeagueView,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -446,6 +448,18 @@ export async function eventVenuePayment(eventId: string): Promise<VenueFacilityP
 export async function eventVenueQuote(eventId: string): Promise<VenueQuote | null> {
   try {
     return await readSignedIn(`${eventPath(eventId)}/venue-quote`, VenueQuoteSchema);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-243m (`RST-6`): the series' league, or whether one may be started and why
+ * not; `null` on any failure, so a league outage never takes the page down.
+ */
+export async function eventVenueLeague(eventId: string): Promise<VenueLeagueView | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/venue-league`, VenueLeagueViewSchema);
   } catch {
     return null;
   }

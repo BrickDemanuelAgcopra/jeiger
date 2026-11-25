@@ -17,6 +17,8 @@ import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway
 import {
   VenueBookingBillingRejectedError,
   type VenueBookingBillingPort,
+  type VenueBookingChargeOutcome,
+  type VenueBookingChargeRequest,
   type VenueBookingCheckoutRequest,
   type VenueBookingCheckoutResult,
 } from './venue-booking-billing.port.js';
@@ -46,6 +48,29 @@ export class VenueBookingBillingService implements VenueBookingBillingPort {
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
   ) {
     this.charges = new PlatformChargeService(billing, ledger, stripe);
+  }
+
+  hasSavedMethod(userId: string): Promise<boolean> {
+    return this.charges.hasSavedMethod(userId);
+  }
+
+  /** TASK-243m: a league week, off-session; the payee and fee as the checkout's. */
+  chargeSaved(request: VenueBookingChargeRequest): Promise<VenueBookingChargeOutcome> {
+    return this.charges.chargeSaved(VENUE_BOOKING, {
+      payerUserId: request.payerUserId,
+      businessId: null,
+      amount: request.amount,
+      currency: request.currency,
+      region: request.region,
+      reference: request.reference,
+      idempotencyKey: request.idempotencyKey,
+      metadata: { event_id: request.eventId },
+      payee: {
+        userId: null,
+        feeAmount: request.feeAmount,
+        feeScheduleId: request.feeScheduleId,
+      },
+    });
   }
 
   async checkout(request: VenueBookingCheckoutRequest): Promise<VenueBookingCheckoutResult> {

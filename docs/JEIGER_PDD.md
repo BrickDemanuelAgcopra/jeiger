@@ -874,6 +874,22 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   (`reason = 'shotgun'`, `booking_id`, partial unique index → once per booking) **before** the venue's own accept;
   a refused accept deletes it and reopens the quote. Every block closes the tee times inside it, so nothing else
   is sold there. A cancelled outing's block is not removed automatically; the course removes it on the tee sheet.
+- **League billing (243m, q1351).** `venue_leagues` (one not cancelled per `series_id`; `weeks`,
+  `charge_lead_hours`, `retry_hours` fixed at start) and `venue_league_weeks` (`UNIQUE (league_id, week_no)`, the
+  week's `event_id`, `booking_id` once booked or `booking_refusal`, `charge_at`, `attempts`, `next_attempt_at`,
+  `attempt_transaction_id`). A league is a weekly `COUNT` series (`venueLeagueWeeksOf`) at an instant, priced
+  offer, started by its organizer with a saved card (`POST /events/:id/venue-league`). Each week is booked by the
+  instant hold and confirmed at once; its facility payment opens due at `charge_at`
+  (`VenueLeagueStore.chargeAtFor`) and the restaurant sweep charges it off-session
+  (`VENUE_BOOKING_BILLING.chargeSaved`, key `venue-league-week:<week>:<attempts>`), then at each
+  `retry_hours` offset from `charge_at`; spent, the week is unpaid and stands — the payment sweep's "withdraw
+  unpaid" pass skips any booking that is a league week. Every claim on a week is one conditional `UPDATE` leasing
+  `next_attempt_at`, so `api-core`'s start and `api-worker`'s sweep never book or charge one week twice. The sweep
+  also writes weeks the series materialises later and ends a league whose weeks have all started with nothing
+  left to try. Cancelling (`…/venue-league/cancel`) stops every attempt and withdraws the bookings of the weeks
+  not yet started; the payment listener voids what was due and refunds a paid week only before the cut-off.
+  Materialising a series copies the source's `event_venue_setups` row to each new occurrence (after commit,
+  never fatal). Flag `venue_leagues`.
 - **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
   `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
   `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's

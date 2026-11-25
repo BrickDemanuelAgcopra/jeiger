@@ -2408,6 +2408,45 @@
       },
       "line": "{kind}, {status}: {remaining} left of {amount}, until {date}."
     },
+    "venueLeague": {
+      "heading": "League",
+      "status": {
+        "active": "A {weeks}-week league: {paid} paid of {total} so far. Each week is charged to your saved card before it starts.",
+        "ended": "This {weeks}-week league is over: {paid} paid of {total}.",
+        "cancelled": "This league was cancelled: {paid} was paid. No later week is charged."
+      },
+      "week": "Week {week}",
+      "state": {
+        "scheduled": "booked",
+        "unbooked": "not booked",
+        "retrying": "card declined, trying again",
+        "paid": "paid",
+        "refunded": "refunded",
+        "unpaid": "unpaid",
+        "cancelled": "cancelled"
+      },
+      "chargeAt": "Charged {date}.",
+      "retryAt": "Next try {date}.",
+      "unpaidHint": "The card was declined {attempts, plural, one {once} other {# times}}. The week stays booked and unpaid; the league goes on.",
+      "unbookedHint": "The venue had no room for this week, so it is not charged.",
+      "laterWeeks": "{count, plural, one {# later week is} other {# later weeks are}} booked as the dates are added.",
+      "offer": "Book every one of the {weeks} weeks at this venue as a league.",
+      "ruleCharged": "Each week is charged to your saved card a few days before it starts, a set number of times: never an open-ended subscription.",
+      "ruleMissed": "A week nobody turns up for is still charged: the lanes were held for you.",
+      "ruleFailed": "If a charge fails it is tried again; if it keeps failing, that week stays unpaid and the league goes on.",
+      "cancelRule": "Cancelling stops every later charge. A week already paid is refunded only before the venue's cancellation cut-off.",
+      "start": "Start the {weeks}-week league",
+      "cancel": "Cancel the league",
+      "refusal": {
+        "not_weekly": "A league is an event that repeats every week a set number of times.",
+        "not_published": "Publish the repeating event before starting a league.",
+        "no_venue": "Choose the venue and what you are booking there first.",
+        "not_instant": "This venue does not offer instant booking for it, so it cannot run a league here.",
+        "not_priced": "This venue has no price for it, so there is nothing to charge each week.",
+        "no_saved_card": "Save a card in your billing settings first: each week is charged to it before the week starts.",
+        "already_league": "This series is already a league."
+      }
+    },
     "venueHold": {
       "heading": "Instant booking",
       "available": "This venue takes instant bookings. Hold {count, plural, one {a court} other {# courts}} for {minutes} minutes; sending the invitations confirms them, with no wait for the venue.",
