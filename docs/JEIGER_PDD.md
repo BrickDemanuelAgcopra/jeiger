@@ -863,6 +863,11 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   takes rows starting **or** turning in the window. A hold takes `nine: 'back'` (`POST /events/:id/venue-hold`); tee
   times answer `freeBack`, the sheet and hold options `turnMin`, and a held round `nine`/`turnTime`. An acceptance
   starts on hole 1. A course with no turn reads and writes exactly as 243c.
+- **Crossover (243k).** `venue_tee_sheets.crossover` (default false; CHECK: only with `turn_min`): 18-hole rounds
+  start on hole 10 too. Such a round is a `venue_tee_places` row with `start_nine = 'back'` and a `turn_time` on the
+  front nine — no new column: a turn is always on the other nine (`teeOtherNine`), so `teeHoldingsAt` counts a row at
+  its turn on the nine it did not start on, and `teeRouteFit` checks the turn there. Without the switch an 18-hole
+  hole-10 start is `route_not_offered`. The sheet, tee times and hold options carry `crossover`.
 - **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
   `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
   `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's

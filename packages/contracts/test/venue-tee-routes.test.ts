@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   teeHoldingsAt,
+  teeOtherNine,
   teeRouteFit,
   teeTurnTime,
   VenueTeeSheetSchema,
@@ -174,5 +175,55 @@ describe('VenueTeeSheetSchema turn', () => {
   it('refuses a turn out of range', () => {
     expect(VenueTeeSheetSchema.safeParse({ ...sheet, turnMin: 30 }).success).toBe(false);
     expect(VenueTeeSheetSchema.safeParse({ ...sheet, turnMin: 400 }).success).toBe(false);
+  });
+});
+
+describe('crossover (TASK-243k)', () => {
+  const CROSS = { ...SHEET, crossover: true };
+  const base = { sheet: CROSS, teeTime: EIGHT, places: 2, exclusive: false } as const;
+
+  it('turns an 18-hole round from hole 10 onto hole 1, only on a crossover sheet', () => {
+    expect(teeTurnTime(CROSS, EIGHT, 18, 'back')).toEqual(TEN_TEN);
+    expect(teeTurnTime(SHEET, EIGHT, 18, 'back')).toBeNull();
+    expect(teeTurnTime(CROSS, EIGHT, 9, 'back')).toBeNull();
+    expect(teeOtherNine('back')).toBe('front');
+    expect(teeOtherNine('front')).toBe('back');
+  });
+
+  it('holds a crossing round on hole 1 at its turn, never on hole 10', () => {
+    const crossing = row({ nine: 'back', places: 4, turnTime: TEN_TEN });
+    expect(teeHoldingsAt([crossing], TEN_TEN, 'front')).toEqual([crossing]);
+    expect(teeHoldingsAt([crossing], TEN_TEN, 'back')).toEqual([]);
+    expect(teeHoldingsAt([crossing], EIGHT, 'back')).toEqual([crossing]);
+  });
+
+  it('checks the front nine at the turn of a hole-10 round', () => {
+    const frontFull = row({ teeTime: TEN_TEN, nine: 'front', places: 3 });
+    expect(teeRouteFit({ ...base, held: [frontFull], nine: 'back', holes: 18 })).toEqual({
+      ok: false,
+      refusal: 'tee_full',
+    });
+    expect(teeRouteFit({ ...base, held: [], nine: 'back', holes: 18 })).toEqual({
+      ok: true,
+      exclusive: false,
+      turnTime: TEN_TEN,
+    });
+  });
+
+  it('the sheet refuses crossover without a turn', () => {
+    const sheet = {
+      firstTee: '07:00',
+      lastTee: '16:00',
+      intervalMin: 10,
+      days: [1],
+      playersPerTeeTime: 4,
+      minPlayers: 1,
+      pairing: 'open',
+      products: [{ holes: 18, pricePerPlayerMinor: null }],
+    };
+    expect(VenueTeeSheetSchema.safeParse({ ...sheet, crossover: true }).success).toBe(false);
+    expect(VenueTeeSheetSchema.safeParse({ ...sheet, crossover: true, turnMin: 130 }).success).toBe(
+      true,
+    );
   });
 });

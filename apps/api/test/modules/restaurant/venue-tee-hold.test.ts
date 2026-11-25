@@ -389,3 +389,80 @@ describe('golf routes and the turn (TASK-243j)', () => {
     expect(h.teeStore.rows[0]?.turnTime).toBeNull();
   });
 });
+
+/**
+ * TASK-243k acceptance (`RST-7`, ADR-181 §3): a two-tee sheet offers tee times on
+ * hole 1 and hole 10; an 18-hole group from hole 10 crosses at the turn and takes
+ * the front nine's places there; a sheet without crossover is unchanged.
+ */
+describe('crossover (two-tee) starts (TASK-243k)', () => {
+  const TEN_TEN = new Date(EIGHT.getTime() + 130 * 60_000);
+  const TWO_TEE: Partial<VenueTeeSheet> = {
+    turnMin: 130,
+    crossover: true,
+    products: [
+      { holes: 9, pricePerPlayerMinor: 3500 },
+      { holes: 18, pricePerPlayerMinor: 6000 },
+    ],
+  };
+
+  function startAt(h: ReturnType<typeof setup>, id: string, at: Date): void {
+    h.facts.set(
+      id,
+      facts({ eventId: id, venueSetupTypeId: GOLF, partySize: 2, startsAt: at, durationMin: 240 }),
+    );
+  }
+
+  it('offers both tees, and an 18-hole round from hole 10 takes the front nine’s places at its turn', async () => {
+    const h = setup({ sheet: TWO_TEE });
+    const before = await h.holds.options(ORGANIZER, EVENT, NOW);
+    expect(before.tee?.crossover).toBe(true);
+    expect(before.tee?.teeTimes.find((time) => time.at === EIGHT.toISOString())).toEqual({
+      at: EIGHT.toISOString(),
+      free: 4,
+      freeBack: 4,
+    });
+
+    const held = await h.holds.hold(ORGANIZER, EVENT, { places: 4, holes: 18, nine: 'back' }, NOW);
+    expect(held.tee?.held).toMatchObject({
+      holes: 18,
+      nine: 'back',
+      turnTime: TEN_TEN.toISOString(),
+    });
+
+    startAt(h, OTHER_EVENT, TEN_TEN);
+    const options = await h.holds.options(ORGANIZER, OTHER_EVENT, NOW);
+    // Hole 1 at 10:10 is the crossing group's; hole 10 at 10:10 is free.
+    expect(options.tee?.teeTimes.find((time) => time.at === TEN_TEN.toISOString())).toEqual({
+      at: TEN_TEN.toISOString(),
+      free: 0,
+      freeBack: 4,
+    });
+    expect(options).toMatchObject({ available: false, refusal: 'tee_full' });
+    expect(
+      await refusalOf(() => h.holds.hold(ORGANIZER, OTHER_EVENT, { places: 1, holes: 9 }, NOW)),
+    ).toBe('tee_full');
+    await h.holds.hold(ORGANIZER, OTHER_EVENT, { places: 2, holes: 9, nine: 'back' }, NOW);
+  });
+
+  it('refuses a hole-10 round whose crossing to hole 1 is already full', async () => {
+    const h = setup({ sheet: TWO_TEE });
+    startAt(h, OTHER_EVENT, TEN_TEN);
+    await h.holds.hold(ORGANIZER, OTHER_EVENT, { places: 4, holes: 9 }, NOW);
+    expect(
+      await refusalOf(() =>
+        h.holds.hold(ORGANIZER, EVENT, { places: 1, holes: 18, nine: 'back' }, NOW),
+      ),
+    ).toBe('tee_full');
+  });
+
+  it('a sheet with a turn but no crossover still starts 18 holes on hole 1 only', async () => {
+    const h = setup({ sheet: { ...TWO_TEE, crossover: false } });
+    await expect(
+      h.holds.hold(ORGANIZER, EVENT, { places: 2, holes: 18, nine: 'back' }, NOW),
+    ).rejects.toBeInstanceOf(VenueBookingRejectedError);
+    const held = await h.holds.hold(ORGANIZER, EVENT, { places: 2, holes: 18 }, NOW);
+    expect(held.tee?.held).toMatchObject({ nine: 'front', turnTime: TEN_TEN.toISOString() });
+    expect(held.tee?.crossover).toBe(false);
+  });
+});

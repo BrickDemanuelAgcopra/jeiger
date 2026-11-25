@@ -23,6 +23,7 @@ import {
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import {
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -114,6 +115,15 @@ export class SetTeeSheetDto {
   @IsOptional()
   @IsInt()
   turnMin?: number | null;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'TASK-243k: two-tee (crossover) starts — 18-hole rounds start on hole 10 too and cross at the turn. Needs `turnMin`.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  crossover?: boolean;
 }
 
 /** Validated by `VenueTeeBlockWriteSchema`. */

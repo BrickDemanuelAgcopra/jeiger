@@ -152,6 +152,48 @@ describe('the instant booking panel', () => {
     );
   });
 
+  it('offers a 10th-tee start for any round on a two-tee course, and says the crossing (TASK-243k)', () => {
+    const at = '2026-12-02T08:00:00.000Z';
+    const tee: NonNullable<VenueHoldOptions['tee']> = {
+      pairing: 'open',
+      playersPerTeeTime: 4,
+      minPlayers: 1,
+      products: [{ holes: 18, pricePerPlayerMinor: 6000 }],
+      turnMin: 130,
+      crossover: true,
+      currency: 'GBP',
+      teeTime: at,
+      teeTimes: [{ at, free: 4, freeBack: 3 }],
+      held: null,
+    };
+    draw({ ...BASE, freeUnits: [], tee });
+    expect(screen.getByLabelText('Start on the 10th tee (3 free there)')).toBeTruthy();
+    expect(screen.getByTestId('venue-hold-route').textContent).toContain('1st and 10th tees');
+    cleanup();
+    draw({
+      ...BASE,
+      freeUnits: [],
+      hold: {
+        bookingId: '0193a7c2-5d1e-7b3f-8a9c-0000000000aa',
+        expiresAt: '2026-12-01T18:07:05.000Z',
+        unitIds: [],
+      },
+      tee: {
+        ...tee,
+        held: {
+          places: 2,
+          exclusive: false,
+          holes: 18,
+          nine: 'back',
+          turnTime: '2026-12-02T10:10:00.000Z',
+        },
+      },
+    });
+    expect(screen.getByTestId('venue-hold-held-route').textContent).toMatch(
+      /^Your round starts on the 10th tee and crosses to the 1st tee at .+; your places are held there too\.$/,
+    );
+  });
+
   it('counts down whole seconds and never below zero', () => {
     expect(remainingOf('2026-12-01T18:01:30.000Z', Date.parse(NOW))).toEqual({
       minutes: 1,

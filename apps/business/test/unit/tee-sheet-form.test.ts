@@ -137,3 +137,19 @@ describe('the turn (TASK-243j)', () => {
     expect(wrong.fieldErrors.map((error) => error.path)).toEqual([TEE_CONTROL.turnMin]);
   });
 });
+
+describe('two-tee starts (TASK-243k)', () => {
+  it('reads the box, and refuses it without a turn on the box itself', () => {
+    const on = parseTeeSheetForm(
+      sheetForm({ [TEE_CONTROL.turnMin]: '130', [TEE_CONTROL.crossover]: 'on' }),
+      'GBP',
+    );
+    expect(on.ok && on.sheet.crossover).toBe(true);
+    const off = parseTeeSheetForm(sheetForm(), 'GBP');
+    expect(off.ok && off.sheet.crossover).toBe(false);
+    const alone = parseTeeSheetForm(sheetForm({ [TEE_CONTROL.crossover]: 'on' }), 'GBP');
+    expect(alone.ok ? [] : alone.fieldErrors.map((error) => error.path)).toEqual([
+      TEE_CONTROL.crossover,
+    ]);
+  });
+});

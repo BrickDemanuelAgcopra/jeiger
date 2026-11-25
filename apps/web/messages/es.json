@@ -2464,6 +2464,9 @@
         "backNine": "Empezar una vuelta de 9 hoyos en el hoyo 10 ({free} libres allí)",
         "turn": "Este campo tiene dos nueves: una vuelta de 18 hoyos llega al hoyo 10 unos {minutes} minutos después de empezar, y sus plazas también quedan reservadas allí.",
         "heldBack": "Su vuelta empieza en el hoyo 10.",
+        "tenthTee": "Empezar en el hoyo 10 ({free} libres allí)",
+        "turnCrossover": "Este campo hace salir grupos desde los hoyos 1 y 10: una vuelta de 18 hoyos pasa al otro nueve unos {minutes} minutos después de empezar, y sus plazas también quedan reservadas allí.",
+        "heldBackTurn": "Su vuelta empieza en el hoyo 10 y pasa al hoyo 1 a las {time}; sus plazas también quedan reservadas allí.",
         "heldTurn": "Sus 18 hoyos llegan al hoyo 10 a las {time}; sus plazas también quedan reservadas allí."
       },
       "external": "Reservar en el sitio del lugar"

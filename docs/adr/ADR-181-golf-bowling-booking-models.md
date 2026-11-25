@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (working defaults, owner research 2026-11-24; the owner may change them)
 - **Date:** 2026-11-24
-- **Tasks:** TASK-243a–j
+- **Tasks:** TASK-243a–k
 - **Refs:** PRD `RST-6`, `RST-7`, §12 q1350 · PDD §8.5c · ADR-179, ADR-180, ADR-052
 
 ## Context
@@ -61,7 +61,7 @@ event, and RSVPs never touch venue inventory.
    express "≤ 4 players". "Book two places" and "Reserve an exclusive group" are distinct choices; an exclusive
    group takes every place and is offered only when the sheet's policy allows. The facility payment gains a
    per-player basis (`places × price`). TASK-243c sold standard starts only; the turn and back-nine starts came with
-   TASK-243j (Consequences), and crossover and shotgun starts are TASK-243k and 243l.
+   TASK-243j and crossover with TASK-243k (Consequences); shotgun starts are TASK-243l.
 4. **Request an outing / Plan a party are requests, not new modes (TASK-243e).** They are request-to-book
    (`RST-4`) with the type's event fields (expected golfers, format, tee times wanted; bowlers, party room,
    catering), plus a quote with a deposit schedule. A request for more players than one tee time holds goes
@@ -124,3 +124,8 @@ event, and RSVPs never touch venue inventory.
   are 9-hole rounds only; 18 holes from hole 10 is crossover (TASK-243k). After a rollback the release before counts a
   back-nine row at its tee time as a front start and does not count a turn — erring toward refusing at the front, and
   toward overfilling the back nine only through bookings that release itself takes.
+- Crossover (TASK-243k) is one switch on the sheet, needing the turn. A round from hole 10 is the same row shape with
+  `start_nine = 'back'`; its turn is on the front nine because a turn is always on the other nine, so no column says
+  where it turns. The release before reads every turn as a back-nine one: after a rollback a crossing round is counted
+  at hole 10 instead of hole 1, so the front-nine tee time it crosses to may be sold once more until the course clears
+  the switch.

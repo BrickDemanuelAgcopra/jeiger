@@ -34,6 +34,7 @@ export const TEE_CONTROL = {
   minPlayers: 'minPlayers',
   pairing: 'pairing',
   turnMin: 'turnMin',
+  crossover: 'crossover',
   price: (holes: number) => `price${String(holes)}`,
   sells: (holes: number) => `sells${String(holes)}`,
 } as const;
@@ -92,6 +93,8 @@ export function parseTeeSheetForm(form: FormData, currency: string | null): TeeS
     products,
     // TASK-243j: empty is a course with one nine.
     turnMin: text(form, TEE_CONTROL.turnMin) === '' ? null : number(TEE_CONTROL.turnMin),
+    // TASK-243k: two-tee starts, which need the turn.
+    crossover: form.get(TEE_CONTROL.crossover) === 'on',
   };
   const parsed = VenueTeeSheetSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -122,6 +125,7 @@ const TEE_SENTENCES: Readonly<Record<string, string>> = {
   minPlayers: 'The smallest booking is 1 player up to what a tee time takes.',
   pairing: 'Choose who may share a tee time.',
   turnMin: 'Write the turn as 60 to 300 minutes, or leave it empty for a course with one nine.',
+  crossover: 'Two-tee starts need the turn: write the minutes to the 10th tee first.',
 };
 
 export const TEE_BLOCK_CONTROL = {

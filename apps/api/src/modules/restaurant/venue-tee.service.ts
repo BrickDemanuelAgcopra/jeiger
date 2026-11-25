@@ -143,6 +143,7 @@ export class VenueTeeService {
       pairing: sheet.pairing,
       products: sheet.products,
       turnMin: sheet.turnMin ?? null,
+      crossover: sheet.crossover === true,
       teeTimes: players === undefined ? times : times.filter((time) => time.free >= players),
     };
   }
@@ -169,6 +170,7 @@ export class VenueTeeService {
       minPlayers: sheet.minPlayers,
       products: sheet.products,
       turnMin: sheet.turnMin ?? null,
+      crossover: sheet.crossover === true,
       currency: offer.currency,
       teeTime: teeTime?.toISOString() ?? null,
       teeTimes,

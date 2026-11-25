@@ -388,6 +388,8 @@
       "players": "Jugadores por salida",
       "playersHint": "Normalmente 4.",
       "turn": "Vuelta (minutos hasta el hoyo 10)",
+      "crossover": "Salidas a dos tees: las vueltas de 18 hoyos también empiezan en el hoyo 10",
+      "crossoverHint": "Un grupo que sale del hoyo 10 pasa al hoyo 1 en la vuelta y ocupa allí sus plazas. Requiere la vuelta.",
       "turnHint": "Para un campo con dos nueves: las salidas también empiezan en el hoyo 10, y una vuelta de 18 hoyos vuelve a ocupar sus plazas en la salida de los segundos nueve a la que llega. Déjelo vacío si hay un solo nueve.",
       "minPlayers": "Reserva mínima (jugadores)",
       "pairing": "Quién puede compartir una salida",

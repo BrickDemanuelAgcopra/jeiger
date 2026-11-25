@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a–j mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a–k mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -274,8 +274,8 @@
     {
       "id": "turn-held-on-back-nine",
       "file": "packages/contracts/src/venue-tee-sheets.ts",
-      "find": "      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === ms),",
-      "replace": "      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === -ms),",
+      "find": "      (row.nine !== nine && row.turnTime !== null && row.turnTime.getTime() === ms),",
+      "replace": "      (row.nine !== nine && row.turnTime !== null && row.turnTime.getTime() === -ms),",
       "package": "@jeiger/contracts",
       "runner": "vitest",
       "test": "test/venue-tee-routes.test.ts"
@@ -292,8 +292,8 @@
     {
       "id": "back-nine-nine-holes-only",
       "file": "packages/contracts/src/venue-tee-sheets.ts",
-      "find": "  if (nine === 'back' && ((sheet.turnMin ?? null) === null || holes !== 9)) {",
-      "replace": "  if (nine === 'back' && (sheet.turnMin ?? null) === null) {",
+      "find": "    ((sheet.turnMin ?? null) === null || (holes !== 9 && sheet.crossover !== true))",
+      "replace": "    (sheet.turnMin ?? null) === null",
       "package": "@jeiger/contracts",
       "runner": "vitest",
       "test": "test/venue-tee-routes.test.ts"
@@ -306,6 +306,24 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-tee-hold.test.ts"
+    },
+    {
+      "id": "crossover-needs-the-switch",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "  if (nine === 'back' && sheet.crossover !== true) return null;",
+      "replace": "  if (nine === 'back' && sheet.turnMin === -1) return null;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-tee-routes.test.ts"
+    },
+    {
+      "id": "turn-held-on-other-nine",
+      "file": "packages/contracts/src/venue-tee-sheets.ts",
+      "find": "    held: teeHoldingsAt(held, turnTime, teeOtherNine(nine)),",
+      "replace": "    held: teeHoldingsAt(held, turnTime, 'back'),",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-tee-routes.test.ts"
     }
   ]
 }

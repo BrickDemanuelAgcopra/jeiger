@@ -506,7 +506,10 @@ export const VenueHoldWriteSchema = z
     places: z.int().min(1).max(8).optional(),
     exclusive: z.boolean().optional(),
     holes: VenueTeeHolesSchema.optional(),
-    /** TASK-243j: start a 9-hole round on the back nine (hole 10); a course with a turn only. */
+    /**
+     * TASK-243j: start on the back nine (hole 10), a course with a turn only — a
+     * 9-hole round, or 18 holes where the course runs two-tee starts (TASK-243k).
+     */
     nine: VenueTeeNineSchema.optional(),
     /** TASK-243d: priced extras taken with the hold (carts, shoes, rental clubs). */
     extras: VenueExtraAsksSchema.optional(),

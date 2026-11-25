@@ -2464,6 +2464,9 @@
         "backNine": "Start a 9-hole round on the 10th tee ({free} free there)",
         "turn": "This course has two nines: an 18-hole round reaches the 10th tee about {minutes} minutes after it starts, and its places are held there too.",
         "heldBack": "Your round starts on the 10th tee.",
+        "tenthTee": "Start on the 10th tee ({free} free there)",
+        "turnCrossover": "This course starts groups on the 1st and 10th tees: an 18-hole round crosses to the other nine about {minutes} minutes after it starts, and its places are held there too.",
+        "heldBackTurn": "Your round starts on the 10th tee and crosses to the 1st tee at {time}; your places are held there too.",
         "heldTurn": "Your 18 holes reach the 10th tee at {time}; your places are held there too."
       },
       "external": "Book on the venue’s site"

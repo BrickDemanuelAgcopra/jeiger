@@ -11,7 +11,8 @@
  *
  * TASK-243j: a course with two nines states its turn (minutes to the tenth
  * tee); its tee times then also start on hole 10, and an 18-hole round holds
- * its places again at the back-nine tee time it reaches.
+ * its places again at the back-nine tee time it reaches. TASK-243k: two-tee
+ * (crossover) starts let 18-hole rounds start on hole 10 too.
  */
 
 import { useActionState } from 'react';
@@ -159,6 +160,17 @@ export function TeeSheetForm({
           defaultValue={sheet?.turnMin ?? ''}
           error={errorOf(TEE_CONTROL.turnMin)}
         />
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            name={TEE_CONTROL.crossover}
+            defaultChecked={sheet?.crossover === true}
+            label={t('crossover')}
+          />
+          <p className="text-xs text-foreground-muted">{t('crossoverHint')}</p>
+          {errorOf(TEE_CONTROL.crossover) === undefined ? null : (
+            <p className="text-sm text-danger">{errorOf(TEE_CONTROL.crossover)}</p>
+          )}
+        </div>
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">{t('rounds')}</legend>
           {VENUE_TEE_HOLES.map((holes) => (

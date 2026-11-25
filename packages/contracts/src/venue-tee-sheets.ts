@@ -20,7 +20,11 @@
  * 9-hole round may start on either; an 18-hole round starts on hole 1 and also
  * takes its places at the back-nine tee time it reaches at the turn
  * (`teeTurnTime`). Without a turn there is one start, exactly as before.
- * Eighteen holes starting on hole 10 (crossover) are TASK-243k's.
+ *
+ * TASK-243k: a course with a turn may also run **two-tee (crossover) starts** —
+ * 18-hole rounds starting on hole 10 too. Such a round crosses to hole 1 at the
+ * turn and holds its places at that front-nine tee time, so every round that
+ * turns is held on the nine it did not start on.
  */
 
 import { z } from 'zod';
@@ -119,6 +123,11 @@ export const VenueTeeSheetSchema = z
      * nines and a back-nine start. Null or absent: one start, no turn.
      */
     turnMin: z.int().min(VENUE_TEE_TURN_MIN).max(VENUE_TEE_TURN_MAX).nullable().optional(),
+    /**
+     * TASK-243k: two-tee (crossover) starts — 18-hole rounds start on hole 10 as
+     * well as hole 1 and cross at the turn. Needs a turn. Absent: false.
+     */
+    crossover: z.boolean().optional(),
   })
   .strict()
   .refine((sheet) => teeClockMinutes(sheet.lastTee) >= teeClockMinutes(sheet.firstTee), {
@@ -128,6 +137,10 @@ export const VenueTeeSheetSchema = z
   .refine((sheet) => sheet.minPlayers <= sheet.playersPerTeeTime, {
     message: 'The smallest booking is more than a tee time holds',
     path: ['minPlayers'],
+  })
+  .refine((sheet) => sheet.crossover !== true || (sheet.turnMin ?? null) !== null, {
+    message: 'A two-tee start needs the turn',
+    path: ['crossover'],
   });
 export type VenueTeeSheet = z.infer<typeof VenueTeeSheetSchema>;
 
@@ -240,32 +253,41 @@ export interface VenueTeeHolding {
 export interface VenueTeeRouteHolding extends VenueTeeHolding {
   readonly teeTime: Date;
   readonly nine: VenueTeeNine;
-  /** The back-nine tee time an 18-hole round reaches at the turn; null for any other round. */
+  /**
+   * The tee time an 18-hole round reaches at the turn, on the nine it did not
+   * start on (TASK-243k); null for any other round.
+   */
   readonly turnTime: Date | null;
 }
 
+/** TASK-243k: the nine a round crosses to at the turn. */
+export function teeOtherNine(nine: VenueTeeNine): VenueTeeNine {
+  return nine === 'front' ? 'back' : 'front';
+}
+
 /**
- * TASK-243j: the back-nine tee time an 18-hole round from hole 1 reaches — the
- * turn rounded up to the sheet's interval, so it is one of the back nine's tee
- * times — or null when the round does not cross (a 9-hole round, a back-nine
- * start, a course with no turn).
+ * TASK-243j/k: the tee time an 18-hole round reaches on the other nine — the
+ * turn rounded up to the sheet's interval, so it is one of that nine's tee
+ * times — or null when the round does not cross (a 9-hole round, a course with
+ * no turn, a hole-10 start where the course runs no crossover).
  */
 export function teeTurnTime(
-  sheet: Pick<VenueTeeSheet, 'intervalMin' | 'turnMin'>,
+  sheet: Pick<VenueTeeSheet, 'intervalMin' | 'turnMin' | 'crossover'>,
   teeTime: Date,
   holes: VenueTeeHoles,
   nine: VenueTeeNine,
 ): Date | null {
   const turn = sheet.turnMin ?? null;
-  if (turn === null || holes !== 18 || nine !== 'front') return null;
+  if (turn === null || holes !== 18) return null;
+  if (nine === 'back' && sheet.crossover !== true) return null;
   const steps = Math.ceil(turn / sheet.intervalMin);
   return new Date(teeTime.getTime() + steps * sheet.intervalMin * 60_000);
 }
 
 /**
- * TASK-243j: what is held at one start (`nine`) of the tee time `instant` — the
- * rounds that start there, and, on the back nine, the 18-hole rounds that reach
- * it at the turn.
+ * TASK-243j/k: what is held at one start (`nine`) of the tee time `instant` —
+ * the rounds that start there, and the 18-hole rounds from the other nine that
+ * reach it at the turn.
  */
 export function teeHoldingsAt(
   rows: readonly VenueTeeRouteHolding[],
@@ -276,7 +298,7 @@ export function teeHoldingsAt(
   return rows.filter(
     (row) =>
       (row.nine === nine && row.teeTime.getTime() === ms) ||
-      (nine === 'back' && row.turnTime !== null && row.turnTime.getTime() === ms),
+      (row.nine !== nine && row.turnTime !== null && row.turnTime.getTime() === ms),
   );
 }
 
@@ -297,7 +319,7 @@ export const VENUE_TEE_REFUSALS = [
   'tee_full',
   'group_size',
   'exclusive_not_offered',
-  // TASK-243j: a back-nine start on a course with one nine, or 18 holes from hole 10 (TASK-243k).
+  // TASK-243j/k: a hole-10 start on a course with one nine, or 18 holes from hole 10 without crossover.
   'route_not_offered',
 ] as const;
 export type VenueTeeRefusal = (typeof VENUE_TEE_REFUSALS)[number];
@@ -334,16 +356,17 @@ export function teeBookingFit(input: {
 }
 
 /**
- * TASK-243j: does a round fit both tee times it occupies? A booking starting on
- * `nine` at `teeTime` is checked there; an 18-hole round from hole 1 on a course
- * with a turn is checked again at the back-nine tee time it reaches, with the
- * same places and the same whole-or-shared answer. `held` is every live holding
- * around both instants; the answer carries the turn time to record.
+ * TASK-243j/k: does a round fit both tee times it occupies? A booking starting
+ * on `nine` at `teeTime` is checked there; an 18-hole round that crosses at the
+ * turn is checked again at the other nine's tee time it reaches, with the same
+ * places and the same whole-or-shared answer. `held` is every live holding
+ * around both instants; the answer carries the turn time to record. A hole-10
+ * start needs a turn, and for 18 holes a crossover course.
  */
 export function teeRouteFit(input: {
   readonly sheet: Pick<
     VenueTeeSheet,
-    'playersPerTeeTime' | 'minPlayers' | 'pairing' | 'intervalMin' | 'turnMin'
+    'playersPerTeeTime' | 'minPlayers' | 'pairing' | 'intervalMin' | 'turnMin' | 'crossover'
   >;
   readonly held: readonly VenueTeeRouteHolding[];
   readonly teeTime: Date;
@@ -355,7 +378,10 @@ export function teeRouteFit(input: {
   | { readonly ok: true; readonly exclusive: boolean; readonly turnTime: Date | null }
   | { readonly ok: false; readonly refusal: VenueTeeRefusal } {
   const { sheet, held, teeTime, nine, holes } = input;
-  if (nine === 'back' && ((sheet.turnMin ?? null) === null || holes !== 9)) {
+  if (
+    nine === 'back' &&
+    ((sheet.turnMin ?? null) === null || (holes !== 9 && sheet.crossover !== true))
+  ) {
     return { ok: false, refusal: 'route_not_offered' };
   }
   const start = teeBookingFit({
@@ -369,7 +395,7 @@ export function teeRouteFit(input: {
   if (turnTime === null) return { ok: true, exclusive: start.exclusive, turnTime };
   const turn = teeBookingFit({
     sheet,
-    held: teeHoldingsAt(held, turnTime, 'back'),
+    held: teeHoldingsAt(held, turnTime, teeOtherNine(nine)),
     places: input.places,
     exclusive: start.exclusive,
   });
@@ -409,6 +435,8 @@ export const VenueTeeTimesSchema = z
     products: z.array(VenueTeeProductSchema),
     /** TASK-243j: the course's turn in minutes, when it has two nines. */
     turnMin: z.int().min(1).nullable().optional(),
+    /** TASK-243k: 18-hole rounds start on hole 10 too. */
+    crossover: z.boolean().optional(),
     /** With `players`, only the tee times with that many places free. */
     teeTimes: z.array(VenueTeeTimeSchema),
   })
@@ -424,6 +452,8 @@ export const VenueTeeHoldOptionsSchema = z
     products: z.array(VenueTeeProductSchema),
     /** TASK-243j: the course's turn in minutes, when it has two nines (a back-nine start is offered). */
     turnMin: z.int().min(1).nullable().optional(),
+    /** TASK-243k: 18-hole rounds may start on hole 10 too (two-tee starts). */
+    crossover: z.boolean().optional(),
     currency: z.string().length(3).nullable(),
     /** The event's start when it is one of the sheet's tee times, else null. */
     teeTime: IsoDateTimeSchema.nullable(),

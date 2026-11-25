@@ -411,7 +411,9 @@ export class VenueHoldService {
         if (refusal === 'route_not_offered') {
           throw new VenueBookingRejectedError(
             'invalid',
-            'This course starts only 9-hole rounds on the back nine, and only where it has two nines.',
+            sheet.turnMin == null
+              ? 'This course has one nine, so every round starts on the 1st tee.'
+              : 'This course starts only 9-hole rounds on the 10th tee.',
           );
         }
         if (refusal === 'group_size') {

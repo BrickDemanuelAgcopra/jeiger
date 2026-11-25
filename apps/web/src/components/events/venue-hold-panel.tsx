@@ -282,8 +282,15 @@ function TeeHoldFields(props: {
       {tee.pairing === 'exclusive_option' ? <Checkbox name="exclusive" label={t('whole')} /> : null}
       {tee.turnMin == null ? null : (
         <div className="flex flex-col gap-1" data-testid="venue-hold-route">
-          <Checkbox name="backNine" label={t('backNine', { free: here?.freeBack ?? 0 })} />
-          <p className="text-xs text-foreground-muted">{t('turn', { minutes: tee.turnMin })}</p>
+          <Checkbox
+            name="backNine"
+            label={t(tee.crossover === true ? 'tenthTee' : 'backNine', {
+              free: here?.freeBack ?? 0,
+            })}
+          />
+          <p className="text-xs text-foreground-muted">
+            {t(tee.crossover === true ? 'turnCrossover' : 'turn', { minutes: tee.turnMin })}
+          </p>
         </div>
       )}
       <p className="text-xs text-foreground-muted" data-testid="venue-hold-pairing">
@@ -293,7 +300,7 @@ function TeeHoldFields(props: {
   );
 }
 
-/** TASK-243j: where a held round starts, and the back-nine tee time an 18-hole round turns at. */
+/** TASK-243j/k: where a held round starts, and the other nine's tee time an 18-hole round turns at. */
 function TeeHeldRoute(props: {
   readonly held: NonNullable<VenueTeeHoldOptions['held']>;
   readonly timeOf: (at: string) => string;
@@ -303,7 +310,7 @@ function TeeHeldRoute(props: {
   if (held.nine === 'back') {
     return (
       <p className="text-xs text-foreground-muted" data-testid="venue-hold-held-route">
-        {t('heldBack')}
+        {held.turnTime == null ? t('heldBack') : t('heldBackTurn', { time: timeOf(held.turnTime) })}
       </p>
     );
   }
