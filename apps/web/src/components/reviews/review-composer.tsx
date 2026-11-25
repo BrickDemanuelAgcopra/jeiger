@@ -45,12 +45,13 @@
  * "edit" and never "add another". An existing review pre-fills the form.
  */
 
-import { useCallback, useId, useRef, useState, useTransition } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Icon, cn } from '@jeiger/ui';
 import {
   DEFAULT_RATING_SCALE_MAX,
   REVIEW_TEXT_CEILING,
+  type ReviewCriteriaEligibility,
   type ReviewEntityType,
 } from '@jeiger/contracts';
 
@@ -71,6 +72,11 @@ export interface ReviewComposerProps {
   readonly returnTo: string;
   /** `review.rating_scale_max` when the page has it (the product view does, q1292). */
   readonly scaleMax?: number;
+  /**
+   * TASK-243h: the golf or bowling criteria this writer's bookings open here.
+   * Absent or empty: none are shown.
+   */
+  readonly criteria?: ReviewCriteriaEligibility;
 }
 
 interface UploadOutcome {
@@ -86,8 +92,13 @@ export function ReviewComposer({
   existing,
   scaleMax = DEFAULT_RATING_SCALE_MAX,
   returnTo,
+  criteria,
 }: ReviewComposerProps): React.JSX.Element {
   const t = useTranslations('reviews.composer');
+  const tc = useTranslations('reviews.criteria');
+  const criteriaId = useId();
+  const offered = useMemo(() => criteria?.criteria ?? [], [criteria]);
+  const ratedBefore = new Map((existing?.criteria ?? []).map((rated) => [rated.key, rated.rating]));
   const ratingName = useId();
   const textId = useId();
   const filesId = useId();
@@ -115,6 +126,17 @@ export function ReviewComposer({
         base.set('rating', String(form.get('rating') ?? ''));
         const text = form.get('text');
         if (typeof text === 'string' && text.trim().length > 0) base.set('text', text);
+        // TASK-243h: the criteria shown are sent whole (an unrated one is left
+        // out), so clearing one clears it.
+        if (offered.length > 0) {
+          base.set('criteriaShown', '1');
+          for (const key of offered) {
+            const value = form.get(`criterion.${key}`);
+            if (typeof value === 'string' && value.length > 0) {
+              base.append('criteria', `${key}:${value}`);
+            }
+          }
+        }
 
         // Photos already on the review survive an edit: they are re-named in
         // step 3, because `mediaIds` replaces the list rather than appending.
@@ -204,7 +226,7 @@ export function ReviewComposer({
         );
       });
     },
-    [csrf, entityId, entityType, existing?.mediaIds, returnTo, t],
+    [csrf, entityId, entityType, existing?.mediaIds, offered, returnTo, t],
   );
 
   return (
@@ -253,6 +275,35 @@ export function ReviewComposer({
           })}
         </div>
       </fieldset>
+
+      {offered.length === 0 ? null : (
+        <fieldset className="flex flex-col gap-2" data-testid="review-criteria">
+          <legend className="text-sm font-medium">{tc('legend')}</legend>
+          <p className="text-xs text-foreground-subtle">
+            {criteria?.played === true ? tc('playedHint') : tc('serviceHint')}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {offered.map((key) => (
+              <div key={key} className="flex items-center justify-between gap-3 text-sm">
+                <label htmlFor={`${criteriaId}-${key}`}>{tc(`names.${key}`)}</label>
+                <select
+                  id={`${criteriaId}-${key}`}
+                  name={`criterion.${key}`}
+                  defaultValue={String(ratedBefore.get(key) ?? '')}
+                  className="rounded-md border border-border bg-surface px-2 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="">{tc('unrated')}</option>
+                  {Array.from({ length: scaleMax }, (_, index) => index + 1).map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={textId} className="text-sm font-medium">

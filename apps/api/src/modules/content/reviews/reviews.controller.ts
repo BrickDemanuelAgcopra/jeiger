@@ -70,6 +70,7 @@ import {
   HelpfulCountResponse,
   ReplyIdParamDto,
   ReportReviewDto,
+  ReviewCriteriaEligibilityResponse,
   ReviewEntityParamDto,
   ReviewIdParamDto,
   ReviewListResponse,
@@ -218,6 +219,29 @@ export class ReviewsController {
     });
   }
 
+  /**
+   * `GET /reviews/:entityType/:entityId/criteria` — TASK-243h: the golf or
+   * bowling criteria I may rate here, from my bookings at the venue. Empty for
+   * anything but a business, and while `reviews_sport_criteria` is off.
+   */
+  @Get(':entityType/:entityId/criteria')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'The sport criteria I may rate on my review of this entity.' })
+  @ApiOkResponse({ type: ReviewCriteriaEligibilityResponse })
+  async criteria(
+    @CurrentUser() principal: Principal,
+    @Param() params: ReviewEntityParamDto,
+  ): Promise<ReviewCriteriaEligibilityResponse> {
+    return translate(async () => {
+      const eligible = await this.reviews.criteriaEligibility(
+        params.entityType,
+        params.entityId,
+        principal,
+      );
+      return { criteria: [...eligible.criteria], played: eligible.played };
+    });
+  }
+
   /* ---------------------------------------------------------------- voting */
 
   @Post(':reviewId/helpful')
@@ -355,6 +379,14 @@ export class ReviewsController {
             ...(body.text === undefined ? {} : { text: body.text }),
             ...(body.mediaIds === undefined ? {} : { mediaIds: body.mediaIds }),
             ...(body.feedback === undefined ? {} : { feedback: body.feedback }),
+            ...(body.criteria === undefined
+              ? {}
+              : {
+                  criteria: body.criteria.map((rated) => ({
+                    key: rated.key,
+                    rating: rated.rating,
+                  })),
+                }),
           },
           /*
            * P85b · `TS-3`. Where the *writer* is, from `request.geo` and never
@@ -427,6 +459,9 @@ export function toReviewResponse(view: ReviewView): ReviewResponse {
     helpfulCount: review.helpfulCount,
     votedHelpful: view.votedHelpful,
     ...(view.verifiedBooking === undefined ? {} : { verifiedBooking: view.verifiedBooking }),
+    ...(view.criteria === undefined
+      ? {}
+      : { criteria: view.criteria.map((rated) => ({ key: rated.key, rating: rated.rating })) }),
     feedback: view.feedback.map((tag) => ({ kind: tag.kind, key: tag.key })),
     replies: view.replies.map(toReplyResponse),
     createdAt: review.createdAt.toISOString(),

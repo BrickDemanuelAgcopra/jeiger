@@ -106,3 +106,11 @@ event, and RSVPs never touch venue inventory.
   dashboard and the phone share; an external offer is never held or requested, so no payment row can exist for it.
   "Integration unavailable" is a mark the venue sets, not a probe — JEIGER integrates with no venue system yet (§5) —
   and it withdraws instant booking by reading the offer as not instant, so clearing it restores the offer unchanged.
+- Sport review criteria (TASK-243h, flag `reviews_sport_criteria`) are a catalogue in contracts keyed by the seeded venue type
+  (`golf-course`, `bowling-center`), not admin-edited data: the research names the lists, and a criterion an administrator
+  added would have no translation and no CHECK. Ratings are their own table keyed by the review (`review_criteria_ratings`),
+  so the suites borrowing `reviews` need nothing. Eligibility is the booking module's answer through the existing
+  `ReviewVerificationRegistry` (an optional `criteriaFor`), never the writer's claim: a finished booking opens the set and is
+  "played"; a cancelled one opens staff and booking accuracy only, so service feedback never reads as a round played. The
+  criteria are the venue's — an organizer is reviewed as an event or group, which never takes them. Per-criterion averages
+  on the listing's summary are left for a later decision.

@@ -981,7 +981,26 @@
       }
     },
     "verifiedBooking": "Reserva verificada",
-    "verifiedOnly": "Solo reservas verificadas"
+    "verifiedOnly": "Solo reservas verificadas",
+    "criteria": {
+      "legend": "Valora los detalles",
+      "unrated": "Sin valorar",
+      "playedHint": "Según tu reserva aquí. Todas son opcionales.",
+      "serviceHint": "Tu reserva se canceló, así que puedes valorar cómo te atendieron.",
+      "names": {
+        "course_condition": "Estado del campo",
+        "greens": "Greens",
+        "pace_of_play": "Ritmo de juego",
+        "facilities": "Instalaciones",
+        "lanes_equipment": "Pistas y equipo",
+        "scoring": "Marcador",
+        "cleanliness": "Limpieza",
+        "atmosphere": "Ambiente",
+        "staff": "Personal",
+        "booking_accuracy": "Exactitud de la reserva",
+        "value": "Relación calidad-precio"
+      }
+    }
   },
   "collections": {
     "heading": "Tus colecciones",

@@ -12,12 +12,22 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { ReviewEntityType } from '@jeiger/contracts';
+import type { ReviewCriteriaEligibility, ReviewEntityType } from '@jeiger/contracts';
 
 export interface ReviewVerificationSource {
   readonly entityType: ReviewEntityType;
   /** The booking that verifies this writer at this entity, or null. */
   verifiedBookingFor(userId: string, entityId: string, now: Date): Promise<string | null>;
+  /**
+   * TASK-243h: the sport's criteria this writer may rate here — all of them
+   * after a finished booking, the service ones after a cancelled one — or null.
+   * Optional: a source without it offers none.
+   */
+  criteriaFor?(
+    userId: string,
+    entityId: string,
+    now: Date,
+  ): Promise<ReviewCriteriaEligibility | null>;
 }
 
 @Injectable()
@@ -46,6 +56,26 @@ export class ReviewVerificationRegistry {
     } catch (error) {
       this.logger.error(
         `review verification for ${entityType} ${entityId} could not answer: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return null;
+    }
+  }
+
+  /** TASK-243h: null when no source can say, or it throws — criteria withheld, never invented. */
+  async criteriaFor(
+    entityType: ReviewEntityType,
+    userId: string,
+    entityId: string,
+    now: Date,
+  ): Promise<ReviewCriteriaEligibility | null> {
+    const source = this.sources.get(entityType);
+    if (source?.criteriaFor === undefined) return null;
+    try {
+      return await source.criteriaFor(userId, entityId, now);
+    } catch (error) {
+      this.logger.error(
+        `review criteria for ${entityType} ${entityId} could not answer: ` +
           (error instanceof Error ? error.message : String(error)),
       );
       return null;

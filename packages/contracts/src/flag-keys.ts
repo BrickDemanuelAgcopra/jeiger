@@ -773,6 +773,18 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'reviews_sport_criteria',
+    description:
+      'Sport-specific review criteria (TASK-243h): a review of a golf course or a bowling center ' +
+      'may rate the sport’s criteria (course condition, greens, pace of play… / lanes, scoring, ' +
+      'cleanliness…) beside its star rating — all of them after a finished booking there, only ' +
+      'staff and booking accuracy after a cancelled one, which is not marked as played. Off: ' +
+      'criteria are refused on a write and left out of every review.',
+    source:
+      'PRD REV-4; PRD §12 q1350; ADR-181 §5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_extras',
     description:
       'Priced extras with stock (TASK-243d): a venue sells carts, shoes or rental clubs beside an ' +

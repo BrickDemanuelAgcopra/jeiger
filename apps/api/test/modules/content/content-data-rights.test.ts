@@ -27,6 +27,8 @@ function registry() {
 
 const dataSource = {
   transaction: async <T>(run: (manager: unknown) => Promise<T>): Promise<T> => run('manager'),
+  // TASK-243h: the rated criteria the export carries.
+  query: async () => [{ review_id: 'r1', criterion: 'greens', rating: 4 }],
 };
 
 describe('reviews', () => {
@@ -108,12 +110,14 @@ describe('reviews', () => {
         decidedByAdministrator: true,
         decidedAt: at.toISOString(),
       },
+      criteria: [{ key: 'greens', rating: 4 }],
       editedAt: at.toISOString(),
       createdAt: at.toISOString(),
     });
     expect(JSON.stringify(exported)).not.toContain('mod');
     expect(exported.reviews[1]).toMatchObject({
       recommendation: { kind: null, score: null, decidedByAdministrator: false, decidedAt: null },
+      criteria: [],
       editedAt: null,
     });
   });

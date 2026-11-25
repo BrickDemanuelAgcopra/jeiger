@@ -208,6 +208,119 @@ export const ReviewReplySchema = z
   .strict();
 export type ReviewReply = z.infer<typeof ReviewReplySchema>;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Sport-specific review criteria — TASK-243h (`REV-4`; PRD §12 q1350, ADR-181 §5)
+ * ---------------------------------------------------------------------------
+ *
+ * A review of a golf course or a bowling center may rate what the research
+ * names for that sport, beside the one overall star rating. Which criteria a
+ * writer may rate is the booking's answer, never the writer's: a finished
+ * booking at the venue (organized or attended) opens the sport's whole set and
+ * is "played"; a cancelled one opens only the service criteria, so somebody
+ * who never played can still say how they were treated without being marked
+ * as having played. The criteria are the **venue's**: an organizer is reviewed
+ * as an event or a group, which never takes them.
+ */
+
+/** Every criterion either sport rates; the vocabulary `review_criteria_ratings` CHECKs. */
+export const REVIEW_CRITERIA = [
+  'course_condition',
+  'greens',
+  'pace_of_play',
+  'facilities',
+  'lanes_equipment',
+  'scoring',
+  'cleanliness',
+  'atmosphere',
+  'staff',
+  'booking_accuracy',
+  'value',
+] as const;
+export const ReviewCriterionSchema = z.enum(REVIEW_CRITERIA);
+export type ReviewCriterion = z.infer<typeof ReviewCriterionSchema>;
+
+/** Golf: the research's seven, in its order. */
+export const GOLF_REVIEW_CRITERIA = [
+  'course_condition',
+  'greens',
+  'pace_of_play',
+  'staff',
+  'facilities',
+  'booking_accuracy',
+  'value',
+] as const satisfies readonly ReviewCriterion[];
+
+/** Bowling: the research's seven, in its order. */
+export const BOWLING_REVIEW_CRITERIA = [
+  'lanes_equipment',
+  'scoring',
+  'cleanliness',
+  'staff',
+  'atmosphere',
+  'booking_accuracy',
+  'value',
+] as const satisfies readonly ReviewCriterion[];
+
+/** What a writer whose booking was cancelled may still rate: how they were served. */
+export const SERVICE_REVIEW_CRITERIA = [
+  'staff',
+  'booking_accuracy',
+] as const satisfies readonly ReviewCriterion[];
+
+/** The seeded venue types (`VENUE_TYPE_SEED_GOLF_BOWLING`) that carry criteria. */
+export const VENUE_REVIEW_CRITERIA: Readonly<Record<string, readonly ReviewCriterion[]>> = {
+  'golf-course': GOLF_REVIEW_CRITERIA,
+  'bowling-center': BOWLING_REVIEW_CRITERIA,
+};
+
+/**
+ * The criteria a writer may rate: the venue type's whole set when the booking
+ * was played, its service criteria when it was cancelled, none for a type
+ * without a set (or no type).
+ */
+export function reviewCriteriaFor(
+  venueTypeKey: string | null | undefined,
+  played: boolean,
+): readonly ReviewCriterion[] {
+  const set = venueTypeKey == null ? undefined : VENUE_REVIEW_CRITERIA[venueTypeKey];
+  if (set === undefined) return [];
+  if (played) return set;
+  return set.filter((key) => (SERVICE_REVIEW_CRITERIA as readonly string[]).includes(key));
+}
+
+export const ReviewCriterionRatingSchema = z
+  .object({ key: ReviewCriterionSchema, rating: RatingSchema })
+  .strict();
+export type ReviewCriterionRating = z.infer<typeof ReviewCriterionRatingSchema>;
+
+/** `GET /reviews/business/:id/criteria`: what the asking writer may rate here. */
+export const ReviewCriteriaEligibilitySchema = z
+  .object({
+    criteria: z.array(ReviewCriterionSchema),
+    /** True when a finished booking verifies the writer; false for service feedback only. */
+    played: z.boolean(),
+  })
+  .strict();
+export type ReviewCriteriaEligibility = z.infer<typeof ReviewCriteriaEligibilitySchema>;
+
+/**
+ * Why these ratings may not be written, or null: each key once, each one a
+ * criterion this writer may rate.
+ */
+export function reviewCriteriaRefusal(
+  ratings: readonly { readonly key: string }[],
+  allowed: readonly string[],
+): string | null {
+  const seen = new Set<string>();
+  for (const { key } of ratings) {
+    if (seen.has(key)) return `“${key}” is rated twice.`;
+    seen.add(key);
+    if (!allowed.includes(key)) return `“${key}” is not something you can rate here.`;
+  }
+  return null;
+}
+
 export const ReviewSchema = z
   .object({
     id: IdSchema,
@@ -236,6 +349,8 @@ export const ReviewSchema = z
     votedHelpful: z.boolean().optional(),
     /** TASK-241g (`REV-4`): booked through JEIGER and the booking ended. Absent: flag off. */
     verifiedBooking: z.boolean().optional(),
+    /** TASK-243h (`REV-4`): the sport's criteria the writer rated. Absent: flag off. */
+    criteria: z.array(ReviewCriterionRatingSchema).optional(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
     editedAt: IsoDateTimeSchema.nullable(),
@@ -257,6 +372,8 @@ export const ReviewWriteSchema = z
     text: z.string().trim().max(REVIEW_TEXT_CEILING).nullish(),
     mediaIds: z.array(IdSchema).max(50).optional(),
     feedback: z.array(ReviewFeedbackTagSchema).max(50).optional(),
+    /** TASK-243h: replaces the rated criteria when sent; left out, they are kept. */
+    criteria: z.array(ReviewCriterionRatingSchema).max(REVIEW_CRITERIA.length).optional(),
   })
   .strict();
 export type ReviewWrite = z.infer<typeof ReviewWriteSchema>;

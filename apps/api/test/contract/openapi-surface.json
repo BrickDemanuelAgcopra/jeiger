@@ -27493,6 +27493,23 @@
       }
     }
   },
+  "/api/v1/reviews/{entityType}/{entityId}/criteria": {
+    "get": {
+      "operationId": "ReviewsController_criteria_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entityId!:string",
+        "path:entityType!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ReviewCriteriaEligibilityResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/reviews/{entityType}/{entityId}/mine": {
     "get": {
       "operationId": "ReviewsController_mine_v1",

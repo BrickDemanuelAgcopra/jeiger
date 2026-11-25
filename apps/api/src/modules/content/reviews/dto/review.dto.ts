@@ -22,12 +22,14 @@ import {
   RATING_FLOOR,
   REPLY_TEXT_CEILING,
   REPLY_VISIBILITIES,
+  REVIEW_CRITERIA,
   REVIEW_ENTITY_TYPES,
   REVIEW_FEEDBACK_KINDS,
   REVIEW_SORTS,
   REVIEW_STATUSES,
   REVIEW_TEXT_CEILING,
   type ReplyVisibility,
+  type ReviewCriterion,
   type ReviewEntityType,
   type ReviewFeedbackKind,
   type ReviewSort,
@@ -92,6 +94,20 @@ export class FeedbackTagDto {
   key!: string;
 }
 
+/** TASK-243h: one of the sport's criteria, rated on the review's own scale. */
+export class CriterionRatingDto {
+  @ApiProperty({ enum: REVIEW_CRITERIA })
+  @IsIn(REVIEW_CRITERIA)
+  key!: ReviewCriterion;
+
+  @ApiProperty({ minimum: RATING_FLOOR, maximum: RATING_CEILING })
+  @Type(() => Number)
+  @IsInt()
+  @Min(RATING_FLOOR)
+  @Max(RATING_CEILING)
+  rating!: number;
+}
+
 export class WriteReviewDto {
   @ApiProperty({ minimum: RATING_FLOOR, maximum: RATING_CEILING })
   @Type(() => Number)
@@ -124,6 +140,19 @@ export class WriteReviewDto {
   @ValidateNested({ each: true })
   @Type(() => FeedbackTagDto)
   feedback?: FeedbackTagDto[];
+
+  @ApiPropertyOptional({
+    type: [CriterionRatingDto],
+    description:
+      'TASK-243h: the golf or bowling criteria the writer rates (GET …/criteria says which). ' +
+      'Replaces the rated criteria when sent; left out, they are kept.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(REVIEW_CRITERIA.length)
+  @ValidateNested({ each: true })
+  @Type(() => CriterionRatingDto)
+  criteria?: CriterionRatingDto[];
 }
 
 export class ReviewQueryDto {
@@ -307,6 +336,20 @@ export class ReviewReplyResponse {
   @ApiProperty({ format: 'date-time', nullable: true, type: String }) editedAt!: string | null;
 }
 
+export class CriterionRatingResponse {
+  @ApiProperty({ enum: REVIEW_CRITERIA }) key!: ReviewCriterion;
+  @ApiProperty() rating!: number;
+}
+
+/** TASK-243h: what the asking writer may rate at this entity. */
+export class ReviewCriteriaEligibilityResponse {
+  @ApiProperty({ enum: REVIEW_CRITERIA, isArray: true }) criteria!: ReviewCriterion[];
+  @ApiProperty({
+    description: 'A finished booking verifies the writer; false for service feedback only.',
+  })
+  played!: boolean;
+}
+
 export class FeedbackTagResponse {
   @ApiProperty({ enum: REVIEW_FEEDBACK_KINDS }) kind!: ReviewFeedbackKind;
   @ApiProperty() key!: string;
@@ -332,6 +375,11 @@ export class ReviewResponse {
     description: 'TASK-241g: the writer booked this place through JEIGER and the booking ended.',
   })
   verifiedBooking?: boolean;
+  @ApiPropertyOptional({
+    type: [CriterionRatingResponse],
+    description: 'TASK-243h: the golf or bowling criteria the writer rated.',
+  })
+  criteria?: CriterionRatingResponse[];
   @ApiProperty({ type: [FeedbackTagResponse] }) feedback!: FeedbackTagResponse[];
   @ApiProperty({
     type: [ReviewReplyResponse],

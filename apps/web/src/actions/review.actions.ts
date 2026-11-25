@@ -124,10 +124,21 @@ export async function writeReview(
     .getAll('mediaIds')
     .filter((value): value is string => typeof value === 'string' && value.length > 0);
 
+  // TASK-243h: `key:rating` pairs; the list is sent whole when the form showed it.
+  const criteria = form
+    .getAll('criteria')
+    .filter((value): value is string => typeof value === 'string' && value.includes(':'))
+    .map((value) => {
+      const [key = '', rating = ''] = value.split(':');
+      return { key, rating: Number(rating) };
+    });
+  const criteriaShown = field(form, 'criteriaShown') === '1';
+
   const parsed = ReviewWriteSchema.safeParse({
     rating: Number(field(form, 'rating') ?? Number.NaN),
     ...(text === undefined ? {} : { text }),
     ...(mediaIds.length === 0 ? {} : { mediaIds }),
+    ...(criteriaShown || criteria.length > 0 ? { criteria } : {}),
   });
   if (!parsed.success) return fromZod(parsed.error, 'That review could not be saved.');
 

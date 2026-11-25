@@ -22,7 +22,7 @@ import { ReviewList } from '@/components/reviews/review-list';
 import { myFlagsOf } from '@/lib/server/flags';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { csrfToken } from '@/lib/server/csrf';
-import { myReview, reportReasons, reviews } from '@/lib/server/content';
+import { myReview, reportReasons, reviewCriteria, reviews } from '@/lib/server/content';
 import { cachedImages } from '@/lib/server/media';
 
 export async function generateMetadata({
@@ -56,7 +56,7 @@ export default async function BusinessReviewsPage({
   const verifiedOn = (await myFlagsOf(['reviews_verified_booking'])).reviews_verified_booking;
   const verifiedOnly = verifiedOn && query['verified'] === '1';
 
-  const [csrf, page, mine, reasons] = await Promise.all([
+  const [csrf, page, mine, reasons, criteria] = await Promise.all([
     csrfToken(),
     reviews({
       entityType: 'business',
@@ -70,6 +70,10 @@ export default async function BusinessReviewsPage({
     // answers 401 without one.
     data.signedIn ? myReview('business', data.business.id) : Promise.resolve(null),
     data.signedIn ? reportReasons('review') : Promise.resolve([]),
+    // TASK-243h: the golf or bowling criteria this writer's bookings open.
+    data.signedIn
+      ? reviewCriteria('business', data.business.id)
+      : Promise.resolve({ criteria: [], played: false }),
   ]);
 
   // Every photo on this page of reviews, resolved in one batch through the
@@ -85,6 +89,7 @@ export default async function BusinessReviewsPage({
           entityId={data.business.id}
           existing={mine}
           returnTo={basePath}
+          criteria={criteria}
         />
       ) : null}
 

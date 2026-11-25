@@ -897,6 +897,17 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   hold reads the offer as not instant, so the organizer's booking becomes a request — until the venue clears it, which
   brings instant booking back unchanged. Both fields only behind flag `venue_external_booking`: off, the write refuses
   them and the reads ignore them.
+- **Sport review criteria (243h, `REV-4`).** `review_criteria_ratings(review_id → reviews ON DELETE CASCADE, criterion CHECK
+  `REVIEW_CRITERIA`, rating 1–10; PK (review_id, criterion))`. Which criteria a writer may rate is
+  `ReviewVerificationSource.criteriaFor` (restaurant): the writer's bookings at the venue inside
+  `review.verified_window_days` — organized (`EVENT_BOOKINGS`) or attended (`EventAttendanceRegistry`) — played first
+  (`accepted`, ended), else `cancelled`; the sport is the event set-up's venue type key, and `reviewCriteriaFor(key, played)`
+  answers the golf or bowling set, or only `SERVICE_REVIEW_CRITERIA` (staff, booking accuracy) for a cancelled booking.
+  `GET /reviews/:entityType/:entityId/criteria` answers `{ criteria, played }` (empty off a business or with the flag off);
+  `POST /reviews/:entityType/:entityId` takes `criteria: [{ key, rating }]` — sent: replaced (an empty list clears); left out:
+  kept — refused (`invalid`) by `reviewCriteriaRefusal` for a key not opened or repeated, or above `review.rating_scale_max`.
+  Reviews carry `criteria` while the flag is on; the export carries them; erasure cascades. Organizer (event/group) reviews
+  never take criteria. Flag `reviews_sport_criteria` (off: a write with criteria is refused, reads omit the field).
 
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live

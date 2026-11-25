@@ -24,7 +24,13 @@ import 'server-only';
  * shape: a batch read.
  */
 
-import { ReviewOfTheDaySchema, type ReviewOfTheDay } from '@jeiger/contracts';
+import {
+  type ReviewCriteriaEligibility,
+  ReviewCriteriaEligibilitySchema,
+  type ReviewCriterion,
+  type ReviewOfTheDay,
+  ReviewOfTheDaySchema,
+} from '@jeiger/contracts';
 import type {
   CaseEntityType,
   CollectionEntityType,
@@ -253,6 +259,8 @@ export interface ApiReview {
   readonly votedHelpful: boolean;
   /** TASK-241g: booked here through JEIGER and the booking ended; absent with the flag off. */
   readonly verifiedBooking?: boolean;
+  /** TASK-243h: the golf or bowling criteria the writer rated; absent with the flag off. */
+  readonly criteria?: readonly { readonly key: ReviewCriterion; readonly rating: number }[];
   readonly feedback: readonly { readonly kind: string; readonly key: string }[];
   readonly replies: readonly ApiReviewReply[];
   readonly createdAt: string;
@@ -351,6 +359,32 @@ export async function myReview(
     });
   } catch {
     return null;
+  }
+}
+
+/**
+ * TASK-243h: the golf or bowling criteria the signed-in writer may rate here,
+ * from their bookings at the venue. Empty when there are none, the flag is off
+ * or the call fails — the composer then simply shows no criteria.
+ */
+export async function reviewCriteria(
+  entityType: ReviewEntityType,
+  entityId: string,
+): Promise<ReviewCriteriaEligibility> {
+  const none: ReviewCriteriaEligibility = { criteria: [], played: false };
+  const token = await accessToken();
+  if (token === undefined) return none;
+
+  try {
+    const raw = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      path: `/reviews/${entityType}/${entityId}/criteria`,
+      accessToken: token,
+    });
+    const parsed = ReviewCriteriaEligibilitySchema.safeParse(raw);
+    return parsed.success ? parsed.data : none;
+  } catch {
+    return none;
   }
 }
 

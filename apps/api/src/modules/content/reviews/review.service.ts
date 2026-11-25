@@ -56,7 +56,12 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
   FEEDBACK_ELIGIBLE_ENTITY_TYPES,
+  REVIEW_CRITERIA,
   REVIEW_FEEDBACK_CATALOGS,
+  reviewCriteriaRefusal,
+  type ReviewCriteriaEligibility,
+  type ReviewCriterion,
+  type ReviewCriterionRating,
   type ReplyVisibility,
   type ReviewEntityType,
   type ReviewFeedbackKind,
@@ -112,6 +117,8 @@ export interface ReviewView {
   readonly votedHelpful: boolean;
   /** TASK-241g: the writer has a finished booking at the place reviewed. */
   readonly verifiedBooking?: boolean;
+  /** TASK-243h: the sport's criteria the writer rated; absent with the flag off. */
+  readonly criteria?: readonly ReviewCriterionRating[];
 }
 
 export interface ReviewPage {
@@ -124,6 +131,8 @@ export interface ReviewWriteInput {
   readonly text?: string | null | undefined;
   readonly mediaIds?: readonly string[] | undefined;
   readonly feedback?: readonly ReviewFeedbackTag[] | undefined;
+  /** TASK-243h: replaces the rated criteria when sent; left out, they are kept. */
+  readonly criteria?: readonly ReviewCriterionRating[] | undefined;
 }
 
 @Injectable()
@@ -277,6 +286,8 @@ export class ReviewService {
     if (input.rating > scaleMax) {
       throw new ReviewRejectedError('invalid', `A rating is between 1 and ${scaleMax}.`);
     }
+    // TASK-243h: the sport's criteria, refused before anything is written.
+    const criteria = await this.acceptedCriteria(entityType, entityId, principal, input, scaleMax);
 
     const text = normaliseText(input.text, minLength, maxLength);
     const mediaIds = input.mediaIds ?? [];
@@ -352,6 +363,7 @@ export class ReviewService {
     // TASK-241g: the "Verified booking" label, decided again on every write.
     if (reviewId !== null) {
       await this.recordVerification(entityType, entityId, principal.id, reviewId);
+      if (criteria !== null) await this.recordCriteria(reviewId, criteria);
     }
 
     /*
@@ -645,13 +657,14 @@ export class ReviewService {
     if (rows.length === 0) return [];
 
     const ids = rows.map((row) => row.id);
-    const [replies, feedback, voted, verified] = await Promise.all([
+    const [replies, feedback, voted, verified, rated] = await Promise.all([
       this.store.listReplies(ids),
       this.store.listFeedback(ids),
       principal === null
         ? Promise.resolve(new Set<string>())
         : this.store.votedAmong(ids, principal.id),
       this.verifiedAmong(ids),
+      this.criteriaAmong(ids),
     ]);
 
     const repliesByReview = new Map<string, ReviewReplyRow[]>();
@@ -676,7 +689,101 @@ export class ReviewService {
       feedback: tagsByReview.get(review.id) ?? [],
       votedHelpful: voted.has(review.id),
       ...(verified === null ? {} : { verifiedBooking: verified.has(review.id) }),
+      ...(rated === null ? {} : { criteria: rated.get(review.id) ?? [] }),
     }));
+  }
+
+  /*
+   * ------------------------------------- sport review criteria (TASK-243h)
+   */
+
+  private async criteriaOn(): Promise<boolean> {
+    try {
+      return (await this.flags?.isOn('reviews_sport_criteria')) ?? false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * What this writer may rate here. Only a business carries criteria — an
+   * organizer is reviewed as an event or a group, whose reviews never take a
+   * venue's criteria — and only the booking source decides which.
+   */
+  async criteriaEligibility(
+    entityType: ReviewEntityType,
+    entityId: string,
+    principal: Principal,
+    now: Date = new Date(),
+  ): Promise<ReviewCriteriaEligibility> {
+    const none: ReviewCriteriaEligibility = { criteria: [], played: false };
+    if (entityType !== 'business' || !(await this.criteriaOn())) return none;
+    await this.requireVisible(entityType, entityId, principal);
+    return (await this.verifications?.criteriaFor(entityType, principal.id, entityId, now)) ?? none;
+  }
+
+  /** The ratings to store (null: leave them as they are), or a refusal. */
+  private async acceptedCriteria(
+    entityType: ReviewEntityType,
+    entityId: string,
+    principal: Principal,
+    input: ReviewWriteInput,
+    scaleMax: number,
+  ): Promise<readonly ReviewCriterionRating[] | null> {
+    if (input.criteria === undefined) return null;
+    if (!(await this.criteriaOn())) {
+      if (input.criteria.length === 0) return null;
+      throw new ReviewRejectedError('invalid', 'Rating criteria are not offered here.');
+    }
+    if (input.criteria.length === 0) return [];
+    const eligible = await this.criteriaEligibility(entityType, entityId, principal);
+    const refusal = reviewCriteriaRefusal(input.criteria, eligible.criteria);
+    if (refusal !== null) throw new ReviewRejectedError('invalid', refusal);
+    if (input.criteria.some((rated) => rated.rating > scaleMax)) {
+      throw new ReviewRejectedError('invalid', `A rating is between 1 and ${scaleMax}.`);
+    }
+    return input.criteria;
+  }
+
+  /** Replace this review's rated criteria. */
+  private async recordCriteria(
+    reviewId: string,
+    criteria: readonly ReviewCriterionRating[],
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(`DELETE FROM review_criteria_ratings WHERE review_id = $1`, [reviewId]);
+      if (criteria.length === 0) return;
+      await manager.query(
+        `INSERT INTO review_criteria_ratings (review_id, criterion, rating)
+         SELECT $1, c.criterion, c.rating
+           FROM unnest($2::text[], $3::smallint[]) AS c (criterion, rating)`,
+        [reviewId, criteria.map((rated) => rated.key), criteria.map((rated) => rated.rating)],
+      );
+    });
+  }
+
+  /** The rated criteria of each review among `ids`; null with the flag off (no field). */
+  private async criteriaAmong(
+    ids: readonly string[],
+  ): Promise<Map<string, ReviewCriterionRating[]> | null> {
+    if (!(await this.criteriaOn())) return null;
+    const rows = await this.dataSource.query<
+      { review_id: string; criterion: ReviewCriterion; rating: number }[]
+    >(
+      `SELECT review_id, criterion, rating FROM review_criteria_ratings
+        WHERE review_id = ANY($1::uuid[])`,
+      [[...ids]],
+    );
+    const out = new Map<string, ReviewCriterionRating[]>();
+    for (const row of rows) {
+      const list = out.get(row.review_id) ?? [];
+      list.push({ key: row.criterion, rating: Number(row.rating) });
+      out.set(row.review_id, list);
+    }
+    for (const list of out.values()) {
+      list.sort((a, b) => REVIEW_CRITERIA.indexOf(a.key) - REVIEW_CRITERIA.indexOf(b.key));
+    }
+    return out;
   }
 
   /*

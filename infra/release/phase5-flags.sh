@@ -107,6 +107,7 @@ readonly HELD=(
   venue_rain_checks
   venue_external_booking
   reviews_verified_booking
+  reviews_sport_criteria
   dashboard_category_sections
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,

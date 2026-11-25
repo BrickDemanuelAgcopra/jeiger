@@ -195,13 +195,14 @@ const TASK241_FLAG_KEYS = [
 ];
 /** TASK-242 · `TAX-4`: the dashboard follows the listing's category (PRD §12 q1349). */
 const TASK242_FLAG_KEYS = ['dashboard_category_sections'];
-/** TASK-243c–g · `RST-6`, `RST-7`, `BIZ-10`: tee sheets, extras, quotes, rain checks, external booking (q1350). */
+/** TASK-243c–h · `RST-6`, `RST-7`, `BIZ-10`, `REV-4`: tee sheets, extras, quotes, rain checks, external booking, review criteria (q1350). */
 const TASK243_FLAG_KEYS = [
   'venue_tee_sheets',
   'venue_extras',
   'venue_quotes',
   'venue_rain_checks',
   'venue_external_booking',
+  'reviews_sport_criteria',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

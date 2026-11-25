@@ -81,6 +81,22 @@ export class ReviewDataRightsContributor implements OnModuleInit {
    */
   private async exportFor(userId: string): Promise<unknown> {
     const reviews = await this.store.listByAuthor(userId);
+    // TASK-243h: the sport's criteria each review rated.
+    const rated = new Map<string, { key: string; rating: number }[]>();
+    if (reviews.length > 0) {
+      const rows = await this.dataSource.query<
+        { review_id: string; criterion: string; rating: number }[]
+      >(
+        `SELECT review_id, criterion, rating FROM review_criteria_ratings
+          WHERE review_id = ANY($1::uuid[]) ORDER BY criterion`,
+        [reviews.map((review) => review.id)],
+      );
+      for (const row of rows) {
+        const list = rated.get(row.review_id) ?? [];
+        list.push({ key: row.criterion, rating: Number(row.rating) });
+        rated.set(row.review_id, list);
+      }
+    }
 
     return {
       reviews: reviews.map((review) => ({
@@ -107,6 +123,7 @@ export class ReviewDataRightsContributor implements OnModuleInit {
           decidedAt: review.recommendationDecidedAt?.toISOString() ?? null,
         },
         helpfulCount: review.helpfulCount,
+        criteria: rated.get(review.id) ?? [],
         createdAt: review.createdAt.toISOString(),
         editedAt: review.editedAt?.toISOString() ?? null,
       })),

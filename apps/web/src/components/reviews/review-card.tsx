@@ -115,6 +115,21 @@ export function ReviewCard({
         )}
       </div>
 
+      {/* TASK-243h: the golf or bowling criteria the writer rated. */}
+      {review.criteria === undefined || review.criteria.length === 0 ? null : (
+        <dl
+          className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3"
+          data-testid="review-criteria-rated"
+        >
+          {review.criteria.map((rated) => (
+            <div key={rated.key} className="flex justify-between gap-2">
+              <dt className="text-foreground-muted">{t(`criteria.names.${rated.key}`)}</dt>
+              <dd className="font-medium">{rated.rating}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
       {review.text === null ? null : (
         // Plain text, rendered through React and therefore escaped. `REV-1`
         // reviews are not rich text, so nothing here goes near

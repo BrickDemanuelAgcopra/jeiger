@@ -981,7 +981,26 @@
       }
     },
     "verifiedBooking": "Verified booking",
-    "verifiedOnly": "Verified bookings only"
+    "verifiedOnly": "Verified bookings only",
+    "criteria": {
+      "legend": "Rate the details",
+      "unrated": "Not rated",
+      "playedHint": "From your booking here. Each one is optional.",
+      "serviceHint": "Your booking was cancelled, so you can rate how you were served.",
+      "names": {
+        "course_condition": "Course condition",
+        "greens": "Greens",
+        "pace_of_play": "Pace of play",
+        "facilities": "Facilities",
+        "lanes_equipment": "Lanes and equipment",
+        "scoring": "Scoring",
+        "cleanliness": "Cleanliness",
+        "atmosphere": "Atmosphere",
+        "staff": "Staff",
+        "booking_accuracy": "Booking accuracy",
+        "value": "Value"
+      }
+    }
   },
   "collections": {
     "heading": "Your collections",

@@ -107,6 +107,7 @@ readonly EARLIER=(
   venue_rain_checks
   venue_external_booking
   reviews_verified_booking
+  reviews_sport_criteria
   dashboard_category_sections
 )
 
