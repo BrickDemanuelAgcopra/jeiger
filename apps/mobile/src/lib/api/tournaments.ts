@@ -17,12 +17,15 @@
 
 import {
   MyTournamentEntryViewSchema,
+  TournamentBrowsePageSchema,
   TournamentEntryViewSchema,
   TournamentPublicEntryViewSchema,
   TournamentStageViewSchema,
   TournamentViewSchema,
   type MyTournamentEntryView,
+  type TournamentBrowsePage,
   type TournamentEntryView,
+  type TournamentSport,
   type TournamentPublicEntryView,
   type TournamentStageView,
   type TournamentView,
@@ -83,6 +86,28 @@ export async function divisionDraw(
   );
 }
 
+/**
+ * `GET /tournaments` — TASK-244i (`TRN-9`, PRD §12 q1365): published
+ * tournaments whose sport is on for me, soonest first. `open` narrows to those
+ * taking entries; `cursor` is the previous page's `nextCursor`.
+ */
+export async function browseTournaments(
+  filter: {
+    readonly sport?: TournamentSport;
+    readonly open?: boolean;
+    readonly cursor?: string;
+    readonly limit?: number;
+  } = {},
+): Promise<Read<TournamentBrowsePage>> {
+  const query = new URLSearchParams();
+  if (filter.sport !== undefined) query.set('sport', filter.sport);
+  if (filter.open === true) query.set('open', 'true');
+  if (filter.cursor !== undefined) query.set('cursor', filter.cursor);
+  if (filter.limit !== undefined) query.set('limit', String(filter.limit));
+  const qs = query.toString();
+  return read(qs.length === 0 ? '/tournaments' : `/tournaments?${qs}`, TournamentBrowsePageSchema);
+}
+
 /** `GET /me/tournament-entries` — every entry I am on, invitations included. */
 export async function myTournamentEntries(): Promise<Read<readonly MyTournamentEntryView[]>> {
   return read('/me/tournament-entries', z.array(MyTournamentEntryViewSchema));
@@ -99,22 +124,54 @@ export async function myOrganizedTournaments(): Promise<Read<readonly Tournament
 
 /* ----------------------------------------------------------------- writes */
 
+/** Who a doubles captain names: a friend by account, or anybody by email (TASK-244i, q1366). */
+export type TournamentPartner =
+  | { readonly kind: 'account'; readonly userId: string }
+  | { readonly kind: 'email'; readonly email: string };
+
 /**
  * `POST …/divisions/:divisionId/entries` — enter a division. A doubles entry
- * names its partner by account; the key is the decision's (division + partner),
+ * names its partner by account or, since TASK-244i, by email (the API emails
+ * them a single-use link); the key is the decision's (division + partner),
  * minted by the screen and reused on a retry.
  */
 export async function registerForDivision(
   tournamentId: string,
   divisionId: string,
-  partnerUserId: string | null,
+  partner: TournamentPartner | null,
   idempotencyKey: string,
 ): Promise<TournamentEntryView> {
   return api(
     {
       method: 'POST',
       path: `${base(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/entries`,
-      body: partnerUserId === null ? {} : { partnerUserId },
+      body:
+        partner === null
+          ? {}
+          : partner.kind === 'account'
+            ? { partnerUserId: partner.userId }
+            : { partnerEmail: partner.email },
+      idempotencyKey,
+    },
+    TournamentEntryViewSchema,
+  );
+}
+
+/**
+ * `POST /tournaments/:id/invitations/claim` — TASK-244i (q1366): the signed-in
+ * person takes the partner place an emailed link offered, with the link's
+ * token. Single use: a second claim of the same token is a 404.
+ */
+export async function claimPartnerInvitation(
+  tournamentId: string,
+  token: string,
+  idempotencyKey: string,
+): Promise<TournamentEntryView> {
+  return api(
+    {
+      method: 'POST',
+      path: `${base(tournamentId)}/invitations/claim`,
+      body: { token },
       idempotencyKey,
     },
     TournamentEntryViewSchema,

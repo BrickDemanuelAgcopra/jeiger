@@ -16,6 +16,11 @@
  * | `addTournamentStaff`, `removeTournamentStaff` | `POST …/staff`, `DELETE …/staff/:userId` | the completion grant |
  * | `registerEntry` | `POST …/divisions/:divisionId/entries` | flags in the player's context; `Idempotency-Key` |
  * | `answerEntry` | `POST …/entries/:entryId/{partner/accept,partner/decline,offer/accept,withdraw}` | flags; the entry's members |
+ * | `removeDivision` | `DELETE …/divisions/:divisionId` | `@Requires('tournament.create')`; a draft, or no place held (TASK-244i) |
+ * | `claimTournamentInvitation` | `POST …/invitations/claim` | the emailed token and the session; `Idempotency-Key` (TASK-244i) |
+ * | `checkoutTournamentShare` | `POST …/entries/:entryId/checkout` | the caller's share, or as captain a partner's; `Idempotency-Key` |
+ * | `markOfflineShare` | `POST …/payments/:paymentId/{mark-paid,mark-refunded}` | organizer or director; `reference`; `Idempotency-Key` |
+ * | `payTournamentFeeBill` | `POST /me/tournament-fee-bills/:billId/pay` | the session; `Idempotency-Key` |
  *
  * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
  * arrangement `event.actions.ts` has. A refusal comes back named: a `can()`
@@ -29,6 +34,9 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
   IdSchema,
+  TOURNAMENT_PARTNER_EMAIL_MAX,
+  TournamentCheckoutViewSchema,
+  TournamentInvitationClaimSchema,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FORMATS,
   TOURNAMENT_SPORTS,
@@ -69,7 +77,7 @@ async function guard(form: FormData): Promise<ActionFailure | { token: string }>
   return { token };
 }
 
-function isFailure(value: ActionFailure | { token: string }): value is ActionFailure {
+function isFailure<T extends object>(value: ActionFailure | T): value is ActionFailure {
   return 'ok' in value;
 }
 
@@ -200,6 +208,14 @@ function draftBodyOf(form: FormData): DraftBody | ActionFailure {
 
 const SportSchema = z.enum(TOURNAMENT_SPORTS);
 
+/** The ruleset the organizer picked (TASK-244i); absent, the API takes the sport's newest. */
+function rulesetOf(form: FormData): { rulesetId?: string } | ActionFailure {
+  const typed = field(form, 'rulesetId');
+  if (typed === undefined) return {};
+  const parsed = IdSchema.safeParse(typed);
+  return parsed.success ? { rulesetId: parsed.data } : invalid(['rulesetId'], 'Choose a rule set.');
+}
+
 /** `POST /tournaments`, then the console for the new draft. */
 export async function createTournament(
   _previous: ActionResult<null> | undefined,
@@ -211,6 +227,8 @@ export async function createTournament(
   if (!sport.success) return invalid(['sport'], 'Choose a sport.');
   const body = draftBodyOf(form);
   if ('ok' in body) return body;
+  const ruleset = rulesetOf(form);
+  if ('ok' in ruleset) return ruleset;
 
   let id: string;
   try {
@@ -223,6 +241,7 @@ export async function createTournament(
       timezone: body.timezone,
       startsAt: body.startsAt,
       endsAt: body.endsAt,
+      ...ruleset,
     })) as { id?: unknown };
     const parsed = IdSchema.safeParse(created.id);
     if (!parsed.success) return failure('The tournament could not be created.');
@@ -245,8 +264,11 @@ export async function saveTournamentDraft(
   if (tournamentId === null) return failure('That tournament could not be found.');
   const body = draftBodyOf(form);
   if ('ok' in body) return body;
+  const ruleset = rulesetOf(form);
+  if ('ok' in ruleset) return ruleset;
   try {
     await call(guarded.token, 'PATCH', tournamentPath(tournamentId), {
+      ...ruleset,
       title: body.title,
       description: body.description ?? null,
       region: body.region,
@@ -289,6 +311,12 @@ export async function saveDivision(
   const divisionId = field(form, 'divisionId') === undefined ? undefined : idOf(form, 'divisionId');
   if (divisionId === null) return failure('That division could not be found.');
 
+  const manage = await manageTournament(tournamentId);
+  if (manage === null) return failure('That tournament could not be found.');
+  if (divisionId !== undefined && manage.tournament.status !== 'draft') {
+    return saveDivisionAfterPublish(guarded.token, tournamentId, divisionId, form);
+  }
+
   const parsed = DivisionInputSchema.safeParse({
     name: field(form, 'name') ?? '',
     entryKind: field(form, 'entryKind'),
@@ -312,8 +340,6 @@ export async function saveDivision(
     );
   }
 
-  const manage = await manageTournament(tournamentId);
-  if (manage === null) return failure('That tournament could not be found.');
   const feeText = field(form, 'entryFee');
   const entryFeeMinor =
     feeText === undefined
@@ -349,6 +375,70 @@ export async function saveDivision(
     );
   } catch (error) {
     return fromApi(error, 'The division could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+const LimitedDivisionSchema = z.object({
+  name: z.string().min(1).max(80),
+  capacity: z.coerce.number().int().min(2).max(1024),
+});
+
+/**
+ * TASK-244i: a published division's safe edit — its name, and a capacity never
+ * below the places held (the API checks that under the division lock and says
+ * `capacity_below_held`; anything else is `division_locked`).
+ */
+async function saveDivisionAfterPublish(
+  token: string,
+  tournamentId: string,
+  divisionId: string,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const parsed = LimitedDivisionSchema.safeParse({
+    name: field(form, 'name') ?? '',
+    capacity: field(form, 'capacity') ?? '',
+  });
+  if (!parsed.success) {
+    const paths = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
+    return invalid(paths, 'Check the highlighted boxes.');
+  }
+  try {
+    await call(
+      token,
+      'PATCH',
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}`,
+      parsed.data,
+    );
+  } catch (error) {
+    return fromApi(error, 'The division could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/** TASK-244i · `DELETE …/divisions/:divisionId` — a draft's, or one holding no place. */
+export async function removeDivision(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const divisionId = idOf(form, 'divisionId');
+  if (tournamentId === null || divisionId === null) {
+    return failure('That division could not be found.');
+  }
+  if (form.get('confirm') !== 'yes') return invalid(['confirm'], 'Confirm the removal.');
+  try {
+    await call(
+      guarded.token,
+      'DELETE',
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}`,
+    );
+  } catch (error) {
+    return fromApi(error, 'The division could not be removed.');
   }
   revalidateTournament(tournamentId);
   return success(null);
@@ -495,6 +585,35 @@ export async function removeTournamentStaff(
 
 /* ----------------------------------------------------------------- entries */
 
+const PartnerEmailSchema = z.email().max(TOURNAMENT_PARTNER_EMAIL_MAX);
+
+/**
+ * A doubles partner: by account (a pasted link wins over the friend picked) or,
+ * TASK-244i, by email address — one or the other, never both (the API answers
+ * both with `partner_invalid`).
+ */
+function partnerOf(
+  form: FormData,
+): { partnerUserId: string } | { partnerEmail: string } | ActionFailure {
+  const typed = field(form, 'partnerAccount');
+  const email = field(form, 'partnerEmail');
+  if (typed !== undefined && accountIdIn(typed) === undefined) {
+    return invalid(['partnerAccount'], 'Paste your partner’s profile link.');
+  }
+  if (email !== undefined) {
+    if (typed !== undefined) {
+      return invalid(['partnerEmail'], 'Name your partner by link or by email, not both.');
+    }
+    const parsed = PartnerEmailSchema.safeParse(email);
+    if (!parsed.success) return invalid(['partnerEmail'], 'Enter your partner’s email address.');
+    // A friend left picked in the list gives way to the address typed.
+    return { partnerEmail: parsed.data };
+  }
+  const partnerUserId = accountIdIn(typed) ?? accountIdIn(field(form, 'partnerFriend'));
+  if (partnerUserId === undefined) return invalid(['partnerAccount'], 'Choose your partner.');
+  return { partnerUserId };
+}
+
 /**
  * `POST …/divisions/:divisionId/entries` — singles, or doubles naming a partner
  * (a friend picked from the list, or a profile link pasted; the pasted one wins).
@@ -514,20 +633,16 @@ export async function registerEntry(
   const idempotencyKey = field(form, 'idempotencyKey');
   if (idempotencyKey === undefined) return failure('Reload the page and try again.');
   const doubles = form.get('entryKind') === 'doubles';
-  const typed = field(form, 'partnerAccount');
-  const partnerUserId = accountIdIn(typed) ?? accountIdIn(field(form, 'partnerFriend'));
-  if (doubles && typed !== undefined && accountIdIn(typed) === undefined) {
-    return invalid(['partnerAccount'], 'Paste your partner’s profile link.');
-  }
-  if (doubles && partnerUserId === undefined) {
-    return invalid(['partnerAccount'], 'Choose your partner.');
-  }
+  const partner: ReturnType<typeof partnerOf> | Record<never, never> = doubles
+    ? partnerOf(form)
+    : {};
+  if (isFailure(partner)) return partner;
   try {
     await call(
       guarded.token,
       'POST',
       `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/entries`,
-      doubles ? { partnerUserId } : {},
+      partner,
       idempotencyKey,
     );
   } catch (error) {
@@ -567,5 +682,154 @@ export async function answerEntry(
     return fromApi(error, 'Nothing was changed. Try again.');
   }
   revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ------------------------------------------------------- email invitations */
+
+/**
+ * TASK-244i · `POST …/invitations/claim` — the signed-in visitor claims the
+ * partner invitation an emailed link carried, then lands on the tournament
+ * page, which reads nothing from the token. The token goes back in the form
+ * body, never into the URL the redirect lands on.
+ */
+export async function claimTournamentInvitation(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  const claim = TournamentInvitationClaimSchema.safeParse({ token: field(form, 'token') ?? '' });
+  if (!claim.success) {
+    return failure('This invitation link is incomplete.', { code: 'tournament:not_found' });
+  }
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${tournamentPath(tournamentId)}/invitations/claim`,
+      claim.data,
+      idempotencyKey,
+    );
+  } catch (error) {
+    return fromApi(error, 'The invitation could not be accepted.');
+  }
+  revalidateTournament(tournamentId);
+  redirect(tournamentHref(tournamentId));
+}
+
+/* ------------------------------------------------------------------ money */
+
+export interface ShareCheckout {
+  readonly paymentId: string;
+  /** `null` once nothing is left to confirm by card. */
+  readonly clientSecret: string | null;
+}
+
+/**
+ * `POST …/entries/:entryId/checkout` — a card share: the viewer's own, or as
+ * captain a partner's (`paymentId`, q1362). Answers the client secret Stripe
+ * Elements confirms; the key is minted by the form at the press.
+ */
+export async function checkoutTournamentShare(
+  _previous: ActionResult<ShareCheckout> | undefined,
+  form: FormData,
+): Promise<ActionResult<ShareCheckout>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const entryId = idOf(form, 'entryId');
+  if (tournamentId === null || entryId === null) return failure('That entry could not be found.');
+  const paymentId = field(form, 'paymentId') === undefined ? undefined : idOf(form, 'paymentId');
+  if (paymentId === null) return failure('That share could not be found.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  try {
+    const answer = TournamentCheckoutViewSchema.safeParse(
+      await call(
+        guarded.token,
+        'POST',
+        `${tournamentPath(tournamentId)}/entries/${encodeURIComponent(entryId)}/checkout`,
+        paymentId === undefined ? {} : { paymentId },
+        idempotencyKey,
+      ),
+    );
+    if (!answer.success) return failure('The payment could not be started.');
+    return success({ paymentId: answer.data.paymentId, clientSecret: answer.data.clientSecret });
+  } catch (error) {
+    return fromApi(error, 'The payment could not be started.');
+  }
+}
+
+const MarkSchema = z.enum(['paid', 'refunded']);
+
+/**
+ * `POST …/payments/:paymentId/{mark-paid,mark-refunded}` — the organizer (or a
+ * director) records offline money by hand, with the reference that proves it.
+ */
+export async function markOfflineShare(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const entryId = idOf(form, 'entryId');
+  const paymentId = idOf(form, 'paymentId');
+  if (tournamentId === null || entryId === null || paymentId === null) {
+    return failure('That share could not be found.');
+  }
+  const mark = MarkSchema.safeParse(field(form, 'mark'));
+  if (!mark.success) return failure('Choose what to record.');
+  const reference = field(form, 'reference');
+  if (reference === undefined || reference.length > 500) {
+    return invalid(['reference'], 'Enter the receipt or transfer reference.');
+  }
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  const route = mark.data === 'paid' ? 'mark-paid' : 'mark-refunded';
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${tournamentPath(tournamentId)}/entries/${encodeURIComponent(entryId)}/payments/${encodeURIComponent(paymentId)}/${route}`,
+      { reference },
+      idempotencyKey,
+    );
+  } catch (error) {
+    return fromApi(error, 'Nothing was recorded. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/** `POST /me/tournament-fee-bills/:billId/pay` — charge the saved card now. */
+export async function payTournamentFeeBill(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const billId = idOf(form, 'billId');
+  if (billId === null) return failure('That bill could not be found.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `/me/tournament-fee-bills/${encodeURIComponent(billId)}/pay`,
+      undefined,
+      idempotencyKey,
+    );
+  } catch (error) {
+    return fromApi(error, 'The bill could not be paid.');
+  }
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId !== null) revalidateTournament(tournamentId);
   return success(null);
 }

@@ -13,7 +13,10 @@
 
 import {
   PICKLEBALL_USAP_2026_PRESET,
+  TOURNAMENT_EMAIL_INVITEE_NAME,
+  TournamentBrowsePageSchema,
   TournamentEntryViewSchema,
+  TournamentRulesetSummarySchema,
   TournamentRulesetViewSchema,
   TournamentStageViewSchema,
   TournamentViewSchema,
@@ -57,9 +60,13 @@ import {
 import { TournamentFeeBillService } from '../../../src/modules/tournament/tournament-fee-bill.service.js';
 import { TournamentPaymentService } from '../../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentReadService } from '../../../src/modules/tournament/tournament-read.service.js';
-import { TournamentRegistrationService } from '../../../src/modules/tournament/tournament-registration.service.js';
+import {
+  TournamentRegistrationService,
+  inviteTokenHash,
+} from '../../../src/modules/tournament/tournament-registration.service.js';
 import { TournamentRulesetService } from '../../../src/modules/tournament/tournament-ruleset.service.js';
 import { FakeFeeBillStore } from './fake-fee-bill-store.js';
+import { FakeNotifier, FakeVault } from './fake-notifier.js';
 import { FakeMoney } from './fake-payment-ports.js';
 import { FakeTournamentStore } from './fake-tournament-store.js';
 
@@ -71,6 +78,7 @@ const CY = 'bbbbbbbb-0000-4000-8000-0000000244b3';
 const DEE = 'bbbbbbbb-0000-4000-8000-0000000244b4';
 const EVE = 'bbbbbbbb-0000-4000-8000-0000000244b5';
 const NAMES: Record<string, string> = {
+  [ORGANIZER]: 'Olive',
   [ANA]: 'Ana',
   [BEN]: 'Ben',
   [CY]: 'Cy',
@@ -113,6 +121,8 @@ class ScriptedResolver {
 }
 
 interface Harness {
+  readonly notifier: FakeNotifier;
+  readonly vault: FakeVault;
   readonly store: FakeTournamentStore;
   readonly resolver: ScriptedResolver;
   readonly flags: Set<FlagKey>;
@@ -148,6 +158,8 @@ function harness(): Harness {
   };
   const audit = { record: vi.fn(async () => undefined) };
   const money = new FakeMoney();
+  const notifier = new FakeNotifier();
+  const vault = new FakeVault();
   const payments = new TournamentPaymentService(
     store.asStore(),
     admission,
@@ -158,8 +170,11 @@ function harness(): Harness {
     money.billing as never,
     money.ledger as never,
     money.stripe as never,
+    notifier.asNotifier(),
   );
   return {
+    notifier,
+    vault,
     store,
     resolver,
     flags,
@@ -175,7 +190,10 @@ function harness(): Harness {
         audit as never,
         money.billing as never,
         money.ledger as never,
+        notifier.asNotifier(),
       ),
+      names,
+      notifier.asNotifier(),
     ),
     registration: new TournamentRegistrationService(
       store.asStore(),
@@ -184,8 +202,10 @@ function harness(): Harness {
       config as never,
       names,
       payments,
+      vault,
+      notifier.asNotifier(),
     ),
-    reads: new TournamentReadService(store.asStore(), gate),
+    reads: new TournamentReadService(store.asStore(), gate, names),
     rulesets: new TournamentRulesetService(store.asStore(), audit as never),
     audit,
     rulesetId: ruleset.id,
@@ -790,5 +810,310 @@ describe('pure parts', () => {
       qualifiersPerPool: null,
       thirdPlace: true,
     });
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-244i · `TRN-4`, `TRN-5`, `TRN-9` (PRD §12 q1365–q1368)
+ * ---------------------------------------------------------------------------
+ */
+
+const SINGLES: DivisionInput = { ...DOUBLES, name: 'Open singles', entryKind: 'singles' };
+
+/** The token the registration minted, from the notice it decided to send. */
+function emailedToken(h: Harness): string {
+  const notice = h.notifier.sent.find((sent) => sent.kind === 'partner_invited_email');
+  if (notice?.kind !== 'partner_invited_email') throw new Error('no emailed invitation');
+  return notice.token;
+}
+
+describe('the public browse and the ruleset picker (q1365)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+    h.resolver.grantAll();
+  });
+
+  it('lists published tournaments soonest first, never a draft, and pages by cursor', async () => {
+    const later = await openTournament(h);
+    const sooner = await draft(h);
+    await h.store.updateTournamentDraft(h.store.pool, sooner.id, {
+      startsAt: new Date('2027-01-02T14:00:00.000Z'),
+      endsAt: new Date('2027-01-02T22:00:00.000Z'),
+    });
+    await h.organizer.publish(actor(), sooner.id, NOW);
+    const hidden = await draft(h);
+
+    const all = TournamentBrowsePageSchema.parse(await h.reads.browse({}, {}));
+    expect(all.items.map((item) => item.id)).toEqual([sooner.id, later.id]);
+    expect(all.items.map((item) => item.id)).not.toContain(hidden.id);
+    expect(all.items[0]?.organizerName).toBe('Olive');
+    expect(all.nextCursor).toBeNull();
+
+    const first = await h.reads.browse({ limit: 1 }, {});
+    expect(first.items.map((item) => item.id)).toEqual([sooner.id]);
+    expect(first.nextCursor).toBe(sooner.id);
+    const second = await h.reads.browse({ limit: 1, cursor: first.nextCursor ?? '' }, {});
+    expect(second.items.map((item) => item.id)).toEqual([later.id]);
+    expect(second.nextCursor).toBeNull();
+
+    // A draft's id as a cursor starts nothing.
+    expect((await h.reads.browse({ cursor: hidden.id }, {})).items).toEqual([]);
+  });
+
+  it('narrows by open registration, region, dates, and the sport flag', async () => {
+    const open = await openTournament(h);
+    const published = await draft(h);
+    await h.organizer.publish(actor(), published.id, NOW);
+
+    expect((await h.reads.browse({ open: true }, {})).items.map((item) => item.id)).toEqual([
+      open.id,
+    ]);
+    expect((await h.reads.browse({ region: 'PH' }, {})).items).toEqual([]);
+    expect(
+      (await h.reads.browse({ from: new Date('2027-02-01T00:00:00.000Z') }, {})).items,
+    ).toEqual([]);
+    expect(
+      (await h.reads.browse({ to: new Date('2027-01-17T00:00:00.000Z') }, {})).items,
+    ).toHaveLength(2);
+    expect((await h.reads.browse({ sport: 'tennis' }, {})).items).toEqual([]);
+    h.flags.delete('tournaments_pickleball');
+    expect((await h.reads.browse({}, {})).items).toEqual([]);
+  });
+
+  it('offers only published rulesets, without their author', async () => {
+    const rulesets = await h.reads.publishedRulesets('pickleball');
+    expect(rulesets.map((row) => row.id)).toEqual([h.rulesetId]);
+    expect(TournamentRulesetSummarySchema.parse(rulesets[0])).not.toHaveProperty('createdBy');
+    expect(await h.reads.publishedRulesets('tennis')).toEqual([]);
+  });
+});
+
+describe('a doubles partner invited by email (q1366)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+    h.resolver.grantAll();
+  });
+
+  it('seals the address, stores only the token hash, and the invitee claims it once', async () => {
+    const t = await openTournament(h);
+    const entry = await h.registration.register(
+      entrant(ANA),
+      t.id,
+      t.divisionId,
+      { partnerEmail: '  Ben@Example.com ' },
+      NOW,
+    );
+    expect(entry.admission).toBe('pending_partner');
+    const partner = entry.members.find((member) => member.role === 'partner');
+    expect(partner).toMatchObject({
+      userId: null,
+      status: 'invited',
+      displayName: TOURNAMENT_EMAIL_INVITEE_NAME,
+    });
+    expect(h.vault.sealed).toEqual([
+      { field: 'tournament_entry_members.email', value: 'ben@example.com' },
+    ]);
+    const token = emailedToken(h);
+    expect(token.length).toBeGreaterThanOrEqual(40);
+    expect([...h.store.inviteTokens.values()]).toEqual([inviteTokenHash(token)]);
+    expect([...h.store.inviteTokens.values()]).not.toContain(token);
+
+    const claimed = await h.registration.claim(entrant(BEN), t.id, token, NOW);
+    expect(claimed).toMatchObject({ admission: 'confirmed', displayName: 'Ana / Ben' });
+    expect(claimed.members.find((member) => member.role === 'partner')).toMatchObject({
+      userId: BEN,
+      status: 'accepted',
+    });
+    // The address and the token are gone with the claim.
+    expect(h.store.inviteTokens.size).toBe(0);
+    expect(h.store.inviteEmails.size).toBe(0);
+
+    const reused = await rejection(async () => h.registration.claim(entrant(CY), t.id, token, NOW));
+    expect(reused.reason).toBe('not_found');
+    expect(h.notifier.kinds().filter((kind) => kind === 'entry_confirmed')).toEqual([
+      'entry_confirmed',
+    ]);
+  });
+
+  it('refuses a lapsed link, the captain, both partner fields, and a singles division', async () => {
+    const t = await openTournament(h);
+    await h.registration.register(
+      entrant(ANA),
+      t.id,
+      t.divisionId,
+      { partnerEmail: 'b@x.io' },
+      NOW,
+    );
+    const token = emailedToken(h);
+
+    const own = await rejection(async () => h.registration.claim(entrant(ANA), t.id, token, NOW));
+    expect(own.reason).toBe('partner_invalid');
+    const later = new Date(NOW.getTime() + 1000 * HOUR);
+    const lapsed = await rejection(async () =>
+      h.registration.claim(entrant(BEN), t.id, token, later),
+    );
+    expect(lapsed.reason).toBe('invite_expired');
+    expect(httpErrorOf(lapsed)).toBeInstanceOf(ConflictException);
+
+    const both = await rejection(async () =>
+      h.registration.register(
+        entrant(CY),
+        t.id,
+        t.divisionId,
+        { partnerUserId: DEE, partnerEmail: 'd@x.io' },
+        NOW,
+      ),
+    );
+    expect(both.reason).toBe('partner_invalid');
+
+    const s = await openTournament(h, SINGLES);
+    const singles = await rejection(async () =>
+      h.registration.register(entrant(CY), s.id, s.divisionId, { partnerEmail: 'd@x.io' }, NOW),
+    );
+    expect(singles.reason).toBe('partner_invalid');
+  });
+
+  it('a token from another tournament is not found', async () => {
+    const t = await openTournament(h);
+    const other = await openTournament(h);
+    await h.registration.register(
+      entrant(ANA),
+      t.id,
+      t.divisionId,
+      { partnerEmail: 'b@x.io' },
+      NOW,
+    );
+    const token = emailedToken(h);
+    const refused = await rejection(async () =>
+      h.registration.claim(entrant(BEN), other.id, token, NOW),
+    );
+    expect(refused.reason).toBe('not_found');
+  });
+});
+
+describe('tournament notices are decided once, after the commit (q1368)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+    h.resolver.grantAll();
+  });
+
+  it('announces the invitation, the confirmation, the draw and nothing twice', async () => {
+    const t = await openTournament(h);
+    const first = await h.registration.register(
+      entrant(ANA),
+      t.id,
+      t.divisionId,
+      { partnerUserId: BEN },
+      NOW,
+    );
+    const second = await h.registration.register(
+      entrant(CY),
+      t.id,
+      t.divisionId,
+      { partnerUserId: DEE },
+      NOW,
+    );
+    await h.registration.answerPartner(entrant(BEN), t.id, first.id, true, NOW);
+    await h.registration.answerPartner(entrant(DEE), t.id, second.id, true, NOW);
+    // A second answer is refused, and decides nothing to announce.
+    await rejection(async () =>
+      h.registration.answerPartner(entrant(BEN), t.id, first.id, true, NOW),
+    );
+    await h.organizer.closeRegistration(actor(), t.id);
+    await h.organizer.lockDraw(actor(), t.id, NOW);
+
+    expect(h.notifier.kinds()).toEqual([
+      'partner_invited',
+      'partner_invited',
+      'entry_confirmed',
+      'entry_confirmed',
+      'draw_published',
+    ]);
+  });
+
+  it('offers a freed place to the waitlist and tells its captain', async () => {
+    const t = await openTournament(h, { ...SINGLES, capacity: 2 });
+    const a = await h.registration.register(entrant(ANA), t.id, t.divisionId, {}, NOW);
+    await h.registration.register(entrant(BEN), t.id, t.divisionId, {}, NOW);
+    const waiting = await h.registration.register(entrant(CY), t.id, t.divisionId, {}, NOW);
+    expect(waiting.admission).toBe('waitlisted');
+    await h.registration.withdraw(entrant(ANA), t.id, a.id, NOW);
+    expect(h.notifier.sent.at(-1)).toEqual({
+      kind: 'waitlist_offer',
+      tournamentId: t.id,
+      entryId: waiting.id,
+    });
+  });
+
+  it('tells the players a tournament was cancelled', async () => {
+    const t = await openTournament(h, SINGLES);
+    await h.registration.register(entrant(ANA), t.id, t.divisionId, {}, NOW);
+    await h.organizer.cancel(actor(), t.id, 'Rain', NOW);
+    expect(h.notifier.sent.at(-1)).toEqual({
+      kind: 'cancelled',
+      tournamentId: t.id,
+      reason: 'Rain',
+      refunded: false,
+    });
+  });
+});
+
+describe('divisions after the draft (q1367)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+    h.resolver.grantAll();
+  });
+
+  it('deletes a draft division', async () => {
+    const t = await draft(h);
+    const view = await h.organizer.removeDivision(actor(), t.id, t.divisionId);
+    expect(view.divisions).toEqual([]);
+  });
+
+  it('cancels a published division nobody holds a place in, and keeps one with entries', async () => {
+    const t = await openTournament(h, SINGLES);
+    const removed = await h.organizer.removeDivision(actor(), t.id, t.divisionId);
+    expect(removed.divisions[0]?.status).toBe('cancelled');
+
+    const busy = await openTournament(h, SINGLES);
+    await h.registration.register(entrant(ANA), busy.id, busy.divisionId, {}, NOW);
+    const refused = await rejection(async () =>
+      h.organizer.removeDivision(actor(), busy.id, busy.divisionId),
+    );
+    expect(refused.reason).toBe('division_has_entries');
+    expect(httpErrorOf(refused)).toBeInstanceOf(ConflictException);
+  });
+
+  it('lets a published division change its name and capacity only, never below the places held', async () => {
+    const t = await openTournament(h, SINGLES);
+    await h.registration.register(entrant(ANA), t.id, t.divisionId, {}, NOW);
+    await h.registration.register(entrant(BEN), t.id, t.divisionId, {}, NOW);
+
+    const renamed = await h.organizer.updateDivision(actor(), t.id, t.divisionId, {
+      name: 'Open singles A',
+      capacity: 12,
+    });
+    expect(renamed.divisions[0]).toMatchObject({ name: 'Open singles A', capacity: 12 });
+
+    const locked = await rejection(async () =>
+      h.organizer.updateDivision(actor(), t.id, t.divisionId, { entryKind: 'doubles' }),
+    );
+    expect(locked.reason).toBe('division_locked');
+    expect(locked.details).toMatchObject({ fields: ['entryKind'] });
+    const fee = await rejection(async () =>
+      h.organizer.updateDivision(actor(), t.id, t.divisionId, { entryFeeMinor: 500 }),
+    );
+    expect(fee.reason).toBe('division_locked');
+
+    const below = await rejection(async () =>
+      h.organizer.updateDivision(actor(), t.id, t.divisionId, { capacity: 1 }),
+    );
+    expect(below.reason).toBe('capacity_below_held');
+    expect(httpErrorOf(below)).toBeInstanceOf(UnprocessableEntityException);
   });
 });

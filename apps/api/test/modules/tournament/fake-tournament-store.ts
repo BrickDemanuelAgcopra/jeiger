@@ -44,6 +44,7 @@ import type {
   RulesetRow,
   StaffRow,
   StageRow,
+  TournamentBrowseFilter,
   TournamentDraftPatch,
   TournamentRow,
   TournamentStore,
@@ -72,6 +73,9 @@ export class FakeTournamentStore {
   readonly staff: StaffRow[] = [];
   readonly audit: NewAudit[] = [];
   readonly locks: string[] = [];
+  /** TASK-244i: an emailed invitation's token hash and sealed address, by member id. */
+  readonly inviteTokens = new Map<string, string>();
+  readonly inviteEmails = new Map<string, { readonly envelope: Buffer; readonly index: string }>();
   /** A monotonically increasing clock for `createdAt`, so registration order is defined. */
   private tick = Date.parse('2026-11-01T00:00:00.000Z');
   private queue: Promise<unknown> = Promise.resolve();
@@ -376,9 +380,68 @@ export class FakeTournamentStore {
   }
 
   async insertMember(_db: Db, input: NewMember): Promise<MemberRow> {
-    const row: Mutable<MemberRow> = { ...input, id: randomUUID() };
+    const { inviteTokenHash, inviteEmail, ...fields } = input;
+    const row: Mutable<MemberRow> = { ...fields, id: randomUUID() };
     this.members.set(row.id, row);
+    if (inviteTokenHash !== undefined) this.inviteTokens.set(row.id, inviteTokenHash);
+    if (inviteEmail !== undefined) this.inviteEmails.set(row.id, inviteEmail);
     return { ...row };
+  }
+
+  async memberByInviteToken(
+    _db: Db,
+    tournamentId: string,
+    tokenHash: string,
+  ): Promise<MemberRow | null> {
+    for (const [memberId, hash] of this.inviteTokens) {
+      if (hash !== tokenHash) continue;
+      const member = this.members.get(memberId);
+      const entry = member === undefined ? undefined : this.entries.get(member.entryId);
+      const division = entry === undefined ? undefined : this.divisions.get(entry.divisionId);
+      if (member === undefined || division?.tournamentId !== tournamentId) return null;
+      return member.userId === null ? { ...member } : null;
+    }
+    return null;
+  }
+
+  async claimMember(
+    _db: Db,
+    memberId: string,
+    userId: string,
+    displayName: string,
+  ): Promise<MemberRow | null> {
+    const row = this.members.get(memberId);
+    if (row === undefined || row.userId !== null || row.status !== 'invited') return null;
+    row.userId = userId;
+    row.displayName = displayName;
+    this.inviteTokens.delete(memberId);
+    this.inviteEmails.delete(memberId);
+    return { ...row };
+  }
+
+  async browseTournaments(_db: Db, filter: TournamentBrowseFilter): Promise<TournamentRow[]> {
+    const rows = [...this.tournaments.values()]
+      .filter(
+        (row) =>
+          filter.sports.includes(row.sport) &&
+          filter.statuses.includes(row.status) &&
+          (filter.region === undefined || row.region === filter.region) &&
+          (filter.from === undefined || row.startsAt.getTime() >= filter.from.getTime()) &&
+          (filter.to === undefined || row.startsAt.getTime() < filter.to.getTime()) &&
+          (filter.after === undefined ||
+            row.startsAt.getTime() > filter.after.startsAt.getTime() ||
+            (row.startsAt.getTime() === filter.after.startsAt.getTime() &&
+              row.id > filter.after.id)),
+      )
+      .toSorted(
+        (a, b) =>
+          a.startsAt.getTime() - b.startsAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      );
+    return rows.slice(0, filter.limit).map(copyOf);
+  }
+
+  async deleteDivision(_db: Db, divisionId: string): Promise<boolean> {
+    return this.divisions.delete(divisionId);
   }
 
   async moveAdmission(
@@ -409,6 +472,8 @@ export class FakeTournamentStore {
     const row = this.members.get(memberId);
     if (row === undefined || row.status !== 'invited') return null;
     row.status = to;
+    this.inviteTokens.delete(memberId);
+    this.inviteEmails.delete(memberId);
     return { ...row };
   }
 

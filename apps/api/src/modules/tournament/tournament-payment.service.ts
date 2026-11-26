@@ -103,6 +103,7 @@ import {
   type ShareDecision,
 } from './tournament-admission.service.js';
 import { TournamentGate, type TournamentActor } from './tournament-gate.service.js';
+import { TournamentNotifier, type TournamentNotice } from './tournament-notifier.service.js';
 import {
   cappedFee,
   shareAmount,
@@ -130,7 +131,11 @@ const RECONCILE_WINDOW_MS = 24 * 3_600_000;
 
 type SettleOutcome =
   | { readonly kind: 'none' }
-  | { readonly kind: 'applied'; readonly refunds: readonly string[] }
+  | {
+      readonly kind: 'applied';
+      readonly refunds: readonly string[];
+      readonly notices: readonly TournamentNotice[];
+    }
   | { readonly kind: 'stray'; readonly amount: number };
 
 @Injectable()
@@ -147,6 +152,7 @@ export class TournamentPaymentService {
     @Inject(TOURNAMENT_ENTRY_BILLING) private readonly billing: TournamentEntryBillingPort,
     @Inject(LEDGER) private readonly ledger: LedgerPort,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
+    private readonly notifier: TournamentNotifier,
   ) {}
 
   /* ------------------------------------------------------------- opening */
@@ -272,8 +278,9 @@ export class TournamentPaymentService {
         // Only the captain pays a share that is not their own.
         throw notFound();
       }
+      const offers = offerNotices(tournament.id, settled.offered);
       if (current.admission !== 'pending_payment' || share.status !== 'pending') {
-        return { refused: holdRefusal(current, share), refunds: settled.refunds };
+        return { refused: holdRefusal(current, share), refunds: settled.refunds, offers };
       }
       if (share.rail !== 'card') {
         throw new TournamentRejectedError(
@@ -281,9 +288,10 @@ export class TournamentPaymentService {
           'This entry is paid offline; the organizer marks it paid.',
         );
       }
-      return { tournament, share, refunds: settled.refunds };
+      return { tournament, share, refunds: settled.refunds, offers };
     });
     await this.executeRefunds(prepared.refunds);
+    await this.notifier.send(prepared.offers);
     if ('refused' in prepared) throw prepared.refused;
     const { tournament, share } = prepared;
     await this.assertPayable(tournament.organizerUserId);
@@ -378,18 +386,34 @@ export class TournamentPaymentService {
         this.logger.warn(
           `tournament share ${share.id}: money arrived after its place was released; refunding`,
         );
-        return { kind: 'applied', refunds: share.rail === 'card' ? [share.id] : [] };
+        return {
+          kind: 'applied',
+          refunds: share.rail === 'card' ? [share.id] : [],
+          notices: [],
+        };
       }
-      await this.confirmWhenPaid(db, entry, tournament, now);
+      const confirmed = await this.confirmWhenPaid(db, entry, tournament, now);
       const division = await this.store.divisionById(db, tournament.id, entry.divisionId);
       const settled =
         division === null
-          ? { refunds: [] }
+          ? { refunds: [], offered: [] }
           : await this.admission.settle(db, division, now, offersPlaces(tournament.status));
-      return { kind: 'applied', refunds: settled.refunds };
+      return {
+        kind: 'applied',
+        refunds: settled.refunds,
+        notices: [
+          ...(confirmed
+            ? [{ kind: 'entry_confirmed' as const, tournamentId: tournament.id, entryId: entry.id }]
+            : []),
+          ...offerNotices(tournament.id, settled.offered),
+        ],
+      };
     });
 
-    if (outcome.kind === 'applied') await this.executeRefunds(outcome.refunds);
+    if (outcome.kind === 'applied') {
+      await this.executeRefunds(outcome.refunds);
+      await this.notifier.send(outcome.notices);
+    }
     if (outcome.kind === 'stray') {
       try {
         await this.billing.refund(transactionId, outcome.amount, null);
@@ -441,9 +465,10 @@ export class TournamentPaymentService {
           'A card payment is settled by the processor, never marked by hand.',
         );
       }
+      const offers = offerNotices(tournamentId, settled.offered);
       if (current.admission !== 'pending_payment' || share.status !== 'pending') {
         // Committed refusal: the settle pass above may have released the place.
-        return { refused: holdRefusal(current, share), refunds: settled.refunds };
+        return { refused: holdRefusal(current, share), refunds: settled.refunds, notices: offers };
       }
       assertPayment(share.status, 'paid');
       await this.store.movePayment(db, share.id, ['pending'], 'paid', {
@@ -464,10 +489,19 @@ export class TournamentPaymentService {
           currency: share.currency,
         },
       });
-      await this.confirmWhenPaid(db, current, tournament, now);
-      return { refunds: settled.refunds };
+      const confirmed = await this.confirmWhenPaid(db, current, tournament, now);
+      return {
+        refunds: settled.refunds,
+        notices: [
+          ...(confirmed
+            ? [{ kind: 'entry_confirmed' as const, tournamentId, entryId: entry.id }]
+            : []),
+          ...offers,
+        ],
+      };
     });
     await this.executeRefunds(refunds.refunds);
+    await this.notifier.send(refunds.notices);
     if ('refused' in refunds) throw refunds.refused;
     return this.viewOf(tournamentId, entryId);
   }
@@ -614,12 +648,21 @@ export class TournamentPaymentService {
           forShare: true,
         });
         const division = await this.store.divisionById(tx, held.tournamentId, held.divisionId);
-        if (tournament === null || division === null) return [];
+        if (tournament === null || division === null) return { refunds: [], notices: [] };
         await this.store.advisoryLock(tx, divisionLockKey(division.id));
-        return (await this.admission.settle(tx, division, now, offersPlaces(tournament.status)))
-          .refunds;
+        const settled = await this.admission.settle(
+          tx,
+          division,
+          now,
+          offersPlaces(tournament.status),
+        );
+        return {
+          refunds: settled.refunds,
+          notices: offerNotices(tournament.id, settled.offered),
+        };
       });
-      await this.executeRefunds(refunds);
+      await this.executeRefunds(refunds.refunds);
+      await this.notifier.send(refunds.notices);
       moved += 1;
     }
 
@@ -648,11 +691,13 @@ export class TournamentPaymentService {
     entry: EntryRow,
     tournament: Pick<TournamentRow, 'startsAt'>,
     now: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const shares = await this.store.paymentsOf(db, [entry.id]);
     const allPaid = shares.length > 0 && shares.every((share) => share.status === 'paid');
+    let confirmed = false;
     if (allPaid && canTransition(ADMISSION_TRANSITIONS, 'pending_payment', 'confirmed')) {
-      await this.store.moveAdmission(db, entry.id, ['pending_payment'], 'confirmed');
+      confirmed =
+        (await this.store.moveAdmission(db, entry.id, ['pending_payment'], 'confirmed')) !== null;
     } else if (shares.some((share) => share.status === 'paid')) {
       const hours = await this.config.get('tournament.partner_payment_hours');
       await this.store.extendPaymentDue(
@@ -662,6 +707,7 @@ export class TournamentPaymentService {
       );
     }
     await this.admission.followShares(db, entry.id);
+    return confirmed;
   }
 
   /**
@@ -869,4 +915,9 @@ function notFound(): TournamentRejectedError {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** TASK-244i: a settle pass's waitlist offers, announced after the commit (q1368). */
+function offerNotices(tournamentId: string, offered: readonly string[]): TournamentNotice[] {
+  return offered.map((entryId) => ({ kind: 'waitlist_offer', tournamentId, entryId }));
 }

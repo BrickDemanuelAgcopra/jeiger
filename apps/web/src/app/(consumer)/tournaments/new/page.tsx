@@ -6,8 +6,9 @@
  * Drawn by `can('tournament.create')`: allowed → the form; `plan`/`quota` → an
  * upgrade prompt; any other step → a sentence and no form. The sports offered
  * are those with a published ruleset in the engine (`RULESET_SPORTS`) whose own
- * flag is on for this caller (`TOURNAMENT_SPORT_FLAGS`, q1361); the API picks the
- * sport's newest published ruleset, since no organizer read lists rulesets.
+ * flag is on for this caller (`TOURNAMENT_SPORT_FLAGS`, q1361). TASK-244i: the
+ * form offers each sport's published rulesets (`GET /tournament-rulesets`) and
+ * shows the chosen one's rules; with none listed, the API picks the newest.
  */
 
 import type { Metadata } from 'next';
@@ -28,6 +29,7 @@ import { TOURNAMENTS_PATH } from '@/lib/tournament-view';
 import { gate } from '@/lib/server/can';
 import { csrfToken } from '@/lib/server/csrf';
 import { myFlagsOf } from '@/lib/server/flags';
+import { tournamentRulesets } from '@/lib/server/tournaments';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('tournaments.new');
@@ -60,6 +62,9 @@ export default async function NewTournamentPage(): Promise<React.JSX.Element> {
     const flag = TOURNAMENT_SPORT_FLAGS[sport];
     return flag !== undefined && flags[flag];
   });
+  const rulesets = (
+    await Promise.all(sports.map(async (sport) => tournamentRulesets(sport)))
+  ).flat();
   const country = headerList.get('x-jeiger-country');
   const formatting = formattingFor(country);
   const zones = Intl.supportedValuesOf('timeZone');
@@ -76,6 +81,7 @@ export default async function NewTournamentPage(): Promise<React.JSX.Element> {
           <TournamentDraftForm
             csrf={csrf}
             sports={sports}
+            rulesets={rulesets}
             timezones={zones.includes(zone) ? zones : [zone, ...zones]}
             values={{
               title: '',

@@ -26,6 +26,12 @@
  *   (`paid_by_user_id`); their offline-fee bills are kept (a financial record
  *   the ledger also holds) and forget them as organizer (`retained`); their
  *   standing row is deleted (`removed`). The export lists their bills.
+ * - TASK-244i (q1366): a partner they invited **by email** on an entry they
+ *   captain loses the sealed address and the token, and the open invitation is
+ *   declined (`tournament_email_invitations_forgotten`). The address belongs to
+ *   somebody who may have no account; nothing else holds it, and an answered,
+ *   lapsed or claimed invitation already forgot it (`answerMember`,
+ *   `claimMember`).
  *
  * ## Why this module is in `api-worker.module.ts`
  *
@@ -134,6 +140,22 @@ export class TournamentDataRightsContributor implements OnModuleInit {
          SELECT count(*)::int AS n FROM gone`,
         [userId, now, BEFORE_DRAW],
       );
+      const emailInvites = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_entry_members
+              SET invite_email_encrypted = NULL, invite_email_index = NULL,
+                  invite_token_hash = NULL,
+                  status = CASE WHEN status = 'invited' THEN 'declined' ELSE status END,
+                  responded_at = COALESCE(responded_at, $2)
+            WHERE user_id IS NULL
+              AND (invite_email_encrypted IS NOT NULL OR invite_token_hash IS NOT NULL)
+              AND entry_id IN (SELECT entry_id FROM tournament_entry_members
+                                WHERE user_id = $1 AND role = 'captain')
+            RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId, now],
+      );
       const members = await countOf(
         db,
         `WITH changed AS (
@@ -214,7 +236,11 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         [userId],
       );
       return {
-        removed: { tournament_staff: staff, tournament_organizer_standings: standings },
+        removed: {
+          tournament_staff: staff,
+          tournament_organizer_standings: standings,
+          tournament_email_invitations_forgotten: emailInvites,
+        },
         retained: {
           tournament_entry_members: members,
           tournament_entry_payments: payments,

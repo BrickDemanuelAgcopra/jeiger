@@ -3,7 +3,8 @@
  * — one tournament, as a player reads it (TASK-244g · `TRN-1`, `TRN-4`,
  * `TRN-9`; PRD §6.11a, feature map §14a "Consumer").
  *
- * The header (title, dates in the tournament's zone, status), the rules frozen
+ * The header (title, dates in the tournament's zone, who organizes it —
+ * TASK-244i's `organizerName`, absent once erased — and status), the rules frozen
  * at publish (`rulesetSnapshot`, never the ruleset row — q1353), and each
  * division with the viewer's part in it (`DivisionCard`): Register, a doubles
  * partner's invitation, a waitlist offer, Withdraw, and the bracket or pools
@@ -33,6 +34,7 @@ import { myTournamentEntries, tournament } from '@/lib/api/tournaments';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
 import { myUserId } from '@/lib/session/me';
 import {
+  fill,
   rulesSummary,
   tournamentCopy,
   tournamentDatesLabel,
@@ -104,6 +106,11 @@ export default function TournamentScreen() {
             <Text style={caption} testID="tournament-dates">
               {tournamentDatesLabel(view.startsAt, view.endsAt, view.timezone, language)}
             </Text>
+            {view.organizerName === null ? null : (
+              <Text style={caption} testID="tournament-organizer">
+                {fill(copy.organizedBy, { name: view.organizerName })}
+              </Text>
+            )}
             <View style={{ flexDirection: 'row' }}>
               <Badge size="sm" testID="tournament-status">
                 {copy.tournamentStatus[view.status]}

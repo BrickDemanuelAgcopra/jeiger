@@ -195,8 +195,14 @@ const PUBLIC_PATTERNS: readonly RegExp[] = [
    * and no account — `GET /tournaments/:id` and its draw are `@Public()`. The
    * list (`/tournaments`), `/tournaments/new` and the organizer's `/manage` are
    * an account's own, so it is one exact shape, like the event page.
+   *
+   * TASK-244i: the list itself (`/tournaments`, exact) gains "Open tournaments",
+   * which a visitor reads too, and an emailed partner invitation's link
+   * (`/tournaments/:id/join`) is followed by somebody who may have no account —
+   * the page asks them to sign in, and the claim itself needs a session.
+   * `/tournaments/new` and `/manage` stay an account's own.
    */
-  /^\/tournaments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
+  /^\/tournaments(\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/join)?)?$/iu,
 ];
 
 /** Paths that are never redirected, whatever the session says. */

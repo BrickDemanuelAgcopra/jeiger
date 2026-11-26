@@ -47,7 +47,13 @@ import {
 } from '../../src/modules/tournament/tournament-gate.service.js';
 import { TournamentOrganizerService } from '../../src/modules/tournament/tournament-organizer.service.js';
 import { TournamentPaymentService } from '../../src/modules/tournament/tournament-payment.service.js';
-import { TournamentRegistrationService } from '../../src/modules/tournament/tournament-registration.service.js';
+import { TournamentNotifier } from '../../src/modules/tournament/tournament-notifier.service.js';
+import { TournamentReadService } from '../../src/modules/tournament/tournament-read.service.js';
+import {
+  TournamentRegistrationService,
+  inviteTokenHash,
+} from '../../src/modules/tournament/tournament-registration.service.js';
+import { FakeVault } from '../modules/tournament/fake-notifier.js';
 import { FakeMoney } from '../modules/tournament/fake-payment-ports.js';
 import { applyFullSchema } from './support/full-schema.js';
 
@@ -68,7 +74,7 @@ async function sqlstate(run: () => Promise<unknown>): Promise<string | undefined
   }
 }
 
-describe('tournaments (TASK-244b)', () => {
+describe('tournaments (TASK-244b, TASK-244i)', () => {
   let dataSource: DataSource;
   let store: TournamentStore;
   let organizer: TournamentOrganizerService;
@@ -76,6 +82,15 @@ describe('tournaments (TASK-244b)', () => {
   let payments: TournamentPaymentService;
   let contributor: TournamentDataRightsContributor;
   let feeBills: TournamentFeeBillService;
+  let reads: TournamentReadService;
+  /** TASK-244i: every trigger the real notifier enqueued, as the engine received it. */
+  const triggers: {
+    templateKey: string;
+    idempotencyKey?: string;
+    recipients: unknown[];
+    variables?: Record<string, unknown>;
+  }[] = [];
+  const vault = new FakeVault();
   const money = new FakeMoney();
   /** The region rows an administrator writes (q1357): both rails. */
   const overrides = new Map<string, unknown>([['tournament.payment_rails', ['card', 'offline']]]);
@@ -107,6 +122,18 @@ describe('tournaments (TASK-244b)', () => {
         overrides.has(key) ? overrides.get(key) : configKey(key as ConfigKey)?.default,
     };
     const admission = new TournamentAdmissionService(store, config as never);
+    const names = { displayNamesOf: async () => new Map<string, string>() };
+    const notifier = new TournamentNotifier(
+      store,
+      {
+        trigger: async (trigger: (typeof triggers)[number]) => {
+          triggers.push(trigger);
+          return { notificationId: randomUUID(), enqueued: 1 };
+        },
+      } as never,
+      config as never,
+      names,
+    );
     payments = new TournamentPaymentService(
       store,
       admission,
@@ -117,6 +144,7 @@ describe('tournaments (TASK-244b)', () => {
       money.billing as never,
       money.ledger as never,
       money.stripe as never,
+      notifier,
     );
     const billStore = new TournamentFeeBillStore(dataSource);
     feeBills = new TournamentFeeBillService(
@@ -126,18 +154,30 @@ describe('tournaments (TASK-244b)', () => {
       { record: async () => undefined } as never,
       money.billing as never,
       money.ledger as never,
+      notifier,
     );
     // A saved card, so a priced division with an offline fee publishes (TASK-244h).
     money.savedCards.add(organizerId);
-    organizer = new TournamentOrganizerService(store, gate, admission, payments, feeBills);
+    organizer = new TournamentOrganizerService(
+      store,
+      gate,
+      admission,
+      payments,
+      feeBills,
+      names,
+      notifier,
+    );
     registration = new TournamentRegistrationService(
       store,
       gate,
       admission,
       config as never,
-      { displayNamesOf: async () => new Map() },
+      names,
       payments,
+      vault,
+      notifier,
     );
+    reads = new TournamentReadService(store, gate, names);
     contributor = new TournamentDataRightsContributor(
       { register: () => undefined } as never,
       store,
@@ -559,6 +599,203 @@ describe('tournaments (TASK-244b)', () => {
       money.fee = 0;
       overrides.set('tournament.payment_rails', ['card', 'offline']);
     }
+  });
+
+  /*
+   * TASK-244i · `TRN-4`, `TRN-9` (PRD §12 q1365, q1366, q1368).
+   */
+
+  /** The token an emailed invitation carried, from the link the notifier built. */
+  function tokenFromTrigger(memberId: string): string {
+    const sent = triggers.find(
+      (trigger) => trigger.idempotencyKey === `tournament-partner-invite-email:${memberId}`,
+    );
+    const url = String(sent?.variables?.['inviteUrl'] ?? '');
+    return new URL(url).searchParams.get('t') ?? '';
+  }
+
+  it('browses published tournaments by region and dates, soonest first, in keyset pages', async () => {
+    const make = async (day: string): Promise<string> => {
+      const created = await organizer.create(actor, {
+        sport: 'pickleball',
+        title: `Browse ${day}`,
+        region: 'NZ',
+        currency: 'NZD',
+        timezone: 'Pacific/Auckland',
+        startsAt: new Date(`2031-03-${day}T01:00:00.000Z`),
+        endsAt: new Date(`2031-03-${day}T09:00:00.000Z`),
+      });
+      await organizer.addDivision(actor, created.id, {
+        name: 'Singles',
+        entryKind: 'singles',
+        format: 'round_robin',
+        formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+        capacity: 8,
+        entryFeeMinor: 0,
+      });
+      return created.id;
+    };
+    const third = await make('03');
+    const first = await make('01');
+    const draftOnly = await make('02');
+    await organizer.publish(actor, first, NOW);
+    await organizer.publish(actor, third, NOW);
+    await organizer.openRegistration(actor, third);
+    const window = {
+      region: 'NZ',
+      from: new Date('2031-01-01T00:00:00.000Z'),
+      to: new Date('2032-01-01T00:00:00.000Z'),
+    };
+
+    const all = await reads.browse(window, {});
+    expect(all.items.map((item) => item.id)).toEqual([first, third]);
+    expect(all.items.map((item) => item.id)).not.toContain(draftOnly);
+    expect(all.nextCursor).toBeNull();
+
+    const page = await reads.browse({ ...window, limit: 1 }, {});
+    expect(page.items.map((item) => item.id)).toEqual([first]);
+    expect(page.nextCursor).toBe(first);
+    const next = await reads.browse({ ...window, limit: 1, cursor: page.nextCursor ?? '' }, {});
+    expect(next.items.map((item) => item.id)).toEqual([third]);
+    expect(next.nextCursor).toBeNull();
+
+    expect((await reads.browse({ ...window, open: true }, {})).items.map((i) => i.id)).toEqual([
+      third,
+    ]);
+    expect((await reads.browse({ ...window, cursor: draftOnly }, {})).items).toEqual([]);
+    expect((await reads.publishedRulesets('pickleball')).length).toBeGreaterThan(0);
+  });
+
+  it('invites a partner by email: hash and sealed address at rest, claimed once, then forgotten', async () => {
+    const t = await openDivision({ entryKind: 'doubles', capacity: 4 });
+    const captain = randomUUID();
+    const partner = randomUUID();
+    const entry = await registration.register(
+      entrant(captain),
+      t.id,
+      t.divisionId,
+      { partnerEmail: 'Partner@Example.com' },
+      NOW,
+    );
+    const invited = entry.members.find((member) => member.role === 'partner');
+    expect(invited).toMatchObject({ userId: null, status: 'invited' });
+    const [row] = (await dataSource.query(
+      `SELECT id, invite_token_hash, invite_email_encrypted, invite_email_index
+         FROM tournament_entry_members WHERE entry_id = $1 AND role = 'partner'`,
+      [entry.id],
+    )) as {
+      id: string;
+      invite_token_hash: string;
+      invite_email_encrypted: Buffer;
+      invite_email_index: string;
+    }[];
+    const token = tokenFromTrigger(String(row?.id));
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+    expect(row?.invite_token_hash).toBe(inviteTokenHash(token));
+    expect(row?.invite_token_hash).not.toContain(token);
+    expect(row?.invite_email_index).toBe('index:partner@example.com');
+    expect(
+      vault.open('tournament_entry_members.email', row?.invite_email_encrypted as Buffer),
+    ).toBe('partner@example.com');
+
+    const claimed = await registration.claim(entrant(partner), t.id, token, NOW);
+    expect(claimed.admission).toBe('confirmed');
+    const [after] = (await dataSource.query(
+      `SELECT user_id, status, invite_token_hash, invite_email_encrypted, invite_email_index
+         FROM tournament_entry_members WHERE id = $1`,
+      [row?.id],
+    )) as Record<string, unknown>[];
+    expect(after).toEqual({
+      user_id: partner,
+      status: 'accepted',
+      invite_token_hash: null,
+      invite_email_encrypted: null,
+      invite_email_index: null,
+    });
+
+    // A token works once.
+    await expect(registration.claim(entrant(randomUUID()), t.id, token, NOW)).rejects.toMatchObject(
+      { reason: 'not_found' },
+    );
+    // The confirmation was enqueued exactly once, keyed on the entry.
+    expect(
+      triggers.filter((trigger) => trigger.idempotencyKey === `tournament-confirmed:${entry.id}`),
+    ).toHaveLength(1);
+    expect(
+      triggers.filter(
+        (trigger) => trigger.idempotencyKey === `tournament-partner-invite-email:${row?.id}`,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        templateKey: 'events.tournament_partner_invited_email',
+        recipients: [{ email: 'partner@example.com' }],
+      }),
+    ]);
+
+    // An address is held only on a row with no account.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE tournament_entry_members SET invite_email_encrypted = '\\x00', invite_email_index = 'x'
+            WHERE id = $1`,
+          [row?.id],
+        ),
+      ),
+    ).toBe('23514');
+  });
+
+  it('refuses a lapsed emailed invitation, and erasing the captain forgets the address', async () => {
+    const t = await openDivision({ entryKind: 'doubles', capacity: 4 });
+    const captain = randomUUID();
+    const entry = await registration.register(
+      entrant(captain),
+      t.id,
+      t.divisionId,
+      { partnerEmail: 'late@example.com' },
+      NOW,
+    );
+    const [row] = (await dataSource.query(
+      `SELECT id FROM tournament_entry_members WHERE entry_id = $1 AND role = 'partner'`,
+      [entry.id],
+    )) as { id: string }[];
+    const token = tokenFromTrigger(String(row?.id));
+    const later = new Date(NOW.getTime() + 30 * 24 * 3_600_000);
+    await expect(
+      registration.claim(entrant(randomUUID()), t.id, token, later),
+    ).rejects.toMatchObject({ reason: 'invite_expired' });
+
+    await contributor.erase(captain, NOW);
+    const [forgotten] = (await dataSource.query(
+      `SELECT status, invite_token_hash, invite_email_encrypted FROM tournament_entry_members
+        WHERE id = $1`,
+      [row?.id],
+    )) as Record<string, unknown>[];
+    expect(forgotten).toEqual({
+      status: 'declined',
+      invite_token_hash: null,
+      invite_email_encrypted: null,
+    });
+  });
+
+  it('cancels a published division nobody holds a place in, and refuses one with entries', async () => {
+    const t = await openDivision({ entryKind: 'singles', capacity: 4 });
+    const empty = await organizer.removeDivision(actor, t.id, t.divisionId, NOW);
+    expect(empty.divisions[0]?.status).toBe('cancelled');
+
+    const busy = await openDivision({ entryKind: 'singles', capacity: 4 });
+    await registration.register(entrant(randomUUID()), busy.id, busy.divisionId, {}, NOW);
+    await registration.register(entrant(randomUUID()), busy.id, busy.divisionId, {}, NOW);
+    await expect(
+      organizer.removeDivision(actor, busy.id, busy.divisionId, NOW),
+    ).rejects.toMatchObject({ reason: 'division_has_entries' });
+    await expect(
+      organizer.updateDivision(actor, busy.id, busy.divisionId, { capacity: 1 }),
+    ).rejects.toMatchObject({ reason: 'capacity_below_held' });
+    const raised = await organizer.updateDivision(actor, busy.id, busy.divisionId, {
+      name: 'Singles, renamed',
+      capacity: 6,
+    });
+    expect(raised.divisions[0]).toMatchObject({ name: 'Singles, renamed', capacity: 6 });
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

@@ -288,7 +288,7 @@ describe('<RegisterForm>', () => {
       ok: false,
       message: 'no',
       fieldErrors: [],
-      code: 'tournament:paid_entry_not_available',
+      code: 'tournament:partner_invalid',
     });
     wrap(
       <RegisterForm {...base} entryKind="doubles" friends={[{ userId: PARTNER, name: 'Bea' }]} />,
@@ -307,7 +307,7 @@ describe('<RegisterForm>', () => {
     expect(first.get('divisionId')).toBe(DIVISION);
     expect(typeof first.get('idempotencyKey')).toBe('string');
     expect((await screen.findByTestId('tournament-refusal')).textContent).toMatch(
-      /Paid entry opens soon/u,
+      /That partner can’t be named here/u,
     );
     // The refusal kept the box.
     expect((box as HTMLInputElement).value).toBe(`https://jeiger.com/u/${PARTNER}`);
@@ -316,6 +316,25 @@ describe('<RegisterForm>', () => {
     await waitFor(() => expect(registerEntry).toHaveBeenCalledTimes(2));
     const second = registerEntry.mock.calls[1]?.[1] as FormData;
     expect(second.get('idempotencyKey')).toBe(first.get('idempotencyKey'));
+  });
+
+  it('doubles offers an email invitation and sends the address typed (TASK-244i)', async () => {
+    registerEntry.mockResolvedValue({ ok: true, data: null });
+    wrap(<RegisterForm {...base} entryKind="doubles" />);
+    const form = screen.getByRole('form', { name: 'Register for Open' });
+    const email = within(form).getByLabelText('Or invite your partner by email');
+    expect(email).toHaveAttribute('type', 'email');
+    (email as HTMLInputElement).value = 'bea@example.com';
+    fireEvent.click(within(form).getByRole('button', { name: 'Register and invite partner' }));
+    await waitFor(() => expect(registerEntry).toHaveBeenCalledTimes(1));
+    const sent = registerEntry.mock.calls[0]?.[1] as FormData;
+    expect(sent.get('partnerEmail')).toBe('bea@example.com');
+    expect(sent.get('partnerAccount')).toBe('');
+  });
+
+  it('a singles form has no email box', () => {
+    wrap(<RegisterForm {...base} entryKind="singles" />);
+    expect(screen.queryByLabelText('Or invite your partner by email')).toBeNull();
   });
 
   it('a full division says registering joins the waitlist', () => {

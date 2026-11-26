@@ -10,6 +10,13 @@
  * `TOURNAMENT_TRANSITIONS` (`lifecycleMoves`), seeds until the draw, and the
  * draw once locked. Every press is judged by the API; a refusal is worded in
  * place and the form keeps what was typed.
+ *
+ * TASK-244i: a draft picks its ruleset (`GET /tournament-rulesets`) and shows
+ * that ruleset's rules; after publishing, a division's name and capacity stay
+ * editable until the draw (`divisionEditMode`), a division is removable while it
+ * holds no place (`canRemoveDivision`), the offline shares waiting for the
+ * organizer are listed with Mark paid / Mark refunded (`offlineSharesToMark`),
+ * and this tournament's fee bill is shown with Pay now.
  */
 
 import type { Metadata, Route } from 'next';
@@ -30,22 +37,36 @@ import {
   CancelTournamentForm,
   DivisionForm,
   LifecycleControls,
+  RemoveDivisionForm,
   RemoveStaffForm,
   SeedForm,
   TournamentDraftForm,
 } from '@/components/tournaments/organizer-forms';
+import { FeeBillsList, OfflineShareForm } from '@/components/tournaments/organizer-money';
+import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { glassPanel } from '@/lib/glass';
 import {
+  canRemoveDivision,
+  divisionEditMode,
   hasDraw,
   isBeforeDraw,
+  isInvitedByEmail,
   lifecycleMoves,
+  offlineSharesToMark,
+  payerName,
   tournamentHref,
   type LifecycleMove,
 } from '@/lib/tournament-view';
 import { csrfToken } from '@/lib/server/csrf';
 import { profilesById } from '@/lib/server/messaging';
-import { divisionDraw, divisionEntries, manageTournament } from '@/lib/server/tournaments';
+import {
+  divisionDraw,
+  divisionEntries,
+  manageTournament,
+  myTournamentFeeBills,
+  tournamentRulesets,
+} from '@/lib/server/tournaments';
 
 interface PageProps {
   readonly params: Promise<{ tournamentId: string }>;
@@ -75,26 +96,38 @@ export default async function ManageTournamentPage({
   const drawn = hasDraw(tournament.status);
   const draft = tournament.status === 'draft';
   const divisions = tournament.divisions.toSorted((a, b) => a.ordinal - b.ordinal);
-  const [t, tStatus, tKind, tFormat, tAdmission, csrf, staffNames, draws] = await Promise.all([
-    getTranslations('tournaments.manage'),
-    getTranslations('tournaments.status'),
-    getTranslations('tournaments.entryKind'),
-    getTranslations('tournaments.format'),
-    getTranslations('tournaments.admission'),
-    csrfToken(),
-    profilesById(staff.map((member) => member.userId)).catch(
-      () => new Map<string, ProfilePreview>(),
-    ),
-    drawn
-      ? Promise.all(
-          divisions.map(async (division) => ({
-            divisionId: division.id,
-            entries: await divisionEntries(tournament.id, division.id),
-            stages: await divisionDraw(tournament.id, division.id),
-          })),
-        )
-      : Promise.resolve([]),
-  ]);
+  const [t, tStatus, tKind, tFormat, tAdmission, csrf, staffNames, draws, rulesets, bills] =
+    await Promise.all([
+      getTranslations('tournaments.manage'),
+      getTranslations('tournaments.status'),
+      getTranslations('tournaments.entryKind'),
+      getTranslations('tournaments.format'),
+      getTranslations('tournaments.admission'),
+      csrfToken(),
+      profilesById(staff.map((member) => member.userId)).catch(
+        () => new Map<string, ProfilePreview>(),
+      ),
+      drawn
+        ? Promise.all(
+            divisions.map(async (division) => ({
+              divisionId: division.id,
+              entries: await divisionEntries(tournament.id, division.id),
+              stages: await divisionDraw(tournament.id, division.id),
+            })),
+          )
+        : Promise.resolve([]),
+      draft ? tournamentRulesets(tournament.sport) : Promise.resolve([]),
+      myTournamentFeeBills(),
+    ]);
+  const draftRuleset = rulesets.find((ruleset) => ruleset.id === tournament.rulesetId);
+  const offline = offlineSharesToMark(entries);
+  const thisBill =
+    bills === null
+      ? null
+      : {
+          standing: bills.standing,
+          items: bills.items.filter((bill) => bill.tournamentId === tournament.id),
+        };
 
   const moves = lifecycleMoves(tournament.status);
   const forward = moves.filter(
@@ -152,6 +185,8 @@ export default async function ManageTournamentPage({
             csrf={csrf}
             tournamentId={tournament.id}
             sports={[tournament.sport]}
+            rulesets={rulesets}
+            rulesetId={tournament.rulesetId}
             timezones={
               zones.includes(tournament.timezone) ? zones : [tournament.timezone, ...zones]
             }
@@ -167,6 +202,18 @@ export default async function ManageTournamentPage({
               endTime: end?.time ?? '',
             }}
           />
+          {draftRuleset === undefined ? (
+            <p className="text-sm text-foreground-muted" data-testid="draft-ruleset-missing">
+              {t('rulesetMissing')}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
+              <h3 className="type-label">
+                {t('rulesetHeading', { name: draftRuleset.name, version: draftRuleset.version })}
+              </h3>
+              <RulesetSummary rules={draftRuleset.settings} testId="draft-ruleset-rules" />
+            </div>
+          )}
         </section>
       ) : null}
 
@@ -182,6 +229,7 @@ export default async function ManageTournamentPage({
         {divisions.map((division) => {
           const divisionEntriesList = entriesOf(division.id);
           const draw = draws.find((item) => item.divisionId === division.id);
+          const editMode = divisionEditMode(tournament.status, division);
           return (
             <article
               key={division.id}
@@ -199,20 +247,25 @@ export default async function ManageTournamentPage({
                   <span>
                     {t('places', { taken: division.placesTaken, capacity: division.capacity })}
                   </span>
+                  {division.status === 'cancelled' ? <Badge size="sm">{t('removed')}</Badge> : null}
                 </p>
               </div>
-              {draft ? (
+              {editMode === 'none' ? null : (
                 <DivisionForm
                   csrf={csrf}
                   tournamentId={tournament.id}
                   division={division}
                   currency={tournament.currency}
+                  mode={editMode}
                   feeText={
                     division.entryFeeMinor === 0
                       ? ''
                       : minorToMajorString(division.entryFeeMinor, digits)
                   }
                 />
+              )}
+              {canRemoveDivision(tournament.status, division) ? (
+                <RemoveDivisionForm csrf={csrf} tournamentId={tournament.id} division={division} />
               ) : null}
 
               {draft ? null : (
@@ -230,6 +283,11 @@ export default async function ManageTournamentPage({
                         >
                           <p className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold">{entry.displayName}</span>
+                            {entry.members.some(isInvitedByEmail) ? (
+                              <span className="text-foreground-muted">
+                                {t('entrants.emailInvite')}
+                              </span>
+                            ) : null}
                             <Badge size="sm">{tAdmission(entry.admission)}</Badge>
                             {entry.seed === null ? null : (
                               <span className="text-foreground-muted">
@@ -280,6 +338,41 @@ export default async function ManageTournamentPage({
           </section>
         ) : null}
       </section>
+
+      {draft ? null : (
+        <section
+          aria-labelledby="money-heading"
+          className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+          data-testid="manage-money"
+        >
+          <h2 id="money-heading" className="type-h3">
+            {t('money.heading')}
+          </h2>
+          <h3 className="type-label">{t('money.offline')}</h3>
+          {offline.length === 0 ? (
+            <p className="text-sm text-foreground-muted">{t('money.noneOffline')}</p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {offline.map((row) => (
+                <li key={`${row.payment.id}-${row.mark}`}>
+                  <OfflineShareForm
+                    csrf={csrf}
+                    tournamentId={tournament.id}
+                    row={row}
+                    payer={payerName(row.entry, row.payment)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3 className="type-label">{t('money.feeBill')}</h3>
+          {thisBill === null ? (
+            <p className="text-sm text-foreground-muted">{t('money.billsUnreadable')}</p>
+          ) : (
+            <FeeBillsList csrf={csrf} bills={thisBill} tournamentId={tournament.id} />
+          )}
+        </section>
+      )}
 
       <section
         aria-labelledby="staff-heading"

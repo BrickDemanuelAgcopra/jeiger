@@ -5531,7 +5531,22 @@
       "organizing": "Organizas",
       "couldNotRead": "No se pudo leer esta lista ahora. Actualiza para intentarlo de nuevo.",
       "noneEntered": "Aún no te has inscrito en ningún torneo.",
-      "noneOrganized": "Aún no has creado ningún torneo."
+      "noneOrganized": "Aún no has creado ningún torneo.",
+      "introVisitor": "Torneos con inscripción abierta. Inicia sesión para inscribirte.",
+      "signIn": "Inicia sesión",
+      "signInWhy": "para inscribirte, ver tus inscripciones y organizar tus propios torneos.",
+      "feeBills": "Facturas de comisiones",
+      "open": {
+        "heading": "Torneos abiertos",
+        "filterLabel": "Filtrar torneos abiertos",
+        "sport": "Deporte",
+        "anySport": "Cualquier deporte",
+        "filter": "Mostrar",
+        "none": "Ningún torneo admite inscripciones ahora mismo.",
+        "when": "{date} · {region} · {divisions, plural, one {# división} other {# divisiones}}",
+        "by": "de {name}",
+        "more": "Más torneos"
+      }
     },
     "new": {
       "heading": "Nuevo torneo",
@@ -5596,7 +5611,6 @@
       "already_entered": "Ya estás inscrito en esta división.",
       "offer_expired": "Esa oferta ha caducado.",
       "invite_expired": "Esa invitación ha caducado.",
-      "paid_entry_not_available": "La inscripción de pago llegará pronto. Una división con cuota aún no admite inscripciones.",
       "no_ruleset": "Aún no hay un reglamento publicado para este deporte.",
       "ruleset_mismatch": "Ese reglamento no es de este deporte.",
       "invalid_settings": "No se pudo leer la configuración del reglamento.",
@@ -5607,7 +5621,18 @@
       "too_few_entries": "Cada división necesita al menos dos inscripciones confirmadas antes del sorteo.",
       "partner_required": "Una inscripción de dobles necesita pareja.",
       "partner_invalid": "No se puede nombrar a esa pareja aquí. Revisa el enlace y que no sea el tuyo.",
-      "window_invalid": "Revisa las fechas: el torneo debe terminar después de empezar."
+      "window_invalid": "Revisa las fechas: el torneo debe terminar después de empezar.",
+      "rail_unavailable": "Aquí no se puede pagar la inscripción de esa forma.",
+      "payee_unpayable": "El organizador aún no puede cobrar con tarjeta. Inténtalo más tarde.",
+      "hold_expired": "Se acabó el plazo para pagar esta plaza.",
+      "payments_unavailable": "Los pagos con tarjeta no están disponibles ahora. No se cobró nada.",
+      "payments_frozen": "Los pagos de esta cuenta están en pausa. Contacta con soporte.",
+      "offline_fees_need_card": "Guarda una tarjeta para las comisiones de la plataforma antes de publicar una división que se paga fuera de línea.",
+      "fee_bill_past_due": "Hay una factura de comisiones vencida. Págala antes de publicar un torneo con cuota.",
+      "fee_bill_declined": "Tu tarjeta fue rechazada o no hay ninguna guardada. No se cobró nada.",
+      "division_has_entries": "Esta división tiene plazas ocupadas, así que no se puede quitar.",
+      "division_locked": "Tras publicar, solo se pueden cambiar el nombre y la capacidad de una división.",
+      "capacity_below_held": "La capacidad no puede quedar por debajo de las plazas ya ocupadas."
     },
     "fieldErrors": {
       "summary": "Revisa las casillas marcadas.",
@@ -5631,7 +5656,10 @@
       "role": "Elige un rol.",
       "partnerAccount": "Elige a tu pareja o pega el enlace a su perfil.",
       "confirm": "Confirma la cancelación.",
-      "reason": "El motivo debe tener menos de 500 caracteres."
+      "reason": "El motivo debe tener menos de 500 caracteres.",
+      "partnerEmail": "Escribe el correo de tu pareja, o déjalo vacío para nombrarla por enlace.",
+      "rulesetId": "Elige un reglamento.",
+      "reference": "Escribe el número de recibo o la referencia de la transferencia."
     },
     "register": {
       "teamLater": "Las inscripciones por equipos llegarán más adelante.",
@@ -5644,7 +5672,9 @@
       "fullWaitlist": "Todas las plazas están ocupadas. Al inscribirte entras en la lista de espera y se te ofrece una plaza cuando quede libre.",
       "joinWaitlist": "Unirse a la lista de espera",
       "registerDoubles": "Inscribirse e invitar a la pareja",
-      "register": "Inscribirse"
+      "register": "Inscribirse",
+      "partnerEmail": "O invita a tu pareja por correo",
+      "partnerEmailHint": "Le enviamos un enlace para aceptar. Su dirección nunca se muestra."
     },
     "entry": {
       "member": "{name} · {role} · {status}",
@@ -5666,7 +5696,8 @@
         "decline_partner": "Rechazar invitación",
         "accept_offer": "Ocupar la plaza",
         "withdraw": "Retirarse"
-      }
+      },
+      "invitedByEmail": "Pareja invitada por correo"
     },
     "draw": {
       "none": "El cuadro aún no está listo.",
@@ -5717,7 +5748,10 @@
       "currencyHint": "Tres letras, como EUR.",
       "rulesNote": "Se aplica el reglamento publicado actual del deporte, que queda fijado en el torneo al publicarlo.",
       "create": "Crear borrador",
-      "save": "Guardar datos"
+      "save": "Guardar datos",
+      "ruleset": "Reglamento",
+      "rulesetOption": "{name} (versión {version})",
+      "rulesetNote": "El reglamento que elijas queda fijado en el torneo al publicarlo."
     },
     "division": {
       "addLabel": "Añadir una división",
@@ -5732,7 +5766,17 @@
       "qualifiersPerPool": "Pasan de cada grupo",
       "thirdPlace": "Jugar partido por el tercer puesto",
       "add": "Añadir división",
-      "save": "Guardar división"
+      "save": "Guardar división",
+      "capacityHeld": "{held, plural, =0 {Aún no hay plazas ocupadas.} one {# plaza ocupada; la capacidad no puede bajar de ahí.} other {# plazas ocupadas; la capacidad no puede bajar de ahí.}}",
+      "limitedNote": "Publicado: ahora solo se pueden cambiar el nombre y la capacidad.",
+      "remove": {
+        "start": "Quitar {name}",
+        "label": "Quitar {name}",
+        "warning": "¿Quitar esta división? No se puede deshacer.",
+        "warningWaitlist": "¿Quitar esta división? Todos los de su lista de espera salen de ella. No se puede deshacer.",
+        "confirm": "Sí, quitarla",
+        "keep": "Mantenerla"
+      }
     },
     "manage": {
       "heading": "Consola del organizador",
@@ -5776,7 +5820,8 @@
         "seed": "Cabeza de serie {seed}",
         "seedLabel": "Cabeza de serie de {name}",
         "seedFor": "Cabeza de serie · {name}",
-        "saveSeed": "Guardar"
+        "saveSeed": "Guardar",
+        "emailInvite": "pareja invitada por correo"
       },
       "staff": {
         "heading": "Equipo",
@@ -5793,6 +5838,25 @@
         },
         "add": "Añadir al equipo",
         "remove": "Quitar a {name}"
+      },
+      "removed": "Quitada",
+      "rulesetHeading": "Reglas: {name} (versión {version})",
+      "rulesetMissing": "El reglamento de este borrador ya no está publicado. Elige otro antes de publicar.",
+      "money": {
+        "heading": "Dinero",
+        "offline": "Pagos fuera de línea",
+        "noneOffline": "Nada que marcar ahora.",
+        "owes": "{name} ({entry}) debe {amount}.",
+        "refundOwed": "Devuelve {amount} a {name} ({entry}).",
+        "formerPlayer": "Un antiguo jugador",
+        "reference": "Referencia",
+        "referenceHint": "Un número de recibo o la referencia de la transferencia. Obligatoria.",
+        "markPaid": "Marcar como pagada",
+        "markRefunded": "Marcar como reembolsada",
+        "markPaidLabel": "Marcar como pagada la parte de {name} ({entry})",
+        "markRefundedLabel": "Marcar como devuelto el reembolso de {name} ({entry})",
+        "feeBill": "Factura de comisiones de la plataforma",
+        "billsUnreadable": "Tus facturas de comisiones no se pueden leer ahora."
       }
     },
     "page": {
@@ -5821,7 +5885,6 @@
       "free": "Inscripción gratuita",
       "fee": "Inscripción {amount}",
       "yourEntry": "Tu inscripción",
-      "paidSoon": "La inscripción de pago llegará pronto.",
       "signInToRegister": "Inicia sesión para inscribirte",
       "closedNote": {
         "draft": "Aún no está publicado.",
@@ -5833,7 +5896,53 @@
         "completed": "El torneo ha terminado.",
         "cancelled": "El torneo se canceló.",
         "archived": "El torneo está archivado."
-      }
+      },
+      "organizedByUnknown": "El organizador ya no está en JEIGER.",
+      "paidNote": "La cuota es por jugador. Tu plaza queda reservada mientras pagas."
+    },
+    "payment": {
+      "yourShare": "Tu parte: {amount} ({status}).",
+      "status": {
+        "not_required": "nada que pagar",
+        "pending": "por pagar",
+        "paid": "pagada",
+        "refund_pending": "reembolso en curso",
+        "refunded": "reembolsada",
+        "failed": "pago fallido"
+      },
+      "dueBy": "La plaza se reserva hasta el {at}. Si no se paga antes, pasa a la lista de espera.",
+      "offline": "Esta inscripción se paga fuera de línea. Paga al organizador como te indique; él la marca como pagada y tu inscripción queda confirmada.",
+      "noPayments": "Los pagos con tarjeta aún no están configurados aquí.",
+      "payMine": "Pagar {amount}",
+      "payPartner": "Pagar la parte de {name} ({amount})",
+      "partner": "tu pareja",
+      "payFailed": "El pago no se completó. No se cobró nada."
+    },
+    "join": {
+      "heading": "Invitación a un torneo",
+      "formLabel": "Aceptar la invitación",
+      "intro": "Te han invitado a jugar dobles en {title}.",
+      "viewTournament": "Ver el torneo",
+      "unreadable": "Este torneo no se puede mostrar ahora.",
+      "broken": "Este enlace de invitación está incompleto. Vuelve a abrir el enlace de tu correo.",
+      "signInFirst": "Inicia sesión o crea una cuenta para aceptar. Después vuelves aquí.",
+      "signIn": "Iniciar sesión",
+      "register": "Crear una cuenta",
+      "accept": "Aceptar invitación"
+    },
+    "feeBills": {
+      "none": "No hay facturas de comisiones.",
+      "pastDue": "Hay una factura de comisiones vencida. Hasta que la pagues, no puedes publicar un torneo con cuota.",
+      "status": {
+        "pending": "Pendiente",
+        "paid": "Pagada",
+        "failed": "Vencida",
+        "waived": "Condonada",
+        "none": "Nada que pagar"
+      },
+      "waivedBecause": "Condonada: {reason}",
+      "payLabel": "Pagar la factura de comisiones de {title}",
+      "payNow": "Pagar {amount} ahora"
     }
   }
 }

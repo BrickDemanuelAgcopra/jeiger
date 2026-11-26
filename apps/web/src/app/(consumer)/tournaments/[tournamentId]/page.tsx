@@ -9,10 +9,12 @@
  *
  * The rules are the **frozen snapshot** (`rulesetSnapshot`, q1353), never the
  * ruleset row. Each division says its entry kind, places held of its capacity,
- * its fee (free or a price — paid entry is TASK-244c's, so the API answers
- * `paid_entry_not_available` and the form words it), the viewer's own entry
- * with the controls `entryControlsFor` offers at the server's `now`, and, once
- * the draw is locked, its bracket or pools.
+ * its fee (free or a price per player), the viewer's own entry with the
+ * controls `entryControlsFor` offers at the server's `now` — and, while a paid
+ * entry holds its place waiting for payment, what the viewer owes, by when and
+ * the card checkout or the offline instructions (TASK-244i) — and, once the
+ * draw is locked, its bracket or pools. The organizer is named from the view's
+ * own `organizerName` (TASK-244i), read by the API through the profile port.
  */
 
 import type { Metadata, Route } from 'next';
@@ -27,6 +29,8 @@ import {
   RegisterForm,
   type PartnerChoice,
 } from '@/components/tournaments/entry-controls';
+import { EntryPayment } from '@/components/tournaments/entry-payment';
+import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { glassPanel } from '@/lib/glass';
 import {
@@ -38,7 +42,8 @@ import {
 } from '@/lib/tournament-view';
 import { csrfToken } from '@/lib/server/csrf';
 import { profilesById } from '@/lib/server/messaging';
-import { myProfile, profile } from '@/lib/server/profile';
+import { stripePublishableKey } from '@/lib/server/env';
+import { myProfile } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
 import { friends } from '@/lib/server/social';
 import {
@@ -72,15 +77,6 @@ function formatWindow(tournament: TournamentView, locale: string): string {
   return format.formatRange(new Date(tournament.startsAt), new Date(tournament.endsAt));
 }
 
-async function organizerName(userId: string | null): Promise<string | null> {
-  if (userId === null) return null;
-  try {
-    return (await profile(userId))?.displayName ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** The viewer's friends, by name, for the doubles partner picker. */
 async function partnerChoices(): Promise<PartnerChoice[]> {
   try {
@@ -111,44 +107,31 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
 
   const registering = tournament.status === 'registration_open';
   const drawn = hasDraw(tournament.status);
-  const [
-    t,
-    tStatus,
-    tSport,
-    tKind,
-    tFormat,
-    locale,
-    me,
-    mine,
-    csrf,
-    organizer,
-    partners,
-    divisions,
-  ] = await Promise.all([
-    getTranslations('tournaments.page'),
-    getTranslations('tournaments.status'),
-    getTranslations('tournaments.sport'),
-    getTranslations('tournaments.entryKind'),
-    getTranslations('tournaments.format'),
-    getLocale(),
-    signedIn ? myProfile() : Promise.resolve(null),
-    signedIn ? myTournamentEntries() : Promise.resolve({ ok: true, items: [] }),
-    csrfToken(),
-    organizerName(tournament.organizerUserId),
-    signedIn && registering && tournament.divisions.some((d) => d.entryKind === 'doubles')
-      ? partnerChoices()
-      : Promise.resolve([]),
-    Promise.all(
-      tournament.divisions
-        .filter((division) => division.status !== 'cancelled')
-        .toSorted((a, b) => a.ordinal - b.ordinal)
-        .map(async (division) => ({
-          division,
-          entries: drawn ? await divisionEntries(tournament.id, division.id) : [],
-          stages: drawn ? await divisionDraw(tournament.id, division.id) : [],
-        })),
-    ),
-  ]);
+  const [t, tStatus, tSport, tKind, tFormat, locale, me, mine, csrf, partners, divisions] =
+    await Promise.all([
+      getTranslations('tournaments.page'),
+      getTranslations('tournaments.status'),
+      getTranslations('tournaments.sport'),
+      getTranslations('tournaments.entryKind'),
+      getTranslations('tournaments.format'),
+      getLocale(),
+      signedIn ? myProfile() : Promise.resolve(null),
+      signedIn ? myTournamentEntries() : Promise.resolve({ ok: true, items: [] }),
+      csrfToken(),
+      signedIn && registering && tournament.divisions.some((d) => d.entryKind === 'doubles')
+        ? partnerChoices()
+        : Promise.resolve([]),
+      Promise.all(
+        tournament.divisions
+          .filter((division) => division.status !== 'cancelled')
+          .toSorted((a, b) => a.ordinal - b.ordinal)
+          .map(async (division) => ({
+            division,
+            entries: drawn ? await divisionEntries(tournament.id, division.id) : [],
+            stages: drawn ? await divisionDraw(tournament.id, division.id) : [],
+          })),
+      ),
+    ]);
   const viewerId = me?.userId ?? null;
   const myEntries = mine.items
     .filter((item) => item.entry.tournamentId === tournament.id)
@@ -157,6 +140,7 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
   const rules = tournament.rulesetSnapshot;
   const isOrganizer = viewerId !== null && viewerId === tournament.organizerUserId;
   const signInHref = `/login?next=${encodeURIComponent(tournamentHref(tournament.id))}` as Route;
+  const publishableKey = stripePublishableKey();
 
   return (
     <div className="flex flex-col gap-6">
@@ -169,9 +153,11 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
         </p>
         <h1 className="type-h1 text-pretty">{tournament.title}</h1>
         <p className="text-sm">{formatWindow(tournament, locale)}</p>
-        {organizer === null ? null : (
-          <p className="text-sm text-foreground-muted">{t('organizedBy', { name: organizer })}</p>
-        )}
+        <p className="text-sm text-foreground-muted" data-testid="tournament-organizer">
+          {tournament.organizerName === null
+            ? t('organizedByUnknown')
+            : t('organizedBy', { name: tournament.organizerName })}
+        </p>
         {tournament.description === null ? null : (
           <p className="whitespace-pre-line text-sm">{tournament.description}</p>
         )}
@@ -192,35 +178,7 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
           <h2 id="rules-heading" className="type-h3">
             {t('rules.heading')}
           </h2>
-          <dl
-            className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2"
-            data-testid="tournament-rules"
-          >
-            <div>
-              <dt className="text-foreground-muted">{t('rules.scoring')}</dt>
-              <dd>{t(`rules.scoringKind.${rules.scoring}`)}</dd>
-            </div>
-            <div>
-              <dt className="text-foreground-muted">{t('rules.games')}</dt>
-              <dd>
-                {t('rules.bestOf', { games: rules.gamesPerMatch })}
-                {rules.finalGamesPerMatch === null
-                  ? null
-                  : ` · ${t('rules.finalBestOf', { games: rules.finalGamesPerMatch })}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-foreground-muted">{t('rules.pointsToWin')}</dt>
-              <dd>
-                {t('rules.points', { points: rules.pointsToWin, winBy: rules.winBy })}
-                {rules.pointCap === null ? null : ` · ${t('rules.cap', { cap: rules.pointCap })}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-foreground-muted">{t('rules.matchLength')}</dt>
-              <dd>{t('rules.minutes', { minutes: rules.matchMinutes })}</dd>
-            </div>
-          </dl>
+          <RulesetSummary rules={rules} />
         </section>
       )}
 
@@ -276,6 +234,14 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                     controls={entryControlsFor(myEntry, viewerId, tournament.status, now)}
                     timezone={tournament.timezone}
                   />
+                  <EntryPayment
+                    csrf={csrf}
+                    tournamentId={tournament.id}
+                    entry={myEntry}
+                    viewerId={viewerId}
+                    timezone={tournament.timezone}
+                    publishableKey={publishableKey}
+                  />
                 </div>
               )}
 
@@ -283,7 +249,7 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                 signedIn ? (
                   <div className="flex flex-col gap-2 border-t border-border pt-3">
                     {division.entryFeeMinor > 0 ? (
-                      <p className="text-xs text-foreground-muted">{t('paidSoon')}</p>
+                      <p className="text-xs text-foreground-muted">{t('paidNote')}</p>
                     ) : null}
                     <RegisterForm
                       csrf={csrf}

@@ -294,11 +294,29 @@ export interface PaymentPatch {
 
 export interface NewMember {
   readonly entryId: string;
-  readonly userId: string;
+  /** `null` for a partner invited by email until somebody claims it (TASK-244i). */
+  readonly userId: string | null;
   readonly displayName: string;
   readonly role: TournamentMemberRole;
   readonly status: TournamentMemberStatus;
   readonly inviteExpiresAt: Date | null;
+  /** TASK-244i: the SHA-256 (hex) of the emailed invitation's token; never the token. */
+  readonly inviteTokenHash?: string;
+  /** TASK-244i: the invitee's address, sealed by `CONTACT_VAULT` (`tournament_entry_members.email`). */
+  readonly inviteEmail?: { readonly envelope: Buffer; readonly index: string };
+}
+
+/** TASK-244i: what a public browse asks for (`GET /tournaments`). */
+export interface TournamentBrowseFilter {
+  /** The sports whose flags are on for the viewer; empty answers nothing. */
+  readonly sports: readonly TournamentSport[];
+  readonly statuses: readonly TournamentStatus[];
+  readonly region?: string;
+  readonly from?: Date;
+  readonly to?: Date;
+  /** The row the page continues after: `(starts_at, id)` strictly greater. */
+  readonly after?: { readonly startsAt: Date; readonly id: string };
+  readonly limit: number;
 }
 
 export interface NewStage {
@@ -802,6 +820,35 @@ export class TournamentStore {
     return { items: rows.map(tournamentOf), total: Number(counted[0]?.['total'] ?? 0) };
   }
 
+  /**
+   * TASK-244i (q1365): one page of published tournaments, soonest first, keyed
+   * on `(starts_at, id)` after the cursor row the service looked up.
+   */
+  async browseTournaments(db: Db, filter: TournamentBrowseFilter): Promise<TournamentRow[]> {
+    if (filter.sports.length === 0) return [];
+    const rows = (await db.query(
+      `SELECT ${TOURNAMENT_COLUMNS} FROM tournaments
+        WHERE sport = ANY($1::text[]) AND status = ANY($2::text[])
+          AND ($3::text IS NULL OR region = $3)
+          AND ($4::timestamptz IS NULL OR starts_at >= $4)
+          AND ($5::timestamptz IS NULL OR starts_at < $5)
+          AND ($6::timestamptz IS NULL OR (starts_at, id) > ($6::timestamptz, $7::uuid))
+        ORDER BY starts_at, id
+        LIMIT $8`,
+      [
+        filter.sports,
+        filter.statuses,
+        filter.region ?? null,
+        filter.from ?? null,
+        filter.to ?? null,
+        filter.after?.startsAt ?? null,
+        filter.after?.id ?? null,
+        filter.limit,
+      ],
+    )) as Raw[];
+    return rows.map(tournamentOf);
+  }
+
   /** Tournaments organized by a person, any status (erasure, export). */
   async tournamentsOrganizedBy(db: Db, userId: string): Promise<TournamentRow[]> {
     const rows = (await db.query(
@@ -890,6 +937,16 @@ export class TournamentStore {
     )) as Raw[];
     const row = rows[0];
     return row === undefined ? null : divisionOf(row);
+  }
+
+  /** TASK-244i: remove a draft's division (a draft has no entries). */
+  async deleteDivision(db: Db, divisionId: string): Promise<boolean> {
+    const rows = (await db.query(
+      `WITH gone AS (DELETE FROM tournament_divisions WHERE id = $1 RETURNING 1)
+       SELECT count(*)::int AS n FROM gone`,
+      [divisionId],
+    )) as Raw[];
+    return Number(rows[0]?.['n'] ?? 0) > 0;
   }
 
   async setDivisionStatus(
@@ -1008,8 +1065,10 @@ export class TournamentStore {
   async insertMember(db: Db, input: NewMember): Promise<MemberRow> {
     const rows = (await db.query(
       `INSERT INTO tournament_entry_members (entry_id, user_id, display_name, role, status,
-         invite_expires_at, responded_at)
-       VALUES ($1, $2, $3, $4, $5::text, $6, CASE WHEN $5::text = 'accepted' THEN now() END)
+         invite_expires_at, responded_at, invite_token_hash, invite_email_encrypted,
+         invite_email_index)
+       VALUES ($1, $2, $3, $4, $5::text, $6, CASE WHEN $5::text = 'accepted' THEN now() END,
+               $7, $8, $9)
        RETURNING ${MEMBER_COLUMNS}`,
       [
         input.entryId,
@@ -1018,6 +1077,9 @@ export class TournamentStore {
         input.role,
         input.status,
         input.inviteExpiresAt,
+        input.inviteTokenHash ?? null,
+        input.inviteEmail?.envelope ?? null,
+        input.inviteEmail?.index ?? null,
       ],
     )) as Raw[];
     return memberOf(rows[0] ?? {});
@@ -1064,7 +1126,11 @@ export class TournamentStore {
     return row === undefined ? null : entryOf(row);
   }
 
-  /** Answer an invitation (or lapse it); `null` when the member was not `invited`. */
+  /**
+   * Answer an invitation (or lapse it); `null` when the member was not `invited`.
+   * An emailed invitation's token and sealed address go with the answer
+   * (TASK-244i): they are held only while the invitation stands.
+   */
   async answerMember(
     db: Db,
     memberId: string,
@@ -1074,11 +1140,60 @@ export class TournamentStore {
     const rows = (await db.query(
       `WITH changed AS (
          UPDATE tournament_entry_members
-            SET status = $2, responded_at = $3
+            SET status = $2, responded_at = $3, invite_token_hash = NULL,
+                invite_email_encrypted = NULL, invite_email_index = NULL
           WHERE id = $1 AND status = 'invited'
           RETURNING ${MEMBER_COLUMNS})
        SELECT * FROM changed`,
       [memberId, to, now],
+    )) as Raw[];
+    const row = rows[0];
+    return row === undefined ? null : memberOf(row);
+  }
+
+  /**
+   * TASK-244i: the open emailed invitation a token's hash names in a
+   * tournament, locked; `null` when there is none (never issued, already
+   * claimed or answered — a token works once).
+   */
+  async memberByInviteToken(
+    db: Db,
+    tournamentId: string,
+    tokenHash: string,
+  ): Promise<MemberRow | null> {
+    const rows = (await db.query(
+      `SELECT m.id, m.entry_id, m.user_id, m.display_name, m.role, m.status, m.invite_expires_at
+         FROM tournament_entry_members m
+         JOIN tournament_entries e ON e.id = m.entry_id
+         JOIN tournament_divisions d ON d.id = e.division_id
+        WHERE m.invite_token_hash = $1 AND d.tournament_id = $2 AND m.user_id IS NULL
+        FOR UPDATE OF m`,
+      [tokenHash, tournamentId],
+    )) as Raw[];
+    const row = rows[0];
+    return row === undefined ? null : memberOf(row);
+  }
+
+  /**
+   * TASK-244i: bind an emailed invitation to the account that claimed it. The
+   * token and the sealed address are forgotten in the same statement, so the
+   * link never works twice; `null` when somebody else claimed it first.
+   */
+  async claimMember(
+    db: Db,
+    memberId: string,
+    userId: string,
+    displayName: string,
+  ): Promise<MemberRow | null> {
+    const rows = (await db.query(
+      `WITH changed AS (
+         UPDATE tournament_entry_members
+            SET user_id = $2, display_name = $3, invite_token_hash = NULL,
+                invite_email_encrypted = NULL, invite_email_index = NULL
+          WHERE id = $1 AND user_id IS NULL AND status = 'invited'
+          RETURNING ${MEMBER_COLUMNS})
+       SELECT * FROM changed`,
+      [memberId, userId, displayName],
     )) as Raw[];
     const row = rows[0];
     return row === undefined ? null : memberOf(row);

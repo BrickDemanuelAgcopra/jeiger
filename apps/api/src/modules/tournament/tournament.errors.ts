@@ -54,7 +54,13 @@ export type TournamentRefusal =
   | 'too_few_entries'
   | 'partner_required'
   | 'partner_invalid'
-  | 'window_invalid';
+  | 'window_invalid'
+  /** TASK-244i (q1367): a published division changes only its name and capacity. */
+  | 'division_locked'
+  /** TASK-244i (q1367): a division with entries holding places is not removed. */
+  | 'division_has_entries'
+  /** TASK-244i (q1367): a capacity below the places already held. */
+  | 'capacity_below_held';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -64,6 +70,8 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'offer_expired',
   'invite_expired',
   'hold_expired',
+  'division_locked',
+  'division_has_entries',
 ]);
 
 export class TournamentRejectedError extends Error {

@@ -58,3 +58,16 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   refuse UPDATE and DELETE by trigger except an UPDATE that only nulls `actor_user_id`; the erasure
   contributor detaches entries and members (`Former player`), withdraws entries before the draw,
   cancels and detaches organized tournaments, and deletes staff rows.
+- **Notices decided in the transaction, sent after it (TASK-244i, q1368).** A service collects
+  `TournamentNotice`s (ids only, plus what exists nowhere else — an emailed token, a cancel's
+  reason) while it decides, including each settle pass's `offered` entries (`absorb`), and calls
+  `TournamentNotifier.send` **after the commit**; the notifier re-reads the committed rows and keys
+  each trigger on its subject (and its deadline where a later one is a new notice), and never
+  throws into the request. A new trigger is a catalogue key, `en` copy in `tournament-copy.ts` and a
+  notice kind — never a `trigger()` call inside a transaction.
+- **A bearer invitation to somebody with no account (TASK-244i, q1366).** The row is created with
+  `user_id` NULL, the token's SHA-256 under a partial unique index and the address sealed through
+  `CONTACT_VAULT`; every statement that ends the invitation (`answerMember`, `claimMember`, erasure)
+  nulls the token and the address in the same `UPDATE`, so a link works once and an address lives
+  only as long as the invitation. The claim binds the account first and then reuses the account
+  path (`answerPartner`), so there is one acceptance rule.

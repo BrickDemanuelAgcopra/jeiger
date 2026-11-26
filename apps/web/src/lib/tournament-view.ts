@@ -4,21 +4,26 @@
  *
  * No `server-only` and no `'use client'`: the pages, the Server Actions, the
  * client controls and the unit tests all import it. It holds the routes, the
- * one wire shape `@jeiger/contracts` does not name (the organizer's manage read),
- * which controls an entry offers its viewer, and how a draw is laid out as a
- * bracket or as pools.
+ * organizer's list page shape, which controls an entry offers its viewer, what
+ * a paid entry asks of whom (TASK-244i), and how a draw is laid out as a
+ * bracket or as pools. The organizer's manage read is `TournamentManageViewSchema`
+ * in `@jeiger/contracts` (TASK-244i), no longer composed here.
  */
 
 import { z } from 'zod';
 import {
+  TOURNAMENT_SPORT_FLAGS,
   TOURNAMENT_TRANSITIONS,
-  TournamentEntryViewSchema,
-  TournamentStaffViewSchema,
   TournamentViewSchema,
   canTransition,
+  isEmailInvitation,
   type DrawSource,
+  type TournamentDivisionView,
+  type TournamentEntryMemberView,
+  type TournamentEntryPaymentView,
   type TournamentEntryView,
   type TournamentMatchView,
+  type TournamentSport,
   type TournamentStageView,
   type TournamentStatus,
 } from '@jeiger/contracts';
@@ -34,22 +39,65 @@ export const tournamentHref = (tournamentId: string): `/tournaments/${string}` =
 export const tournamentManageHref = (tournamentId: string): `/tournaments/${string}/manage` =>
   `/tournaments/${encodeURIComponent(tournamentId)}/manage`;
 
-/* ------------------------------------------------------------- wire shapes */
+/** TASK-244i: where an emailed partner invitation lands (the token stays in the query). */
+export const tournamentJoinHref = (tournamentId: string): `/tournaments/${string}/join` =>
+  `/tournaments/${encodeURIComponent(tournamentId)}/join`;
 
-/**
- * `GET /me/tournaments/:id` — the organizer's read (`TournamentManageView` in
- * `tournament-organizer.service.ts`). The contracts package has no schema for
- * it, so it is composed here from the three strict views it is made of; a
- * field the API adds fails the parse rather than slipping through.
- */
-export const TournamentManageViewSchema = z
-  .object({
-    tournament: TournamentViewSchema,
-    entries: z.array(TournamentEntryViewSchema),
-    staff: z.array(TournamentStaffViewSchema),
-  })
-  .strict();
-export type TournamentManageView = z.infer<typeof TournamentManageViewSchema>;
+/* ------------------------------------------------------------------ browse */
+
+/** The sports a visitor may filter the open list by: those that have a flag (q1361). */
+export const BROWSABLE_SPORTS: readonly TournamentSport[] = (
+  Object.keys(TOURNAMENT_SPORT_FLAGS) as TournamentSport[]
+).filter((sport) => TOURNAMENT_SPORT_FLAGS[sport] !== undefined);
+
+/** How many open tournaments one page of the list asks for. */
+export const BROWSE_PAGE_SIZE = 20;
+
+/** A browse filter read from the page's query: unknown values are dropped, never forwarded. */
+export interface BrowseFilter {
+  readonly sport?: TournamentSport;
+  readonly cursor?: string;
+}
+
+const CURSOR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** One query value, or nothing for an absent or repeated parameter. */
+function one(value: string | readonly string[] | undefined): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+export function browseFilterOf(query: {
+  readonly sport?: string | readonly string[] | undefined;
+  readonly cursor?: string | readonly string[] | undefined;
+}): BrowseFilter {
+  const sport = one(query.sport);
+  const cursor = one(query.cursor);
+  return {
+    ...(sport !== undefined && (BROWSABLE_SPORTS as readonly string[]).includes(sport)
+      ? { sport: sport as TournamentSport }
+      : {}),
+    ...(cursor !== undefined && CURSOR.test(cursor) ? { cursor: cursor.toLowerCase() } : {}),
+  };
+}
+
+/** The API's browse query for a filter: open registration only (TASK-244i). */
+export function browseQueryOf(filter: BrowseFilter, limit: number): string {
+  const query = new URLSearchParams({ open: 'true', limit: String(limit) });
+  if (filter.sport !== undefined) query.set('sport', filter.sport);
+  if (filter.cursor !== undefined) query.set('cursor', filter.cursor);
+  return query.toString();
+}
+
+/** The list page's own link for a filter (the "more" link carries the cursor). */
+export function browseHref(filter: BrowseFilter): string {
+  const query = new URLSearchParams();
+  if (filter.sport !== undefined) query.set('sport', filter.sport);
+  if (filter.cursor !== undefined) query.set('cursor', filter.cursor);
+  const text = query.toString();
+  return text === '' ? TOURNAMENTS_PATH : `${TOURNAMENTS_PATH}?${text}`;
+}
+
+/* ------------------------------------------------------------- wire shapes */
 
 export const TournamentPageSchema = z
   .object({ items: z.array(TournamentViewSchema), total: z.int().min(0) })
@@ -145,6 +193,108 @@ export function standingEntryIn(
   );
 }
 
+/* -------------------------------------------------------------- divisions */
+
+/**
+ * How much of a division the organizer may still edit (TASK-244i): every field
+ * on a draft; after publishing and before the draw, its name and a capacity no
+ * lower than the places held (the API decides under the division lock); nothing
+ * after that.
+ */
+export type DivisionEditMode = 'full' | 'limited' | 'none';
+
+export function divisionEditMode(
+  status: TournamentStatus,
+  division: Pick<TournamentDivisionView, 'status'>,
+): DivisionEditMode {
+  if (division.status !== 'active') return 'none';
+  if (status === 'draft') return 'full';
+  return isBeforeDraw(status) ? 'limited' : 'none';
+}
+
+/** Whether a division may be removed: a draft's, or one holding no place before the draw. */
+export function canRemoveDivision(
+  status: TournamentStatus,
+  division: Pick<TournamentDivisionView, 'status' | 'placesTaken'>,
+): boolean {
+  if (division.status !== 'active') return false;
+  if (status === 'draft') return true;
+  return isBeforeDraw(status) && division.placesTaken === 0;
+}
+
+/* --------------------------------------------------------------- payments */
+
+/** A share still waiting for its money. */
+const OWING: ReadonlySet<string> = new Set(['pending', 'failed']);
+
+/** The viewer's own share of an entry, if it has one. */
+export function myShare(
+  entry: TournamentEntryView,
+  viewerId: string | null,
+): TournamentEntryPaymentView | undefined {
+  if (viewerId === null) return undefined;
+  return entry.payments.find((payment) => payment.userId === viewerId);
+}
+
+/**
+ * The shares the viewer may pay by card now (TASK-244c, q1362): their own while
+ * it is owed, and — as the entry's accepted captain — a partner's owed share.
+ * Only while the entry holds its place waiting for payment.
+ */
+export function cardPayableShares(
+  entry: TournamentEntryView,
+  viewerId: string | null,
+): TournamentEntryPaymentView[] {
+  if (viewerId === null || entry.admission !== 'pending_payment') return [];
+  const me = entry.members.find((member) => member.userId === viewerId);
+  if (me?.status !== 'accepted') return [];
+  return entry.payments.filter(
+    (payment) =>
+      payment.rail === 'card' &&
+      OWING.has(payment.status) &&
+      (payment.userId === viewerId || me.role === 'captain'),
+  );
+}
+
+/** One offline share an organizer acts on, with its entry. */
+export interface OfflineShareRow {
+  readonly entry: TournamentEntryView;
+  readonly payment: TournamentEntryPaymentView;
+  /** `paid` marks money that arrived; `refunded` marks a refund handed back. */
+  readonly mark: 'paid' | 'refunded';
+}
+
+/**
+ * The offline shares waiting for the organizer (TASK-244c): owed ones to mark
+ * paid while the entry still holds its place, and decided refunds to mark
+ * handed back.
+ */
+export function offlineSharesToMark(entries: readonly TournamentEntryView[]): OfflineShareRow[] {
+  return entries.flatMap((entry) =>
+    entry.payments.flatMap((payment): OfflineShareRow[] => {
+      if (payment.rail !== 'offline') return [];
+      if (payment.status === 'pending' && entry.admission === 'pending_payment') {
+        return [{ entry, payment, mark: 'paid' }];
+      }
+      if (payment.status === 'refund_pending') return [{ entry, payment, mark: 'refunded' }];
+      return [];
+    }),
+  );
+}
+
+/** The member a share belongs to, by name (an erased payer has none). */
+export function payerName(
+  entry: TournamentEntryView,
+  payment: TournamentEntryPaymentView,
+): string | null {
+  return entry.members.find((member) => member.userId === payment.userId)?.displayName ?? null;
+}
+
+/** Whether a member is a partner invited by address and not yet claimed (q1366). */
+export function isInvitedByEmail(member: TournamentEntryMemberView): boolean {
+  return isEmailInvitation(member);
+}
+
 /* --------------------------------------------------------------- partners */
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
@@ -157,6 +307,12 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
 export function accountIdIn(typed: string | undefined): string | undefined {
   if (typed === undefined) return undefined;
   return UUID.exec(typed)?.[0]?.toLowerCase();
+}
+
+/** An emailed invitation's token as the page received it: one value, the minted shape. */
+export function inviteTokenOf(value: string | readonly string[] | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return /^[A-Za-z0-9_-]{20,200}$/u.test(value) ? value : undefined;
 }
 
 /* -------------------------------------------------------------------- draws */

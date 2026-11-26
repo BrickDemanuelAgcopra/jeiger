@@ -28,6 +28,7 @@ import type {
   MyTournamentEntryView,
   MyTournamentFeeBillsView,
   TournamentFeeBillView,
+  TournamentManageView,
   TournamentView,
 } from '@jeiger/contracts';
 
@@ -41,10 +42,7 @@ import {
   TournamentParamDto,
 } from './dto/tournament.dto.js';
 import { translateTournamentError } from './tournament.errors.js';
-import {
-  TournamentOrganizerService,
-  type TournamentManageView,
-} from './tournament-organizer.service.js';
+import { TournamentOrganizerService } from './tournament-organizer.service.js';
 import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
 import { TournamentRegistrationService } from './tournament-registration.service.js';
 

@@ -15,6 +15,12 @@
  * the card checkout of a paid entry's share (TASK-244c), which carries no
  * `@Requires()` either: entering, and paying to enter, are nobody's plan. The
  * checkout's optional body names a partner's share the captain pays (TASK-244h).
+ *
+ * TASK-244i (q1366): registering may name the partner by address
+ * (`partnerEmail`), which emails a single-use link; `POST …/invitations/claim`
+ * binds that invitation to the signed-in account holding the token and accepts
+ * it. Both are invitation endpoints: `Idempotency-Key`, and the claim — a
+ * bearer token somebody could guess at — is on `InvitationThrottle()`.
  */
 
 import { Body, Controller, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
@@ -33,13 +39,16 @@ import {
 import type { TournamentCheckoutView, TournamentEntryView } from '@jeiger/contracts';
 
 import { RequiresIdempotencyKey } from '../../infra/idempotency/idempotency.decorator.js';
+import { InvitationThrottle } from '../../security/throttle-buckets.js';
 import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import {
   TournamentCheckoutDto,
+  TournamentClaimDto,
   TournamentDivisionParamDto,
   TournamentEntryParamDto,
+  TournamentParamDto,
   TournamentRegisterDto,
 } from './dto/tournament.dto.js';
 import { translateTournamentError } from './tournament.errors.js';
@@ -92,6 +101,7 @@ export class TournamentEntriesController {
         params.divisionId,
         {
           ...(body.partnerUserId === undefined ? {} : { partnerUserId: body.partnerUserId }),
+          ...(body.partnerEmail === undefined ? {} : { partnerEmail: body.partnerEmail }),
           ...(body.paymentRail === undefined ? {} : { paymentRail: body.paymentRail }),
         },
       ),
@@ -128,6 +138,33 @@ export class TournamentEntriesController {
         new Date(),
         body.paymentId,
       ),
+    );
+  }
+
+  @Post('invitations/claim')
+  @HttpCode(HttpStatus.OK)
+  @InvitationThrottle()
+  @RequiresIdempotencyKey()
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOperation({
+    summary:
+      'Claim a doubles partner invitation sent by email, with its token, and accept it as ' +
+      'the signed-in account.',
+  })
+  @ApiOkResponse({ description: '`TournamentEntryView`.' })
+  @ApiNotFoundResponse({ description: 'No open invitation with that token (unknown or used).' })
+  @ApiConflictResponse({
+    description: 'The invitation lapsed, you are already entered, or the draw is made.',
+  })
+  @ApiUnprocessableEntityResponse({ description: 'The captain cannot claim their own entry.' })
+  async claim(
+    @CurrentUser() principal: Principal,
+    @Req() request: FlagRequestContext,
+    @Param() params: TournamentParamDto,
+    @Body() body: TournamentClaimDto,
+  ): Promise<TournamentEntryView> {
+    return translateTournamentError(async () =>
+      this.registration.claim(entrantOf(principal, request), params.tournamentId, body.token),
     );
   }
 

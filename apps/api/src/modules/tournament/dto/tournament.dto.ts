@@ -9,6 +9,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
   IsISO8601,
@@ -26,6 +27,8 @@ import {
 } from 'class-validator';
 import {
   RULESET_STATUSES,
+  TOURNAMENT_BROWSE_LIMIT_MAX,
+  TOURNAMENT_PARTNER_EMAIL_MAX,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FEE_PAYERS,
   TOURNAMENT_FEE_RAILS,
@@ -92,6 +95,58 @@ export class TournamentPageQueryDto {
   @IsInt()
   @Min(0)
   offset?: number;
+}
+
+/** TASK-244i (q1365): `GET /tournaments` — the public browse. */
+export class TournamentBrowseQueryDto {
+  @ApiPropertyOptional({ enum: TOURNAMENT_SPORTS })
+  @IsOptional()
+  @IsIn(TOURNAMENT_SPORTS)
+  sport?: TournamentSport;
+
+  @ApiPropertyOptional({ example: 'US', description: 'ISO-3166-1 alpha-2.' })
+  @IsOptional()
+  @Matches(/^[A-Z]{2}$/u)
+  region?: string;
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description: '`true`: only tournaments whose registration is open now.',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  open?: 'true' | 'false';
+
+  @ApiPropertyOptional({ format: 'date-time', description: 'Starts at or after.' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ format: 'date-time', description: 'Starts before.' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  to?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'The previous page’s `nextCursor`.' })
+  @IsOptional()
+  @IsUUID('4')
+  cursor?: string;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: TOURNAMENT_BROWSE_LIMIT_MAX })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(TOURNAMENT_BROWSE_LIMIT_MAX)
+  limit?: number;
+}
+
+/** TASK-244i: `GET /tournament-rulesets?sport=` — the published rulesets to pick from. */
+export class TournamentPublishedRulesetQueryDto {
+  @ApiPropertyOptional({ enum: TOURNAMENT_SPORTS })
+  @IsOptional()
+  @IsIn(TOURNAMENT_SPORTS)
+  sport?: TournamentSport;
 }
 
 export class AdminTournamentListQueryDto extends TournamentPageQueryDto {
@@ -400,6 +455,17 @@ export class TournamentRegisterDto {
   partnerUserId?: string;
 
   @ApiPropertyOptional({
+    maxLength: TOURNAMENT_PARTNER_EMAIL_MAX,
+    description:
+      'TASK-244i: a doubles partner by address instead of account — emailed a single-use ' +
+      'link to claim the place. Not with `partnerUserId`.',
+  })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(TOURNAMENT_PARTNER_EMAIL_MAX)
+  partnerEmail?: string;
+
+  @ApiPropertyOptional({
     enum: TOURNAMENT_FEE_RAILS,
     description:
       'TASK-244c: how a paid division’s entry is paid — one of the region’s ' +
@@ -459,4 +525,13 @@ export class TournamentFeeBillWaiveDto {
   @Length(1, 500)
   @Matches(/\S/u, { message: 'reason must not be blank' })
   reason!: string;
+}
+
+/** TASK-244i (q1366): the token an emailed partner invitation carried. */
+export class TournamentClaimDto {
+  @ApiProperty({ minLength: 20, maxLength: 200 })
+  @IsString()
+  @Length(20, 200)
+  @Matches(/^[A-Za-z0-9_-]+$/u, { message: 'token must be a base64url string' })
+  token!: string;
 }

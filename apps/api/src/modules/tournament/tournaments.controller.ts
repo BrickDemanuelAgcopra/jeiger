@@ -4,7 +4,7 @@
  *
  * | Route | Gate |
  * |---|---|
- * | `POST /tournaments`, `PATCH /tournaments/:id`, `POST …/divisions`, `PATCH …/divisions/:divisionId` | `@Requires('tournament.create')` |
+ * | `POST /tournaments`, `PATCH /tournaments/:id`, `POST …/divisions`, `PATCH …/divisions/:divisionId`, `DELETE …/divisions/:divisionId` | `@Requires('tournament.create')` |
  * | `POST …/publish` | `@Requires('tournaments.per_month')` — the quota is spent at publish; `tournament.create` is asked in the service |
  * | `POST …/registration/open`, `…/registration/close`, `…/draw`, `PUT …/entries/:entryId/seed`, `POST …/staff`, `DELETE …/staff/:userId` | no `@Requires()` — `TournamentGate.assertMayRun` |
  * | `POST …/cancel` | no `@Requires()` — ownership alone |
@@ -198,11 +198,19 @@ export class TournamentsController {
 
   @Patch(':tournamentId/divisions/:divisionId')
   @Requires('tournament.create')
-  @ApiOperation({ summary: 'Edit a division of a draft tournament.' })
+  @ApiOperation({
+    summary:
+      'Edit a division: any field on a draft; after publish and before the draw, only its ' +
+      'name and capacity (never below the places held).',
+  })
   @ApiOkResponse({ description: '`TournamentView`.' })
   @ApiNotFoundResponse({ description: 'Not your tournament or division.' })
-  @ApiConflictResponse({ description: 'No longer a draft.' })
-  @ApiUnprocessableEntityResponse({ description: 'As for adding a division.' })
+  @ApiConflictResponse({
+    description: 'The draw is made, or a published division’s locked field (`division_locked`).',
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'As for adding a division, or a capacity below the places held.',
+  })
   async updateDivision(
     @CurrentUser() principal: Principal,
     @Req() request: TournamentRequest,
@@ -215,6 +223,31 @@ export class TournamentsController {
         params.tournamentId,
         params.divisionId,
         divisionPatchOf(body),
+      ),
+    );
+  }
+
+  @Delete(':tournamentId/divisions/:divisionId')
+  @Requires('tournament.create')
+  @ApiOperation({
+    summary:
+      'Remove a division: deleted from a draft; cancelled before the draw when no entry holds a place.',
+  })
+  @ApiOkResponse({ description: '`TournamentView`.' })
+  @ApiNotFoundResponse({ description: 'Not your tournament or division.' })
+  @ApiConflictResponse({
+    description: 'Entries hold places (`division_has_entries`), or the draw is made.',
+  })
+  async removeDivision(
+    @CurrentUser() principal: Principal,
+    @Req() request: TournamentRequest,
+    @Param() params: TournamentDivisionParamDto,
+  ): Promise<TournamentView> {
+    return translateTournamentError(async () =>
+      this.organizer.removeDivision(
+        actorOf(principal, request),
+        params.tournamentId,
+        params.divisionId,
       ),
     );
   }

@@ -5531,7 +5531,22 @@
       "organizing": "You organize",
       "couldNotRead": "This list could not be read just now. Refresh to try again.",
       "noneEntered": "You have not entered a tournament yet.",
-      "noneOrganized": "You have not created a tournament yet."
+      "noneOrganized": "You have not created a tournament yet.",
+      "introVisitor": "Tournaments taking entries now. Sign in to register.",
+      "signIn": "Sign in",
+      "signInWhy": "to register, see your entries and run your own tournaments.",
+      "feeBills": "Fee bills",
+      "open": {
+        "heading": "Open tournaments",
+        "filterLabel": "Filter open tournaments",
+        "sport": "Sport",
+        "anySport": "Any sport",
+        "filter": "Show",
+        "none": "No tournament is taking entries right now.",
+        "when": "{date} · {region} · {divisions, plural, one {# division} other {# divisions}}",
+        "by": "by {name}",
+        "more": "More tournaments"
+      }
     },
     "new": {
       "heading": "New tournament",
@@ -5596,7 +5611,6 @@
       "already_entered": "You are already entered in this division.",
       "offer_expired": "That offer has lapsed.",
       "invite_expired": "That invitation has lapsed.",
-      "paid_entry_not_available": "Paid entry opens soon. A division with a fee can’t take entries yet.",
       "no_ruleset": "There is no published rule set for this sport yet.",
       "ruleset_mismatch": "That rule set is not for this sport.",
       "invalid_settings": "The rule set’s settings could not be read.",
@@ -5607,7 +5621,18 @@
       "too_few_entries": "Every division needs at least two confirmed entries before the draw.",
       "partner_required": "A doubles entry needs a partner.",
       "partner_invalid": "That partner can’t be named here. Check the link, and that it isn’t your own.",
-      "window_invalid": "Check the dates: the tournament must end after it starts."
+      "window_invalid": "Check the dates: the tournament must end after it starts.",
+      "rail_unavailable": "Entry fees can’t be paid that way here.",
+      "payee_unpayable": "The organizer can’t take card payments yet. Try again later.",
+      "hold_expired": "The time to pay for this place has run out.",
+      "payments_unavailable": "Card payments aren’t available just now. Nothing was charged.",
+      "payments_frozen": "Payments on this account are paused. Contact support.",
+      "offline_fees_need_card": "Save a card for the platform fees before publishing a division paid offline.",
+      "fee_bill_past_due": "A fee bill is past due. Pay it before publishing a tournament with an entry fee.",
+      "fee_bill_declined": "Your card was declined, or there is no saved card. Nothing was charged.",
+      "division_has_entries": "This division holds places, so it can’t be removed.",
+      "division_locked": "After publishing, only a division’s name and capacity can change.",
+      "capacity_below_held": "Capacity can’t go below the places already held."
     },
     "fieldErrors": {
       "summary": "Check the highlighted boxes.",
@@ -5631,7 +5656,10 @@
       "role": "Choose a role.",
       "partnerAccount": "Choose your partner, or paste their profile link.",
       "confirm": "Confirm the cancellation.",
-      "reason": "Keep the reason under 500 characters."
+      "reason": "Keep the reason under 500 characters.",
+      "partnerEmail": "Enter your partner’s email address, or leave it empty to name them by link.",
+      "rulesetId": "Choose a rule set.",
+      "reference": "Enter the receipt or transfer reference."
     },
     "register": {
       "teamLater": "Team entries open later.",
@@ -5644,7 +5672,9 @@
       "fullWaitlist": "Every place is taken. Registering puts you on the waitlist, and a place is offered when one frees up.",
       "joinWaitlist": "Join the waitlist",
       "registerDoubles": "Register and invite partner",
-      "register": "Register"
+      "register": "Register",
+      "partnerEmail": "Or invite your partner by email",
+      "partnerEmailHint": "We email them a link to accept. Their address is never shown."
     },
     "entry": {
       "member": "{name} · {role} · {status}",
@@ -5666,7 +5696,8 @@
         "decline_partner": "Decline invitation",
         "accept_offer": "Take the place",
         "withdraw": "Withdraw"
-      }
+      },
+      "invitedByEmail": "Partner invited by email"
     },
     "draw": {
       "none": "The draw is not ready yet.",
@@ -5717,7 +5748,10 @@
       "currencyHint": "Three letters, such as USD.",
       "rulesNote": "The sport’s current published rule set applies, and is frozen onto the tournament when you publish.",
       "create": "Create draft",
-      "save": "Save details"
+      "save": "Save details",
+      "ruleset": "Rule set",
+      "rulesetOption": "{name} (version {version})",
+      "rulesetNote": "The rule set you choose is frozen onto the tournament when you publish."
     },
     "division": {
       "addLabel": "Add a division",
@@ -5732,7 +5766,17 @@
       "qualifiersPerPool": "Through from each pool",
       "thirdPlace": "Play a third-place match",
       "add": "Add division",
-      "save": "Save division"
+      "save": "Save division",
+      "capacityHeld": "{held, plural, =0 {No places held yet.} one {# place held; capacity can’t go lower.} other {# places held; capacity can’t go lower.}}",
+      "limitedNote": "Published: only the name and capacity can change now.",
+      "remove": {
+        "start": "Remove {name}",
+        "label": "Remove {name}",
+        "warning": "Remove this division? This can’t be undone.",
+        "warningWaitlist": "Remove this division? Everybody on its waitlist is taken off it. This can’t be undone.",
+        "confirm": "Yes, remove it",
+        "keep": "Keep it"
+      }
     },
     "manage": {
       "heading": "Organizer console",
@@ -5776,7 +5820,8 @@
         "seed": "Seed {seed}",
         "seedLabel": "Seed for {name}",
         "seedFor": "Seed · {name}",
-        "saveSeed": "Save seed"
+        "saveSeed": "Save seed",
+        "emailInvite": "partner invited by email"
       },
       "staff": {
         "heading": "Staff",
@@ -5793,6 +5838,25 @@
         },
         "add": "Add staff",
         "remove": "Remove {name}"
+      },
+      "removed": "Removed",
+      "rulesetHeading": "Rules: {name} (version {version})",
+      "rulesetMissing": "The rule set this draft names is no longer published. Choose another before publishing.",
+      "money": {
+        "heading": "Money",
+        "offline": "Offline payments",
+        "noneOffline": "Nothing to mark right now.",
+        "owes": "{name} ({entry}) owes {amount}.",
+        "refundOwed": "Give {name} ({entry}) back {amount}.",
+        "formerPlayer": "A former player",
+        "reference": "Reference",
+        "referenceHint": "A receipt number or transfer reference. Required.",
+        "markPaid": "Mark paid",
+        "markRefunded": "Mark refunded",
+        "markPaidLabel": "Mark {name}’s share paid ({entry})",
+        "markRefundedLabel": "Mark {name}’s refund handed back ({entry})",
+        "feeBill": "Platform fee bill",
+        "billsUnreadable": "Your fee bills can’t be read just now."
       }
     },
     "page": {
@@ -5821,7 +5885,6 @@
       "free": "Free entry",
       "fee": "Entry {amount}",
       "yourEntry": "Your entry",
-      "paidSoon": "Paid entry opens soon.",
       "signInToRegister": "Sign in to register",
       "closedNote": {
         "draft": "Not published yet.",
@@ -5833,7 +5896,53 @@
         "completed": "The tournament is over.",
         "cancelled": "The tournament was cancelled.",
         "archived": "The tournament is archived."
-      }
+      },
+      "organizedByUnknown": "The organizer is no longer on JEIGER.",
+      "paidNote": "The entry fee is per player. Your place is held while you pay."
+    },
+    "payment": {
+      "yourShare": "Your share: {amount} ({status}).",
+      "status": {
+        "not_required": "nothing to pay",
+        "pending": "to pay",
+        "paid": "paid",
+        "refund_pending": "refund on its way",
+        "refunded": "refunded",
+        "failed": "payment failed"
+      },
+      "dueBy": "The place is held until {at}. Unpaid by then, it goes to the waitlist.",
+      "offline": "This entry is paid offline. Pay the organizer as they ask; they mark it paid and your entry is confirmed.",
+      "noPayments": "Card payments aren’t set up here yet.",
+      "payMine": "Pay {amount}",
+      "payPartner": "Pay {name}’s share ({amount})",
+      "partner": "your partner",
+      "payFailed": "The payment didn’t go through. Nothing was charged."
+    },
+    "join": {
+      "heading": "Tournament invitation",
+      "formLabel": "Accept the invitation",
+      "intro": "You were invited to play doubles in {title}.",
+      "viewTournament": "See the tournament",
+      "unreadable": "This tournament can’t be shown just now.",
+      "broken": "This invitation link is incomplete. Open the link from your email again.",
+      "signInFirst": "Sign in or create an account to accept. You come back here afterwards.",
+      "signIn": "Sign in",
+      "register": "Create an account",
+      "accept": "Accept invitation"
+    },
+    "feeBills": {
+      "none": "No fee bills.",
+      "pastDue": "A fee bill is past due. Until it is paid, you can’t publish a tournament with an entry fee.",
+      "status": {
+        "pending": "Due",
+        "paid": "Paid",
+        "failed": "Past due",
+        "waived": "Waived",
+        "none": "Nothing owed"
+      },
+      "waivedBecause": "Waived: {reason}",
+      "payLabel": "Pay the fee bill for {title}",
+      "payNow": "Pay {amount} now"
     }
   }
 }

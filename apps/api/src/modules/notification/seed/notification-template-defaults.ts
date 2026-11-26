@@ -69,6 +69,7 @@ import { PARTNER_BILLING_COPY } from './partner-billing-copy.js';
 import { RECEPTIONIST_COPY } from './receptionist-copy.js';
 import { ORGANIZATION_COPY } from './organization-copy.js';
 import { CO_BRAND_COPY } from './co-brand-copy.js';
+import { TOURNAMENT_COPY } from './tournament-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -138,6 +139,8 @@ const SEEDED_COPY = {
   // TASK-171 · `EVT-14`: the co-host invitation, its answer and a co-host's cancel.
   ...COHOST_COPY,
   ...MEETUP_INVITATION_COPY,
+  // TASK-244i · `TRN-9`: the tournament player and organizer notices.
+  ...TOURNAMENT_COPY,
 };
 
 /**

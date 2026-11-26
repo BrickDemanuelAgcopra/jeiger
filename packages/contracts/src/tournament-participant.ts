@@ -33,6 +33,28 @@ export function tournamentPath(tournamentId: string): string {
   return `/tournaments/${encodeURIComponent(tournamentId)}`;
 }
 
+/**
+ * TASK-244i: the page an emailed partner invitation opens —
+ * `/tournaments/:id/join?t=<token>`. The token is the bearer of the invitation,
+ * so it is a query parameter of a page, never part of a deep-link template.
+ */
+export function tournamentJoinPath(tournamentId: string, token?: string): string {
+  const path = `${tournamentPath(tournamentId)}/join`;
+  return token === undefined ? path : `${path}?t=${encodeURIComponent(token)}`;
+}
+
+/**
+ * Whether a member is a partner invited by email and not yet claimed: the row
+ * has no account until the invitee signs in and claims it (q1366).
+ */
+export function isEmailInvitation(member: {
+  readonly userId: string | null;
+  readonly role: string;
+  readonly status: string;
+}): boolean {
+  return member.userId === null && member.role === 'partner' && member.status === 'invited';
+}
+
 /** A player may enter a division only while registration is open (the service's first check). */
 export function tournamentRegistrationOpen(status: TournamentStatus): boolean {
   return status === 'registration_open';

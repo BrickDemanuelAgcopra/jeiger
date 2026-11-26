@@ -27,7 +27,7 @@
  * that runs a published tournament asks it.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   TOURNAMENT_TRANSITIONS,
   TournamentRulesetSettingsSchema,
@@ -39,6 +39,7 @@ import {
   type TournamentFeePayer,
   type TournamentFormat,
   type TournamentFormatSettings,
+  type TournamentManageView,
   type TournamentRulesetSettings,
   type TournamentSport,
   type TournamentStaffRole,
@@ -47,6 +48,7 @@ import {
   type TournamentView,
 } from '@jeiger/contracts';
 
+import { PROFILE_NAMES, type ProfileNameLookup } from '../profile/directory/profile-names.port.js';
 import { TournamentRejectedError } from './tournament.errors.js';
 import {
   TournamentStore,
@@ -56,7 +58,8 @@ import {
   type TournamentDraftPatch,
   type TournamentRow,
 } from './tournament.store.js';
-import { TournamentAdmissionService } from './tournament-admission.service.js';
+import { placesHeld } from './tournament-admission.js';
+import { TournamentAdmissionService, offersPlaces } from './tournament-admission.service.js';
 import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
 import {
   entryOfSource,
@@ -65,8 +68,9 @@ import {
   type PlannedStage,
 } from './tournament-draw.js';
 import { TournamentGate, type TournamentActor } from './tournament-gate.service.js';
+import { TournamentNotifier, type TournamentNotice } from './tournament-notifier.service.js';
 import { TournamentPaymentService } from './tournament-payment.service.js';
-import { entryView, staffView, tournamentView } from './tournament-views.js';
+import { entryView, organizerNameOf, staffView, tournamentView } from './tournament-views.js';
 
 export interface NewTournamentInput {
   readonly sport: TournamentSport;
@@ -111,12 +115,18 @@ export function mergeFormatSettings(
   return { ...base, ...patch.formatSettings };
 }
 
-/** A tournament as its organizer manages it: the tournament, every entry, the staff. */
-export interface TournamentManageView {
-  readonly tournament: TournamentView;
-  readonly entries: readonly TournamentEntryView[];
-  readonly staff: readonly TournamentStaffView[];
-}
+/**
+ * TASK-244i (q1367): the statuses in which a published tournament's divisions
+ * may still change their safe fields or be removed — before the draw locks.
+ */
+const BEFORE_DRAW: ReadonlySet<TournamentStatus> = new Set([
+  'published',
+  'registration_open',
+  'registration_closed',
+]);
+
+/** The fields a published division may still change (q1367): its name and a raised capacity. */
+const SAFE_AFTER_PUBLISH = new Set(['name', 'capacity']);
 
 @Injectable()
 export class TournamentOrganizerService {
@@ -126,6 +136,8 @@ export class TournamentOrganizerService {
     private readonly admission: TournamentAdmissionService,
     private readonly payments: TournamentPaymentService,
     private readonly feeBills: TournamentFeeBillService,
+    @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
+    private readonly notifier: TournamentNotifier,
   ) {}
 
   /* --------------------------------------------------------------- drafts */
@@ -199,8 +211,13 @@ export class TournamentOrganizerService {
     divisionId: string,
     patch: DivisionPatchInput,
   ): Promise<TournamentView> {
-    return this.store.transaction(async (db) => {
-      const tournament = await this.ownDraft(db, actor, tournamentId);
+    const notices: TournamentNotice[] = [];
+    const view = await this.store.transaction(async (db) => {
+      const owned = await this.ownLocked(db, actor.userId, tournamentId);
+      if (owned.status !== 'draft') {
+        return this.updatePublishedDivision(db, actor, owned, divisionId, patch, notices);
+      }
+      const tournament = owned;
       await this.gate.assertSportOn(actor, tournament.sport);
       const current = await this.store.divisionById(db, tournamentId, divisionId);
       if (current === null) throw new TournamentRejectedError('not_found', 'No such division.');
@@ -219,6 +236,59 @@ export class TournamentOrganizerService {
       });
       return this.viewOf(db, tournament);
     });
+    await this.notifier.send(notices);
+    return view;
+  }
+
+  /**
+   * TASK-244i (q1367): remove a division. A draft's division is deleted (a
+   * draft has no entries). Before the draw locks, a published tournament's
+   * division with no entry holding a place is cancelled instead — the row stays
+   * for its history — and any waitlisted entry is withdrawn, under the
+   * division's lock so no registration lands between the count and the move.
+   */
+  async removeDivision(
+    actor: TournamentActor,
+    tournamentId: string,
+    divisionId: string,
+    now = new Date(),
+  ): Promise<TournamentView> {
+    const refunds: string[] = [];
+    const view = await this.store.transaction(async (db) => {
+      const tournament = await this.ownLocked(db, actor.userId, tournamentId);
+      await this.gate.assertSportOn(actor, tournament.sport);
+      const division = await this.store.divisionById(db, tournamentId, divisionId);
+      if (division === null || division.status === 'cancelled') {
+        throw new TournamentRejectedError('not_found', 'No such division.');
+      }
+      if (tournament.status === 'draft') {
+        await this.store.deleteDivision(db, divisionId);
+        return this.viewOf(db, tournament);
+      }
+      if (!BEFORE_DRAW.has(tournament.status)) throw transitionRefusal(tournament.status);
+      await this.store.advisoryLock(db, divisionLockKey(division.id));
+      refunds.push(...(await this.admission.settle(db, division, now, false)).refunds);
+      const entries = await this.store.entriesOfDivision(db, division.id);
+      if (placesHeld(entries) > 0) {
+        throw new TournamentRejectedError(
+          'division_has_entries',
+          'Entries hold places in this division; it cannot be removed.',
+          { placesTaken: placesHeld(entries) },
+        );
+      }
+      for (const entry of entries) {
+        if (entry.admission !== 'waitlisted') continue;
+        // oxlint-disable-next-line no-await-in-loop -- a handful, in order
+        const moved = await this.store.moveAdmission(db, entry.id, ['waitlisted'], 'withdrawn');
+        if (moved === null) continue;
+        // oxlint-disable-next-line no-await-in-loop -- in order
+        refunds.push(...(await this.admission.closeEntry(db, entry.id, { kind: 'full' }, now)));
+      }
+      await this.store.setDivisionStatus(db, division.id, 'cancelled');
+      return this.viewOf(db, tournament);
+    });
+    await this.payments.executeRefunds(refunds);
+    return view;
   }
 
   /* -------------------------------------------------------------- publish */
@@ -300,6 +370,7 @@ export class TournamentOrganizerService {
       assertTransition(tournament.status, 'cancelled');
       const row = await this.store.moveTournament(db, tournamentId, tournament.status, 'cancelled');
       if (row === null) throw transitionRefusal(tournament.status);
+      let paidShares = 0;
       for (const division of await this.store.divisionsOf(db, tournamentId)) {
         // oxlint-disable-next-line no-await-in-loop -- a handful of divisions
         await this.store.setDivisionStatus(db, division.id, 'cancelled');
@@ -308,6 +379,9 @@ export class TournamentOrganizerService {
         // oxlint-disable-next-line no-await-in-loop -- a division's entries, in order
         for (const entry of await this.store.entriesOfDivision(db, division.id)) {
           if (entry.payment === 'not_required') continue;
+          // oxlint-disable-next-line no-await-in-loop -- one or two shares an entry
+          const shares = await this.store.paymentsOf(db, [entry.id]);
+          paidShares += shares.filter((share) => share.status === 'paid').length;
           // oxlint-disable-next-line no-await-in-loop -- one or two shares an entry
           refunds.push(...(await this.admission.closeEntry(db, entry.id, decision, now)));
         }
@@ -319,10 +393,13 @@ export class TournamentOrganizerService {
         reason,
         ...(refunds.length === 0 ? {} : { detail: { cardRefunds: refunds.length } }),
       });
-      return this.viewOf(db, row);
+      return { view: await this.viewOf(db, row), refunded: paidShares > 0 };
     });
     await this.payments.executeRefunds(refunds);
-    return view;
+    await this.notifier.send([
+      { kind: 'cancelled', tournamentId, reason, refunded: view.refunded },
+    ]);
+    return view.view;
   }
 
   /**
@@ -363,6 +440,7 @@ export class TournamentOrganizerService {
       return this.viewOf(db, row);
     });
     await this.payments.executeRefunds(refunds);
+    await this.notifier.send([{ kind: 'draw_published', tournamentId }]);
     return view;
   }
 
@@ -663,11 +741,97 @@ export class TournamentOrganizerService {
   }
 
   private async viewOf(db: Db, row: TournamentRow): Promise<TournamentView> {
-    const [divisions, counts] = await Promise.all([
+    const [divisions, counts, organizerName] = await Promise.all([
       this.store.divisionsOf(db, row.id),
       this.store.divisionCounts(db, row.id),
+      organizerNameOf(this.names, row),
     ]);
-    return tournamentView(row, divisions, counts);
+    return tournamentView(row, divisions, counts, organizerName);
+  }
+
+  /**
+   * TASK-244i (q1367): after publish and before the draw, a division may change
+   * its name and raise or lower its capacity — never below the places held,
+   * counted under the division's lock. Anything else (entry kind, format, fee,
+   * draw settings) was what players registered for and is refused.
+   */
+  private async updatePublishedDivision(
+    db: Db,
+    actor: TournamentActor,
+    tournament: TournamentRow,
+    divisionId: string,
+    patch: DivisionPatchInput,
+    notices: TournamentNotice[],
+  ): Promise<TournamentView> {
+    if (!BEFORE_DRAW.has(tournament.status)) throw transitionRefusal(tournament.status);
+    await this.gate.assertSportOn(actor, tournament.sport);
+    const changed = Object.entries(patch).filter(
+      ([key, value]) =>
+        value !== undefined &&
+        !(key === 'formatSettings' && Object.keys(value as object).length === 0),
+    );
+    const locked = changed.map(([key]) => key).filter((key) => !SAFE_AFTER_PUBLISH.has(key));
+    if (locked.length > 0) {
+      throw new TournamentRejectedError(
+        'division_locked',
+        'Once published, a division changes only its name and capacity.',
+        { fields: locked },
+      );
+    }
+    const current = await this.store.divisionById(db, tournament.id, divisionId);
+    if (current === null || current.status !== 'active') {
+      throw new TournamentRejectedError('not_found', 'No such division.');
+    }
+    await this.store.advisoryLock(db, divisionLockKey(current.id));
+    if (patch.capacity !== undefined) {
+      const held = placesHeld(await this.store.entriesOfDivision(db, current.id));
+      if (patch.capacity < held) {
+        throw new TournamentRejectedError(
+          'capacity_below_held',
+          'Capacity cannot go below the places already held.',
+          { placesTaken: held },
+        );
+      }
+      const problem = formatSettingsProblem(current.format, current.formatSettings, patch.capacity);
+      if (problem !== null) {
+        throw new TournamentRejectedError(
+          'invalid_format_settings',
+          'These draw settings do not fit.',
+          {
+            problem,
+          },
+        );
+      }
+      const ceiling = await this.gate.limitOf(actor, 'tournament.max_entrants');
+      if (ceiling !== null && patch.capacity > ceiling) {
+        throw new TournamentRejectedError(
+          'capacity_over_limit',
+          'Your plan caps a division’s entries.',
+          {
+            limit: ceiling,
+          },
+        );
+      }
+    }
+    await this.store.updateDivision(db, divisionId, {
+      ...(patch.name === undefined ? {} : { name: patch.name }),
+      ...(patch.capacity === undefined ? {} : { capacity: patch.capacity }),
+    });
+    if (patch.capacity !== undefined && patch.capacity > current.capacity) {
+      // A raised capacity frees places: the waitlist is offered them now, announced after
+      // the commit. Before registration opens nobody is waitlisted, so nothing moves.
+      const settled = await this.admission.settle(
+        db,
+        { id: current.id, capacity: patch.capacity },
+        new Date(),
+        offersPlaces(tournament.status),
+      );
+      for (const entryId of settled.offered) {
+        notices.push({ kind: 'waitlist_offer', tournamentId: tournament.id, entryId });
+      }
+      // Refunds a raise could decide (a lapse found on the way) are retried by the sweep.
+    }
+    return this.viewOf(db, tournament);
   }
 }
 

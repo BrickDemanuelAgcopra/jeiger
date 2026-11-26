@@ -10,19 +10,46 @@
  * the same 404 as one that does not exist.
  */
 
-import { Injectable } from '@nestjs/common';
-import type {
-  FlagContext,
-  TournamentPublicEntryView,
-  TournamentStageView,
-  TournamentStatus,
-  TournamentView,
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  TOURNAMENT_BROWSE_LIMIT_DEFAULT,
+  TOURNAMENT_BROWSE_STATUSES,
+  TOURNAMENT_SPORT_FLAGS,
+  type FlagContext,
+  type TournamentBrowsePage,
+  type TournamentPublicEntryView,
+  type TournamentRulesetSummary,
+  type TournamentSport,
+  type TournamentStageView,
+  type TournamentStatus,
+  type TournamentView,
 } from '@jeiger/contracts';
 
+import { PROFILE_NAMES, type ProfileNameLookup } from '../profile/directory/profile-names.port.js';
 import { TournamentRejectedError } from './tournament.errors.js';
 import { TournamentStore, type Db, type TournamentRow } from './tournament.store.js';
 import { TournamentGate } from './tournament-gate.service.js';
-import { publicEntryView, stageViews, tournamentView } from './tournament-views.js';
+import {
+  organizerNameOf,
+  organizerNamesOf,
+  publicEntryView,
+  rulesetSummaryView,
+  stageViews,
+  tournamentView,
+} from './tournament-views.js';
+
+/** TASK-244i: what a public browse narrows by (`GET /tournaments`). */
+export interface TournamentBrowseQuery {
+  readonly sport?: TournamentSport;
+  readonly region?: string;
+  /** Only tournaments whose registration is open now. */
+  readonly open?: boolean;
+  readonly from?: Date;
+  readonly to?: Date;
+  /** The previous page's `nextCursor`: the id of its last tournament. */
+  readonly cursor?: string;
+  readonly limit?: number;
+}
 
 /** Entries a public page lists: those holding a place, and the waitlist. */
 const PUBLIC_ADMISSIONS = new Set(['confirmed', 'waitlisted', 'offered']);
@@ -32,7 +59,74 @@ export class TournamentReadService {
   constructor(
     private readonly store: TournamentStore,
     private readonly gate: TournamentGate,
+    @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
   ) {}
+
+  /**
+   * TASK-244i (q1365): published tournaments anybody may browse, soonest
+   * first. Only the sports whose flags are on for the viewer are asked for; a
+   * draft, a cancelled or archived tournament never appears. The page is keyed
+   * on `(starts_at, id)` after the cursor's row, which is looked up — a cursor
+   * naming no listed tournament (a draft's id, a switched-off sport's) starts
+   * nothing and answers an empty page.
+   */
+  async browse(query: TournamentBrowseQuery, flags: FlagContext): Promise<TournamentBrowsePage> {
+    const db = this.store.pool;
+    const limit = query.limit ?? TOURNAMENT_BROWSE_LIMIT_DEFAULT;
+    const asked = (Object.keys(TOURNAMENT_SPORT_FLAGS) as TournamentSport[]).filter(
+      (sport) => query.sport === undefined || sport === query.sport,
+    );
+    const on = await Promise.all(asked.map(async (sport) => this.gate.sportIsOn(sport, flags)));
+    const sports = asked.filter((_, index) => on[index] === true);
+    const statuses: readonly TournamentStatus[] =
+      query.open === true ? ['registration_open'] : TOURNAMENT_BROWSE_STATUSES;
+    let after: { startsAt: Date; id: string } | undefined;
+    if (query.cursor !== undefined) {
+      const cursor = await this.store.tournamentById(db, query.cursor);
+      if (
+        cursor === null ||
+        !sports.includes(cursor.sport) ||
+        !(TOURNAMENT_BROWSE_STATUSES as readonly TournamentStatus[]).includes(cursor.status)
+      ) {
+        return { items: [], nextCursor: null };
+      }
+      after = { startsAt: cursor.startsAt, id: cursor.id };
+    }
+    // One more than the page, so the last page says so without a count.
+    const rows = await this.store.browseTournaments(db, {
+      sports,
+      statuses,
+      ...(query.region === undefined ? {} : { region: query.region }),
+      ...(query.from === undefined ? {} : { from: query.from }),
+      ...(query.to === undefined ? {} : { to: query.to }),
+      ...(after === undefined ? {} : { after }),
+      limit: limit + 1,
+    });
+    const page = rows.slice(0, limit);
+    const names = await organizerNamesOf(this.names, page);
+    const items = await Promise.all(
+      page.map(async (row) =>
+        this.viewOf(
+          db,
+          row,
+          row.organizerUserId === null ? null : (names.get(row.organizerUserId) ?? null),
+        ),
+      ),
+    );
+    return {
+      items,
+      nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  /** TASK-244i: the published rulesets an organizer may pick, newest version first. */
+  async publishedRulesets(sport?: TournamentSport): Promise<TournamentRulesetSummary[]> {
+    const rows = await this.store.listRulesets(this.store.pool, {
+      ...(sport === undefined ? {} : { sport }),
+      status: 'published',
+    });
+    return rows.map(rulesetSummaryView);
+  }
 
   async publicTournament(tournamentId: string, flags: FlagContext): Promise<TournamentView> {
     const db = this.store.pool;
@@ -98,12 +192,17 @@ export class TournamentReadService {
     return row;
   }
 
-  private async viewOf(db: Db, row: TournamentRow): Promise<TournamentView> {
-    const [divisions, counts] = await Promise.all([
+  private async viewOf(
+    db: Db,
+    row: TournamentRow,
+    knownName?: string | null,
+  ): Promise<TournamentView> {
+    const [divisions, counts, organizerName] = await Promise.all([
       this.store.divisionsOf(db, row.id),
       this.store.divisionCounts(db, row.id),
+      knownName === undefined ? organizerNameOf(this.names, row) : Promise.resolve(knownName),
     ]);
-    return tournamentView(row, divisions, counts);
+    return tournamentView(row, divisions, counts, organizerName);
   }
 }
 

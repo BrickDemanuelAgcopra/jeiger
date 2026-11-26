@@ -35,7 +35,12 @@ import { TournamentDataRightsContributor } from './tournament-data-rights.contri
 import { TournamentEntriesController } from './tournament-entries.controller.js';
 import { TournamentFeeBillStore } from './tournament-fee-bill.store.js';
 import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
+import {
+  TournamentBrowseController,
+  TournamentRulesetsPublicController,
+} from './tournament-browse.controller.js';
 import { TournamentGate } from './tournament-gate.service.js';
+import { TournamentNotifier } from './tournament-notifier.service.js';
 import { TournamentOrganizerService } from './tournament-organizer.service.js';
 import { TournamentPaymentListener } from './tournament-payment.listener.js';
 import { TournamentPaymentService } from './tournament-payment.service.js';
@@ -48,6 +53,9 @@ import { TournamentsController } from './tournaments.controller.js';
 
 @Module({
   controllers: [
+    // TASK-244i: `GET /tournaments` beside the organizer's `/tournaments` writes (no GET there).
+    TournamentBrowseController,
+    TournamentRulesetsPublicController,
     TournamentsController,
     TournamentEntriesController,
     TournamentPaymentsController,
@@ -59,6 +67,7 @@ import { TournamentsController } from './tournaments.controller.js';
   providers: [
     TournamentStore,
     TournamentGate,
+    TournamentNotifier,
     TournamentAdmissionService,
     TournamentPaymentService,
     TournamentPaymentListener,

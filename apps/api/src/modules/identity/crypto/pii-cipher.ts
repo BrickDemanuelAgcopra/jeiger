@@ -117,6 +117,12 @@ export type PiiField =
   | 'receptionist_calls.caller_phone'
   | 'receptionist_settings.transfer_phone'
   /**
+   * TASK-244i, `TRN-4`. The address a tournament captain typed to invite a
+   * doubles partner who may have no account (PRD §12 q1366). Sealed through
+   * `CONTACT_VAULT`, held only while the invitation stands.
+   */
+  | 'tournament_entry_members.email'
+  /**
    * P49, `EVT-8`/`EVT-9`. A Zoom or Google Calendar OAuth token a person
    * connected, sealed through `CREDENTIAL_VAULT`. One AAD per token kind, so an
    * access token can never be replayed as a refresh token by moving bytes.

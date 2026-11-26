@@ -8,8 +8,12 @@
  * invitations included, so an invitation waiting for an answer is on this list)
  * and the tournaments I organize (`/me/tournaments`). Organizing is the web's
  * (q657): those rows open the public page, and a draft opens nothing because it
- * has no public page. The API has no catalogue of tournaments to browse, so a
- * player reaches a new one by its shared link.
+ * has no public page.
+ *
+ * TASK-244i: "Open tournaments" (`OpenTournaments`, `GET /tournaments`) lists
+ * the published tournaments taking entries, filtered by sport, so a player can
+ * find one without its shared link. It draws once the `tournaments` flag is on,
+ * signed in or not.
  */
 
 import { useCallback } from 'react';
@@ -19,12 +23,13 @@ import { tournamentPath, type MyTournamentEntryView, type TournamentView } from 
 import { Badge, Card, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { OpenTournaments } from '@/components/tournaments/OpenTournaments';
 import { myFlagsOf } from '@/lib/api/flags';
 import { isRefused, type Read } from '@/lib/api/refusal';
 import { myOrganizedTournaments, myTournamentEntries } from '@/lib/api/tournaments';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
 import { myUserId } from '@/lib/session/me';
-import { tournamentCopy, type TournamentCopy } from '@/lib/tournament-copy';
+import { tournamentCopy, tournamentLanguage, type TournamentCopy } from '@/lib/tournament-copy';
 
 interface Mine {
   readonly open: boolean;
@@ -36,6 +41,7 @@ interface Mine {
 export default function MyTournamentsScreen() {
   const theme = useTheme();
   const copy = tournamentCopy();
+  const language = tournamentLanguage();
   const load = useCallback(async (): Promise<Mine> => {
     const [flags, entries, organized, viewerUserId] = await Promise.all([
       myFlagsOf(['tournaments']),
@@ -111,6 +117,8 @@ export default function MyTournamentsScreen() {
             ))}
           </View>
         )}
+
+        <OpenTournaments copy={copy} language={language} />
       </ScrollView>
     );
   }

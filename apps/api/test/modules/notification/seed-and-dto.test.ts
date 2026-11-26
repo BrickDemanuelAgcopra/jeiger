@@ -49,6 +49,7 @@ import { ORGANIZATION_COPY } from '../../../src/modules/notification/seed/organi
 import { CO_BRAND_COPY } from '../../../src/modules/notification/seed/co-brand-copy.js';
 import { COHOST_COPY } from '../../../src/modules/notification/seed/cohost-copy.js';
 import { MEETUP_INVITATION_COPY } from '../../../src/modules/notification/seed/meetup-invitation-copy.js';
+import { TOURNAMENT_COPY } from '../../../src/modules/notification/seed/tournament-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
@@ -205,6 +206,8 @@ describe('the Account copy', () => {
       ...COHOST_COPY,
       // TASK-174 · the Meetup invitation, its reminder and a blast to an emailed guest.
       ...MEETUP_INVITATION_COPY,
+      // TASK-244i · `TRN-9`: the tournament notices.
+      ...TOURNAMENT_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
@@ -787,5 +790,63 @@ describe('deep links', () => {
     // And it is a path a renderer can actually use, which `{{eventUrl}}` is not.
     expect(DeepLinkTemplateSchema.safeParse(EVENT_DEEP_LINK_TEMPLATE).success).toBe(true);
     expect(DeepLinkTemplateSchema.safeParse('{{eventUrl}}').success).toBe(false);
+  });
+
+  /*
+   * TASK-244i · `TRN-9` (q1368). The tournament notices open the tournament's
+   * page; the emailed partner invitation carries its token and is email only,
+   * so no tournament row has a deep link that could carry one.
+   */
+  it('links every tournament notice to a tournament path and never to a token', () => {
+    for (const [key, channels] of Object.entries(TOURNAMENT_COPY)) {
+      for (const [channel, copy] of Object.entries(channels)) {
+        if (copy.deepLinkTpl === undefined) continue;
+        expect(copy.deepLinkTpl, `${key}/${channel}`).toMatch(
+          /^\/tournaments\/\{\{tournamentId\}\}/u,
+        );
+        expect(DeepLinkTemplateSchema.safeParse(copy.deepLinkTpl).success, key).toBe(true);
+      }
+    }
+    expect(Object.keys(TOURNAMENT_COPY['events.tournament_partner_invited_email'] ?? {})).toEqual([
+      'email',
+    ]);
+  });
+});
+
+/* TASK-244i · `TRN-9`: the tournament copy renders with what the notifier supplies. */
+describe('the tournament copy', () => {
+  const values = {
+    siteName: 'JEIGER',
+    subject: 'Subject',
+    unsubscribeUrl: '',
+    tournamentId: '77777777-2222-4333-8444-555555555555',
+    tournamentTitle: 'Spring Open',
+    divisionName: 'Mixed doubles',
+    tournamentUrl: 'https://jeiger.com/tournaments/x',
+    captainName: 'Ada',
+    expiresAt: 'Jan 14, 2027, 2:00 PM',
+    inviteUrl: 'https://jeiger.com/tournaments/x/join?t=abc',
+    amount: '$25.00',
+    dueAt: 'Jan 14, 2027, 2:15 PM',
+    reason: 'Rain',
+    refundNote: 'Paid entry fees are refunded in full.',
+    billsUrl: 'https://jeiger.com/tournaments/x/manage',
+  };
+
+  it('declares every key it writes and renders every channel with nothing left unsubstituted', async () => {
+    for (const [key, channels] of Object.entries(TOURNAMENT_COPY)) {
+      const declared = NOTIFICATION_TEMPLATES.find((definition) => definition.key === key);
+      expect(declared, key).toBeDefined();
+      expect(declared?.placeholder, key).toBe(false);
+      expect(Object.keys(channels).toSorted(), key).toEqual(
+        [...(declared?.channels ?? [])].toSorted(),
+      );
+      for (const [channel, copy] of Object.entries(channels)) {
+        expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+        // oxlint-disable-next-line no-await-in-loop -- a handful of renders, in order.
+        const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
+        expect(result.body, `${key}/${channel}`).not.toContain('{{');
+      }
+    }
   });
 });

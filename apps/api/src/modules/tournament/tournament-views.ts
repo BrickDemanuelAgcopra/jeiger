@@ -13,6 +13,7 @@ import {
   type TournamentFeeBillView,
   type TournamentMatchView,
   type TournamentPublicEntryView,
+  type TournamentRulesetSummary,
   type TournamentRulesetView,
   type TournamentStaffView,
   type TournamentStageView,
@@ -30,6 +31,7 @@ import type {
   StageRow,
   TournamentRow,
 } from './tournament.store.js';
+import type { ProfileNameLookup } from '../profile/directory/profile-names.port.js';
 import type { FeeBillRow } from './tournament-fee-bill.store.js';
 
 export type DivisionCounts = ReadonlyMap<
@@ -55,6 +57,41 @@ export function rulesetView(row: RulesetRow): TournamentRulesetView {
   };
 }
 
+/** TASK-244i: a published ruleset as an organizer picks it — no author, no status. */
+export function rulesetSummaryView(row: RulesetRow): TournamentRulesetSummary {
+  return {
+    id: row.id,
+    sport: row.sport,
+    key: row.key,
+    version: row.version,
+    name: row.name,
+    settings: TournamentRulesetSettingsSchema.parse(row.settings),
+  };
+}
+
+/**
+ * TASK-244i: the organizer's display name through the profile module's name
+ * port — `null` for an erased organizer or one with no name.
+ */
+export async function organizerNameOf(
+  names: ProfileNameLookup,
+  row: Pick<TournamentRow, 'organizerUserId'>,
+): Promise<string | null> {
+  if (row.organizerUserId === null) return null;
+  return (await names.displayNamesOf([row.organizerUserId])).get(row.organizerUserId) ?? null;
+}
+
+/** TASK-244i: names for many tournaments in one lookup. */
+export async function organizerNamesOf(
+  names: ProfileNameLookup,
+  rows: readonly Pick<TournamentRow, 'organizerUserId'>[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [
+    ...new Set(rows.flatMap((row) => (row.organizerUserId === null ? [] : [row.organizerUserId]))),
+  ];
+  return ids.length === 0 ? new Map() : names.displayNamesOf(ids);
+}
+
 export function divisionView(row: DivisionRow, counts: DivisionCounts): TournamentDivisionView {
   const count = counts.get(row.id);
   return {
@@ -78,10 +115,12 @@ export function tournamentView(
   row: TournamentRow,
   divisions: readonly DivisionRow[],
   counts: DivisionCounts,
+  organizerName: string | null,
 ): TournamentView {
   return {
     id: row.id,
     organizerUserId: row.organizerUserId,
+    organizerName,
     sport: row.sport,
     title: row.title,
     description: row.description,

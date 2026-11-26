@@ -244,6 +244,12 @@ export const TournamentViewSchema = z
   .object({
     id: IdSchema,
     organizerUserId: IdSchema.nullable(),
+    /**
+     * TASK-244i (`TRN-9`): the organizer's display name, read through the
+     * profile module's name port; `null` once the organizer is erased or has
+     * no name.
+     */
+    organizerName: z.string().nullable(),
     sport: TournamentSportSchema,
     title: z.string(),
     description: z.string().nullable(),
@@ -427,3 +433,82 @@ export const MyTournamentFeeBillsViewSchema = z
   })
   .strict();
 export type MyTournamentFeeBillsView = z.infer<typeof MyTournamentFeeBillsViewSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-244i: browsing, the ruleset picker, the organizer's read, email invites
+ * ---------------------------------------------------------------------------
+ */
+
+/** `GET /me/tournaments/:id`: the tournament as its organizer manages it. */
+export const TournamentManageViewSchema = z
+  .object({
+    tournament: TournamentViewSchema,
+    entries: z.array(TournamentEntryViewSchema),
+    staff: z.array(TournamentStaffViewSchema),
+  })
+  .strict();
+export type TournamentManageView = z.infer<typeof TournamentManageViewSchema>;
+
+/**
+ * `GET /tournament-rulesets?sport=`: a published ruleset an organizer may pick
+ * for a draft — what it is called and the rules it plays under, and nothing
+ * about who wrote it.
+ */
+export const TournamentRulesetSummarySchema = z
+  .object({
+    id: IdSchema,
+    sport: TournamentSportSchema,
+    key: z.string(),
+    version: z.int().min(1),
+    name: z.string(),
+    settings: TournamentRulesetSettingsSchema,
+  })
+  .strict();
+export type TournamentRulesetSummary = z.infer<typeof TournamentRulesetSummarySchema>;
+
+/** The most tournaments one browse page answers with. */
+export const TOURNAMENT_BROWSE_LIMIT_MAX = 50;
+/** The page size when a browse names none. */
+export const TOURNAMENT_BROWSE_LIMIT_DEFAULT = 20;
+
+/**
+ * The statuses a public browse lists: published and later, never a draft and
+ * never one called off or archived (q1365).
+ */
+export const TOURNAMENT_BROWSE_STATUSES = [
+  'published',
+  'registration_open',
+  'registration_closed',
+  'draw_locked',
+  'live',
+  'completed',
+] as const satisfies readonly z.infer<typeof TournamentStatusSchema>[];
+
+/**
+ * `GET /tournaments`: one page of published tournaments, soonest first.
+ * `nextCursor` is the last item's id — the API looks that row up and continues
+ * after its `(starts_at, id)` — or `null` on the last page.
+ */
+export const TournamentBrowsePageSchema = z
+  .object({
+    items: z.array(TournamentViewSchema),
+    nextCursor: IdSchema.nullable(),
+  })
+  .strict();
+export type TournamentBrowsePage = z.infer<typeof TournamentBrowsePageSchema>;
+
+/** The longest email address a partner invitation accepts (RFC 5321's path limit). */
+export const TOURNAMENT_PARTNER_EMAIL_MAX = 254;
+
+/**
+ * The name an email-invited partner's member row carries until somebody claims
+ * the invitation: the address itself is sealed and never shown (q1366).
+ */
+export const TOURNAMENT_EMAIL_INVITEE_NAME = 'Invited partner';
+
+/** `POST /tournaments/:id/invitations/claim`: the token from the emailed link. */
+export const TournamentInvitationClaimSchema = z
+  .object({ token: z.string().min(20).max(200) })
+  .strict();
+export type TournamentInvitationClaim = z.infer<typeof TournamentInvitationClaimSchema>;

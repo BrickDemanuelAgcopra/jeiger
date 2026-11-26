@@ -30,9 +30,12 @@
  * because switching tournaments off must not keep anybody in one.
  */
 
+import { createHash, randomBytes } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 import {
   ADMISSION_TRANSITIONS,
+  TOURNAMENT_EMAIL_INVITEE_NAME,
   canTransition,
   type AdmissionState,
   type MyTournamentEntryView,
@@ -41,6 +44,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../config/config-store.service.js';
+import { CONTACT_VAULT, type ContactVault } from '../identity/crypto/contact-vault.port.js';
 import { PROFILE_NAMES, type ProfileNameLookup } from '../profile/directory/profile-names.port.js';
 import { TournamentRejectedError } from './tournament.errors.js';
 import {
@@ -55,12 +59,25 @@ import {
 import { placesHeld } from './tournament-admission.js';
 import { TournamentAdmissionService, offersPlaces } from './tournament-admission.service.js';
 import { TournamentGate, type TournamentActor } from './tournament-gate.service.js';
+import { TournamentNotifier, type TournamentNotice } from './tournament-notifier.service.js';
 import { TournamentPaymentService } from './tournament-payment.service.js';
 import { entryView } from './tournament-views.js';
 
 const FALLBACK_NAME = 'Player';
 
 export type TournamentEntrant = Pick<TournamentActor, 'userId' | 'flags'>;
+
+/** TASK-244i: the SHA-256 (hex) an emailed invitation's token is stored as. */
+export function inviteTokenHash(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/** What a registration names as its doubles partner: an account, or an address (TASK-244i). */
+export interface TournamentRegistrationInput {
+  readonly partnerUserId?: string;
+  readonly partnerEmail?: string;
+  readonly paymentRail?: TournamentFeeRail;
+}
 
 @Injectable()
 export class TournamentRegistrationService {
@@ -71,17 +88,27 @@ export class TournamentRegistrationService {
     private readonly config: ConfigStore,
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
     private readonly payments: TournamentPaymentService,
+    @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
+    private readonly notifier: TournamentNotifier,
   ) {}
 
   async register(
     entrant: TournamentEntrant,
     tournamentId: string,
     divisionId: string,
-    input: { readonly partnerUserId?: string; readonly paymentRail?: TournamentFeeRail },
+    input: TournamentRegistrationInput,
     now = new Date(),
   ): Promise<TournamentEntryView> {
     const partnerHours = await this.config.get('tournament.partner_accept_hours');
     const refunds: string[] = [];
+    const notices: TournamentNotice[] = [];
+    const partnerEmail = input.partnerEmail?.trim().toLowerCase();
+    if (input.partnerUserId !== undefined && partnerEmail !== undefined) {
+      throw new TournamentRejectedError(
+        'partner_invalid',
+        'Name a partner by account or by email, not both.',
+      );
+    }
     const view = await this.store.transaction(async (db) => {
       const tournament = await this.visibleTournament(db, entrant, tournamentId);
       if (tournament.status !== 'registration_open') {
@@ -91,20 +118,20 @@ export class TournamentRegistrationService {
       const paid = division.entryFeeMinor > 0;
       const rail = paid ? await this.payments.railFor(tournament, input.paymentRail) : null;
       const partnerUserId = input.partnerUserId;
-      if (division.entryKind === 'doubles' && partnerUserId === undefined) {
+      const namesPartner = partnerUserId !== undefined || partnerEmail !== undefined;
+      if (division.entryKind === 'doubles' && !namesPartner) {
         throw new TournamentRejectedError('partner_required', 'A doubles entry names a partner.');
       }
-      if (
-        partnerUserId !== undefined &&
-        (division.entryKind !== 'doubles' || partnerUserId === entrant.userId)
-      ) {
+      if (namesPartner && (division.entryKind !== 'doubles' || partnerUserId === entrant.userId)) {
         throw new TournamentRejectedError('partner_invalid', 'That partner cannot be named here.');
       }
 
       await this.store.advisoryLock(db, divisionLockKey(division.id));
-      refunds.push(
-        ...(await this.admission.settle(db, division, now, offersPlaces(tournament.status)))
-          .refunds,
+      this.absorb(
+        await this.admission.settle(db, division, now, offersPlaces(tournament.status)),
+        tournamentId,
+        refunds,
+        notices,
       );
       if (await this.store.isEnteredInDivision(db, division.id, entrant.userId)) {
         throw new TournamentRejectedError('already_entered', 'You are already in this division.');
@@ -120,7 +147,7 @@ export class TournamentRegistrationService {
       const full = held >= division.capacity;
       const admission: AdmissionState = full
         ? 'waitlisted'
-        : partnerUserId !== undefined
+        : namesPartner
           ? 'pending_partner'
           : paid
             ? 'pending_payment'
@@ -149,14 +176,43 @@ export class TournamentRegistrationService {
         status: 'accepted',
         inviteExpiresAt: null,
       });
+      const inviteExpiresAt = new Date(now.getTime() + partnerHours * 3_600_000);
       if (partnerUserId !== undefined) {
-        await this.store.insertMember(db, {
+        const partner = await this.store.insertMember(db, {
           entryId: entry.id,
           userId: partnerUserId,
           displayName: names.get(partnerUserId) ?? FALLBACK_NAME,
           role: 'partner',
           status: 'invited',
-          inviteExpiresAt: new Date(now.getTime() + partnerHours * 3_600_000),
+          inviteExpiresAt,
+        });
+        notices.push({
+          kind: 'partner_invited',
+          tournamentId,
+          entryId: entry.id,
+          memberId: partner.id,
+        });
+      } else if (partnerEmail !== undefined) {
+        // TASK-244i (q1366): a single-use token from the CSPRNG, stored only as its hash;
+        // the address sealed for its column, held until the invitation is answered.
+        const token = randomBytes(32).toString('base64url');
+        const partner = await this.store.insertMember(db, {
+          entryId: entry.id,
+          userId: null,
+          displayName: TOURNAMENT_EMAIL_INVITEE_NAME,
+          role: 'partner',
+          status: 'invited',
+          inviteExpiresAt,
+          inviteTokenHash: inviteTokenHash(token),
+          inviteEmail: this.vault.seal('tournament_entry_members.email', partnerEmail),
+        });
+        notices.push({
+          kind: 'partner_invited_email',
+          tournamentId,
+          entryId: entry.id,
+          memberId: partner.id,
+          email: partnerEmail,
+          token,
         });
       }
       if (admission === 'pending_payment' && rail !== null) {
@@ -170,10 +226,55 @@ export class TournamentRegistrationService {
           now,
         );
       }
+      notices.push(...admissionNotices(tournamentId, entry.id, admission));
       return this.entryViewOf(db, tournamentId, entry);
     });
     await this.payments.executeRefunds(refunds);
+    await this.notifier.send(notices);
     return view;
+  }
+
+  /**
+   * TASK-244i (q1366): a signed-in person claims an emailed partner invitation
+   * with its token. The member row is bound to their account — the token and
+   * the sealed address forgotten in the same statement, so the link works once
+   * — and the invitation is accepted exactly as an account invitation is. An
+   * unknown, used or answered token is the same 404; a lapsed one is
+   * `invite_expired`; the captain cannot claim their own entry.
+   */
+  async claim(
+    entrant: TournamentEntrant,
+    tournamentId: string,
+    token: string,
+    now = new Date(),
+  ): Promise<TournamentEntryView> {
+    const hash = inviteTokenHash(token);
+    const claimed = await this.store.transaction(async (db) => {
+      const tournament = await this.store.tournamentById(db, tournamentId, { forShare: true });
+      if (tournament === null || tournament.status === 'draft') throw notFound();
+      if (!(await this.gate.sportIsOn(tournament.sport, entrant.flags))) throw notFound();
+      const member = await this.store.memberByInviteToken(db, tournamentId, hash);
+      if (member === null || member.status !== 'invited') throw notFound();
+      if (member.inviteExpiresAt !== null && member.inviteExpiresAt.getTime() <= now.getTime()) {
+        // Lapsed: the division's next touch declines it; the link is refused now.
+        throw new TournamentRejectedError('invite_expired', 'This invitation has lapsed.');
+      }
+      const entry = await this.store.entryInTournament(db, tournamentId, member.entryId);
+      if (entry === null) throw notFound();
+      if (entry.captainUserId === entrant.userId) {
+        throw new TournamentRejectedError(
+          'partner_invalid',
+          'You cannot accept an invitation to your own entry.',
+        );
+      }
+      const name = (await this.namesOf([entrant.userId])).get(entrant.userId) ?? FALLBACK_NAME;
+      const bound = await this.store.claimMember(db, member.id, entrant.userId, name);
+      if (bound === null) throw notFound();
+      return entry.id;
+    });
+    // The claim stands even if accepting is then refused (the place is gone, the person is
+    // already entered): they hold the invitation and may answer it like any other.
+    return this.answerPartner(entrant, tournamentId, claimed, true, now);
   }
 
   /** The invited partner accepts (the entry is confirmed, or stays waitlisted) or declines. */
@@ -185,15 +286,18 @@ export class TournamentRegistrationService {
     now = new Date(),
   ): Promise<TournamentEntryView> {
     const refunds: string[] = [];
+    const notices: TournamentNotice[] = [];
     const view = await this.store.transaction(async (db) => {
       const { tournament, division, entry } = await this.locate(db, tournamentId, entryId);
       if (accept && !(await this.gate.sportIsOn(tournament.sport, entrant.flags))) {
         throw notFound();
       }
       await this.store.advisoryLock(db, divisionLockKey(division.id));
-      refunds.push(
-        ...(await this.admission.settle(db, division, now, offersPlaces(tournament.status)))
-          .refunds,
+      this.absorb(
+        await this.admission.settle(db, division, now, offersPlaces(tournament.status)),
+        tournamentId,
+        refunds,
+        notices,
       );
       const members = await this.store.membersOf(db, [entry.id]);
       const invitation = members.find(
@@ -221,9 +325,11 @@ export class TournamentRegistrationService {
         if (declined !== null) {
           refunds.push(...(await this.admission.closeEntry(db, entry.id, { kind: 'full' }, now)));
         }
-        refunds.push(
-          ...(await this.admission.settle(db, division, now, offersPlaces(tournament.status)))
-            .refunds,
+        this.absorb(
+          await this.admission.settle(db, division, now, offersPlaces(tournament.status)),
+          tournamentId,
+          refunds,
+          notices,
         );
         return this.entryViewOf(db, tournamentId, await this.reload(db, tournamentId, entry.id));
       }
@@ -239,23 +345,35 @@ export class TournamentRegistrationService {
       const teamName = joinNames(captain?.displayName ?? FALLBACK_NAME, invitation.displayName);
       const current = await this.reload(db, tournamentId, entry.id);
       if (current.admission === 'pending_partner') {
-        await this.admit(db, tournament, division, current, ['pending_partner'], now, {
-          displayName: teamName,
-        });
+        const moved = await this.admit(
+          db,
+          tournament,
+          division,
+          current,
+          ['pending_partner'],
+          now,
+          {
+            displayName: teamName,
+          },
+        );
+        notices.push(...admissionNotices(tournamentId, moved.id, moved.admission));
       } else {
         // Still waitlisted: now complete, so it can be offered the next free place.
         await this.store.moveAdmission(db, entry.id, [current.admission], current.admission, {
           displayName: teamName,
           offerExpiresAt: current.offerExpiresAt,
         });
-        refunds.push(
-          ...(await this.admission.settle(db, division, now, offersPlaces(tournament.status)))
-            .refunds,
+        this.absorb(
+          await this.admission.settle(db, division, now, offersPlaces(tournament.status)),
+          tournamentId,
+          refunds,
+          notices,
         );
       }
       return this.entryViewOf(db, tournamentId, await this.reload(db, tournamentId, entry.id));
     });
     await this.payments.executeRefunds(refunds);
+    await this.notifier.send(notices);
     return view;
   }
 
@@ -267,14 +385,17 @@ export class TournamentRegistrationService {
     now = new Date(),
   ): Promise<TournamentEntryView> {
     const refunds: string[] = [];
+    const notices: TournamentNotice[] = [];
     const answer = await this.store.transaction(async (db) => {
       const { tournament, division, entry } = await this.locate(db, tournamentId, entryId);
       if (entry.captainUserId !== entrant.userId) throw notFound();
       if (!(await this.gate.sportIsOn(tournament.sport, entrant.flags))) throw notFound();
       await this.store.advisoryLock(db, divisionLockKey(division.id));
-      refunds.push(
-        ...(await this.admission.settle(db, division, now, offersPlaces(tournament.status)))
-          .refunds,
+      this.absorb(
+        await this.admission.settle(db, division, now, offersPlaces(tournament.status)),
+        tournamentId,
+        refunds,
+        notices,
       );
       const current = await this.reload(db, tournamentId, entry.id);
       if (current.admission !== 'offered') {
@@ -283,9 +404,11 @@ export class TournamentRegistrationService {
           : new TournamentRejectedError('transition', 'There is no place on offer.');
       }
       const moved = await this.admit(db, tournament, division, current, ['offered'], now);
+      notices.push(...admissionNotices(tournamentId, moved.id, moved.admission));
       return this.entryViewOf(db, tournamentId, moved);
     });
     await this.payments.executeRefunds(refunds);
+    await this.notifier.send(notices);
     return answer;
   }
 
@@ -297,6 +420,7 @@ export class TournamentRegistrationService {
     now = new Date(),
   ): Promise<TournamentEntryView> {
     const refunds: string[] = [];
+    const notices: TournamentNotice[] = [];
     const view = await this.store.transaction(async (db) => {
       const { tournament, division, entry } = await this.locate(db, tournamentId, entryId);
       const members = await this.store.membersOf(db, [entry.id]);
@@ -319,13 +443,16 @@ export class TournamentRegistrationService {
         now,
       );
       refunds.push(...(await this.admission.closeEntry(db, entry.id, decision, now)));
-      refunds.push(
-        ...(await this.admission.settle(db, division, now, offersPlaces(tournament.status)))
-          .refunds,
+      this.absorb(
+        await this.admission.settle(db, division, now, offersPlaces(tournament.status)),
+        tournamentId,
+        refunds,
+        notices,
       );
       return this.entryViewOf(db, tournamentId, await this.reload(db, tournamentId, entry.id));
     });
     await this.payments.executeRefunds(refunds);
+    await this.notifier.send(notices);
     return view;
   }
 
@@ -347,6 +474,19 @@ export class TournamentRegistrationService {
   }
 
   /* ------------------------------------------------------------- helpers */
+
+  /** A settle pass's refunds to make, and its waitlist offers to announce, after the commit. */
+  private absorb(
+    settled: { readonly refunds: readonly string[]; readonly offered: readonly string[] },
+    tournamentId: string,
+    refunds: string[],
+    notices: TournamentNotice[],
+  ): void {
+    refunds.push(...settled.refunds);
+    for (const entryId of settled.offered) {
+      notices.push({ kind: 'waitlist_offer', tournamentId, entryId });
+    }
+  }
 
   /**
    * Give an entry the place it holds: `confirmed` in a free division; in a paid
@@ -463,6 +603,17 @@ export class TournamentRegistrationService {
     const names = await this.names.displayNamesOf(userIds);
     return new Map([...names].map(([id, name]) => [id, name.slice(0, 80)]));
   }
+}
+
+/** TASK-244i: what an entry's new admission tells its players (q1368). */
+function admissionNotices(
+  tournamentId: string,
+  entryId: string,
+  admission: AdmissionState,
+): TournamentNotice[] {
+  if (admission === 'confirmed') return [{ kind: 'entry_confirmed', tournamentId, entryId }];
+  if (admission === 'pending_payment') return [{ kind: 'payment_due', tournamentId, entryId }];
+  return [];
 }
 
 function joinNames(captain: string, partner: string): string {

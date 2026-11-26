@@ -12,6 +12,11 @@
  * total over its contracts list — `satisfies Record<…>` makes a new state a
  * compile error here rather than a raw `pending_partner` on somebody's screen.
  * `{n}`-style placeholders are filled by `fill`.
+ *
+ * TASK-244i: the browse list, the organizer's name, a partner named by email
+ * and the join link that claims it, and a paid entry's share — paid by card on
+ * the web (q688, q1369) or offline to the organizer. `paid_entry_not_available`
+ * is gone: the API stopped answering it when paid entry shipped (TASK-244c).
  */
 
 import type {
@@ -19,7 +24,9 @@ import type {
   DrawSource,
   TournamentEntryKind,
   TournamentFormat,
+  TournamentPaymentState,
   TournamentRulesetSettings,
+  TournamentSport,
   TournamentStatus,
 } from '@jeiger/contracts';
 import { tournamentPoolLetter } from '@jeiger/contracts';
@@ -35,7 +42,9 @@ export const TOURNAMENT_PLAYER_REFUSALS = [
   'already_entered',
   'offer_expired',
   'invite_expired',
-  'paid_entry_not_available',
+  'hold_expired',
+  'rail_unavailable',
+  'payee_unpayable',
   'partner_required',
   'partner_invalid',
   'flag',
@@ -68,7 +77,6 @@ export interface TournamentCopy {
   readonly places: string;
   readonly waitlisted: string;
   readonly full: string;
-  readonly paidSoon: string;
   readonly register: string;
   readonly registerFor: string;
   readonly joinWaitlist: string;
@@ -121,6 +129,35 @@ export interface TournamentCopy {
   readonly format: Readonly<Record<TournamentFormat, string>>;
   readonly refusal: Readonly<Record<TournamentPlayerRefusal, string>>;
   readonly unknownProblem: string;
+  /* TASK-244i */
+  readonly browseHeading: string;
+  readonly browseNote: string;
+  readonly browseEmpty: string;
+  readonly browseFailed: string;
+  readonly sportAll: string;
+  readonly sport: Readonly<Record<TournamentSport, string>>;
+  readonly showMore: string;
+  readonly organizedBy: string;
+  readonly partnerByFriend: string;
+  readonly partnerByEmail: string;
+  readonly partnerEmailLabel: string;
+  readonly partnerEmailHint: string;
+  readonly partnerEmailInvalid: string;
+  readonly invitedByEmail: string;
+  readonly shareDue: string;
+  readonly payBy: string;
+  readonly payOnWeb: string;
+  readonly payOnWebNote: string;
+  readonly offlineNote: string;
+  readonly paymentStatus: Readonly<Record<TournamentPaymentState, string>>;
+  readonly joinTitle: string;
+  readonly joinIntro: string;
+  readonly joinSignIn: string;
+  readonly joinSignInButton: string;
+  readonly joinAccept: string;
+  readonly joinAccepted: string;
+  readonly joinBadLink: string;
+  readonly joinOpenTournament: string;
 }
 
 export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy>> = {
@@ -128,7 +165,8 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     listTitle: 'Tournaments',
     listSubtitle: 'Your entries and the invitations waiting for you.',
     entriesHeading: 'Your entries',
-    noEntries: 'You have not entered a tournament yet. Open a tournament’s link to register.',
+    noEntries:
+      'You have not entered a tournament yet. Find one below, or open a tournament’s link.',
     organizedHeading: 'You organize',
     organizedNote: 'Run your tournaments from jeiger.com on the web.',
     profileLink: 'Tournaments',
@@ -144,7 +182,6 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     places: '{taken} of {capacity} places taken',
     waitlisted: '{n} on the waitlist',
     full: 'Full — new entries join the waitlist.',
-    paidSoon: 'Paid entry opens soon. You will be able to register for this division then.',
     register: 'Register',
     registerFor: 'Register for {division}',
     joinWaitlist: 'Join the waitlist',
@@ -224,8 +261,9 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       already_entered: 'You are already entered in this division.',
       offer_expired: 'The offer lapsed, so this entry was withdrawn.',
       invite_expired: 'This invitation has lapsed.',
-      paid_entry_not_available:
-        'Paid entry opens soon. You will be able to register for this division then.',
+      hold_expired: 'The hold on this place lapsed before it was paid.',
+      rail_unavailable: 'That way of paying is not offered here.',
+      payee_unpayable: 'The organizer cannot take card payments yet.',
       partner_required: 'Choose your doubles partner.',
       partner_invalid: 'That partner cannot be chosen: they may already be entered.',
       flag: 'Tournaments are not open here yet.',
@@ -237,13 +275,57 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       network: 'You appear to be offline. Try again.',
     },
     unknownProblem: 'That did not work. Try again.',
+    browseHeading: 'Open tournaments',
+    browseNote: 'Published tournaments, soonest first.',
+    browseEmpty: 'No tournaments are open right now.',
+    browseFailed: 'The tournaments could not be loaded.',
+    sportAll: 'All sports',
+    sport: {
+      pickleball: 'Pickleball',
+      tennis: 'Tennis',
+      table_tennis: 'Table tennis',
+      volleyball: 'Volleyball',
+      basketball: 'Basketball',
+      golf: 'Golf',
+      bowling: 'Bowling',
+    },
+    showMore: 'Show more',
+    organizedBy: 'Organized by {name}',
+    partnerByFriend: 'A friend',
+    partnerByEmail: 'By email',
+    partnerEmailLabel: 'Your partner’s email',
+    partnerEmailHint: 'We email them a link. They sign in to JEIGER and accept it.',
+    partnerEmailInvalid: 'Enter a valid email address.',
+    invitedByEmail: 'Partner invited by email — waiting for them to accept.',
+    shareDue: 'Your share: {amount}',
+    payBy: 'Pay by {when}, or the place is released.',
+    payOnWeb: 'Pay on jeiger.com',
+    payOnWebNote: 'Card payments are taken on the JEIGER website.',
+    offlineNote:
+      'Pay the organizer directly, as they arranged. They mark your share paid once it arrives.',
+    paymentStatus: {
+      not_required: 'No payment needed',
+      pending: 'Payment due',
+      paid: 'Paid',
+      refund_pending: 'Refund on its way',
+      refunded: 'Refunded',
+      failed: 'Not paid',
+    },
+    joinTitle: 'Tournament invitation',
+    joinIntro: 'Somebody invited you to be their doubles partner.',
+    joinSignIn: 'Sign in to accept this invitation.',
+    joinSignInButton: 'Sign in',
+    joinAccept: 'Accept the invitation',
+    joinAccepted: 'You are in. Your entry is on the tournament page.',
+    joinBadLink: 'This invitation link is not valid.',
+    joinOpenTournament: 'Open the tournament',
   },
   es: {
     listTitle: 'Torneos',
     listSubtitle: 'Tus inscripciones y las invitaciones pendientes.',
     entriesHeading: 'Tus inscripciones',
     noEntries:
-      'Todavía no te has inscrito en ningún torneo. Abre el enlace de un torneo para inscribirte.',
+      'Todavía no te has inscrito en ningún torneo. Busca uno abajo o abre el enlace de un torneo.',
     organizedHeading: 'Organizas',
     organizedNote: 'Gestiona tus torneos desde jeiger.com en la web.',
     profileLink: 'Torneos',
@@ -259,8 +341,6 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     places: '{taken} de {capacity} plazas ocupadas',
     waitlisted: '{n} en lista de espera',
     full: 'Completo: las nuevas inscripciones pasan a la lista de espera.',
-    paidSoon:
-      'La inscripción de pago se abrirá pronto. Entonces podrás inscribirte en esta categoría.',
     register: 'Inscribirse',
     registerFor: 'Inscribirse en {division}',
     joinWaitlist: 'Unirse a la lista de espera',
@@ -341,8 +421,9 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       already_entered: 'Ya estás inscrito en esta categoría.',
       offer_expired: 'La oferta ha caducado, así que esta inscripción se ha retirado.',
       invite_expired: 'Esta invitación ha caducado.',
-      paid_entry_not_available:
-        'La inscripción de pago se abrirá pronto. Entonces podrás inscribirte en esta categoría.',
+      hold_expired: 'La reserva de esta plaza caducó antes del pago.',
+      rail_unavailable: 'Esa forma de pago no está disponible aquí.',
+      payee_unpayable: 'La organización todavía no puede cobrar con tarjeta.',
       partner_required: 'Elige a tu pareja de dobles.',
       partner_invalid: 'No puedes elegir a esa pareja: puede que ya esté inscrita.',
       flag: 'Los torneos todavía no están disponibles aquí.',
@@ -354,6 +435,50 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       network: 'Parece que no tienes conexión. Inténtalo de nuevo.',
     },
     unknownProblem: 'No ha funcionado. Inténtalo de nuevo.',
+    browseHeading: 'Torneos abiertos',
+    browseNote: 'Torneos publicados, los más próximos primero.',
+    browseEmpty: 'Ahora mismo no hay torneos abiertos.',
+    browseFailed: 'No se han podido cargar los torneos.',
+    sportAll: 'Todos los deportes',
+    sport: {
+      pickleball: 'Pickleball',
+      tennis: 'Tenis',
+      table_tennis: 'Tenis de mesa',
+      volleyball: 'Voleibol',
+      basketball: 'Baloncesto',
+      golf: 'Golf',
+      bowling: 'Bolos',
+    },
+    showMore: 'Ver más',
+    organizedBy: 'Organiza {name}',
+    partnerByFriend: 'Una amistad',
+    partnerByEmail: 'Por correo',
+    partnerEmailLabel: 'Correo de tu pareja',
+    partnerEmailHint: 'Le enviamos un enlace. Inicia sesión en JEIGER y lo acepta.',
+    partnerEmailInvalid: 'Escribe un correo electrónico válido.',
+    invitedByEmail: 'Pareja invitada por correo: esperando a que acepte.',
+    shareDue: 'Tu parte: {amount}',
+    payBy: 'Paga antes del {when} o se liberará la plaza.',
+    payOnWeb: 'Pagar en jeiger.com',
+    payOnWebNote: 'Los pagos con tarjeta se hacen en la web de JEIGER.',
+    offlineNote:
+      'Paga directamente a la organización, como haya indicado. Marcará tu parte como pagada cuando la reciba.',
+    paymentStatus: {
+      not_required: 'Sin pago',
+      pending: 'Pago pendiente',
+      paid: 'Pagado',
+      refund_pending: 'Reembolso en camino',
+      refunded: 'Reembolsado',
+      failed: 'No pagado',
+    },
+    joinTitle: 'Invitación a un torneo',
+    joinIntro: 'Te han invitado a ser su pareja de dobles.',
+    joinSignIn: 'Inicia sesión para aceptar esta invitación.',
+    joinSignInButton: 'Iniciar sesión',
+    joinAccept: 'Aceptar la invitación',
+    joinAccepted: 'Ya estás dentro. Tu inscripción está en la página del torneo.',
+    joinBadLink: 'Este enlace de invitación no es válido.',
+    joinOpenTournament: 'Abrir el torneo',
   },
 };
 

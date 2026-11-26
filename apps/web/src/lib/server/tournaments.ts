@@ -6,8 +6,9 @@ import 'server-only';
  *
  * - **Parsed, never cast**: every body goes through the strict contracts views
  *   (`TournamentViewSchema`, `TournamentPublicEntryViewSchema`,
- *   `TournamentStageViewSchema`, `MyTournamentEntryViewSchema`) or the manage
- *   shape composed from them (`TournamentManageViewSchema`).
+ *   `TournamentStageViewSchema`, `MyTournamentEntryViewSchema`,
+ *   `TournamentManageViewSchema`, and TASK-244i's browse page, ruleset list and
+ *   fee bills).
  * - **A token goes with a public read when there is one**, and an expired one is
  *   retried as a visitor, so a public page never becomes an error page.
  * - **404 is an answer** (`null`): a draft, a switched-off sport or somebody
@@ -19,19 +20,29 @@ import { cache } from 'react';
 import { z } from 'zod';
 import {
   MyTournamentEntryViewSchema,
+  MyTournamentFeeBillsViewSchema,
+  TournamentBrowsePageSchema,
+  TournamentManageViewSchema,
   TournamentPublicEntryViewSchema,
+  TournamentRulesetSummarySchema,
   TournamentStageViewSchema,
   TournamentViewSchema,
   type MyTournamentEntryView,
+  type MyTournamentFeeBillsView,
+  type TournamentBrowsePage,
+  type TournamentManageView,
   type TournamentPublicEntryView,
+  type TournamentRulesetSummary,
+  type TournamentSport,
   type TournamentStageView,
   type TournamentView,
 } from '@jeiger/contracts';
 
 import {
-  TournamentManageViewSchema,
+  browseQueryOf,
+  BROWSE_PAGE_SIZE,
   TournamentPageSchema,
-  type TournamentManageView,
+  type BrowseFilter,
 } from '@/lib/tournament-view';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -149,3 +160,46 @@ export const manageTournament = cache(
   async (tournamentId: string): Promise<TournamentManageView | null> =>
     readMine(`/me/tournaments/${encodeURIComponent(tournamentId)}`, TournamentManageViewSchema),
 );
+
+/**
+ * TASK-244i · `GET /tournaments?open=true` — published tournaments taking
+ * entries, soonest first, for anybody (signed out too). `null` when the list
+ * could not be read, so the page says so rather than "none".
+ */
+export async function browseOpenTournaments(
+  filter: BrowseFilter,
+): Promise<TournamentBrowsePage | null> {
+  try {
+    return await readPublic(
+      `/tournaments?${browseQueryOf(filter, BROWSE_PAGE_SIZE)}`,
+      TournamentBrowsePageSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** TASK-244i · `GET /tournament-rulesets?sport=` — the published rulesets an organizer may pick. */
+export async function tournamentRulesets(
+  sport: TournamentSport,
+): Promise<readonly TournamentRulesetSummary[]> {
+  try {
+    return (
+      (await readPublic(
+        `/tournament-rulesets?sport=${encodeURIComponent(sport)}`,
+        z.array(TournamentRulesetSummarySchema),
+      )) ?? []
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** TASK-244h/244i · `GET /me/tournament-fee-bills` — the organizer's fee bills and standing. */
+export async function myTournamentFeeBills(): Promise<MyTournamentFeeBillsView | null> {
+  try {
+    return await readMine('/me/tournament-fee-bills', MyTournamentFeeBillsViewSchema);
+  } catch {
+    return null;
+  }
+}

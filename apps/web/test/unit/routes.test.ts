@@ -78,11 +78,17 @@ describe('isPublicPath', () => {
     }
   });
 
-  it('lets a visitor open a tournament page, and nothing else under /tournaments (TASK-244e)', () => {
-    expect(isPublicPath('/tournaments/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11')).toBe(true);
+  it('lets a visitor open a tournament page, the open list and an invitation link (TASK-244e, 244i)', () => {
     for (const path of [
       '/tournaments',
+      '/tournaments/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11',
+      '/tournaments/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/join',
+    ]) {
+      expect(isPublicPath(path), path).toBe(true);
+    }
+    for (const path of [
       '/tournaments/new',
+      '/tournaments/not-an-id/join',
       '/tournaments/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/manage',
       '/tournaments/not-an-id',
     ]) {

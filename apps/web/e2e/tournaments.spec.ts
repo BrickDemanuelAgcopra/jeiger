@@ -14,6 +14,13 @@
  * 3. **The organizer closes registration and locks the draw**, and the public
  *    page draws the bracket — a final between the two teams, by name.
  * 4. A signed-out visitor reads the page and is asked to sign in to register.
+ * 5. TASK-244i: a second tournament, made through the API, is listed under
+ *    "Open tournaments" for a signed-out visitor (filtered by sport, paged by
+ *    "More"); Fay registers naming her partner **by email**, the entry waits on
+ *    a member with no account, and the emailed link — its token planted on the
+ *    row, standing in for the mailbox (`plantTournamentInvite`) — asks a
+ *    signed-out visitor to sign in and lets Gus, signed in, claim it: the entry
+ *    is confirmed with Gus bound to the member row.
  *
  * Grants its own flags (`tournaments`, `tournaments_pickleball`) and plan cells
  * and puts them back as found. The run's tournament stays behind under its
@@ -40,11 +47,13 @@ import {
   DATABASE_REQUIRED,
   databaseIsLocal,
   markEmailVerified,
+  plantTournamentInvite,
   restoreTournaments,
   seedProfileRow,
   tournamentByTitle,
   tournamentEntriesOf,
   tournamentMatchCount,
+  tournamentMembersOf,
   userIdByDisplayName,
   type TournamentsRestore,
 } from './support/fixtures';
@@ -63,6 +72,7 @@ let ana: Page;
 let bea: Page;
 let beaId = '';
 let tournamentId = '';
+let organizerToken = '';
 
 interface ApiAccount {
   readonly userId: string;
@@ -164,6 +174,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     // The organizer is promoted before signing in: the audience is a token claim.
     const owner = await registerByApi('organizer');
     organizerId = owner.userId;
+    organizerToken = owner.token;
     restore = await allowTournaments(organizerId);
     organizer = await newPerson(browser);
     await signInThroughForm(organizer, owner.email, owner.password);
@@ -315,5 +326,138 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       'draw_locked',
     );
     await expectAccessible(ana);
+  });
+  test('TASK-244i: an open tournament is listed for a visitor, and a partner invited by email claims the place', async ({
+    browser,
+  }) => {
+    // A second tournament, through the API: registration open, one doubles division.
+    const openTitle = `${PREFIX} Email ${RUN}`;
+    const created = (await apiPost('/tournaments', organizerToken, {
+      sport: 'pickleball',
+      title: openTitle,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      endsAt: new Date(Date.now() + 3 * 86_400_000 + 8 * 3_600_000).toISOString(),
+    })) as { id: string };
+    const withDivision = (await apiPost(`/tournaments/${created.id}/divisions`, organizerToken, {
+      name: DIVISION,
+      entryKind: 'doubles',
+      format: 'single_elimination',
+      capacity: 8,
+    })) as { divisions: { id: string }[] };
+    expect(withDivision.divisions).toHaveLength(1);
+    await apiPost(`/tournaments/${created.id}/publish`, organizerToken);
+    await apiPost(`/tournaments/${created.id}/registration/open`, organizerToken);
+
+    // A signed-out visitor finds it under Open tournaments, filtered to pickleball.
+    const visitor = await newPerson(browser);
+    try {
+      await visitor.goto('/tournaments?sport=pickleball');
+      const open = visitor.getByTestId('open-tournaments');
+      await expect(open.getByRole('heading', { name: 'Open tournaments' })).toBeVisible();
+      await expect(open.getByLabel('Sport', { exact: true })).toHaveValue('pickleball');
+      let found = false;
+      for (let page = 0; page < 10 && !found; page += 1) {
+        found = (await open.getByRole('link', { name: openTitle, exact: true }).count()) > 0;
+        if (found) break;
+        const more = open.getByTestId('open-tournaments-more');
+        if ((await more.count()) === 0) break;
+        await more.click();
+        await visitor.waitForURL(/cursor=/u);
+      }
+      expect(found, 'the new tournament is listed under Open tournaments').toBe(true);
+      await expectAccessible(visitor);
+    } finally {
+      await visitor.context().close();
+    }
+
+    // Fay names her partner by email; the entry waits on a member with no account.
+    const fay = await newPerson(browser);
+    const gus = await registerByApi('Gus');
+    const gusPage = await newPerson(browser);
+    try {
+      await signUp(fay, 'Fay');
+      await fay.goto(`/tournaments/${created.id}`);
+      await hydrated(fay, '[data-testid="tournament-register"] button[type="submit"]');
+      const register = fay
+        .getByRole('form', { name: `Register for ${DIVISION}` })
+        .filter({ visible: true });
+      await fill(register, 'Or invite your partner by email', gus.email);
+      await register.getByRole('button', { name: 'Register and invite partner' }).click();
+      const fayEntry = fay.getByTestId('tournament-my-entry').filter({ visible: true });
+      await expect(fayEntry).toHaveAttribute('data-admission', 'pending_partner', {
+        timeout: 30_000,
+      });
+      await expect(fayEntry).toContainText('Partner invited by email');
+      await expect
+        .poll(async () =>
+          (await tournamentMembersOf(created.id)).map((member) => [
+            member.role,
+            member.status,
+            member.userId === null,
+          ]),
+        )
+        .toEqual([
+          ['captain', 'accepted', false],
+          ['partner', 'invited', true],
+        ]);
+
+      const token = await plantTournamentInvite(created.id);
+      const link = `/tournaments/${created.id}/join?t=${encodeURIComponent(token)}`;
+
+      // Signed out, the link names the tournament and asks for a sign-in.
+      const stranger = await newPerson(browser);
+      try {
+        await stranger.goto(link);
+        const page = stranger.getByTestId('tournament-join-page');
+        await expect(page).toContainText(openTitle);
+        await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+        await expect(stranger.getByTestId('tournament-join')).toHaveCount(0);
+      } finally {
+        await stranger.context().close();
+      }
+
+      // Gus, signed in, accepts: bound to the row, and the entry is confirmed.
+      await signInThroughForm(gusPage, gus.email, gus.password);
+      await gusPage.goto(link);
+      await hydrated(gusPage, '[data-testid="tournament-join"] button[type="submit"]');
+      await gusPage
+        .getByTestId('tournament-join')
+        .filter({ visible: true })
+        .getByRole('button', { name: 'Accept invitation' })
+        .click();
+      await gusPage.waitForURL(new RegExp(`/tournaments/${created.id}$`, 'u'), {
+        timeout: 60_000,
+      });
+      await expect
+        .poll(async () => (await tournamentEntriesOf(created.id)).map((row) => row.admission))
+        .toEqual(['confirmed']);
+      await expect
+        .poll(async () =>
+          (await tournamentMembersOf(created.id)).map((member) => [member.status, member.userId]),
+        )
+        .toEqual([
+          ['accepted', expect.any(String)],
+          ['accepted', gus.userId],
+        ]);
+
+      // The link is spent: a second claim is refused with a sentence.
+      await gusPage.goto(link);
+      await hydrated(gusPage, '[data-testid="tournament-join"] button[type="submit"]');
+      await gusPage
+        .getByTestId('tournament-join')
+        .filter({ visible: true })
+        .getByRole('button', { name: 'Accept invitation' })
+        .click();
+      await expect(gusPage.getByTestId('tournament-refusal').filter({ visible: true })).toBeVisible(
+        { timeout: 30_000 },
+      );
+      await expectAccessible(gusPage);
+    } finally {
+      await fay.context().close();
+      await gusPage.context().close();
+    }
   });
 });

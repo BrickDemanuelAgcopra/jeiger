@@ -5,8 +5,9 @@
  * "Register, invite partner, accept, join waitlist, withdraw").
  *
  * - `RegisterForm` enters a division: singles is one press; doubles names a
- *   partner — a friend from the list, or a profile link pasted (the API takes an
- *   account id, and a profile link is what people can share). Its
+ *   partner — a friend from the list, a profile link pasted (the API takes an
+ *   account id, and a profile link is what people can share), or, TASK-244i, an
+ *   email address the API sends a single-use invitation link to. Its
  *   Idempotency-Key is minted at the press and kept for a retry of the same press.
  * - `EntryPanel` is one of the viewer's entries: where it stands, who is on it,
  *   and the controls `entryControlsFor` offers (decided by the page over the
@@ -24,7 +25,7 @@ import type { ActionResult } from '@/actions/action-result';
 import { CsrfField } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 import { TournamentFormError, useFieldError } from '@/components/tournaments/tournament-form-error';
-import type { EntryControl } from '@/lib/tournament-view';
+import { isInvitedByEmail, type EntryControl } from '@/lib/tournament-view';
 
 export interface PartnerChoice {
   readonly userId: string;
@@ -67,6 +68,7 @@ export function RegisterForm(props: RegisterFormProps): React.JSX.Element {
   }
 
   const partnerError = errorFor('partnerAccount');
+  const emailError = errorFor('partnerEmail');
   return (
     <form
       action={register.formProps.action}
@@ -99,6 +101,15 @@ export function RegisterForm(props: RegisterFormProps): React.JSX.Element {
             hint={t('partnerAccountHint')}
             error={partnerError}
             autoComplete="off"
+          />
+          <Input
+            name="partnerEmail"
+            type="email"
+            label={t('partnerEmail')}
+            hint={t('partnerEmailHint')}
+            error={emailError}
+            autoComplete="off"
+            maxLength={254}
           />
         </fieldset>
       ) : null}
@@ -165,7 +176,7 @@ export function EntryPanel(props: EntryPanelProps): React.JSX.Element {
         {entry.members.map((member) => (
           <li key={`${member.role}-${member.userId ?? member.displayName}`}>
             {t('member', {
-              name: member.displayName,
+              name: isInvitedByEmail(member) ? t('invitedByEmail') : member.displayName,
               role: t(`role.${member.role}`),
               status: t(`memberStatus.${member.status}`),
             })}

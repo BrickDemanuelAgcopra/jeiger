@@ -34,6 +34,9 @@ admin consoles follow.
 | `POST /tournaments/:id/cancel`                                                                                                             | ownership alone, waived `universal`                                                                           |
 | `POST …/divisions/:divisionId/entries` (Idempotency-Key), `POST …/entries/:entryId/{partner/accept,partner/decline,offer/accept,withdraw}` | flags in the player's context, waived `universal`                                                             |
 | `GET /tournaments/:id`, `GET …/divisions/:divisionId/{entries,draw}`                                                                       | `@Public()`; a draft or a switched-off sport is a 404                                                         |
+| `GET /tournaments` (browse), `GET /tournament-rulesets?sport=` (TASK-244i)                                                                 | `@Public()`; only the sports whose flags are on for the visitor; published rulesets only                      |
+| `DELETE /tournaments/:id/divisions/:divisionId` (TASK-244i)                                                                                | `@Requires('tournament.create')`; a draft's is deleted, a published one with no place held is cancelled       |
+| `POST /tournaments/:id/invitations/claim` (Idempotency-Key, TASK-244i)                                                                     | the signed-in account holding the emailed token; `InvitationThrottle()`; waived `universal`                   |
 | `GET /me/tournaments`, `GET /me/tournaments/:id`, `GET /me/tournament-entries`                                                             | the caller's own                                                                                              |
 | `POST …/entries/:entryId/checkout` (Idempotency-Key)                                                                                       | the caller's own share; flags in the player's context, waived `universal`                                     |
 | `POST …/entries/:entryId/payments/:paymentId/{mark-paid,mark-refunded}` (Idempotency-Key, `reference` required)                            | organizer (`assertMayRun`) or a `director` staff row; audited; waived `universal`                             |
@@ -80,5 +83,20 @@ admin consoles follow.
   can pay at a fee above zero needs a saved card (`offline_fees_need_card`). The organizer pays
   by hand (`POST /me/tournament-fee-bills/:billId/pay`); an administrator reads and waives
   (`/admin/tournaments/:tournamentId/fee-bill`, audited).
-- **Notifications** (partner invite, waitlist offer, draw published — `TRN-9`) are not sent yet:
-  the templates are a catalogue entry a later task adds.
+- **Browse and the ruleset picker (TASK-244i, q1365).** `GET /tournaments` lists published,
+  never draft, cancelled or archived, tournaments of the sports whose flags are on for the visitor,
+  soonest first, keyset-paged on `(starts_at, id)` after the cursor's row (looked up, never
+  decoded). `TournamentView.organizerName` comes through `PROFILE_NAMES`.
+- **A partner by email (TASK-244i, q1366).** `partnerEmail` makes a partner row with no account:
+  only the token's SHA-256 is stored (`invite_token_hash`), the address is sealed through
+  `CONTACT_VAULT` (`tournament_entry_members.email`), and both are forgotten when the invitation
+  is answered, lapses, is claimed (`claimMember`, one statement) or its captain is erased. The
+  emailed link is `/tournaments/<id>/join?t=<token>`; the claim binds the account and accepts.
+- **Divisions after publish (TASK-244i, q1367).** Before the draw a published division changes only
+  its name and capacity (never below the places held, under the division lock); one with no place
+  held may be removed (cancelled, its waitlist withdrawn).
+- **Notifications (TASK-244i, `TRN-9`, q1368).** Services decide `TournamentNotice`s inside the
+  transaction and `TournamentNotifier.send` enqueues them after the commit, each keyed on what it is
+  about: entry confirmed, partner invited (account, email), waitlist offer, payment due, draw
+  published, cancelled, fee bill failed. Copy: `notification/seed/tournament-copy.ts` (`en`).
+  Match called, result to confirm, dispute and final wait for scoring (TASK-244d).

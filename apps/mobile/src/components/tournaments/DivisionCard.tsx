@@ -9,12 +9,16 @@
  * `already_entered` test); on an entry, `tournamentEntryActions` (accept or
  * decline a partner's invitation, take a waitlist offer, withdraw).
  *
- * A paid division still offers Register: TASK-244b answers it
- * `paid_entry_not_available` until paid entry ships (TASK-244c), and that
- * answer reads "paid entry opens soon" — the API decides when it opens, not a
- * client guessing from the price. A doubles entry names its partner from the
- * viewer's friends (`PartnerPicker`). Withdrawing is confirmed first, because
- * the place goes to the waitlist at once and cannot be taken back.
+ * A paid division offers Register like a free one; the entry then waits for
+ * payment (TASK-244i). The viewer's own share — its amount, its status and the
+ * hold's deadline — is drawn natively, and **the card stays on the web**
+ * (q688, PRD §12 q1369): "Pay on jeiger.com" opens the tournament page that
+ * takes it, as dues and tickets do, and the screen re-reads on focus when the
+ * person comes back. An offline entry says to pay the organizer, who marks it.
+ * A doubles entry names its partner from the viewer's friends or by email
+ * (`PartnerPicker`); a partner invited by email shows as such until claimed.
+ * Withdrawing is confirmed first, because the place goes to the waitlist at
+ * once and cannot be taken back.
  *
  * The registration's idempotency key belongs to the decision — the division,
  * the partner and how many entries this screen has already made — so a retry
@@ -22,9 +26,11 @@
  */
 
 import { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import {
+  isEmailInvitation,
   tournamentEntryActions,
+  tournamentPath,
   tournamentRegistrationOpen,
   type MyTournamentEntryView,
   type TournamentDivisionView,
@@ -42,7 +48,9 @@ import {
   declinePartnerInvite,
   registerForDivision,
   withdrawEntry,
+  type TournamentPartner,
 } from '@/lib/api/tournaments';
+import { siteBaseUrl } from '@/lib/env';
 import {
   deadlineLabel,
   fill,
@@ -183,7 +191,7 @@ function Register({
   const made = useRef(0);
   const doubles = division.entryKind === 'doubles';
   const [open, setOpen] = useState(false);
-  const [partner, setPartner] = useState<string | null>(null);
+  const [partner, setPartner] = useState<TournamentPartner | null>(null);
   const [busy, setBusy] = useState(false);
   const label = full ? copy.joinWaitlist : copy.register;
 
@@ -199,7 +207,7 @@ function Register({
         tournament.id,
         division.id,
         doubles ? partner : null,
-        keyFor(`register:${division.id}:${partner ?? 'solo'}:${String(made.current)}`),
+        keyFor(`register:${division.id}:${partnerKey(partner)}:${String(made.current)}`),
       );
       made.current += 1;
       setOpen(false);
@@ -265,6 +273,12 @@ function Register({
   );
 }
 
+/** The partner, as the part of a registration's idempotency key that names the decision. */
+function partnerKey(partner: TournamentPartner | null): string {
+  if (partner === null) return 'solo';
+  return partner.kind === 'account' ? partner.userId : `email:${partner.email.toLowerCase()}`;
+}
+
 function MyEntry({
   tournament,
   division,
@@ -316,6 +330,7 @@ function MyEntry({
   };
 
   const invited = actions.includes('decline_partner');
+  const emailPartner = entry.members.some(isEmailInvitation);
 
   return (
     <View style={{ gap: theme.space[2] }} testID={`my-entry-${division.id}`}>
@@ -338,6 +353,19 @@ function MyEntry({
             : ` ${fill(copy.inviteUntil, { when: deadlineLabel(me.inviteExpiresAt, language) })}`}
         </Text>
       ) : null}
+      {emailPartner && me?.role === 'captain' ? (
+        <Text style={caption} testID={`email-invite-${division.id}`}>
+          {copy.invitedByEmail}
+        </Text>
+      ) : null}
+      <EntryPayment
+        tournament={tournament}
+        entry={entry}
+        viewerUserId={viewerUserId}
+        copy={copy}
+        language={language}
+        testID={`payment-${division.id}`}
+      />
       {actions.includes('accept_offer') && entry.offerExpiresAt !== null ? (
         <Text style={caption} testID={`offer-${division.id}`}>
           {fill(copy.offerUntil, { when: deadlineLabel(entry.offerExpiresAt, language) })}
@@ -423,6 +451,78 @@ function MyEntry({
               {copy.keep}
             </Button>
           </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The viewer's share of a paid entry (TASK-244i · `TRN-5`): what they owe,
+ * where it stands, and until when the place is held. Card money is taken on the
+ * web (q688, q1369); offline money is paid to the organizer, who marks it.
+ */
+function EntryPayment({
+  tournament,
+  entry,
+  viewerUserId,
+  copy,
+  language,
+  testID,
+}: {
+  readonly tournament: TournamentView;
+  readonly entry: TournamentEntryView;
+  readonly viewerUserId: string | null;
+  readonly copy: TournamentCopy;
+  readonly language: TournamentLanguage;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const theme = useTheme();
+  if (entry.payment === 'not_required' || viewerUserId === null) return null;
+  const share = entry.payments.find((payment) => payment.userId === viewerUserId);
+  const caption = { ...theme.type.bodySm, color: theme.colors.foregroundMuted };
+  const waiting = entry.admission === 'pending_payment';
+  const owing = share !== undefined && (share.status === 'pending' || share.status === 'failed');
+  const offline = entry.paymentRail === 'offline' || share?.rail === 'offline';
+  return (
+    <View style={{ gap: theme.space[1] }} testID={testID}>
+      {share === undefined ? null : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
+          <Text
+            style={{ ...theme.type.body, color: theme.colors.foreground }}
+            testID={`${testID}-amount`}
+          >
+            {fill(copy.shareDue, { amount: formatMoney(share.amountMinor, share.currency) })}
+          </Text>
+          <Badge
+            size="sm"
+            tone={share.status === 'paid' ? 'success' : 'ember'}
+            testID={`${testID}-status`}
+          >
+            {copy.paymentStatus[share.status]}
+          </Badge>
+        </View>
+      )}
+      {waiting && entry.paymentDueAt !== null ? (
+        <Text style={caption} testID={`${testID}-due`}>
+          {fill(copy.payBy, { when: deadlineLabel(entry.paymentDueAt, language) })}
+        </Text>
+      ) : null}
+      {waiting && owing && offline ? (
+        <Text style={caption} testID={`${testID}-offline`}>
+          {copy.offlineNote}
+        </Text>
+      ) : null}
+      {waiting && owing && !offline ? (
+        <View style={{ gap: theme.space[1] }}>
+          <Text style={caption}>{copy.payOnWebNote}</Text>
+          <Button
+            size="sm"
+            onPress={() => void Linking.openURL(`${siteBaseUrl()}${tournamentPath(tournament.id)}`)}
+            testID={`${testID}-web`}
+          >
+            {copy.payOnWeb}
+          </Button>
         </View>
       ) : null}
     </View>

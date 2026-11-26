@@ -5212,6 +5212,60 @@ export async function restoreTournaments(
   if (organizerUserId !== undefined) await redisDel([`entitlement:v1:${organizerUserId}`]);
 }
 
+/**
+ * TASK-244i · stands in for the mailbox (the `plantInvitationLink` rule): the API
+ * stores only the SHA-256 of an emailed partner invitation's token, so the spec
+ * mints a token of the same shape and writes its hash onto the tournament's one
+ * unclaimed email-invited partner row. Answers the token to open
+ * `/tournaments/:id/join?t=` with.
+ */
+export async function plantTournamentInvite(tournamentId: string): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token, 'utf8').digest('hex');
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE tournament_entry_members m
+          SET invite_token_hash = $2
+         FROM tournament_entries e
+         JOIN tournament_divisions d ON d.id = e.division_id
+        WHERE m.entry_id = e.id AND d.tournament_id = $1
+          AND m.user_id IS NULL AND m.role = 'partner' AND m.status = 'invited'
+        RETURNING m.id`,
+      [tournamentId, hash],
+    );
+    if (rows.length !== 1) {
+      throw new Error(
+        `Expected one email-invited partner on ${tournamentId}, found ${rows.length}`,
+      );
+    }
+    return token;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Each member of a tournament's entries as stored: whose, role and status (TASK-244i). */
+export async function tournamentMembersOf(
+  tournamentId: string,
+): Promise<{ userId: string | null; role: string; status: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ user_id: string | null; role: string; status: string }>(
+      `SELECT m.user_id, m.role, m.status
+         FROM tournament_entry_members m
+         JOIN tournament_entries e ON e.id = m.entry_id
+         JOIN tournament_divisions d ON d.id = e.division_id
+        WHERE d.tournament_id = $1
+        ORDER BY m.created_at, m.id`,
+      [tournamentId],
+    );
+    return rows.map((row) => ({ userId: row.user_id, role: row.role, status: row.status }));
+  } finally {
+    await client.end();
+  }
+}
+
 /** A tournament as stored, by its (run-unique) title: what the console's presses wrote. */
 export async function tournamentByTitle(
   title: string,

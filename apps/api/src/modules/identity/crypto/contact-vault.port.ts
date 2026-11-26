@@ -48,7 +48,9 @@ export type ContactField =
   | 'to_go_orders.guest_phone'
   // P99a · the AI receptionist: who called, and the business's transfer number.
   | 'receptionist_calls.caller_phone'
-  | 'receptionist_settings.transfer_phone';
+  | 'receptionist_settings.transfer_phone'
+  // TASK-244i · a tournament partner invited by email (q1366), until the invitation is answered.
+  | 'tournament_entry_members.email';
 
 /** What a sealed value is stored as. */
 export interface SealedContact {

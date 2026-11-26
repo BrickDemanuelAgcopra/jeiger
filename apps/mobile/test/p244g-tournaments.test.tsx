@@ -5,7 +5,7 @@
  * division draws for a viewer in each state (Register; a partner's Accept and
  * Decline; a waitlist offer; Withdraw, confirmed first), what a registration
  * sends (the partner by account, an idempotency key), how a refusal reads
- * (`paid_entry_not_available` → "paid entry opens soon"), how a locked draw is
+ * (a refusal a player can meet in words, otherwise the API's sentence), how a locked draw is
  * laid out (bracket rounds, pools), that the list says when the flag is off,
  * and that both deep links resolve to the screen file. The acceptance case —
  * a player registers for a free doubles division and the partner accepts from
@@ -37,6 +37,8 @@ const mockTournaments = {
   declinePartnerInvite: jest.fn(),
   acceptWaitlistOffer: jest.fn(),
   withdrawEntry: jest.fn(),
+  browseTournaments: jest.fn(),
+  claimPartnerInvitation: jest.fn(),
 };
 jest.mock('@/lib/api/tournaments', () =>
   Object.fromEntries(
@@ -51,6 +53,8 @@ jest.mock('@/lib/api/tournaments', () =>
       'declinePartnerInvite',
       'acceptWaitlistOffer',
       'withdrawEntry',
+      'browseTournaments',
+      'claimPartnerInvitation',
     ].map((name) => [
       name,
       (...args: unknown[]) =>
@@ -104,7 +108,7 @@ import {
   tournamentProblemOf,
 } from '@/lib/tournament-copy';
 import MyTournamentsScreen from '../app/tournaments/index';
-import TournamentScreen from '../app/tournaments/[tournamentId]';
+import TournamentScreen from '../app/tournaments/[tournamentId]/index';
 
 const ID = (n: number): string => `7a555555-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TOURNAMENT = ID(1);
@@ -144,6 +148,7 @@ function tournamentView(overrides: Partial<TournamentView> = {}): TournamentView
   return {
     id: TOURNAMENT,
     organizerUserId: ID(99),
+    organizerName: 'Coach Rae',
     sport: 'pickleball',
     title: 'Winter Open',
     description: null,
@@ -265,6 +270,7 @@ beforeEach(() => {
   mockTournaments.myOrganizedTournaments.mockResolvedValue([]);
   mockTournaments.divisionDraw.mockResolvedValue([]);
   mockTournaments.divisionEntries.mockResolvedValue([]);
+  mockTournaments.browseTournaments.mockResolvedValue({ items: [], nextCursor: null });
   mockSocial.friends.mockResolvedValue({
     items: [
       {
@@ -320,7 +326,7 @@ describe('the tournament screen', () => {
 
     await waitFor(() => expect(screen.getByTestId(`my-entry-${SINGLES}`)).toBeTruthy());
     const [tournamentId, divisionId, partner, key] = mockTournaments.registerForDivision.mock
-      .calls[0] as [string, string, string | null, string];
+      .calls[0] as [string, string, unknown, string];
     expect([tournamentId, divisionId, partner]).toEqual([TOURNAMENT, SINGLES, null]);
     expect(key).toMatch(/^[A-Za-z0-9_.:-]{8,255}$/u);
     expect(screen.getByTestId(`admission-${SINGLES}`)).toHaveTextContent(copy.admission.confirmed);
@@ -328,9 +334,9 @@ describe('the tournament screen', () => {
     expect(screen.queryByTestId(`register-${SINGLES}`)).toBeNull();
   });
 
-  it('says paid entry opens soon when the API answers paid_entry_not_available', async () => {
+  it('words a refused paid registration (TASK-244i: no more "paid entry opens soon")', async () => {
     mockTournaments.registerForDivision.mockRejectedValue(
-      refusal(422, 'paid_entry_not_available', 'Paid entry is not available yet.'),
+      refusal(422, 'payee_unpayable', 'The organizer cannot take cards.'),
     );
     await draw(<TournamentScreen />);
     await waitFor(() => expect(screen.getByTestId(`register-${PAID}`)).toBeTruthy());
@@ -338,9 +344,7 @@ describe('the tournament screen', () => {
     await fireEvent.press(screen.getByTestId(`register-${PAID}`));
 
     await waitFor(() =>
-      expect(screen.getByTestId(`problem-${PAID}`)).toHaveTextContent(
-        copy.refusal.paid_entry_not_available,
-      ),
+      expect(screen.getByTestId(`problem-${PAID}`)).toHaveTextContent(copy.refusal.payee_unpayable),
     );
     expect(screen.getByTestId(`register-${PAID}`)).toBeTruthy();
   });
@@ -536,7 +540,7 @@ describe('a free doubles division: register, then the partner accepts (acceptanc
     expect(mockTournaments.registerForDivision).toHaveBeenCalledWith(
       TOURNAMENT,
       DOUBLES,
-      BO,
+      { kind: 'account', userId: BO },
       expect.any(String),
     );
     expect(screen.getByTestId(`admission-${DOUBLES}`)).toHaveTextContent(
@@ -693,9 +697,9 @@ describe('words and links', () => {
     expect(pathFromDeepLink(`${APP_SCHEME}://tournaments/${TOURNAMENT}`)).toBe(path);
     expect(pathFromDeepLink(`https://jeiger.test/tournaments/${TOURNAMENT}`)).toBe(path);
     // Expo Router's typed routes are not checked in CI (q687): the file is.
-    expect(existsSync(join(__dirname, '..', 'app', 'tournaments', '[tournamentId].tsx'))).toBe(
-      true,
-    );
+    expect(
+      existsSync(join(__dirname, '..', 'app', 'tournaments', '[tournamentId]', 'index.tsx')),
+    ).toBe(true);
   });
 
   it('is claimed in the iOS association the web serves', () => {

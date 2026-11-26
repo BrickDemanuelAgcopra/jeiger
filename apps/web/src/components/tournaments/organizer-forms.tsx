@@ -18,6 +18,7 @@ import {
   TOURNAMENT_FORMATS,
   TOURNAMENT_STAFF_ROLES,
   type TournamentDivisionView,
+  type TournamentRulesetSummary,
   type TournamentSport,
 } from '@jeiger/contracts';
 
@@ -26,6 +27,7 @@ import {
   cancelTournament,
   createTournament,
   moveTournament,
+  removeDivision,
   removeTournamentStaff,
   saveDivision,
   saveTournamentDraft,
@@ -35,6 +37,7 @@ import type { ActionResult } from '@/actions/action-result';
 import { CsrfField } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 import { TEXTAREA_CLASS } from '@/components/events/event-fields';
+import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentFormError, useFieldError } from '@/components/tournaments/tournament-form-error';
 import type { LifecycleMove } from '@/lib/tournament-view';
 
@@ -80,6 +83,13 @@ export interface TournamentDraftFormProps {
   readonly values: DraftValues;
   /** IANA zones, read on the server so both renders draw the same list. */
   readonly timezones: readonly string[];
+  /**
+   * TASK-244i: the published rulesets of the offered sports
+   * (`GET /tournament-rulesets`), and the one the draft names (absent: the
+   * sport's newest, which is what the API picks when none is sent).
+   */
+  readonly rulesets?: readonly TournamentRulesetSummary[];
+  readonly rulesetId?: string;
 }
 
 export function TournamentDraftForm(props: TournamentDraftFormProps): React.JSX.Element {
@@ -90,6 +100,14 @@ export function TournamentDraftForm(props: TournamentDraftFormProps): React.JSX.
   const form = useKeptForm(creating ? createTournament : saveTournamentDraft);
   const errorFor = useFieldError(form.result);
   useRefreshOnSuccess(form.result);
+  const [sport, setSport] = useState<string>(sports[0] ?? '');
+  const offered = (props.rulesets ?? []).filter((ruleset) => ruleset.sport === sport);
+  const [rulesetId, setRulesetId] = useState<string>(
+    props.rulesetId !== undefined && offered.some((ruleset) => ruleset.id === props.rulesetId)
+      ? props.rulesetId
+      : (offered[0]?.id ?? ''),
+  );
+  const chosen = offered.find((ruleset) => ruleset.id === rulesetId) ?? offered[0];
 
   return (
     <form
@@ -105,8 +123,14 @@ export function TournamentDraftForm(props: TournamentDraftFormProps): React.JSX.
         <Select
           name="sport"
           label={t('sport')}
-          defaultValue={sports[0]}
-          options={sports.map((sport) => ({ value: sport, label: tSport(sport) }))}
+          value={sport}
+          onChange={(next) => {
+            setSport(next);
+            setRulesetId(
+              (props.rulesets ?? []).find((ruleset) => ruleset.sport === next)?.id ?? '',
+            );
+          }}
+          options={sports.map((option) => ({ value: option, label: tSport(option) }))}
         />
       ) : null}
       <Input
@@ -188,7 +212,24 @@ export function TournamentDraftForm(props: TournamentDraftFormProps): React.JSX.
           error={errorFor('currency')}
         />
       </div>
-      <p className="text-xs text-foreground-muted">{t('rulesNote')}</p>
+      {chosen === undefined ? (
+        <p className="text-xs text-foreground-muted">{t('rulesNote')}</p>
+      ) : (
+        <div className="flex flex-col gap-2" data-testid="ruleset-picker">
+          <Select
+            name="rulesetId"
+            label={t('ruleset')}
+            value={chosen.id}
+            onChange={setRulesetId}
+            options={offered.map((ruleset) => ({
+              value: ruleset.id,
+              label: t('rulesetOption', { name: ruleset.name, version: ruleset.version }),
+            }))}
+          />
+          <RulesetSummary rules={chosen.settings} testId="ruleset-preview" />
+          <p className="text-xs text-foreground-muted">{t('rulesetNote')}</p>
+        </div>
+      )}
       <TournamentFormError result={form.result} />
       <Saved result={form.result} />
       <div>
@@ -213,6 +254,11 @@ export interface DivisionFormProps {
   /** Formats and entry kinds the ruleset offers; every catalogue value when unknown. */
   readonly formats?: readonly (typeof TOURNAMENT_FORMATS)[number][];
   readonly entryKinds?: readonly (typeof TOURNAMENT_ENTRY_KINDS)[number][];
+  /**
+   * TASK-244i: `limited` after publishing — the name and a capacity no lower
+   * than the places held, nothing else (the API's division lock decides).
+   */
+  readonly mode?: 'full' | 'limited';
 }
 
 export function DivisionForm(props: DivisionFormProps): React.JSX.Element {
@@ -227,6 +273,52 @@ export function DivisionForm(props: DivisionFormProps): React.JSX.Element {
   useRefreshOnSuccess(form.result);
   const formats = props.formats ?? TOURNAMENT_FORMATS;
   const kinds = props.entryKinds ?? TOURNAMENT_ENTRY_KINDS.filter((kind) => kind !== 'team');
+
+  if (props.mode === 'limited' && division !== undefined) {
+    return (
+      <form
+        action={form.formProps.action}
+        onSubmit={form.formProps.onSubmit}
+        className="flex flex-col gap-3"
+        aria-label={t('editLabel', { name: division.name })}
+        data-testid="division-edit-limited"
+      >
+        <CsrfField token={csrf} />
+        <input type="hidden" name="tournamentId" value={tournamentId} />
+        <input type="hidden" name="divisionId" value={division.id} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input
+            name="name"
+            label={t('name')}
+            defaultValue={division.name}
+            maxLength={80}
+            required
+            error={errorFor('name')}
+          />
+          <Input
+            name="capacity"
+            type="number"
+            inputMode="numeric"
+            min={Math.max(2, division.placesTaken)}
+            max={1024}
+            label={t('capacity')}
+            hint={t('capacityHeld', { held: division.placesTaken })}
+            defaultValue={String(division.capacity)}
+            required
+            error={errorFor('capacity')}
+          />
+        </div>
+        <p className="text-xs text-foreground-muted">{t('limitedNote')}</p>
+        <TournamentFormError result={form.result} />
+        <Saved result={form.result} />
+        <div>
+          <Button type="submit" variant="secondary" loading={form.pending}>
+            {t('save')}
+          </Button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form
@@ -325,6 +417,59 @@ export function DivisionForm(props: DivisionFormProps): React.JSX.Element {
       <div>
         <Button type="submit" variant={adding ? 'primary' : 'secondary'} loading={form.pending}>
           {adding ? t('add') : t('save')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * TASK-244i: remove a division — a draft's, or one holding no place before the
+ * draw (the page draws it only then; the API judges under the lock). A
+ * confirmation step first, because a published division's waitlist goes with it.
+ */
+export function RemoveDivisionForm({
+  csrf,
+  tournamentId,
+  division,
+}: {
+  readonly csrf: string;
+  readonly tournamentId: string;
+  readonly division: TournamentDivisionView;
+}): React.JSX.Element {
+  const t = useTranslations('tournaments.division.remove');
+  const [confirming, setConfirming] = useState(false);
+  const form = useKeptForm(removeDivision);
+  useRefreshOnSuccess(form.result);
+
+  if (!confirming) {
+    return (
+      <div>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setConfirming(true)}>
+          {t('start', { name: division.name })}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form
+      action={form.formProps.action}
+      onSubmit={form.formProps.onSubmit}
+      className="flex flex-col gap-2"
+      aria-label={t('label', { name: division.name })}
+    >
+      <CsrfField token={csrf} />
+      <input type="hidden" name="tournamentId" value={tournamentId} />
+      <input type="hidden" name="divisionId" value={division.id} />
+      <input type="hidden" name="confirm" value="yes" />
+      <p className="text-sm">{division.waitlisted > 0 ? t('warningWaitlist') : t('warning')}</p>
+      <TournamentFormError result={form.result} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" variant="danger" loading={form.pending}>
+          {t('confirm')}
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => setConfirming(false)}>
+          {t('keep')}
         </Button>
       </div>
     </form>

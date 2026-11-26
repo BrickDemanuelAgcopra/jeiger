@@ -543,6 +543,10 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * TASK-244b · `TRN-4`. Entering a tournament is no tier's capability (§29 sells
    * running one), so a key would refuse every player at `plan` (q543); the
    * `tournaments` flag and the sport's are asked in `TournamentRegistrationService`.
+   * TASK-244i: `claim` (an emailed partner invitation, by its token) is the same
+   * act — accepting an invitation — so the controller-wide waiver covers it.
+   * `DELETE …/divisions/:divisionId` is on `TournamentsController` and carries
+   * `@Requires('tournament.create')`, so it needs no entry.
    */
   { controller: 'TournamentEntriesController', handlers: 'all', reason: 'universal' },
   /*

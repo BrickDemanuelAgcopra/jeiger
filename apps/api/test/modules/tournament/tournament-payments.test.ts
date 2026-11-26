@@ -56,6 +56,7 @@ import {
 } from '../../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentRegistrationService } from '../../../src/modules/tournament/tournament-registration.service.js';
 import { FakeFeeBillStore } from './fake-fee-bill-store.js';
+import { FakeNotifier, FakeVault } from './fake-notifier.js';
 import { FakeMoney } from './fake-payment-ports.js';
 import { FakeTournamentStore } from './fake-tournament-store.js';
 
@@ -81,6 +82,8 @@ const SINGLES: DivisionInput = {
 const DOUBLES: DivisionInput = { ...SINGLES, name: 'Mixed doubles', entryKind: 'doubles' };
 
 interface Harness {
+  readonly notifier: FakeNotifier;
+  readonly vault: FakeVault;
   readonly store: FakeTournamentStore;
   readonly money: FakeMoney;
   readonly config: Map<string, unknown>;
@@ -120,6 +123,8 @@ function harness(): Harness {
   };
   const admission = new TournamentAdmissionService(store.asStore(), config as never);
   const money = new FakeMoney();
+  const notifier = new FakeNotifier();
+  const vault = new FakeVault();
   const payments = new TournamentPaymentService(
     store.asStore(),
     admission,
@@ -130,6 +135,7 @@ function harness(): Harness {
     money.billing as never,
     money.ledger as never,
     money.stripe as never,
+    notifier.asNotifier(),
   );
   const names = { displayNamesOf: async () => new Map<string, string>() };
   // TASK-244h: the organizer has a saved card, so priced divisions publish.
@@ -143,8 +149,11 @@ function harness(): Harness {
     audit as never,
     money.billing as never,
     money.ledger as never,
+    notifier.asNotifier(),
   );
   return {
+    notifier,
+    vault,
     store,
     money,
     config: overrides,
@@ -152,7 +161,15 @@ function harness(): Harness {
     bills,
     feeBills,
     audit,
-    organizer: new TournamentOrganizerService(store.asStore(), gate, admission, payments, feeBills),
+    organizer: new TournamentOrganizerService(
+      store.asStore(),
+      gate,
+      admission,
+      payments,
+      feeBills,
+      names,
+      notifier.asNotifier(),
+    ),
     registration: new TournamentRegistrationService(
       store.asStore(),
       gate,
@@ -160,6 +177,8 @@ function harness(): Harness {
       config as never,
       names,
       payments,
+      vault,
+      notifier.asNotifier(),
     ),
   };
 }

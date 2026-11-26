@@ -50,6 +50,7 @@ import { ConfigStore } from '../config/config-store.service.js';
 import { TournamentRejectedError } from './tournament.errors.js';
 import type { Db, DivisionRow, TournamentRow } from './tournament.store.js';
 import { TournamentFeeBillStore, type FeeBillRow } from './tournament-fee-bill.store.js';
+import { TournamentNotifier } from './tournament-notifier.service.js';
 import { TournamentPaymentService } from './tournament-payment.service.js';
 import { feeBillView } from './tournament-views.js';
 
@@ -95,6 +96,7 @@ export class TournamentFeeBillService {
     private readonly audit: AuditService,
     @Inject(TOURNAMENT_ENTRY_BILLING) private readonly billing: TournamentEntryBillingPort,
     @Inject(LEDGER) private readonly ledger: LedgerPort,
+    private readonly notifier: TournamentNotifier,
   ) {}
 
   /* ------------------------------------------------------------- publish */
@@ -303,6 +305,7 @@ export class TournamentFeeBillService {
         `tournament fee bill ${bill.id}: not charged (${outcome.code ?? outcome.status})`,
       );
     }
+    await this.announceFailed(bill, after);
     return { bill: after ?? bill, outcome };
   }
 
@@ -330,7 +333,27 @@ export class TournamentFeeBillService {
         nextAttemptAt: new Date(now.getTime() + IN_FLIGHT_RECHECK_MS),
       });
     });
+    await this.announceFailed(bill, after);
     return after ?? bill;
+  }
+
+  /**
+   * TASK-244i (q1368): the organizer hears once that a bill's retries are spent
+   * and they are past due — after the commit, keyed on the bill.
+   */
+  private async announceFailed(before: FeeBillRow, after: FeeBillRow | null): Promise<void> {
+    if (after === null || after.status !== 'failed' || before.status === 'failed') return;
+    await this.notifier.send([
+      {
+        kind: 'fee_bill_failed',
+        billId: after.id,
+        tournamentId: after.tournamentId,
+        tournamentTitle: after.tournamentTitle,
+        organizerUserId: after.organizerUserId,
+        amountMinor: after.amountMinor,
+        currency: after.currency,
+      },
+    ]);
   }
 
   private async paid(

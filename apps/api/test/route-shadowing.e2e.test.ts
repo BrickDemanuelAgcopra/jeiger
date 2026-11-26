@@ -107,6 +107,18 @@ describe('the shipped router', () => {
     ).toEqual([]);
   });
 
+  it('serves the tournament browse beside the public tournament page (TASK-244i)', () => {
+    // `GET /tournaments` (the browse) shares its path with the organizer's
+    // writes and sits beside `GET /tournaments/:tournamentId`; each must be its
+    // own pattern, answered by its own handler.
+    const owners = (shape: string): string[] =>
+      routes.filter((route) => shapeOf(route) === shape).map((route) => route.handler);
+    expect(owners('GET tournaments')).toEqual(['browse']);
+    expect(owners('GET tournaments/:p')).toEqual(['tournament']);
+    expect(owners('GET tournament-rulesets')).toEqual(['list']);
+    expect(owners('POST tournaments/:p/invitations/claim')).toEqual(['claim']);
+  });
+
   it('keeps every deliberate pair deliberate', () => {
     // A reason that stops being true is worse than no reason: if one of these
     // pairs is resolved later, the entry has to go with it.
