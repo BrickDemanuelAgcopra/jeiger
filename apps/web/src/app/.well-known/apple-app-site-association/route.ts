@@ -66,6 +66,12 @@ const CLAIMED_PATHS: readonly string[] = [
    * copies is always the `https` one (ADR-164 §3, PRD §12 q1139).
    */
   '/a/*',
+  /*
+   * TASK-244g: a tournament's page (`tournamentPath`). The phone draws the
+   * player's side — register, a partner's invitation, a waitlist offer, the
+   * draw — so a shared tournament link opens the app where it is installed.
+   */
+  '/tournaments/*',
 ];
 
 /** Paths the app must never claim, listed first because iOS matches in order. */

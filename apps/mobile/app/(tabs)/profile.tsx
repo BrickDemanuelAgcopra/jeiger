@@ -33,11 +33,13 @@ import {
 import { CmsMenu } from '@/components/cms/CmsMenu';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
+import { myFlagsOf } from '@/lib/api/flags';
 import { logout } from '@/lib/api/identity';
 import { myProfile, profileCompletion } from '@/lib/api/profile';
 import { resetEntitlements } from '@/lib/can';
 import { forgetSession, sessionState } from '@/lib/session/session-store';
 import { useSession } from '@/lib/session/use-session';
+import { tournamentCopy } from '@/lib/tournament-copy';
 
 /**
  * Sign out.
@@ -90,11 +92,30 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   { href: '/settings', label: 'Settings', icon: 'sliders-horizontal', testID: 'link-settings' },
 ];
 
+/**
+ * `TRN-4` (TASK-244g): my entries and invitations. Drawn only when the
+ * `tournaments` flag answers on in my own context — off, every tournament page
+ * is a 404 — and placed after Your games, the other place somebody plays.
+ */
+const TOURNAMENTS_LINK = {
+  href: '/tournaments',
+  label: tournamentCopy().profileLink,
+  icon: 'flag',
+  testID: 'link-tournaments',
+} as const satisfies (typeof LINKS)[number];
+
+function linksFor(tournaments: boolean): readonly (typeof LINKS)[number][] {
+  if (!tournaments) return LINKS;
+  const at = LINKS.findIndex((link) => link.href === '/games') + 1;
+  return [...LINKS.slice(0, at), TOURNAMENTS_LINK, ...LINKS.slice(at)];
+}
+
 export default function ProfileTab() {
   const theme = useTheme();
   const { user } = useSession();
   const [profile, setProfile] = useState<ProfileView | null>(null);
   const [completion, setCompletion] = useState<ProfileCompletion | null>(null);
+  const [tournaments, setTournaments] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const read = useCallback(async (): Promise<void> => {
@@ -102,9 +123,15 @@ export default function ProfileTab() {
     try {
       // Both at once: they are two reads of one thing, and a sequential pair
       // would show the name a round trip before the progress bar.
-      const [next, progress] = await Promise.all([myProfile(), profileCompletion()]);
+      // The flag read never throws: unresolvable is off (`myFlagsOf`).
+      const [next, progress, flags] = await Promise.all([
+        myProfile(),
+        profileCompletion(),
+        myFlagsOf(['tournaments']),
+      ]);
       setProfile(next);
       setCompletion(progress);
+      setTournaments(flags.tournaments);
     } catch (caught) {
       setError(describeError(caught));
     }
@@ -231,7 +258,7 @@ export default function ProfileTab() {
         )}
 
         <GlassSurface padding={theme.space[2]}>
-          {LINKS.map((link) => (
+          {linksFor(tournaments).map((link) => (
             <Pressable
               key={link.href}
               accessibilityRole="link"

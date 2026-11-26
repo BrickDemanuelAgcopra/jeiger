@@ -146,6 +146,20 @@ describe('/.well-known/apple-app-site-association', () => {
     expect(claimed).toContain(`${affiliateLinkPath('ABCDEFGHJK').replace(/[^/]+$/u, '')}*`);
   });
 
+  it('claims a tournament page, so a shared tournament link opens the app (TASK-244g)', async () => {
+    process.env['APPLE_APP_ID'] = 'ABCDE12345.app.jeiger';
+    const { tournamentPath } = await import('@jeiger/contracts');
+
+    const body = (await (await aasa()).json()) as {
+      applinks: { details: { components: { '/': string; exclude?: boolean }[] }[] };
+    };
+    const claimed = (body.applinks.details[0]?.components ?? [])
+      .filter((component) => component.exclude !== true)
+      .map((component) => component['/']);
+    // Built from the contract, so a moved prefix fails here rather than on a phone.
+    expect(claimed).toContain(`${tournamentPath('t-1').replace(/[^/]+$/u, '')}*`);
+  });
+
   it('serves an empty association when nothing is configured', async () => {
     const response = await aasa();
     const body = (await response.json()) as { applinks: { details: unknown[] } };
