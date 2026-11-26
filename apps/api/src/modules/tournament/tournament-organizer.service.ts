@@ -27,7 +27,14 @@
  * organizer is past due on a fee bill, and, when the offline rail can pay a
  * division at a fee above zero, refused without a saved card to bill. Nothing
  * that runs a published tournament asks it.
+ *
+ * **USTA seeding** (TASK-245a, q1374): a division drawn on the USTA sheet seeds
+ * exactly the entries the organizer seeded — a power of two within
+ * `ustaMaxSeeds`, or the lock refuses `invalid_seed_count` naming the maximum —
+ * and the lot is drawn from a fresh random seed stored in the stage's settings.
  */
+
+import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -35,6 +42,7 @@ import {
   TournamentRulesetSettingsSchema,
   canTransition,
   formatSettingsProblem,
+  seedingOf,
   teamSizeOf,
   type TournamentEntryKind,
   type TournamentEntryView,
@@ -68,6 +76,8 @@ import {
   entryOfSource,
   planDivisionDraw,
   seedOrder,
+  ustaSeedProblem,
+  type DrawOptions,
   type PlannedStage,
 } from './tournament-draw.js';
 import { TournamentGate, type TournamentActor } from './tournament-gate.service.js';
@@ -104,18 +114,35 @@ export type DivisionPatchInput = Partial<Omit<DivisionInput, 'formatSettings'>> 
 
 /**
  * The format settings after an edit. Leaving `pools_knockout` clears the pool
- * numbers nobody re-sent, so a division that stops having pools stops naming them.
+ * numbers nobody re-sent, so a division that stops having pools stops naming them;
+ * likewise (TASK-245a) leaving `double_elimination` drops its grand-final reset and
+ * leaving `single_elimination` its seeding.
  */
 export function mergeFormatSettings(
   current: Pick<DivisionRow, 'format' | 'formatSettings'>,
   patch: DivisionPatchInput,
 ): TournamentFormatSettings {
   const format = patch.format ?? current.format;
-  const base: TournamentFormatSettings =
-    format === 'pools_knockout'
-      ? current.formatSettings
-      : { ...current.formatSettings, pools: null, qualifiersPerPool: null };
-  return { ...base, ...patch.formatSettings };
+  const { grandFinalReset, seeding, ...kept } = current.formatSettings;
+  const base: TournamentFormatSettings = {
+    ...(format === 'pools_knockout' ? kept : { ...kept, pools: null, qualifiersPerPool: null }),
+    ...(format === 'double_elimination' && grandFinalReset !== undefined
+      ? { grandFinalReset }
+      : {}),
+    ...(format === 'single_elimination' && seeding !== undefined ? { seeding } : {}),
+  };
+  return storedFormatSettings({ ...base, ...patch.formatSettings });
+}
+
+/**
+ * TASK-245a: format settings as stored — `seeding: standard` (the default) is not
+ * written, so a division that never chose USTA seeding carries no new key on the
+ * wire and an app built before the option still parses it (q1378).
+ */
+export function storedFormatSettings(settings: TournamentFormatSettings): TournamentFormatSettings {
+  if (settings.seeding !== 'standard') return settings;
+  const { seeding: _standard, ...rest } = settings;
+  return rest;
 }
 
 /**
@@ -194,14 +221,15 @@ export class TournamentOrganizerService {
       await this.gate.assertSportOn(actor, tournament.sport);
       const divisions = await this.store.divisionsOf(db, tournamentId);
       await this.assertDivisionsWithin(actor, divisions.length + 1);
-      await this.assertDivision(db, actor, tournament, input);
+      const formatSettings = storedFormatSettings(input.formatSettings);
+      await this.assertDivision(db, actor, tournament, { ...input, formatSettings });
       await this.store.insertDivision(db, {
         tournamentId,
         name: input.name,
         entryKind: input.entryKind,
         teamSize: teamSizeOf(input.entryKind === 'singles' ? 'singles' : 'doubles'),
         format: input.format,
-        formatSettings: input.formatSettings,
+        formatSettings,
         capacity: input.capacity,
         entryFeeMinor: input.entryFeeMinor,
       });
@@ -656,7 +684,21 @@ export class TournamentOrganizerService {
       );
     }
     const order = seedOrder(confirmed);
-    const stages = drawOrRefuse(division, order.length);
+    const options: DrawOptions = {
+      seeded: confirmed.filter((entry) => entry.seed !== null).length,
+      lotSeed: randomUUID(),
+    };
+    if (seedingOf(division.formatSettings) === 'usta') {
+      const problem = ustaSeedProblem(order.length, options.seeded);
+      if (problem !== null) {
+        throw new TournamentRejectedError(
+          'invalid_seed_count',
+          'A USTA draw seeds a power of two entries, at most one per three entrants and 16.',
+          { divisionId: division.id, seeded: options.seeded, max: problem.max },
+        );
+      }
+    }
+    const stages = drawOrRefuse(division, order.length, options);
     for (const [index, entryId] of order.entries()) {
       // oxlint-disable-next-line no-await-in-loop -- the draw seed is written once per entry
       await this.store.setSeed(db, entryId, index + 1);
@@ -676,6 +718,7 @@ export class TournamentOrganizerService {
         row.id,
         stage.matches.map((match) => ({
           pool: match.pool,
+          bracket: match.bracket,
           round: match.round,
           slot: match.slot,
           entryA: entryOfSource(match.sourceA, order),
@@ -891,9 +934,13 @@ export class TournamentOrganizerService {
   }
 }
 
-function drawOrRefuse(division: DivisionRow, entrants: number): PlannedStage[] {
+function drawOrRefuse(
+  division: DivisionRow,
+  entrants: number,
+  options: DrawOptions,
+): PlannedStage[] {
   try {
-    return planDivisionDraw(division.format, division.formatSettings, entrants);
+    return planDivisionDraw(division.format, division.formatSettings, entrants, options);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     throw new TournamentRejectedError(

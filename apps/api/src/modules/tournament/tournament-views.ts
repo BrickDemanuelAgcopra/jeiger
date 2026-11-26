@@ -233,6 +233,8 @@ function matchView(row: MatchRow): TournamentMatchView {
     thirdPlace: row.thirdPlace,
     status: row.status,
     winnerEntry: row.winnerEntry,
+    // TASK-245a: only a double elimination's matches name a bracket (omitted otherwise).
+    ...(row.bracket === null ? {} : { bracket: row.bracket }),
   };
 }
 

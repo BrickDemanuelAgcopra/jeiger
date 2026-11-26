@@ -25,7 +25,9 @@ import {
   type FeatureKey,
   type FlagKey,
   type MatchReport,
+  type TournamentFormat,
   type TournamentFormatSettings,
+  type TournamentMatchDetailView,
 } from '@jeiger/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -199,7 +201,7 @@ const NO_POOLS: TournamentFormatSettings = {
 async function drawn(
   h: Harness,
   divisions: readonly {
-    readonly format: 'round_robin' | 'single_elimination' | 'pools_knockout';
+    readonly format: TournamentFormat;
     readonly formatSettings?: TournamentFormatSettings;
     readonly players: readonly string[];
   }[],
@@ -856,5 +858,245 @@ describe('courts and times (TRN-6)', () => {
       });
     }
     expect(await h.matches.myMatches(actor(OUTSIDER), t.id, NOW)).toEqual([]);
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-245a · `TRN-3` (PRD §12 q1374, q1375): double elimination and USTA seeding
+ * ---------------------------------------------------------------------------
+ */
+
+const isReset = (match: TournamentMatchDetailView) =>
+  match.bracket === 'grand_final' && match.round === 2;
+const isFirstFinal = (match: TournamentMatchDetailView) =>
+  match.bracket === 'grand_final' && match.round === 1;
+
+describe('double elimination (TASK-245a, q1375)', () => {
+  let h: Harness;
+  let rulesetId: string;
+  beforeEach(() => {
+    h = harness();
+    // The seeded presets keep the R1 formats (q1378): a ruleset that offers it is a new row.
+    rulesetId = h.store.seedRuleset({
+      sport: 'pickleball',
+      key: 'pickleball_double_elimination',
+      version: 1,
+      name: 'Double elimination',
+      settings: {
+        ...PICKLEBALL_USAP_2026_PRESET,
+        formats: [...PICKLEBALL_USAP_2026_PRESET.formats, 'double_elimination'],
+      },
+      status: 'published',
+      createdBy: null,
+      publishedAt: new Date('2026-11-25T00:00:00.000Z'),
+    }).id;
+  });
+
+  /** The registration order of a player's entry: 1 for Ana, … (the draw's seed). */
+  const rankOf = (h0: Harness, entryId: string | undefined): number =>
+    PLAYERS.indexOf(playerOf(h0, entryId ?? null));
+
+  /** Plays every playable match: the earlier-registered player wins, except where `side` says. */
+  async function playOut(
+    t: { readonly id: string },
+    side: (match: TournamentMatchDetailView) => 'a' | 'b' | null,
+  ): Promise<string[]> {
+    const played: string[] = [];
+    for (let guard = 0; guard < 20; guard += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one match after another
+      const next = (await matchesOf(h, t.id)).find(
+        (match) => match.status === 'unassigned' && match.entryA !== null && match.entryB !== null,
+      );
+      if (next === undefined) break;
+      const forced = side(next);
+      const winner =
+        forced ?? (rankOf(h, next.entryA?.id) < rankOf(h, next.entryB?.id) ? 'a' : 'b');
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      await play(h, t.id, next.id, winBy(winner));
+      played.push(next.id);
+    }
+    return played;
+  }
+
+  const stageStatus = (divisionId: string) =>
+    [...h.store.stages.values()].find((stage) => stage.divisionId === divisionId)?.status;
+
+  it('draws one stage of brackets and plays it to a reset when the losers’ champion wins the first final', async () => {
+    const t = await drawn(
+      h,
+      [{ format: 'double_elimination', players: [ANA, BEN, CY, DEE] }],
+      rulesetId,
+    );
+    const all = await matchesOf(h, t.id);
+    expect(all).toHaveLength(2 * 4 - 3 + 2);
+    expect(new Set(all.map((match) => match.bracket))).toEqual(
+      new Set(['winners', 'losers', 'grand_final']),
+    );
+    for (const match of all) {
+      expect(TournamentMatchDetailViewSchema.parse(match).stageKind).toBe('double_elimination');
+    }
+    const played = await playOut(t, (match) => (isFirstFinal(match) ? 'b' : null));
+    const after = await matchesOf(h, t.id);
+    const first = after.find(isFirstFinal);
+    const reset = after.find(isReset);
+    expect(first).toMatchObject({ status: 'final', winnerEntry: first?.entryB?.id });
+    expect(reset?.status).toBe('final');
+    // The reset is the losers' champion (side a) against the winners' champion.
+    expect(reset?.entryA?.id).toBe(first?.entryB?.id);
+    expect(reset?.entryB?.id).toBe(first?.entryA?.id);
+    expect(played.at(-1)).toBe(reset?.id);
+    expect(after.every((match) => match.status === 'final')).toBe(true);
+    expect(stageStatus(t.divisionIds[0] ?? '')).toBe('complete');
+  });
+
+  it('voids the reset when the winners’ champion wins, and re-opens it when a correction flips the final', async () => {
+    const t = await drawn(
+      h,
+      [{ format: 'double_elimination', players: [ANA, BEN, CY, DEE] }],
+      rulesetId,
+    );
+    await playOut(t, () => null);
+    let after = await matchesOf(h, t.id);
+    const first = after.find(isFirstFinal);
+    const reset = after.find(isReset);
+    expect(first?.winnerEntry).toBe(first?.entryA?.id);
+    expect(reset).toMatchObject({ status: 'void', entryA: null, entryB: null });
+    expect(stageStatus(t.divisionIds[0] ?? '')).toBe('complete');
+
+    await h.matches.correct(
+      actor(ORGANIZER),
+      t.id,
+      first?.id ?? '',
+      winBy('b', 9),
+      'The sheets were swapped.',
+      NOW,
+    );
+    after = await matchesOf(h, t.id);
+    const reopened = after.find(isReset);
+    expect(reopened).toMatchObject({
+      status: 'unassigned',
+      entryA: { id: first?.entryB?.id },
+      entryB: { id: first?.entryA?.id },
+    });
+    expect(stageStatus(t.divisionIds[0] ?? '')).toBe('generated');
+
+    await play(h, t.id, reopened?.id ?? '', winBy('a'));
+    after = await matchesOf(h, t.id);
+    expect(after.find(isReset)).toMatchObject({ status: 'final', winnerEntry: first?.entryB?.id });
+    expect(stageStatus(t.divisionIds[0] ?? '')).toBe('complete');
+  });
+
+  it('asks for a ruling when a correction would void a reset already called', async () => {
+    const t2 = await drawn(
+      h,
+      [{ format: 'double_elimination', players: [ANA, BEN, CY, DEE] }],
+      rulesetId,
+    );
+    // Everything up to the first final, which the losers' champion wins.
+    for (let guard = 0; guard < 10; guard += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one match after another
+      const next = (await matchesOf(h, t2.id)).find(
+        (match) =>
+          match.status === 'unassigned' &&
+          match.entryA !== null &&
+          match.entryB !== null &&
+          !isReset(match),
+      );
+      if (next === undefined) break;
+      const winner = isFirstFinal(next)
+        ? 'b'
+        : rankOf(h, next.entryA?.id) < rankOf(h, next.entryB?.id)
+          ? 'a'
+          : 'b';
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      await play(h, t2.id, next.id, winBy(winner));
+    }
+    const before = await matchesOf(h, t2.id);
+    const first = before.find(isFirstFinal);
+    const reset = before.find(isReset);
+    await h.matches.schedule(actor(ORGANIZER), t2.id, [
+      {
+        matchId: reset?.id ?? '',
+        courtLabel: 'Court 1',
+        scheduledAt: new Date('2027-01-16T20:00:00.000Z'),
+      },
+    ]);
+    await h.matches.call(actor(ORGANIZER), t2.id, reset?.id ?? '');
+    const refused = await rejection(async () =>
+      h.matches.correct(actor(ORGANIZER), t2.id, first?.id ?? '', winBy('a'), 'Swapped.', NOW),
+    );
+    expect(refused.reason).toBe('ruling_required');
+    expect(refused.details).toMatchObject({ affectedMatchIds: [reset?.id] });
+    const held = (await matchesOf(h, t2.id)).find(isReset);
+    expect(held).toMatchObject({ status: 'called', entryA: { id: first?.entryB?.id } });
+  });
+});
+
+describe('USTA seeding (TASK-245a, q1374)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  async function ustaDivision(players: readonly string[]) {
+    const created = await h.organizer.create(actor(ORGANIZER), {
+      sport: 'pickleball',
+      title: 'USTA-style',
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T23:00:00.000Z'),
+    });
+    const view = await h.organizer.addDivision(actor(ORGANIZER), created.id, {
+      ...SINGLES,
+      name: 'Open',
+      format: 'single_elimination',
+      formatSettings: { ...NO_POOLS, seeding: 'usta' },
+    });
+    const divisionId = view.divisions[0]?.id ?? '';
+    expect(view.divisions[0]?.formatSettings).toMatchObject({ seeding: 'usta' });
+    await h.organizer.publish(actor(ORGANIZER), created.id, new Date('2026-12-01T12:00:00.000Z'));
+    await h.organizer.openRegistration(actor(ORGANIZER), created.id);
+    for (const player of players) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order
+      await h.registration.register(
+        { userId: player, flags: { userId: player } },
+        created.id,
+        divisionId,
+        {},
+        new Date('2026-12-02T12:00:00.000Z'),
+      );
+    }
+    await h.organizer.closeRegistration(actor(ORGANIZER), created.id);
+    const entryOf = (player: string) =>
+      [...h.store.entries.values()].find((entry) => entry.captainUserId === player)?.id ?? '';
+    return { id: created.id, divisionId, entryOf };
+  }
+
+  it('refuses a seed count USTA does not allow, then draws the sheet from the seeds set', async () => {
+    const t = await ustaDivision(PLAYERS.slice(0, 6));
+    // Six entrants allow two seeds; three are seeded.
+    for (const [index, player] of [CY, DEE, BEN].entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      await h.organizer.setSeed(actor(ORGANIZER), t.id, t.entryOf(player), index + 1);
+    }
+    const refused = await rejection(async () =>
+      h.organizer.lockDraw(actor(ORGANIZER), t.id, new Date('2026-12-03T12:00:00.000Z')),
+    );
+    expect(refused.reason).toBe('invalid_seed_count');
+    expect(refused.details).toMatchObject({ seeded: 3, max: 2 });
+
+    await h.organizer.setSeed(actor(ORGANIZER), t.id, t.entryOf(BEN), null);
+    await h.organizer.lockDraw(actor(ORGANIZER), t.id, new Date('2026-12-03T12:00:00.000Z'));
+    const matches = await matchesOf(h, t.id);
+    // Six entrants: five matches, the two seeds' byes never a match.
+    expect(matches).toHaveLength(5);
+    // Seed 1 (Cy) is on the top line with a bye: first seen in round 2.
+    const cy = t.entryOf(CY);
+    const first = matches.filter((match) => match.entryA?.id === cy || match.entryB?.id === cy);
+    expect(first.map((match) => match.round)).toEqual([2]);
+    expect(h.store.entries.get(cy)?.seed).toBe(1);
   });
 });

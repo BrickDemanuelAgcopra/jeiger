@@ -30,8 +30,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  GRAND_FINAL_RESETS,
   MATCH_OUTCOMES,
   RULESET_STATUSES,
+  TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_COURT_LABEL_MAX,
   TOURNAMENT_SCHEDULE_BATCH_MAX,
   TOURNAMENT_BROWSE_LIMIT_MAX,
@@ -43,9 +45,11 @@ import {
   TOURNAMENT_SPORTS,
   TOURNAMENT_STAFF_ROLES,
   TOURNAMENT_STATUSES,
+  type GrandFinalReset,
   type MatchOutcome,
   type MatchSide,
   type RulesetStatus,
+  type TournamentDivisionSeeding,
   type TournamentEntryKind,
   type TournamentFeePayer,
   type TournamentFeeRail,
@@ -353,6 +357,22 @@ export class TournamentDivisionDto {
   @IsBoolean()
   thirdPlace?: boolean;
 
+  @ApiPropertyOptional({
+    enum: GRAND_FINAL_RESETS,
+    description: '`double_elimination` only (TASK-245a, q1375); `double` when omitted.',
+  })
+  @IsOptional()
+  @IsIn(GRAND_FINAL_RESETS)
+  grandFinalReset?: GrandFinalReset;
+
+  @ApiPropertyOptional({
+    enum: TOURNAMENT_DIVISION_SEEDINGS,
+    description: '`single_elimination` only (TASK-245a, q1374); `standard` when omitted.',
+  })
+  @IsOptional()
+  @IsIn(TOURNAMENT_DIVISION_SEEDINGS)
+  seeding?: TournamentDivisionSeeding;
+
   @ApiProperty({ minimum: 2, maximum: 1024 })
   @IsInt()
   @Min(2)
@@ -405,6 +425,19 @@ export class UpdateTournamentDivisionDto {
   @IsOptional()
   @IsBoolean()
   thirdPlace?: boolean;
+
+  @ApiPropertyOptional({ enum: GRAND_FINAL_RESETS, description: '`double_elimination` only.' })
+  @IsOptional()
+  @IsIn(GRAND_FINAL_RESETS)
+  grandFinalReset?: GrandFinalReset;
+
+  @ApiPropertyOptional({
+    enum: TOURNAMENT_DIVISION_SEEDINGS,
+    description: '`single_elimination` only.',
+  })
+  @IsOptional()
+  @IsIn(TOURNAMENT_DIVISION_SEEDINGS)
+  seeding?: TournamentDivisionSeeding;
 
   @ApiPropertyOptional({ minimum: 2, maximum: 1024 })
   @IsOptional()

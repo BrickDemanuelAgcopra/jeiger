@@ -157,7 +157,9 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
           stages: drawn ? await divisionDraw(tournament.id, division.id) : [],
           // Standings exist for a stage of pools; a knockout division has none.
           standings:
-            drawn && division.format !== 'single_elimination'
+            drawn &&
+            division.format !== 'single_elimination' &&
+            division.format !== 'double_elimination'
               ? await divisionStandings(tournament.id, division.id)
               : undefined,
         })),

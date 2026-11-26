@@ -4,9 +4,10 @@
  * configurable grand final.
  *
  * Pure functions over draw numbers (1 = top seed), like `tournament-draws.ts`:
- * the API stores what they return. **Engine only in TASK-245** — the division
- * format catalogue, the draw planner and `planSeats` do not offer them yet
- * (TASK-245a).
+ * the API stores what they return. TASK-245a wires both: a division's
+ * `seeding: usta` draws its bracket with `ustaDrawSheet`, and the
+ * `double_elimination` format stores `doubleEliminationBracket`'s matches with
+ * their bracket, which `planSeats` resolves across.
  *
  * **USTA sheet** (Friend at Court 2025, Reg. II.A–II.B; research notes
  * `racquet_sports.md`; the 2026 text was not obtained):
@@ -28,7 +29,15 @@
  * same input gives the same sheet and the API can store the seed it used.
  */
 
-import { bracketFromLines, bracketSize, seedLines, type DrawMatch } from './tournament-draws.js';
+import { z } from 'zod';
+
+import {
+  bracketFromLines,
+  bracketSize,
+  seedLines,
+  type DrawMatch,
+  type TournamentMatchBracket,
+} from './tournament-draws.js';
 import { lotValue } from './tournament-standings.js';
 
 /*
@@ -197,9 +206,11 @@ export function ustaDrawSheet(
  * losers' champion wins the first, so the title is lost only by a second loss.
  */
 export const GRAND_FINAL_RESETS = ['none', 'single', 'double'] as const;
+export const GrandFinalResetSchema = z.enum(GRAND_FINAL_RESETS);
 export type GrandFinalReset = (typeof GRAND_FINAL_RESETS)[number];
 
-export type EliminationBracket = 'winners' | 'losers' | 'grand_final';
+/** The brackets a double elimination's matches sit in (`TOURNAMENT_MATCH_BRACKETS`). */
+export type EliminationBracket = TournamentMatchBracket;
 
 export type EliminationSource =
   | { readonly kind: 'seed'; readonly seed: number }

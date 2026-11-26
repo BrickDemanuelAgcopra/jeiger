@@ -36,7 +36,12 @@
  * match `ruling_required_at`, changes nothing else and answers 409
  * `ruling_required` (after the commit) naming the matches; a director then
  * upholds it (the started matches stand as played) or rejects it — never an
- * automatic re-draw (q1370).
+ * automatic re-draw (q1370). TASK-245a (q1375): a double elimination's
+ * conditional grand-final reset is part of the plan — **voided** (its entries
+ * cleared) while unstarted once the winners' champion takes the first grand
+ * final, and **re-opened** from `void` when a correction hands that final to the
+ * losers' champion; a reset already started is a seat change like any other,
+ * so a correction that would void it asks for a ruling.
  *
  * **Courts and times** are checked against every other scheduled match of the
  * tournament, across divisions, under the tournament's schedule lock
@@ -1204,21 +1209,22 @@ export class TournamentMatchService {
       const row = after.get(change.matchId);
       if (row === undefined) continue;
       const playable =
+        change.reset !== 'void' &&
         change.entryA !== null &&
         change.entryB !== null &&
         row.courtLabel !== null &&
         row.scheduledAt !== null;
+      const status: TournamentMatchStatus =
+        change.reset === 'void' ? 'void' : playable ? 'scheduled' : 'unassigned';
       // oxlint-disable-next-line no-await-in-loop -- one conditional write per match, in order
       const moved = await this.matches.updateMatch(
         db,
         row.id,
-        { from: ['unassigned', 'scheduled'], version: row.version },
         {
-          entryA: change.entryA,
-          entryB: change.entryB,
-          status: playable ? 'scheduled' : 'unassigned',
-          bumpSchedule: playable,
+          from: change.reset === 'reopen' ? ['void'] : ['unassigned', 'scheduled'],
+          version: row.version,
         },
+        { entryA: change.entryA, entryB: change.entryB, status, bumpSchedule: playable },
       );
       if (moved === null) continue;
       after.set(moved.id, moved);
@@ -1245,6 +1251,10 @@ export class TournamentMatchService {
         stage.kind === 'single_elimination' &&
         plan.poolsComplete
       ) {
+        // oxlint-disable-next-line no-await-in-loop -- a stage or two
+        await this.matches.setStageStatus(db, stage.id, 'generated');
+      } else if (!done && stage.status === 'complete') {
+        // TASK-245a: a re-opened reset makes a finished double elimination unfinished again.
         // oxlint-disable-next-line no-await-in-loop -- a stage or two
         await this.matches.setStageStatus(db, stage.id, 'generated');
       }
@@ -1394,6 +1404,7 @@ export class TournamentMatchService {
         divisionName: divisionNames.get(row.divisionId) ?? '',
         stageId: row.stageId,
         stageKind: row.stageKind,
+        ...(row.bracket === null ? {} : { bracket: row.bracket }),
         pool: row.pool,
         round: row.round,
         slot: row.slot,

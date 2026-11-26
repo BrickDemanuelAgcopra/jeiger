@@ -78,12 +78,17 @@ import {
 
 /** The format settings a body sent, with nothing for a field it did not send. */
 function formatSettingsOf(
-  body: Pick<UpdateTournamentDivisionDto, 'pools' | 'qualifiersPerPool' | 'thirdPlace'>,
+  body: Pick<
+    UpdateTournamentDivisionDto,
+    'pools' | 'qualifiersPerPool' | 'thirdPlace' | 'grandFinalReset' | 'seeding'
+  >,
 ): Partial<TournamentFormatSettings> {
   return {
     ...(body.pools === undefined ? {} : { pools: body.pools }),
     ...(body.qualifiersPerPool === undefined ? {} : { qualifiersPerPool: body.qualifiersPerPool }),
     ...(body.thirdPlace === undefined ? {} : { thirdPlace: body.thirdPlace }),
+    ...(body.grandFinalReset === undefined ? {} : { grandFinalReset: body.grandFinalReset }),
+    ...(body.seeding === undefined ? {} : { seeding: body.seeding }),
   };
 }
 
@@ -189,6 +194,8 @@ export class TournamentsController {
           pools: body.pools ?? null,
           qualifiersPerPool: body.qualifiersPerPool ?? null,
           thirdPlace: body.thirdPlace ?? false,
+          ...(body.grandFinalReset === undefined ? {} : { grandFinalReset: body.grandFinalReset }),
+          ...(body.seeding === undefined ? {} : { seeding: body.seeding }),
         },
         capacity: body.capacity,
         entryFeeMinor: body.entryFeeMinor ?? 0,

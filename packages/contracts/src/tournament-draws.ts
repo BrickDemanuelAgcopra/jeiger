@@ -16,10 +16,34 @@
 
 import { z } from 'zod';
 
+/**
+ * TASK-245a (q1375): the brackets of a double elimination — a match's
+ * `tournament_matches.bracket` and a winner/loser source's `bracket`. Absent
+ * (`NULL`) everywhere else: a single-elimination bracket has one bracket, so its
+ * rows and sources never name one, and the release before reads them unchanged.
+ */
+export const TOURNAMENT_MATCH_BRACKETS = ['winners', 'losers', 'grand_final'] as const;
+export const TournamentMatchBracketSchema = z.enum(TOURNAMENT_MATCH_BRACKETS);
+export type TournamentMatchBracket = z.infer<typeof TournamentMatchBracketSchema>;
+
 export const DrawSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('seed'), seed: z.int().min(1) }).strict(),
-  z.object({ kind: z.literal('winner'), round: z.int().min(1), slot: z.int().min(0) }).strict(),
-  z.object({ kind: z.literal('loser'), round: z.int().min(1), slot: z.int().min(0) }).strict(),
+  z
+    .object({
+      kind: z.literal('winner'),
+      round: z.int().min(1),
+      slot: z.int().min(0),
+      bracket: TournamentMatchBracketSchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('loser'),
+      round: z.int().min(1),
+      slot: z.int().min(0),
+      bracket: TournamentMatchBracketSchema.optional(),
+    })
+    .strict(),
   z.object({ kind: z.literal('pool_place'), pool: z.int().min(0), place: z.int().min(1) }).strict(),
 ]);
 export type DrawSource = z.infer<typeof DrawSourceSchema>;

@@ -18,7 +18,8 @@ import {
   IdSchema,
   IsoDateTimeSchema,
 } from './primitives.js';
-import { DrawSourceSchema } from './tournament-draws.js';
+import { DrawSourceSchema, TournamentMatchBracketSchema } from './tournament-draws.js';
+import { GrandFinalResetSchema, type GrandFinalReset } from './tournament-elimination.js';
 import {
   RulesetStatusSchema,
   TournamentEntryKindSchema,
@@ -45,8 +46,17 @@ export const TOURNAMENT_DIVISION_STATUSES = ['active', 'drawn', 'cancelled'] as 
 export const TournamentDivisionStatusSchema = z.enum(TOURNAMENT_DIVISION_STATUSES);
 export type TournamentDivisionStatus = z.infer<typeof TournamentDivisionStatusSchema>;
 
-/** What one stage of a division's draw is: one round robin, its pools, or a bracket. */
-export const TOURNAMENT_STAGE_KINDS = ['round_robin', 'pools', 'single_elimination'] as const;
+/**
+ * What one stage of a division's draw is: one round robin, its pools, or a
+ * bracket. TASK-245a (q1375): `double_elimination` — one stage whose matches
+ * name their bracket (`TOURNAMENT_MATCH_BRACKETS`).
+ */
+export const TOURNAMENT_STAGE_KINDS = [
+  'round_robin',
+  'pools',
+  'single_elimination',
+  'double_elimination',
+] as const;
 export const TournamentStageKindSchema = z.enum(TOURNAMENT_STAGE_KINDS);
 export type TournamentStageKind = z.infer<typeof TournamentStageKindSchema>;
 
@@ -176,25 +186,67 @@ export function teamSizeOf(kind: 'singles' | 'doubles'): number {
  */
 
 /**
+ * TASK-245a (q1374): how a division's bracket places its entrants. `standard`
+ * — the seed lines (`seedLines`), byes to the top seeds; `usta` — the USTA
+ * draw sheet (`ustaDrawSheet`: seeds drawn by lot within their groups, the
+ * unseeded by lot), single elimination only, with the organizer's seeds
+ * counted against `ustaMaxSeeds`. Stored in `format_settings`, so no column.
+ */
+export const TOURNAMENT_DIVISION_SEEDINGS = ['standard', 'usta'] as const;
+export const TournamentDivisionSeedingSchema = z.enum(TOURNAMENT_DIVISION_SEEDINGS);
+export type TournamentDivisionSeeding = z.infer<typeof TournamentDivisionSeedingSchema>;
+
+/**
  * A division's draw options. `pools` and `qualifiersPerPool` are a
- * `pools_knockout` division's alone; `thirdPlace` adds the bronze match to any
- * bracket.
+ * `pools_knockout` division's alone; `thirdPlace` adds the bronze match to a
+ * single-elimination bracket. TASK-245a: `grandFinalReset` is a
+ * `double_elimination` division's alone (absent = `double`, q1375) and
+ * `seeding` a `single_elimination` division's (absent = `standard`, q1374).
+ * Both are **omitted** from the wire when absent, so an app built before them
+ * still parses every division that does not use them.
  */
 export const TournamentFormatSettingsSchema = z
   .object({
     pools: z.int().min(2).max(32).nullable(),
     qualifiersPerPool: z.int().min(1).max(8).nullable(),
     thirdPlace: z.boolean(),
+    grandFinalReset: GrandFinalResetSchema.optional(),
+    seeding: TournamentDivisionSeedingSchema.optional(),
   })
   .strict();
 export type TournamentFormatSettings = z.infer<typeof TournamentFormatSettingsSchema>;
+
+/** The grand final a double-elimination division plays (q1375): `double` unless set. */
+export function grandFinalResetOf(settings: TournamentFormatSettings): GrandFinalReset {
+  return settings.grandFinalReset ?? 'double';
+}
+
+/** How a division seeds its bracket (q1374): `standard` unless set. */
+export function seedingOf(settings: TournamentFormatSettings): TournamentDivisionSeeding {
+  return settings.seeding ?? 'standard';
+}
 
 /** Why a division's format settings cannot draw, or `null` when they can. */
 export function formatSettingsProblem(
   format: z.infer<typeof TournamentFormatSchema>,
   settings: TournamentFormatSettings,
   capacity: number,
-): 'pools_required' | 'pools_not_allowed' | 'capacity_below_pools' | null {
+):
+  | 'pools_required'
+  | 'pools_not_allowed'
+  | 'capacity_below_pools'
+  | 'reset_not_allowed'
+  | 'seeding_not_allowed'
+  | 'third_place_not_allowed'
+  | null {
+  if (settings.grandFinalReset !== undefined && format !== 'double_elimination') {
+    return 'reset_not_allowed';
+  }
+  if (seedingOf(settings) === 'usta' && format !== 'single_elimination') {
+    return 'seeding_not_allowed';
+  }
+  // A double elimination's loser already plays on: there is no bronze match to add.
+  if (settings.thirdPlace && format === 'double_elimination') return 'third_place_not_allowed';
   if (format === 'pools_knockout') {
     if (settings.pools === null || settings.qualifiersPerPool === null) return 'pools_required';
     if (capacity < settings.pools * Math.max(2, settings.qualifiersPerPool)) {
@@ -390,6 +442,11 @@ export const TournamentMatchViewSchema = z
     thirdPlace: z.boolean(),
     status: TournamentMatchStatusSchema,
     winnerEntry: IdSchema.nullable(),
+    /**
+     * TASK-245a (q1375): a double elimination's bracket; **omitted** for every
+     * other stage, so an app built before it still parses those draws.
+     */
+    bracket: TournamentMatchBracketSchema.optional(),
   })
   .strict();
 export type TournamentMatchView = z.infer<typeof TournamentMatchViewSchema>;

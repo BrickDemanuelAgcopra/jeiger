@@ -24,6 +24,7 @@ import {
   type GameScore,
   type MatchOutcome,
   type MatchSide,
+  type TournamentMatchBracket,
   type TournamentMatchStatus,
   type TournamentResultKind,
   type TournamentStageKind,
@@ -32,7 +33,7 @@ import {
 import { z } from 'zod';
 import { DataSource } from 'typeorm';
 
-import type { Db } from './tournament.store.js';
+import { bracketOf, type Db } from './tournament.store.js';
 
 /** A match with where it sits (its division and stage) and its scoring columns. */
 export interface ScoredMatchRow {
@@ -43,6 +44,8 @@ export interface ScoredMatchRow {
   readonly stageKind: TournamentStageKind;
   readonly stageOrdinal: number;
   readonly pool: number | null;
+  /** A double elimination's bracket (TASK-245a, q1375); `null` for every other stage. */
+  readonly bracket: TournamentMatchBracket | null;
   readonly round: number;
   readonly slot: number;
   readonly entryA: string | null;
@@ -154,6 +157,7 @@ export function scoredMatchOf(raw: Raw): ScoredMatchRow {
     stageKind: TournamentStageKindSchema.parse(raw['stage_kind']),
     stageOrdinal: Number(raw['stage_ordinal']),
     pool: raw['pool'] === null || raw['pool'] === undefined ? null : Number(raw['pool']),
+    bracket: bracketOf(raw['bracket']),
     round: Number(raw['round']),
     slot: Number(raw['slot']),
     entryA: strOrNull(raw['entry_a']),
@@ -195,7 +199,7 @@ function resultOf(raw: Raw): ResultRow {
 
 /** Every column a `ScoredMatchRow` reads, from `m` (matches), `s` (stages), `d` (divisions). */
 const SCORED_COLUMNS = `m.id, d.tournament_id, s.division_id, m.stage_id, s.kind AS stage_kind,
-  s.ordinal AS stage_ordinal, m.pool, m.round, m.slot, m.entry_a, m.entry_b, m.source_a,
+  s.ordinal AS stage_ordinal, m.pool, m.bracket, m.round, m.slot, m.entry_a, m.entry_b, m.source_a,
   m.source_b, m.third_place, m.status, m.winner_entry, m.winner_side, m.outcome, m.games,
   m.reported_by_side, m.confirm_due_at, m.ruling_required_at, m.court_label, m.scheduled_at,
   m.schedule_version, m.version`;
@@ -209,7 +213,7 @@ const SCORED_FROM = `tournament_matches m
  * the new values from here: a statement's main query sees the snapshot from
  * before its data-modifying CTE, so re-selecting the table would answer the old row.
  */
-const MATCH_RETURNING = `m.id, m.stage_id, m.pool, m.round, m.slot, m.entry_a, m.entry_b,
+const MATCH_RETURNING = `m.id, m.stage_id, m.pool, m.bracket, m.round, m.slot, m.entry_a, m.entry_b,
   m.source_a, m.source_b, m.third_place, m.status, m.winner_entry, m.winner_side, m.outcome,
   m.games, m.reported_by_side, m.confirm_due_at, m.ruling_required_at, m.court_label,
   m.scheduled_at, m.schedule_version, m.version`;

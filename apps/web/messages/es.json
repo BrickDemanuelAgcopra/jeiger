@@ -5584,7 +5584,8 @@
     "format": {
       "round_robin": "Todos contra todos",
       "single_elimination": "Eliminación directa",
-      "pools_knockout": "Grupos y luego eliminatoria"
+      "pools_knockout": "Grupos y luego eliminatoria",
+      "double_elimination": "Doble eliminación"
     },
     "admission": {
       "pending_partner": "Esperando a la pareja",
@@ -5618,6 +5619,7 @@
       "capacity_over_limit": "Esa capacidad supera lo que permite tu plan.",
       "divisions_over_limit": "Son más divisiones de las que permite tu plan.",
       "no_divisions": "Añade una división antes de publicar.",
+      "invalid_seed_count": "Un cuadro USTA siembra 2, 4, 8 o 16 inscripciones, como máximo una por cada tres participantes. Cambia las siembras y vuelve a cerrar el sorteo.",
       "too_few_entries": "Cada división necesita al menos dos inscripciones confirmadas antes del sorteo.",
       "partner_required": "Una inscripción de dobles necesita pareja.",
       "partner_invalid": "No se puede nombrar a esa pareja aquí. Revisa el enlace y que no sea el tuyo.",
@@ -5716,6 +5718,20 @@
       "final": "Final",
       "semifinals": "Semifinales",
       "quarterfinals": "Cuartos de final",
+      "grandFinal": "Gran final",
+      "grandFinalReset": "Desempate de la gran final",
+      "winnersFinal": "Final de ganadores",
+      "losersFinal": "Final de perdedores",
+      "brackets": {
+        "winners": "Cuadro de ganadores",
+        "losers": "Cuadro de perdedores",
+        "grand_final": "Gran final"
+      },
+      "sourceBrackets": {
+        "winners": "ganadores",
+        "losers": "perdedores",
+        "grand_final": "gran final"
+      },
       "round": "Ronda {round}",
       "bracket": "Cuadro",
       "bracketLabel": "Cuadro de {division}",
@@ -5738,6 +5754,8 @@
       "seed": "Cabeza de serie {seed}",
       "winnerOf": "Ganador de la ronda {round}, partido {match}",
       "loserOf": "Perdedor de la ronda {round}, partido {match}",
+      "winnerOfIn": "Ganador de la ronda {round} de {bracket}, partido {match}",
+      "loserOfIn": "Perdedor de la ronda {round} de {bracket}, partido {match}",
       "poolPlace": "Grupo {pool}, puesto {place}",
       "unknown": "Por decidir",
       "seedShort": "#{seed}",
@@ -5778,6 +5796,19 @@
       "pools": "Grupos",
       "qualifiersPerPool": "Pasan de cada grupo",
       "thirdPlace": "Jugar partido por el tercer puesto",
+      "grandFinalReset": "Gran final",
+      "grandFinalResetHint": "Cómo se reparten el título los campeones del cuadro de ganadores y del de perdedores.",
+      "grandFinalResets": {
+        "none": "Sin gran final: gana el campeón del cuadro de ganadores",
+        "single": "Una gran final",
+        "double": "Gran final con desempate si gana el campeón de perdedores"
+      },
+      "seeding": "Siembra",
+      "seedingHint": "La siembra USTA coloca las siembras que fijes (2, 4, 8 o 16) y sortea a los demás.",
+      "seedings": {
+        "standard": "Líneas estándar",
+        "usta": "Cuadro USTA"
+      },
       "add": "Añadir división",
       "save": "Guardar división",
       "capacityHeld": "{held, plural, =0 {Aún no hay plazas ocupadas.} one {# plaza ocupada; la capacidad no puede bajar de ahí.} other {# plazas ocupadas; la capacidad no puede bajar de ahí.}}",
@@ -6020,7 +6051,10 @@
       "name": {
         "round": "{division} · ronda {round}, partido {match}",
         "pool": "{division} · grupo {pool}, ronda {round}, partido {match}",
-        "third": "{division} · tercer puesto"
+        "third": "{division} · tercer puesto",
+        "bracketRound": "{division} · {bracket, select, winners {cuadro de ganadores} losers {cuadro de perdedores} other {cuadro}}, ronda {round}, partido {match}",
+        "grandFinal": "{division} · gran final",
+        "grandFinalReset": "{division} · desempate de la gran final"
       },
       "matchLabel": "Partido: {match}",
       "toBeDecided": "Por decidir",

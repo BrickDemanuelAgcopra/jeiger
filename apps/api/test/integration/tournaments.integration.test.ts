@@ -32,11 +32,24 @@
  * refused a double booking by the schedule's cross-division read; and a
  * correction that would change a final already called is recorded, flagged and
  * refused with `ruling_required`, the final keeping its players.
+ *
+ * TASK-245a (`TRN-3`, `TRN-10`, q1374, q1375, q1377): the R2 rulesets are seeded
+ * published; a tennis double-elimination division is drawn into bracketed rows
+ * (the position key holds a winners' and a losers' round 1 apart), scored to a
+ * grand-final reset and finished; and a USTA-seeded draw stores the lot's seed
+ * in its stage, from which the sheet draws again identically.
  */
 
 import { randomUUID } from 'node:crypto';
 
-import { configKey, type ConfigKey, type FlagKey } from '@jeiger/contracts';
+import {
+  TENNIS_USTA_FAC_2025_PRESET,
+  TournamentRulesetSettingsSchema,
+  configKey,
+  ustaDrawSheet,
+  type ConfigKey,
+  type FlagKey,
+} from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -83,6 +96,22 @@ const twoNil = (side: 'a' | 'b') => ({
       : [
           { a: 6, b: 11 },
           { a: 6, b: 11 },
+        ],
+  winner: null,
+});
+
+/** TASK-245a: a tennis 2–0 in sets for one side. */
+const straightSets = (side: 'a' | 'b') => ({
+  outcome: 'played' as const,
+  games:
+    side === 'a'
+      ? [
+          { a: 6, b: 3 },
+          { a: 6, b: 4 },
+        ]
+      : [
+          { a: 3, b: 6 },
+          { a: 4, b: 6 },
         ],
   winner: null,
 });
@@ -146,7 +175,8 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     );
     await dataSource.initialize();
     store = new TournamentStore(dataSource);
-    const flags = new Set<FlagKey>(['tournaments', 'tournaments_pickleball']);
+    // TASK-245a: tennis too, for the double-elimination division.
+    const flags = new Set<FlagKey>(['tournaments', 'tournaments_pickleball', 'tournaments_tennis']);
     const gate = new TournamentGate(
       { can: async () => ({ allowed: true }) } as never,
       { isOn: async (key: FlagKey) => flags.has(key) } as never,
@@ -1039,6 +1069,222 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       expect.arrayContaining(['match_scheduled', 'match_called', 'result_corrected']),
     );
     expect(audit.at(-1)?.detail.held).toBe(true);
+  });
+
+  /* ------------------------------------------------------- TASK-245a */
+
+  it('seeds the tennis and table tennis rulesets, published at version 1 (TASK-245a, q1377)', async () => {
+    const rows = (await dataSource.query(
+      `SELECT key, version, status, created_by, settings FROM tournament_rulesets
+        WHERE key = ANY($1::text[]) AND version = 1 ORDER BY key`,
+      [['table_tennis_ittf_2026', 'tennis_usta_fac_2025']],
+    )) as {
+      key: string;
+      version: number;
+      status: string;
+      created_by: string | null;
+      settings: unknown;
+    }[];
+    expect(rows.map((row) => [row.key, row.status, row.created_by])).toEqual([
+      ['table_tennis_ittf_2026', 'published', null],
+      ['tennis_usta_fac_2025', 'published', null],
+    ]);
+    for (const row of rows) {
+      const settings = TournamentRulesetSettingsSchema.parse(row.settings);
+      // The release before cannot read `double_elimination`: the seeds name the R1 formats (q1378).
+      expect(settings.formats).not.toContain('double_elimination');
+    }
+  });
+
+  /** A tennis ruleset offering double elimination, published as an administrator would. */
+  async function tennisDoubleEliminationRuleset(): Promise<string> {
+    const [row] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ('tennis', $1, 1, 'Tennis double elimination', $2::jsonb, 'published', now())
+       RETURNING id`,
+      [
+        `tennis_de_${randomUUID().slice(0, 8)}`,
+        JSON.stringify({
+          ...TENNIS_USTA_FAC_2025_PRESET,
+          formats: [...TENNIS_USTA_FAC_2025_PRESET.formats, 'double_elimination'],
+        }),
+      ],
+    )) as { id: string }[];
+    return row?.id ?? '';
+  }
+
+  it('draws a tennis double elimination, plays it to the reset and finishes it (TASK-245a, q1375)', async () => {
+    const rulesetId = await tennisDoubleEliminationRuleset();
+    const created = await organizer.create(actor, {
+      sport: 'tennis',
+      title: `Double ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T22:00:00.000Z'),
+      rulesetId,
+    });
+    const withDivision = await organizer.addDivision(actor, created.id, {
+      name: 'Open singles',
+      entryKind: 'singles',
+      format: 'double_elimination',
+      formatSettings: {
+        pools: null,
+        qualifiersPerPool: null,
+        thirdPlace: false,
+        grandFinalReset: 'double',
+      },
+      capacity: 8,
+      entryFeeMinor: 0,
+    });
+    const divisionId = withDivision.divisions[0]?.id ?? '';
+    expect(withDivision.divisions[0]?.formatSettings.grandFinalReset).toBe('double');
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    const players: string[] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    for (const player of players) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      await registration.register(entrant(player), created.id, divisionId, {}, NOW);
+    }
+    await organizer.closeRegistration(actor, created.id);
+    const locked = await organizer.lockDraw(actor, created.id, NOW);
+    expect(locked.rulesetSnapshot).toMatchObject({ sport: 'tennis' });
+
+    const stages = await store.stagesOf(store.pool, divisionId);
+    expect(stages.map((stage) => [stage.kind, stage.status])).toEqual([
+      ['double_elimination', 'generated'],
+    ]);
+    const stored = (await dataSource.query(
+      `SELECT bracket, round, slot FROM tournament_matches WHERE stage_id = $1
+        ORDER BY bracket, round, slot`,
+      [stages[0]?.id],
+    )) as { bracket: string; round: number; slot: number }[];
+    // 2n − 3 matches before the grand final, the grand final and its reset; the
+    // winners' and the losers' round 1 slot 0 are two positions.
+    expect(stored).toHaveLength(2 * 4 - 3 + 2);
+    expect(
+      stored.filter((row) => row.round === 1 && row.slot === 0).map((row) => row.bracket),
+    ).toEqual(['grand_final', 'losers', 'winners']);
+    // The CHECK refuses a bracket outside the catalogue.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE tournament_matches SET bracket = 'consolation'
+            WHERE stage_id = $1 AND bracket = 'winners' AND round = 1 AND slot = 0`,
+          [stages[0]?.id],
+        ),
+      ),
+    ).toBe('23514');
+
+    const captainOf = async (entryId: string | null) =>
+      (await store.entryById(store.pool, entryId ?? ''))?.captainUserId ?? '';
+    const rank = async (entryId: string | null) => players.indexOf(await captainOf(entryId));
+    for (let guard = 0; guard < 12; guard += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one match after another
+      const next = (await matchStore.matchesOfDivision(matchStore.pool, divisionId)).find(
+        (row) => row.status === 'unassigned' && row.entryA !== null && row.entryB !== null,
+      );
+      if (next === undefined) break;
+      // The earlier-registered player wins, except the first grand final: the losers' champion.
+      const firstFinal = next.bracket === 'grand_final' && next.round === 1;
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      const [rankA, rankB] = await Promise.all([rank(next.entryA), rank(next.entryB)]);
+      const side = firstFinal ? 'b' : rankA < rankB ? 'a' : 'b';
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      const [reporter, confirmer] = await Promise.all([
+        captainOf(next.entryA),
+        captainOf(next.entryB),
+      ]);
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      await scoring.report(playerActor(reporter), created.id, next.id, straightSets(side), NOW);
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      await scoring.confirm(playerActor(confirmer), created.id, next.id, NOW);
+    }
+
+    const after = await matchStore.matchesOfDivision(matchStore.pool, divisionId);
+    const first = after.find((row) => row.bracket === 'grand_final' && row.round === 1);
+    const reset = after.find((row) => row.bracket === 'grand_final' && row.round === 2);
+    expect(first).toMatchObject({ status: 'final', winnerSide: 'b' });
+    expect(reset).toMatchObject({
+      status: 'final',
+      entryA: first?.entryB,
+      entryB: first?.entryA,
+      games: [
+        { a: 3, b: 6 },
+        { a: 4, b: 6 },
+      ],
+    });
+    expect(after.every((row) => row.status === 'final')).toBe(true);
+    expect((await store.stagesOf(store.pool, divisionId))[0]?.status).toBe('complete');
+    // The public draw names each match's bracket.
+    const draw = await reads.publicDraw(created.id, divisionId, {});
+    expect(draw[0]?.matches.every((match) => match.bracket !== undefined)).toBe(true);
+  });
+
+  it('stores a USTA-seeded draw with its lot seed, from which the sheet draws again (TASK-245a, q1374)', async () => {
+    const created = await organizer.create(actor, {
+      sport: 'pickleball',
+      title: `USTA ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T22:00:00.000Z'),
+    });
+    const withDivision = await organizer.addDivision(actor, created.id, {
+      name: 'Open singles',
+      entryKind: 'singles',
+      format: 'single_elimination',
+      formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false, seeding: 'usta' },
+      capacity: 8,
+      entryFeeMinor: 0,
+    });
+    const divisionId = withDivision.divisions[0]?.id ?? '';
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    const players = Array.from({ length: 7 }, () => randomUUID());
+    const entries: string[] = [];
+    for (const player of players) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order
+      const entry = await registration.register(entrant(player), created.id, divisionId, {}, NOW);
+      entries.push(entry.id);
+    }
+    // Seven entrants allow two seeds: the last two to register.
+    await organizer.setSeed(actor, created.id, entries[6] ?? '', 1);
+    await organizer.setSeed(actor, created.id, entries[5] ?? '', 2);
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+
+    const [stage] = (await dataSource.query(
+      `SELECT id, kind, settings FROM tournament_stages WHERE division_id = $1`,
+      [divisionId],
+    )) as {
+      id: string;
+      kind: string;
+      settings: { seeding: string; seeds: number; lotSeed: string; lines: (number | null)[] };
+    }[];
+    expect(stage?.kind).toBe('single_elimination');
+    expect(stage?.settings).toMatchObject({ seeding: 'usta', seeds: 2 });
+    expect(stage?.settings.lotSeed).toMatch(/^[0-9a-f-]{36}$/u);
+    const sheet = ustaDrawSheet(7, { seeds: 2, lotSeed: stage?.settings.lotSeed ?? '' });
+    expect(stage?.settings.lines).toEqual(sheet.lines);
+    const rows = (await dataSource.query(
+      `SELECT round, slot, source_a, source_b FROM tournament_matches WHERE stage_id = $1
+        ORDER BY round, slot`,
+      [stage?.id],
+    )) as { round: number; slot: number; source_a: unknown; source_b: unknown }[];
+    expect(rows.map((row) => [row.round, row.slot, row.source_a, row.source_b])).toEqual(
+      sheet.matches
+        .toSorted((x, y) => x.round - y.round || x.slot - y.slot)
+        .map((match) => [match.round, match.slot, match.a, match.b]),
+    );
+    // Seed 1 (the seventh to register) is on the top line with the bye; seed 2 on the last.
+    const seeded = await store.entriesOfDivision(store.pool, divisionId);
+    expect(seeded.find((entry) => entry.id === entries[6])?.seed).toBe(1);
+    expect(seeded.find((entry) => entry.id === entries[5])?.seed).toBe(2);
+    expect(sheet.lines[0]).toBe(1);
+    expect(sheet.lines.at(-1)).toBe(2);
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

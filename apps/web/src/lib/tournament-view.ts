@@ -19,6 +19,7 @@ import {
   isEmailInvitation,
   type DrawSource,
   type TournamentDivisionView,
+  type TournamentMatchBracket,
   type TournamentEntryMemberView,
   type TournamentEntryPaymentView,
   type TournamentEntryView,
@@ -321,7 +322,13 @@ export function inviteTokenOf(value: string | readonly string[] | undefined): st
 export type SlotLabel =
   | { readonly kind: 'entry'; readonly name: string; readonly seed: number | null }
   | { readonly kind: 'seed'; readonly seed: number }
-  | { readonly kind: 'winner' | 'loser'; readonly round: number; readonly match: number }
+  | {
+      readonly kind: 'winner' | 'loser';
+      readonly round: number;
+      readonly match: number;
+      /** TASK-245a: the double-elimination bracket the match is in (absent elsewhere). */
+      readonly bracket?: TournamentMatchBracket;
+    }
   | { readonly kind: 'pool_place'; readonly pool: string; readonly place: number }
   | { readonly kind: 'unknown' };
 
@@ -352,7 +359,12 @@ export function slotLabel(
       return { kind: 'seed', seed: source.seed };
     case 'winner':
     case 'loser':
-      return { kind: source.kind, round: source.round, match: source.slot + 1 };
+      return {
+        kind: source.kind,
+        round: source.round,
+        match: source.slot + 1,
+        ...(source.bracket === undefined ? {} : { bracket: source.bracket }),
+      };
     case 'pool_place':
       return { kind: 'pool_place', pool: poolLetter(source.pool), place: source.place };
   }
@@ -425,3 +437,12 @@ export function poolGroups(stage: TournamentStageView): PoolGroup[] {
         })),
     }));
 }
+
+/**
+ * TASK-245a (q1375): a double-elimination stage as its brackets — the phone's
+ * grouping too, so the contracts hold it (`tournamentEliminationSections`).
+ */
+export {
+  tournamentEliminationSections as eliminationLayout,
+  type TournamentEliminationSection as EliminationSection,
+} from '@jeiger/contracts';

@@ -37,8 +37,18 @@ export const TOURNAMENT_SPORTS = [
 export const TournamentSportSchema = z.enum(TOURNAMENT_SPORTS);
 export type TournamentSport = z.infer<typeof TournamentSportSchema>;
 
-/** Draw formats the R1 engine generates (`TRN-3`); later formats extend this list. */
-export const TOURNAMENT_FORMATS = ['round_robin', 'single_elimination', 'pools_knockout'] as const;
+/**
+ * Draw formats the engine generates (`TRN-3`); later formats extend this list.
+ * TASK-245a (q1375): `double_elimination`. A ruleset offers it only by naming
+ * it in `formats` — the seeded presets keep the R1 three, so the release before
+ * (which cannot parse the new value) still reads every seeded row (q1378).
+ */
+export const TOURNAMENT_FORMATS = [
+  'round_robin',
+  'single_elimination',
+  'pools_knockout',
+  'double_elimination',
+] as const;
 export const TournamentFormatSchema = z.enum(TOURNAMENT_FORMATS);
 export type TournamentFormat = z.infer<typeof TournamentFormatSchema>;
 

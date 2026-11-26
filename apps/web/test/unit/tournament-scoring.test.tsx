@@ -272,6 +272,25 @@ describe('matches', () => {
     expect(matchNameOf(pool, name)).toBe('pool|Open doubles|A|3|1');
     expect(matchNameOf(bronze, name)).toBe('third|Open doubles||2|1');
     expect(matchNameOf(semi, name)).toBe('round|Open doubles||1|2');
+    // TASK-245a: a double elimination's match is named by its bracket.
+    const losers = match({
+      id: id(5),
+      stageKind: 'double_elimination',
+      bracket: 'losers',
+      round: 3,
+    });
+    const reset = match({
+      id: id(6),
+      stageKind: 'double_elimination',
+      bracket: 'grand_final',
+      round: 2,
+    });
+    const named = (key: string, v: { round: number; bracket: string }) =>
+      `${key}|${v.bracket}|${String(v.round)}`;
+    expect(matchNameOf(losers, named)).toBe('bracketRound|losers|3');
+    expect(matchNameOf(reset, named)).toBe('grandFinalReset|grand_final|2');
+    const winners = match({ id: id(7), stageKind: 'double_elimination', bracket: 'winners' });
+    expect(sortMatches([reset, losers, winners]).map((m) => m.id)).toEqual([id(7), id(5), id(6)]);
   });
 });
 

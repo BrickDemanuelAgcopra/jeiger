@@ -213,6 +213,66 @@ describe('<TournamentDraw>', () => {
     expect(screen.queryByTestId('tournament-bracket')).toBeNull();
   });
 
+  it('TASK-245a: draws a double elimination as its brackets, naming a side by its bracket', () => {
+    const DOUBLE: TournamentStageView = {
+      id: id(400),
+      ordinal: 1,
+      kind: 'double_elimination',
+      status: 'generated',
+      matches: [
+        match({ id: id(401), bracket: 'winners', round: 1, slot: 0, entryA: id(1), entryB: id(4) }),
+        match({ id: id(402), bracket: 'winners', round: 1, slot: 1, entryA: id(2), entryB: id(3) }),
+        match({
+          id: id(403),
+          bracket: 'winners',
+          round: 2,
+          sourceA: { kind: 'winner', bracket: 'winners', round: 1, slot: 0 },
+          sourceB: { kind: 'winner', bracket: 'winners', round: 1, slot: 1 },
+        }),
+        match({
+          id: id(404),
+          bracket: 'losers',
+          round: 1,
+          sourceA: { kind: 'loser', bracket: 'winners', round: 1, slot: 0 },
+          sourceB: { kind: 'loser', bracket: 'winners', round: 1, slot: 1 },
+        }),
+        match({
+          id: id(405),
+          bracket: 'grand_final',
+          round: 1,
+          sourceA: { kind: 'winner', bracket: 'winners', round: 2, slot: 0 },
+          sourceB: { kind: 'winner', bracket: 'losers', round: 2, slot: 0 },
+        }),
+        match({
+          id: id(406),
+          bracket: 'grand_final',
+          round: 2,
+          status: 'void',
+          sourceA: { kind: 'winner', bracket: 'grand_final', round: 1, slot: 0 },
+          sourceB: { kind: 'loser', bracket: 'grand_final', round: 1, slot: 0 },
+        }),
+      ],
+    };
+    draw([DOUBLE]);
+    const sections = screen.getAllByTestId('elimination-bracket');
+    expect(sections.map((section) => section.dataset['bracket'])).toEqual([
+      'winners',
+      'losers',
+      'grand_final',
+    ]);
+    expect(
+      sections.map((section) => within(section).getByRole('heading', { level: 3 }).textContent),
+    ).toEqual(['Winners’ bracket', 'Losers’ bracket', 'Grand final']);
+    const finals = within(sections[2] as HTMLElement).getAllByRole('heading', { level: 4 });
+    expect(finals.map((heading) => heading.textContent)).toEqual([
+      'Grand final',
+      'Grand final reset',
+    ]);
+    expect(sections[1]?.textContent).toContain('Loser of winners’ round 1, match 1');
+    expect(sections[2]?.textContent).toContain('Winner of losers’ round 2, match 1');
+    expect(sections[2]?.textContent).toContain('Void');
+  });
+
   it('is worded in Spanish', () => {
     draw([BRACKET], 'es');
     expect(screen.getByRole('region', { name: 'Cuadro de Open doubles' })).toBeTruthy();

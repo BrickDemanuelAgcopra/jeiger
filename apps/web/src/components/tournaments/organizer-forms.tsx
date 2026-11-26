@@ -14,6 +14,8 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Checkbox, Input, Select } from '@jeiger/ui';
 import {
+  GRAND_FINAL_RESETS,
+  TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FORMATS,
   TOURNAMENT_STAFF_ROLES,
@@ -405,7 +407,31 @@ export function DivisionForm(props: DivisionFormProps): React.JSX.Element {
           />
         </div>
       ) : null}
-      {format === 'round_robin' ? null : (
+      {format === 'double_elimination' ? (
+        <Select
+          name="grandFinalReset"
+          label={t('grandFinalReset')}
+          hint={t('grandFinalResetHint')}
+          defaultValue={division?.formatSettings.grandFinalReset ?? 'double'}
+          options={GRAND_FINAL_RESETS.map((value) => ({
+            value,
+            label: t(`grandFinalResets.${value}`),
+          }))}
+        />
+      ) : null}
+      {format === 'single_elimination' ? (
+        <Select
+          name="seeding"
+          label={t('seeding')}
+          hint={t('seedingHint')}
+          defaultValue={division?.formatSettings.seeding ?? 'standard'}
+          options={TOURNAMENT_DIVISION_SEEDINGS.map((value) => ({
+            value,
+            label: t(`seedings.${value}`),
+          }))}
+        />
+      ) : null}
+      {format === 'round_robin' || format === 'double_elimination' ? null : (
         <Checkbox
           name="thirdPlace"
           defaultChecked={division?.formatSettings.thirdPlace ?? false}

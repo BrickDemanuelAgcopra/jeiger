@@ -41,6 +41,8 @@ import {
   TOURNAMENT_PARTNER_EMAIL_MAX,
   TournamentCheckoutViewSchema,
   TournamentInvitationClaimSchema,
+  GRAND_FINAL_RESETS,
+  TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FORMATS,
   TOURNAMENT_SPORTS,
@@ -299,6 +301,9 @@ const DivisionInputSchema = z.object({
   capacity: z.coerce.number().int().min(2).max(1024),
   pools: z.coerce.number().int().min(2).max(32).optional(),
   qualifiersPerPool: z.coerce.number().int().min(1).max(8).optional(),
+  // TASK-245a: a double elimination's grand final (q1375), a single elimination's seeding (q1374).
+  grandFinalReset: z.enum(GRAND_FINAL_RESETS).optional(),
+  seeding: z.enum(TOURNAMENT_DIVISION_SEEDINGS).optional(),
 });
 
 /**
@@ -330,6 +335,8 @@ export async function saveDivision(
     capacity: field(form, 'capacity') ?? '',
     pools: field(form, 'pools'),
     qualifiersPerPool: field(form, 'qualifiersPerPool'),
+    grandFinalReset: field(form, 'grandFinalReset'),
+    seeding: field(form, 'seeding'),
   });
   if (!parsed.success) {
     const paths = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
@@ -360,7 +367,17 @@ export async function saveDivision(
     capacity: parsed.data.capacity,
     pools: pooled ? (parsed.data.pools ?? null) : null,
     qualifiersPerPool: pooled ? (parsed.data.qualifiersPerPool ?? null) : null,
-    thirdPlace: form.get('thirdPlace') === 'on' && parsed.data.format !== 'round_robin',
+    thirdPlace:
+      form.get('thirdPlace') === 'on' &&
+      parsed.data.format !== 'round_robin' &&
+      parsed.data.format !== 'double_elimination',
+    // Each only where its format uses it; the API refuses it anywhere else.
+    ...(parsed.data.format === 'double_elimination'
+      ? { grandFinalReset: parsed.data.grandFinalReset ?? 'double' }
+      : {}),
+    ...(parsed.data.format === 'single_elimination'
+      ? { seeding: parsed.data.seeding ?? 'standard' }
+      : {}),
     entryFeeMinor,
   };
   try {

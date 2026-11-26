@@ -26,6 +26,7 @@ import {
   configKey,
   deny,
   roundRobinMatchCount,
+  ustaDrawSheet,
   type Decision,
   type FeatureKey,
   type FlagKey,
@@ -45,6 +46,7 @@ import {
   entryOfSource,
   planDivisionDraw,
   seedOrder,
+  ustaSeedProblem,
 } from '../../../src/modules/tournament/tournament-draw.js';
 import {
   TournamentRejectedError,
@@ -57,6 +59,7 @@ import {
 import {
   TournamentOrganizerService,
   mergeFormatSettings,
+  storedFormatSettings,
   type DivisionInput,
 } from '../../../src/modules/tournament/tournament-organizer.service.js';
 import { TournamentFeeBillService } from '../../../src/modules/tournament/tournament-fee-bill.service.js';
@@ -860,6 +863,107 @@ describe('pure parts', () => {
       qualifiersPerPool: null,
       thirdPlace: true,
     });
+  });
+
+  it('TASK-245a: plans a double elimination as one stage of bracketed matches (q1375)', () => {
+    const none = { pools: null, qualifiersPerPool: null, thirdPlace: false };
+    const [stage, ...rest] = planDivisionDraw('double_elimination', none, 8);
+    expect(rest).toEqual([]);
+    expect(stage).toMatchObject({
+      kind: 'double_elimination',
+      status: 'generated',
+      settings: { grandFinalReset: 'double' },
+    });
+    // 2n − 3 matches before the grand final, then the grand final and its reset.
+    expect(stage?.matches).toHaveLength(2 * 8 - 3 + 2);
+    const brackets = new Set(stage?.matches.map((match) => match.bracket));
+    expect(brackets).toEqual(new Set(['winners', 'losers', 'grand_final']));
+    const single = planDivisionDraw(
+      'double_elimination',
+      { ...none, grandFinalReset: 'none' },
+      6,
+    )[0];
+    expect(single?.matches).toHaveLength(2 * 6 - 3);
+    expect(single?.settings).toEqual({ grandFinalReset: 'none' });
+    // Every other format's matches name no bracket.
+    expect(
+      planDivisionDraw('single_elimination', none, 6)[0]?.matches.every(
+        (match) => match.bracket === null,
+      ),
+    ).toBe(true);
+  });
+
+  it('TASK-245a: draws a USTA sheet from the organizer’s seeds and stores the lot’s seed (q1374)', () => {
+    const usta = {
+      pools: null,
+      qualifiersPerPool: null,
+      thirdPlace: false,
+      seeding: 'usta' as const,
+    };
+    const [stage] = planDivisionDraw('single_elimination', usta, 12, {
+      seeded: 4,
+      lotSeed: 'lot-245a',
+    });
+    const sheet = ustaDrawSheet(12, { seeds: 4, lotSeed: 'lot-245a' });
+    expect(stage?.settings).toEqual({
+      thirdPlace: false,
+      seeding: 'usta',
+      seeds: 4,
+      lotSeed: 'lot-245a',
+      lines: sheet.lines,
+    });
+    expect(
+      stage?.matches.map((match) => [match.round, match.slot, match.sourceA, match.sourceB]),
+    ).toEqual(sheet.matches.map((match) => [match.round, match.slot, match.a, match.b]));
+    // A bye is never a match: 12 entrants, 11 matches.
+    expect(stage?.matches).toHaveLength(11);
+    // Seeds 1 and 2 on the first and last lines.
+    expect(sheet.lines[0]).toBe(1);
+    expect(sheet.lines.at(-1)).toBe(2);
+    // Seed counts: a power of two within ustaMaxSeeds (12 entrants → 4).
+    expect(ustaSeedProblem(12, 4)).toBeNull();
+    expect(ustaSeedProblem(12, 0)).toBeNull();
+    expect(ustaSeedProblem(12, 3)).toEqual({ max: 4 });
+    expect(ustaSeedProblem(12, 8)).toEqual({ max: 4 });
+    expect(() =>
+      planDivisionDraw('single_elimination', usta, 12, { seeded: 8, lotSeed: 'x' }),
+    ).toThrow(RangeError);
+  });
+
+  it('TASK-245a: keeps a format’s own option only while the division has that format', () => {
+    const current = {
+      format: 'double_elimination' as const,
+      formatSettings: {
+        pools: null,
+        qualifiersPerPool: null,
+        thirdPlace: false,
+        grandFinalReset: 'single' as const,
+      },
+    };
+    expect(mergeFormatSettings(current, { formatSettings: {} })).toEqual(current.formatSettings);
+    expect(mergeFormatSettings(current, { format: 'single_elimination' })).toEqual({
+      pools: null,
+      qualifiersPerPool: null,
+      thirdPlace: false,
+    });
+    // Standard seeding is the default and is never stored (an older app parses the division).
+    expect(
+      mergeFormatSettings(
+        {
+          format: 'single_elimination',
+          formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+        },
+        { formatSettings: { seeding: 'standard' } },
+      ),
+    ).not.toHaveProperty('seeding');
+    expect(
+      storedFormatSettings({
+        pools: null,
+        qualifiersPerPool: null,
+        thirdPlace: false,
+        seeding: 'usta',
+      }),
+    ).toMatchObject({ seeding: 'usta' });
   });
 });
 

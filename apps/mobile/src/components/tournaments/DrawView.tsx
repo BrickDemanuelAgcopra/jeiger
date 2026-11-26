@@ -9,13 +9,17 @@
  * `@jeiger/contracts` (`tournamentBracketRounds`, `tournamentPools`), the same
  * functions the web's pages will use, so the two never order a draw
  * differently. An empty side names where its player will come from (seed,
- * winner of a match, a pool place), never a blank.
+ * winner of a match, a pool place), never a blank. TASK-245a (q1375): a
+ * double-elimination stage is its brackets one under the other (winners,
+ * losers, grand final; `tournamentEliminationSections`), each a horizontal
+ * scroll of rounds like a bracket.
  */
 
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import {
   tournamentBracketRounds,
+  tournamentEliminationSections,
   tournamentPoolLetter,
   tournamentPools,
   type DrawSource,
@@ -26,7 +30,13 @@ import {
 import { Badge, GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
 
 import { divisionDraw, divisionEntries } from '@/lib/api/tournaments';
-import { drawSourceWords, fill, roundName, type TournamentCopy } from '@/lib/tournament-copy';
+import {
+  drawSourceWords,
+  eliminationRoundName,
+  fill,
+  roundName,
+  type TournamentCopy,
+} from '@/lib/tournament-copy';
 
 interface Loaded {
   readonly stages: readonly TournamentStageView[];
@@ -86,6 +96,8 @@ export function DrawView({
       {loaded.stages.map((stage) =>
         stage.kind === 'single_elimination' ? (
           <Bracket key={stage.id} stage={stage} names={loaded.names} copy={copy} />
+        ) : stage.kind === 'double_elimination' ? (
+          <DoubleElimination key={stage.id} stage={stage} names={loaded.names} copy={copy} />
         ) : (
           <Pools key={stage.id} stage={stage} names={loaded.names} copy={copy} />
         ),
@@ -157,6 +169,56 @@ function Bracket({
           </View>
         ))}
       </ScrollView>
+    </View>
+  );
+}
+
+function DoubleElimination({
+  stage,
+  names,
+  copy,
+}: {
+  readonly stage: TournamentStageView;
+  readonly names: ReadonlyMap<string, string>;
+  readonly copy: TournamentCopy;
+}): React.JSX.Element {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.space[3] }} testID={`double-elimination-${stage.id}`}>
+      {tournamentEliminationSections(stage).map((section) => (
+        <View key={section.bracket} style={{ gap: theme.space[2] }}>
+          <Text
+            accessibilityRole="header"
+            style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+          >
+            {copy.brackets[section.bracket]}
+          </Text>
+          <ScrollView
+            horizontal
+            accessibilityLabel={copy.brackets[section.bracket]}
+            contentContainerStyle={{ gap: theme.space[3], paddingBottom: theme.space[2] }}
+            testID={`bracket-${stage.id}-${section.bracket}`}
+          >
+            {section.rounds.map((round) => (
+              <View
+                key={round.round}
+                style={{ width: 220, gap: theme.space[2], justifyContent: 'space-around' }}
+                testID={`bracket-${section.bracket}-round-${String(round.round)}`}
+              >
+                <Text
+                  accessibilityRole="header"
+                  style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}
+                >
+                  {eliminationRoundName(section.bracket, round.round, round.fromEnd, copy)}
+                </Text>
+                {round.matches.map((match) => (
+                  <MatchCard key={match.id} match={match} names={names} copy={copy} />
+                ))}
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      ))}
     </View>
   );
 }

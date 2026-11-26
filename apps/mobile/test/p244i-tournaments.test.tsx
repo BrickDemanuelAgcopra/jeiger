@@ -96,6 +96,8 @@ import { APP_SCHEME, pathFromDeepLink } from '@/lib/deep-links';
 import {
   TOURNAMENT_COPY,
   TOURNAMENT_PLAYER_REFUSALS,
+  drawSourceWords,
+  eliminationRoundName,
   fill,
   rulesSummary,
   tournamentCopy,
@@ -587,5 +589,26 @@ describe('TASK-245: tennis and table tennis rules', () => {
     for (const line of rulesSummary(TENNIS_USTA_FAC_2025_PRESET, TOURNAMENT_COPY.es)) {
       expect(line).not.toMatch(/\{/u);
     }
+  });
+});
+
+describe('TASK-245a: double elimination', () => {
+  it('names a side by the bracket it comes from, and the grand final and its reset', () => {
+    const en = TOURNAMENT_COPY.en;
+    expect(drawSourceWords({ kind: 'loser', bracket: 'winners', round: 2, slot: 0 }, en)).toBe(
+      'Loser of winners’ round 2, match 1',
+    );
+    expect(drawSourceWords({ kind: 'winner', round: 1, slot: 1 }, en)).toBe(
+      'Winner of round 1, match 2',
+    );
+    expect(eliminationRoundName('grand_final', 1, 1, en)).toBe('Grand final');
+    expect(eliminationRoundName('grand_final', 2, 0, en)).toBe('Grand final reset');
+    expect(eliminationRoundName('losers', 4, 0, en)).toBe('Losers’ final');
+    expect(eliminationRoundName('winners', 1, 2, en)).toBe('Round 1');
+    expect(en.format.double_elimination).toBe('Double elimination');
+    expect(TOURNAMENT_COPY.es.format.double_elimination).toBe('Doble eliminación');
+    expect(
+      drawSourceWords({ kind: 'winner', bracket: 'losers', round: 3, slot: 0 }, TOURNAMENT_COPY.es),
+    ).toBe('Ganador de la ronda 3 de perdedores, partido 1');
   });
 });

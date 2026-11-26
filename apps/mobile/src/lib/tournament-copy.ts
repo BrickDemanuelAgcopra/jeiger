@@ -24,6 +24,7 @@ import type {
   DrawSource,
   TournamentEntryKind,
   TournamentFormat,
+  TournamentMatchBracket,
   TournamentPaymentState,
   TournamentRulesetSettings,
   TournamentSport,
@@ -115,6 +116,16 @@ export interface TournamentCopy {
   readonly seed: string;
   readonly winnerOf: string;
   readonly loserOf: string;
+  /** TASK-245a (q1375): a double elimination's brackets and its grand final. */
+  readonly winnerOfIn: string;
+  readonly loserOfIn: string;
+  readonly brackets: Readonly<Record<TournamentMatchBracket, string>>;
+  /** A bracket as a side's source names it ("winners'"). */
+  readonly sourceBrackets: Readonly<Record<TournamentMatchBracket, string>>;
+  readonly grandFinal: string;
+  readonly grandFinalReset: string;
+  readonly winnersFinal: string;
+  readonly losersFinal: string;
   readonly poolPlace: string;
   readonly match: string;
   readonly scoring: {
@@ -232,6 +243,18 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     seed: 'Seed {n}',
     winnerOf: 'Winner of round {round}, match {match}',
     loserOf: 'Loser of round {round}, match {match}',
+    winnerOfIn: 'Winner of {bracket} round {round}, match {match}',
+    loserOfIn: 'Loser of {bracket} round {round}, match {match}',
+    brackets: {
+      winners: 'Winners’ bracket',
+      losers: 'Losers’ bracket',
+      grand_final: 'Grand final',
+    },
+    sourceBrackets: { winners: 'winners’', losers: 'losers’', grand_final: 'grand final' },
+    grandFinal: 'Grand final',
+    grandFinalReset: 'Grand final reset',
+    winnersFinal: 'Winners’ final',
+    losersFinal: 'Losers’ final',
     poolPlace: 'Pool {letter}, place {place}',
     match: 'Match {n}',
     scoring: {
@@ -276,6 +299,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       round_robin: 'Round robin',
       single_elimination: 'Single elimination',
       pools_knockout: 'Pools, then knockout',
+      double_elimination: 'Double elimination',
     },
     refusal: {
       not_found: 'This tournament or entry is not available to you.',
@@ -403,6 +427,18 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     seed: 'Cabeza de serie {n}',
     winnerOf: 'Ganador de la ronda {round}, partido {match}',
     loserOf: 'Perdedor de la ronda {round}, partido {match}',
+    winnerOfIn: 'Ganador de la ronda {round} de {bracket}, partido {match}',
+    loserOfIn: 'Perdedor de la ronda {round} de {bracket}, partido {match}',
+    brackets: {
+      winners: 'Cuadro de ganadores',
+      losers: 'Cuadro de perdedores',
+      grand_final: 'Gran final',
+    },
+    sourceBrackets: { winners: 'ganadores', losers: 'perdedores', grand_final: 'gran final' },
+    grandFinal: 'Gran final',
+    grandFinalReset: 'Desempate de la gran final',
+    winnersFinal: 'Final de ganadores',
+    losersFinal: 'Final de perdedores',
     poolPlace: 'Grupo {letter}, puesto {place}',
     match: 'Partido {n}',
     scoring: {
@@ -447,6 +483,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       round_robin: 'Todos contra todos',
       single_elimination: 'Eliminación directa',
       pools_knockout: 'Grupos y después eliminatoria',
+      double_elimination: 'Doble eliminación',
     },
     refusal: {
       not_found: 'Este torneo o esta inscripción no está disponible para ti.',
@@ -608,15 +645,38 @@ export function roundName(round: number, rounds: number, copy: TournamentCopy): 
   return fill(copy.round, { n: round });
 }
 
+/**
+ * A double elimination's round heading (TASK-245a, q1375): the grand final and
+ * its reset by name, each bracket's last round as its final, else "Round n".
+ */
+export function eliminationRoundName(
+  bracket: TournamentMatchBracket,
+  round: number,
+  fromEnd: number,
+  copy: TournamentCopy,
+): string {
+  if (bracket === 'grand_final') return round === 1 ? copy.grandFinal : copy.grandFinalReset;
+  if (fromEnd === 0) return bracket === 'winners' ? copy.winnersFinal : copy.losersFinal;
+  return fill(copy.round, { n: round });
+}
+
 /** Where an empty side of a match comes from, in words (slots are shown 1-based). */
 export function drawSourceWords(source: DrawSource, copy: TournamentCopy): string {
   switch (source.kind) {
     case 'seed':
       return fill(copy.seed, { n: source.seed });
     case 'winner':
-      return fill(copy.winnerOf, { round: source.round, match: source.slot + 1 });
-    case 'loser':
-      return fill(copy.loserOf, { round: source.round, match: source.slot + 1 });
+    case 'loser': {
+      const values = { round: source.round, match: source.slot + 1 };
+      if (source.bracket !== undefined) {
+        const bracket = copy.sourceBrackets[source.bracket];
+        return fill(source.kind === 'winner' ? copy.winnerOfIn : copy.loserOfIn, {
+          ...values,
+          bracket,
+        });
+      }
+      return fill(source.kind === 'winner' ? copy.winnerOf : copy.loserOf, values);
+    }
     case 'pool_place':
       return fill(copy.poolPlace, {
         letter: tournamentPoolLetter(source.pool),

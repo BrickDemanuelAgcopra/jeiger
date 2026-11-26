@@ -15,6 +15,7 @@
  * (q856); `test/p244g-tournaments.test.tsx` deletes them for a call to prove it.
  */
 
+import { TOURNAMENT_MATCH_BRACKETS, type TournamentMatchBracket } from './tournament-draws.js';
 import type {
   MyTournamentEntryView,
   TournamentEntryView,
@@ -179,6 +180,50 @@ export function tournamentBracketRounds(
     matches.sort((a, b) => Number(a.thirdPlace) - Number(b.thirdPlace) || a.slot - b.slot);
   }
   return rounds.map(([round, matches]) => ({ round, matches }));
+}
+
+/** One bracket of a double elimination (TASK-245a, q1375): its rounds, first first. */
+export interface TournamentEliminationSection {
+  readonly bracket: TournamentMatchBracket;
+  readonly rounds: readonly {
+    readonly round: number;
+    /** From the end of this bracket: 0 is its last round. */
+    readonly fromEnd: number;
+    readonly matches: readonly TournamentMatchView[];
+  }[];
+}
+
+/**
+ * A double-elimination stage as its brackets in play order — winners, losers,
+ * grand final — each as rounds of matches by slot. A bracket with no match (no
+ * grand final under `none`, no losers' bracket for two entrants) is left out.
+ * The web and the phone draw from this, so they never group a draw differently.
+ * Written without ES2023 copy methods (Hermes, q856).
+ */
+export function tournamentEliminationSections(
+  stage: TournamentStageView,
+): readonly TournamentEliminationSection[] {
+  const sections: TournamentEliminationSection[] = [];
+  for (const bracket of TOURNAMENT_MATCH_BRACKETS) {
+    const byRound = new Map<number, TournamentMatchView[]>();
+    for (const match of stage.matches) {
+      if ((match.bracket ?? 'winners') !== bracket) continue;
+      const list = byRound.get(match.round) ?? [];
+      list.push(match);
+      byRound.set(match.round, list);
+    }
+    const rounds = [...byRound.entries()];
+    if (rounds.length === 0) continue;
+    rounds.sort(([a], [b]) => a - b);
+    sections.push({
+      bracket,
+      rounds: rounds.map(([round, matches], index) => {
+        matches.sort((a, b) => a.slot - b.slot);
+        return { round, fromEnd: rounds.length - 1 - index, matches };
+      }),
+    });
+  }
+  return sections;
 }
 
 /** One pool of a round-robin or pools stage: its matches, round by round. */

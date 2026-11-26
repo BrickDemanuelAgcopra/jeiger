@@ -12,6 +12,11 @@
  * player their own), the card adds its court, its time in the tournament's
  * zone and its score.
  *
+ * TASK-245a (q1375): a double-elimination stage is drawn as its three brackets
+ * — winners, losers, grand final — and a side coming from another bracket says
+ * which ("Loser of winners' round 2, match 1"); a grand-final reset that was
+ * not needed shows as void.
+ *
  * No directive: it holds no state, so the public page renders it on the server
  * and the unit test renders it under a provider.
  */
@@ -27,6 +32,7 @@ import type {
 
 import {
   bracketLayout,
+  eliminationLayout,
   poolGroups,
   poolLetter,
   slotLabel,
@@ -77,6 +83,14 @@ export function TournamentDraw({
         .map((stage) =>
           stage.kind === 'single_elimination' ? (
             <Bracket
+              key={stage.id}
+              stage={stage}
+              names={names}
+              divisionName={divisionName}
+              extras={extras}
+            />
+          ) : stage.kind === 'double_elimination' ? (
+            <DoubleElimination
               key={stage.id}
               stage={stage}
               names={names}
@@ -155,6 +169,68 @@ function Bracket({
           <MatchCard match={layout.thirdPlace} names={names} extras={extras} />
         </div>
       )}
+    </section>
+  );
+}
+
+function DoubleElimination({
+  stage,
+  names,
+  divisionName,
+  extras,
+}: {
+  readonly stage: TournamentStageView;
+  readonly names: ReadonlyMap<string, EntryName>;
+  readonly divisionName: string;
+  readonly extras: MatchExtras;
+}): React.JSX.Element {
+  const t = useTranslations('tournaments.draw');
+  const roundName = (
+    bracket: 'winners' | 'losers' | 'grand_final',
+    fromEnd: number,
+    round: number,
+  ): string => {
+    if (bracket === 'grand_final') return round === 1 ? t('grandFinal') : t('grandFinalReset');
+    if (fromEnd === 0) return bracket === 'winners' ? t('winnersFinal') : t('losersFinal');
+    return t('round', { round });
+  };
+  return (
+    <section
+      aria-label={t('bracketLabel', { division: divisionName })}
+      data-testid="tournament-double-elimination"
+      className="flex flex-col gap-4"
+    >
+      {eliminationLayout(stage).map((section) => (
+        <div
+          key={section.bracket}
+          className="flex flex-col gap-3"
+          data-testid="elimination-bracket"
+          data-bracket={section.bracket}
+        >
+          <h3 className="type-label">{t(`brackets.${section.bracket}`)}</h3>
+          <ol className="flex gap-4 overflow-x-auto pb-2">
+            {section.rounds.map((round) => (
+              <li
+                key={round.round}
+                className="flex min-w-56 flex-col gap-2"
+                data-testid="bracket-round"
+                data-round={round.round}
+              >
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">
+                  {roundName(section.bracket, round.fromEnd, round.round)}
+                </h4>
+                <ol className="flex flex-1 flex-col justify-around gap-3">
+                  {round.matches.map((match) => (
+                    <li key={match.id}>
+                      <MatchCard match={match} names={names} extras={extras} />
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
     </section>
   );
 }
@@ -261,9 +337,21 @@ function Side({
       case 'seed':
         return t('seed', { seed: label.seed });
       case 'winner':
-        return t('winnerOf', { round: label.round, match: label.match });
+        return label.bracket === undefined
+          ? t('winnerOf', { round: label.round, match: label.match })
+          : t('winnerOfIn', {
+              bracket: t(`sourceBrackets.${label.bracket}`),
+              round: label.round,
+              match: label.match,
+            });
       case 'loser':
-        return t('loserOf', { round: label.round, match: label.match });
+        return label.bracket === undefined
+          ? t('loserOf', { round: label.round, match: label.match })
+          : t('loserOfIn', {
+              bracket: t(`sourceBrackets.${label.bracket}`),
+              round: label.round,
+              match: label.match,
+            });
       case 'pool_place':
         return t('poolPlace', { pool: label.pool, place: label.place });
       case 'unknown':

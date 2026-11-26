@@ -13,6 +13,10 @@
  *    what is stored: a match that has not started (`unassigned`, `scheduled`)
  *    is re-seated; one that has started is never touched — a correction that
  *    would change it needs a director's ruling, never an automatic re-draw.
+ *    TASK-245a (q1375): a double elimination's sources name their bracket, and
+ *    its conditional grand-final reset is planned too — voided when the
+ *    winners' champion (side `a`) takes the first grand final, re-opened when a
+ *    correction hands that final to the losers' champion.
  * 2. **A schedule is checked against everything else in the tournament**
  *    (`scheduleProblems`): no player in two overlapping matches (across every
  *    division — the player is an account, not an entry), the configured rest
@@ -25,7 +29,11 @@
 import { z } from 'zod';
 
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
-import type { DrawSource } from './tournament-draws.js';
+import {
+  TournamentMatchBracketSchema,
+  type DrawSource,
+  type TournamentMatchBracket,
+} from './tournament-draws.js';
 import {
   TournamentResultKindSchema,
   TournamentStageKindSchema,
@@ -71,6 +79,8 @@ export function matchHasStarted(status: TournamentMatchStatus): boolean {
 export interface SeatMatch {
   readonly id: string;
   readonly stageKind: TournamentStageKind;
+  /** A double elimination's bracket (q1375); `null` or absent for every other stage. */
+  readonly bracket?: TournamentMatchBracket | null;
   readonly pool: number | null;
   readonly round: number;
   readonly slot: number;
@@ -95,6 +105,33 @@ export interface SeatPlan {
   readonly poolsComplete: boolean;
   /** Pool → entry ids in finishing order; filled only once the pools are complete. */
   readonly poolPlaces: ReadonlyMap<number, readonly string[]>;
+  /**
+   * TASK-245a (q1375): each conditional grand-final reset — `true` when it must
+   * be played (the losers' champion won the first grand final), `false` when it
+   * is not needed (the winners' champion did), `null` while that final is not final.
+   */
+  readonly resets: ReadonlyMap<string, boolean | null>;
+}
+
+/** Stages whose matches advance by winner/loser sources. */
+export function isBracketStage(kind: TournamentStageKind): boolean {
+  return kind === 'single_elimination' || kind === 'double_elimination';
+}
+
+/** The conditional grand-final reset of a double elimination (q1375). */
+export function isConditionalReset(
+  match: Pick<SeatMatch, 'round'> & { readonly bracket?: TournamentMatchBracket | null },
+): boolean {
+  return match.bracket === 'grand_final' && match.round === 2;
+}
+
+/** A bracket position as sources name it: bracket (none in single elimination), round, slot. */
+function positionKey(
+  bracket: TournamentMatchBracket | null | undefined,
+  round: number,
+  slot: number,
+): string {
+  return `${bracket ?? '-'}:${String(round)}:${String(slot)}`;
 }
 
 /**
@@ -181,12 +218,12 @@ export function planSeats(input: {
   }
 
   const bracket = input.matches
-    .filter((match) => match.stageKind === 'single_elimination')
+    .filter((match) => isBracketStage(match.stageKind))
     .toSorted((x, y) => x.round - y.round || Number(x.thirdPlace) - Number(y.thirdPlace));
   const byPosition = new Map(
     bracket
       .filter((match) => !match.thirdPlace)
-      .map((match) => [`${String(match.round)}:${String(match.slot)}`, match] as const),
+      .map((match) => [positionKey(match.bracket, match.round, match.slot), match] as const),
   );
 
   const resolve = (source: DrawSource, current: string | null): string | null => {
@@ -198,7 +235,7 @@ export function planSeats(input: {
         return poolsComplete ? (poolPlaces.get(source.pool)?.[source.place - 1] ?? null) : null;
       case 'winner':
       case 'loser': {
-        const from = byPosition.get(`${String(source.round)}:${String(source.slot)}`);
+        const from = byPosition.get(positionKey(source.bracket, source.round, source.slot));
         if (from === undefined || from.status !== 'final' || from.winnerSide === null) return null;
         const side: MatchSide =
           source.kind === 'winner' ? from.winnerSide : from.winnerSide === 'a' ? 'b' : 'a';
@@ -208,13 +245,27 @@ export function planSeats(input: {
   };
 
   const seats = new Map<string, { entryA: string | null; entryB: string | null }>();
+  const resets = new Map<string, boolean | null>();
   for (const match of bracket) {
+    if (isConditionalReset(match)) {
+      // Played only when the losers' champion (side b) won the first grand final.
+      const first = byPosition.get(positionKey('grand_final', 1, match.slot));
+      const needed =
+        first === undefined || first.status !== 'final' || first.winnerSide === null
+          ? null
+          : first.winnerSide === 'b';
+      resets.set(match.id, needed);
+      if (needed !== true) {
+        seats.set(match.id, { entryA: null, entryB: null });
+        continue;
+      }
+    }
     seats.set(match.id, {
       entryA: resolve(match.sourceA, match.entryA),
       entryB: resolve(match.sourceB, match.entryB),
     });
   }
-  return { seats, poolsComplete, poolPlaces };
+  return { seats, poolsComplete, poolPlaces, resets };
 }
 
 /** A bracket match whose stored entries differ from the plan. */
@@ -224,13 +275,33 @@ export interface SeatChange {
   readonly entryB: string | null;
   /** Started (or ended): never re-seated without a director's ruling. */
   readonly started: boolean;
+  /**
+   * TASK-245a (q1375): a conditional reset the plan voids (`void`: not needed,
+   * its entries cleared) or re-opens (`reopen`: a voided reset needed again);
+   * absent for an ordinary re-seat.
+   */
+  readonly reset?: 'void' | 'reopen';
 }
 
-/** The matches whose stored entries the plan would change; void matches are left alone. */
+/**
+ * The matches whose stored entries the plan would change. Void matches are left
+ * alone, except a conditional reset the plan needs again (q1375).
+ */
 export function seatChanges(plan: SeatPlan, matches: readonly SeatMatch[]): SeatChange[] {
-  return matches.flatMap((match) => {
+  return matches.flatMap((match): SeatChange[] => {
     const seat = plan.seats.get(match.id);
-    if (seat === undefined || match.status === 'void') return [];
+    if (seat === undefined) return [];
+    const reset = plan.resets.get(match.id);
+    if (reset === false) {
+      if (match.status === 'void') return [];
+      const started = matchHasStarted(match.status);
+      return [{ matchId: match.id, entryA: null, entryB: null, started, reset: 'void' }];
+    }
+    if (match.status === 'void') {
+      if (reset !== true) return [];
+      const { entryA, entryB } = seat;
+      return [{ matchId: match.id, entryA, entryB, started: false, reset: 'reopen' }];
+    }
     if (seat.entryA === match.entryA && seat.entryB === match.entryB) return [];
     return [
       {
@@ -254,8 +325,9 @@ export function feederMatchIds(match: SeatMatch, matches: readonly SeatMatch[]):
     if (source.kind === 'winner' || source.kind === 'loser') {
       for (const other of matches) {
         if (
-          other.stageKind === 'single_elimination' &&
+          isBracketStage(other.stageKind) &&
           !other.thirdPlace &&
+          (other.bracket ?? null) === (source.bracket ?? null) &&
           other.round === source.round &&
           other.slot === source.slot
         ) {
@@ -271,8 +343,24 @@ export function feederMatchIds(match: SeatMatch, matches: readonly SeatMatch[]):
   return [...ids];
 }
 
-/** Whether this is the division's final (it may play a different number of games). */
+/**
+ * Whether this is the division's final (it may play a different number of
+ * games). In a double elimination (q1375, q1379) every grand-final match is a
+ * final — the first and its reset; with no grand final (`none`) the winners'
+ * bracket final decides the title and is the final.
+ */
 export function isFinalMatch(match: SeatMatch, matches: readonly SeatMatch[]): boolean {
+  if (match.stageKind === 'double_elimination') {
+    if (match.bracket === 'grand_final') return true;
+    const inStage = matches.filter((other) => other.stageKind === 'double_elimination');
+    if (match.bracket !== 'winners' || inStage.some((other) => other.bracket === 'grand_final')) {
+      return false;
+    }
+    const lastWinners = Math.max(
+      ...inStage.filter((other) => other.bracket === 'winners').map((other) => other.round),
+    );
+    return match.round === lastWinners;
+  }
   if (match.stageKind !== 'single_elimination' || match.thirdPlace) return false;
   const last = Math.max(
     ...matches
@@ -479,6 +567,8 @@ export const TournamentMatchDetailViewSchema = z
     divisionName: z.string(),
     stageId: IdSchema,
     stageKind: TournamentStageKindSchema,
+    /** TASK-245a (q1375): a double elimination's bracket; omitted for every other stage. */
+    bracket: TournamentMatchBracketSchema.optional(),
     pool: z.int().min(0).nullable(),
     round: z.int().min(1),
     slot: z.int().min(0),

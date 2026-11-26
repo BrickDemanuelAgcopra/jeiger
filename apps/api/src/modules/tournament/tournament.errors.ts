@@ -52,6 +52,11 @@ export type TournamentRefusal =
   | 'divisions_over_limit'
   | 'no_divisions'
   | 'too_few_entries'
+  /**
+   * TASK-245a (q1374): a USTA draw seeds a power of two entries within
+   * `ustaMaxSeeds` (`details.seeded`, `details.max`).
+   */
+  | 'invalid_seed_count'
   | 'partner_required'
   | 'partner_invalid'
   | 'window_invalid'

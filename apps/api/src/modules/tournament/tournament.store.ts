@@ -18,6 +18,9 @@ import {
   TournamentFeePayerSchema,
   TournamentFormatSchema,
   TournamentFormatSettingsSchema,
+  GrandFinalResetSchema,
+  TournamentDivisionSeedingSchema,
+  TournamentMatchBracketSchema,
   TournamentMatchStatusSchema,
   TournamentMemberRoleSchema,
   TournamentMemberStatusSchema,
@@ -39,6 +42,7 @@ import {
   type TournamentFeeRail,
   type TournamentFormat,
   type TournamentFormatSettings,
+  type TournamentMatchBracket,
   type TournamentMatchStatus,
   type TournamentMemberRole,
   type TournamentMemberStatus,
@@ -173,6 +177,8 @@ export interface MatchRow {
   readonly id: string;
   readonly stageId: string;
   readonly pool: number | null;
+  /** A double elimination's bracket (TASK-245a, q1375); `null` for every other stage. */
+  readonly bracket: TournamentMatchBracket | null;
   readonly round: number;
   readonly slot: number;
   readonly entryA: string | null;
@@ -329,6 +335,7 @@ export interface NewStage {
 
 export interface NewMatch {
   readonly pool: number | null;
+  readonly bracket: TournamentMatchBracket | null;
   readonly round: number;
   readonly slot: number;
   readonly entryA: string | null;
@@ -398,14 +405,26 @@ function tournamentOf(raw: Raw): TournamentRow {
   };
 }
 
-/** A stored `format_settings` read leniently: an absent field is its empty value. */
+/**
+ * A stored `format_settings` read leniently: an absent field is its empty value,
+ * and TASK-245a's optional fields stay absent unless stored (so the wire omits them).
+ */
 function formatSettingsOf(value: unknown): TournamentFormatSettings {
   const raw = (typeof value === 'object' && value !== null ? value : {}) as Raw;
+  const reset = GrandFinalResetSchema.safeParse(raw['grandFinalReset']);
+  const seeding = TournamentDivisionSeedingSchema.safeParse(raw['seeding']);
   return TournamentFormatSettingsSchema.parse({
     pools: raw['pools'] ?? null,
     qualifiersPerPool: raw['qualifiersPerPool'] ?? null,
     thirdPlace: raw['thirdPlace'] === true,
+    ...(reset.success ? { grandFinalReset: reset.data } : {}),
+    ...(seeding.success ? { seeding: seeding.data } : {}),
   });
+}
+
+/** A match's bracket column: `NULL` outside a double elimination. */
+export function bracketOf(value: unknown): TournamentMatchBracket | null {
+  return value === null || value === undefined ? null : TournamentMatchBracketSchema.parse(value);
 }
 
 function divisionOf(raw: Raw): DivisionRow {
@@ -500,6 +519,7 @@ function matchOf(raw: Raw): MatchRow {
     id: str(raw['id']),
     stageId: str(raw['stage_id']),
     pool: intOrNull(raw['pool']),
+    bracket: bracketOf(raw['bracket']),
     round: Number(raw['round']),
     slot: Number(raw['slot']),
     entryA: strOrNull(raw['entry_a']),
@@ -537,8 +557,8 @@ const PAYMENT_COLUMNS = `p.id, p.entry_id, p.tournament_id, p.payer_user_id, p.r
   p.fee_refunded_minor, p.refund_transaction_id, p.payout_transaction_id, p.paid_out_at,
   p.paid_by_user_id, p.created_at`;
 const MEMBER_COLUMNS = `id, entry_id, user_id, display_name, role, status, invite_expires_at`;
-const MATCH_COLUMNS = `id, stage_id, pool, round, slot, entry_a, entry_b, source_a, source_b,
-  third_place, status, winner_entry`;
+const MATCH_COLUMNS = `id, stage_id, pool, bracket, round, slot, entry_a, entry_b, source_a,
+  source_b, third_place, status, winner_entry`;
 
 /** The advisory-lock key of one division's capacity (`ADMISSION_HOLDS_PLACE` sums). */
 export function divisionLockKey(divisionId: string): string {
@@ -1510,17 +1530,18 @@ export class TournamentStore {
   async insertMatches(db: Db, stageId: string, matches: readonly NewMatch[]): Promise<void> {
     if (matches.length === 0) return;
     await db.query(
-      `INSERT INTO tournament_matches (stage_id, pool, round, slot, entry_a, entry_b, source_a,
-         source_b, third_place)
-       SELECT $1, m.pool, m.round, m.slot, m.entry_a, m.entry_b, m.source_a, m.source_b,
-              m.third_place
-         FROM jsonb_to_recordset($2::jsonb) AS m(pool int, round int, slot int, entry_a uuid,
-              entry_b uuid, source_a jsonb, source_b jsonb, third_place boolean)`,
+      `INSERT INTO tournament_matches (stage_id, pool, bracket, round, slot, entry_a, entry_b,
+         source_a, source_b, third_place)
+       SELECT $1, m.pool, m.bracket, m.round, m.slot, m.entry_a, m.entry_b, m.source_a,
+              m.source_b, m.third_place
+         FROM jsonb_to_recordset($2::jsonb) AS m(pool int, bracket text, round int, slot int,
+              entry_a uuid, entry_b uuid, source_a jsonb, source_b jsonb, third_place boolean)`,
       [
         stageId,
         JSON.stringify(
           matches.map((match) => ({
             pool: match.pool,
+            bracket: match.bracket,
             round: match.round,
             slot: match.slot,
             entry_a: match.entryA,

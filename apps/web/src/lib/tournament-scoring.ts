@@ -190,9 +190,20 @@ export function affectedMatchIdsOf(
 
 /* -------------------------------------------------------------- matches */
 
-const STAGE_ORDER = { pools: 0, round_robin: 0, single_elimination: 1 } as const;
+const STAGE_ORDER = {
+  pools: 0,
+  round_robin: 0,
+  single_elimination: 1,
+  double_elimination: 1,
+} as const;
 
-/** Division, then stage (pools before the knockout), pool, round, the bronze after the final, slot. */
+/** TASK-245a: a double elimination's brackets in play order; every other stage has none. */
+const BRACKET_ORDER = { winners: 0, losers: 1, grand_final: 2 } as const;
+
+/**
+ * Division, then stage (pools before the knockout), pool, bracket (winners,
+ * losers, grand final), round, the bronze after the final, slot.
+ */
 export function sortMatches(
   matches: readonly TournamentMatchDetailView[],
 ): TournamentMatchDetailView[] {
@@ -202,6 +213,8 @@ export function sortMatches(
       x.divisionId.localeCompare(y.divisionId) ||
       STAGE_ORDER[x.stageKind] - STAGE_ORDER[y.stageKind] ||
       (x.pool ?? -1) - (y.pool ?? -1) ||
+      (x.bracket === undefined ? -1 : BRACKET_ORDER[x.bracket]) -
+        (y.bracket === undefined ? -1 : BRACKET_ORDER[y.bracket]) ||
       x.round - y.round ||
       Number(x.thirdPlace) - Number(y.thirdPlace) ||
       x.slot - y.slot,
@@ -251,14 +264,15 @@ export function hasMatchControls(match: TournamentMatchDetailView): boolean {
 
 /** The words a match's name is built from (`tournaments.scoring.name.*`). */
 export type MatchNamer = (
-  key: 'round' | 'pool' | 'third',
-  values: { division: string; round: number; match: number; pool: string },
+  key: 'round' | 'pool' | 'third' | 'bracketRound' | 'grandFinal' | 'grandFinalReset',
+  values: { division: string; round: number; match: number; pool: string; bracket: string },
 ) => string;
 
 /**
  * A match named for a sentence: its division and where it sits — "Open
  * doubles · pool A, round 1, match 2", "Open doubles · round 2, match 1",
- * "Open doubles · third place".
+ * "Open doubles · third place"; TASK-245a: "Open · losers’ bracket round 3,
+ * match 1", "Open · grand final", "Open · grand final reset".
  */
 export function matchNameOf(match: TournamentMatchDetailView, name: MatchNamer): string {
   const values = {
@@ -266,7 +280,12 @@ export function matchNameOf(match: TournamentMatchDetailView, name: MatchNamer):
     round: match.round,
     match: match.slot + 1,
     pool: match.pool === null ? '' : poolLetter(match.pool),
+    bracket: match.bracket ?? '',
   };
+  if (match.bracket === 'grand_final') {
+    return name(match.round === 1 ? 'grandFinal' : 'grandFinalReset', values);
+  }
+  if (match.bracket !== undefined) return name('bracketRound', values);
   if (match.thirdPlace) return name('third', values);
   return match.stageKind === 'single_elimination' || match.pool === null
     ? name('round', values)

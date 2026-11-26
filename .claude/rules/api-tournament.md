@@ -105,5 +105,17 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   line and the web's `explanation.*` copy (en/es). **Never seed a row the release before cannot
   parse**: a new sport's preset ruleset is seeded one release after its schema ships (the old
   release lists every ruleset through its own strict union). Draw engines the API does not store
-  yet (`tournament-elimination.ts`, `tournament-team-ties.ts`) are pure and property-tested first,
-  wired later.
+  yet (`tournament-team-ties.ts`) are pure and property-tested first, wired later.
+- **A second bracket in one stage, and a match that may not be needed (TASK-245a, q1375, q1378).**
+  Double elimination is **one stage** whose matches carry a nullable `bracket` column (in the
+  position key with `COALESCE`) and whose winner/loser sources carry an **optional** `bracket`:
+  everything that already existed keeps NULL/absent, so the release before writes and parses it
+  unchanged, and every planner keys a position on `(bracket, round, slot)`. A match played only on
+  a condition (the grand-final reset) is **planned**, not toggled: `planSeats` answers it
+  needed / not / unknown, `seatChanges` emits `reset: 'void' | 'reopen'`, and `advance` applies it
+  under the lock like any re-seat — so a correction re-opens or voids it for free, and one that
+  would void a started reset is a started change asking for a ruling. A new field on a strict wire
+  view clients already parse is **optional and omitted when it has its old meaning** (`bracket`,
+  `grandFinalReset`, `seeding: standard` never stored), so an older app still parses every row
+  that does not use it. A lot the organizer must not predict is seeded with a **fresh random value
+  stored with the draw** (`tournament_stages.settings.lotSeed`), never an id known before the lock.

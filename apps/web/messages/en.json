@@ -5584,7 +5584,8 @@
     "format": {
       "round_robin": "Round robin",
       "single_elimination": "Single elimination",
-      "pools_knockout": "Pools, then knockout"
+      "pools_knockout": "Pools, then knockout",
+      "double_elimination": "Double elimination"
     },
     "admission": {
       "pending_partner": "Waiting for partner",
@@ -5618,6 +5619,7 @@
       "capacity_over_limit": "That capacity is more than your plan allows.",
       "divisions_over_limit": "That is more divisions than your plan allows.",
       "no_divisions": "Add a division before publishing.",
+      "invalid_seed_count": "A USTA draw seeds 2, 4, 8 or 16 entries — at most one for every three entrants. Change the seeds, then lock the draw.",
       "too_few_entries": "Every division needs at least two confirmed entries before the draw.",
       "partner_required": "A doubles entry needs a partner.",
       "partner_invalid": "That partner can’t be named here. Check the link, and that it isn’t your own.",
@@ -5716,6 +5718,20 @@
       "final": "Final",
       "semifinals": "Semifinals",
       "quarterfinals": "Quarterfinals",
+      "grandFinal": "Grand final",
+      "grandFinalReset": "Grand final reset",
+      "winnersFinal": "Winners’ final",
+      "losersFinal": "Losers’ final",
+      "brackets": {
+        "winners": "Winners’ bracket",
+        "losers": "Losers’ bracket",
+        "grand_final": "Grand final"
+      },
+      "sourceBrackets": {
+        "winners": "winners’",
+        "losers": "losers’",
+        "grand_final": "grand final"
+      },
       "round": "Round {round}",
       "bracket": "Bracket",
       "bracketLabel": "{division} bracket",
@@ -5738,6 +5754,8 @@
       "seed": "Seed {seed}",
       "winnerOf": "Winner of round {round}, match {match}",
       "loserOf": "Loser of round {round}, match {match}",
+      "winnerOfIn": "Winner of {bracket} round {round}, match {match}",
+      "loserOfIn": "Loser of {bracket} round {round}, match {match}",
       "poolPlace": "Pool {pool}, place {place}",
       "unknown": "To be decided",
       "seedShort": "#{seed}",
@@ -5778,6 +5796,19 @@
       "pools": "Pools",
       "qualifiersPerPool": "Through from each pool",
       "thirdPlace": "Play a third-place match",
+      "grandFinalReset": "Grand final",
+      "grandFinalResetHint": "How the winners’ and losers’ bracket champions settle the title.",
+      "grandFinalResets": {
+        "none": "No grand final: the winners’ bracket champion wins",
+        "single": "One grand final",
+        "double": "Grand final with a reset if the losers’ champion wins"
+      },
+      "seeding": "Seeding",
+      "seedingHint": "USTA seeding draws the seeds you set (2, 4, 8 or 16) and everybody else by lot.",
+      "seedings": {
+        "standard": "Standard lines",
+        "usta": "USTA draw sheet"
+      },
       "add": "Add division",
       "save": "Save division",
       "capacityHeld": "{held, plural, =0 {No places held yet.} one {# place held; capacity can’t go lower.} other {# places held; capacity can’t go lower.}}",
@@ -6020,7 +6051,10 @@
       "name": {
         "round": "{division} · round {round}, match {match}",
         "pool": "{division} · pool {pool}, round {round}, match {match}",
-        "third": "{division} · third place"
+        "third": "{division} · third place",
+        "bracketRound": "{division} · {bracket, select, winners {winners’ bracket} losers {losers’ bracket} other {bracket}} round {round}, match {match}",
+        "grandFinal": "{division} · grand final",
+        "grandFinalReset": "{division} · grand final reset"
       },
       "matchLabel": "Match: {match}",
       "toBeDecided": "To be decided",

@@ -9,28 +9,60 @@
  * **Seeds.** A manual seed set by the organizer comes first, in its order; every
  * other confirmed entry follows in registration order (`TRN-3`, "seeding manual
  * or by a frozen rating snapshot" — the rating snapshot arrives with TASK-247).
+ *
+ * **TASK-245a.** A `double_elimination` division is one stage of
+ * `doubleEliminationBracket`'s matches, each with its bracket (q1375); a
+ * single-elimination division with `seeding: usta` is drawn on the USTA sheet
+ * (`ustaDrawSheet`), its organizer-set seeds counted against `ustaMaxSeeds` and
+ * the lot's seed stored in the stage's settings, so the sheet can be drawn
+ * again from what is stored (q1374).
  */
 
 import {
+  doubleEliminationBracket,
+  grandFinalResetOf,
   poolsToKnockout,
   roundRobinRounds,
+  seedingOf,
   singleEliminationBracket,
+  ustaDrawSheet,
+  ustaMaxSeeds,
   type DrawMatch,
   type DrawSource,
+  type EliminationMatch,
   type RoundRobinRound,
   type TournamentFormat,
   type TournamentFormatSettings,
+  type TournamentMatchBracket,
   type TournamentStageKind,
   type TournamentStageStatus,
 } from '@jeiger/contracts';
 
 export interface PlannedMatch {
   readonly pool: number | null;
+  /** A double elimination's bracket (q1375); `null` for every other stage. */
+  readonly bracket: TournamentMatchBracket | null;
   readonly round: number;
   readonly slot: number;
   readonly sourceA: DrawSource;
   readonly sourceB: DrawSource;
   readonly thirdPlace: boolean;
+}
+
+/**
+ * What the draw needs beyond the format: how many entries the organizer seeded
+ * (the USTA sheet seeds exactly those) and the seed of the lot.
+ */
+export interface DrawOptions {
+  readonly seeded: number;
+  readonly lotSeed: string;
+}
+
+/** Why a USTA draw cannot seed `seeded` of `n` entries, or `null` when it can (q1374). */
+export function ustaSeedProblem(n: number, seeded: number): { readonly max: number } | null {
+  const max = ustaMaxSeeds(n);
+  const powerOfTwo = seeded === 0 || (seeded & (seeded - 1)) === 0;
+  return seeded > max || !powerOfTwo ? { max } : null;
 }
 
 export interface PlannedStage {
@@ -74,6 +106,7 @@ function roundRobinMatches(
   return rounds.flatMap((round, index) =>
     round.pairs.map(([a, b], slot): PlannedMatch => ({
       pool,
+      bracket: null,
       round: index + 1,
       slot,
       sourceA: seedSource(a),
@@ -86,6 +119,7 @@ function roundRobinMatches(
 function bracketMatches(matches: readonly DrawMatch[]): PlannedMatch[] {
   return matches.map((match) => ({
     pool: null,
+    bracket: null,
     round: match.round,
     slot: match.slot,
     sourceA: match.a,
@@ -94,14 +128,66 @@ function bracketMatches(matches: readonly DrawMatch[]): PlannedMatch[] {
   }));
 }
 
+function eliminationMatches(matches: readonly EliminationMatch[]): PlannedMatch[] {
+  return matches.map((match) => ({
+    pool: null,
+    bracket: match.bracket,
+    round: match.round,
+    slot: match.slot,
+    sourceA: match.a,
+    sourceB: match.b,
+    thirdPlace: false,
+  }));
+}
+
+/** A single-elimination stage: the seed lines, or the USTA sheet (q1374). */
+function singleEliminationStage(
+  settings: TournamentFormatSettings,
+  n: number,
+  options: DrawOptions,
+): PlannedStage {
+  if (seedingOf(settings) === 'usta') {
+    if (ustaSeedProblem(n, options.seeded) !== null) {
+      throw new RangeError('a USTA draw seeds a power of two within ustaMaxSeeds');
+    }
+    const sheet = ustaDrawSheet(n, {
+      seeds: options.seeded,
+      lotSeed: options.lotSeed,
+      thirdPlace: settings.thirdPlace,
+    });
+    return {
+      ordinal: 1,
+      kind: 'single_elimination',
+      status: 'generated',
+      settings: {
+        thirdPlace: settings.thirdPlace,
+        seeding: 'usta',
+        seeds: options.seeded,
+        lotSeed: options.lotSeed,
+        lines: sheet.lines,
+      },
+      matches: bracketMatches(sheet.matches),
+    };
+  }
+  return {
+    ordinal: 1,
+    kind: 'single_elimination',
+    status: 'generated',
+    settings: { thirdPlace: settings.thirdPlace },
+    matches: bracketMatches(singleEliminationBracket(n, { thirdPlace: settings.thirdPlace })),
+  };
+}
+
 /**
  * The stages a division of `n` confirmed entries draws into. Throws the
- * engine's `RangeError` when pool settings cannot hold `n` (the caller refuses).
+ * engine's `RangeError` when pool settings cannot hold `n`, or a USTA draw
+ * cannot seed `options.seeded` (the caller refuses).
  */
 export function planDivisionDraw(
   format: TournamentFormat,
   settings: TournamentFormatSettings,
   n: number,
+  options: DrawOptions = { seeded: 0, lotSeed: '' },
 ): PlannedStage[] {
   switch (format) {
     case 'round_robin':
@@ -115,15 +201,19 @@ export function planDivisionDraw(
         },
       ];
     case 'single_elimination':
+      return [singleEliminationStage(settings, n, options)];
+    case 'double_elimination': {
+      const reset = grandFinalResetOf(settings);
       return [
         {
           ordinal: 1,
-          kind: 'single_elimination',
+          kind: 'double_elimination',
           status: 'generated',
-          settings: { thirdPlace: settings.thirdPlace },
-          matches: bracketMatches(singleEliminationBracket(n, { thirdPlace: settings.thirdPlace })),
+          settings: { grandFinalReset: reset },
+          matches: eliminationMatches(doubleEliminationBracket(n, { reset })),
         },
       ];
+    }
     case 'pools_knockout': {
       if (settings.pools === null || settings.qualifiersPerPool === null) {
         throw new RangeError('a pools division names its pools and qualifiers');

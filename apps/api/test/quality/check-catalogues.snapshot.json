@@ -494,7 +494,13 @@
   "TOURNAMENT_FEE_BILL_STATUSES": ["pending", "paid", "failed", "waived", "none"],
   "TOURNAMENT_FEE_PAYERS": ["organizer", "participant"],
   "TOURNAMENT_FEE_RAILS": ["card", "offline"],
-  "TOURNAMENT_FORMATS": ["round_robin", "single_elimination", "pools_knockout"],
+  "TOURNAMENT_FORMATS": [
+    "round_robin",
+    "single_elimination",
+    "pools_knockout",
+    "double_elimination"
+  ],
+  "TOURNAMENT_MATCH_BRACKETS": ["winners", "losers", "grand_final"],
   "TOURNAMENT_MATCH_STATUSES": [
     "unassigned",
     "scheduled",
@@ -528,7 +534,7 @@
     "bowling"
   ],
   "TOURNAMENT_STAFF_ROLES": ["director", "scorer", "check_in"],
-  "TOURNAMENT_STAGE_KINDS": ["round_robin", "pools", "single_elimination"],
+  "TOURNAMENT_STAGE_KINDS": ["round_robin", "pools", "single_elimination", "double_elimination"],
   "TOURNAMENT_STAGE_STATUSES": ["pending", "generated", "complete"],
   "TOURNAMENT_STATUSES": [
     "draft",

@@ -113,7 +113,9 @@ export const TOURNAMENT_MATCH_TRANSITIONS: Readonly<
   awaiting_confirmation: ['final', 'disputed'],
   disputed: ['final', 'void'],
   final: [],
-  void: [],
+  // TASK-245a (q1375): only a double elimination's conditional reset leaves `void` — re-opened
+  // by the seat planner when a correction to the first grand final makes it needed again.
+  void: ['unassigned', 'scheduled'],
 };
 
 /** Whether a machine allows `from → to`. */
