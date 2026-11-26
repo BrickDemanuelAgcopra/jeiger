@@ -12,6 +12,7 @@ import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nest
 import type {
   TournamentPublicEntryView,
   TournamentStageView,
+  TournamentStandingsView,
   TournamentView,
 } from '@jeiger/contracts';
 
@@ -19,13 +20,17 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
 import { TournamentDivisionParamDto, TournamentParamDto } from './dto/tournament.dto.js';
 import { translateTournamentError } from './tournament.errors.js';
+import { TournamentMatchService } from './tournament-match.service.js';
 import { TournamentReadService } from './tournament-read.service.js';
 
 @ApiTags('tournaments')
 @Public()
 @Controller({ path: 'tournaments/:tournamentId', version: '1' })
 export class TournamentPublicController {
-  constructor(private readonly reads: TournamentReadService) {}
+  constructor(
+    private readonly reads: TournamentReadService,
+    private readonly matches: TournamentMatchService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'A published tournament and its divisions.' })
@@ -63,6 +68,21 @@ export class TournamentPublicController {
   ): Promise<TournamentStageView[]> {
     return translateTournamentError(async () =>
       this.reads.publicDraw(params.tournamentId, params.divisionId, buildFlagContext(request)),
+    );
+  }
+
+  @Get('divisions/:divisionId/standings')
+  @ApiOperation({
+    summary: 'A division’s pool standings from final results, each row saying why it ranks there.',
+  })
+  @ApiOkResponse({ description: '`TournamentStandingsView`.' })
+  @ApiNotFoundResponse({ description: 'No such published tournament or division.' })
+  async standings(
+    @Req() request: FlagRequestContext,
+    @Param() params: TournamentDivisionParamDto,
+  ): Promise<TournamentStandingsView> {
+    return translateTournamentError(async () =>
+      this.matches.standings(params.tournamentId, params.divisionId, buildFlagContext(request)),
     );
   }
 }

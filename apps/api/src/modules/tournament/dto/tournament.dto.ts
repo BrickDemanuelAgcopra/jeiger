@@ -8,6 +8,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsEmail,
   IsIn,
@@ -24,9 +27,13 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import {
+  MATCH_OUTCOMES,
   RULESET_STATUSES,
+  TOURNAMENT_COURT_LABEL_MAX,
+  TOURNAMENT_SCHEDULE_BATCH_MAX,
   TOURNAMENT_BROWSE_LIMIT_MAX,
   TOURNAMENT_PARTNER_EMAIL_MAX,
   TOURNAMENT_ENTRY_KINDS,
@@ -36,6 +43,8 @@ import {
   TOURNAMENT_SPORTS,
   TOURNAMENT_STAFF_ROLES,
   TOURNAMENT_STATUSES,
+  type MatchOutcome,
+  type MatchSide,
   type RulesetStatus,
   type TournamentEntryKind,
   type TournamentFeePayer,
@@ -534,4 +543,102 @@ export class TournamentClaimDto {
   @Length(20, 200)
   @Matches(/^[A-Za-z0-9_-]+$/u, { message: 'token must be a base64url string' })
   token!: string;
+}
+
+/* ------------------------------------------------- TASK-244d: scoring, courts */
+
+/** TASK-244d: one match of a tournament. */
+export class TournamentMatchParamDto extends TournamentParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  matchId!: string;
+}
+
+/** TASK-244d: one game's score, side A and side B. */
+export class TournamentGameScoreDto {
+  @ApiProperty({ minimum: 0, maximum: 99 })
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  a!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 99 })
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  b!: number;
+}
+
+/**
+ * TASK-244d (`TRN-7`): a reported score. The server validates it against the
+ * tournament's frozen ruleset; `winner` is required when the match was not
+ * played to its end (forfeit, retired, walkover) and derived otherwise.
+ */
+export class TournamentMatchReportDto {
+  @ApiProperty({ enum: MATCH_OUTCOMES })
+  @IsIn(MATCH_OUTCOMES)
+  outcome!: MatchOutcome;
+
+  @ApiProperty({ type: [TournamentGameScoreDto], maxItems: 7 })
+  @IsArray()
+  @ArrayMaxSize(7)
+  @ValidateNested({ each: true })
+  @Type(() => TournamentGameScoreDto)
+  games!: TournamentGameScoreDto[];
+
+  @ApiPropertyOptional({ enum: ['a', 'b'], nullable: true })
+  @IsOptional()
+  @IsIn(['a', 'b'])
+  winner?: MatchSide | null;
+}
+
+/** TASK-244d: a director's ruling or correction — a score and the reason for it. */
+export class TournamentMatchRulingDto extends TournamentMatchReportDto {
+  @ApiProperty({ minLength: 1, maxLength: 500 })
+  @IsString()
+  @Length(1, 500)
+  @Matches(/\S/u, { message: 'reason must not be blank' })
+  reason!: string;
+}
+
+/** TASK-244d: why a side disputes a score, or why a director decided a held correction. */
+export class TournamentMatchReasonDto {
+  @ApiProperty({ minLength: 1, maxLength: 500 })
+  @IsString()
+  @Length(1, 500)
+  @Matches(/\S/u, { message: 'reason must not be blank' })
+  reason!: string;
+}
+
+/** TASK-244d (`TRN-6`): a match's court and start; `null` clears either. */
+export class TournamentMatchScheduleDto {
+  @ApiProperty({ nullable: true, minLength: 1, maxLength: TOURNAMENT_COURT_LABEL_MAX })
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @Length(1, TOURNAMENT_COURT_LABEL_MAX)
+  @Matches(/\S/u, { message: 'courtLabel must not be blank' })
+  courtLabel!: string | null;
+
+  @ApiProperty({ nullable: true, format: 'date-time' })
+  @ValidateIf((_, value) => value !== null)
+  @IsISO8601({ strict: true })
+  scheduledAt!: string | null;
+}
+
+/** TASK-244d: one item of a schedule batch. */
+export class TournamentScheduleItemDto extends TournamentMatchScheduleDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  matchId!: string;
+}
+
+/** TASK-244d: many matches' courts and starts, checked and written together. */
+export class TournamentScheduleBatchDto {
+  @ApiProperty({ type: [TournamentScheduleItemDto], maxItems: TOURNAMENT_SCHEDULE_BATCH_MAX })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(TOURNAMENT_SCHEDULE_BATCH_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => TournamentScheduleItemDto)
+  items!: TournamentScheduleItemDto[];
 }

@@ -32,6 +32,10 @@
  *   somebody who may have no account; nothing else holds it, and an answered,
  *   lapsed or claimed invitation already forgot it (`answerMember`,
  *   `claimMember`).
+ * - TASK-244d: the result log rows they wrote (reports, confirmations,
+ *   disputes, rulings, corrections) forget them as actor with the rest of the
+ *   log; the match rows carry no account. The export lists the rows they wrote,
+ *   with the reason they gave.
  *
  * ## Why this module is in `api-worker.module.ts`
  *
@@ -74,6 +78,15 @@ export interface TournamentExport {
   readonly staff: readonly { readonly tournamentId: string; readonly role: string }[];
   /** TASK-244h: the offline-fee bills of the tournaments they organize. */
   readonly feeBills: readonly TournamentFeeBillView[];
+  /** TASK-244d: the result log rows they wrote (scores reported, confirmed, disputed, ruled). */
+  readonly results: readonly {
+    readonly matchId: string;
+    readonly kind: string;
+    readonly outcome: string;
+    readonly games: unknown;
+    readonly reason: string | null;
+    readonly createdAt: string;
+  }[];
 }
 
 type Raw = Record<string, unknown>;
@@ -272,6 +285,11 @@ export class TournamentDataRightsContributor implements OnModuleInit {
       `SELECT tournament_id, role FROM tournament_staff WHERE user_id = $1 ORDER BY created_at`,
       [userId],
     )) as Raw[];
+    const results = (await db.query(
+      `SELECT match_id, kind, outcome, games, reason, created_at FROM tournament_results
+        WHERE actor_user_id = $1 ORDER BY created_at, id`,
+      [userId],
+    )) as Raw[];
     return {
       entries: rows.map((row) => ({
         entry: entryView(row.entry, members, row.tournamentId, payments),
@@ -290,6 +308,15 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         role: String(row['role']),
       })),
       feeBills: bills.map(feeBillView),
+      results: results.map((row) => ({
+        matchId: String(row['match_id']),
+        kind: String(row['kind']),
+        outcome: String(row['outcome']),
+        games: row['games'] ?? [],
+        reason:
+          row['reason'] === null || row['reason'] === undefined ? null : String(row['reason']),
+        createdAt: new Date(row['created_at'] as string | Date).toISOString(),
+      })),
     };
   }
 }

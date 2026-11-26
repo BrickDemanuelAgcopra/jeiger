@@ -1,0 +1,531 @@
+/**
+ * Scoring, advancement, scheduling checks and standings views (`TRN-6`, `TRN-7`,
+ * `TRN-8`; TASK-244d, PDD §8.14 "Scoring").
+ *
+ * Pure functions over rows the API reads, so the rules are unit-tested with no
+ * database and the clients can draw the same answers:
+ *
+ * 1. **Seats are planned, never incremented** (`planSeats`). Every bracket
+ *    match's entries are recomputed from its sources — a seed written at the
+ *    draw, the winner or loser of a **final** earlier match, a pool place once
+ *    **every** pool match is final — so a disputed result holds every match that
+ *    depends on it simply by not being final. The API compares the plan with
+ *    what is stored: a match that has not started (`unassigned`, `scheduled`)
+ *    is re-seated; one that has started is never touched — a correction that
+ *    would change it needs a director's ruling, never an automatic re-draw.
+ * 2. **A schedule is checked against everything else in the tournament**
+ *    (`scheduleProblems`): no player in two overlapping matches (across every
+ *    division — the player is an account, not an entry), the configured rest
+ *    between a player's matches, a court never double-booked, and a match never
+ *    before one whose result it needs.
+ * 3. **A standing says why it ranks there** (`standingExplanation`), from the
+ *    criterion `rankPool` reports.
+ */
+
+import { z } from 'zod';
+
+import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+import type { DrawSource } from './tournament-draws.js';
+import {
+  TournamentResultKindSchema,
+  TournamentStageKindSchema,
+  type TournamentStageKind,
+} from './tournament-records.js';
+import {
+  GameScoreSchema,
+  MatchOutcomeSchema,
+  MatchSideSchema,
+  TiebreakCriterionSchema,
+  type GameScore,
+  type MatchOutcome,
+  type MatchSide,
+  type TiebreakCriterion,
+} from './tournament-rulesets.js';
+import { rankPool, type PoolResult, type Standing } from './tournament-standings.js';
+import { TournamentMatchStatusSchema, type TournamentMatchStatus } from './tournament-states.js';
+
+/*
+ * ---------------------------------------------------------------------------
+ * Match states the rules read
+ * ---------------------------------------------------------------------------
+ */
+
+/** A match whose entries may still be re-seated: nobody has been called to play it. */
+export const TOURNAMENT_MATCH_UNSTARTED: ReadonlySet<TournamentMatchStatus> = new Set([
+  'unassigned',
+  'scheduled',
+]);
+
+/** A match that has started or ended: its entries are never changed without a ruling. */
+export function matchHasStarted(status: TournamentMatchStatus): boolean {
+  return !TOURNAMENT_MATCH_UNSTARTED.has(status) && status !== 'void';
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Advancement
+ * ---------------------------------------------------------------------------
+ */
+
+/** One match as the seat planner reads it. */
+export interface SeatMatch {
+  readonly id: string;
+  readonly stageKind: TournamentStageKind;
+  readonly pool: number | null;
+  readonly round: number;
+  readonly slot: number;
+  readonly thirdPlace: boolean;
+  readonly sourceA: DrawSource;
+  readonly sourceB: DrawSource;
+  readonly entryA: string | null;
+  readonly entryB: string | null;
+  readonly status: TournamentMatchStatus;
+  readonly winnerSide: MatchSide | null;
+  readonly outcome: MatchOutcome | null;
+  readonly games: readonly GameScore[];
+}
+
+export interface SeatPlan {
+  /** Each bracket match's entries as its sources say now (`null`: not known yet). */
+  readonly seats: ReadonlyMap<
+    string,
+    { readonly entryA: string | null; readonly entryB: string | null }
+  >;
+  /** Whether the division has a pool stage and every match of it is final (or void). */
+  readonly poolsComplete: boolean;
+  /** Pool → entry ids in finishing order; filled only once the pools are complete. */
+  readonly poolPlaces: ReadonlyMap<number, readonly string[]>;
+}
+
+/** The final results of a set of round-robin matches, as `rankPool` reads them. */
+export function poolResultsOf(matches: readonly SeatMatch[]): PoolResult[] {
+  return matches.flatMap((match) =>
+    match.status === 'final' &&
+    match.winnerSide !== null &&
+    match.outcome !== null &&
+    match.entryA !== null &&
+    match.entryB !== null
+      ? [
+          {
+            a: match.entryA,
+            b: match.entryB,
+            winner: match.winnerSide,
+            outcome: match.outcome,
+            games: match.games,
+          },
+        ]
+      : [],
+  );
+}
+
+/** Every entry that appears in these matches, in first-appearance order. */
+export function entriesOfMatches(matches: readonly SeatMatch[]): string[] {
+  const seen = new Set<string>();
+  for (const match of matches) {
+    if (match.entryA !== null) seen.add(match.entryA);
+    if (match.entryB !== null) seen.add(match.entryB);
+  }
+  return [...seen];
+}
+
+/** The entry on a side of a match; the other side's entry is the loser's. */
+function sideEntry(match: SeatMatch, side: MatchSide): string | null {
+  return side === 'a' ? match.entryA : match.entryB;
+}
+
+/**
+ * Plans every bracket match's entries of one division from its sources
+ * (rule 1). `withdrawn` entries leave pool standings (USA Pickleball
+ * 15.B.4.a); `order` is the snapshot's tiebreak order and `lotSeed` makes the
+ * draw of lots stable (the division id).
+ */
+export function planSeats(input: {
+  readonly matches: readonly SeatMatch[];
+  readonly withdrawn: ReadonlySet<string>;
+  readonly order: readonly TiebreakCriterion[];
+  readonly lotSeed: string;
+}): SeatPlan {
+  const poolMatches = input.matches.filter((match) => match.stageKind === 'pools');
+  const poolsComplete =
+    poolMatches.length > 0 &&
+    poolMatches.every((match) => match.status === 'final' || match.status === 'void');
+  const poolPlaces = new Map<number, readonly string[]>();
+  if (poolsComplete) {
+    const pools = [...new Set(poolMatches.map((match) => match.pool ?? 0))].toSorted(
+      (x, y) => x - y,
+    );
+    for (const pool of pools) {
+      const inPool = poolMatches.filter((match) => (match.pool ?? 0) === pool);
+      const standings = rankPool({
+        entries: entriesOfMatches(inPool),
+        results: poolResultsOf(inPool),
+        withdrawn: input.withdrawn,
+        order: input.order,
+        lotSeed: `${input.lotSeed}:${String(pool)}`,
+      });
+      poolPlaces.set(
+        pool,
+        standings.map((standing) => standing.entryId),
+      );
+    }
+  }
+
+  const bracket = input.matches
+    .filter((match) => match.stageKind === 'single_elimination')
+    .toSorted((x, y) => x.round - y.round || Number(x.thirdPlace) - Number(y.thirdPlace));
+  const byPosition = new Map(
+    bracket
+      .filter((match) => !match.thirdPlace)
+      .map((match) => [`${String(match.round)}:${String(match.slot)}`, match] as const),
+  );
+
+  const resolve = (source: DrawSource, current: string | null): string | null => {
+    switch (source.kind) {
+      case 'seed':
+        // Written at the draw; a seed's entry never moves.
+        return current;
+      case 'pool_place':
+        return poolsComplete ? (poolPlaces.get(source.pool)?.[source.place - 1] ?? null) : null;
+      case 'winner':
+      case 'loser': {
+        const from = byPosition.get(`${String(source.round)}:${String(source.slot)}`);
+        if (from === undefined || from.status !== 'final' || from.winnerSide === null) return null;
+        const side: MatchSide =
+          source.kind === 'winner' ? from.winnerSide : from.winnerSide === 'a' ? 'b' : 'a';
+        return sideEntry(from, side);
+      }
+    }
+  };
+
+  const seats = new Map<string, { entryA: string | null; entryB: string | null }>();
+  for (const match of bracket) {
+    seats.set(match.id, {
+      entryA: resolve(match.sourceA, match.entryA),
+      entryB: resolve(match.sourceB, match.entryB),
+    });
+  }
+  return { seats, poolsComplete, poolPlaces };
+}
+
+/** A bracket match whose stored entries differ from the plan. */
+export interface SeatChange {
+  readonly matchId: string;
+  readonly entryA: string | null;
+  readonly entryB: string | null;
+  /** Started (or ended): never re-seated without a director's ruling. */
+  readonly started: boolean;
+}
+
+/** The matches whose stored entries the plan would change; void matches are left alone. */
+export function seatChanges(plan: SeatPlan, matches: readonly SeatMatch[]): SeatChange[] {
+  return matches.flatMap((match) => {
+    const seat = plan.seats.get(match.id);
+    if (seat === undefined || match.status === 'void') return [];
+    if (seat.entryA === match.entryA && seat.entryB === match.entryB) return [];
+    return [
+      {
+        matchId: match.id,
+        entryA: seat.entryA,
+        entryB: seat.entryB,
+        started: matchHasStarted(match.status),
+      },
+    ];
+  });
+}
+
+/**
+ * The matches whose result a match needs before it can be played: the
+ * winner's or loser's match for a bracket source, and every match of the
+ * pool for a pool place.
+ */
+export function feederMatchIds(match: SeatMatch, matches: readonly SeatMatch[]): string[] {
+  const ids = new Set<string>();
+  for (const source of [match.sourceA, match.sourceB]) {
+    if (source.kind === 'winner' || source.kind === 'loser') {
+      for (const other of matches) {
+        if (
+          other.stageKind === 'single_elimination' &&
+          !other.thirdPlace &&
+          other.round === source.round &&
+          other.slot === source.slot
+        ) {
+          ids.add(other.id);
+        }
+      }
+    } else if (source.kind === 'pool_place') {
+      for (const other of matches) {
+        if (other.stageKind === 'pools' && other.pool === source.pool) ids.add(other.id);
+      }
+    }
+  }
+  return [...ids];
+}
+
+/** Whether this is the division's final (it may play a different number of games). */
+export function isFinalMatch(match: SeatMatch, matches: readonly SeatMatch[]): boolean {
+  if (match.stageKind !== 'single_elimination' || match.thirdPlace) return false;
+  const last = Math.max(
+    ...matches
+      .filter((other) => other.stageKind === 'single_elimination')
+      .map((other) => other.round),
+  );
+  return match.round === last;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Scheduling checks (TRN-6)
+ * ---------------------------------------------------------------------------
+ */
+
+/** One match on the clock: when, how long, where, who and what it waits for. */
+export interface ScheduleSlot {
+  readonly matchId: string;
+  /** Epoch milliseconds. */
+  readonly startMs: number;
+  readonly minutes: number;
+  readonly court: string | null;
+  /** The account ids of everybody playing (across every division). */
+  readonly players: readonly string[];
+  /** Matches whose result this one needs (`feederMatchIds`). */
+  readonly dependsOn: readonly string[];
+}
+
+export const SCHEDULE_PROBLEM_KINDS = [
+  'player_overlap',
+  'player_rest',
+  'court_overlap',
+  'stage_order',
+] as const;
+export type ScheduleProblemKind = (typeof SCHEDULE_PROBLEM_KINDS)[number];
+
+export interface ScheduleProblem {
+  readonly kind: ScheduleProblemKind;
+  readonly matchId: string;
+  readonly otherMatchId: string;
+  /** The player twice booked or short of rest. */
+  readonly userId?: string;
+}
+
+const MINUTE_MS = 60_000;
+
+/** Court labels compare without case or surrounding space ("Court 1" = "court 1 "). */
+export function courtKey(label: string): string {
+  return label.trim().toLowerCase();
+}
+
+/**
+ * What stops these slots from standing beside every other scheduled match of
+ * the tournament (rule 2). Each candidate is checked against the others and
+ * against the other candidates; an empty answer means the schedule holds.
+ */
+export function scheduleProblems(
+  candidates: readonly ScheduleSlot[],
+  others: readonly ScheduleSlot[],
+  restMinutes: number,
+): ScheduleProblem[] {
+  const candidateIds = new Set(candidates.map((slot) => slot.matchId));
+  const field = [...others.filter((slot) => !candidateIds.has(slot.matchId)), ...candidates];
+  const problems: ScheduleProblem[] = [];
+  const rest = restMinutes * MINUTE_MS;
+  for (const slot of candidates) {
+    const end = slot.startMs + slot.minutes * MINUTE_MS;
+    for (const other of field) {
+      if (other.matchId === slot.matchId) continue;
+      const otherEnd = other.startMs + other.minutes * MINUTE_MS;
+      const overlap = slot.startMs < otherEnd && other.startMs < end;
+      const gap = Math.max(other.startMs - end, slot.startMs - otherEnd);
+      for (const userId of slot.players) {
+        if (!other.players.includes(userId)) continue;
+        if (overlap) {
+          problems.push({
+            kind: 'player_overlap',
+            matchId: slot.matchId,
+            otherMatchId: other.matchId,
+            userId,
+          });
+        } else if (gap < rest) {
+          problems.push({
+            kind: 'player_rest',
+            matchId: slot.matchId,
+            otherMatchId: other.matchId,
+            userId,
+          });
+        }
+      }
+      if (
+        overlap &&
+        slot.court !== null &&
+        other.court !== null &&
+        courtKey(slot.court) === courtKey(other.court)
+      ) {
+        problems.push({
+          kind: 'court_overlap',
+          matchId: slot.matchId,
+          otherMatchId: other.matchId,
+        });
+      }
+      const feedsThis = slot.dependsOn.includes(other.matchId) && slot.startMs < otherEnd;
+      const thisFeeds = other.dependsOn.includes(slot.matchId) && other.startMs < end;
+      if (feedsThis || thisFeeds) {
+        problems.push({ kind: 'stage_order', matchId: slot.matchId, otherMatchId: other.matchId });
+      }
+    }
+  }
+  return problems;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Standings (TRN-8)
+ * ---------------------------------------------------------------------------
+ */
+
+/** Why a standing ranks where it does, in one sentence (rule 3). */
+export function standingExplanation(standing: Standing): string {
+  const { stats } = standing;
+  switch (standing.decidedBy) {
+    case null:
+      return 'The only entry left to place.';
+    case 'matches_won':
+      return `Placed by matches won (${String(stats.won)}–${String(stats.lost)}).`;
+    case 'head_to_head':
+      return 'Level on the criteria before; placed by results among the tied entries.';
+    case 'game_ratio':
+      return `Level on the criteria before; placed by games won and lost (${String(stats.gamesWon)}–${String(stats.gamesLost)}).`;
+    case 'point_ratio':
+      return `Level on the criteria before; placed by points won and lost (${String(stats.pointsFor)}–${String(stats.pointsAgainst)}).`;
+    case 'point_differential': {
+      const difference = stats.pointsFor - stats.pointsAgainst;
+      return `Level on the criteria before; placed by point difference (${difference > 0 ? '+' : ''}${String(difference)}).`;
+    }
+    case 'lot':
+      return 'Level on every criterion; placed by a seeded draw of lots.';
+  }
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire shapes
+ * ---------------------------------------------------------------------------
+ */
+
+/** One row of the append-only result log, as the two sides and the staff read it. */
+export const TournamentMatchResultViewSchema = z
+  .object({
+    id: IdSchema,
+    kind: TournamentResultKindSchema,
+    outcome: MatchOutcomeSchema,
+    games: z.array(GameScoreSchema),
+    winnerSide: MatchSideSchema.nullable(),
+    reason: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type TournamentMatchResultView = z.infer<typeof TournamentMatchResultViewSchema>;
+
+export const TournamentMatchEntryRefSchema = z
+  .object({ id: IdSchema, displayName: z.string() })
+  .strict();
+export type TournamentMatchEntryRef = z.infer<typeof TournamentMatchEntryRefSchema>;
+
+/** Who the viewer is to this match, and what they may do now. */
+export const TournamentMatchViewerSchema = z
+  .object({
+    /** The side the viewer plays on, or `null`. */
+    side: MatchSideSchema.nullable(),
+    /** `organizer`, a staff role, or `null` for a player or nobody. */
+    staffRole: z.enum(['organizer', 'director', 'scorer']).nullable(),
+    canReport: z.boolean(),
+    canConfirm: z.boolean(),
+    canDispute: z.boolean(),
+    canRule: z.boolean(),
+    canCorrect: z.boolean(),
+    canSchedule: z.boolean(),
+    canCall: z.boolean(),
+    canStart: z.boolean(),
+  })
+  .strict();
+export type TournamentMatchViewer = z.infer<typeof TournamentMatchViewerSchema>;
+
+/**
+ * `GET /tournaments/:id/matches[/:matchId]` and every scoring write's answer:
+ * one match with its court and time, its accepted result, the latest row of
+ * its log and what the viewer may do.
+ */
+export const TournamentMatchDetailViewSchema = z
+  .object({
+    id: IdSchema,
+    tournamentId: IdSchema,
+    divisionId: IdSchema,
+    divisionName: z.string(),
+    stageId: IdSchema,
+    stageKind: TournamentStageKindSchema,
+    pool: z.int().min(0).nullable(),
+    round: z.int().min(1),
+    slot: z.int().min(0),
+    thirdPlace: z.boolean(),
+    entryA: TournamentMatchEntryRefSchema.nullable(),
+    entryB: TournamentMatchEntryRefSchema.nullable(),
+    status: TournamentMatchStatusSchema,
+    winnerEntry: IdSchema.nullable(),
+    outcome: MatchOutcomeSchema.nullable(),
+    games: z.array(GameScoreSchema),
+    courtLabel: z.string().nullable(),
+    scheduledAt: IsoDateTimeSchema.nullable(),
+    scheduleVersion: z.int().min(0),
+    /** While `awaiting_confirmation`: when the reported result confirms itself. */
+    confirmDueAt: IsoDateTimeSchema.nullable(),
+    /** The side whose player reported the pending result; `null` when staff did. */
+    reportedBySide: MatchSideSchema.nullable(),
+    /** A correction is recorded but waits for a director's ruling (a later match had started). */
+    rulingRequired: z.boolean(),
+    latestResult: TournamentMatchResultViewSchema.nullable(),
+    viewer: TournamentMatchViewerSchema,
+  })
+  .strict();
+export type TournamentMatchDetailView = z.infer<typeof TournamentMatchDetailViewSchema>;
+
+export const TournamentStandingRowViewSchema = z
+  .object({
+    entryId: IdSchema,
+    displayName: z.string(),
+    rank: z.int().min(1),
+    played: z.int().min(0),
+    won: z.int().min(0),
+    lost: z.int().min(0),
+    gamesWon: z.int().min(0),
+    gamesLost: z.int().min(0),
+    pointsFor: z.int().min(0),
+    pointsAgainst: z.int().min(0),
+    decidedBy: TiebreakCriterionSchema.nullable(),
+    explanation: z.string(),
+  })
+  .strict();
+export type TournamentStandingRowView = z.infer<typeof TournamentStandingRowViewSchema>;
+
+export const TournamentPoolStandingsViewSchema = z
+  .object({
+    /** The pool's index, or `null` for a single round robin. */
+    pool: z.int().min(0).nullable(),
+    /** Every match of the pool is final. */
+    complete: z.boolean(),
+    rows: z.array(TournamentStandingRowViewSchema),
+  })
+  .strict();
+export type TournamentPoolStandingsView = z.infer<typeof TournamentPoolStandingsViewSchema>;
+
+/** `GET /tournaments/:id/divisions/:divisionId/standings`. */
+export const TournamentStandingsViewSchema = z
+  .object({
+    divisionId: IdSchema,
+    tiebreakOrder: z.array(TiebreakCriterionSchema),
+    pools: z.array(TournamentPoolStandingsViewSchema),
+  })
+  .strict();
+export type TournamentStandingsView = z.infer<typeof TournamentStandingsViewSchema>;
+
+/** `PUT /tournaments/:id/matches/schedule`: at most this many matches in one call. */
+export const TOURNAMENT_SCHEDULE_BATCH_MAX = 200;
+/** The longest court label (a court, table or lane name). */
+export const TOURNAMENT_COURT_LABEL_MAX = 60;

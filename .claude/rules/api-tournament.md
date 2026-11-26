@@ -71,3 +71,23 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   nulls the token and the address in the same `UPDATE`, so a link works once and an address lives
   only as long as the invitation. The claim binds the account first and then reuses the account
   path (`answerPartner`), so there is one acceptance rule.
+- **Results that move a bracket (TASK-244d, q1370).** Every match write takes the division's
+  advisory lock (`matchesLockKey`) — two last pool results racing must not both miss seeding the
+  knockout — then the match `FOR UPDATE`, and moves it by a conditional `UPDATE` on status **and
+  `version`** (`TournamentMatchStore.updateMatch`), appending a `tournament_results` row (director
+  acts also a `tournament_audit` row). **Seats are planned, never incremented**: after anything is
+  final, `planSeats` recomputes every bracket match's entries from its sources over **final** results
+  only, and only unstarted matches (`unassigned`, `scheduled`) are re-seated — so a dispute holds its
+  dependents for free. A **correction** compares the plan with and without the new result: a change
+  that reaches a started match is recorded, flags the match (`ruling_required_at`), moves nothing and
+  answers 409 `ruling_required` **after the commit**; a director upholds (started matches stand,
+  named in the audit) or rejects. The match's accepted result lives on the row (`winner_side`,
+  `outcome`, `games`); the log says how it got there. A self-confirming deadline is a delayed job
+  keyed on the match **and the result row**, the sweep, and the first read that finds it overdue.
+- **A schedule is checked across the whole tournament (TASK-244d).** Players are accounts, not
+  entries, so `scheduleProblems` is fed every scheduled match of every division under the tournament's
+  schedule lock (`scheduleLockKey`): overlap, rest, court (`courtKey`) and stage order
+  (`feederMatchIds`), and a batch is refused whole. A match is `scheduled` only with both entries, a
+  court and a time; a change bumps `schedule_version`, which keys its notice. New wire fields go in a
+  **new** strict view (`TournamentMatchDetailView`) rather than widening one clients already parse
+  strictly (`TournamentMatchView` in the public draw).

@@ -109,6 +109,13 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
   'seed_set',
   'payment_marked_paid',
   'payment_refund_marked',
+  // TASK-244d (`TRN-6`, `TRN-7`): a director's acts on matches — a court and time set,
+  // a match called or started, a result ruled, a final result corrected.
+  'match_scheduled',
+  'match_called',
+  'match_started',
+  'result_ruled',
+  'result_corrected',
 ] as const;
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;

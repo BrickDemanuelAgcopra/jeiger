@@ -482,7 +482,12 @@
     "staff_removed",
     "seed_set",
     "payment_marked_paid",
-    "payment_refund_marked"
+    "payment_refund_marked",
+    "match_scheduled",
+    "match_called",
+    "match_started",
+    "result_ruled",
+    "result_corrected"
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],

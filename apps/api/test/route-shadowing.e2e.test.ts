@@ -117,6 +117,12 @@ describe('the shipped router', () => {
     expect(owners('GET tournaments/:p')).toEqual(['tournament']);
     expect(owners('GET tournament-rulesets')).toEqual(['list']);
     expect(owners('POST tournaments/:p/invitations/claim')).toEqual(['claim']);
+    // TASK-244d: the batch schedule is a literal beside `:matchId`, and the
+    // standings sit beside the public draw and entries.
+    expect(owners('PUT tournaments/:p/matches/schedule')).toEqual(['scheduleMany']);
+    expect(owners('PUT tournaments/:p/matches/:p/schedule')).toEqual(['scheduleOne']);
+    expect(owners('GET tournaments/:p/matches/:p')).toEqual(['match']);
+    expect(owners('GET tournaments/:p/divisions/:p/standings')).toEqual(['standings']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

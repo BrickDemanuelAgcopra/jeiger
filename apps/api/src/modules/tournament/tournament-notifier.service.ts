@@ -25,6 +25,46 @@ import { ConfigStore } from '../config/config-store.service.js';
 import { NotificationsService } from '../notification/notifications.service.js';
 import { PROFILE_NAMES, type ProfileNameLookup } from '../profile/directory/profile-names.port.js';
 import { TournamentStore, type MemberRow, type TournamentRow } from './tournament.store.js';
+import { TournamentMatchStore, type ScoredMatchRow } from './tournament-match.store.js';
+
+/** TASK-244d: how a result became final. */
+export type FinalHow = 'confirmed' | 'auto_confirmed' | 'ruled' | 'corrected';
+
+/** TASK-244d: a final or reported score as a person reads it ("11–7, 9–11, 11–5"). */
+export function scoreText(
+  games: readonly { readonly a: number; readonly b: number }[],
+  outcome: string | null,
+): string {
+  const played = games.map((game) => `${String(game.a)}–${String(game.b)}`).join(', ');
+  if (outcome === null || outcome === 'played') return played;
+  return played === '' ? outcome : `${played} (${outcome})`;
+}
+
+/** TASK-244d: how a result became final, in the words the notice uses. */
+const HOW_FINAL: Readonly<Record<FinalHow, string>> = {
+  confirmed: 'Confirmed by both sides.',
+  auto_confirmed: 'Nobody answered in time, so the reported score stands.',
+  ruled: 'Decided by the tournament director.',
+  corrected: 'Corrected by the tournament director.',
+};
+
+type MatchNotice = Extract<
+  TournamentNotice,
+  {
+    readonly kind:
+      'result_to_confirm' | 'result_disputed' | 'result_final' | 'match_scheduled' | 'match_called';
+  }
+>;
+
+function isMatchNotice(notice: TournamentNotice): notice is MatchNotice {
+  return (
+    notice.kind === 'result_to_confirm' ||
+    notice.kind === 'result_disputed' ||
+    notice.kind === 'result_final' ||
+    notice.kind === 'match_scheduled' ||
+    notice.kind === 'match_called'
+  );
+}
 
 export type TournamentNotice =
   | { readonly kind: 'entry_confirmed'; readonly tournamentId: string; readonly entryId: string }
@@ -54,6 +94,34 @@ export type TournamentNotice =
       /** Whether any paid share was decided for a refund. */
       readonly refunded: boolean;
     }
+  /* TASK-244d (q1370): a match's notices, keyed on the result row or schedule version. */
+  | {
+      readonly kind: 'result_to_confirm';
+      readonly tournamentId: string;
+      readonly matchId: string;
+      readonly resultId: string;
+    }
+  | {
+      readonly kind: 'result_disputed';
+      readonly tournamentId: string;
+      readonly matchId: string;
+      readonly resultId: string;
+      readonly reason: string | null;
+    }
+  | {
+      readonly kind: 'result_final';
+      readonly tournamentId: string;
+      readonly matchId: string;
+      readonly resultId: string;
+      readonly how: FinalHow;
+    }
+  | {
+      readonly kind: 'match_scheduled';
+      readonly tournamentId: string;
+      readonly matchId: string;
+      readonly scheduleVersion: number;
+    }
+  | { readonly kind: 'match_called'; readonly tournamentId: string; readonly matchId: string }
   | {
       readonly kind: 'fee_bill_failed';
       readonly billId: string;
@@ -112,6 +180,7 @@ export class TournamentNotifier {
     private readonly notifications: NotificationsService,
     private readonly config: ConfigStore,
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
+    private readonly matches: TournamentMatchStore,
   ) {}
 
   /** Send each notice; never throws. Call after the transaction that decided them committed. */
@@ -147,6 +216,11 @@ export class TournamentNotifier {
       tournamentTitle: tournament.title,
       tournamentUrl,
     };
+
+    if (isMatchNotice(notice)) {
+      await this.matchNotice(notice, tournament, tournamentUrl);
+      return;
+    }
 
     if (notice.kind === 'draw_published' || notice.kind === 'cancelled') {
       const userIds = await this.playersOf(tournament);
@@ -293,6 +367,143 @@ export class TournamentNotifier {
       idempotencyKey: `tournament-fee-bill-failed:${notice.billId}`,
       correlationId: notice.tournamentId,
     });
+  }
+
+  /**
+   * TASK-244d: a match's notice, from the committed match row. A notice whose
+   * match moved on before it was sent (a confirmation already answered, a
+   * schedule changed again) is dropped: the newer state sends its own.
+   */
+  private async matchNotice(
+    notice: MatchNotice,
+    tournament: TournamentRow,
+    tournamentUrl: string,
+  ): Promise<void> {
+    const db = this.store.pool;
+    const match = await this.matches.matchById(db, tournament.id, notice.matchId);
+    if (match === null) return;
+    const division = await this.store.divisionById(db, tournament.id, match.divisionId);
+    if (division === null) return;
+    const entryIds = [match.entryA, match.entryB].filter((id): id is string => id !== null);
+    const [members, names] = await Promise.all([
+      this.store.membersOf(db, entryIds),
+      this.entryNames(match),
+    ]);
+    const sideUsers = (entryId: string | null): string[] =>
+      entryId === null ? [] : acceptedUsers(members.filter((member) => member.entryId === entryId));
+    const players = [...new Set([...sideUsers(match.entryA), ...sideUsers(match.entryB)])];
+    const matchLabel = `${names.a} vs ${names.b}`;
+    const variables = {
+      tournamentId: tournament.id,
+      tournamentTitle: tournament.title,
+      tournamentUrl,
+      divisionName: division.name,
+      matchLabel,
+    };
+
+    switch (notice.kind) {
+      case 'result_to_confirm': {
+        if (match.status !== 'awaiting_confirmation' || match.confirmDueAt === null) return;
+        let recipients = players;
+        if (match.reportedBySide === 'a') recipients = sideUsers(match.entryB);
+        if (match.reportedBySide === 'b') recipients = sideUsers(match.entryA);
+        if (recipients.length === 0) return;
+        await this.notifications.trigger({
+          templateKey: 'events.tournament_result_to_confirm',
+          recipients: recipients.map((userId) => ({ userId })),
+          variables: {
+            ...variables,
+            score: scoreText(match.games, match.outcome),
+            confirmBy: instantText(match.confirmDueAt, tournament.timezone),
+          },
+          idempotencyKey: `tournament-result-confirm:${notice.resultId}`,
+          correlationId: tournament.id,
+        });
+        return;
+      }
+      case 'result_disputed': {
+        const directors = (await this.store.staffOf(db, tournament.id))
+          .filter((row) => row.role === 'director')
+          .map((row) => row.userId);
+        const recipients = [
+          ...new Set([
+            ...(tournament.organizerUserId === null ? [] : [tournament.organizerUserId]),
+            ...directors,
+          ]),
+        ];
+        if (recipients.length === 0) return;
+        await this.notifications.trigger({
+          templateKey: 'events.tournament_result_disputed',
+          recipients: recipients.map((userId) => ({ userId })),
+          variables: { ...variables, reason: notice.reason ?? '' },
+          idempotencyKey: `tournament-result-disputed:${notice.resultId}`,
+          correlationId: tournament.id,
+        });
+        return;
+      }
+      case 'result_final': {
+        if (match.status !== 'final' || players.length === 0) return;
+        await this.notifications.trigger({
+          templateKey: 'events.tournament_result_final',
+          recipients: players.map((userId) => ({ userId })),
+          variables: {
+            ...variables,
+            score: scoreText(match.games, match.outcome),
+            how: HOW_FINAL[notice.how],
+          },
+          idempotencyKey: `tournament-result-final:${notice.resultId}`,
+          correlationId: tournament.id,
+        });
+        return;
+      }
+      case 'match_scheduled': {
+        if (
+          match.scheduleVersion !== notice.scheduleVersion ||
+          match.scheduledAt === null ||
+          match.courtLabel === null ||
+          players.length === 0
+        ) {
+          return;
+        }
+        await this.notifications.trigger({
+          templateKey: 'events.tournament_match_scheduled',
+          recipients: players.map((userId) => ({ userId })),
+          variables: {
+            ...variables,
+            courtLabel: match.courtLabel,
+            scheduledAt: instantText(match.scheduledAt, tournament.timezone),
+          },
+          idempotencyKey: `tournament-match-scheduled:${match.id}:${String(match.scheduleVersion)}`,
+          correlationId: tournament.id,
+        });
+        return;
+      }
+      case 'match_called': {
+        if (match.status !== 'called' || players.length === 0) return;
+        await this.notifications.trigger({
+          templateKey: 'events.tournament_match_called',
+          recipients: players.map((userId) => ({ userId })),
+          variables: {
+            tournamentId: tournament.id,
+            tournamentTitle: tournament.title,
+            tournamentUrl,
+            matchLabel,
+            courtLabel: match.courtLabel ?? 'your court',
+          },
+          idempotencyKey: `tournament-match-called:${match.id}:${String(match.scheduleVersion)}`,
+          correlationId: tournament.id,
+        });
+      }
+    }
+  }
+
+  private async entryNames(match: ScoredMatchRow): Promise<{ a: string; b: string }> {
+    const db = this.store.pool;
+    const [a, b] = await Promise.all([
+      match.entryA === null ? null : this.store.entryById(db, match.entryA),
+      match.entryB === null ? null : this.store.entryById(db, match.entryB),
+    ]);
+    return { a: a?.displayName ?? 'To be decided', b: b?.displayName ?? 'To be decided' };
   }
 
   /** Accounts on a standing entry of the tournament, each once. */

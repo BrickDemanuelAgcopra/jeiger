@@ -60,7 +60,22 @@ export type TournamentRefusal =
   /** TASK-244i (q1367): a division with entries holding places is not removed. */
   | 'division_has_entries'
   /** TASK-244i (q1367): a capacity below the places already held. */
-  | 'capacity_below_held';
+  | 'capacity_below_held'
+  /** TASK-244d: the score breaks the frozen ruleset (`details.problem`, `details.game`). */
+  | 'invalid_score'
+  /** TASK-244d: a match cannot be scored, called or scheduled before both entries are known. */
+  | 'match_not_ready'
+  /** TASK-244d: the side that reported a score cannot confirm or dispute it. */
+  | 'own_report'
+  /** TASK-244d: the report confirmed itself (`tournament.score_confirm_hours`) before the dispute. */
+  | 'confirm_window_closed'
+  /**
+   * TASK-244d (q1370): the correction is recorded, but a match it would change had
+   * started; nothing advances until a director rules (`details.affectedMatchIds`).
+   */
+  | 'ruling_required'
+  /** TASK-244d (`TRN-6`): a court or time clash, a player short of rest, or out of stage order. */
+  | 'schedule_conflict';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -72,6 +87,11 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'hold_expired',
   'division_locked',
   'division_has_entries',
+  'match_not_ready',
+  'own_report',
+  'confirm_window_closed',
+  'ruling_required',
+  'schedule_conflict',
 ]);
 
 export class TournamentRejectedError extends Error {

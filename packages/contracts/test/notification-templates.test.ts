@@ -211,6 +211,12 @@ describe('placeholder and transactional flags', () => {
       'events.tournament_draw_published',
       'events.tournament_cancelled',
       'events.tournament_fee_bill_failed',
+      // TASK-244d · `TRN-6`, `TRN-7`: the match notices fire from `modules/tournament`.
+      'events.tournament_result_to_confirm',
+      'events.tournament_result_disputed',
+      'events.tournament_result_final',
+      'events.tournament_match_scheduled',
+      'events.tournament_match_called',
       'events.cohost_answered',
       'events.cancelled_by_cohost',
       'events.reminder',

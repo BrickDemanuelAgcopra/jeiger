@@ -99,4 +99,13 @@ admin consoles follow.
   transaction and `TournamentNotifier.send` enqueues them after the commit, each keyed on what it is
   about: entry confirmed, partner invited (account, email), waitlist offer, payment due, draw
   published, cancelled, fee bill failed. Copy: `notification/seed/tournament-copy.ts` (`en`).
-  Match called, result to confirm, dispute and final wait for scoring (TASK-244d).
+  TASK-244d adds result to confirm, result disputed (or a correction held), result final, match
+  scheduled and match called.
+- **Scoring, rulings and courts (TASK-244d, `TRN-6`–`TRN-8`, q1370).** `TournamentMatchService`
+  (`tournament-match.store.ts` for its SQL, `TournamentMatchesController` for
+  `/tournaments/:id/matches…`): a report validated against the snapshot, confirmed or disputed by the
+  other side or confirmed by itself after `tournament.score_confirm_hours` (delayed job
+  `tournament-score-confirm` + the sweep); a director's ruling; a correction that re-seats unstarted
+  matches or, when a started one would change, is held for a ruling (409 `ruling_required`,
+  then uphold or reject); seats recomputed by `planSeats`; courts and times checked across every
+  division (`scheduleProblems`); standings at `GET …/divisions/:divisionId/standings`.

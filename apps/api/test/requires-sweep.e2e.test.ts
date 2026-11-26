@@ -558,6 +558,15 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'TournamentPaymentsController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-244d · `TRN-6`, `TRN-7` (q1370). Scoring, rulings, corrections, calls and
+   * courts run a published tournament: the organizer passes on its completion
+   * grant (`assertMayRun`), a director or scorer acts on their `tournament_staff`
+   * row with the tournaments flags on in their own context, and a player scoring
+   * their own match is no tier's capability — `@Requires` would refuse all three
+   * at `plan`.
+   */
+  { controller: 'TournamentMatchesController', handlers: 'all', reason: 'universal' },
+  /*
    * TASK-244h · `TRN-5` (q1363). An organizer paying their own offline-fee bill
    * on their saved card is billing: a lapsed plan or a switched-off flag must
    * never keep anybody past due, so it is gated on nothing but the session.

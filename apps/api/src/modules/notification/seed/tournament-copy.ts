@@ -1,6 +1,7 @@
 /**
  * The English copy for TASK-244i's tournament notices (`TRN-9`; PRD §12 q1366,
- * q1368), fired by `modules/tournament` after the commit.
+ * q1368) and TASK-244d's match notices (`TRN-6`, `TRN-7`; q1370), fired by
+ * `modules/tournament` after the commit.
  *
  * The rule `account-copy.ts` states: **copy ships with the prompt that fires the
  * trigger.** The repository seeds `en` only (`SEED_LOCALE`); other languages are
@@ -160,6 +161,92 @@ export const TOURNAMENT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
       subject: 'Fee bill past due: {{tournamentTitle}}',
       body: 'We could not charge {{amount}}. Pay now to keep publishing priced tournaments.',
       deepLinkTpl: '/tournaments/{{tournamentId}}/manage',
+    },
+  },
+  /* TASK-244d · `TRN-6`, `TRN-7`: a match's notices (PRD §12 q1370). */
+  'events.tournament_result_to_confirm': {
+    email: {
+      subject: 'Confirm your score: {{tournamentTitle}}',
+      body: emailLayout(`        <mj-text>Your opponent reported <strong>{{matchLabel}}</strong> in <strong>{{divisionName}}</strong>: {{score}}.</mj-text>
+        <mj-text>Confirm it or dispute it by {{confirmBy}}. After that it counts as reported.</mj-text>
+        <mj-button href="{{{tournamentUrl}}}">Check the score</mj-button>`),
+    },
+    push: {
+      subject: '{{tournamentTitle}}',
+      body: '{{matchLabel}}: {{score}}. Confirm or dispute by {{confirmBy}}.',
+      deepLinkTpl: PAGE,
+    },
+    inbox: {
+      subject: 'Confirm your score: {{tournamentTitle}}',
+      body: '{{matchLabel}} was reported as {{score}}. Confirm or dispute it by {{confirmBy}}.',
+      deepLinkTpl: PAGE,
+    },
+  },
+  'events.tournament_result_disputed': {
+    email: {
+      subject: 'A result needs your ruling: {{tournamentTitle}}',
+      body: emailLayout(`        <mj-text>The result of <strong>{{matchLabel}}</strong> in <strong>{{divisionName}}</strong> needs a director’s ruling.</mj-text>
+        {{#if reason}}<mj-text>{{reason}}</mj-text>{{/if}}
+        <mj-text>The matches that depend on it wait until you rule.</mj-text>
+        <mj-button href="{{{tournamentUrl}}}">Rule on the result</mj-button>`),
+    },
+    push: {
+      subject: '{{tournamentTitle}}',
+      body: '{{matchLabel}} needs a ruling.',
+      deepLinkTpl: PAGE,
+    },
+    inbox: {
+      subject: 'Ruling needed: {{tournamentTitle}}',
+      body: 'The result of {{matchLabel}} in {{divisionName}} needs a director’s ruling.',
+      deepLinkTpl: PAGE,
+    },
+  },
+  'events.tournament_result_final': {
+    email: {
+      subject: 'Result final: {{tournamentTitle}}',
+      body: emailLayout(`        <mj-text>The result of <strong>{{matchLabel}}</strong> in <strong>{{divisionName}}</strong> is final: {{score}}.</mj-text>
+        <mj-text>{{how}}</mj-text>
+        <mj-button href="{{{tournamentUrl}}}">See the draw</mj-button>`),
+    },
+    push: {
+      subject: '{{tournamentTitle}}',
+      body: '{{matchLabel}}: {{score}} is final.',
+      deepLinkTpl: PAGE,
+    },
+    inbox: {
+      subject: 'Result final: {{tournamentTitle}}',
+      body: '{{matchLabel}}: {{score}} is final. {{how}}',
+      deepLinkTpl: PAGE,
+    },
+  },
+  'events.tournament_match_scheduled': {
+    email: {
+      subject: 'Your match time: {{tournamentTitle}}',
+      body: emailLayout(`        <mj-text><strong>{{matchLabel}}</strong> in <strong>{{divisionName}}</strong> is on <strong>{{courtLabel}}</strong> at <strong>{{scheduledAt}}</strong>.</mj-text>
+        <mj-text>If the time changes again we will tell you.</mj-text>
+        <mj-button href="{{{tournamentUrl}}}">Open the tournament</mj-button>`),
+    },
+    push: {
+      subject: '{{tournamentTitle}}',
+      body: '{{matchLabel}}: {{courtLabel}} at {{scheduledAt}}.',
+      deepLinkTpl: PAGE,
+    },
+    inbox: {
+      subject: 'Match time: {{tournamentTitle}}',
+      body: '{{matchLabel}} is on {{courtLabel}} at {{scheduledAt}}.',
+      deepLinkTpl: PAGE,
+    },
+  },
+  'events.tournament_match_called': {
+    push: {
+      subject: '{{tournamentTitle}}',
+      body: '{{matchLabel}}: go to {{courtLabel}} now.',
+      deepLinkTpl: PAGE,
+    },
+    inbox: {
+      subject: 'Match called: {{tournamentTitle}}',
+      body: '{{matchLabel}} is called to {{courtLabel}}.',
+      deepLinkTpl: PAGE,
     },
   },
 };

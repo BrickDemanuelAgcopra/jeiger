@@ -24,6 +24,14 @@
  * offline-fee bill is written once from the shares that ended paid and charged,
  * and the new tables' CHECKs refuse a `none` bill that owes money, a second
  * bill for one tournament, a waiver with no reason and an unknown standing.
+ *
+ * TASK-244d (`TRN-6`, `TRN-7`, q1370): a reported score is confirmed by the
+ * other side into the append-only log and the match row (whose CHECK refuses a
+ * confirmation deadline outside `awaiting_confirmation`); an unanswered report
+ * is found and confirmed by the sweep's SQL; a player in two divisions is
+ * refused a double booking by the schedule's cross-division read; and a
+ * correction that would change a final already called is recorded, flagged and
+ * refused with `ruling_required`, the final keeping its players.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -45,6 +53,8 @@ import {
   TournamentGate,
   type TournamentActor,
 } from '../../src/modules/tournament/tournament-gate.service.js';
+import { TournamentMatchService } from '../../src/modules/tournament/tournament-match.service.js';
+import { TournamentMatchStore } from '../../src/modules/tournament/tournament-match.store.js';
 import { TournamentOrganizerService } from '../../src/modules/tournament/tournament-organizer.service.js';
 import { TournamentPaymentService } from '../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentNotifier } from '../../src/modules/tournament/tournament-notifier.service.js';
@@ -60,6 +70,28 @@ import { applyFullSchema } from './support/full-schema.js';
 const NOW = new Date('2026-12-01T12:00:00.000Z');
 
 const entrant = (userId: string) => ({ userId, flags: {} });
+
+/** TASK-244d: a 2–0 win for one side. */
+const twoNil = (side: 'a' | 'b') => ({
+  outcome: 'played' as const,
+  games:
+    side === 'a'
+      ? [
+          { a: 11, b: 6 },
+          { a: 11, b: 6 },
+        ]
+      : [
+          { a: 6, b: 11 },
+          { a: 6, b: 11 },
+        ],
+  winner: null,
+});
+
+const playerActor = (userId: string): TournamentActor => ({
+  userId,
+  entitlement: { userId, audience: 'consumer' },
+  flags: {},
+});
 
 /** The SQLSTATE a statement failed with, or undefined when it succeeded. */
 async function sqlstate(run: () => Promise<unknown>): Promise<string | undefined> {
@@ -83,6 +115,8 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
   let contributor: TournamentDataRightsContributor;
   let feeBills: TournamentFeeBillService;
   let reads: TournamentReadService;
+  let matchStore: TournamentMatchStore;
+  let scoring: TournamentMatchService;
   /** TASK-244i: every trigger the real notifier enqueued, as the engine received it. */
   const triggers: {
     templateKey: string;
@@ -133,7 +167,10 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       } as never,
       config as never,
       names,
+      new TournamentMatchStore(dataSource),
     );
+    matchStore = new TournamentMatchStore(dataSource);
+    scoring = new TournamentMatchService(store, matchStore, gate, config as never, notifier, null);
     payments = new TournamentPaymentService(
       store,
       admission,
@@ -796,6 +833,211 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       capacity: 6,
     });
     expect(raised.divisions[0]).toMatchObject({ name: 'Singles, renamed', capacity: 6 });
+  });
+
+  /* ------------------------------------------------------- TASK-244d */
+
+  /** A drawn singles tournament: one division per list of players, in that order. */
+  async function drawnSingles(
+    format: 'round_robin' | 'single_elimination',
+    divisions: readonly (readonly string[])[],
+  ): Promise<{ id: string; divisionIds: string[] }> {
+    const created = await organizer.create(actor, {
+      sport: 'pickleball',
+      title: `Scored ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T22:00:00.000Z'),
+    });
+    let divisionIds: string[] = [];
+    for (const [index] of divisions.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- divisions in order
+      const view = await organizer.addDivision(actor, created.id, {
+        name: `Singles ${String(index + 1)}`,
+        entryKind: 'singles',
+        format,
+        formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+        capacity: 8,
+        entryFeeMinor: 0,
+      });
+      divisionIds = view.divisions.map((division) => division.id);
+    }
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    for (const [index, players] of divisions.entries()) {
+      for (const player of players) {
+        // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+        await registration.register(entrant(player), created.id, divisionIds[index] ?? '', {}, NOW);
+      }
+    }
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    return { id: created.id, divisionIds };
+  }
+
+  it('confirms a reported score into the log and the match row (TASK-244d)', async () => {
+    const [ana, ben] = [randomUUID(), randomUUID()];
+    const t = await drawnSingles('round_robin', [[ana, ben]]);
+    const [match] = await matchStore.matchesOfTournament(matchStore.pool, t.id);
+    const anaSide = (await store.entryById(store.pool, match?.entryA ?? ''))?.captainUserId;
+    const [reporter, other] = anaSide === ana ? [ana, ben] : [ben, ana];
+    const reported = await scoring.report(
+      playerActor(reporter),
+      t.id,
+      match?.id ?? '',
+      twoNil('a'),
+      NOW,
+    );
+    expect(reported).toMatchObject({ status: 'awaiting_confirmation', reportedBySide: 'a' });
+    await expect(
+      scoring.confirm(playerActor(reporter), t.id, match?.id ?? '', NOW),
+    ).rejects.toMatchObject({ reason: 'own_report' });
+    const confirmed = await scoring.confirm(playerActor(other), t.id, match?.id ?? '', NOW);
+    expect(confirmed).toMatchObject({
+      status: 'final',
+      winnerEntry: match?.entryA,
+      confirmDueAt: null,
+    });
+    const log = await matchStore.resultsOf(matchStore.pool, [match?.id ?? '']);
+    expect(log.map((row) => [row.kind, row.actorUserId])).toEqual([
+      ['reported', reporter],
+      ['confirmed', other],
+    ]);
+    expect((await store.tournamentById(store.pool, t.id))?.status).toBe('live');
+    // The log is append-only, and a deadline lives only while a report waits.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(`UPDATE tournament_results SET reason = 'x' WHERE match_id = $1`, [
+          match?.id,
+        ]),
+      ),
+    ).toBe('0A000');
+    expect(
+      await sqlstate(() =>
+        dataSource.query(`UPDATE tournament_matches SET confirm_due_at = now() WHERE id = $1`, [
+          match?.id,
+        ]),
+      ),
+    ).toBe('23514');
+    const standings = await scoring.standings(t.id, t.divisionIds[0] ?? '', {});
+    expect(standings.pools[0]?.rows.map((row) => [row.entryId, row.won])).toEqual([
+      [match?.entryA, 1],
+      [match?.entryB, 0],
+    ]);
+  });
+
+  it('confirms an unanswered report from the sweep’s SQL (TASK-244d)', async () => {
+    const [ana, ben] = [randomUUID(), randomUUID()];
+    const t = await drawnSingles('round_robin', [[ana, ben]]);
+    const [match] = await matchStore.matchesOfTournament(matchStore.pool, t.id);
+    const reporter = (await store.entryById(store.pool, match?.entryB ?? ''))?.captainUserId ?? '';
+    await scoring.report(playerActor(reporter), t.id, match?.id ?? '', twoNil('b'), NOW);
+    const later = new Date(NOW.getTime() + 25 * 3_600_000);
+    const due = await matchStore.overdueConfirmations(matchStore.pool, later, 500);
+    expect(due).toContainEqual({ tournamentId: t.id, matchId: match?.id });
+    expect(await scoring.sweep(later, 500)).toBeGreaterThanOrEqual(1);
+    const after = await matchStore.matchById(matchStore.pool, t.id, match?.id ?? '');
+    expect(after).toMatchObject({
+      status: 'final',
+      winnerEntry: match?.entryB,
+      confirmDueAt: null,
+    });
+  });
+
+  it('refuses double-booking a player entered in two divisions (TASK-244d)', async () => {
+    const [ana, ben, cy] = [randomUUID(), randomUUID(), randomUUID()];
+    const t = await drawnSingles('round_robin', [
+      [ana, ben],
+      [ana, cy],
+    ]);
+    const all = await matchStore.matchesOfTournament(matchStore.pool, t.id);
+    expect(new Set(all.map((row) => row.divisionId))).toEqual(new Set(t.divisionIds));
+    const [first, second] = all;
+    await scoring.schedule(actor, t.id, [
+      {
+        matchId: first?.id ?? '',
+        courtLabel: 'Court 1',
+        scheduledAt: new Date('2027-01-16T15:00:00.000Z'),
+      },
+    ]);
+    await expect(
+      scoring.schedule(actor, t.id, [
+        {
+          matchId: second?.id ?? '',
+          courtLabel: 'Court 2',
+          scheduledAt: new Date('2027-01-16T15:10:00.000Z'),
+        },
+      ]),
+    ).rejects.toMatchObject({
+      reason: 'schedule_conflict',
+      details: {
+        problems: [
+          { kind: 'player_overlap', matchId: second?.id, otherMatchId: first?.id, userId: ana },
+        ],
+      },
+    });
+    const scheduled = await matchStore.matchById(matchStore.pool, t.id, first?.id ?? '');
+    expect(scheduled).toMatchObject({
+      status: 'scheduled',
+      courtLabel: 'Court 1',
+      scheduleVersion: 1,
+    });
+  });
+
+  it('records a correction that reaches a called final and asks for a ruling (TASK-244d)', async () => {
+    const players = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const t = await drawnSingles('single_elimination', [players]);
+    const captainOf = async (entryId: string | null) =>
+      (await store.entryById(store.pool, entryId ?? ''))?.captainUserId ?? '';
+    const all = await matchStore.matchesOfTournament(matchStore.pool, t.id);
+    const semis = all.filter((row) => row.round === 1);
+    for (const semi of semis) {
+      // oxlint-disable-next-line no-await-in-loop -- one semifinal after the other
+      const [reporter, confirmer] = await Promise.all([
+        captainOf(semi.entryA),
+        captainOf(semi.entryB),
+      ]);
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      await scoring.report(playerActor(reporter), t.id, semi.id, twoNil('a'), NOW);
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      await scoring.confirm(playerActor(confirmer), t.id, semi.id, NOW);
+    }
+    const final = (await matchStore.matchesOfTournament(matchStore.pool, t.id)).find(
+      (row) => row.round === 2,
+    );
+    expect(final?.entryA).toBe(semis[0]?.entryA);
+    await scoring.schedule(actor, t.id, [
+      {
+        matchId: final?.id ?? '',
+        courtLabel: 'Center court',
+        scheduledAt: new Date('2027-01-16T20:00:00.000Z'),
+      },
+    ]);
+    await scoring.call(actor, t.id, final?.id ?? '');
+
+    await expect(
+      scoring.correct(actor, t.id, semis[0]?.id ?? '', twoNil('b'), 'Sheet was swapped.', NOW),
+    ).rejects.toMatchObject({
+      reason: 'ruling_required',
+      details: { affectedMatchIds: [final?.id] },
+    });
+    const flagged = await matchStore.matchById(matchStore.pool, t.id, semis[0]?.id ?? '');
+    expect(flagged?.rulingRequiredAt).not.toBeNull();
+    expect(flagged?.winnerEntry).toBe(semis[0]?.entryA);
+    const log = await matchStore.resultsOf(matchStore.pool, [semis[0]?.id ?? '']);
+    expect(log.at(-1)).toMatchObject({ kind: 'corrected', reason: 'Sheet was swapped.' });
+    const after = await matchStore.matchById(matchStore.pool, t.id, final?.id ?? '');
+    expect(after).toMatchObject({ status: 'called', entryA: semis[0]?.entryA });
+    const audit = (await dataSource.query(
+      `SELECT action, detail FROM tournament_audit WHERE tournament_id = $1 ORDER BY created_at`,
+      [t.id],
+    )) as { action: string; detail: { held?: boolean } }[];
+    expect(audit.map((row) => row.action)).toEqual(
+      expect.arrayContaining(['match_scheduled', 'match_called', 'result_corrected']),
+    );
+    expect(audit.at(-1)?.detail.held).toBe(true);
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

@@ -20,6 +20,11 @@
  * TASK-244h: `TournamentFeeBillService` bills organizers for the platform fees
  * of offline entries through the same port's off-session half; exported for
  * the same sweep.
+ *
+ * TASK-244d: `TournamentMatchService` scores, rules, corrects, advances and
+ * schedules matches (`TournamentMatchesController`, the standings read on
+ * `TournamentPublicController`); exported for the worker's auto-confirm job and
+ * sweep (`TournamentJobsModule`).
  */
 
 import { Module } from '@nestjs/common';
@@ -40,6 +45,9 @@ import {
   TournamentRulesetsPublicController,
 } from './tournament-browse.controller.js';
 import { TournamentGate } from './tournament-gate.service.js';
+import { TournamentMatchService } from './tournament-match.service.js';
+import { TournamentMatchStore } from './tournament-match.store.js';
+import { TournamentMatchesController } from './tournament-matches.controller.js';
 import { TournamentNotifier } from './tournament-notifier.service.js';
 import { TournamentOrganizerService } from './tournament-organizer.service.js';
 import { TournamentPaymentListener } from './tournament-payment.listener.js';
@@ -60,12 +68,15 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentEntriesController,
     TournamentPaymentsController,
     TournamentPublicController,
+    // TASK-244d: scoring, rulings and courts (`/tournaments/:id/matches…`).
+    TournamentMatchesController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
     AdminTournamentsController,
   ],
   providers: [
     TournamentStore,
+    TournamentMatchStore,
     TournamentGate,
     TournamentNotifier,
     TournamentAdmissionService,
@@ -77,8 +88,9 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentOrganizerService,
     TournamentRegistrationService,
     TournamentReadService,
+    TournamentMatchService,
     TournamentDataRightsContributor,
   ],
-  exports: [TournamentPaymentService, TournamentFeeBillService],
+  exports: [TournamentPaymentService, TournamentFeeBillService, TournamentMatchService],
 })
 export class TournamentModule {}

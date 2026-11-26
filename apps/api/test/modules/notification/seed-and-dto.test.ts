@@ -831,6 +831,13 @@ describe('the tournament copy', () => {
     reason: 'Rain',
     refundNote: 'Paid entry fees are refunded in full.',
     billsUrl: 'https://jeiger.com/tournaments/x/manage',
+    // TASK-244d: the match notices.
+    matchLabel: 'Ana / Ben vs Cy / Dee',
+    score: '11–7, 11–9',
+    confirmBy: 'Jan 16, 2027, 3:00 PM',
+    how: 'Confirmed by both sides.',
+    courtLabel: 'Court 3',
+    scheduledAt: 'Jan 16, 2027, 10:30 AM',
   };
 
   it('declares every key it writes and renders every channel with nothing left unsubstituted', async () => {
