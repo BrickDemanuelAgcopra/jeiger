@@ -486,6 +486,7 @@
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],
+  "TOURNAMENT_FEE_BILL_STATUSES": ["pending", "paid", "failed", "waived", "none"],
   "TOURNAMENT_FEE_PAYERS": ["organizer", "participant"],
   "TOURNAMENT_FEE_RAILS": ["card", "offline"],
   "TOURNAMENT_FORMATS": ["round_robin", "single_elimination", "pools_knockout"],
@@ -501,6 +502,7 @@
   ],
   "TOURNAMENT_MEMBER_ROLES": ["captain", "partner", "player"],
   "TOURNAMENT_MEMBER_STATUSES": ["invited", "accepted", "declined"],
+  "TOURNAMENT_ORGANIZER_STANDINGS": ["good", "past_due"],
   "TOURNAMENT_PAYMENT_RAILS": ["card", "offline", "comp"],
   "TOURNAMENT_PAYMENT_STATES": [
     "not_required",
@@ -564,6 +566,7 @@
     "sdk_licence",
     "order",
     "tournament_entry",
+    "tournament_fee_bill",
     "refund",
     "chargeback",
     "payout",

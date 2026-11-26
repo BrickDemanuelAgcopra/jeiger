@@ -9254,6 +9254,31 @@ const tournamentKeys = [
       'How long an entry paying offline holds its place while a director verifies the payment.',
   }),
   define({
+    key: 'tournament.partner_payment_hours',
+    schema: z.int().min(1).max(168),
+    /*
+     * TASK-244h (q1362): once any share of an entry is paid, the hold runs this
+     * long from then, so a doubles partner away from a screen is not lapsed by
+     * the card checkout's minutes. Never past the tournament's start; the draw
+     * lock withdraws and refunds an entry still unpaid whenever it comes.
+     */
+    default: 24,
+    scope: 'global',
+    source: 'PRD TRN-5, §12 q1362 — owner decision (TASK-244h)',
+    description:
+      'How long an entry holds its place after its first share is paid, for the rest to be paid.',
+  }),
+  define({
+    key: 'tournament.fee_bill_retry_hours',
+    schema: DuesHoursSchema,
+    // A day and two days after the bill's first charge; then the organizer is past due.
+    default: [24, 48],
+    scope: 'global',
+    source: 'PRD TRN-5, §12 q1363 — owner decision (TASK-244h); mirrors venue.league_retry_hours',
+    description:
+      'Hours after an offline-fee bill is first charged at which a declined card is tried again, in order. When the list is spent the organizer is past due.',
+  }),
+  define({
     key: 'tournament.sweep_cron',
     schema: CronPatternSchema,
     // Every five minutes: it re-reads card shares whose webhook was lost,

@@ -54,10 +54,12 @@ import {
   mergeFormatSettings,
   type DivisionInput,
 } from '../../../src/modules/tournament/tournament-organizer.service.js';
+import { TournamentFeeBillService } from '../../../src/modules/tournament/tournament-fee-bill.service.js';
 import { TournamentPaymentService } from '../../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentReadService } from '../../../src/modules/tournament/tournament-read.service.js';
 import { TournamentRegistrationService } from '../../../src/modules/tournament/tournament-registration.service.js';
 import { TournamentRulesetService } from '../../../src/modules/tournament/tournament-ruleset.service.js';
+import { FakeFeeBillStore } from './fake-fee-bill-store.js';
 import { FakeMoney } from './fake-payment-ports.js';
 import { FakeTournamentStore } from './fake-tournament-store.js';
 
@@ -161,7 +163,20 @@ function harness(): Harness {
     store,
     resolver,
     flags,
-    organizer: new TournamentOrganizerService(store.asStore(), gate, admission, payments),
+    organizer: new TournamentOrganizerService(
+      store.asStore(),
+      gate,
+      admission,
+      payments,
+      new TournamentFeeBillService(
+        new FakeFeeBillStore(store).asStore(),
+        payments,
+        config as never,
+        audit as never,
+        money.billing as never,
+        money.ledger as never,
+      ),
+    ),
     registration: new TournamentRegistrationService(
       store.asStore(),
       gate,

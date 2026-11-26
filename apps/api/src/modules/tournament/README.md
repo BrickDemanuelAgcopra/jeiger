@@ -65,7 +65,20 @@ admin consoles follow.
   paid share in full; locking the draw withdraws an entry still waiting for payment and refunds
   whatever it paid in full. Refunds are decided under the division lock and made after the commit; the
   sweep retries a failed one, decides shares an erasure left, and pays each card share out after
-  `ends_at`. Not built: billing the organizer for offline fees (PRD §12 q1363), disputes
-  announced to this module (a disputed charge simply is not paid out).
+  `ends_at`. Not built: disputes announced to this module (a disputed charge simply is not paid
+  out).
+- **Doubles window and offline-fee bills (TASK-244h, PRD §12 q1362, q1363).** Once any share of
+  an entry is paid its hold runs `tournament.partner_payment_hours` from then (never shortened,
+  never past the start; the draw lock still withdraws it unpaid), and the captain may pay a
+  partner's share (checkout `paymentId`; `paid_by_user_id` on the share). After `ends_at` or a
+  cancellation the sweep writes one `tournament_fee_bills` row per tournament from the offline
+  shares that ended paid (`none` at 0) and charges the organizer's saved card off-session
+  (`TOURNAMENT_ENTRY_BILLING.chargeFeeBill`, ledger type `tournament_fee_bill`), retried by
+  `tournament.fee_bill_retry_hours`; spent, the bill is `failed` and the organizer `past_due`
+  (`tournament_organizer_standings`), which refuses publishing a priced tournament
+  (`fee_bill_past_due`) and nothing that runs one. Publishing a priced division the offline rail
+  can pay at a fee above zero needs a saved card (`offline_fees_need_card`). The organizer pays
+  by hand (`POST /me/tournament-fee-bills/:billId/pay`); an administrator reads and waives
+  (`/admin/tournaments/:tournamentId/fee-bill`, audited).
 - **Notifications** (partner invite, waitlist offer, draw published — `TRN-9`) are not sent yet:
   the templates are a catalogue entry a later task adds.

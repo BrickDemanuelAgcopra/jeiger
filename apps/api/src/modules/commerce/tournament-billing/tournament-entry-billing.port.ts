@@ -11,6 +11,13 @@
  * by a Connect transfer after the tournament ends. The outcome comes back as
  * `tournament.entry.payment.updated`; the tournament module re-reads the row
  * through `LEDGER`.
+ *
+ * TASK-244h (PRD §12 q1363): the port gains `DUES_BILLING`'s off-session half
+ * for the **organizer's bill** of the platform fees on offline entries —
+ * `hasSavedMethod` (asked before a priced division with the offline rail is
+ * published) and `chargeFeeBill` (ledger type `tournament_fee_bill` on the same
+ * stream, no payee: all of it is the platform's). Its outcome is read back
+ * through `LEDGER` by the tournament sweep, so no announcer is needed.
  */
 
 import type { CurrencyCode } from '@jeiger/contracts';
@@ -40,6 +47,30 @@ export interface TournamentEntryCheckoutRequest {
   readonly idempotencyKey: string;
 }
 
+/** TASK-244h: the ledger-metadata key a fee bill's id is stored under on its charge. */
+export const TOURNAMENT_FEE_BILL_LEDGER_KEY = 'tournament_fee_bill_id';
+
+/** TASK-244h: one off-session attempt at an organizer's fee bill. */
+export interface TournamentFeeBillChargeRequest {
+  /** The organizer, charged on their default saved card. */
+  readonly payerUserId: string;
+  readonly amount: number;
+  readonly currency: CurrencyCode;
+  readonly region: string | null;
+  /** The `tournament_fee_bills` id, carried on the row and the intent. */
+  readonly reference: string;
+  readonly tournamentId: string;
+  /** `tournament-fee-bill:<id>:<attempt>`, unique per attempt. */
+  readonly idempotencyKey: string;
+}
+
+export interface TournamentFeeBillChargeOutcome {
+  readonly status: 'succeeded' | 'pending' | 'failed' | 'no_method';
+  readonly transactionId: string | null;
+  /** Stripe's decline code, or why nothing was attempted. */
+  readonly code?: string | undefined;
+}
+
 export interface TournamentEntryCheckoutResult {
   readonly transactionId: string;
   readonly status: 'pending' | 'requires_action' | 'succeeded' | 'cancelled';
@@ -57,6 +88,13 @@ export class TournamentEntryBillingRejectedError extends Error {
 }
 
 export interface TournamentEntryBillingPort {
+  /** TASK-244h: can an off-session charge be made at all (a default saved card)? */
+  hasSavedMethod(userId: string): Promise<boolean>;
+  /**
+   * TASK-244h: an organizer's offline-fee bill, off-session on their default
+   * card. Never throws for a decline: a decline is an outcome (`failed`).
+   */
+  chargeFeeBill(request: TournamentFeeBillChargeRequest): Promise<TournamentFeeBillChargeOutcome>;
   /** @throws TournamentEntryBillingRejectedError */
   checkout(request: TournamentEntryCheckoutRequest): Promise<TournamentEntryCheckoutResult>;
   /**

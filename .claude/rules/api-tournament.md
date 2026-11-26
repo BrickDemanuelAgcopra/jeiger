@@ -46,6 +46,14 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   finds its charge through `tournament_entry_payment_attempts` (every attempt), because the
   ledger's `Transaction` carries no metadata. A refusal raised after a settle pass inside the
   transaction is **returned and thrown after the commit**, so the lapse it wrote stands.
+  TASK-244h: a deadline that a payment extends only ever moves **out**
+  (`extendPaymentDue`, `GREATEST`), capped by a modelled instant (the start); a fee the platform
+  is owed on money that never passed it (offline) is a **bill written once per tournament by one
+  `INSERT … SELECT`** (`UNIQUE (tournament_id)`, a `none` row at 0 so the sweep never asks
+  again), charged off-session through the seller port under a **claim lease**
+  (`claimed_until`) shared by the sweep and the payer's "pay now", and its standing is a column
+  (`past_due` while any bill is `failed`) asked only by the act that begins something (publish),
+  never by the run routes.
 - **Append-only logs that erasure may touch once.** `tournament_results` and `tournament_audit`
   refuse UPDATE and DELETE by trigger except an UPDATE that only nulls `actor_user_id`; the erasure
   contributor detaches entries and members (`Former player`), withdraws entries before the draw,

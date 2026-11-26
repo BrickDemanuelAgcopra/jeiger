@@ -8730,6 +8730,44 @@
       }
     }
   },
+  "/api/v1/admin/tournaments/{tournamentId}/fee-bill": {
+    "get": {
+      "operationId": "AdminTournamentsController_feeBill_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/tournaments/{tournamentId}/fee-bill/waive": {
+    "post": {
+      "operationId": "AdminTournamentsController_waiveFeeBill_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentFeeBillWaiveDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/trust/detections": {
     "get": {
       "operationId": "AdminDetectionsController_list_v1",
@@ -24454,6 +24492,40 @@
       }
     }
   },
+  "/api/v1/me/tournament-fee-bills": {
+    "get": {
+      "operationId": "MeTournamentsController_myFeeBills_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/tournament-fee-bills/{billId}/pay": {
+    "post": {
+      "operationId": "MeTournamentsController_payFeeBill_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:billId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/tournaments": {
     "get": {
       "operationId": "MeTournamentsController_organized_v1",
@@ -28358,9 +28430,10 @@
         "path:entryId!:string",
         "path:tournamentId!:string"
       ],
-      "requestBody": null,
+      "requestBody": "application/json:TournamentCheckoutDto!",
       "responses": {
         "200": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto",

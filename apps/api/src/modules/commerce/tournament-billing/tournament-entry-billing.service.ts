@@ -17,10 +17,13 @@ import { RefundRejectedError, RefundService } from '../refunds/refund.service.js
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
 import {
   TOURNAMENT_ENTRY_PAYMENT_LEDGER_KEY,
+  TOURNAMENT_FEE_BILL_LEDGER_KEY,
   TournamentEntryBillingRejectedError,
   type TournamentEntryBillingPort,
   type TournamentEntryCheckoutRequest,
   type TournamentEntryCheckoutResult,
+  type TournamentFeeBillChargeOutcome,
+  type TournamentFeeBillChargeRequest,
 } from './tournament-entry-billing.port.js';
 
 /** The ledger type a player's share of a paid entry is recorded as. */
@@ -37,6 +40,26 @@ const TOURNAMENT_ENTRY: PlatformChargeKind = {
   label: 'tournament entry',
 };
 
+/** TASK-244h: the ledger type an organizer's offline-fee bill is recorded as. */
+export const TOURNAMENT_FEE_BILL_TRANSACTION_TYPE = 'tournament_fee_bill' as const;
+
+/** TASK-244h: the intent-metadata key a fee bill travels under. */
+export const TOURNAMENT_FEE_BILL_INTENT_KEY = 'jeiger_tournament_fee_bill_id';
+
+const TOURNAMENT_FEE_BILL: PlatformChargeKind = {
+  type: TOURNAMENT_FEE_BILL_TRANSACTION_TYPE,
+  stream: 'tournament_entry_fee',
+  ledgerReferenceKey: TOURNAMENT_FEE_BILL_LEDGER_KEY,
+  intentReferenceKey: TOURNAMENT_FEE_BILL_INTENT_KEY,
+  label: 'tournament fee bill',
+};
+
+/** The types `reconcile` asks Stripe about. */
+const RECONCILED_TYPES: ReadonlySet<string> = new Set([
+  TOURNAMENT_ENTRY_TRANSACTION_TYPE,
+  TOURNAMENT_FEE_BILL_TRANSACTION_TYPE,
+]);
+
 @Injectable()
 export class TournamentEntryBillingService implements TournamentEntryBillingPort {
   private readonly charges: PlatformChargeService;
@@ -48,6 +71,24 @@ export class TournamentEntryBillingService implements TournamentEntryBillingPort
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
   ) {
     this.charges = new PlatformChargeService(billing, ledger, stripe);
+  }
+
+  hasSavedMethod(userId: string): Promise<boolean> {
+    return this.charges.hasSavedMethod(userId);
+  }
+
+  /** TASK-244h: the organizer's bill, off-session; no payee, so all of it is the platform's. */
+  chargeFeeBill(request: TournamentFeeBillChargeRequest): Promise<TournamentFeeBillChargeOutcome> {
+    return this.charges.chargeSaved(TOURNAMENT_FEE_BILL, {
+      payerUserId: request.payerUserId,
+      businessId: null,
+      amount: request.amount,
+      currency: request.currency,
+      region: request.region,
+      reference: request.reference,
+      idempotencyKey: request.idempotencyKey,
+      metadata: { tournament_id: request.tournamentId },
+    });
   }
 
   async checkout(request: TournamentEntryCheckoutRequest): Promise<TournamentEntryCheckoutResult> {
@@ -82,13 +123,7 @@ export class TournamentEntryBillingService implements TournamentEntryBillingPort
 
   async reconcile(transactionId: string): Promise<void> {
     const row = await this.ledger.findById(transactionId);
-    if (
-      row === null ||
-      row.type !== TOURNAMENT_ENTRY_TRANSACTION_TYPE ||
-      row.providerRef === null
-    ) {
-      return;
-    }
+    if (row === null || !RECONCILED_TYPES.has(row.type) || row.providerRef === null) return;
     if (row.status !== 'pending' && row.status !== 'requires_action') return;
     const intent = await this.stripe.retrievePaymentIntent(row.providerRef);
     if (intent.status === 'succeeded') await this.ledger.advance(row.id, 'succeeded');

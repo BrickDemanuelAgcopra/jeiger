@@ -146,6 +146,8 @@ export interface PaymentRow {
   readonly refundTransactionId: string | null;
   readonly payoutTransactionId: string | null;
   readonly paidOutAt: Date | null;
+  /** TASK-244h (q1362): who paid it by card — the member, or the captain for a partner. */
+  readonly paidByUserId: string | null;
   readonly createdAt: Date;
 }
 
@@ -286,6 +288,8 @@ export interface PaymentPatch {
   readonly refundMinor?: number;
   readonly feeRefundedMinor?: number;
   readonly refundTransactionId?: string;
+  /** TASK-244h: the account whose card paid the share. */
+  readonly paidBy?: string;
 }
 
 export interface NewMember {
@@ -446,6 +450,7 @@ function paymentOf(raw: Raw): PaymentRow {
     refundTransactionId: strOrNull(raw['refund_transaction_id']),
     payoutTransactionId: strOrNull(raw['payout_transaction_id']),
     paidOutAt: dateOrNull(raw['paid_out_at']),
+    paidByUserId: strOrNull(raw['paid_by_user_id']),
     createdAt: dateOf(raw['created_at']),
   };
 }
@@ -512,7 +517,7 @@ const PAYMENT_COLUMNS = `p.id, p.entry_id, p.tournament_id, p.payer_user_id, p.r
   p.share_minor, p.fee_minor, p.fee_payer, p.fee_schedule_id, p.amount_minor, p.currency,
   p.attempts, p.transaction_id, p.reference, p.verified_by, p.paid_at, p.closed_at, p.refund_minor,
   p.fee_refunded_minor, p.refund_transaction_id, p.payout_transaction_id, p.paid_out_at,
-  p.created_at`;
+  p.paid_by_user_id, p.created_at`;
 const MEMBER_COLUMNS = `id, entry_id, user_id, display_name, role, status, invite_expires_at`;
 const MATCH_COLUMNS = `id, stage_id, pool, round, slot, entry_a, entry_b, source_a, source_b,
   third_place, status, winner_entry`;
@@ -1130,6 +1135,19 @@ export class TournamentStore {
     return row === undefined ? null : entryOf(row);
   }
 
+  /**
+   * TASK-244h (q1362): push a `pending_payment` entry's deadline out to
+   * `until`, never in — a later, shorter answer leaves the longer hold.
+   */
+  async extendPaymentDue(db: Db, entryId: string, until: Date): Promise<void> {
+    await db.query(
+      `UPDATE tournament_entries
+          SET payment_due_at = GREATEST(payment_due_at, $2), updated_at = now()
+        WHERE id = $1 AND admission = 'pending_payment'`,
+      [entryId, until],
+    );
+  }
+
   /* ------------------------------------------------- payments (TASK-244c) */
 
   async insertPayment(db: Db, input: NewPayment): Promise<PaymentRow> {
@@ -1202,6 +1220,7 @@ export class TournamentStore {
                 refund_minor = COALESCE($9, p.refund_minor),
                 fee_refunded_minor = COALESCE($10, p.fee_refunded_minor),
                 refund_transaction_id = COALESCE($11, p.refund_transaction_id),
+                paid_by_user_id = COALESCE($12, p.paid_by_user_id),
                 updated_at = now()
           WHERE p.id = $1 AND p.status = ANY($2::text[])
           RETURNING ${PAYMENT_COLUMNS})
@@ -1218,6 +1237,7 @@ export class TournamentStore {
         patch.refundMinor ?? null,
         patch.feeRefundedMinor ?? null,
         patch.refundTransactionId ?? null,
+        patch.paidBy ?? null,
       ],
     )) as Raw[];
     const row = rows[0];

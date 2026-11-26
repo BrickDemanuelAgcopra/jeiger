@@ -14,9 +14,16 @@
  * frozen: the share, the `tournament_entry_fee` resolved from `fee_schedule`
  * then (capped at the share), who carries it (`fee_payer`) and what is charged.
  * Each member pays their own; the entry is **confirmed only when every share is
- * paid** (the PRD's "every member's share"). The captain paying for both was the
- * other model; it would have needed a second payer per share and said nothing
- * the per-member model cannot.
+ * paid** (the PRD's "every member's share").
+ *
+ * TASK-244h (PRD §12 q1362): the **captain may pay any unpaid share of their
+ * own entry** (checkout names the partner's `paymentId`), and the share records
+ * whose card paid it (`paid_by_user_id`, from the charge's payer); a partner
+ * pays only their own. Once **any** share is paid, the entry's hold runs
+ * `tournament.partner_payment_hours` from then (`payment_due_at` only ever
+ * moves out), never past the tournament's start; registration close and the
+ * draw lock are status moves with no instant, and the draw lock withdraws and
+ * refunds an entry still unpaid whenever it comes.
  *
  * ## Rails (`tournament.payment_rails`, region-scoped)
  *
@@ -227,12 +234,17 @@ export class TournamentPaymentService {
 
   /* -------------------------------------------------------------- the card */
 
-  /** Start (or start again) the card step for the caller's own pending share. */
+  /**
+   * Start (or start again) the card step for a pending share: the caller's own,
+   * or — when the caller is the entry's captain — the share `paymentId` names
+   * (q1362). A partner naming the captain's share is told it does not exist.
+   */
   async checkout(
     entrant: Pick<TournamentActor, 'userId' | 'flags'>,
     tournamentId: string,
     entryId: string,
     now = new Date(),
+    paymentId?: string,
   ): Promise<TournamentCheckoutView> {
     const prepared = await this.store.transaction(async (db) => {
       const tournament = await this.store.tournamentById(db, tournamentId, { forShare: true });
@@ -250,10 +262,16 @@ export class TournamentPaymentService {
         offersPlaces(tournament.status),
       );
       const current = await this.store.entryById(db, entryId);
-      const share = (await this.store.paymentsOf(db, [entryId])).find(
-        (row) => row.payerUserId === entrant.userId,
-      );
+      const shares = await this.store.paymentsOf(db, [entryId]);
+      const share =
+        paymentId === undefined
+          ? shares.find((row) => row.payerUserId === entrant.userId)
+          : shares.find((row) => row.id === paymentId);
       if (current === null || share === undefined) throw notFound();
+      if (share.payerUserId !== entrant.userId && current.captainUserId !== entrant.userId) {
+        // Only the captain pays a share that is not their own.
+        throw notFound();
+      }
       if (current.admission !== 'pending_payment' || share.status !== 'pending') {
         return { refused: holdRefusal(current, share), refunds: settled.refunds };
       }
@@ -350,6 +368,7 @@ export class TournamentPaymentService {
       const paid = await this.store.movePayment(db, share.id, ['pending'], 'paid', {
         transactionId,
         paidAt: now,
+        ...(charge.payerId == null ? {} : { paidBy: charge.payerId }),
       });
       if (paid === null) return { kind: 'none' };
 
@@ -361,7 +380,7 @@ export class TournamentPaymentService {
         );
         return { kind: 'applied', refunds: share.rail === 'card' ? [share.id] : [] };
       }
-      await this.confirmWhenPaid(db, entry);
+      await this.confirmWhenPaid(db, entry, tournament, now);
       const division = await this.store.divisionById(db, tournament.id, entry.divisionId);
       const settled =
         division === null
@@ -445,7 +464,7 @@ export class TournamentPaymentService {
           currency: share.currency,
         },
       });
-      await this.confirmWhenPaid(db, current);
+      await this.confirmWhenPaid(db, current, tournament, now);
       return { refunds: settled.refunds };
     });
     await this.executeRefunds(refunds.refunds);
@@ -620,12 +639,27 @@ export class TournamentPaymentService {
 
   /* ------------------------------------------------------------ helpers */
 
-  /** Confirm a `pending_payment` entry once every share is paid; the aggregate follows. */
-  private async confirmWhenPaid(db: Db, entry: EntryRow): Promise<void> {
+  /**
+   * Confirm a `pending_payment` entry once every share is paid; the aggregate
+   * follows. Half paid, the hold is extended for the rest (q1362).
+   */
+  private async confirmWhenPaid(
+    db: Db,
+    entry: EntryRow,
+    tournament: Pick<TournamentRow, 'startsAt'>,
+    now: Date,
+  ): Promise<void> {
     const shares = await this.store.paymentsOf(db, [entry.id]);
     const allPaid = shares.length > 0 && shares.every((share) => share.status === 'paid');
     if (allPaid && canTransition(ADMISSION_TRANSITIONS, 'pending_payment', 'confirmed')) {
       await this.store.moveAdmission(db, entry.id, ['pending_payment'], 'confirmed');
+    } else if (shares.some((share) => share.status === 'paid')) {
+      const hours = await this.config.get('tournament.partner_payment_hours');
+      await this.store.extendPaymentDue(
+        db,
+        entry.id,
+        partnerPaymentDue(now, hours, tournament.startsAt),
+      );
     }
     await this.admission.followShares(db, entry.id);
   }
@@ -755,6 +789,19 @@ export class TournamentPaymentService {
     }
   }
 
+  /**
+   * The `tournament_entry_fee` a share of `shareMinor` would carry now, capped
+   * at the share — what `openShares` freezes, and what publishing asks of a
+   * priced division the offline rail can pay (TASK-244h).
+   */
+  async feeFor(
+    tournament: Pick<TournamentRow, 'region' | 'currency'>,
+    shareMinor: number,
+    at: Date,
+  ): Promise<number> {
+    return (await this.feeOf(tournament, shareMinor, at)).amount;
+  }
+
   private async feeOf(
     tournament: Pick<TournamentRow, 'region' | 'currency'>,
     shareMinor: number,
@@ -786,6 +833,16 @@ export class TournamentPaymentService {
     ]);
     return entryView(entry, members, tournamentId, payments);
   }
+}
+
+/**
+ * TASK-244h (q1362): when a half-paid entry's hold now lapses — `hours` from
+ * the payment, never past the tournament's start (the latest instant a draw can
+ * still be locked before play), and never before `now`.
+ */
+export function partnerPaymentDue(now: Date, hours: number, startsAt: Date): Date {
+  const extended = now.getTime() + hours * 3_600_000;
+  return new Date(Math.max(now.getTime(), Math.min(extended, startsAt.getTime())));
 }
 
 /** Why a share can no longer be paid: the hold lapsed, or it moved on. */

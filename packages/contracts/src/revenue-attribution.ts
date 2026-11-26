@@ -80,6 +80,7 @@ export const SALE_TRANSACTION_TYPES = [
   'data_licence',
   'sdk_licence',
   'tournament_entry',
+  'tournament_fee_bill',
   // `order` (P98a) is deliberately absent: a provider took the guest's money
   // for the food, not JEIGER and not through JEIGER, so its subtotal is no
   // part of GMV. It is attributed like a payout — where it earns something.
@@ -290,7 +291,8 @@ export const STREAM_PAYER_AUDIENCES = {
   sdk_licence: ['business'],
   sdk_rev_share: ['business'],
   // A player pays their share of an entry (TASK-244c); the fee is priced on their plan, if any.
-  tournament_entry_fee: ['consumer'],
+  // TASK-244h (q1363): the organizer pays the bill for offline entries' fees, so both.
+  tournament_entry_fee: ['consumer', 'organizer'],
 } as const satisfies Record<FeeStream, readonly FeatureAudience[]>;
 
 /**

@@ -7,6 +7,12 @@
  * draft, publish (immutable after), retire, and make the next version from any
  * version (`permission.tournament.rulesets`), each audited. Tournaments: read
  * only — an administrator does not run somebody else's tournament.
+ *
+ * TASK-244h (PRD §12 q1363): a tournament's offline-fee bill — read with
+ * `permission.analytics.view` (the finance console's reads, so the Read-only
+ * Auditor sees it) and waived with a reason under `permission.finance.manage`
+ * (fee schedules, settlements: the finance permission that fits), audited
+ * through `AuditService`.
  */
 
 import {
@@ -30,7 +36,11 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import type { TournamentRulesetView, TournamentView } from '@jeiger/contracts';
+import type {
+  TournamentFeeBillView,
+  TournamentRulesetView,
+  TournamentView,
+} from '@jeiger/contracts';
 
 import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
@@ -38,17 +48,21 @@ import type { Principal } from '../identity/identity.types.js';
 import {
   AdminTournamentListQueryDto,
   CreateTournamentRulesetDto,
+  TournamentFeeBillWaiveDto,
   TournamentParamDto,
   TournamentRulesetListQueryDto,
   TournamentRulesetParamDto,
   UpdateTournamentRulesetDto,
 } from './dto/tournament.dto.js';
 import { translateTournamentError } from './tournament.errors.js';
+import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
 import { TournamentReadService } from './tournament-read.service.js';
 import { TournamentRulesetService } from './tournament-ruleset.service.js';
 
 const READ = 'permission.community.read';
 const RULESETS = 'permission.tournament.rulesets';
+const FINANCE_READ = 'permission.analytics.view';
+const FINANCE = 'permission.finance.manage';
 const DEFAULT_LIMIT = 25;
 
 @ApiTags('admin')
@@ -173,7 +187,10 @@ export class AdminTournamentRulesetsController {
 @AdminOnly()
 @Controller({ path: 'admin/tournaments', version: '1' })
 export class AdminTournamentsController {
-  constructor(private readonly reads: TournamentReadService) {}
+  constructor(
+    private readonly reads: TournamentReadService,
+    private readonly feeBills: TournamentFeeBillService,
+  ) {}
 
   @Get()
   @RequiresPermission(READ)
@@ -196,5 +213,31 @@ export class AdminTournamentsController {
   @ApiNotFoundResponse({ description: 'No such tournament.' })
   async get(@Param() params: TournamentParamDto): Promise<TournamentView> {
     return translateTournamentError(async () => this.reads.adminGet(params.tournamentId));
+  }
+
+  @Get(':tournamentId/fee-bill')
+  @RequiresPermission(FINANCE_READ)
+  @ApiOperation({ summary: 'A tournament’s bill for the platform fees of its offline entries.' })
+  @ApiOkResponse({ description: '`TournamentFeeBillView`.' })
+  @ApiNotFoundResponse({ description: 'No bill for this tournament yet.' })
+  async feeBill(@Param() params: TournamentParamDto): Promise<TournamentFeeBillView> {
+    return translateTournamentError(async () => this.feeBills.forTournament(params.tournamentId));
+  }
+
+  @Post(':tournamentId/fee-bill/waive')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(FINANCE)
+  @ApiOperation({ summary: 'Waive a pending or failed fee bill, with a reason (audited).' })
+  @ApiOkResponse({ description: '`TournamentFeeBillView`.' })
+  @ApiNotFoundResponse({ description: 'No bill for this tournament yet.' })
+  @ApiConflictResponse({ description: 'Paid, waived, owing nothing, or a payment in progress.' })
+  async waiveFeeBill(
+    @CurrentUser() principal: Principal,
+    @Param() params: TournamentParamDto,
+    @Body() body: TournamentFeeBillWaiveDto,
+  ): Promise<TournamentFeeBillView> {
+    return translateTournamentError(async () =>
+      this.feeBills.waive(principal.id, params.tournamentId, body.reason.trim()),
+    );
   }
 }

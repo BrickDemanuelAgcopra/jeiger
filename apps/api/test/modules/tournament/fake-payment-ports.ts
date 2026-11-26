@@ -4,13 +4,21 @@
  * a billing port that records a pending charge per checkout and a refund per
  * call, a fee engine answering a scripted fee, a payout-accounts port with a
  * scripted answer, and a Stripe gateway that records transfers.
+ *
+ * TASK-244h: the billing port's off-session half for organizers' fee bills —
+ * a scripted saved card and a queue of outcomes (`feeOutcomes`, `succeeded`
+ * when empty), every attempt recorded with its idempotency key.
  */
 
 import { randomUUID } from 'node:crypto';
 
 import type { Transaction, TransactionStatus } from '@jeiger/contracts';
 
-import type { TournamentEntryCheckoutRequest } from '../../../src/modules/commerce/tournament-billing/tournament-entry-billing.port.js';
+import type {
+  TournamentEntryCheckoutRequest,
+  TournamentFeeBillChargeOutcome,
+  TournamentFeeBillChargeRequest,
+} from '../../../src/modules/commerce/tournament-billing/tournament-entry-billing.port.js';
 
 export interface FakeCharge {
   readonly id: string;
@@ -29,8 +37,32 @@ export class FakeMoney {
   payable = true;
   /** When set, the next refund call throws (a provider outage). */
   failNextRefund = false;
+  /** TASK-244h: who has a default saved card. */
+  readonly savedCards = new Set<string>();
+  /** TASK-244h: every fee-bill attempt, in order. */
+  readonly feeCharges: TournamentFeeBillChargeRequest[] = [];
+  /** TASK-244h: the next attempts' outcomes; a success when empty. */
+  readonly feeOutcomes: TournamentFeeBillChargeOutcome['status'][] = [];
+  /** TASK-244h: the ledger status of each fee-bill charge. */
+  readonly feeLedger = new Map<string, TransactionStatus>();
 
   readonly billing = {
+    hasSavedMethod: async (userId: string) => this.savedCards.has(userId),
+    chargeFeeBill: async (
+      request: TournamentFeeBillChargeRequest,
+    ): Promise<TournamentFeeBillChargeOutcome> => {
+      this.feeCharges.push(request);
+      const status = this.feeOutcomes.shift() ?? 'succeeded';
+      if (status === 'no_method') return { status, transactionId: null };
+      const id = randomUUID();
+      this.feeLedger.set(
+        id,
+        status === 'succeeded' ? 'succeeded' : status === 'pending' ? 'pending' : 'failed',
+      );
+      return status === 'failed'
+        ? { status, transactionId: id, code: 'card_declined' }
+        : { status, transactionId: id };
+    },
     checkout: async (request: TournamentEntryCheckoutRequest) => {
       const id = randomUUID();
       this.charges.set(id, { id, request, status: 'pending' });
@@ -52,6 +84,10 @@ export class FakeMoney {
 
   readonly ledger = {
     findById: async (id: string): Promise<Transaction | null> => {
+      const fee = this.feeLedger.get(id);
+      if (fee !== undefined) {
+        return { id, type: 'tournament_fee_bill', status: fee } as unknown as Transaction;
+      }
       const charge = this.charges.get(id);
       if (charge === undefined) return null;
       return {
@@ -59,6 +95,7 @@ export class FakeMoney {
         type: 'tournament_entry',
         status: charge.status,
         amount: charge.request.amount,
+        payerId: charge.request.payerUserId,
       } as unknown as Transaction;
     },
     record: async (entry: { amount: number }) => {

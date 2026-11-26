@@ -30,7 +30,7 @@
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
  * | `VENUE_BOOKING_BILLING` | restaurant (TASK-241d) | take an organizer's court prepayment on-session, refund one |
- * | `TOURNAMENT_ENTRY_BILLING` | tournament (TASK-244c) | take a player's share of a paid entry on-session, refund one |
+ * | `TOURNAMENT_ENTRY_BILLING` | tournament (TASK-244c, 244h) | take a player's share of a paid entry on-session, refund one; charge an organizer's offline-fee bill off-session |
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  * | `GIFT_FACTS` | affiliates (P106c) | what a gift's purchase was worth, to whom, and whether it still stands |

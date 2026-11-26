@@ -35,6 +35,15 @@ export type TournamentRefusal =
   | 'payments_unavailable'
   /** TASK-244c: the payer's payments are frozen (`TS-2`). */
   | 'payments_frozen'
+  /**
+   * TASK-244h (q1363): publishing a priced division the offline rail can pay
+   * needs a saved card for the platform fees billed to the organizer.
+   */
+  | 'offline_fees_need_card'
+  /** TASK-244h (q1363): a fee bill's retries are spent; no priced tournament is published. */
+  | 'fee_bill_past_due'
+  /** TASK-244h: the organizer's own "pay now" on a fee bill was declined (or no card). */
+  | 'fee_bill_declined'
   | 'no_ruleset'
   | 'ruleset_mismatch'
   | 'invalid_settings'

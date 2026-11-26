@@ -451,6 +451,15 @@ export class FakeTournamentStore {
     return { ...row };
   }
 
+  /** TASK-244h: `GREATEST(payment_due_at, until)` while the entry waits for payment. */
+  async extendPaymentDue(_db: Db, entryId: string, until: Date): Promise<void> {
+    const row = this.entries.get(entryId);
+    if (row === undefined || row.admission !== 'pending_payment') return;
+    if (row.paymentDueAt === null || row.paymentDueAt.getTime() < until.getTime()) {
+      row.paymentDueAt = until;
+    }
+  }
+
   /* ------------------------------------------------- payments (TASK-244c) */
 
   async insertPayment(_db: Db, input: NewPayment): Promise<PaymentRow> {
@@ -469,6 +478,7 @@ export class FakeTournamentStore {
       refundTransactionId: null,
       payoutTransactionId: null,
       paidOutAt: null,
+      paidByUserId: null,
       createdAt: this.nextInstant(),
     };
     this.payments.set(row.id, row);
@@ -505,6 +515,7 @@ export class FakeTournamentStore {
     if (patch.refundTransactionId !== undefined) {
       row.refundTransactionId = patch.refundTransactionId;
     }
+    if (patch.paidBy !== undefined) row.paidByUserId = patch.paidBy;
     return { ...row };
   }
 

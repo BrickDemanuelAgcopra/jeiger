@@ -3,7 +3,9 @@
  * a BullMQ job scheduler (`tournament.sweep_cron`). It re-reads card shares
  * whose webhook may be lost, releases lapsed payment holds, decides shares an
  * erasure left, retries failed refunds and pays organizers out once a
- * tournament has ended (`TournamentPaymentService.sweep`).
+ * tournament has ended (`TournamentPaymentService.sweep`), then writes and
+ * charges organizers' offline-fee bills (`TournamentFeeBillService.sweep`,
+ * TASK-244h) — after the payment sweep, so shares it decides are billed as decided.
  *
  * Imported by `api-worker.module.ts` alone — `RestaurantJobsModule`'s
  * arrangement: `TournamentModule` is in every process that serves or erases,
@@ -22,6 +24,7 @@ import { JeigerWorkerHost } from '../../infra/queue/base.processor.js';
 import { QueueService } from '../../infra/queue/queue.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { TournamentModule } from './tournament.module.js';
+import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
 import { TournamentPaymentService } from './tournament-payment.service.js';
 
 export const TOURNAMENT_QUEUE = 'tournament' as const;
@@ -40,14 +43,20 @@ export class TournamentProcessor extends JeigerWorkerHost<undefined> {
   constructor(
     queues: QueueService,
     private readonly payments: TournamentPaymentService,
+    private readonly feeBills: TournamentFeeBillService,
   ) {
     super(queues);
   }
 
   protected async handle(job: Job<undefined>): Promise<void> {
     if (job.name === TOURNAMENT_SWEEP_JOB) {
-      const moved = await this.payments.sweep(new Date(), SWEEP_BATCH);
-      this.log.log(`tournament sweep: ${String(moved)} share(s) or hold(s) moved`);
+      const now = new Date();
+      const moved = await this.payments.sweep(now, SWEEP_BATCH);
+      const billed = await this.feeBills.sweep(now, SWEEP_BATCH);
+      this.log.log(
+        `tournament sweep: ${String(moved)} share(s) or hold(s) moved, ` +
+          `${String(billed)} fee bill(s) written or tried`,
+      );
       return;
     }
     throw new Error(`${TOURNAMENT_QUEUE} received an unknown job name: ${job.name}`);

@@ -13,7 +13,8 @@
  * Registering is an invitation endpoint when it names a partner, so it takes an
  * `Idempotency-Key` (CLAUDE.md: payment and invitation endpoints), and so does
  * the card checkout of a paid entry's share (TASK-244c), which carries no
- * `@Requires()` either: entering, and paying to enter, are nobody's plan.
+ * `@Requires()` either: entering, and paying to enter, are nobody's plan. The
+ * checkout's optional body names a partner's share the captain pays (TASK-244h).
  */
 
 import { Body, Controller, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
@@ -36,6 +37,7 @@ import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import {
+  TournamentCheckoutDto,
   TournamentDivisionParamDto,
   TournamentEntryParamDto,
   TournamentRegisterDto,
@@ -102,10 +104,11 @@ export class TournamentEntriesController {
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiOperation({
     summary:
-      'Pay your share of a paid entry by card: answers the client secret Stripe Elements confirms.',
+      'Pay a share of a paid entry by card — your own, or as captain a partner’s: answers the ' +
+      'client secret Stripe Elements confirms.',
   })
   @ApiOkResponse({ description: '`TournamentCheckoutView`.' })
-  @ApiNotFoundResponse({ description: 'No share of yours on this entry.' })
+  @ApiNotFoundResponse({ description: 'No share of yours (or, as captain, of your entry).' })
   @ApiConflictResponse({ description: 'The hold lapsed (`hold_expired`), or nothing is owed.' })
   @ApiUnprocessableEntityResponse({
     description: 'Paid offline, the organizer cannot take cards, or payments are frozen.',
@@ -115,9 +118,16 @@ export class TournamentEntriesController {
     @CurrentUser() principal: Principal,
     @Req() request: FlagRequestContext,
     @Param() params: TournamentEntryParamDto,
+    @Body() body: TournamentCheckoutDto,
   ): Promise<TournamentCheckoutView> {
     return translateTournamentError(async () =>
-      this.payments.checkout(entrantOf(principal, request), params.tournamentId, params.entryId),
+      this.payments.checkout(
+        entrantOf(principal, request),
+        params.tournamentId,
+        params.entryId,
+        new Date(),
+        body.paymentId,
+      ),
     );
   }
 

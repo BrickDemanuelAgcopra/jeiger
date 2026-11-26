@@ -10,6 +10,7 @@ import {
   type TournamentDivisionView,
   type TournamentEntryPaymentView,
   type TournamentEntryView,
+  type TournamentFeeBillView,
   type TournamentMatchView,
   type TournamentPublicEntryView,
   type TournamentRulesetView,
@@ -29,6 +30,7 @@ import type {
   StageRow,
   TournamentRow,
 } from './tournament.store.js';
+import type { FeeBillRow } from './tournament-fee-bill.store.js';
 
 export type DivisionCounts = ReadonlyMap<
   string,
@@ -116,6 +118,26 @@ export function paymentView(row: PaymentRow): TournamentEntryPaymentView {
     currency: row.currency as CurrencyCode,
     refundMinor: row.refundMinor,
     paidAt: isoOrNull(row.paidAt),
+    paidByUserId: row.paidByUserId,
+  };
+}
+
+/** TASK-244h: an organizer's offline-fee bill. */
+export function feeBillView(row: FeeBillRow): TournamentFeeBillView {
+  return {
+    id: row.id,
+    tournamentId: row.tournamentId,
+    tournamentTitle: row.tournamentTitle,
+    organizerUserId: row.organizerUserId,
+    currency: row.currency as CurrencyCode,
+    amountMinor: row.amountMinor,
+    status: row.status,
+    attempts: row.attempts,
+    nextAttemptAt: isoOrNull(row.nextAttemptAt),
+    paidAt: isoOrNull(row.paidAt),
+    waivedReason: row.waivedReason,
+    createdAt: iso(row.createdAt),
+    updatedAt: iso(row.updatedAt),
   };
 }
 

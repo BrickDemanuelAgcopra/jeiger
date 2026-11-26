@@ -113,6 +113,31 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;
 
+/**
+ * TASK-244h (`TRN-5`, PRD §12 q1363): where an organizer's bill for the
+ * platform fees of offline entries stands. `none` is the decision row written
+ * when nothing was owed (fee rows ship at zero), so the sweep never asks again;
+ * `failed` is a bill whose retries (`tournament.fee_bill_retry_hours`) are spent.
+ */
+export const TOURNAMENT_FEE_BILL_STATUSES = [
+  'pending',
+  'paid',
+  'failed',
+  'waived',
+  'none',
+] as const;
+export const TournamentFeeBillStatusSchema = z.enum(TOURNAMENT_FEE_BILL_STATUSES);
+export type TournamentFeeBillStatus = z.infer<typeof TournamentFeeBillStatusSchema>;
+
+/**
+ * TASK-244h (q1363): an organizer's standing for fee bills — a column beside the
+ * bills, never a state an administrator undoes. `past_due` refuses publishing a
+ * tournament with a priced division; running one already published is never blocked.
+ */
+export const TOURNAMENT_ORGANIZER_STANDINGS = ['good', 'past_due'] as const;
+export const TournamentOrganizerStandingSchema = z.enum(TOURNAMENT_ORGANIZER_STANDINGS);
+export type TournamentOrganizerStanding = z.infer<typeof TournamentOrganizerStandingSchema>;
+
 /** The one value `tournament.prize_mode` accepts in v1 (q1352): never an entry-funded pool. */
 export const TOURNAMENT_PRIZE_MODES = ['organizer_or_sponsor'] as const;
 
@@ -270,6 +295,11 @@ export const TournamentEntryPaymentViewSchema = z
     currency: CurrencyCodeSchema,
     refundMinor: z.int().min(0),
     paidAt: IsoDateTimeSchema.nullable(),
+    /**
+     * TASK-244h (q1362): who paid this share by card — the member, or the entry's
+     * captain paying a partner's share; `null` until paid, offline, or erased.
+     */
+    paidByUserId: IdSchema.nullable(),
   })
   .strict();
 export type TournamentEntryPaymentView = z.infer<typeof TournamentEntryPaymentViewSchema>;
@@ -364,3 +394,36 @@ export const TournamentStaffViewSchema = z
   .object({ userId: IdSchema, role: TournamentStaffRoleSchema, createdAt: IsoDateTimeSchema })
   .strict();
 export type TournamentStaffView = z.infer<typeof TournamentStaffViewSchema>;
+
+/**
+ * TASK-244h (`TRN-5`, PRD §12 q1363): one tournament's bill for the platform
+ * fees of its offline entries that ended paid — written once after `ends_at`
+ * (or a cancellation) and charged to the organizer's saved card off-session.
+ */
+export const TournamentFeeBillViewSchema = z
+  .object({
+    id: IdSchema,
+    tournamentId: IdSchema,
+    tournamentTitle: z.string(),
+    organizerUserId: IdSchema.nullable(),
+    currency: CurrencyCodeSchema,
+    amountMinor: z.int().min(0),
+    status: TournamentFeeBillStatusSchema,
+    attempts: z.int().min(0),
+    nextAttemptAt: IsoDateTimeSchema.nullable(),
+    paidAt: IsoDateTimeSchema.nullable(),
+    waivedReason: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type TournamentFeeBillView = z.infer<typeof TournamentFeeBillViewSchema>;
+
+/** TASK-244h: an organizer's own fee bills, newest first, and their standing. */
+export const MyTournamentFeeBillsViewSchema = z
+  .object({
+    standing: TournamentOrganizerStandingSchema,
+    items: z.array(TournamentFeeBillViewSchema),
+  })
+  .strict();
+export type MyTournamentFeeBillsView = z.infer<typeof MyTournamentFeeBillsViewSchema>;

@@ -141,6 +141,13 @@ export const TRANSACTION_TYPES = [
    * the tournament ends (PRD §12 q1357).
    */
   'tournament_entry',
+  /**
+   * `TRN-5` an organizer's bill for the platform fees of a tournament's offline
+   * entries (TASK-244h, PRD §12 q1363): charged off-session on their saved card
+   * after the tournament ends, on stream `tournament_entry_fee`, all of it the
+   * platform's.
+   */
+  'tournament_fee_bill',
 
   // The four that are not a sale.
   /** Money returned. Always points at a parent; never edits it (rule 4). */

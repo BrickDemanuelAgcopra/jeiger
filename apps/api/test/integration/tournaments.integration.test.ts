@@ -18,6 +18,12 @@
  * an offline share is marked paid with an audit row, and the new CHECKs refuse
  * a `pending_payment` entry without a deadline and a share whose terms do not
  * add up.
+ *
+ * TASK-244h (q1362, q1363): a captain pays a partner's share and the share
+ * records whose card paid it (`paid_by_user_id`); an ended tournament's
+ * offline-fee bill is written once from the shares that ended paid and charged,
+ * and the new tables' CHECKs refuse a `none` bill that owes money, a second
+ * bill for one tournament, a waiver with no reason and an unknown standing.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -29,6 +35,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { TournamentStore } from '../../src/modules/tournament/tournament.store.js';
 import { TournamentAdmissionService } from '../../src/modules/tournament/tournament-admission.service.js';
+import { TournamentFeeBillService } from '../../src/modules/tournament/tournament-fee-bill.service.js';
+import { TournamentFeeBillStore } from '../../src/modules/tournament/tournament-fee-bill.store.js';
 import {
   FORMER_PLAYER,
   TournamentDataRightsContributor,
@@ -67,6 +75,7 @@ describe('tournaments (TASK-244b)', () => {
   let registration: TournamentRegistrationService;
   let payments: TournamentPaymentService;
   let contributor: TournamentDataRightsContributor;
+  let feeBills: TournamentFeeBillService;
   const money = new FakeMoney();
   /** The region rows an administrator writes (q1357): both rails. */
   const overrides = new Map<string, unknown>([['tournament.payment_rails', ['card', 'offline']]]);
@@ -109,7 +118,18 @@ describe('tournaments (TASK-244b)', () => {
       money.ledger as never,
       money.stripe as never,
     );
-    organizer = new TournamentOrganizerService(store, gate, admission, payments);
+    const billStore = new TournamentFeeBillStore(dataSource);
+    feeBills = new TournamentFeeBillService(
+      billStore,
+      payments,
+      config as never,
+      { record: async () => undefined } as never,
+      money.billing as never,
+      money.ledger as never,
+    );
+    // A saved card, so a priced division with an offline fee publishes (TASK-244h).
+    money.savedCards.add(organizerId);
+    organizer = new TournamentOrganizerService(store, gate, admission, payments, feeBills);
     registration = new TournamentRegistrationService(
       store,
       gate,
@@ -121,6 +141,7 @@ describe('tournaments (TASK-244b)', () => {
     contributor = new TournamentDataRightsContributor(
       { register: () => undefined } as never,
       store,
+      billStore,
     );
   }, 240_000);
 
@@ -439,6 +460,105 @@ describe('tournaments (TASK-244b)', () => {
         ),
       ),
     ).toBe('23514');
+  });
+
+  it('records the captain as the payer of a partner’s share (TASK-244h, q1362)', async () => {
+    const t = await openDivision({ entryKind: 'doubles', capacity: 4, entryFeeMinor: 1500 });
+    const [ana, ben] = [randomUUID(), randomUUID()];
+    const entry = await registration.register(
+      entrant(ana),
+      t.id,
+      t.divisionId,
+      { partnerUserId: ben },
+      NOW,
+    );
+    const accepted = await registration.answerPartner(entrant(ben), t.id, entry.id, true, NOW);
+    const bens = accepted.payments.find((share) => share.userId === ben);
+    const checkout = await payments.checkout(entrant(ana), t.id, entry.id, NOW, bens?.id);
+    const charge = (await store.paymentById(store.pool, checkout.paymentId))?.transactionId ?? '';
+    money.decide(charge, 'succeeded');
+    await payments.settle(charge, NOW);
+    const [row] = (await dataSource.query(
+      `SELECT payer_user_id, paid_by_user_id, status FROM tournament_entry_payments WHERE id = $1`,
+      [bens?.id],
+    )) as Record<string, unknown>[];
+    expect(row).toEqual({ payer_user_id: ben, paid_by_user_id: ana, status: 'paid' });
+    // Half paid: the hold now runs `tournament.partner_payment_hours` (24) from the payment.
+    expect((await store.entryById(store.pool, entry.id))?.paymentDueAt).toEqual(
+      new Date(NOW.getTime() + 24 * 3_600_000),
+    );
+  });
+
+  it('bills an ended tournament once, from the offline shares that ended paid (TASK-244h, q1363)', async () => {
+    overrides.set('tournament.payment_rails', ['offline']);
+    money.fee = 300;
+    try {
+      const t = await openDivision({ entryKind: 'singles', capacity: 4, entryFeeMinor: 2500 });
+      const paid = await registration.register(entrant(randomUUID()), t.id, t.divisionId, {}, NOW);
+      await registration.register(entrant(randomUUID()), t.id, t.divisionId, {}, NOW);
+      await payments.markPaid(actor, t.id, paid.id, paid.payments[0]?.id ?? '', 'cash', NOW);
+
+      const after = new Date('2027-01-17T00:00:00.000Z');
+      await feeBills.sweep(after, 1000);
+      await feeBills.sweep(after, 1000);
+      const bills = (await dataSource.query(
+        `SELECT id, organizer_user_id, amount_minor, status, attempts, transaction_id
+           FROM tournament_fee_bills WHERE tournament_id = $1`,
+        [t.id],
+      )) as Record<string, unknown>[];
+      expect(bills).toHaveLength(1);
+      expect(bills[0]).toMatchObject({
+        organizer_user_id: organizerId,
+        amount_minor: '300',
+        status: 'paid',
+        attempts: 1,
+      });
+      const billId = String(bills[0]?.['id']);
+      expect(money.feeCharges.filter((charge) => charge.reference === billId)).toEqual([
+        expect.objectContaining({
+          payerUserId: organizerId,
+          amount: 300,
+          idempotencyKey: `tournament-fee-bill:${billId}:0`,
+        }),
+      ]);
+
+      // One bill per tournament; `none` owes nothing; a waiver names its reason.
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `INSERT INTO tournament_fee_bills (tournament_id, currency, amount_minor, status)
+             VALUES ($1, 'USD', 0, 'none')`,
+            [t.id],
+          ),
+        ),
+      ).toBe('23505');
+      expect(
+        await sqlstate(() =>
+          dataSource.query(`UPDATE tournament_fee_bills SET status = 'none' WHERE id = $1`, [
+            billId,
+          ]),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `UPDATE tournament_fee_bills SET status = 'waived', waived_reason = NULL WHERE id = $1`,
+            [billId],
+          ),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `INSERT INTO tournament_organizer_standings (user_id, standing) VALUES ($1, 'bogus')`,
+            [randomUUID()],
+          ),
+        ),
+      ).toBe('23514');
+    } finally {
+      money.fee = 0;
+      overrides.set('tournament.payment_rails', ['card', 'offline']);
+    }
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

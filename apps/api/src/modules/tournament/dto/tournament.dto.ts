@@ -429,3 +429,34 @@ export class TournamentOfflinePaymentDto {
   @Matches(/\S/u, { message: 'reference must not be blank' })
   reference!: string;
 }
+
+/**
+ * TASK-244h (q1362): which share a card checkout pays. Omitted, the caller's
+ * own; the entry's captain may name a partner's unpaid share.
+ */
+export class TournamentCheckoutDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'The share to pay: omitted for your own; the captain may name a partner’s unpaid share.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  paymentId?: string;
+}
+
+/** TASK-244h: one of an organizer's offline-fee bills. */
+export class TournamentFeeBillParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  billId!: string;
+}
+
+/** TASK-244h: why an administrator waives a fee bill (audited). */
+export class TournamentFeeBillWaiveDto {
+  @ApiProperty({ minLength: 1, maxLength: 500 })
+  @IsString()
+  @Length(1, 500)
+  @Matches(/\S/u, { message: 'reason must not be blank' })
+  reason!: string;
+}

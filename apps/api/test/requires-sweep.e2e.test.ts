@@ -553,6 +553,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * `TournamentEntriesController`, waived above: paying to enter is no tier's.
    */
   { controller: 'TournamentPaymentsController', handlers: 'all', reason: 'universal' },
+  /*
+   * TASK-244h · `TRN-5` (q1363). An organizer paying their own offline-fee bill
+   * on their saved card is billing: a lapsed plan or a switched-off flag must
+   * never keep anybody past due, so it is gated on nothing but the session.
+   */
+  { controller: 'MeTournamentsController', handlers: ['payFeeBill'], reason: 'acquisition' },
   // TASK-243e · `RST-4`. Answering the quote the venue sent on the organizer's own request.
   {
     controller: 'EventVenueQuoteController',

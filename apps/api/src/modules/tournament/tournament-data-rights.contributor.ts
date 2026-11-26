@@ -22,6 +22,10 @@
  *   entry withdrawn here, or of a tournament cancelled here, are decided by the
  *   tournament sweep (`undecidedPayments`): refunded in full, or by the
  *   cancellation rule, and the card refunds made through `RefundService`.
+ * - TASK-244h: a share they paid for a partner forgets them as its payer
+ *   (`paid_by_user_id`); their offline-fee bills are kept (a financial record
+ *   the ledger also holds) and forget them as organizer (`retained`); their
+ *   standing row is deleted (`removed`). The export lists their bills.
  *
  * ## Why this module is in `api-worker.module.ts`
  *
@@ -30,12 +34,13 @@
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import type { MyTournamentEntryView } from '@jeiger/contracts';
+import type { MyTournamentEntryView, TournamentFeeBillView } from '@jeiger/contracts';
 
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { TournamentStore, type Db } from './tournament.store.js';
-import { entryView } from './tournament-views.js';
+import { TournamentFeeBillStore } from './tournament-fee-bill.store.js';
+import { entryView, feeBillView } from './tournament-views.js';
 
 export const FORMER_PLAYER = 'Former player';
 
@@ -61,6 +66,8 @@ export interface TournamentExport {
     readonly createdAt: string;
   }[];
   readonly staff: readonly { readonly tournamentId: string; readonly role: string }[];
+  /** TASK-244h: the offline-fee bills of the tournaments they organize. */
+  readonly feeBills: readonly TournamentFeeBillView[];
 }
 
 type Raw = Record<string, unknown>;
@@ -75,6 +82,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
   constructor(
     private readonly registry: DataRightsRegistry,
     private readonly store: TournamentStore,
+    private readonly feeBills: TournamentFeeBillStore,
   ) {}
 
   onModuleInit(): void {
@@ -148,8 +156,9 @@ export class TournamentDataRightsContributor implements OnModuleInit {
            UPDATE tournament_entry_payments
               SET payer_user_id = CASE WHEN payer_user_id = $1 THEN NULL ELSE payer_user_id END,
                   verified_by = CASE WHEN verified_by = $1 THEN NULL ELSE verified_by END,
+                  paid_by_user_id = CASE WHEN paid_by_user_id = $1 THEN NULL ELSE paid_by_user_id END,
                   updated_at = now()
-            WHERE payer_user_id = $1 OR verified_by = $1 RETURNING 1)
+            WHERE payer_user_id = $1 OR verified_by = $1 OR paid_by_user_id = $1 RETURNING 1)
          SELECT count(*)::int AS n FROM changed`,
         [userId],
       );
@@ -195,6 +204,8 @@ export class TournamentDataRightsContributor implements OnModuleInit {
          SELECT count(*)::int AS n FROM changed`,
         [userId],
       );
+      const bills = await this.feeBills.forgetOrganizer(db, userId);
+      const standings = await this.feeBills.deleteStanding(db, userId);
       const results = await countOf(
         db,
         `WITH changed AS (
@@ -203,7 +214,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         [userId],
       );
       return {
-        removed: { tournament_staff: staff },
+        removed: { tournament_staff: staff, tournament_organizer_standings: standings },
         retained: {
           tournament_entry_members: members,
           tournament_entry_payments: payments,
@@ -215,6 +226,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
           tournament_rulesets: rulesets,
           tournament_audit: audit,
           tournament_results: results,
+          tournament_fee_bills: bills,
         },
       };
     });
@@ -229,6 +241,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
       this.store.paymentsOf(db, ids),
     ]);
     const organized = await this.store.tournamentsOrganizedBy(db, userId);
+    const bills = await this.feeBills.billsOf(db, userId);
     const staff = (await db.query(
       `SELECT tournament_id, role FROM tournament_staff WHERE user_id = $1 ORDER BY created_at`,
       [userId],
@@ -250,6 +263,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         tournamentId: String(row['tournament_id']),
         role: String(row['role']),
       })),
+      feeBills: bills.map(feeBillView),
     };
   }
 }

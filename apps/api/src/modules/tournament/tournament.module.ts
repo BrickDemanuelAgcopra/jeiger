@@ -16,6 +16,10 @@
  * and the fee through `FEE_ENGINE`; the payment outcome arrives as a domain
  * event (`TournamentPaymentListener`). `TournamentPaymentService` is exported
  * for `TournamentJobsModule`, which only `api-worker` imports.
+ *
+ * TASK-244h: `TournamentFeeBillService` bills organizers for the platform fees
+ * of offline entries through the same port's off-session half; exported for
+ * the same sweep.
  */
 
 import { Module } from '@nestjs/common';
@@ -29,6 +33,8 @@ import { TournamentStore } from './tournament.store.js';
 import { TournamentAdmissionService } from './tournament-admission.service.js';
 import { TournamentDataRightsContributor } from './tournament-data-rights.contributor.js';
 import { TournamentEntriesController } from './tournament-entries.controller.js';
+import { TournamentFeeBillStore } from './tournament-fee-bill.store.js';
+import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
 import { TournamentGate } from './tournament-gate.service.js';
 import { TournamentOrganizerService } from './tournament-organizer.service.js';
 import { TournamentPaymentListener } from './tournament-payment.listener.js';
@@ -56,12 +62,14 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentAdmissionService,
     TournamentPaymentService,
     TournamentPaymentListener,
+    TournamentFeeBillStore,
+    TournamentFeeBillService,
     TournamentRulesetService,
     TournamentOrganizerService,
     TournamentRegistrationService,
     TournamentReadService,
     TournamentDataRightsContributor,
   ],
-  exports: [TournamentPaymentService],
+  exports: [TournamentPaymentService, TournamentFeeBillService],
 })
 export class TournamentModule {}

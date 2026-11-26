@@ -19,6 +19,12 @@
  * paid share — a full refund, the platform fee by
  * `tournament.platform_fee_refundable` — and makes the card refunds after the
  * commit (`TournamentPaymentService`).
+ *
+ * **Fee bills** (TASK-244h, q1363): publishing a tournament with a priced
+ * division asks `TournamentFeeBillService.assertMayPublish` — refused while the
+ * organizer is past due on a fee bill, and, when the offline rail can pay a
+ * division at a fee above zero, refused without a saved card to bill. Nothing
+ * that runs a published tournament asks it.
  */
 
 import { Injectable } from '@nestjs/common';
@@ -51,6 +57,7 @@ import {
   type TournamentRow,
 } from './tournament.store.js';
 import { TournamentAdmissionService } from './tournament-admission.service.js';
+import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
 import {
   entryOfSource,
   planDivisionDraw,
@@ -118,6 +125,7 @@ export class TournamentOrganizerService {
     private readonly gate: TournamentGate,
     private readonly admission: TournamentAdmissionService,
     private readonly payments: TournamentPaymentService,
+    private readonly feeBills: TournamentFeeBillService,
   ) {}
 
   /* --------------------------------------------------------------- drafts */
@@ -247,6 +255,7 @@ export class TournamentOrganizerService {
         // oxlint-disable-next-line no-await-in-loop -- the first refusal is the one reported
         await this.assertDivision(db, actor, tournament, division, settings);
       }
+      await this.feeBills.assertMayPublish(db, actor.userId, tournament, divisions, now);
       const row = await this.store.moveTournament(db, tournamentId, 'draft', 'published', {
         settings,
         rulesetId: ruleset.id,

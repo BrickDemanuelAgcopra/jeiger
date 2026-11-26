@@ -57,7 +57,10 @@ import { DONATION_TRANSACTION_TYPE } from '../../donations/donation-billing.serv
 import { DonationPaymentAnnouncer } from '../../donations/donation-payment.announcer.js';
 import { VENUE_BOOKING_TRANSACTION_TYPE } from '../../venue-billing/venue-booking-billing.service.js';
 import { VenueBookingPaymentAnnouncer } from '../../venue-billing/venue-booking-payment.announcer.js';
-import { TOURNAMENT_ENTRY_TRANSACTION_TYPE } from '../../tournament-billing/tournament-entry-billing.service.js';
+import {
+  TOURNAMENT_ENTRY_TRANSACTION_TYPE,
+  TOURNAMENT_FEE_BILL_TRANSACTION_TYPE,
+} from '../../tournament-billing/tournament-entry-billing.service.js';
 import { TournamentEntryPaymentAnnouncer } from '../../tournament-billing/tournament-entry-payment.announcer.js';
 import { DUES_TRANSACTION_TYPE } from '../../dues/dues-billing.service.js';
 import { DuesPaymentAnnouncer } from '../../dues/dues-payment.announcer.js';
@@ -290,6 +293,8 @@ export class PaymentIntentWebhookHandler {
         VENUE_BOOKING_TRANSACTION_TYPE,
         // TASK-244c: and a tournament entry share's.
         TOURNAMENT_ENTRY_TRANSACTION_TYPE,
+        // TASK-244h: and an organizer's offline-fee bill's.
+        TOURNAMENT_FEE_BILL_TRANSACTION_TYPE,
         // P106b: and a partner statement's.
         PARTNER_STATEMENT_TRANSACTION_TYPE,
         // TASK-106j: and a data licence invoice's.
