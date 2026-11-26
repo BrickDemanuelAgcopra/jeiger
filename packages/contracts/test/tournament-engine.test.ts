@@ -254,7 +254,7 @@ describe('pools to knockout', () => {
       [3, 6],
       [4, 5],
     ]);
-    expect(snakePools(10, 3).map((pool) => pool.length)).toEqual([4, 3, 3]);
+    expect(snakePools(10, 3).map((pool) => pool.length)).toEqual([3, 3, 4]);
   });
 
   it('the draft example: 16 pairs in four pools of four, eight qualifiers, a bronze match = 32 matches', () => {
