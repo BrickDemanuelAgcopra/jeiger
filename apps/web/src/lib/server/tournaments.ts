@@ -1,0 +1,151 @@
+import 'server-only';
+
+/**
+ * Tournaments as the consumer pages read them (TASK-244e · `TRN-1`, `TRN-9`;
+ * feature map §14a; the API's `modules/tournament/README.md` routes table).
+ *
+ * - **Parsed, never cast**: every body goes through the strict contracts views
+ *   (`TournamentViewSchema`, `TournamentPublicEntryViewSchema`,
+ *   `TournamentStageViewSchema`, `MyTournamentEntryViewSchema`) or the manage
+ *   shape composed from them (`TournamentManageViewSchema`).
+ * - **A token goes with a public read when there is one**, and an expired one is
+ *   retried as a visitor, so a public page never becomes an error page.
+ * - **404 is an answer** (`null`): a draft, a switched-off sport or somebody
+ *   else's tournament. A list read that fails is an empty list with `ok: false`,
+ *   so a page can say "could not be read" rather than "you have none".
+ */
+
+import { cache } from 'react';
+import { z } from 'zod';
+import {
+  MyTournamentEntryViewSchema,
+  TournamentPublicEntryViewSchema,
+  TournamentStageViewSchema,
+  TournamentViewSchema,
+  type MyTournamentEntryView,
+  type TournamentPublicEntryView,
+  type TournamentStageView,
+  type TournamentView,
+} from '@jeiger/contracts';
+
+import {
+  TournamentManageViewSchema,
+  TournamentPageSchema,
+  type TournamentManageView,
+} from '@/lib/tournament-view';
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
+import { accessToken } from '@/lib/server/session';
+
+const tournamentPath = (tournamentId: string): string =>
+  `/tournaments/${encodeURIComponent(tournamentId)}`;
+
+function parsed<T>(path: string, schema: z.ZodType<T>, payload: unknown): T {
+  const result = schema.safeParse(payload);
+  if (!result.success) {
+    throw new Error(`The API answered ${path} with a shape this app does not recognise.`);
+  }
+  return result.data;
+}
+
+/** A `@Public()` read, as this viewer when signed in; `null` on a 404. */
+async function readPublic<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
+  const token = await accessToken();
+  const forward = await forwardedFromHeaders();
+  const attempt = async (withToken: string | undefined): Promise<T> =>
+    parsed(path, schema, await apiFetch<unknown>({ path, accessToken: withToken, forward }));
+  try {
+    return await attempt(token);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 404) return null;
+    if (error.status === 401 && token !== undefined) {
+      try {
+        return await attempt(undefined);
+      } catch (retry) {
+        if (retry instanceof ApiError && retry.status === 404) return null;
+        throw retry;
+      }
+    }
+    throw error;
+  }
+}
+
+/** A read of the caller's own; `null` signed out and on a 401/403/404. */
+async function readMine<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
+  const token = await accessToken();
+  if (token === undefined) return null;
+  try {
+    return parsed(
+      path,
+      schema,
+      await apiFetch<unknown>({ path, accessToken: token, forward: await forwardedFromHeaders() }),
+    );
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return null;
+    throw error;
+  }
+}
+
+/** `GET /tournaments/:id` — a published tournament and its divisions. Cached per request. */
+export const publicTournament = cache(
+  async (tournamentId: string): Promise<TournamentView | null> =>
+    readPublic(tournamentPath(tournamentId), TournamentViewSchema),
+);
+
+/** `GET …/divisions/:divisionId/entries` — by name only; none on a 404. */
+export async function divisionEntries(
+  tournamentId: string,
+  divisionId: string,
+): Promise<readonly TournamentPublicEntryView[]> {
+  return (
+    (await readPublic(
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/entries`,
+      z.array(TournamentPublicEntryViewSchema),
+    )) ?? []
+  );
+}
+
+/** `GET …/divisions/:divisionId/draw` — stages and matches; empty before the lock. */
+export async function divisionDraw(
+  tournamentId: string,
+  divisionId: string,
+): Promise<readonly TournamentStageView[]> {
+  return (
+    (await readPublic(
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/draw`,
+      z.array(TournamentStageViewSchema),
+    )) ?? []
+  );
+}
+
+export interface ListRead<T> {
+  readonly ok: boolean;
+  readonly items: readonly T[];
+}
+
+/** `GET /me/tournaments` — the tournaments this account organizes, newest first. */
+export async function myOrganizedTournaments(): Promise<ListRead<TournamentView>> {
+  try {
+    const page = await readMine('/me/tournaments?limit=100', TournamentPageSchema);
+    return page === null ? { ok: false, items: [] } : { ok: true, items: page.items };
+  } catch {
+    return { ok: false, items: [] };
+  }
+}
+
+/** `GET /me/tournament-entries` — every entry this account is on. Cached per request. */
+export const myTournamentEntries = cache(async (): Promise<ListRead<MyTournamentEntryView>> => {
+  try {
+    const items = await readMine('/me/tournament-entries', z.array(MyTournamentEntryViewSchema));
+    return items === null ? { ok: false, items: [] } : { ok: true, items };
+  } catch {
+    return { ok: false, items: [] };
+  }
+});
+
+/** `GET /me/tournaments/:id` — the organizer's read; `null` for anybody else. */
+export const manageTournament = cache(
+  async (tournamentId: string): Promise<TournamentManageView | null> =>
+    readMine(`/me/tournaments/${encodeURIComponent(tournamentId)}`, TournamentManageViewSchema),
+);

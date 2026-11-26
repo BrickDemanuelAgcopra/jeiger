@@ -31,7 +31,8 @@
     "dateModeSetUp": "Activar el Modo Cita",
     "themeToDark": "Cambiar al tema oscuro",
     "themeToLight": "Cambiar al tema claro",
-    "cards": "Tarjetas"
+    "cards": "Tarjetas",
+    "tournaments": "Torneos"
   },
   "home": {
     "title": "Encuentra el plan. Conviértelo en un evento.",
@@ -5518,5 +5519,321 @@
     "goneHeading": "Esta tarjeta no está disponible",
     "goneBody": "Su enlace se cerró, o nunca fue el enlace de una tarjeta.",
     "makeYourOwn": "Crea tu propia tarjeta"
+  },
+  "tournaments": {
+    "list": {
+      "heading": "Torneos",
+      "intro": "Los torneos que organizas y en los que te has inscrito.",
+      "create": "Crear un torneo",
+      "upgrade": "Organizar torneos forma parte de un plan de organizador de pago.",
+      "upgradeLink": "Ver planes",
+      "entries": "Tus inscripciones",
+      "organizing": "Organizas",
+      "couldNotRead": "No se pudo leer esta lista ahora. Actualiza para intentarlo de nuevo.",
+      "noneEntered": "Aún no te has inscrito en ningún torneo.",
+      "noneOrganized": "Aún no has creado ningún torneo."
+    },
+    "new": {
+      "heading": "Nuevo torneo",
+      "intro": "Empieza con el deporte, las fechas y un título. Después, las divisiones; luego, publica.",
+      "upgrade": "Organizar torneos forma parte de un plan de organizador de pago.",
+      "upgradeLink": "Ver planes",
+      "unavailable": "Los torneos aún no están disponibles aquí.",
+      "back": "Volver a torneos"
+    },
+    "status": {
+      "draft": "Borrador",
+      "published": "Publicado",
+      "registration_open": "Inscripción abierta",
+      "registration_closed": "Inscripción cerrada",
+      "draw_locked": "Cuadro sorteado",
+      "live": "En juego",
+      "completed": "Terminado",
+      "cancelled": "Cancelado",
+      "archived": "Archivado"
+    },
+    "sport": {
+      "pickleball": "Pickleball",
+      "tennis": "Tenis",
+      "table_tennis": "Tenis de mesa",
+      "volleyball": "Voleibol",
+      "basketball": "Baloncesto",
+      "golf": "Golf",
+      "bowling": "Bolos"
+    },
+    "entryKind": {
+      "singles": "Individual",
+      "doubles": "Dobles",
+      "team": "Equipo"
+    },
+    "format": {
+      "round_robin": "Todos contra todos",
+      "single_elimination": "Eliminación directa",
+      "pools_knockout": "Grupos y luego eliminatoria"
+    },
+    "admission": {
+      "pending_partner": "Esperando a la pareja",
+      "pending_payment": "Esperando el pago",
+      "waitlisted": "En lista de espera",
+      "offered": "Plaza ofrecida",
+      "confirmed": "Confirmada",
+      "withdrawn": "Retirada",
+      "disqualified": "Descalificada"
+    },
+    "denied": {
+      "plan": "Tu plan no incluye organizar torneos.",
+      "quota": "Has publicado todos los torneos que tu plan permite por ahora.",
+      "quotaUntil": "Has publicado todos los torneos que tu plan permite por ahora. Más a partir del {at, date, medium} a las {at, time, short}.",
+      "flag": "Los torneos aún no están disponibles.",
+      "geo": "Los torneos no están disponibles donde estás.",
+      "mode": "Esto necesita un modo que está desactivado en tu cuenta.",
+      "role": "Esto no está disponible para esta cuenta."
+    },
+    "refusal": {
+      "not_found": "No se encontró ese torneo o esa división.",
+      "transition": "El torneo ha cambiado desde que se mostró esta página. Actualiza para ver cómo está.",
+      "registration_closed": "La inscripción no está abierta en esta división.",
+      "already_entered": "Ya estás inscrito en esta división.",
+      "offer_expired": "Esa oferta ha caducado.",
+      "invite_expired": "Esa invitación ha caducado.",
+      "paid_entry_not_available": "La inscripción de pago llegará pronto. Una división con cuota aún no admite inscripciones.",
+      "no_ruleset": "Aún no hay un reglamento publicado para este deporte.",
+      "ruleset_mismatch": "Ese reglamento no es de este deporte.",
+      "invalid_settings": "No se pudo leer la configuración del reglamento.",
+      "invalid_format_settings": "Ese formato no se puede sortear. Los grupos necesitan plazas suficientes.",
+      "capacity_over_limit": "Esa capacidad supera lo que permite tu plan.",
+      "divisions_over_limit": "Son más divisiones de las que permite tu plan.",
+      "no_divisions": "Añade una división antes de publicar.",
+      "too_few_entries": "Cada división necesita al menos dos inscripciones confirmadas antes del sorteo.",
+      "partner_required": "Una inscripción de dobles necesita pareja.",
+      "partner_invalid": "No se puede nombrar a esa pareja aquí. Revisa el enlace y que no sea el tuyo.",
+      "window_invalid": "Revisa las fechas: el torneo debe terminar después de empezar."
+    },
+    "fieldErrors": {
+      "summary": "Revisa las casillas marcadas.",
+      "title": "Ponle un título al torneo (hasta 120 caracteres).",
+      "description": "La descripción debe tener menos de 4000 caracteres.",
+      "region": "Escribe el código de país de dos letras, como ES.",
+      "currency": "Escribe el código de moneda de tres letras, como EUR.",
+      "timezone": "Elige una zona horaria.",
+      "startDate": "Indica cuándo empieza.",
+      "endDate": "Indica cuándo termina, después de empezar.",
+      "sport": "Elige un deporte.",
+      "name": "Ponle un nombre a la división (hasta 80 caracteres).",
+      "entryKind": "Elige individual o dobles.",
+      "format": "Elige un formato.",
+      "capacity": "La capacidad es un número entero de 2 a 1024.",
+      "pools": "Los grupos son un número entero de 2 a 32.",
+      "qualifiersPerPool": "De 1 a 8 pasan de cada grupo.",
+      "entryFee": "Escribe la cuota como importe o déjala vacía para inscripción gratuita.",
+      "seed": "Un cabeza de serie es un número entero desde 1.",
+      "account": "Pega el enlace a su perfil.",
+      "role": "Elige un rol.",
+      "partnerAccount": "Elige a tu pareja o pega el enlace a su perfil.",
+      "confirm": "Confirma la cancelación.",
+      "reason": "El motivo debe tener menos de 500 caracteres."
+    },
+    "register": {
+      "teamLater": "Las inscripciones por equipos llegarán más adelante.",
+      "formLabel": "Inscribirse en {division}",
+      "partner": "Tu pareja",
+      "partnerFriend": "Un amigo",
+      "partnerFriendNone": "Elige un amigo",
+      "partnerAccount": "O pega el enlace al perfil de tu pareja",
+      "partnerAccountHint": "Recibe una invitación y confirma la inscripción.",
+      "fullWaitlist": "Todas las plazas están ocupadas. Al inscribirte entras en la lista de espera y se te ofrece una plaza cuando quede libre.",
+      "joinWaitlist": "Unirse a la lista de espera",
+      "registerDoubles": "Inscribirse e invitar a la pareja",
+      "register": "Inscribirse"
+    },
+    "entry": {
+      "member": "{name} · {role} · {status}",
+      "role": {
+        "captain": "capitán",
+        "partner": "pareja",
+        "player": "jugador"
+      },
+      "memberStatus": {
+        "invited": "invitado",
+        "accepted": "dentro",
+        "declined": "rechazó"
+      },
+      "inviteUntil": "La pareja tiene hasta el {at} para aceptar.",
+      "offerUntil": "La plaza se reserva hasta el {at}.",
+      "controlsLabel": "Tu inscripción",
+      "controls": {
+        "accept_partner": "Aceptar invitación",
+        "decline_partner": "Rechazar invitación",
+        "accept_offer": "Ocupar la plaza",
+        "withdraw": "Retirarse"
+      }
+    },
+    "draw": {
+      "none": "El cuadro aún no está listo.",
+      "final": "Final",
+      "semifinals": "Semifinales",
+      "quarterfinals": "Cuartos de final",
+      "round": "Ronda {round}",
+      "bracket": "Cuadro",
+      "bracketLabel": "Cuadro de {division}",
+      "thirdPlace": "Tercer puesto",
+      "poolsLabel": "Grupos de {division}",
+      "roundRobin": "Todos contra todos",
+      "pools": "Grupos",
+      "pool": "Grupo {pool}",
+      "versus": "contra",
+      "status": {
+        "unassigned": "Sin programar",
+        "scheduled": "Programado",
+        "called": "Llamado",
+        "in_progress": "En juego",
+        "awaiting_confirmation": "Pendiente de confirmar",
+        "disputed": "En disputa",
+        "final": "Final",
+        "void": "Anulado"
+      },
+      "seed": "Cabeza de serie {seed}",
+      "winnerOf": "Ganador de la ronda {round}, partido {match}",
+      "loserOf": "Perdedor de la ronda {round}, partido {match}",
+      "poolPlace": "Grupo {pool}, puesto {place}",
+      "unknown": "Por decidir",
+      "seedShort": "#{seed}",
+      "won": "(ganó)"
+    },
+    "form": {
+      "createLabel": "Nuevo torneo",
+      "editLabel": "Datos del torneo",
+      "sport": "Deporte",
+      "title": "Título",
+      "description": "Descripción",
+      "startDate": "Fecha de inicio",
+      "startTime": "Hora de inicio",
+      "endDate": "Fecha de fin",
+      "endTime": "Hora de fin",
+      "timezone": "Zona horaria",
+      "region": "País",
+      "regionHint": "Dos letras, como ES.",
+      "currency": "Moneda",
+      "currencyHint": "Tres letras, como EUR.",
+      "rulesNote": "Se aplica el reglamento publicado actual del deporte, que queda fijado en el torneo al publicarlo.",
+      "create": "Crear borrador",
+      "save": "Guardar datos"
+    },
+    "division": {
+      "addLabel": "Añadir una división",
+      "editLabel": "Editar {name}",
+      "name": "Nombre de la división",
+      "entryKind": "Inscripción",
+      "format": "Formato",
+      "capacity": "Plazas",
+      "entryFee": "Cuota de inscripción ({currency})",
+      "entryFeeHint": "Déjala vacía para inscripción gratuita.",
+      "pools": "Grupos",
+      "qualifiersPerPool": "Pasan de cada grupo",
+      "thirdPlace": "Jugar partido por el tercer puesto",
+      "add": "Añadir división",
+      "save": "Guardar división"
+    },
+    "manage": {
+      "heading": "Consola del organizador",
+      "saved": "Guardado.",
+      "lifecycleLabel": "Estado del torneo",
+      "viewPublic": "Ver página pública",
+      "lifecycle": "Estado",
+      "details": "Datos",
+      "divisions": "Divisiones",
+      "noDivisions": "Aún no hay divisiones.",
+      "places": "{taken} de {capacity} plazas ocupadas",
+      "addDivision": "Añadir una división",
+      "move": {
+        "publish": "Publicar",
+        "open": "Abrir inscripción",
+        "close": "Cerrar inscripción",
+        "draw": "Hacer el sorteo"
+      },
+      "next": {
+        "draft": "Un borrador solo lo ves tú. Añade al menos una división y publica.",
+        "published": "Publicado. Abre la inscripción cuando quieras recibir inscripciones.",
+        "registration_open": "Ya se pueden inscribir. Cierra la inscripción antes del sorteo.",
+        "registration_closed": "La inscripción está cerrada. Fija cabezas de serie si quieres y haz el sorteo, o vuelve a abrir la inscripción.",
+        "draw_locked": "El cuadro está hecho y publicado en la página del torneo.",
+        "live": "El torneo está en juego.",
+        "completed": "El torneo ha terminado.",
+        "cancelled": "El torneo se canceló.",
+        "archived": "El torneo está archivado."
+      },
+      "cancel": {
+        "start": "Cancelar torneo",
+        "label": "Cancelar el torneo",
+        "warning": "Cancelar termina el torneo para todos los inscritos. No se puede deshacer.",
+        "reason": "Motivo (opcional, lo verán los jugadores)",
+        "confirm": "Sí, cancelar el torneo",
+        "keep": "Mantenerlo"
+      },
+      "entrants": {
+        "heading": "Inscritos",
+        "none": "Aún no se ha inscrito nadie.",
+        "seed": "Cabeza de serie {seed}",
+        "seedLabel": "Cabeza de serie de {name}",
+        "seedFor": "Cabeza de serie · {name}",
+        "saveSeed": "Guardar"
+      },
+      "staff": {
+        "heading": "Equipo",
+        "none": "Aún no hay equipo.",
+        "unnamed": "Un miembro del equipo",
+        "addLabel": "Añadir al equipo",
+        "account": "Enlace al perfil",
+        "accountHint": "Pega el enlace al perfil de la persona.",
+        "role": "Rol",
+        "roles": {
+          "director": "Director",
+          "scorer": "Anotador",
+          "check_in": "Acreditación"
+        },
+        "add": "Añadir al equipo",
+        "remove": "Quitar a {name}"
+      }
+    },
+    "page": {
+      "organizedBy": "Organizado por {name}",
+      "manage": "Gestionar",
+      "rules": {
+        "heading": "Reglas",
+        "scoring": "Puntuación",
+        "scoringKind": {
+          "side_out": "Puntuación con saque",
+          "rally": "Puntuación rally"
+        },
+        "games": "Juegos",
+        "bestOf": "Al mejor de {games}",
+        "finalBestOf": "final al mejor de {games}",
+        "pointsToWin": "Puntos",
+        "points": "A {points}, con ventaja de {winBy}",
+        "cap": "con tope en {cap}",
+        "matchLength": "Duración del partido",
+        "minutes": "Unos {minutes} minutos"
+      },
+      "divisions": "Divisiones",
+      "noDivisions": "Aún no hay divisiones.",
+      "places": "{taken} de {capacity} plazas ocupadas",
+      "waitlisted": "{count, plural, one {# en espera} other {# en espera}}",
+      "free": "Inscripción gratuita",
+      "fee": "Inscripción {amount}",
+      "yourEntry": "Tu inscripción",
+      "paidSoon": "La inscripción de pago llegará pronto.",
+      "signInToRegister": "Inicia sesión para inscribirte",
+      "closedNote": {
+        "draft": "Aún no está publicado.",
+        "published": "La inscripción aún no se ha abierto.",
+        "registration_open": "La inscripción está abierta.",
+        "registration_closed": "La inscripción está cerrada. Lo siguiente es el sorteo.",
+        "draw_locked": "El cuadro está hecho.",
+        "live": "El torneo está en juego.",
+        "completed": "El torneo ha terminado.",
+        "cancelled": "El torneo se canceló.",
+        "archived": "El torneo está archivado."
+      }
+    }
   }
 }

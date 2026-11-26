@@ -190,6 +190,13 @@ const PUBLIC_PATTERNS: readonly RegExp[] = [
    * so a sponsored unit's link works for a visitor who is not signed in.
    */
   /^\/(businesses|products)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
+  /*
+   * TASK-244e · `TRN-9`: a tournament page opens in a browser with no install
+   * and no account — `GET /tournaments/:id` and its draw are `@Public()`. The
+   * list (`/tournaments`), `/tournaments/new` and the organizer's `/manage` are
+   * an account's own, so it is one exact shape, like the event page.
+   */
+  /^\/tournaments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
 ];
 
 /** Paths that are never redirected, whatever the session says. */

@@ -5106,3 +5106,168 @@ export async function configValue(key: string): Promise<unknown> {
     await client.end();
   }
 }
+
+/* ------------------------------------------ TASK-244e · tournaments (TRN-1) */
+
+/** The organizer cells a tournament run needs, each the shape of its kind (P51). */
+const TOURNAMENT_CELLS: readonly (readonly [string, unknown])[] = [
+  ['tournament.create', true],
+  ['tournament.max_entrants', { limit: 64 }],
+  ['tournament.divisions_max', { limit: 4 }],
+  ['tournaments.per_month', { limit: null, period: 'monthly' }],
+];
+
+const TOURNAMENT_FLAGS = ['tournaments', 'tournaments_pickleball'] as const;
+
+/** What `allowTournaments` found, so `restoreTournaments` puts it back. */
+export interface TournamentsRestore {
+  readonly flags: Readonly<Record<string, string>>;
+  readonly cells: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Everything a fresh database gives nobody, for one organizer (TASK-244e):
+ *
+ * - **`user_type = 'organizer'`** — the tournament keys are organizer-audience
+ *   (`TRN-1`, q1355) and PDD §6 resolves plans by user type. Set **before the
+ *   account signs in**: the audience is a claim on the access token.
+ * - **The four cells on `organizer_starter`** and an admin-store subscription to
+ *   it, as an operator comping a plan would (`seedOrganizer` in the business
+ *   suite) — there is no default organizer plan (q219).
+ * - **`tournaments` and `tournaments_pickleball`**, which ship off.
+ */
+export async function allowTournaments(organizerUserId: string): Promise<TournamentsRestore> {
+  const flags: Record<string, string> = {};
+  for (const key of TOURNAMENT_FLAGS) {
+    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    flags[key] = await flagStateOf(key);
+  }
+  const cells: Record<string, unknown> = {};
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'organizer' WHERE id = $1`, [organizerUserId]);
+    for (const [featureKey, value] of TOURNAMENT_CELLS) {
+      // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+      const before = await client.query<{ value_json: unknown }>(
+        `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+          WHERE p.slug = 'organizer_starter' AND e.feature_key = $1`,
+        [featureKey],
+      );
+      cells[featureKey] = before.rows[0]?.value_json ?? null;
+      // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE slug = 'organizer_starter'
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+    await client.query(
+      `INSERT INTO user_subscriptions (user_id, plan_id, status, store)
+       SELECT $1, id, 'active', 'admin' FROM plans WHERE slug = 'organizer_starter'`,
+      [organizerUserId],
+    );
+  } finally {
+    await client.end();
+  }
+  for (const key of TOURNAMENT_FLAGS) {
+    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    await setFlagState(key, 'enabled');
+  }
+  await redisDel([`entitlement:v1:${organizerUserId}`, `rbac:v1:${organizerUserId}`]);
+  return { flags, cells };
+}
+
+/** Flags and cells back as `allowTournaments` found them; the organizer's subscriptions gone. */
+export async function restoreTournaments(
+  restore: TournamentsRestore,
+  organizerUserId?: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    for (const [featureKey, value] of Object.entries(restore.cells)) {
+      // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+      await (value === null
+        ? client.query(
+            `DELETE FROM entitlements WHERE feature_key = $1
+               AND plan_id IN (SELECT id FROM plans WHERE slug = 'organizer_starter')`,
+            [featureKey],
+          )
+        : client.query(
+            `UPDATE entitlements SET value_json = $2::jsonb WHERE feature_key = $1
+               AND plan_id IN (SELECT id FROM plans WHERE slug = 'organizer_starter')`,
+            [featureKey, JSON.stringify(value)],
+          ));
+    }
+    if (organizerUserId !== undefined) {
+      await client.query(`DELETE FROM user_subscriptions WHERE user_id = $1`, [organizerUserId]);
+    }
+  } finally {
+    await client.end();
+  }
+  for (const [key, state] of Object.entries(restore.flags)) {
+    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    await restoreFlagState(key, state);
+  }
+  if (organizerUserId !== undefined) await redisDel([`entitlement:v1:${organizerUserId}`]);
+}
+
+/** A tournament as stored, by its (run-unique) title: what the console's presses wrote. */
+export async function tournamentByTitle(
+  title: string,
+): Promise<{ readonly id: string; readonly status: string } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; status: string }>(
+      `SELECT id, status FROM tournaments WHERE title = $1`,
+      [title],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** Each entry of a tournament as stored: its name, admission and draw seed. */
+export async function tournamentEntriesOf(
+  tournamentId: string,
+): Promise<{ displayName: string; admission: string; seed: number | null }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      display_name: string;
+      admission: string;
+      seed: number | null;
+    }>(
+      `SELECT e.display_name, e.admission, e.seed
+         FROM tournament_entries e JOIN tournament_divisions d ON d.id = e.division_id
+        WHERE d.tournament_id = $1
+        ORDER BY e.created_at`,
+      [tournamentId],
+    );
+    return rows.map((row) => ({
+      displayName: row.display_name,
+      admission: row.admission,
+      seed: row.seed,
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** How many matches the locked draw wrote for a tournament. */
+export async function tournamentMatchCount(tournamentId: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ count: string }>(
+      `SELECT count(*) FROM tournament_matches m
+         JOIN tournament_stages s ON s.id = m.stage_id
+         JOIN tournament_divisions d ON d.id = s.division_id
+        WHERE d.tournament_id = $1`,
+      [tournamentId],
+    );
+    return Number(rows[0]?.count ?? 0);
+  } finally {
+    await client.end();
+  }
+}

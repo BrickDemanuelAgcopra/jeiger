@@ -1,0 +1,319 @@
+/**
+ * TASK-244e · tournaments on the web (`TRN-1`, `TRN-9`; feature map §14a).
+ *
+ * One pickleball doubles tournament, from an empty console to a drawn bracket,
+ * asserting what the server stored after every press:
+ *
+ * 1. **The organizer** (an organizer account on a comped `organizer_starter`
+ *    plan, `allowTournaments`) drafts it at `/tournaments/new`, adds a free
+ *    single-elimination doubles division, publishes and opens registration.
+ * 2. **Two players register free**: Ana enters naming Bea by her profile link
+ *    (the entry waits for her), and Bea accepts on the tournament page — the
+ *    entry is confirmed. A second team (Cy and Dee) enters through the API,
+ *    because a draw needs two confirmed entries per division.
+ * 3. **The organizer closes registration and locks the draw**, and the public
+ *    page draws the bracket — a final between the two teams, by name.
+ * 4. A signed-out visitor reads the page and is asked to sign in to register.
+ *
+ * Grants its own flags (`tournaments`, `tournaments_pickleball`) and plan cells
+ * and puts them back as found. The run's tournament stays behind under its
+ * prefix: `tournament_audit` is append-only by trigger, so its rows cannot be
+ * deleted (the TASK-106f rule for append-only children).
+ */
+
+/* oxlint-disable no-await-in-loop -- one tournament, driven in sequence. */
+
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+
+import {
+  API_REQUIRED,
+  API_URL,
+  apiIsUp,
+  freshAccount,
+  hydrated,
+  registerThroughForm,
+} from './support/api';
+import {
+  allowTournaments,
+  cleanUpAccounts,
+  DATABASE_REQUIRED,
+  databaseIsLocal,
+  markEmailVerified,
+  restoreTournaments,
+  seedProfileRow,
+  tournamentByTitle,
+  tournamentEntriesOf,
+  tournamentMatchCount,
+  userIdByDisplayName,
+  type TournamentsRestore,
+} from './support/fixtures';
+
+const PREFIX = 'p244etrn';
+const RUN = Date.now().toString(36);
+const TITLE = `${PREFIX} Open ${RUN}`;
+const DIVISION = 'Open doubles';
+const API = `${API_URL}/api/v1`;
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
+let restore: TournamentsRestore | undefined;
+let organizerId = '';
+let organizer: Page;
+let ana: Page;
+let bea: Page;
+let beaId = '';
+let tournamentId = '';
+
+interface ApiAccount {
+  readonly userId: string;
+  readonly token: string;
+}
+
+async function newPerson(browser: Browser): Promise<Page> {
+  const context = await browser.newContext();
+  return context.newPage();
+}
+
+async function signUp(page: Page, name: string): Promise<{ userId: string; displayName: string }> {
+  const account = freshAccount();
+  account.displayName = `${PREFIX} ${name} ${account.displayName}`;
+  await registerThroughForm(page, account);
+  const userId = await userIdByDisplayName(account.displayName);
+  await seedProfileRow(userId);
+  return { userId, displayName: account.displayName };
+}
+
+/** Register through the API: an account that never needs a browser. */
+async function registerByApi(
+  name: string,
+): Promise<ApiAccount & { email: string; password: string }> {
+  const account = freshAccount();
+  const displayName = `${PREFIX} ${name} ${account.displayName}`;
+  const response = await fetch(`${API}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: account.email, password: account.password, displayName }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  expect(response.ok, `register ${response.status}`).toBe(true);
+  const session = (await response.json()) as { tokens: { accessToken: string } };
+  const userId = await userIdByDisplayName(displayName);
+  await markEmailVerified(userId);
+  await seedProfileRow(userId);
+  return { userId, token: session.tokens.accessToken, ...account };
+}
+
+async function apiPost(path: string, token: string, body: unknown = {}): Promise<unknown> {
+  const response = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Idempotency-Key': crypto.randomUUID(),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
+  });
+  expect(response.ok, `${path} ${response.status}`).toBe(true);
+  return response.json();
+}
+
+async function signInThroughForm(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/login');
+  const form = page
+    .locator('form')
+    .filter({ has: page.getByRole('button', { name: /^sign in$/iu }) });
+  await form.getByLabel(/email/iu).fill(email);
+  await form.getByLabel(/password/iu).fill(password);
+  await form.getByRole('button', { name: /^sign in$/iu }).click();
+  await expect(page).toHaveURL(`${new URL(page.url()).origin}/`, { timeout: 60_000 });
+}
+
+/** Fill a box until it holds the value — WebKit can leave an input empty (P88d). */
+async function fill(scope: Locator, label: string, value: string): Promise<void> {
+  const box = scope.getByLabel(label, { exact: true });
+  await expect(async () => {
+    await box.fill(value);
+    await expect(box).toHaveValue(value);
+  }).toPass({ timeout: 30_000 });
+}
+
+async function statusIs(expected: string): Promise<void> {
+  await expect
+    .poll(async () => (await tournamentByTitle(TITLE))?.status, { timeout: 30_000 })
+    .toBe(expected);
+}
+
+async function expectAccessible(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(TAGS)
+    .disableRules(['color-contrast'])
+    .analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+}
+
+test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e)', () => {
+  test.describe.configure({ mode: 'serial', timeout: 180_000 });
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(240_000);
+    test.skip(!(await apiIsUp()), API_REQUIRED);
+    test.skip(!(await databaseIsLocal()), DATABASE_REQUIRED);
+    await cleanUpAccounts(PREFIX);
+
+    // The organizer is promoted before signing in: the audience is a token claim.
+    const owner = await registerByApi('organizer');
+    organizerId = owner.userId;
+    restore = await allowTournaments(organizerId);
+    organizer = await newPerson(browser);
+    await signInThroughForm(organizer, owner.email, owner.password);
+
+    ana = await newPerson(browser);
+    bea = await newPerson(browser);
+    await signUp(ana, 'Ana');
+    beaId = (await signUp(bea, 'Bea')).userId;
+  });
+
+  test.afterAll(async () => {
+    if (restore !== undefined) await restoreTournaments(restore, organizerId);
+    for (const page of [organizer, ana, bea]) await page?.context().close();
+    await cleanUpAccounts(PREFIX);
+  });
+
+  test('the organizer drafts a doubles tournament, publishes it and opens registration', async () => {
+    await organizer.goto('/tournaments/new');
+    const draft = organizer.getByRole('form', { name: 'New tournament' });
+    await hydrated(organizer, 'form[aria-label="New tournament"] button[type="submit"]');
+    await expect(draft.getByLabel('Sport', { exact: true })).toHaveValue('pickleball');
+    await fill(draft, 'Title', TITLE);
+    await draft.getByRole('button', { name: 'Create draft' }).click();
+
+    await organizer.waitForURL(/\/tournaments\/[0-9a-f-]{36}\/manage$/u, { timeout: 60_000 });
+    const stored = await tournamentByTitle(TITLE);
+    expect(stored?.status).toBe('draft');
+    tournamentId = stored?.id ?? '';
+
+    const add = organizer.getByRole('form', { name: 'Add a division' }).filter({ visible: true });
+    await hydrated(organizer, 'form[aria-label="Add a division"] button[type="submit"]');
+    await fill(add, 'Division name', DIVISION);
+    await add.getByLabel('Entry', { exact: true }).selectOption('doubles');
+    await add.getByLabel('Format', { exact: true }).selectOption('single_elimination');
+    await fill(add, 'Places', '8');
+    await add.getByRole('button', { name: 'Add division' }).click();
+    await expect(
+      organizer
+        .getByTestId('manage-division')
+        .filter({ visible: true })
+        .getByRole('heading', { name: DIVISION }),
+    ).toBeVisible({ timeout: 30_000 });
+
+    const lifecycle = organizer
+      .getByRole('form', { name: 'Tournament status' })
+      .filter({ visible: true });
+    await lifecycle.getByRole('button', { name: 'Publish' }).click();
+    await statusIs('published');
+    await expect(lifecycle.getByRole('button', { name: 'Open registration' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await lifecycle.getByRole('button', { name: 'Open registration' }).click();
+    await statusIs('registration_open');
+    await expectAccessible(organizer);
+  });
+
+  test('a signed-out visitor reads the page and is asked to sign in to register', async ({
+    browser,
+  }) => {
+    const visitor = await newPerson(browser);
+    try {
+      await visitor.goto(`/tournaments/${tournamentId}`);
+      const main = visitor.getByRole('main');
+      await expect(main.getByRole('heading', { level: 1, name: TITLE })).toBeVisible();
+      await expect(main.getByTestId('tournament-rules')).toContainText('Best of 3');
+      await expect(main.getByTestId('division-fee')).toHaveText('Free entry');
+      await expect(main.getByRole('link', { name: 'Sign in to register' })).toBeVisible();
+      await expect(main.getByTestId('tournament-register')).toHaveCount(0);
+    } finally {
+      await visitor.context().close();
+    }
+  });
+
+  test('two players register free: Ana names Bea, and Bea accepts', async () => {
+    await ana.goto(`/tournaments/${tournamentId}`);
+    const register = ana
+      .getByRole('form', { name: `Register for ${DIVISION}` })
+      .filter({ visible: true });
+    await hydrated(ana, '[data-testid="tournament-register"] button[type="submit"]');
+    const origin = new URL(ana.url()).origin;
+    await fill(register, 'Or paste your partner’s profile link', `${origin}/u/${beaId}`);
+    await register.getByRole('button', { name: 'Register and invite partner' }).click();
+
+    const anaEntry = ana.getByTestId('tournament-my-entry').filter({ visible: true });
+    await expect(anaEntry).toHaveAttribute('data-admission', 'pending_partner', {
+      timeout: 30_000,
+    });
+    await expect
+      .poll(async () => (await tournamentEntriesOf(tournamentId)).map((entry) => entry.admission))
+      .toEqual(['pending_partner']);
+
+    await bea.goto(`/tournaments/${tournamentId}`);
+    await hydrated(bea, '[data-testid="tournament-my-entry"] button[type="submit"]');
+    const beaEntry = bea.getByTestId('tournament-my-entry').filter({ visible: true });
+    await beaEntry.getByRole('button', { name: 'Accept invitation' }).click();
+    await expect(beaEntry).toHaveAttribute('data-admission', 'confirmed', { timeout: 30_000 });
+    await expect
+      .poll(async () => (await tournamentEntriesOf(tournamentId)).map((entry) => entry.admission))
+      .toEqual(['confirmed']);
+    await expectAccessible(bea);
+  });
+
+  test('the organizer closes registration, locks the draw, and the bracket is drawn', async () => {
+    // A second confirmed team, through the API: a draw needs two per division.
+    const cy = await registerByApi('Cy');
+    const dee = await registerByApi('Dee');
+    const view = (await (
+      await fetch(`${API}/tournaments/${tournamentId}`, { signal: AbortSignal.timeout(30_000) })
+    ).json()) as { divisions: { id: string }[] };
+    const divisionId = view.divisions[0]?.id ?? '';
+    const entry = (await apiPost(
+      `/tournaments/${tournamentId}/divisions/${divisionId}/entries`,
+      cy.token,
+      { partnerUserId: dee.userId },
+    )) as { id: string };
+    await apiPost(`/tournaments/${tournamentId}/entries/${entry.id}/partner/accept`, dee.token);
+    await expect
+      .poll(async () => (await tournamentEntriesOf(tournamentId)).map((row) => row.admission))
+      .toEqual(['confirmed', 'confirmed']);
+
+    await organizer.goto(`/tournaments/${tournamentId}/manage`);
+    const lifecycle = organizer
+      .getByRole('form', { name: 'Tournament status' })
+      .filter({ visible: true });
+    await hydrated(organizer, 'form[aria-label="Tournament status"] button[type="submit"]');
+    await lifecycle.getByRole('button', { name: 'Close registration' }).click();
+    await statusIs('registration_closed');
+    await expect(lifecycle.getByRole('button', { name: 'Lock the draw' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await lifecycle.getByRole('button', { name: 'Lock the draw' }).click();
+    await statusIs('draw_locked');
+    // Two entries: one match, and each entry carries its draw seed.
+    await expect.poll(async () => tournamentMatchCount(tournamentId)).toBe(1);
+    const entries = await tournamentEntriesOf(tournamentId);
+    expect(entries.map((row) => row.seed ?? 0).toSorted((a, b) => a - b)).toEqual([1, 2]);
+
+    await ana.goto(`/tournaments/${tournamentId}`);
+    const bracket = ana
+      .getByRole('region', { name: `${DIVISION} bracket` })
+      .filter({ visible: true });
+    await expect(bracket).toBeVisible();
+    const final = bracket.getByTestId('bracket-round');
+    await expect(final.getByRole('heading', { name: 'Final' })).toBeVisible();
+    const match = final.getByTestId('tournament-match');
+    for (const row of entries) await expect(match).toContainText(row.displayName);
+    await expect(ana.getByTestId('tournament-status')).toHaveAttribute(
+      'data-status',
+      'draw_locked',
+    );
+    await expectAccessible(ana);
+  });
+});

@@ -154,6 +154,14 @@ export async function ConsumerHeader({
             {t('practice')}
           </Link>
         </li>
+        {/* TASK-244e · `TRN-9`: only while `tournaments` is on. */}
+        {flags['tournaments'] === true ? (
+          <li>
+            <Link href="/tournaments" className={MENU_LINK}>
+              {t('tournaments')}
+            </Link>
+          </li>
+        ) : null}
         {flags['greeting_cards'] === true ? (
           <li>
             <Link href="/cards" className={MENU_LINK}>

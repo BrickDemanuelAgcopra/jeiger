@@ -31,7 +31,8 @@
     "dateModeSetUp": "Set up Date Mode",
     "themeToDark": "Switch to dark theme",
     "themeToLight": "Switch to light theme",
-    "cards": "Greeting cards"
+    "cards": "Greeting cards",
+    "tournaments": "Tournaments"
   },
   "home": {
     "title": "Find the thing. Make it an event.",
@@ -5518,5 +5519,321 @@
     "goneHeading": "This card is not available",
     "goneBody": "Its link has ended, or it was never a card’s link.",
     "makeYourOwn": "Make your own card"
+  },
+  "tournaments": {
+    "list": {
+      "heading": "Tournaments",
+      "intro": "Tournaments you organize and the ones you have entered.",
+      "create": "Create a tournament",
+      "upgrade": "Running tournaments is part of a paid organizer plan.",
+      "upgradeLink": "See plans",
+      "entries": "Your entries",
+      "organizing": "You organize",
+      "couldNotRead": "This list could not be read just now. Refresh to try again.",
+      "noneEntered": "You have not entered a tournament yet.",
+      "noneOrganized": "You have not created a tournament yet."
+    },
+    "new": {
+      "heading": "New tournament",
+      "intro": "Start with the sport, the dates and a title. Divisions come next, then publish.",
+      "upgrade": "Running tournaments is part of a paid organizer plan.",
+      "upgradeLink": "See plans",
+      "unavailable": "Tournaments are not available here yet.",
+      "back": "Back to tournaments"
+    },
+    "status": {
+      "draft": "Draft",
+      "published": "Published",
+      "registration_open": "Registration open",
+      "registration_closed": "Registration closed",
+      "draw_locked": "Draw made",
+      "live": "Live",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "archived": "Archived"
+    },
+    "sport": {
+      "pickleball": "Pickleball",
+      "tennis": "Tennis",
+      "table_tennis": "Table tennis",
+      "volleyball": "Volleyball",
+      "basketball": "Basketball",
+      "golf": "Golf",
+      "bowling": "Bowling"
+    },
+    "entryKind": {
+      "singles": "Singles",
+      "doubles": "Doubles",
+      "team": "Team"
+    },
+    "format": {
+      "round_robin": "Round robin",
+      "single_elimination": "Single elimination",
+      "pools_knockout": "Pools, then knockout"
+    },
+    "admission": {
+      "pending_partner": "Waiting for partner",
+      "pending_payment": "Waiting for payment",
+      "waitlisted": "On the waitlist",
+      "offered": "Place offered",
+      "confirmed": "Confirmed",
+      "withdrawn": "Withdrawn",
+      "disqualified": "Disqualified"
+    },
+    "denied": {
+      "plan": "Your plan doesn’t include running tournaments.",
+      "quota": "You’ve published all the tournaments your plan allows for now.",
+      "quotaUntil": "You’ve published all the tournaments your plan allows for now. More from {at, date, medium} {at, time, short}.",
+      "flag": "Tournaments aren’t available yet.",
+      "geo": "Tournaments aren’t available where you are.",
+      "mode": "This needs a mode that is switched off on your account.",
+      "role": "This isn’t available to this account."
+    },
+    "refusal": {
+      "not_found": "That tournament or division could not be found.",
+      "transition": "The tournament has moved on since this page was drawn. Refresh to see where it stands.",
+      "registration_closed": "Registration isn’t open for this division.",
+      "already_entered": "You are already entered in this division.",
+      "offer_expired": "That offer has lapsed.",
+      "invite_expired": "That invitation has lapsed.",
+      "paid_entry_not_available": "Paid entry opens soon. A division with a fee can’t take entries yet.",
+      "no_ruleset": "There is no published rule set for this sport yet.",
+      "ruleset_mismatch": "That rule set is not for this sport.",
+      "invalid_settings": "The rule set’s settings could not be read.",
+      "invalid_format_settings": "Those format settings can’t be drawn. Pools need enough places for every pool.",
+      "capacity_over_limit": "That capacity is more than your plan allows.",
+      "divisions_over_limit": "That is more divisions than your plan allows.",
+      "no_divisions": "Add a division before publishing.",
+      "too_few_entries": "Every division needs at least two confirmed entries before the draw.",
+      "partner_required": "A doubles entry needs a partner.",
+      "partner_invalid": "That partner can’t be named here. Check the link, and that it isn’t your own.",
+      "window_invalid": "Check the dates: the tournament must end after it starts."
+    },
+    "fieldErrors": {
+      "summary": "Check the highlighted boxes.",
+      "title": "Give the tournament a title (up to 120 characters).",
+      "description": "Keep the description under 4,000 characters.",
+      "region": "Enter the two-letter country code, such as US.",
+      "currency": "Enter the three-letter currency code, such as USD.",
+      "timezone": "Choose a time zone.",
+      "startDate": "Enter when it starts.",
+      "endDate": "Enter when it ends, after it starts.",
+      "sport": "Choose a sport.",
+      "name": "Give the division a name (up to 80 characters).",
+      "entryKind": "Choose singles or doubles.",
+      "format": "Choose a format.",
+      "capacity": "Capacity is a whole number from 2 to 1,024.",
+      "pools": "Pools are a whole number from 2 to 32.",
+      "qualifiersPerPool": "Between 1 and 8 go through from each pool.",
+      "entryFee": "Enter the fee as an amount, or leave it empty for free entry.",
+      "seed": "A seed is a whole number from 1.",
+      "account": "Paste their profile link.",
+      "role": "Choose a role.",
+      "partnerAccount": "Choose your partner, or paste their profile link.",
+      "confirm": "Confirm the cancellation.",
+      "reason": "Keep the reason under 500 characters."
+    },
+    "register": {
+      "teamLater": "Team entries open later.",
+      "formLabel": "Register for {division}",
+      "partner": "Your partner",
+      "partnerFriend": "A friend",
+      "partnerFriendNone": "Choose a friend",
+      "partnerAccount": "Or paste your partner’s profile link",
+      "partnerAccountHint": "They are invited and confirm the entry themselves.",
+      "fullWaitlist": "Every place is taken. Registering puts you on the waitlist, and a place is offered when one frees up.",
+      "joinWaitlist": "Join the waitlist",
+      "registerDoubles": "Register and invite partner",
+      "register": "Register"
+    },
+    "entry": {
+      "member": "{name} · {role} · {status}",
+      "role": {
+        "captain": "captain",
+        "partner": "partner",
+        "player": "player"
+      },
+      "memberStatus": {
+        "invited": "invited",
+        "accepted": "in",
+        "declined": "declined"
+      },
+      "inviteUntil": "The partner has until {at} to accept.",
+      "offerUntil": "The place is held until {at}.",
+      "controlsLabel": "Your entry",
+      "controls": {
+        "accept_partner": "Accept invitation",
+        "decline_partner": "Decline invitation",
+        "accept_offer": "Take the place",
+        "withdraw": "Withdraw"
+      }
+    },
+    "draw": {
+      "none": "The draw is not ready yet.",
+      "final": "Final",
+      "semifinals": "Semifinals",
+      "quarterfinals": "Quarterfinals",
+      "round": "Round {round}",
+      "bracket": "Bracket",
+      "bracketLabel": "{division} bracket",
+      "thirdPlace": "Third place",
+      "poolsLabel": "{division} pools",
+      "roundRobin": "Round robin",
+      "pools": "Pools",
+      "pool": "Pool {pool}",
+      "versus": "versus",
+      "status": {
+        "unassigned": "Not scheduled",
+        "scheduled": "Scheduled",
+        "called": "Called",
+        "in_progress": "In progress",
+        "awaiting_confirmation": "Awaiting confirmation",
+        "disputed": "Disputed",
+        "final": "Final",
+        "void": "Void"
+      },
+      "seed": "Seed {seed}",
+      "winnerOf": "Winner of round {round}, match {match}",
+      "loserOf": "Loser of round {round}, match {match}",
+      "poolPlace": "Pool {pool}, place {place}",
+      "unknown": "To be decided",
+      "seedShort": "#{seed}",
+      "won": "(won)"
+    },
+    "form": {
+      "createLabel": "New tournament",
+      "editLabel": "Tournament details",
+      "sport": "Sport",
+      "title": "Title",
+      "description": "Description",
+      "startDate": "Start date",
+      "startTime": "Start time",
+      "endDate": "End date",
+      "endTime": "End time",
+      "timezone": "Time zone",
+      "region": "Country",
+      "regionHint": "Two letters, such as US.",
+      "currency": "Currency",
+      "currencyHint": "Three letters, such as USD.",
+      "rulesNote": "The sport’s current published rule set applies, and is frozen onto the tournament when you publish.",
+      "create": "Create draft",
+      "save": "Save details"
+    },
+    "division": {
+      "addLabel": "Add a division",
+      "editLabel": "Edit {name}",
+      "name": "Division name",
+      "entryKind": "Entry",
+      "format": "Format",
+      "capacity": "Places",
+      "entryFee": "Entry fee ({currency})",
+      "entryFeeHint": "Leave empty for free entry.",
+      "pools": "Pools",
+      "qualifiersPerPool": "Through from each pool",
+      "thirdPlace": "Play a third-place match",
+      "add": "Add division",
+      "save": "Save division"
+    },
+    "manage": {
+      "heading": "Organizer console",
+      "saved": "Saved.",
+      "lifecycleLabel": "Tournament status",
+      "viewPublic": "View public page",
+      "lifecycle": "Status",
+      "details": "Details",
+      "divisions": "Divisions",
+      "noDivisions": "No divisions yet.",
+      "places": "{taken} of {capacity} places held",
+      "addDivision": "Add a division",
+      "move": {
+        "publish": "Publish",
+        "open": "Open registration",
+        "close": "Close registration",
+        "draw": "Lock the draw"
+      },
+      "next": {
+        "draft": "A draft is yours alone. Add at least one division, then publish.",
+        "published": "Published. Open registration when you are ready to take entries.",
+        "registration_open": "Players can register now. Close registration before the draw.",
+        "registration_closed": "Registration is closed. Set seeds if you want, then lock the draw, or reopen registration.",
+        "draw_locked": "The draw is made and published on the tournament page.",
+        "live": "The tournament is under way.",
+        "completed": "The tournament is over.",
+        "cancelled": "The tournament was cancelled.",
+        "archived": "The tournament is archived."
+      },
+      "cancel": {
+        "start": "Cancel tournament",
+        "label": "Cancel the tournament",
+        "warning": "Cancelling ends the tournament for everybody entered. It can’t be undone.",
+        "reason": "Reason (optional, shown to players)",
+        "confirm": "Yes, cancel the tournament",
+        "keep": "Keep it"
+      },
+      "entrants": {
+        "heading": "Entrants",
+        "none": "Nobody has entered yet.",
+        "seed": "Seed {seed}",
+        "seedLabel": "Seed for {name}",
+        "seedFor": "Seed · {name}",
+        "saveSeed": "Save seed"
+      },
+      "staff": {
+        "heading": "Staff",
+        "none": "No staff yet.",
+        "unnamed": "A staff member",
+        "addLabel": "Add staff",
+        "account": "Profile link",
+        "accountHint": "Paste the person’s profile link.",
+        "role": "Role",
+        "roles": {
+          "director": "Director",
+          "scorer": "Scorer",
+          "check_in": "Check-in"
+        },
+        "add": "Add staff",
+        "remove": "Remove {name}"
+      }
+    },
+    "page": {
+      "organizedBy": "Organized by {name}",
+      "manage": "Manage",
+      "rules": {
+        "heading": "Rules",
+        "scoring": "Scoring",
+        "scoringKind": {
+          "side_out": "Side-out scoring",
+          "rally": "Rally scoring"
+        },
+        "games": "Games",
+        "bestOf": "Best of {games}",
+        "finalBestOf": "final best of {games}",
+        "pointsToWin": "Points",
+        "points": "First to {points}, win by {winBy}",
+        "cap": "capped at {cap}",
+        "matchLength": "Match length",
+        "minutes": "About {minutes} minutes"
+      },
+      "divisions": "Divisions",
+      "noDivisions": "No divisions yet.",
+      "places": "{taken} of {capacity} places held",
+      "waitlisted": "{count, plural, one {# waiting} other {# waiting}}",
+      "free": "Free entry",
+      "fee": "Entry {amount}",
+      "yourEntry": "Your entry",
+      "paidSoon": "Paid entry opens soon.",
+      "signInToRegister": "Sign in to register",
+      "closedNote": {
+        "draft": "Not published yet.",
+        "published": "Registration hasn’t opened yet.",
+        "registration_open": "Registration is open.",
+        "registration_closed": "Registration is closed. The draw comes next.",
+        "draw_locked": "The draw is made.",
+        "live": "The tournament is under way.",
+        "completed": "The tournament is over.",
+        "cancelled": "The tournament was cancelled.",
+        "archived": "The tournament is archived."
+      }
+    }
   }
 }

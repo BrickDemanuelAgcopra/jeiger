@@ -1,0 +1,125 @@
+'use client';
+
+/**
+ * A tournament form's refusal, worded by the form (TASK-244e; the TASK-130b
+ * rule): a `can()` step is `tournaments.denied.<reason>` (a spent quota with
+ * its reset), a module refusal `tournaments.refusal.<reason>`, and anything
+ * else the action's own sentence.
+ */
+
+import { useTranslations } from 'next-intl';
+import { DenyReasonSchema } from '@jeiger/contracts';
+
+import type { ActionResult } from '@/actions/action-result';
+import { FormError } from '@/components/forms/form-parts';
+
+/** Tournament refusals this app words (`tournament.errors.ts`'s list). */
+export const TOURNAMENT_REFUSALS = [
+  'not_found',
+  'transition',
+  'registration_closed',
+  'already_entered',
+  'offer_expired',
+  'invite_expired',
+  'paid_entry_not_available',
+  'no_ruleset',
+  'ruleset_mismatch',
+  'invalid_settings',
+  'invalid_format_settings',
+  'capacity_over_limit',
+  'divisions_over_limit',
+  'no_divisions',
+  'too_few_entries',
+  'partner_required',
+  'partner_invalid',
+  'window_invalid',
+] as const;
+type TournamentRefusal = (typeof TOURNAMENT_REFUSALS)[number];
+
+function refusalOf(code: string | undefined): TournamentRefusal | undefined {
+  if (code === undefined || !code.startsWith('tournament:')) return undefined;
+  const reason = code.slice('tournament:'.length);
+  return (TOURNAMENT_REFUSALS as readonly string[]).includes(reason)
+    ? (reason as TournamentRefusal)
+    : undefined;
+}
+
+const ALERT = 'rounded-md border border-danger bg-danger-soft px-3 py-2 text-sm text-foreground';
+
+export function TournamentFormError<T>({
+  result,
+}: {
+  readonly result: ActionResult<T> | undefined;
+}): React.JSX.Element | null {
+  const t = useTranslations('tournaments');
+  if (result === undefined || result.ok) return null;
+  const code = result.code;
+
+  if (code?.startsWith('denied:') === true) {
+    const step = DenyReasonSchema.safeParse(code.slice('denied:'.length));
+    if (step.success) {
+      const resetsAt = result.details?.['resetsAt'];
+      return (
+        <p role="alert" data-testid="tournament-refusal" data-reason={step.data} className={ALERT}>
+          {step.data === 'quota' && resetsAt !== undefined
+            ? t('denied.quotaUntil', { at: new Date(resetsAt) })
+            : t(`denied.${step.data}`)}
+        </p>
+      );
+    }
+  }
+  const refusal = refusalOf(code);
+  if (refusal !== undefined) {
+    return (
+      <p role="alert" data-testid="tournament-refusal" data-reason={refusal} className={ALERT}>
+        {t(`refusal.${refusal}`)}
+      </p>
+    );
+  }
+  if (code === 'validation_failed' && result.fieldErrors.length > 0) {
+    return (
+      <p role="alert" className={ALERT}>
+        {t('fieldErrors.summary')}
+      </p>
+    );
+  }
+  return <FormError result={result} />;
+}
+
+/** Boxes whose refusal this app words (`tournaments.fieldErrors.<name>`). */
+const WORDED_FIELDS = new Set([
+  'title',
+  'description',
+  'region',
+  'currency',
+  'timezone',
+  'startDate',
+  'endDate',
+  'sport',
+  'name',
+  'entryKind',
+  'format',
+  'capacity',
+  'pools',
+  'qualifiersPerPool',
+  'entryFee',
+  'seed',
+  'account',
+  'role',
+  'partnerAccount',
+  'confirm',
+  'reason',
+]);
+
+/** The sentence for one box, or `undefined` when the result names nothing there. */
+export function useFieldError<T>(
+  result: ActionResult<T> | undefined,
+): (path: string) => string | undefined {
+  const t = useTranslations('tournaments.fieldErrors');
+  return (path: string) => {
+    if (result === undefined || result.ok) return undefined;
+    const hit = result.fieldErrors.find((error) => error.path === path);
+    if (hit === undefined) return undefined;
+    return WORDED_FIELDS.has(path) ? t(path) : hit.message;
+  };
+}

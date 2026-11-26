@@ -9,7 +9,7 @@
  * an editor publishes a `web` menu.
  */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatingModeResponse } from '@jeiger/contracts';
@@ -197,6 +197,21 @@ describe('ConsumerHeader, signed in', () => {
     expect(
       within(menu).getByRole('link', { name: 'Greeting cards', hidden: true }),
     ).toHaveAttribute('href', '/cards');
+    flagState.flags = {};
+  });
+
+  it('offers tournaments in the account menu only while tournaments is on (TASK-244e)', async () => {
+    state.datingMode = DATE_MODE_OFF;
+    flagState.flags = {};
+    const closed = within(await draw(true)).getByTestId('account-menu');
+    expect(within(closed).queryByRole('link', { name: 'Tournaments', hidden: true })).toBeNull();
+    cleanup();
+    flagState.flags = { tournaments: true };
+    const menu = within(await draw(true)).getByTestId('account-menu');
+    expect(within(menu).getByRole('link', { name: 'Tournaments', hidden: true })).toHaveAttribute(
+      'href',
+      '/tournaments',
+    );
     flagState.flags = {};
   });
 

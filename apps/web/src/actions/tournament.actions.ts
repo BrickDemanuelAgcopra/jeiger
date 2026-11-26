@@ -1,0 +1,571 @@
+'use server';
+
+/**
+ * Tournaments — the organizer console and a player's entry (TASK-244e · `TRN-1`,
+ * `TRN-9`; feature map §14a; PDD §8.14). Every route and gate is the API's
+ * (`modules/tournament/README.md`):
+ *
+ * | action | API route | gate on the API |
+ * |---|---|---|
+ * | `createTournament` | `POST /tournaments` | `@Requires('tournament.create')` |
+ * | `saveTournamentDraft` | `PATCH /tournaments/:id` | `@Requires('tournament.create')`, drafts only |
+ * | `saveDivision` | `POST …/divisions`, `PATCH …/divisions/:divisionId` | `@Requires('tournament.create')`, drafts only; a fee asks `tournament.paid_entry` |
+ * | `moveTournament` | `POST …/publish`, `…/registration/{open,close}`, `…/draw` | `tournaments.per_month` (publish); the completion grant (the rest) |
+ * | `cancelTournament` | `POST …/cancel` | ownership |
+ * | `setEntrySeed` | `PUT …/entries/:entryId/seed` | the completion grant |
+ * | `addTournamentStaff`, `removeTournamentStaff` | `POST …/staff`, `DELETE …/staff/:userId` | the completion grant |
+ * | `registerEntry` | `POST …/divisions/:divisionId/entries` | flags in the player's context; `Idempotency-Key` |
+ * | `answerEntry` | `POST …/entries/:entryId/{partner/accept,partner/decline,offer/accept,withdraw}` | flags; the entry's members |
+ *
+ * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
+ * arrangement `event.actions.ts` has. A refusal comes back named: a `can()`
+ * step as `denied:<reason>` (with a quota's `resetsAt`), a tournament refusal
+ * as `tournament:<reason>` (`tournament.errors.ts`'s closed list), so the form
+ * words it (`TournamentFormError`) instead of showing the API's English.
+ */
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import {
+  IdSchema,
+  TOURNAMENT_ENTRY_KINDS,
+  TOURNAMENT_FORMATS,
+  TOURNAMENT_SPORTS,
+  TOURNAMENT_STAFF_ROLES,
+  currencyDigits,
+  isTimeZone,
+  parseMajorToMinor,
+  zonedLocalToIso,
+  type FieldError,
+} from '@jeiger/contracts';
+
+import { failure, success, type ActionFailure, type ActionResult } from '@/actions/action-result';
+import {
+  accountIdIn,
+  tournamentHref,
+  tournamentManageHref,
+  TOURNAMENTS_PATH,
+} from '@/lib/tournament-view';
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
+import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
+import { accessToken } from '@/lib/server/session';
+import { manageTournament } from '@/lib/server/tournaments';
+
+/* ------------------------------------------------------------------ helpers */
+
+async function guard(form: FormData): Promise<ActionFailure | { token: string }> {
+  try {
+    await assertSameOrigin();
+    await assertCsrf(form.get(CSRF_FIELD));
+  } catch (error) {
+    if (error instanceof CsrfError) return failure(error.message, { code: 'forbidden' });
+    throw error;
+  }
+  const token = await accessToken();
+  if (token === undefined)
+    return failure('Please sign in to do that.', { code: 'unauthenticated' });
+  return { token };
+}
+
+function isFailure(value: ActionFailure | { token: string }): value is ActionFailure {
+  return 'ok' in value;
+}
+
+function field(form: FormData, name: string): string | undefined {
+  const value = form.get(name);
+  if (typeof value !== 'string' || value.trim().length === 0) return undefined;
+  return value.trim();
+}
+
+function idOf(form: FormData, name: string): string | null {
+  const parsed = IdSchema.safeParse(field(form, name));
+  return parsed.success ? parsed.data : null;
+}
+
+/** A field error keyed by the control's name; the form words it from `tournaments.fieldErrors`. */
+function invalid(paths: readonly string[], message: string): ActionFailure {
+  const fieldErrors: FieldError[] = paths.map((path) => ({ path, code: 'invalid', message }));
+  return failure(message, { fieldErrors, code: 'validation_failed' });
+}
+
+/**
+ * An API refusal as a form failure. A 403 from the `can()` pipeline carries its
+ * step in `details.reason`; any other tournament refusal carries the module's
+ * reason there too (`httpErrorOf`), so both arrive named.
+ */
+function fromApi(error: unknown, fallback: string): ActionFailure {
+  if (!(error instanceof ApiError)) return failure(fallback);
+  const reason = error.denyReason;
+  if (error.status === 403 && reason !== undefined) {
+    const resetsAt = error.envelope.details?.['resetsAt'];
+    return failure(error.envelope.message || fallback, {
+      code: `denied:${reason}`,
+      ...(typeof resetsAt === 'string' ? { details: { resetsAt } } : {}),
+    });
+  }
+  if (reason !== undefined && error.status < 500) {
+    return failure(error.envelope.message || fallback, {
+      code: `tournament:${reason}`,
+      fieldErrors: error.fieldErrors,
+    });
+  }
+  return failure(error.status >= 500 ? fallback : error.envelope.message || fallback, {
+    fieldErrors: error.fieldErrors,
+    code: error.code,
+  });
+}
+
+const tournamentPath = (tournamentId: string): string =>
+  `/tournaments/${encodeURIComponent(tournamentId)}`;
+
+function revalidateTournament(tournamentId: string): void {
+  revalidatePath(tournamentHref(tournamentId));
+  revalidatePath(tournamentManageHref(tournamentId));
+  revalidatePath(TOURNAMENTS_PATH);
+}
+
+async function call(
+  token: string,
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+  idempotencyKey?: string,
+): Promise<unknown> {
+  return apiFetch<unknown>({
+    forward: await forwardedFromHeaders(),
+    method,
+    path,
+    accessToken: token,
+    ...(body === undefined ? {} : { body }),
+    ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+  });
+}
+
+/* ------------------------------------------------------------ the draft */
+
+const DraftInputSchema = z.object({
+  title: z.string().min(1).max(120),
+  description: z.string().max(4000).optional(),
+  region: z.string().regex(/^[A-Z]{2}$/u),
+  currency: z.string().regex(/^[A-Z]{3}$/u),
+  timezone: z.string().refine(isTimeZone),
+});
+
+interface DraftBody {
+  readonly title: string;
+  readonly description?: string | undefined;
+  readonly region: string;
+  readonly currency: string;
+  readonly timezone: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+}
+
+/** The draft's boxes as the API's body, or the boxes that are wrong. */
+function draftBodyOf(form: FormData): DraftBody | ActionFailure {
+  const parsed = DraftInputSchema.safeParse({
+    title: field(form, 'title') ?? '',
+    description: field(form, 'description'),
+    region: (field(form, 'region') ?? '').toUpperCase(),
+    currency: (field(form, 'currency') ?? '').toUpperCase(),
+    timezone: field(form, 'timezone') ?? '',
+  });
+  if (!parsed.success) {
+    const paths = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
+    return invalid(paths, 'Check the highlighted boxes.');
+  }
+  const zone = parsed.data.timezone;
+  const startsAt = zonedLocalToIso(
+    { date: field(form, 'startDate') ?? '', time: field(form, 'startTime') ?? '' },
+    zone,
+  );
+  const endsAt = zonedLocalToIso(
+    { date: field(form, 'endDate') ?? '', time: field(form, 'endTime') ?? '' },
+    zone,
+  );
+  const wrong = [
+    ...(startsAt === undefined ? ['startDate'] : []),
+    ...(endsAt === undefined ? ['endDate'] : []),
+  ];
+  if (startsAt === undefined || endsAt === undefined) {
+    return invalid(wrong, 'Check the highlighted boxes.');
+  }
+  if (Date.parse(endsAt) < Date.parse(startsAt)) {
+    return invalid(['endDate'], 'The tournament must end after it starts.');
+  }
+  return { ...parsed.data, startsAt, endsAt };
+}
+
+const SportSchema = z.enum(TOURNAMENT_SPORTS);
+
+/** `POST /tournaments`, then the console for the new draft. */
+export async function createTournament(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const sport = SportSchema.safeParse(field(form, 'sport'));
+  if (!sport.success) return invalid(['sport'], 'Choose a sport.');
+  const body = draftBodyOf(form);
+  if ('ok' in body) return body;
+
+  let id: string;
+  try {
+    const created = (await call(guarded.token, 'POST', '/tournaments', {
+      sport: sport.data,
+      title: body.title,
+      ...(body.description === undefined ? {} : { description: body.description }),
+      region: body.region,
+      currency: body.currency,
+      timezone: body.timezone,
+      startsAt: body.startsAt,
+      endsAt: body.endsAt,
+    })) as { id?: unknown };
+    const parsed = IdSchema.safeParse(created.id);
+    if (!parsed.success) return failure('The tournament could not be created.');
+    id = parsed.data;
+  } catch (error) {
+    return fromApi(error, 'The tournament could not be created.');
+  }
+  revalidatePath(TOURNAMENTS_PATH);
+  redirect(tournamentManageHref(id));
+}
+
+/** `PATCH /tournaments/:id` — the draft's details. */
+export async function saveTournamentDraft(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  const body = draftBodyOf(form);
+  if ('ok' in body) return body;
+  try {
+    await call(guarded.token, 'PATCH', tournamentPath(tournamentId), {
+      title: body.title,
+      description: body.description ?? null,
+      region: body.region,
+      currency: body.currency,
+      timezone: body.timezone,
+      startsAt: body.startsAt,
+      endsAt: body.endsAt,
+    });
+  } catch (error) {
+    return fromApi(error, 'The tournament could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* -------------------------------------------------------------- divisions */
+
+const DivisionInputSchema = z.object({
+  name: z.string().min(1).max(80),
+  entryKind: z.enum(TOURNAMENT_ENTRY_KINDS),
+  format: z.enum(TOURNAMENT_FORMATS),
+  capacity: z.coerce.number().int().min(2).max(1024),
+  pools: z.coerce.number().int().min(2).max(32).optional(),
+  qualifiersPerPool: z.coerce.number().int().min(1).max(8).optional(),
+});
+
+/**
+ * Add a division (no `divisionId`) or edit one. The fee box is read in the
+ * tournament's own currency, re-read from the API rather than taken from the
+ * form, so a hand-edited currency field decides nothing.
+ */
+export async function saveDivision(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  const divisionId = field(form, 'divisionId') === undefined ? undefined : idOf(form, 'divisionId');
+  if (divisionId === null) return failure('That division could not be found.');
+
+  const parsed = DivisionInputSchema.safeParse({
+    name: field(form, 'name') ?? '',
+    entryKind: field(form, 'entryKind'),
+    format: field(form, 'format'),
+    capacity: field(form, 'capacity') ?? '',
+    pools: field(form, 'pools'),
+    qualifiersPerPool: field(form, 'qualifiersPerPool'),
+  });
+  if (!parsed.success) {
+    const paths = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
+    return invalid(paths, 'Check the highlighted boxes.');
+  }
+  const pooled = parsed.data.format === 'pools_knockout';
+  if (pooled && (parsed.data.pools === undefined || parsed.data.qualifiersPerPool === undefined)) {
+    return invalid(
+      [
+        ...(parsed.data.pools === undefined ? ['pools'] : []),
+        ...(parsed.data.qualifiersPerPool === undefined ? ['qualifiersPerPool'] : []),
+      ],
+      'Pools then knockout needs a number of pools and how many go through from each.',
+    );
+  }
+
+  const manage = await manageTournament(tournamentId);
+  if (manage === null) return failure('That tournament could not be found.');
+  const feeText = field(form, 'entryFee');
+  const entryFeeMinor =
+    feeText === undefined
+      ? 0
+      : parseMajorToMinor(feeText, currencyDigits(manage.tournament.currency));
+  if (entryFeeMinor === undefined) return invalid(['entryFee'], 'Enter the fee as an amount.');
+
+  const body = {
+    name: parsed.data.name,
+    entryKind: parsed.data.entryKind,
+    format: parsed.data.format,
+    capacity: parsed.data.capacity,
+    pools: pooled ? (parsed.data.pools ?? null) : null,
+    qualifiersPerPool: pooled ? (parsed.data.qualifiersPerPool ?? null) : null,
+    thirdPlace: form.get('thirdPlace') === 'on' && parsed.data.format !== 'round_robin',
+    entryFeeMinor,
+  };
+  try {
+    await call(
+      guarded.token,
+      divisionId === undefined ? 'POST' : 'PATCH',
+      divisionId === undefined
+        ? `${tournamentPath(tournamentId)}/divisions`
+        : `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}`,
+      divisionId === undefined
+        ? {
+            ...body,
+            // A new division omits the pool boxes it does not use (`@IsOptional`).
+            pools: body.pools ?? undefined,
+            qualifiersPerPool: body.qualifiersPerPool ?? undefined,
+          }
+        : body,
+    );
+  } catch (error) {
+    return fromApi(error, 'The division could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* -------------------------------------------------------------- lifecycle */
+
+const MOVE_PATH = {
+  publish: 'publish',
+  open: 'registration/open',
+  close: 'registration/close',
+  draw: 'draw',
+} as const;
+const MoveSchema = z.enum(['publish', 'open', 'close', 'draw']);
+
+/** Publish, open or close registration, or lock the draw. */
+export async function moveTournament(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  const move = MoveSchema.safeParse(field(form, 'move'));
+  if (!move.success) return failure('Choose what to do.');
+  try {
+    await call(guarded.token, 'POST', `${tournamentPath(tournamentId)}/${MOVE_PATH[move.data]}`);
+  } catch (error) {
+    return fromApi(error, 'Nothing was changed. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/** `POST …/cancel` — any state before completed, with an optional reason. */
+export async function cancelTournament(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  if (form.get('confirm') !== 'yes') return invalid(['confirm'], 'Confirm the cancellation.');
+  const reason = field(form, 'reason');
+  if (reason !== undefined && reason.length > 500) {
+    return invalid(['reason'], 'Keep the reason under 500 characters.');
+  }
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${tournamentPath(tournamentId)}/cancel`,
+      reason === undefined ? {} : { reason },
+    );
+  } catch (error) {
+    return fromApi(error, 'The tournament could not be cancelled.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/** `PUT …/entries/:entryId/seed` — an empty box clears the seed (registration order). */
+export async function setEntrySeed(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const entryId = idOf(form, 'entryId');
+  if (tournamentId === null || entryId === null) return failure('That entry could not be found.');
+  const typed = field(form, 'seed');
+  const seed = typed === undefined ? null : Number(typed);
+  if (seed !== null && (!Number.isInteger(seed) || seed < 1 || seed > 1024)) {
+    return invalid(['seed'], 'A seed is a whole number from 1.');
+  }
+  try {
+    await call(
+      guarded.token,
+      'PUT',
+      `${tournamentPath(tournamentId)}/entries/${encodeURIComponent(entryId)}/seed`,
+      { seed },
+    );
+  } catch (error) {
+    return fromApi(error, 'The seed could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ------------------------------------------------------------------ staff */
+
+const StaffRoleSchema = z.enum(TOURNAMENT_STAFF_ROLES);
+
+/** `POST …/staff` — by account (a profile link or the account id). */
+export async function addTournamentStaff(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  const userId = accountIdIn(field(form, 'account'));
+  if (userId === undefined) return invalid(['account'], 'Paste their profile link.');
+  const role = StaffRoleSchema.safeParse(field(form, 'role'));
+  if (!role.success) return invalid(['role'], 'Choose a role.');
+  try {
+    await call(guarded.token, 'POST', `${tournamentPath(tournamentId)}/staff`, {
+      userId,
+      role: role.data,
+    });
+  } catch (error) {
+    return fromApi(error, 'That person could not be added.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/** `DELETE …/staff/:userId`. */
+export async function removeTournamentStaff(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const userId = idOf(form, 'userId');
+  if (tournamentId === null || userId === null) return failure('That person could not be found.');
+  try {
+    await call(
+      guarded.token,
+      'DELETE',
+      `${tournamentPath(tournamentId)}/staff/${encodeURIComponent(userId)}`,
+    );
+  } catch (error) {
+    return fromApi(error, 'That person could not be removed.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ----------------------------------------------------------------- entries */
+
+/**
+ * `POST …/divisions/:divisionId/entries` — singles, or doubles naming a partner
+ * (a friend picked from the list, or a profile link pasted; the pasted one wins).
+ * The key is minted by the form when it is pressed and reused on a retry.
+ */
+export async function registerEntry(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const divisionId = idOf(form, 'divisionId');
+  if (tournamentId === null || divisionId === null) {
+    return failure('That division could not be found.');
+  }
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  const doubles = form.get('entryKind') === 'doubles';
+  const typed = field(form, 'partnerAccount');
+  const partnerUserId = accountIdIn(typed) ?? accountIdIn(field(form, 'partnerFriend'));
+  if (doubles && typed !== undefined && accountIdIn(typed) === undefined) {
+    return invalid(['partnerAccount'], 'Paste your partner’s profile link.');
+  }
+  if (doubles && partnerUserId === undefined) {
+    return invalid(['partnerAccount'], 'Choose your partner.');
+  }
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/entries`,
+      doubles ? { partnerUserId } : {},
+      idempotencyKey,
+    );
+  } catch (error) {
+    return fromApi(error, 'You could not be entered.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+const ENTRY_MOVE_PATH = {
+  accept_partner: 'partner/accept',
+  decline_partner: 'partner/decline',
+  accept_offer: 'offer/accept',
+  withdraw: 'withdraw',
+} as const;
+const EntryMoveSchema = z.enum(['accept_partner', 'decline_partner', 'accept_offer', 'withdraw']);
+
+/** Answer a partner invitation, take a waitlist offer, or withdraw. */
+export async function answerEntry(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const entryId = idOf(form, 'entryId');
+  if (tournamentId === null || entryId === null) return failure('That entry could not be found.');
+  const move = EntryMoveSchema.safeParse(field(form, 'move'));
+  if (!move.success) return failure('Choose what to do.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${tournamentPath(tournamentId)}/entries/${encodeURIComponent(entryId)}/${ENTRY_MOVE_PATH[move.data]}`,
+    );
+  } catch (error) {
+    return fromApi(error, 'Nothing was changed. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
