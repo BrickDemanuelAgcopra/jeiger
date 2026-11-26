@@ -1,0 +1,217 @@
+/**
+ * Pool standings and the ordered tiebreak builder (`TRN-8`; TASK-244a, ADR-182).
+ *
+ * Standings are **recomputed from final results, never incremented** (the RPS
+ * standings rule): the same results always give the same table. Four rules:
+ *
+ * 1. **A withdrawn entry's results leave the table** (USA Pickleball 15.B.4.a)
+ *    and the entry is not ranked.
+ * 2. **Criteria run in the ruleset's order.** `head_to_head` counts only the
+ *    matches among the entries still tied; every other criterion reads the
+ *    whole pool.
+ * 3. **A tie that splits restarts.** When a criterion separates a tied group
+ *    into smaller groups, each smaller group still tied starts again from the
+ *    first criterion — the ITTF and USTA procedure for three-way ties.
+ * 4. **The order is total.** `lot` is a seeded draw (FNV-1a over the seed and
+ *    the entry id), so a published table never depends on database order, and
+ *    each entry says which criterion fixed its place.
+ *
+ * Ratios are compared by cross-multiplication of integers (won ÷ (won + lost)),
+ * so there is no float and no division by zero: an entry with nothing played
+ * has ratio 0.
+ */
+
+import type { MatchOutcome, MatchSide, TiebreakCriterion } from './tournament-rulesets.js';
+
+export interface PoolResult {
+  readonly a: string;
+  readonly b: string;
+  readonly winner: MatchSide;
+  readonly outcome: MatchOutcome;
+  readonly games: readonly { readonly a: number; readonly b: number }[];
+}
+
+export interface StandingStats {
+  readonly played: number;
+  readonly won: number;
+  readonly lost: number;
+  readonly gamesWon: number;
+  readonly gamesLost: number;
+  readonly pointsFor: number;
+  readonly pointsAgainst: number;
+}
+
+export interface Standing {
+  readonly entryId: string;
+  readonly rank: number;
+  readonly stats: StandingStats;
+  /** The criterion that separated this entry from the rest; `null` only in a one-entry pool. */
+  readonly decidedBy: TiebreakCriterion | null;
+}
+
+const EMPTY: StandingStats = {
+  played: 0,
+  won: 0,
+  lost: 0,
+  gamesWon: 0,
+  gamesLost: 0,
+  pointsFor: 0,
+  pointsAgainst: 0,
+};
+
+/** Per-entry figures over the given results (only played games count games and points). */
+export function standingStats(
+  entries: readonly string[],
+  results: readonly PoolResult[],
+): Map<string, StandingStats> {
+  const stats = new Map<string, StandingStats>(entries.map((id) => [id, EMPTY]));
+  for (const result of results) {
+    const sides: readonly [MatchSide, string][] = [
+      ['a', result.a],
+      ['b', result.b],
+    ];
+    for (const [side, id] of sides) {
+      const current = stats.get(id);
+      if (current === undefined) continue;
+      const other: MatchSide = side === 'a' ? 'b' : 'a';
+      let gamesWon = 0;
+      let gamesLost = 0;
+      let pointsFor = 0;
+      let pointsAgainst = 0;
+      for (const game of result.games) {
+        pointsFor += game[side];
+        pointsAgainst += game[other];
+        if (game[side] > game[other]) gamesWon += 1;
+        else if (game[side] < game[other]) gamesLost += 1;
+      }
+      stats.set(id, {
+        played: current.played + 1,
+        won: current.won + (result.winner === side ? 1 : 0),
+        lost: current.lost + (result.winner === side ? 0 : 1),
+        gamesWon: current.gamesWon + gamesWon,
+        gamesLost: current.gamesLost + gamesLost,
+        pointsFor: current.pointsFor + pointsFor,
+        pointsAgainst: current.pointsAgainst + pointsAgainst,
+      });
+    }
+  }
+  return stats;
+}
+
+/** FNV-1a, 32-bit — a stable draw of lots that needs no randomness at read time. */
+export function lotValue(seed: string, entryId: string): number {
+  let hash = 0x811c9dc5;
+  for (const char of `${seed}\u0000${entryId}`) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+/** Negative when x ranks above y on a ratio won ÷ (won + lost). */
+function compareRatio(xWon: number, xLost: number, yWon: number, yLost: number): number {
+  return yWon * (xWon + xLost) - xWon * (yWon + yLost);
+}
+
+type Comparator = (x: string, y: string) => number;
+
+function comparatorFor(
+  criterion: TiebreakCriterion,
+  group: readonly string[],
+  all: Map<string, StandingStats>,
+  results: readonly PoolResult[],
+  lotSeed: string,
+): Comparator {
+  const of = (id: string): StandingStats => all.get(id) ?? EMPTY;
+  switch (criterion) {
+    case 'matches_won':
+      return (x, y) => of(y).won - of(x).won;
+    case 'head_to_head': {
+      const members = new Set(group);
+      const among = standingStats(
+        group,
+        results.filter((result) => members.has(result.a) && members.has(result.b)),
+      );
+      return (x, y) => (among.get(y)?.won ?? 0) - (among.get(x)?.won ?? 0);
+    }
+    case 'game_ratio':
+      return (x, y) =>
+        compareRatio(of(x).gamesWon, of(x).gamesLost, of(y).gamesWon, of(y).gamesLost);
+    case 'point_ratio':
+      return (x, y) =>
+        compareRatio(of(x).pointsFor, of(x).pointsAgainst, of(y).pointsFor, of(y).pointsAgainst);
+    case 'point_differential':
+      return (x, y) =>
+        of(y).pointsFor - of(y).pointsAgainst - (of(x).pointsFor - of(x).pointsAgainst);
+    case 'lot':
+      return (x, y) => lotValue(lotSeed, x) - lotValue(lotSeed, y) || (x < y ? -1 : x > y ? 1 : 0);
+  }
+}
+
+/** Splits an ordered list into runs the comparator calls equal. */
+function runsOf(sorted: readonly string[], compare: Comparator): string[][] {
+  const runs: string[][] = [];
+  for (const id of sorted) {
+    const run = runs.at(-1);
+    const head = run?.[0];
+    if (run !== undefined && head !== undefined && compare(head, id) === 0) run.push(id);
+    else runs.push([id]);
+  }
+  return runs;
+}
+
+/**
+ * Ranks one pool. `order` is the ruleset's tiebreak order (it ends with `lot`,
+ * which the schema enforces; one is appended here if a caller forgot).
+ */
+export function rankPool(input: {
+  readonly entries: readonly string[];
+  readonly results: readonly PoolResult[];
+  readonly withdrawn?: ReadonlySet<string>;
+  readonly order: readonly TiebreakCriterion[];
+  readonly lotSeed: string;
+}): Standing[] {
+  const withdrawn = input.withdrawn ?? new Set<string>();
+  const entries = input.entries.filter((id) => !withdrawn.has(id));
+  const results = input.results.filter((r) => !withdrawn.has(r.a) && !withdrawn.has(r.b));
+  const order: TiebreakCriterion[] = input.order.includes('lot')
+    ? [...input.order]
+    : [...input.order, 'lot'];
+  const all = standingStats(entries, results);
+  const decidedBy = new Map<string, TiebreakCriterion | null>();
+
+  const resolve = (group: string[], from: number): string[] => {
+    if (group.length === 1) {
+      const only = group[0];
+      if (only !== undefined && !decidedBy.has(only)) decidedBy.set(only, null);
+      return group;
+    }
+    for (let index = from; index < order.length; index += 1) {
+      const criterion = order[index];
+      if (criterion === undefined) break;
+      const compare = comparatorFor(criterion, group, all, results, input.lotSeed);
+      const sorted = group.toSorted(compare);
+      const runs = runsOf(sorted, compare);
+      if (runs.length === 1) continue;
+      return runs.flatMap((run) => {
+        if (run.length === 1) {
+          const only = run[0];
+          if (only !== undefined) decidedBy.set(only, criterion);
+          return run;
+        }
+        // Rule 3: a smaller tied group starts again from the first criterion.
+        return resolve(run, 0);
+      });
+    }
+    // Unreachable while `lot` closes the order; keep ids stable regardless.
+    return group.toSorted();
+  };
+
+  const ranked = resolve([...entries], 0);
+  return ranked.map((entryId, index) => ({
+    entryId,
+    rank: index + 1,
+    stats: all.get(entryId) ?? EMPTY,
+    decidedBy: decidedBy.get(entryId) ?? null,
+  }));
+}

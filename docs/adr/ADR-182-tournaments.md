@@ -17,7 +17,7 @@ organizers, and that entry-funded prize pools collide with PRD §3.2 and Philipp
 ## Decision
 
 1. **A new `tournament` module** owns the competition layer; the engine (draws, seeding, byes, advancement,
-   score validation, the tiebreak builder, transition tables) is pure code in `packages/contracts/src/tournament`
+   score validation, the tiebreak builder, transition tables) is pure code in `packages/contracts/src/tournament-*.ts`
    with property tests, following the RPS standings precedent. Money, courts and events are reached only
    through the commerce, restaurant and event ports.
 2. **Rules are versioned rulesets, not loose config.** Scalar policies are `config` rows (PDD §21); each
