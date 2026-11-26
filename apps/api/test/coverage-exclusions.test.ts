@@ -194,6 +194,8 @@ describe('the coverage exclude list', () => {
       'services',
       'social',
       'taxonomy',
+      // TASK-244b · `TRN-*` tournaments.
+      'tournament',
       'trust',
     ]);
   });

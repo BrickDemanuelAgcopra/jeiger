@@ -263,6 +263,9 @@ describe('the admin surface', () => {
         // read-only for the same reason — §14 gives the Super Admin four rules
         // and a workflow, and each already has a console that owns it.
         'AdminTicketsController',
+        // TASK-244b · `TRN-2`: tournament rulesets and the tournaments read.
+        'AdminTournamentRulesetsController',
+        'AdminTournamentsController',
         // P64 · `RPS-7`: §40's Games section. Four reads name
         // `permission.games.read`; the one write, the leaderboard rebuild,
         // names `permission.games.manage` and is an audited enqueue.

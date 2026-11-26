@@ -588,7 +588,7 @@ Profiles         ├ Field Catalog ├ Interests/Topics ├ Prompts & Opening Mo
 Businesses       ├ All/Pending/Claimed ├ Verification & Licenses ├ Duplicates & Edits ├ Categories/Services/Amenities/Attributes ├ Venues ├ Products
 Home Feed        ├ Masonry Rules ├ Featured Products ├ Card Actions (Likes/Wishlists/Ratings/Gifts)
 Groups           ├ All ├ Pending Approval ├ Private ├ Roles ├ Discussions ├ Group Reviews
-Events           ├ All ├ Meetup Events ├ Date Events ├ Community/Elite ├ Online/Hybrid/Recurring ├ Paid ├ Templates ├ Cost-Share Proposals ├ Venue Bookings ├ Tournaments ├ Tournament Rulesets
+Events           ├ All ├ Meetup Events ├ Date Events ├ Community/Elite ├ Online/Hybrid/Recurring ├ Paid ├ Templates ├ Cost-Share Proposals ├ Venue Bookings
 Games            ├ RPS Rooms ├ Rules ├ Results & Forfeits ├ Leaderboards ├ Cheat Reports
 RSVPs & Attendance ├ RSVPs ├ Waitlists ├ Tickets ├ QR Check-ins ├ No-shows
 Dating           ├ People Feed ├ Discover ├ Matching Rules ├ Liked You ├ Notes/SuperSwipes/Spotlights ├ Travel/Snooze/Incognito ├ Share Date ├ Bee/Experiments
