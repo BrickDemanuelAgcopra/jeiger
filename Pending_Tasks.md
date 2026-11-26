@@ -57,3 +57,11 @@ one Playwright spec and `docs/tasks/completed/TASK-17x.md`. Every capability shi
 Decisions and working defaults: PRD §12 q1260–q1270; design: PDD §8.13.
 
 ## Part I — Gift this live, end to end (owner, 2026-10-25; local window 3)
+
+## Part J — Tournaments for premium organizers (owner, 2026-11-25)
+
+The owner asked for tournaments for pickleball, tennis, table tennis, volleyball, basketball, golf and bowling,
+available only to organizers on a paid plan, with free or paid entry and every rule controlled from the Super
+Admin. Research: `docs/research/tournaments/report.md`. Decisions and working defaults: PRD
+§12 q1352–q1361; requirements `TRN-1`–`TRN-12`; design PDD §8.14, ADR-182. Pickleball first; each sport behind
+its own flag, off until its engine tests pass.

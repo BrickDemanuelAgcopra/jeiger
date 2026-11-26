@@ -82,6 +82,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
 | **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods — P102a/b: the economy (`economy/`: catalogue, inventory, equips, the append-only `coin_ledger` and the compliance guard, behind `virtual_goods`, held off for the legal sign-off; §9.4, ADR-146/147) | RPS-* |
 | **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising; the registration form builder (P100d: field rules, the answers export, answer retention; P100j: `GET …/rsvp-settings/form-rules`, the rules as they apply to one organizer, for the builder screen); P103a: membership dues — `group_dues_plans`, `member_dues`, `member_dues_charges` (one per billed period) and an append-only transition log; renewals off-session through commerce's `DUES_BILLING` port, retries on `dues.retry_schedule_hours`, the organizer paid per period (ADR-150); P103b: fundraising — `event_fundraising_campaigns` (one per `fundraising` event: goal, currency, deadline, one payout), `event_donations` (one Stripe payment each, `UNIQUE (transaction_id)`), `event_pledges` (card-less promises) and an append-only transition log; gifts through commerce's on-session `DONATION_BILLING` port on the `donation_fee` stream, the totals one contracts function (`fundraisingTotals`) the SQL is held to (ADR-151); P103c: `GET /groups/:groupId/dues` answers `price` — one period for the caller, the `dues_fee` resolved as `subscribe` charges it — and both clients draw their controls from `memberDuesActions` / `fundraisingDonorActions` in contracts (ADR-152); P103d: `GET /groups/:groupId/dues/manage/rules` — what the plan write accepts for this organizer (intervals, longest trial, amount bounds, `payoutsReady`), resolved by the calls `putPlan` makes — and the rsvp analytics source's `dues.paid`/`collected`/`failed`/`lapsed` and `donations.paid`/`raised` facts, a gift's group asked of `EVENT_RSVPS` (ADR-153) | RSVP-*, NET-1 |
+| **tournament** | Tournaments for premium organizers (TASK-244, ADR-182, §8.14): rulesets registry (admin-versioned, snapshotted at publish), tournaments, divisions, entries and members, stages, matches, the append-only result log, recomputed standings, staff roles; the pure engine (draws, seeding/byes, advancement, score validation, tiebreak builder) lives in `packages/contracts/src/tournament/*`; money through commerce ports, courts through restaurant ports, never their tables | TRN-* |
 | **dating** | Swipe feed, candidate ranking, matching rules, Liked You, Notes/SuperSwipe/Spotlight, Snooze/Incognito, Instant Match at an event — P105b: the Bee pilot (`bee/`: the questionnaire, the assistant's no-swipe proposals for the invite-only `bee_pilot` cohort; ADR-161) | DATE-*, EVT-10 |
 | **content** | Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio — TASK-132: product comments (`product-comments/`: `product_comments` + `product_comment_likes`, threads, likes, reports filed with trust as `comment`, removal by the product's owner through `ContentSubjectRegistry`, behind the `product_comments` flag; `HOME-9`) | REV-*, MED-*, COL-*, QA-* |
 | **social** | Friends, followers, blocks, DMs, group chats, calls signaling (TASK-104a, ADR-155/ADR-156: `calls` + `call_quality_reports`, one-to-one calls on the deployment's own Jitsi Meet — start and accept answer an HS256 Prosody room token for `jeiger-<call id>`, P2P off — call control `call:incoming`/`call:updated` on `/ws/chat`, the `calls` queue's ring timeout and cap, `call.updated`; TASK-104b, ADR-157: the web listens through the SSE relay's `scope=calls` from a consumer-layout `CallProvider` and embeds the room with the deployment's IFrame API; TASK-104c, ADR-158: the social analytics source writes `calls.placed`/`.answered`/`.ended`/`.minutes`, platform-only; TASK-104d, ADR-159: the phone listens on its own `/ws/chat` socket from a root-layout `CallProvider` and opens the room in a `react-native-webview` page hosting the deployment's IFrame API; the call reducer is `@jeiger/contracts`' `call-view.ts`, shared by both clients), Review-Before-Send, the Talk forum | SOC-* |
@@ -1333,6 +1334,45 @@ The web's `/events/:id/rsvp?t=` (a route handler) checks nothing itself: it stor
 
 **Capabilities.** Flags (all off): `event_invitee_picker`, `event_link_previews` (TASK-170); `meetup_cohosts` (171), `invitation_style` (172), `meetup_rsvp` (173), `meetup_guest_import`, `meetup_reminders`, `meetup_blasts`, `event_share_qr` (174), `meetup_guest_media` (175), `greeting_cards` (176), `canva` (177), `app_clip` (178). Feature keys for `can()` (asked by `@Requires` on the mutating routes): `event.cohosts` (171), `event.invitation_style.custom` (172: a custom poster or hue; templates are free), `event.guest_import` (174), `event.blast` (174, boolean; the per-event caps are config rows, q1281), `greeting_card.create` (176), `canva.design` (177). No plan or region is named in code; each key's cell is a plan-builder row.
 
+### 8.14 Tournaments (`TRN-*`; TASK-244, ADR-182)
+
+Owner, 2026-11-25. Research: `docs/research/tournaments/report.md`; open questions PRD §12
+q1352–q1361. Pattern file: `.claude/rules/api-tournament.md`.
+
+**Layers.**
+
+| Layer | Where | What |
+|---|---|---|
+| Engine (pure) | `packages/contracts/src/tournament/` | Ruleset zod schemas per sport (`.strict()`, versioned), score validation (`validatePickleballMatch` …), draw generators (`roundRobinRounds` — circle method, a bye slot for odd counts; `singleEliminationBracket` — size = next power of two, standard seed lines, byes to the top seeds, optional 3rd-place match; `poolsToKnockout` — snake pools, cross-pool seeding of qualifiers), advancement, `rankPool` (ordered tiebreak builder with tied-subgroup restart and a seeded lot), workload estimate. Property-tested: every entrant plays every other exactly once in a round robin; a bracket has `size − 1` matches; no bye is a match; rankings are a permutation |
+| Module | `apps/api/src/modules/tournament/` | Stores, services, controllers; `@Requires('tournament.create')` on every organizer mutation (plus `tournament.paid_entry` when a division's fee > 0) unless the tournament's completion grant covers it |
+| Admin | `apps/admin` Events ▸ Tournaments, ▸ Tournament Rulesets | Read every tournament; create/version/publish/retire rulesets (`permission.tournament.rulesets`) |
+| Consumer | `apps/web` `/tournaments`, `/tournaments/:id` (divisions, bracket, standings, my matches), organizer console `/tournaments/:id/manage` (q657: organizer consoles live in `apps/web`) | |
+
+**Tables** (migration lane `1789014xxxxxx`).
+
+| Table | Key columns |
+|---|---|
+| `tournament_rulesets` | `id`, `sport`, `key`, `version`, `name`, `settings jsonb` (validated by the sport's schema), `status` draft/published/retired, `created_by`, `published_at`; unique (`key`, `version`); a published row is never updated except to retire |
+| `tournaments` | `id`, `organizer_user_id`, `group_id?`, `sport`, `title`, `description`, `region`, `currency`, `timezone`, `starts_at`, `ends_at`, `venue_business_id?`, `event_id?`, `ruleset_id`, `ruleset_snapshot jsonb`, `status`, `completion_grant_at?`, `fee_payer` organizer/participant, `prize_note?`, `version`, timestamps |
+| `tournament_divisions` | `id`, `tournament_id`, `name`, `entry_kind` singles/doubles/team, `team_size`, `format` round_robin/single_elimination/pools_knockout, `format_settings jsonb`, `capacity`, `entry_fee_minor`, `eligibility jsonb`, `status`, `ordinal` |
+| `tournament_entries` | `id`, `division_id`, `captain_user_id`, `display_name`, `admission` pending_partner/pending_payment/waitlisted/offered/confirmed/withdrawn/disqualified, `payment` not_required/pending/paid/refund_pending/refunded/failed, `payment_rail` card/offline/comp, `seed?`, `rating_snapshot jsonb?`, `offer_expires_at?`, timestamps |
+| `tournament_entry_members` | `entry_id`, `user_id?`, `display_name`, `role` captain/partner/player, `status` invited/accepted/declined, `invite_token_hash?`, `invite_expires_at?` |
+| `tournament_stages` | `id`, `division_id`, `ordinal`, `kind`, `settings jsonb`, `status` pending/generated/complete |
+| `tournament_matches` | `id`, `stage_id`, `pool?`, `round`, `slot`, `entry_a?`, `entry_b?`, `source_a/source_b jsonb` (seed / winner-of / loser-of / pool place), `status` unassigned/scheduled/called/in_progress/awaiting_confirmation/disputed/final/void, `winner_entry?`, `court_label?`, `scheduled_at?`, `version` |
+| `tournament_results` | append-only: `id`, `match_id`, `kind` reported/confirmed/disputed/ruled/corrected, `games jsonb`, `outcome` played/forfeit/retired/walkover, `reason?`, `actor_user_id`, `created_at` |
+| `tournament_staff` | `tournament_id`, `user_id`, `role` director/scorer/check_in |
+
+**State machines** (transition tables in contracts, every transition unit-tested).
+- Tournament: `draft → published → registration_open ⇄ registration_closed → draw_locked → live → completed`; `cancelled` from any state before `completed`; `archived` after.
+- Admission: `pending_partner → pending_payment → confirmed`; `waitlisted → offered → pending_payment | confirmed`; `withdrawn`, `disqualified` terminal. Payment is a separate machine; a refund never changes admission by itself.
+- Match: `unassigned → scheduled → called → in_progress → awaiting_confirmation → final`; `awaiting_confirmation → disputed → final` (ruling); `void`. A match whose source is not final stays `unassigned`.
+
+**Money.** Entry fees reuse the paid-ticket rails (`RSVP-4`): `LEDGER`, `STRIPE_GATEWAY`, `FEE_ENGINE` (stream `tournament_entry_fee`, MON-2), `PAYOUT_ACCOUNTS`; the organizer is paid out after `ends_at`. `tournament.payment_rails` (region-scoped) decides card vs offline; an offline payment is marked by a director and recorded in the append-only `tournament_audit` (actor, action, entry, reason, at) — never a fake gateway status. Refund percentage = `tournament.refund_schedule` (`{daysBefore, refundPercent}[]`, the `venueQuoteRefundPercent` shape). Capacity is counted under a per-division advisory lock.
+
+**Gating.** Feature keys (organizer audience): `tournament.create` (boolean), `tournament.paid_entry` (boolean), `tournament.max_entrants` (limit per division), `tournament.divisions_max` (limit), `tournaments.per_month` (quota, counted at publish). Flags `tournaments` and `tournaments_pickleball` (later `tournaments_<sport>`), all off. The completion grant (`completion_grant_at` = publish instant) lets a published tournament's run/score/refund/export routes pass when `can()` answers `plan` for the organizer; it never covers publishing, a new division or a new paid entry.
+
+**Scoring.** A score is accepted only when `validate<Sport>Match(snapshot, games)` passes; the reporter is a member of an entry in the match or staff; the other side confirms, disputes, or the result auto-confirms after `tournament.score_confirm_hours` (a BullMQ delayed job, idempotent by match id). Finalizing advances winners into `source` slots; a correction after a dependent match left `unassigned`/`scheduled` re-seats it, after it started it needs a director ruling.
+
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
 ### 9.1 Lifecycle
@@ -2288,6 +2328,16 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 | `rps.trash_talk_timeout_ms` | 15000 | How long one trash-talk job waits for the model. A *worker's* bound, not a person's: nobody is waiting, and a cycle with no line renders exactly as before — P84c (working default) |
 | `rps.trash_talk_max_length` | 140 | The longest line the bot may say, bounded above by `RPS_BANTER_HARD_MAX`. A longer answer is **refused**, never cut — half a joke broadcast to two people is worse than silence — P84c (working default) |
 | `event.max_participants` | 50 | Meetup Event participant cap |
+| `tournament.score_confirm_hours` | 24 | After this long an unanswered reported result is confirmed — TASK-244 (q1353, working default) |
+| `tournament.partner_accept_hours` | 72 | How long an invited doubles partner has to accept before the provisional entry lapses — TASK-244 |
+| `tournament.waitlist_offer_minutes` | 120 | How long the head of a division's waitlist holds an offered place — TASK-244 |
+| `tournament.entry_hold_minutes` | 15 | How long a paid entry's checkout holds its place — TASK-244 |
+| `tournament.min_rest_minutes` | 15 | Least time between two of one player's matches; the scheduler refuses less — TASK-244 |
+| `tournament.match_minutes_default` | 25 | Court minutes per match for the workload estimate when the ruleset names none — TASK-244 |
+| `tournament.refund_schedule` | `[{daysBefore: 7, refundPercent: 100}, {daysBefore: 2, refundPercent: 50}, {daysBefore: 0, refundPercent: 0}]` | Participant withdrawal refunds by days before the start; an organizer cancellation always refunds in full — TASK-244 (q1359) |
+| `tournament.payment_rails` | `["offline"]` (region `US`: `["card", "offline"]`) | Which entry-fee rails a region's organizers may use — TASK-244 (q1354, q1357) |
+| `tournament.platform_fee_refundable` | false | Whether the platform fee is returned with a refund — TASK-244 (q1359) |
+| `tournament.prize_mode` | *(none)* | Must be set before any prize text is shown; `organizer_or_sponsor` is the only value v1 accepts — TASK-244 (q1352) |
 | `event.counter_proposal_max_rounds` | 3 | Renegotiation bound |
 | `event.invite_expiry_hours` | 72 | Invitation link/expiry |
 | `event.charge_at` | on_confirm | Settlement timing — read once when a settlement opens (P77, q486) |

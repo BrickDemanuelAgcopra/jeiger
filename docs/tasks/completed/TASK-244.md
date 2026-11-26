@@ -1,0 +1,3 @@
+- [x] TASK-244 · 2026-11-25 · TRN-1–TRN-12 · **Tournaments R0: research and docs** — the owner asked to research tournament platforms (Reclub, CourtPlay, PicklePairs, The Crew, SportLync, SliceWin, CourtReserve and others) for seven sports and add premium-only tournaments with free or paid entry and admin-controlled rules. **Files:** `docs/research/tournaments/report.md` and `docs/research/tournaments/notes/*`, feature map §14a (+ §40 nav, §41 coverage), PRD §3.2 note, §6.11a `TRN-1`–`TRN-12`, §10 track row, §12 q1352–q1361, glossary; PDD §4 `tournament` row, §8.14, §21 keys; ADR-182; `Pending_Tasks.md` Part J; tasks TASK-244a–f, TASK-245–248. **Verification:** docs only — no code; `pnpm format:check` on the touched files (see commit).
+
+Part: Part J
