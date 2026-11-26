@@ -39,6 +39,8 @@ const mockTournaments = {
   withdrawEntry: jest.fn(),
   browseTournaments: jest.fn(),
   claimPartnerInvitation: jest.fn(),
+  myMatches: jest.fn(),
+  replayOfflineScores: jest.fn(),
 };
 jest.mock('@/lib/api/tournaments', () =>
   Object.fromEntries(
@@ -55,6 +57,8 @@ jest.mock('@/lib/api/tournaments', () =>
       'withdrawEntry',
       'browseTournaments',
       'claimPartnerInvitation',
+      'myMatches',
+      'replayOfflineScores',
     ].map((name) => [
       name,
       (...args: unknown[]) =>
@@ -271,6 +275,7 @@ beforeEach(() => {
   mockTournaments.divisionDraw.mockResolvedValue([]);
   mockTournaments.divisionEntries.mockResolvedValue([]);
   mockTournaments.browseTournaments.mockResolvedValue({ items: [], nextCursor: null });
+  mockTournaments.myMatches.mockResolvedValue([]);
   mockSocial.friends.mockResolvedValue({
     items: [
       {

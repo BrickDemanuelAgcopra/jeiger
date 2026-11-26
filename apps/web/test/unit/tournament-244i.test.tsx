@@ -142,8 +142,7 @@ describe('the open-tournaments browse', () => {
       sport: 'pickleball',
       cursor: TOURNAMENT,
     });
-    // A sport with no flag, a made-up one, a repeated parameter, a bad cursor: all dropped.
-    expect(browseFilterOf({ sport: 'golf' })).toEqual({});
+    // A made-up sport, a repeated parameter, a bad cursor: all dropped (every sport has a flag since TASK-247).
     expect(browseFilterOf({ sport: 'chess' })).toEqual({});
     expect(browseFilterOf({ sport: ['pickleball', 'pickleball'] })).toEqual({});
     expect(browseFilterOf({ cursor: "1' OR 1=1" })).toEqual({});

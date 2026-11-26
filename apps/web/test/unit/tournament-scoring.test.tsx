@@ -581,7 +581,10 @@ describe('copy', () => {
         expect(tournaments.scoreProblem[problem], problem).toMatch(/\S/u);
       }
       for (const kind of SCHEDULE_PROBLEM_KINDS) {
-        expect(tournaments.scoring.conflict[kind], kind).toMatch(/\{match\}.*\{other\}/u);
+        // `work_self` is one match naming its own team, so it has no other match to name.
+        expect(tournaments.scoring.conflict[kind], kind).toMatch(
+          kind === 'work_self' ? /\{match\}/u : /\{match\}.*\{other\}/u,
+        );
       }
     }
   });
