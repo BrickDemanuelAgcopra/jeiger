@@ -5257,7 +5257,7 @@ export async function tournamentMembersOf(
          JOIN tournament_entries e ON e.id = m.entry_id
          JOIN tournament_divisions d ON d.id = e.division_id
         WHERE d.tournament_id = $1
-        ORDER BY m.created_at, m.id`,
+        ORDER BY m.role, m.created_at, m.id`,
       [tournamentId],
     );
     return rows.map((row) => ({ userId: row.user_id, role: row.role, status: row.status }));
