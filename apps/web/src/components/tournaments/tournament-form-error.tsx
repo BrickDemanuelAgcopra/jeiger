@@ -55,6 +55,11 @@ export const TOURNAMENT_REFUSALS = [
   'confirm_window_closed',
   'ruling_required',
   'schedule_conflict',
+  // TASK-246: team registration and rosters.
+  'team_name_required',
+  'roster_full',
+  'coaches_full',
+  'roster_invalid',
 ] as const;
 type TournamentRefusal = (typeof TOURNAMENT_REFUSALS)[number];
 
@@ -148,6 +153,9 @@ const WORDED_FIELDS = new Set([
   'courtLabel',
   'date',
   'time',
+  // TASK-246: a team's name and a roster invitation.
+  'teamName',
+  'memberAccount',
 ]);
 
 /** The sentence for one box, or `undefined` when the result names nothing there. */

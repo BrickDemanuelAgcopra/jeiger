@@ -5640,7 +5640,11 @@
       "own_report": "Tú registraste este resultado; el otro lado lo confirma o lo disputa.",
       "confirm_window_closed": "Demasiado tarde para disputarlo: el resultado ya se confirmó solo.",
       "ruling_required": "La corrección quedó registrada, pero un partido al que afecta ya empezó. Confírmala o recházala.",
-      "schedule_conflict": "Ese horario choca con otro partido."
+      "schedule_conflict": "Ese horario choca con otro partido.",
+      "team_name_required": "Ponle nombre al equipo para inscribirlo.",
+      "roster_full": "La plantilla está completa.",
+      "coaches_full": "El equipo ya tiene tantos entrenadores como permiten las reglas.",
+      "roster_invalid": "No se puede añadir a esa persona a esta plantilla. Revisa el enlace y que no esté ya en ella."
     },
     "fieldErrors": {
       "summary": "Revisa las casillas marcadas.",
@@ -5673,10 +5677,11 @@
       "games": "Escribe los puntos de cada juego jugado.",
       "courtLabel": "Usa un nombre de pista más corto.",
       "date": "Escribe una fecha y una hora.",
-      "time": "Escribe una fecha y una hora."
+      "time": "Escribe una fecha y una hora.",
+      "teamName": "Ponle nombre al equipo (hasta 80 caracteres).",
+      "memberAccount": "Pega su enlace de perfil."
     },
     "register": {
-      "teamLater": "Las inscripciones por equipos llegarán más adelante.",
       "formLabel": "Inscribirse en {division}",
       "partner": "Tu pareja",
       "partnerFriend": "Un amigo",
@@ -5688,14 +5693,18 @@
       "registerDoubles": "Inscribirse e invitar a la pareja",
       "register": "Inscribirse",
       "partnerEmail": "O invita a tu pareja por correo",
-      "partnerEmailHint": "Le enviamos un enlace para aceptar. Su dirección nunca se muestra."
+      "partnerEmailHint": "Le enviamos un enlace para aceptar. Su dirección nunca se muestra.",
+      "teamName": "Nombre del equipo",
+      "teamNameHint": "Inscribe el equipo y luego invita a sus jugadores y entrenadores.",
+      "registerTeam": "Inscribir el equipo"
     },
     "entry": {
       "member": "{name} · {role} · {status}",
       "role": {
         "captain": "capitán",
         "partner": "pareja",
-        "player": "jugador"
+        "player": "jugador",
+        "coach": "entrenador"
       },
       "memberStatus": {
         "invited": "invitado",
@@ -5711,7 +5720,24 @@
         "accept_offer": "Ocupar la plaza",
         "withdraw": "Retirarse"
       },
-      "invitedByEmail": "Pareja invitada por correo"
+      "invitedByEmail": "Pareja invitada por correo",
+      "roster": {
+        "heading": "Plantilla",
+        "counts": "{players} de {max} jugadores · {coaches} entrenadores",
+        "short": "El equipo necesita al menos {min} jugadores que hayan aceptado para jugar.",
+        "inviteLabel": "Invitar a {team}",
+        "memberAccount": "Su enlace de perfil",
+        "memberAccountHint": "Recibe la invitación y se une a la plantilla por sí mismo.",
+        "role": "Como",
+        "rolePlayer": "Jugador",
+        "roleCoach": "Entrenador",
+        "invite": "Enviar invitación",
+        "remove": "Quitar a {name}",
+        "controlsLabel": "Tu lugar en la plantilla",
+        "accept_roster": "Unirme al equipo",
+        "decline_roster": "Rechazar",
+        "leave_roster": "Dejar el equipo"
+      }
     },
     "draw": {
       "none": "El cuadro aún no está listo.",
@@ -5937,7 +5963,24 @@
         "advantageSet": "sin tie-break: se gana por dos juegos",
         "setTiebreak": "tie-break a {points} puntos con {at}–{at}",
         "decidingSet": "Set decisivo",
-        "matchTiebreak": "Un super tie-break a {points} puntos en lugar del set decisivo"
+        "matchTiebreak": "Un super tie-break a {points} puntos en lugar del set decisivo",
+        "setsBestOf": "Al mejor de {sets} sets",
+        "setPoints": "Sets a {points}, con diferencia de {winBy}",
+        "decidingSetPoints": "set decisivo a {points}",
+        "setCap": "sets con tope en {cap}",
+        "decidingCap": "set decisivo con tope en {cap}",
+        "variant": "Modalidad",
+        "variantKind": {
+          "five_on_five": "Cinco contra cinco",
+          "three_on_three": "3x3"
+        },
+        "periods": "{periods} × {minutes} minutos",
+        "scoreLimit": "gana quien llegue a {limit} en el tiempo reglamentario",
+        "differentialCap": "Clasificación",
+        "differentialCapValue": "El margen de cada partido cuenta hasta {cap} puntos",
+        "roster": "Plantilla",
+        "rosterSize": "De {min} a {max} jugadores, hasta {coaches} entrenadores",
+        "perDay": "Como máximo {n} partidos por equipo al día"
       },
       "divisions": "Divisiones",
       "noDivisions": "Aún no hay divisiones.",
@@ -6044,7 +6087,11 @@
         "match_points": "Colocada por puntos de partido: 2 por victoria, 1 por derrota jugada hasta el final ({won}–{lost}).",
         "head_to_head_match_points": "Empatada en los criterios anteriores; colocada por puntos de partido entre las empatadas.",
         "head_to_head_game_ratio": "Empatada en los criterios anteriores; colocada por juegos ganados y perdidos entre las empatadas.",
-        "head_to_head_point_ratio": "Empatada en los criterios anteriores; colocada por puntos ganados y perdidos entre las empatadas."
+        "head_to_head_point_ratio": "Empatada en los criterios anteriores; colocada por puntos ganados y perdidos entre las empatadas.",
+        "set_points": "Empatado en los criterios anteriores; ordenado por puntos de partido según los sets (3 por victoria, 2 y 1 si se decide en el set decisivo).",
+        "head_to_head_point_differential": "Empatado en los criterios anteriores; ordenado por diferencia de puntos entre los empatados.",
+        "head_to_head_points_scored": "Empatado en los criterios anteriores; ordenado por puntos anotados entre los empatados.",
+        "points_scored": "Empatado en los criterios anteriores; ordenado por puntos anotados ({pointsFor})."
       }
     },
     "scoring": {
@@ -6088,7 +6135,7 @@
       "gamesHint": "Puntos de cada lado, una fila por juego jugado; en tenis, los juegos de cada set, y un super tie-break por sus puntos. Deja vacías las filas no jugadas.",
       "gamePoints": "Juego {game}: {name}",
       "fieldErrors": {
-        "points": "Escribe puntos enteros de 0 a 99.",
+        "points": "Escribe puntos enteros de 0 a 199.",
         "games": "Escribe los puntos de cada juego jugado.",
         "reason": "Explica el motivo en menos de 500 caracteres.",
         "court": "Usa un nombre de pista más corto.",
@@ -6128,12 +6175,18 @@
         "player_overlap": "{match} coincide con {other}, con el mismo jugador en los dos.",
         "player_rest": "{match} deja a un jugador sin descanso suficiente antes o después de {other}.",
         "court_overlap": "{match} está en la misma pista a la misma hora que {other}.",
-        "stage_order": "{match} empezaría antes que {other}, cuyo resultado necesita."
+        "stage_order": "{match} empezaría antes que {other}, cuyo resultado necesita.",
+        "coach_overlap": "{match} coincide con {other}, con el mismo entrenador en los dos.",
+        "work_conflict": "{match} coincide con {other}, y un equipo que arbitra uno juega o arbitra el otro.",
+        "work_self": "{match} nombra a uno de sus propios equipos para arbitrarlo.",
+        "daily_cap": "{match} da a un equipo más partidos en un día de los que permiten las reglas.",
+        "floor_overlap": "{match} y {other} usan pistas del mismo suelo a la misma hora."
       },
       "saveSchedule": "Guardar pista y hora",
       "runLabel": "Llamar o empezar el partido",
       "call": "Llamar a pista",
-      "start": "Empezar"
+      "start": "Empezar",
+      "workTeam": "Equipo de arbitraje: {name}"
     }
   }
 }

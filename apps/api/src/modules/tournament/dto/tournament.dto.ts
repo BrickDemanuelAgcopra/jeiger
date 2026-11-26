@@ -30,6 +30,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  GAME_SCORE_MAX,
   GRAND_FINAL_RESETS,
   MATCH_OUTCOMES,
   RULESET_STATUSES,
@@ -38,6 +39,9 @@ import {
   TOURNAMENT_SCHEDULE_BATCH_MAX,
   TOURNAMENT_BROWSE_LIMIT_MAX,
   TOURNAMENT_PARTNER_EMAIL_MAX,
+  TOURNAMENT_COURT_GROUPS_MAX,
+  TOURNAMENT_ROSTER_ROLES,
+  TOURNAMENT_TEAM_NAME_MAX,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FEE_PAYERS,
   TOURNAMENT_FEE_RAILS,
@@ -54,6 +58,7 @@ import {
   type TournamentFeePayer,
   type TournamentFeeRail,
   type TournamentFormat,
+  type TournamentRosterRole,
   type TournamentSport,
   type TournamentStaffRole,
   type TournamentStatus,
@@ -516,6 +521,52 @@ export class TournamentRegisterDto {
   @IsOptional()
   @IsIn(TOURNAMENT_FEE_RAILS)
   paymentRail?: TournamentFeeRail;
+
+  @ApiPropertyOptional({
+    minLength: 1,
+    maxLength: TOURNAMENT_TEAM_NAME_MAX,
+    description:
+      'TASK-246: a team division’s entry names its team (required there, refused elsewhere).',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, TOURNAMENT_TEAM_NAME_MAX)
+  @Matches(/\S/u, { message: 'teamName must not be blank' })
+  teamName?: string;
+}
+
+/** TASK-246 (q1383): one player or coach invited onto a team's roster, by account. */
+export class TournamentRosterAddDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  userId!: string;
+
+  @ApiProperty({ enum: TOURNAMENT_ROSTER_ROLES })
+  @IsIn(TOURNAMENT_ROSTER_ROLES)
+  role!: TournamentRosterRole;
+}
+
+/** TASK-246: one roster member of an entry. */
+export class TournamentRosterMemberParamDto extends TournamentEntryParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  userId!: string;
+}
+
+/**
+ * TASK-246 (q1384): the courts that share one floor, as groups of court labels.
+ * The shape is checked here; the labels by `TournamentCourtGroupsSchema` in the service.
+ */
+export class TournamentCourtGroupsDto {
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'array', items: { type: 'string' } },
+    maxItems: TOURNAMENT_COURT_GROUPS_MAX,
+  })
+  @IsArray()
+  @ArrayMaxSize(TOURNAMENT_COURT_GROUPS_MAX)
+  @IsArray({ each: true })
+  courtGroups!: string[][];
 }
 
 /** TASK-244c: the parameters of one share of an entry. */
@@ -596,18 +647,18 @@ export class TournamentMatchParamDto extends TournamentParamDto {
   matchId!: string;
 }
 
-/** TASK-244d: one game's score, side A and side B. */
+/** TASK-244d: one game's score, side A and side B (TASK-246: up to `GAME_SCORE_MAX`, q1382). */
 export class TournamentGameScoreDto {
-  @ApiProperty({ minimum: 0, maximum: 99 })
+  @ApiProperty({ minimum: 0, maximum: GAME_SCORE_MAX })
   @IsInt()
   @Min(0)
-  @Max(99)
+  @Max(GAME_SCORE_MAX)
   a!: number;
 
-  @ApiProperty({ minimum: 0, maximum: 99 })
+  @ApiProperty({ minimum: 0, maximum: GAME_SCORE_MAX })
   @IsInt()
   @Min(0)
-  @Max(99)
+  @Max(GAME_SCORE_MAX)
   b!: number;
 }
 
@@ -665,6 +716,18 @@ export class TournamentMatchScheduleDto {
   @ValidateIf((_, value) => value !== null)
   @IsISO8601({ strict: true })
   scheduledAt!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    format: 'uuid',
+    description:
+      'TASK-246 (q1385): the entry assigned to work (referee) the match; `null` clears it, ' +
+      'absent keeps it.',
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID('4')
+  workEntryId?: string | null;
 }
 
 /** TASK-244d: one item of a schedule batch. */

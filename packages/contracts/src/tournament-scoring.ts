@@ -21,7 +21,12 @@
  *    (`scheduleProblems`): no player in two overlapping matches (across every
  *    division — the player is an account, not an entry), the configured rest
  *    between a player's matches, a court never double-booked, and a match never
- *    before one whose result it needs.
+ *    before one whose result it needs. TASK-246 (q1384, q1385) adds the
+ *    constraint scheduler's checks: a coach in two overlapping matches (a coach
+ *    may hold several teams), an entry over its matches in one local day, two
+ *    courts sharing one floor used at once, and **work commitments** — a team
+ *    assigned to work (referee) a match is never scheduled to play, or to work,
+ *    another match at that time, and never works its own.
  * 3. **A standing says why it ranks there** (`standingExplanation`), from the
  *    criterion `rankPool` reports.
  */
@@ -387,6 +392,26 @@ export interface ScheduleSlot {
   readonly players: readonly string[];
   /** Matches whose result this one needs (`feederMatchIds`). */
   readonly dependsOn: readonly string[];
+  /** TASK-246: the two entries playing (per-day caps, work commitments). */
+  readonly entries?: readonly string[];
+  /** TASK-246: the account ids of both entries' coaches (they need no rest, only presence). */
+  readonly coaches?: readonly string[];
+  /** TASK-246 (q1385): the entry assigned to work (referee) this match, if any. */
+  readonly workEntryId?: string | null;
+}
+
+/**
+ * TASK-246 (q1384): what else the constraint scheduler is told. Every value
+ * comes from the frozen ruleset (`scheduleRulesOf`) or the tournament's own
+ * settings (`court_groups`), never from code.
+ */
+export interface ScheduleConstraints {
+  /** Courts sharing one floor: two courts of one group are never used at once. */
+  readonly courtGroups?: readonly (readonly string[])[];
+  /** The most matches one entry plays in one local day; `null` or absent: no cap. */
+  readonly maxMatchesPerDay?: number | null;
+  /** The local day of an instant (the tournament's zone); the UTC date when absent. */
+  readonly dayOf?: (ms: number) => string;
 }
 
 export const SCHEDULE_PROBLEM_KINDS = [
@@ -394,6 +419,12 @@ export const SCHEDULE_PROBLEM_KINDS = [
   'player_rest',
   'court_overlap',
   'stage_order',
+  // TASK-246 (q1384, q1385).
+  'coach_overlap',
+  'work_conflict',
+  'work_self',
+  'daily_cap',
+  'floor_overlap',
 ] as const;
 export type ScheduleProblemKind = (typeof SCHEDULE_PROBLEM_KINDS)[number];
 
@@ -401,8 +432,10 @@ export interface ScheduleProblem {
   readonly kind: ScheduleProblemKind;
   readonly matchId: string;
   readonly otherMatchId: string;
-  /** The player twice booked or short of rest. */
+  /** The player or coach twice booked or short of rest. */
   readonly userId?: string;
+  /** TASK-246: the entry over its daily cap, or the work team committed elsewhere. */
+  readonly entryId?: string;
 }
 
 const MINUTE_MS = 60_000;
@@ -410,6 +443,36 @@ const MINUTE_MS = 60_000;
 /** Court labels compare without case or surrounding space ("Court 1" = "court 1 "). */
 export function courtKey(label: string): string {
   return label.trim().toLowerCase();
+}
+
+/** The UTC calendar date of an instant, `YYYY-MM-DD` (the default `dayOf`). */
+export function scheduleUtcDayOf(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Whether two court labels name courts of one shared floor (and not the same court). */
+function shareFloor(
+  groups: readonly (readonly string[])[],
+  court: string | null,
+  otherCourt: string | null,
+): boolean {
+  if (court === null || otherCourt === null) return false;
+  const one = courtKey(court);
+  const two = courtKey(otherCourt);
+  if (one === two) return false;
+  return groups.some((group) => {
+    const keys = new Set(group.map(courtKey));
+    return keys.has(one) && keys.has(two);
+  });
+}
+
+/** The entry a work commitment of one slot shares with the other slot, if any. */
+function workClash(slot: ScheduleSlot, other: ScheduleSlot): string | null {
+  const work = slot.workEntryId ?? null;
+  const otherWork = other.workEntryId ?? null;
+  if (work !== null && ((other.entries ?? []).includes(work) || otherWork === work)) return work;
+  if (otherWork !== null && (slot.entries ?? []).includes(otherWork)) return otherWork;
+  return null;
 }
 
 /**
@@ -421,13 +484,43 @@ export function scheduleProblems(
   candidates: readonly ScheduleSlot[],
   others: readonly ScheduleSlot[],
   restMinutes: number,
+  constraints: ScheduleConstraints = {},
 ): ScheduleProblem[] {
   const candidateIds = new Set(candidates.map((slot) => slot.matchId));
   const field = [...others.filter((slot) => !candidateIds.has(slot.matchId)), ...candidates];
   const problems: ScheduleProblem[] = [];
   const rest = restMinutes * MINUTE_MS;
+  const groups = constraints.courtGroups ?? [];
+  const cap = constraints.maxMatchesPerDay ?? null;
+  const dayOf = constraints.dayOf ?? scheduleUtcDayOf;
   for (const slot of candidates) {
     const end = slot.startMs + slot.minutes * MINUTE_MS;
+    const work = slot.workEntryId ?? null;
+    if (work !== null && (slot.entries ?? []).includes(work)) {
+      problems.push({
+        kind: 'work_self',
+        matchId: slot.matchId,
+        otherMatchId: slot.matchId,
+        entryId: work,
+      });
+    }
+    if (cap !== null) {
+      const day = dayOf(slot.startMs);
+      for (const entryId of slot.entries ?? []) {
+        const sameDay = field.filter(
+          (other) => (other.entries ?? []).includes(entryId) && dayOf(other.startMs) === day,
+        );
+        if (sameDay.length > cap) {
+          const other = sameDay.find((each) => each.matchId !== slot.matchId);
+          problems.push({
+            kind: 'daily_cap',
+            matchId: slot.matchId,
+            otherMatchId: other?.matchId ?? slot.matchId,
+            entryId,
+          });
+        }
+      }
+    }
     for (const other of field) {
       if (other.matchId === slot.matchId) continue;
       const otherEnd = other.startMs + other.minutes * MINUTE_MS;
@@ -448,6 +541,38 @@ export function scheduleProblems(
             matchId: slot.matchId,
             otherMatchId: other.matchId,
             userId,
+          });
+        }
+      }
+      if (overlap) {
+        const coaches = slot.coaches ?? [];
+        const otherCoaches = other.coaches ?? [];
+        const coachClash = [
+          ...coaches.filter((id) => otherCoaches.includes(id) || other.players.includes(id)),
+          ...slot.players.filter((id) => otherCoaches.includes(id)),
+        ];
+        for (const userId of new Set(coachClash)) {
+          problems.push({
+            kind: 'coach_overlap',
+            matchId: slot.matchId,
+            otherMatchId: other.matchId,
+            userId,
+          });
+        }
+        const workEntry = workClash(slot, other);
+        if (workEntry !== null) {
+          problems.push({
+            kind: 'work_conflict',
+            matchId: slot.matchId,
+            otherMatchId: other.matchId,
+            entryId: workEntry,
+          });
+        }
+        if (shareFloor(groups, slot.court, other.court)) {
+          problems.push({
+            kind: 'floor_overlap',
+            matchId: slot.matchId,
+            otherMatchId: other.matchId,
           });
         }
       }
@@ -507,6 +632,14 @@ export function standingExplanation(standing: Standing): string {
       return 'Level on the criteria before; placed by games won and lost among the tied entries.';
     case 'head_to_head_point_ratio':
       return 'Level on the criteria before; placed by points won and lost among the tied entries.';
+    case 'set_points':
+      return 'Level on the criteria before; placed by match points by set score (3 a win, 2 and 1 a deciding-set result).';
+    case 'head_to_head_point_differential':
+      return 'Level on the criteria before; placed by point difference among the tied entries.';
+    case 'head_to_head_points_scored':
+      return 'Level on the criteria before; placed by points scored among the tied entries.';
+    case 'points_scored':
+      return `Level on the criteria before; placed by points scored (${String(stats.pointsFor)}).`;
   }
 }
 
@@ -581,6 +714,11 @@ export const TournamentMatchDetailViewSchema = z
     games: z.array(GameScoreSchema),
     courtLabel: z.string().nullable(),
     scheduledAt: IsoDateTimeSchema.nullable(),
+    /**
+     * TASK-246 (q1385): the team assigned to work (referee) this match;
+     * **omitted** when none, so an app built before it still parses every match.
+     */
+    workEntry: TournamentMatchEntryRefSchema.optional(),
     scheduleVersion: z.int().min(0),
     /** While `awaiting_confirmation`: when the reported result confirms itself. */
     confirmDueAt: IsoDateTimeSchema.nullable(),
@@ -637,3 +775,28 @@ export type TournamentStandingsView = z.infer<typeof TournamentStandingsViewSche
 export const TOURNAMENT_SCHEDULE_BATCH_MAX = 200;
 /** The longest court label (a court, table or lane name). */
 export const TOURNAMENT_COURT_LABEL_MAX = 60;
+
+/**
+ * TASK-246 (q1384): a tournament's shared-floor groups — each a list of court
+ * labels that share one floor, so no two of them are used at once. Set by the
+ * organizer or a director (`PUT /tournaments/:id/court-groups`).
+ */
+export const TOURNAMENT_COURT_GROUPS_MAX = 20;
+export const TournamentCourtGroupsSchema = z
+  .array(
+    z
+      .array(z.string().trim().min(1).max(TOURNAMENT_COURT_LABEL_MAX))
+      .min(2)
+      .max(20)
+      .refine((labels) => new Set(labels.map(courtKey)).size === labels.length, {
+        message: 'a court appears once in its group',
+      }),
+  )
+  .max(TOURNAMENT_COURT_GROUPS_MAX);
+export type TournamentCourtGroups = z.infer<typeof TournamentCourtGroupsSchema>;
+
+/** `PUT /tournaments/:id/court-groups`'s body and answer. */
+export const TournamentCourtGroupsViewSchema = z
+  .object({ tournamentId: IdSchema, courtGroups: TournamentCourtGroupsSchema })
+  .strict();
+export type TournamentCourtGroupsView = z.infer<typeof TournamentCourtGroupsViewSchema>;

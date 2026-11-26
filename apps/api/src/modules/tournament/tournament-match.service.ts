@@ -48,6 +48,12 @@
  * (`scheduleProblems`): no player twice at once, `tournament.min_rest_minutes`
  * between a player's matches, no court double-booked, no match before one it
  * needs. A match is `scheduled` only with both entries, a court and a time.
+ * TASK-246 (q1384, q1385): the constraint scheduler adds a coach in two
+ * matches at once, an entry over the snapshot's `maxMatchesPerDay` in one day
+ * of the tournament's zone, two courts of one shared floor (`court_groups`) in
+ * use at once, and **work teams** — a match may name the entry that works
+ * (referees) it, which then never plays or works another match at that time.
+ * Rest is the snapshot's `minRestMinutes`, or `tournament.min_rest_minutes`.
  *
  * Notices are decided inside the transaction and sent after the commit
  * (`TournamentNotifier`); a refusal raised after something was recorded is
@@ -67,6 +73,7 @@ import {
   poolResultsOf,
   rankPool,
   scheduleProblems,
+  scheduleRulesOf,
   seatChanges,
   standingExplanation,
   standingGamesFor,
@@ -77,6 +84,8 @@ import {
   type MatchReport,
   type MatchSide,
   type ScheduleSlot,
+  type TournamentCourtGroups,
+  type TournamentCourtGroupsView,
   type TournamentMatchDetailView,
   type TournamentMatchStatus,
   type TournamentMatchViewer,
@@ -92,6 +101,7 @@ import {
   TournamentStore,
   type Db,
   type DivisionRow,
+  type EntryRow,
   type MemberRow,
   type TournamentRow,
 } from './tournament.store.js';
@@ -156,6 +166,30 @@ export interface ScheduleItem {
   readonly matchId: string;
   readonly courtLabel: string | null;
   readonly scheduledAt: Date | null;
+  /** TASK-246 (q1385): the work team; `null` clears it, absent keeps the stored one. */
+  readonly workEntryId?: string | null;
+}
+
+/** Admission states in which an entry stands in its division and may work a match. */
+const WORK_ADMISSIONS: ReadonlySet<EntryRow['admission']> = new Set([
+  'confirmed',
+  'pending_payment',
+]);
+
+/** The work team a schedule item leaves on a match: its own when named, the stored one when not. */
+function workOf(row: ScoredMatchRow, item?: ScheduleItem): string | null {
+  return item?.workEntryId === undefined ? row.workEntryId : item.workEntryId;
+}
+
+/** The local calendar day of an instant in an IANA zone, `YYYY-MM-DD` (q1384). */
+export function localDayOf(timezone: string): (ms: number) => string {
+  const format = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return (ms) => format.format(new Date(ms));
 }
 
 const notFound = (): TournamentRejectedError =>
@@ -193,7 +227,10 @@ function entryOfSide(match: ScoredMatchRow, side: MatchSide): string | null {
   return side === 'a' ? match.entryA : match.entryB;
 }
 
-/** The side an account plays on: an accepted member of that side's entry. */
+/**
+ * The side an account plays on: an accepted member of that side's entry. A
+ * coach (TASK-246, q1383) is no side: a coach may hold both teams of a match.
+ */
 export function sideOf(
   match: Pick<ScoredMatchRow, 'entryA' | 'entryB'>,
   members: readonly MemberRow[],
@@ -203,7 +240,10 @@ export function sideOf(
     entryId !== null &&
     members.some(
       (member) =>
-        member.entryId === entryId && member.userId === userId && member.status === 'accepted',
+        member.entryId === entryId &&
+        member.userId === userId &&
+        member.status === 'accepted' &&
+        member.role !== 'coach',
     );
   if (on(match.entryA)) return 'a';
   if (on(match.entryB)) return 'b';
@@ -746,46 +786,69 @@ export class TournamentMatchService {
         if (!TOURNAMENT_MATCH_UNSTARTED.has(row.status)) {
           throw transitionRefusal(row.status, row.id);
         }
+        const work = item.workEntryId ?? null;
+        if (work !== null && work !== row.workEntryId) {
+          // oxlint-disable-next-line no-await-in-loop -- one entry per item, refused before any write
+          await this.assertWorkTeam(db, tournamentId, row, work);
+        }
       }
 
-      const entryIds = [...new Set(all.flatMap((row) => [row.entryA, row.entryB]))].filter(
-        (id): id is string => id !== null,
-      );
+      const entryIds = [
+        ...new Set(all.flatMap((row) => [row.entryA, row.entryB, row.workEntryId])),
+      ].filter((id): id is string => id !== null);
       const members = await this.store.membersOf(db, entryIds);
-      const playersOf = (entryId: string | null): string[] =>
+      const accepted = (entryId: string | null, coaches: boolean): string[] =>
         entryId === null
           ? []
           : members.flatMap((member) =>
-              member.entryId === entryId && member.status === 'accepted' && member.userId !== null
+              member.entryId === entryId &&
+              member.status === 'accepted' &&
+              member.userId !== null &&
+              (member.role === 'coach') === coaches
                 ? [member.userId]
                 : [],
             );
       const minutes = await this.matchMinutes(tournament);
-      const rest = await this.config.get('tournament.min_rest_minutes');
+      const rules =
+        tournament.rulesetSnapshot === null ? null : scheduleRulesOf(rulesOf(tournament));
+      const rest = rules?.minRestMinutes ?? (await this.config.get('tournament.min_rest_minutes'));
+      const courtGroups = await this.matches.courtGroupsOf(db, tournamentId);
       const byDivision = new Map<string, ScoredMatchRow[]>();
       for (const row of all) {
         byDivision.set(row.divisionId, [...(byDivision.get(row.divisionId) ?? []), row]);
       }
-      const slotOf = (row: ScoredMatchRow, at: Date, court: string | null): ScheduleSlot => ({
+      const slotOf = (
+        row: ScoredMatchRow,
+        at: Date,
+        court: string | null,
+        workEntryId: string | null,
+      ): ScheduleSlot => ({
         matchId: row.id,
         startMs: at.getTime(),
         minutes,
         court,
-        players: [...new Set([...playersOf(row.entryA), ...playersOf(row.entryB)])],
+        players: [...new Set([...accepted(row.entryA, false), ...accepted(row.entryB, false)])],
         dependsOn: feederMatchIds(row, byDivision.get(row.divisionId) ?? []),
+        entries: [row.entryA, row.entryB].filter((id): id is string => id !== null),
+        coaches: [...new Set([...accepted(row.entryA, true), ...accepted(row.entryB, true)])],
+        workEntryId,
       });
       const candidates = items.flatMap((item) => {
         const row = byId.get(item.matchId);
         return row === undefined || item.scheduledAt === null
           ? []
-          : [slotOf(row, item.scheduledAt, item.courtLabel)];
+          : [slotOf(row, item.scheduledAt, item.courtLabel, workOf(row, item))];
       });
       const others = all.flatMap((row) =>
         row.scheduledAt === null || row.status === 'void' || seen.has(row.id)
           ? []
-          : [slotOf(row, row.scheduledAt, row.courtLabel)],
+          : [slotOf(row, row.scheduledAt, row.courtLabel, row.workEntryId)],
       );
-      const problems = scheduleProblems(candidates, others, rest);
+      const problems = scheduleProblems(candidates, others, rest, {
+        courtGroups,
+        maxMatchesPerDay: rules?.maxMatchesPerDay ?? null,
+        dayOf: localDayOf(tournament.timezone),
+      });
       if (problems.length > 0) {
         throw new TournamentRejectedError(
           'schedule_conflict',
@@ -799,9 +862,11 @@ export class TournamentMatchService {
       for (const item of items) {
         const row = byId.get(item.matchId);
         if (row === undefined) continue;
+        const workEntryId = workOf(row, item);
         const changed =
           item.courtLabel !== row.courtLabel ||
-          (item.scheduledAt?.getTime() ?? null) !== (row.scheduledAt?.getTime() ?? null);
+          (item.scheduledAt?.getTime() ?? null) !== (row.scheduledAt?.getTime() ?? null) ||
+          workEntryId !== row.workEntryId;
         const status: TournamentMatchStatus =
           item.courtLabel !== null &&
           item.scheduledAt !== null &&
@@ -821,6 +886,7 @@ export class TournamentMatchService {
           {
             courtLabel: item.courtLabel,
             scheduledAt: item.scheduledAt,
+            workEntryId,
             status,
             bumpSchedule: changed,
           },
@@ -835,6 +901,7 @@ export class TournamentMatchService {
             matchId: row.id,
             courtLabel: item.courtLabel,
             scheduledAt: item.scheduledAt?.toISOString() ?? null,
+            workEntryId,
             scheduleVersion: moved.scheduleVersion,
           },
         });
@@ -850,6 +917,67 @@ export class TournamentMatchService {
       }
       return { value: await this.details(db, tournament, updated, actor.userId, staff), notices };
     });
+  }
+
+  /**
+   * TASK-246 (q1384): the organizer or a director sets the tournament's
+   * shared-floor groups — courts that are never used at once. Written under the
+   * schedule lock, so no schedule call reads half of a change; the groups bind
+   * the next schedule call and do not re-judge what is already scheduled.
+   */
+  async setCourtGroups(
+    actor: TournamentActor,
+    tournamentId: string,
+    groups: TournamentCourtGroups,
+  ): Promise<TournamentCourtGroupsView> {
+    return this.store.transaction(async (db) => {
+      const tournament = await this.store.tournamentById(db, tournamentId);
+      if (tournament === null || tournament.status === 'draft') throw notFound();
+      const staff = await this.staffOf(db, actor, tournament, true);
+      if (staff !== 'organizer' && staff !== 'director') throw notFound();
+      await this.store.advisoryLock(db, scheduleLockKey(tournamentId));
+      await this.matches.setCourtGroups(db, tournamentId, groups);
+      return { tournamentId, courtGroups: groups };
+    });
+  }
+
+  /** TASK-246: the shared-floor groups, for the organizer or a director. */
+  async courtGroups(
+    actor: TournamentActor,
+    tournamentId: string,
+  ): Promise<TournamentCourtGroupsView> {
+    const db = this.store.pool;
+    const tournament = await this.store.tournamentById(db, tournamentId);
+    if (tournament === null || tournament.status === 'draft') throw notFound();
+    const staff = await this.staffOf(db, actor, tournament, false);
+    if (staff !== 'organizer' && staff !== 'director') throw notFound();
+    return { tournamentId, courtGroups: await this.matches.courtGroupsOf(db, tournamentId) };
+  }
+
+  /**
+   * TASK-246 (q1385): a work team is an entry of the match's own division that
+   * holds its place. That it is not one of the match's entries, and that it
+   * plays or works nothing else then, is `scheduleProblems`' (`work_self`,
+   * `work_conflict`).
+   */
+  private async assertWorkTeam(
+    db: Db,
+    tournamentId: string,
+    match: ScoredMatchRow,
+    entryId: string,
+  ): Promise<void> {
+    const entry = await this.store.entryInTournament(db, tournamentId, entryId);
+    if (
+      entry === null ||
+      entry.divisionId !== match.divisionId ||
+      !WORK_ADMISSIONS.has(entry.admission)
+    ) {
+      throw new TournamentRejectedError(
+        'work_team_invalid',
+        'A work team is a standing entry of the match’s division.',
+        { matchId: match.id, workEntryId: entryId },
+      );
+    }
   }
 
   /* --------------------------------------------------------------- reads */
@@ -1373,9 +1501,15 @@ export class TournamentMatchService {
     const entryIds = [...new Set(rows.flatMap((row) => [row.entryA, row.entryB]))].filter(
       (id): id is string => id !== null,
     );
+    const namedIds = [
+      ...new Set([
+        ...entryIds,
+        ...rows.flatMap((row) => (row.workEntryId === null ? [] : [row.workEntryId])),
+      ]),
+    ];
     const divisionIds = [...new Set(rows.map((row) => row.divisionId))];
     const [entries, members, results, divisions] = await Promise.all([
-      Promise.all(entryIds.map(async (id) => this.store.entryById(db, id))),
+      Promise.all(namedIds.map(async (id) => this.store.entryById(db, id))),
       viewerId === null ? Promise.resolve([]) : this.store.membersOf(db, entryIds),
       this.matches.resultsOf(
         db,
@@ -1417,6 +1551,15 @@ export class TournamentMatchService {
         games: row.games.map((game) => ({ a: game.a, b: game.b })),
         courtLabel: row.courtLabel,
         scheduledAt: row.scheduledAt?.toISOString() ?? null,
+        // TASK-246 (q1385): omitted when none, so an app built before it still parses the match.
+        ...(row.workEntryId === null
+          ? {}
+          : {
+              workEntry: {
+                id: row.workEntryId,
+                displayName: names.get(row.workEntryId) ?? 'Former player',
+              },
+            }),
         scheduleVersion: row.scheduleVersion,
         confirmDueAt: row.confirmDueAt?.toISOString() ?? null,
         reportedBySide: row.reportedBySide,

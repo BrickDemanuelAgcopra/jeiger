@@ -18,12 +18,14 @@ import {
   MatchOutcomeSchema,
   MatchSideSchema,
   TournamentMatchStatusSchema,
+  TournamentCourtGroupsSchema,
   TournamentResultKindSchema,
   TournamentStageKindSchema,
   type DrawSource,
   type GameScore,
   type MatchOutcome,
   type MatchSide,
+  type TournamentCourtGroups,
   type TournamentMatchBracket,
   type TournamentMatchStatus,
   type TournamentResultKind,
@@ -63,6 +65,8 @@ export interface ScoredMatchRow {
   readonly rulingRequiredAt: Date | null;
   readonly courtLabel: string | null;
   readonly scheduledAt: Date | null;
+  /** TASK-246 (q1385): the entry assigned to work (referee) this match. */
+  readonly workEntryId: string | null;
   readonly scheduleVersion: number;
   readonly version: number;
 }
@@ -107,6 +111,7 @@ export interface MatchPatch {
   readonly rulingRequiredAt?: Date | null;
   readonly courtLabel?: string | null;
   readonly scheduledAt?: Date | null;
+  readonly workEntryId?: string | null;
   readonly bumpSchedule?: boolean;
 }
 
@@ -134,6 +139,7 @@ const PATCH_COLUMNS: readonly {
   },
   { field: 'courtLabel', column: 'court_label', cast: 'text', bind: (value) => value },
   { field: 'scheduledAt', column: 'scheduled_at', cast: 'timestamptz', bind: (value) => value },
+  { field: 'workEntryId', column: 'work_entry_id', cast: 'uuid', bind: (value) => value },
 ];
 
 type Raw = Record<string, unknown>;
@@ -178,6 +184,7 @@ export function scoredMatchOf(raw: Raw): ScoredMatchRow {
     rulingRequiredAt: dateOrNull(raw['ruling_required_at']),
     courtLabel: strOrNull(raw['court_label']),
     scheduledAt: dateOrNull(raw['scheduled_at']),
+    workEntryId: strOrNull(raw['work_entry_id']),
     scheduleVersion: Number(raw['schedule_version'] ?? 0),
     version: Number(raw['version'] ?? 0),
   };
@@ -202,7 +209,7 @@ const SCORED_COLUMNS = `m.id, d.tournament_id, s.division_id, m.stage_id, s.kind
   s.ordinal AS stage_ordinal, m.pool, m.bracket, m.round, m.slot, m.entry_a, m.entry_b, m.source_a,
   m.source_b, m.third_place, m.status, m.winner_entry, m.winner_side, m.outcome, m.games,
   m.reported_by_side, m.confirm_due_at, m.ruling_required_at, m.court_label, m.scheduled_at,
-  m.schedule_version, m.version`;
+  m.work_entry_id, m.schedule_version, m.version`;
 
 const SCORED_FROM = `tournament_matches m
   JOIN tournament_stages s ON s.id = m.stage_id
@@ -216,7 +223,7 @@ const SCORED_FROM = `tournament_matches m
 const MATCH_RETURNING = `m.id, m.stage_id, m.pool, m.bracket, m.round, m.slot, m.entry_a, m.entry_b,
   m.source_a, m.source_b, m.third_place, m.status, m.winner_entry, m.winner_side, m.outcome,
   m.games, m.reported_by_side, m.confirm_due_at, m.ruling_required_at, m.court_label,
-  m.scheduled_at, m.schedule_version, m.version`;
+  m.scheduled_at, m.work_entry_id, m.schedule_version, m.version`;
 
 const RESULT_COLUMNS = `id, match_id, kind, games, outcome, winner_side, reason, actor_user_id,
   created_at`;
@@ -358,6 +365,25 @@ export class TournamentMatchStore {
       tournamentId: String(row['tournament_id']),
       matchId: String(row['id']),
     }));
+  }
+
+  /**
+   * TASK-246 (q1384): the tournament's shared-floor groups; `[]` when none (or
+   * when a stored value no longer parses, which only a hand edit could cause).
+   */
+  async courtGroupsOf(db: Db, tournamentId: string): Promise<TournamentCourtGroups> {
+    const rows = (await db.query(`SELECT court_groups FROM tournaments WHERE id = $1`, [
+      tournamentId,
+    ])) as Raw[];
+    const parsed = TournamentCourtGroupsSchema.safeParse(rows[0]?.['court_groups'] ?? []);
+    return parsed.success ? parsed.data : [];
+  }
+
+  async setCourtGroups(db: Db, tournamentId: string, groups: TournamentCourtGroups): Promise<void> {
+    await db.query(
+      `UPDATE tournaments SET court_groups = $2::jsonb, updated_at = now() WHERE id = $1`,
+      [tournamentId, JSON.stringify(groups)],
+    );
   }
 
   async setStageStatus(db: Db, stageId: string, status: TournamentStageStatus): Promise<void> {

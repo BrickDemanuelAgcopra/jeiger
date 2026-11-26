@@ -31,6 +31,7 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge, Button, Input, Select } from '@jeiger/ui';
 import {
+  GAME_SCORE_MAX,
   MATCH_OUTCOMES,
   TOURNAMENT_COURT_LABEL_MAX,
   isoToZonedLocal,
@@ -171,6 +172,11 @@ export function MatchPanel(props: MatchPanelProps): React.JSX.Element {
                 at: match.scheduledAt === null ? t('noTime') : when(match.scheduledAt),
               })}
         </p>
+        {match.workEntry === undefined ? null : (
+          <p className="text-foreground-muted" data-testid="match-work-team">
+            {t('workTeam', { name: match.workEntry.displayName })}
+          </p>
+        )}
         {match.games.length > 0 ? (
           <p data-testid="match-score">
             {match.status === 'final'
@@ -283,7 +289,7 @@ function ScoreForm(
                   type="number"
                   inputMode="numeric"
                   min={0}
-                  max={99}
+                  max={GAME_SCORE_MAX}
                   step={1}
                   label={t('gamePoints', { game: game + 1, name: side === 'a' ? nameA : nameB })}
                   containerClassName="w-44"

@@ -143,8 +143,18 @@ describe('the fields a sport’s schema draws', () => {
   });
 
   it('draws nothing for a sport with no schema yet', () => {
-    expect(lib.settingsFieldsFor('volleyball')).toEqual([]);
-    expect(lib.settingsSchemaFor('volleyball')).toBeUndefined();
+    expect(lib.settingsFieldsFor('golf')).toEqual([]);
+    expect(lib.settingsSchemaFor('golf')).toBeUndefined();
+  });
+
+  it('words every field of the team sports (TASK-246)', () => {
+    for (const sport of ['volleyball', 'basketball'] as const) {
+      const fields = lib.settingsFieldsFor(sport);
+      expect(fields.length, sport).toBeGreaterThan(0);
+      for (const field of fields) expect(lib.SETTINGS_LABELS[field.name], field.name).toBeDefined();
+    }
+    expect(lib.RULESET_PRESETS.volleyball?.sport).toBe('volleyball');
+    expect(lib.RULESET_PRESETS.basketball?.sport).toBe('basketball');
   });
 
   it('has a preset that parses with its own sport’s schema, for every preset', () => {

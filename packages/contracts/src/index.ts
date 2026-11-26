@@ -89,6 +89,7 @@ export * from './tournament-participant.js';
 export * from './tournament-scoring.js';
 export * from './tournament-elimination.js';
 export * from './tournament-team-ties.js';
+export * from './tournament-rosters.js';
 export * from './venue-quotes.js';
 export * from './venue-rain-checks.js';
 export * from './venue-tee-sheets.js';

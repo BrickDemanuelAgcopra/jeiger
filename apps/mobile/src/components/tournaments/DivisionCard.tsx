@@ -18,7 +18,8 @@
  * A doubles entry names its partner from the viewer's friends or by email
  * (`PartnerPicker`); a partner invited by email shows as such until claimed.
  * Withdrawing is confirmed first, because the place goes to the waitlist at
- * once and cannot be taken back.
+ * once and cannot be taken back. TASK-246: a team division registers under a
+ * team name, and a team entry draws its roster (`RosterSection`).
  *
  * The registration's idempotency key belongs to the decision — the division,
  * the partner and how many entries this screen has already made — so a retry
@@ -28,7 +29,9 @@
 import { useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import {
+  TOURNAMENT_TEAM_NAME_MAX,
   isEmailInvitation,
+  teamRulesOf,
   tournamentEntryActions,
   tournamentPath,
   tournamentRegistrationOpen,
@@ -38,7 +41,7 @@ import {
   type TournamentEntryView,
   type TournamentView,
 } from '@jeiger/contracts';
-import { Badge, Button, formatMoney, GlassSurface, useTheme } from '@jeiger/ui-native';
+import { Badge, Button, formatMoney, GlassSurface, Input, useTheme } from '@jeiger/ui-native';
 
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { refusalOf } from '@/lib/api/refusal';
@@ -61,6 +64,7 @@ import {
 
 import { DrawView } from './DrawView';
 import { PartnerPicker } from './PartnerPicker';
+import { RosterSection } from './RosterSection';
 
 export interface DivisionCardProps {
   readonly tournament: TournamentView;
@@ -190,14 +194,21 @@ function Register({
   const keyFor = useIdempotencyKey();
   const made = useRef(0);
   const doubles = division.entryKind === 'doubles';
+  const team = division.entryKind === 'team';
   const [open, setOpen] = useState(false);
   const [partner, setPartner] = useState<TournamentPartner | null>(null);
+  const [teamName, setTeamName] = useState('');
   const [busy, setBusy] = useState(false);
-  const label = full ? copy.joinWaitlist : copy.register;
+  const label = full ? copy.joinWaitlist : team ? copy.registerTeam : copy.register;
 
   const send = async (): Promise<void> => {
     if (doubles && partner === null) {
       onProblem(copy.refusal.partner_required);
+      return;
+    }
+    const name = teamName.trim();
+    if (team && name.length === 0) {
+      onProblem(copy.refusal.team_name_required);
       return;
     }
     setBusy(true);
@@ -206,8 +217,10 @@ function Register({
       await registerForDivision(
         tournament.id,
         division.id,
-        doubles ? partner : null,
-        keyFor(`register:${division.id}:${partnerKey(partner)}:${String(made.current)}`),
+        team ? { kind: 'team', teamName: name } : doubles ? partner : null,
+        keyFor(
+          `register:${division.id}:${team ? `team:${name}` : partnerKey(partner)}:${String(made.current)}`,
+        ),
       );
       made.current += 1;
       setOpen(false);
@@ -225,6 +238,15 @@ function Register({
         <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}>
           {copy.full}
         </Text>
+      ) : null}
+      {team ? (
+        <Input
+          label={copy.teamName}
+          value={teamName}
+          onChangeText={setTeamName}
+          maxLength={TOURNAMENT_TEAM_NAME_MAX}
+          testID={`team-name-${division.id}`}
+        />
       ) : null}
       {doubles && open ? (
         <View style={{ gap: theme.space[2] }} testID={`register-form-${division.id}`}>
@@ -357,6 +379,22 @@ function MyEntry({
         <Text style={caption} testID={`email-invite-${division.id}`}>
           {copy.invitedByEmail}
         </Text>
+      ) : null}
+      {division.entryKind === 'team' && viewerUserId !== null ? (
+        <RosterSection
+          tournamentId={tournament.id}
+          tournamentStatus={tournament.status}
+          entry={entry}
+          viewerUserId={viewerUserId}
+          rules={
+            tournament.rulesetSnapshot === null ? null : teamRulesOf(tournament.rulesetSnapshot)
+          }
+          now={now}
+          copy={copy}
+          testID={`roster-${division.id}`}
+          onProblem={onProblem}
+          onChanged={onChanged}
+        />
       ) : null}
       <EntryPayment
         tournament={tournament}

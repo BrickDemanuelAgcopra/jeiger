@@ -11,6 +11,7 @@ import type {
   GameScore,
   MatchOutcome,
   MatchSide,
+  TournamentCourtGroups,
   TournamentMatchStatus,
   TournamentStageStatus,
 } from '@jeiger/contracts';
@@ -36,6 +37,7 @@ interface Extra {
   rulingRequiredAt: Date | null;
   courtLabel: string | null;
   scheduledAt: Date | null;
+  workEntryId: string | null;
   scheduleVersion: number;
   version: number;
 }
@@ -69,6 +71,7 @@ export class FakeMatchStore {
         rulingRequiredAt: null,
         courtLabel: null,
         scheduledAt: null,
+        workEntryId: null,
         scheduleVersion: 0,
         version: 0,
       };
@@ -149,6 +152,7 @@ export class FakeMatchStore {
     if (patch.rulingRequiredAt !== undefined) extra.rulingRequiredAt = patch.rulingRequiredAt;
     if (patch.courtLabel !== undefined) extra.courtLabel = patch.courtLabel;
     if (patch.scheduledAt !== undefined) extra.scheduledAt = patch.scheduledAt;
+    if (patch.workEntryId !== undefined) extra.workEntryId = patch.workEntryId;
     if (patch.bumpSchedule === true) extra.scheduleVersion += 1;
     if (extra.confirmDueAt !== null && row.status !== 'awaiting_confirmation') {
       // The migration's `tournament_matches_confirm_due_check`.
@@ -194,6 +198,21 @@ export class FakeMatchStore {
       )
       .slice(0, limit)
       .map((row) => ({ tournamentId: row.tournamentId, matchId: row.id }));
+  }
+
+  /** TASK-246: each tournament's shared-floor groups. */
+  readonly courtGroups = new Map<string, TournamentCourtGroups>();
+
+  async courtGroupsOf(_db: Db, tournamentId: string): Promise<TournamentCourtGroups> {
+    return this.courtGroups.get(tournamentId) ?? [];
+  }
+
+  async setCourtGroups(
+    _db: Db,
+    tournamentId: string,
+    groups: TournamentCourtGroups,
+  ): Promise<void> {
+    this.courtGroups.set(tournamentId, groups);
   }
 
   async setStageStatus(_db: Db, stageId: string, status: TournamentStageStatus): Promise<void> {

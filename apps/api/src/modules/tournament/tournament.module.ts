@@ -47,7 +47,10 @@ import {
 import { TournamentGate } from './tournament-gate.service.js';
 import { TournamentMatchService } from './tournament-match.service.js';
 import { TournamentMatchStore } from './tournament-match.store.js';
-import { TournamentMatchesController } from './tournament-matches.controller.js';
+import {
+  TournamentCourtGroupsController,
+  TournamentMatchesController,
+} from './tournament-matches.controller.js';
 import { TournamentNotifier } from './tournament-notifier.service.js';
 import { TournamentOrganizerService } from './tournament-organizer.service.js';
 import { TournamentPaymentListener } from './tournament-payment.listener.js';
@@ -56,6 +59,7 @@ import { TournamentPaymentsController } from './tournament-payments.controller.j
 import { TournamentPublicController } from './tournament-public.controller.js';
 import { TournamentReadService } from './tournament-read.service.js';
 import { TournamentRegistrationService } from './tournament-registration.service.js';
+import { TournamentRosterService } from './tournament-roster.service.js';
 import { TournamentRulesetService } from './tournament-ruleset.service.js';
 import { TournamentsController } from './tournaments.controller.js';
 
@@ -70,6 +74,8 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentPublicController,
     // TASK-244d: scoring, rulings and courts (`/tournaments/:id/matches…`).
     TournamentMatchesController,
+    // TASK-246 (q1384): `/tournaments/:id/court-groups`, the shared floors the scheduler reads.
+    TournamentCourtGroupsController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
     AdminTournamentsController,
@@ -87,6 +93,8 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentRulesetService,
     TournamentOrganizerService,
     TournamentRegistrationService,
+    // TASK-246 (q1383): team rosters.
+    TournamentRosterService,
     TournamentReadService,
     TournamentMatchService,
     TournamentDataRightsContributor,

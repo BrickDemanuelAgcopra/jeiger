@@ -9,6 +9,9 @@
  *
  * TASK-245: each sport says its own rules — tennis in sets, games and
  * tiebreaks; table tennis in games to its points, always won by two.
+ * TASK-246: volleyball in rally sets (the deciding set to its own target),
+ * basketball by its variant, periods and 3x3 score limit; both say the roster's
+ * bounds and any per-day cap a team plays under.
  */
 
 import { useTranslations } from 'next-intl';
@@ -85,7 +88,64 @@ function SportRows({
           <Row term={t('pointsToWin')}>{t('points', { points: rules.pointsToWin, winBy: 2 })}</Row>
         </>
       );
+    case 'volleyball':
+      return (
+        <>
+          <Row term={t('sets')}>
+            {t('setsBestOf', { sets: rules.setsPerMatch })}
+            {rules.finalSetsPerMatch === null
+              ? null
+              : ` · ${t('finalBestOfSets', { sets: rules.finalSetsPerMatch })}`}
+          </Row>
+          <Row term={t('pointsToWin')}>
+            {t('setPoints', { points: rules.pointsPerSet, winBy: rules.winBy })}
+            {rules.setsPerMatch > 1
+              ? ` · ${t('decidingSetPoints', { points: rules.decidingSetPoints })}`
+              : null}
+            {rules.pointCap === null ? null : ` · ${t('setCap', { cap: rules.pointCap })}`}
+            {rules.decidingSetCap === null
+              ? null
+              : ` · ${t('decidingCap', { cap: rules.decidingSetCap })}`}
+          </Row>
+          <TeamRows rules={rules} t={t} />
+        </>
+      );
+    case 'basketball':
+      return (
+        <>
+          <Row term={t('variant')}>
+            {t(`variantKind.${rules.variant}`)}
+            {' · '}
+            {t('periods', { periods: rules.periods, minutes: rules.periodMinutes })}
+            {rules.scoreLimit === null
+              ? null
+              : ` · ${t('scoreLimit', { limit: rules.scoreLimit })}`}
+          </Row>
+          {rules.differentialCap === null ? null : (
+            <Row term={t('differentialCap')}>
+              {t('differentialCapValue', { cap: rules.differentialCap })}
+            </Row>
+          )}
+          <TeamRows rules={rules} t={t} />
+        </>
+      );
   }
+}
+
+/** A team sport's roster bounds and per-day cap (TASK-246). */
+function TeamRows({
+  rules,
+  t,
+}: {
+  readonly rules: Extract<TournamentRulesetSettings, { sport: 'volleyball' | 'basketball' }>;
+  readonly t: Rules;
+}): React.JSX.Element {
+  return (
+    <Row term={t('roster')}>
+      {t('rosterSize', { min: rules.rosterMin, max: rules.rosterMax, coaches: rules.coachesMax })}
+      {rules.maxMatchesPerDay === null ? null : ` · ${t('perDay', { n: rules.maxMatchesPerDay })}`}
+    </Row>
+  );
 }
 
 export function RulesetSummary({

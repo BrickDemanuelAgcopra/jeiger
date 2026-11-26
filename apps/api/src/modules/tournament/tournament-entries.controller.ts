@@ -21,9 +21,16 @@
  * binds that invitation to the signed-in account holding the token and accepts
  * it. Both are invitation endpoints: `Idempotency-Key`, and the claim — a
  * bearer token somebody could guess at — is on `InvitationThrottle()`.
+ *
+ * TASK-246 (q1383): a team division registers with `teamName`, and its roster is
+ * managed here — `POST …/entries/:entryId/roster` (the captain, the organizer or
+ * a director invites a player or coach; an invitation endpoint, so
+ * `Idempotency-Key`), `…/roster/accept` and `…/roster/decline` (the invitee) and
+ * `DELETE …/roster/:userId` (leave, or take somebody off). The organizer's path
+ * asks `assertMayRun` in the service, so the controller-wide waiver still holds.
  */
 
-import { Body, Controller, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -50,13 +57,17 @@ import {
   TournamentEntryParamDto,
   TournamentParamDto,
   TournamentRegisterDto,
+  TournamentRosterAddDto,
+  TournamentRosterMemberParamDto,
 } from './dto/tournament.dto.js';
 import { translateTournamentError } from './tournament.errors.js';
+import { actorOf, type TournamentRequest } from './tournament-actor.js';
 import { TournamentPaymentService } from './tournament-payment.service.js';
 import {
   TournamentRegistrationService,
   type TournamentEntrant,
 } from './tournament-registration.service.js';
+import { TournamentRosterService } from './tournament-roster.service.js';
 
 function entrantOf(principal: Principal, request: FlagRequestContext): TournamentEntrant {
   return { userId: principal.id, flags: buildFlagContext(request) };
@@ -69,6 +80,7 @@ export class TournamentEntriesController {
   constructor(
     private readonly registration: TournamentRegistrationService,
     private readonly payments: TournamentPaymentService,
+    private readonly roster: TournamentRosterService,
   ) {}
 
   @Post('divisions/:divisionId/entries')
@@ -103,6 +115,7 @@ export class TournamentEntriesController {
           ...(body.partnerUserId === undefined ? {} : { partnerUserId: body.partnerUserId }),
           ...(body.partnerEmail === undefined ? {} : { partnerEmail: body.partnerEmail }),
           ...(body.paymentRail === undefined ? {} : { paymentRail: body.paymentRail }),
+          ...(body.teamName === undefined ? {} : { teamName: body.teamName }),
         },
       ),
     );
@@ -246,6 +259,97 @@ export class TournamentEntriesController {
         entrantOf(principal, request),
         params.tournamentId,
         params.entryId,
+      ),
+    );
+  }
+
+  @Post('entries/:entryId/roster')
+  @HttpCode(HttpStatus.OK)
+  @RequiresIdempotencyKey()
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOperation({
+    summary:
+      'Invite a player or a coach onto a team’s roster by account (the captain, the organizer ' +
+      'or a director); they accept or decline.',
+  })
+  @ApiOkResponse({ description: '`TournamentEntryView`.' })
+  @ApiNotFoundResponse({ description: 'No such team entry of yours to manage.' })
+  @ApiConflictResponse({
+    description: 'The player is on another team of the division, or the roster is closed.',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'The roster is full (`roster_full`, `coaches_full`), not a team, or the account is on it.',
+  })
+  async addToRoster(
+    @CurrentUser() principal: Principal,
+    @Req() request: TournamentRequest,
+    @Param() params: TournamentEntryParamDto,
+    @Body() body: TournamentRosterAddDto,
+  ): Promise<TournamentEntryView> {
+    return translateTournamentError(async () =>
+      this.roster.add(actorOf(principal, request), params.tournamentId, params.entryId, {
+        userId: body.userId,
+        role: body.role,
+      }),
+    );
+  }
+
+  @Post('entries/:entryId/roster/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Accept an invitation onto a team’s roster.' })
+  @ApiOkResponse({ description: '`TournamentEntryView`.' })
+  @ApiNotFoundResponse({ description: 'No roster invitation of yours on this entry.' })
+  @ApiConflictResponse({
+    description: 'Already answered, lapsed, the roster closed, or you play for another team.',
+  })
+  async acceptRoster(
+    @CurrentUser() principal: Principal,
+    @Req() request: FlagRequestContext,
+    @Param() params: TournamentEntryParamDto,
+  ): Promise<TournamentEntryView> {
+    return translateTournamentError(async () =>
+      this.roster.answer(entrantOf(principal, request), params.tournamentId, params.entryId, true),
+    );
+  }
+
+  @Post('entries/:entryId/roster/decline')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Decline an invitation onto a team’s roster.' })
+  @ApiOkResponse({ description: '`TournamentEntryView`.' })
+  @ApiNotFoundResponse({ description: 'No roster invitation of yours on this entry.' })
+  @ApiConflictResponse({ description: 'Already answered.' })
+  async declineRoster(
+    @CurrentUser() principal: Principal,
+    @Req() request: FlagRequestContext,
+    @Param() params: TournamentEntryParamDto,
+  ): Promise<TournamentEntryView> {
+    return translateTournamentError(async () =>
+      this.roster.answer(entrantOf(principal, request), params.tournamentId, params.entryId, false),
+    );
+  }
+
+  @Delete('entries/:entryId/roster/:userId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Leave a team’s roster (your own account), or take a player or coach off it (the ' +
+      'captain, the organizer or a director).',
+  })
+  @ApiOkResponse({ description: '`TournamentEntryView`.' })
+  @ApiNotFoundResponse({ description: 'No such member, or not yours to remove.' })
+  @ApiConflictResponse({ description: 'The roster is closed.' })
+  async removeFromRoster(
+    @CurrentUser() principal: Principal,
+    @Req() request: TournamentRequest,
+    @Param() params: TournamentRosterMemberParamDto,
+  ): Promise<TournamentEntryView> {
+    return translateTournamentError(async () =>
+      this.roster.remove(
+        actorOf(principal, request),
+        params.tournamentId,
+        params.entryId,
+        params.userId,
       ),
     );
   }

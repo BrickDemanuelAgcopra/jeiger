@@ -111,6 +111,7 @@ readonly EARLIER=(
   reviews_sport_criteria
   dashboard_category_sections
   tournaments tournaments_pickleball tournaments_tennis tournaments_table_tennis
+  tournaments_volleyball tournaments_basketball
 )
 
 readonly HELD_WHY='PRD §12 q864'

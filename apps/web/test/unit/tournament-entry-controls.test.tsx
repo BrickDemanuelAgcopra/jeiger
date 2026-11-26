@@ -337,6 +337,20 @@ describe('<RegisterForm>', () => {
     expect(screen.queryByLabelText('Or invite your partner by email')).toBeNull();
   });
 
+  it('a team registers under its name, with no partner box (TASK-246)', async () => {
+    registerEntry.mockResolvedValue({ ok: true, data: null });
+    wrap(<RegisterForm {...base} entryKind="team" />);
+    const form = screen.getByRole('form', { name: 'Register for Open' });
+    expect(within(form).queryByLabelText(/partner/u)).toBeNull();
+    const name = within(form).getByLabelText('Team name');
+    (name as HTMLInputElement).value = 'Spikers';
+    fireEvent.click(within(form).getByRole('button', { name: 'Register the team' }));
+    await waitFor(() => expect(registerEntry).toHaveBeenCalledTimes(1));
+    const sent = registerEntry.mock.calls[0]?.[1] as FormData;
+    expect(sent.get('teamName')).toBe('Spikers');
+    expect(sent.get('entryKind')).toBe('team');
+  });
+
   it('a full division says registering joins the waitlist', () => {
     wrap(<RegisterForm {...base} entryKind="singles" full />);
     expect(screen.getByRole('button', { name: 'Join the waitlist' })).toBeTruthy();

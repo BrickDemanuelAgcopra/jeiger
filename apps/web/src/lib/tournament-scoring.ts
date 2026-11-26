@@ -18,6 +18,7 @@
  */
 
 import {
+  GAME_SCORE_MAX,
   MATCH_OUTCOMES,
   SCHEDULE_PROBLEM_KINDS,
   maxMatchRows,
@@ -57,7 +58,7 @@ export type ScoreReading =
   | { readonly ok: false; readonly paths: readonly string[] };
 
 /** `GameScoreSchema`'s ceiling: two digits of points. */
-const POINTS = /^\d{1,2}$/u;
+const POINTS = /^\d{1,3}$/u;
 
 function text(form: Pick<FormData, 'get'>, name: string): string {
   const value = form.get(name);
@@ -86,8 +87,9 @@ export function scoreReportOf(form: Pick<FormData, 'get'>): ScoreReading {
     const a = text(form, gameBoxName(game, 'a'));
     const b = text(form, gameBoxName(game, 'b'));
     if (a === '' && b === '') continue;
-    const readA = POINTS.test(a) ? Number(a) : undefined;
-    const readB = POINTS.test(b) ? Number(b) : undefined;
+    // TASK-246: up to `GAME_SCORE_MAX` (a basketball score).
+    const readA = POINTS.test(a) && Number(a) <= GAME_SCORE_MAX ? Number(a) : undefined;
+    const readB = POINTS.test(b) && Number(b) <= GAME_SCORE_MAX ? Number(b) : undefined;
     if (readA === undefined) paths.push(gameBoxName(game, 'a'));
     if (readB === undefined) paths.push(gameBoxName(game, 'b'));
     if (readA !== undefined && readB !== undefined) games.push({ a: readA, b: readB });

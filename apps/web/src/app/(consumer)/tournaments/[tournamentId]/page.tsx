@@ -29,7 +29,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, formatMoney } from '@jeiger/ui';
-import type { TournamentView } from '@jeiger/contracts';
+import { teamRulesOf, tournamentRosterActions, type TournamentView } from '@jeiger/contracts';
 
 import {
   EntryPanel,
@@ -38,6 +38,7 @@ import {
 } from '@/components/tournaments/entry-controls';
 import { EntryPayment } from '@/components/tournaments/entry-payment';
 import { MatchPanel } from '@/components/tournaments/match-controls';
+import { RosterPanel } from '@/components/tournaments/roster-controls';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { TournamentStandings } from '@/components/tournaments/tournament-standings';
@@ -297,6 +298,21 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                     controls={entryControlsFor(myEntry, viewerId, tournament.status, now)}
                     timezone={tournament.timezone}
                   />
+                  {division.entryKind === 'team' && viewerId !== null ? (
+                    <RosterPanel
+                      csrf={csrf}
+                      tournamentId={tournament.id}
+                      entry={myEntry}
+                      actions={tournamentRosterActions(
+                        myEntry,
+                        viewerId,
+                        tournament.status,
+                        new Date(now),
+                      )}
+                      rules={rules === null ? null : teamRulesOf(rules)}
+                      nowMs={now}
+                    />
+                  ) : null}
                   <EntryPayment
                     csrf={csrf}
                     tournamentId={tournament.id}

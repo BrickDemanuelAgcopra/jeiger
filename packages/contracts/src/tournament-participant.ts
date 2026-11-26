@@ -152,6 +152,8 @@ export function myDivisionEntry(
       row.entry.members.some(
         (member) =>
           member.userId === viewerUserId &&
+          // TASK-246 (q1383): a coach may coach several teams and still enter one.
+          member.role !== 'coach' &&
           (member.status === 'invited' || member.status === 'accepted'),
       ),
   );

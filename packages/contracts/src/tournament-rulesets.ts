@@ -75,6 +75,14 @@ export const TIEBREAK_CRITERIA = [
   'head_to_head_match_points',
   'head_to_head_game_ratio',
   'head_to_head_point_ratio',
+  // TASK-246 (q1381, q1382): volleyball's match points by set score — 3 for a win by two or
+  // more sets (3–0, 3–1, 2–0), 2 for a win in the deciding set, 1 for a loss in it, 0 for any
+  // other loss or a match not played to its end (FIVB pool ranking) — and FIBA's steps among
+  // the tied teams (point difference, points scored) and across the group (points scored).
+  'set_points',
+  'head_to_head_point_differential',
+  'head_to_head_points_scored',
+  'points_scored',
 ] as const;
 export const TiebreakCriterionSchema = z.enum(TIEBREAK_CRITERIA);
 export type TiebreakCriterion = z.infer<typeof TiebreakCriterionSchema>;
@@ -182,16 +190,165 @@ export const TableTennisRulesetSchema = z
   .strict();
 export type TableTennisRuleset = z.infer<typeof TableTennisRulesetSchema>;
 
-/** Every sport's settings, discriminated by `sport`; R3–R4 add their schemas here. */
+/*
+ * R3 (TASK-246, PRD §12 q1381–q1384): team sports. A team entry carries a
+ * roster — its captain, players and coaches (`TournamentMemberRole`) — whose
+ * bounds are ruleset numbers, and the scheduler reads two more: the rest a
+ * team needs between matches and the most matches it plays in one local day.
+ * `null` rest is the platform's `tournament.min_rest_minutes`; a `null` per-day
+ * cap is no cap.
+ */
+const teamRuleFields = {
+  entryKinds: z.array(z.enum(['team'])).min(1),
+  /** Players a team must name to take the court (players on court). */
+  rosterMin: z.int().min(1).max(30),
+  /** The most players on a roster, the captain included. */
+  rosterMax: z.int().min(1).max(30),
+  /** The most coaches on a roster (they do not count as players). */
+  coachesMax: z.int().min(0).max(5),
+  minRestMinutes: z.int().min(0).max(720).nullable(),
+  maxMatchesPerDay: z.int().min(1).max(24).nullable(),
+};
+
+const VolleyballSetsSchema = z.union([z.literal(1), z.literal(3), z.literal(5)]);
+
+/**
+ * Volleyball (TASK-246, `TRN-10`, q1381): rally sets to `pointsPerSet` (25),
+ * the deciding set of a best-of to `decidingSetPoints` (15), each won by
+ * `winBy` (2); an optional cap ends a set at the cap by one point (a local
+ * pool-play rule — sanctioned play has none). A score is one row per set in
+ * points, so the rows every sport reports are unchanged.
+ */
+export const VolleyballRulesetSchema = z
+  .object({
+    sport: z.literal('volleyball'),
+    setsPerMatch: VolleyballSetsSchema,
+    finalSetsPerMatch: VolleyballSetsSchema.nullable(),
+    pointsPerSet: z.int().min(5).max(40),
+    decidingSetPoints: z.int().min(5).max(40),
+    winBy: z.union([z.literal(1), z.literal(2)]),
+    pointCap: z.int().min(6).max(50).nullable(),
+    decidingSetCap: z.int().min(6).max(50).nullable(),
+    formats: z.array(TournamentFormatSchema).min(1),
+    ...teamRuleFields,
+    tiebreakOrder: TiebreakOrderSchema,
+    matchMinutes: z.int().min(5).max(300),
+  })
+  .strict()
+  .refine((rules) => rules.rosterMin <= rules.rosterMax, {
+    message: 'the roster minimum is within the maximum',
+    path: ['rosterMin'],
+  })
+  .refine((rules) => rules.pointCap === null || rules.pointCap > rules.pointsPerSet, {
+    message: 'a set cap is above the target',
+    path: ['pointCap'],
+  })
+  .refine(
+    (rules) => rules.decidingSetCap === null || rules.decidingSetCap > rules.decidingSetPoints,
+    { message: 'a deciding-set cap is above its target', path: ['decidingSetCap'] },
+  );
+export type VolleyballRuleset = z.infer<typeof VolleyballRulesetSchema>;
+
+/** Basketball's two games, played separately (`TRN-10`): FIBA five-a-side and FIBA 3x3. */
+export const BASKETBALL_VARIANTS = ['five_on_five', 'three_on_three'] as const;
+export const BasketballVariantSchema = z.enum(BASKETBALL_VARIANTS);
+export type BasketballVariant = z.infer<typeof BasketballVariantSchema>;
+
+/**
+ * Basketball (TASK-246, `TRN-10`, q1382): a match is **one row**, the final
+ * score with any overtime, and a played game is never tied. `scoreLimit` is
+ * 3x3's sudden-death target in regular time (21: the first team to reach it
+ * wins; overtime is won by the first team to score two points), `null` in
+ * five-a-side. `differentialCap` caps each game's margin as standings count it
+ * (a recreational rule; `null` in FIBA play): the winner's points are counted
+ * as the loser's plus the cap. `periods` and `periodMinutes` are shown, not
+ * checked.
+ */
+export const BasketballRulesetSchema = z
+  .object({
+    sport: z.literal('basketball'),
+    variant: BasketballVariantSchema,
+    periods: z.int().min(1).max(4),
+    periodMinutes: z.int().min(3).max(20),
+    scoreLimit: z.int().min(5).max(50).nullable(),
+    differentialCap: z.int().min(1).max(100).nullable(),
+    formats: z.array(TournamentFormatSchema).min(1),
+    ...teamRuleFields,
+    tiebreakOrder: TiebreakOrderSchema,
+    matchMinutes: z.int().min(5).max(240),
+  })
+  .strict()
+  .refine((rules) => rules.rosterMin <= rules.rosterMax, {
+    message: 'the roster minimum is within the maximum',
+    path: ['rosterMin'],
+  });
+export type BasketballRuleset = z.infer<typeof BasketballRulesetSchema>;
+
+/** Every sport's settings, discriminated by `sport`; R4 adds its schemas here. */
 export const TournamentRulesetSettingsSchema = z.discriminatedUnion('sport', [
   PickleballRulesetSchema,
   TennisRulesetSchema,
   TableTennisRulesetSchema,
+  VolleyballRulesetSchema,
+  BasketballRulesetSchema,
 ]);
 export type TournamentRulesetSettings = z.infer<typeof TournamentRulesetSettingsSchema>;
 
 /** The sports a ruleset can be written for today (others have no schema yet). */
-export const RULESET_SPORTS: readonly TournamentSport[] = ['pickleball', 'tennis', 'table_tennis'];
+export const RULESET_SPORTS: readonly TournamentSport[] = [
+  'pickleball',
+  'tennis',
+  'table_tennis',
+  'volleyball',
+  'basketball',
+];
+
+/** A team sport's roster bounds (q1383). */
+export interface TeamRules {
+  readonly rosterMin: number;
+  readonly rosterMax: number;
+  readonly coachesMax: number;
+}
+
+/** The roster bounds of a team sport's rules; `null` for a sport of singles and doubles. */
+export function teamRulesOf(rules: TournamentRulesetSettings): TeamRules | null {
+  switch (rules.sport) {
+    case 'volleyball':
+    case 'basketball':
+      return {
+        rosterMin: rules.rosterMin,
+        rosterMax: rules.rosterMax,
+        coachesMax: rules.coachesMax,
+      };
+    case 'pickleball':
+    case 'tennis':
+    case 'table_tennis':
+      return null;
+  }
+}
+
+/**
+ * What the scheduler reads from the frozen ruleset (q1384): the rest between an
+ * entry's matches (`null`: the platform's `tournament.min_rest_minutes`) and the
+ * most matches an entry plays in one local day (`null`: no cap). Sports without
+ * these fields keep the platform's rest and no cap.
+ */
+export interface ScheduleRules {
+  readonly minRestMinutes: number | null;
+  readonly maxMatchesPerDay: number | null;
+}
+
+export function scheduleRulesOf(rules: TournamentRulesetSettings): ScheduleRules {
+  switch (rules.sport) {
+    case 'volleyball':
+    case 'basketball':
+      return { minRestMinutes: rules.minRestMinutes, maxMatchesPerDay: rules.maxMatchesPerDay };
+    case 'pickleball':
+    case 'tennis':
+    case 'table_tennis':
+      return { minRestMinutes: null, maxMatchesPerDay: null };
+  }
+}
 
 export const PICKLEBALL_USAP_2026_PRESET: PickleballRuleset = {
   sport: 'pickleball',
@@ -263,6 +420,123 @@ export const TABLE_TENNIS_ITTF_2026_PRESET: TableTennisRuleset = {
   matchMinutes: 30,
 };
 
+/**
+ * FIVB (Official Volleyball Rules 2025–2028, rules 4.1.1 and 6.1–6.3; FIVB pool
+ * ranking criteria): best of five rally sets to 25, the fifth to 15, each won by
+ * two with no cap; up to 14 players (two of them liberos) and a coach with up to
+ * two assistants. Pools rank on matches won, then match points by set score
+ * (3 for 3–0 or 3–1, 2 and 1 for 3–2, 0 for a forfeit), set ratio and point
+ * ratio, then the results among the tied teams.
+ */
+export const VOLLEYBALL_FIVB_2025_PRESET: VolleyballRuleset = {
+  sport: 'volleyball',
+  setsPerMatch: 5,
+  finalSetsPerMatch: null,
+  pointsPerSet: 25,
+  decidingSetPoints: 15,
+  winBy: 2,
+  pointCap: null,
+  decidingSetCap: null,
+  formats: ['round_robin', 'single_elimination', 'pools_knockout'],
+  entryKinds: ['team'],
+  rosterMin: 6,
+  rosterMax: 14,
+  coachesMax: 3,
+  minRestMinutes: null,
+  maxMatchesPerDay: null,
+  tiebreakOrder: ['matches_won', 'set_points', 'game_ratio', 'point_ratio', 'head_to_head', 'lot'],
+  matchMinutes: 120,
+};
+
+/**
+ * USA Volleyball junior tournament play (the 2026–2027 Championship Manuals and
+ * the USAV tie-breaker flow chart): best of three sets to 25, the third to 15,
+ * won by two; pools rank on match record, set percentage, point percentage, then
+ * the head-to-head winner. Rosters of 6 to 15 with up to three coaches, a
+ * 60-minute slot and at most three matches a team in one day (q1381: the roster
+ * ceiling, slot and cap are this preset's working numbers, an organizer edits them).
+ */
+export const VOLLEYBALL_USAV_2026_PRESET: VolleyballRuleset = {
+  sport: 'volleyball',
+  setsPerMatch: 3,
+  finalSetsPerMatch: null,
+  pointsPerSet: 25,
+  decidingSetPoints: 15,
+  winBy: 2,
+  pointCap: null,
+  decidingSetCap: null,
+  formats: ['round_robin', 'single_elimination', 'pools_knockout'],
+  entryKinds: ['team'],
+  rosterMin: 6,
+  rosterMax: 15,
+  coachesMax: 3,
+  minRestMinutes: null,
+  maxMatchesPerDay: 3,
+  tiebreakOrder: ['matches_won', 'game_ratio', 'point_ratio', 'head_to_head', 'lot'],
+  matchMinutes: 60,
+};
+
+/**
+ * FIBA five-a-side (Official Basketball Rules 2026, Arts. 4 and 8, Appendix D):
+ * four 10-minute quarters and overtimes until there is a winner; up to 12
+ * players, a head coach and up to two assistants; groups rank on classification
+ * points (2 a win, 1 a loss, 0 a forfeit — `match_points`), then among the tied
+ * teams their classification points, point difference and points scored, then
+ * point difference and points scored across the group, then a lot. No
+ * differential cap in FIBA play.
+ */
+export const BASKETBALL_FIBA_2026_PRESET: BasketballRuleset = {
+  sport: 'basketball',
+  variant: 'five_on_five',
+  periods: 4,
+  periodMinutes: 10,
+  scoreLimit: null,
+  differentialCap: null,
+  formats: ['round_robin', 'single_elimination', 'pools_knockout'],
+  entryKinds: ['team'],
+  rosterMin: 5,
+  rosterMax: 12,
+  coachesMax: 3,
+  minRestMinutes: null,
+  maxMatchesPerDay: null,
+  tiebreakOrder: [
+    'match_points',
+    'head_to_head_match_points',
+    'head_to_head_point_differential',
+    'head_to_head_points_scored',
+    'point_differential',
+    'points_scored',
+    'lot',
+  ],
+  matchMinutes: 90,
+};
+
+/**
+ * FIBA 3x3 (3x3 Official Rules of the Game, Arts. 3, 6 and 7): one 10-minute
+ * period with sudden death at 21 in regular time, an overtime won by the first
+ * team to score two points; a team is three players and one substitute, with no
+ * coaching from the bench (so no coach on the roster); pools rank on wins, the
+ * head-to-head result, the most points scored (equal games per pool make the
+ * total and FIBA's average agree), then a lot in place of FIBA's seeding.
+ */
+export const BASKETBALL_FIBA_3X3_2026_PRESET: BasketballRuleset = {
+  sport: 'basketball',
+  variant: 'three_on_three',
+  periods: 1,
+  periodMinutes: 10,
+  scoreLimit: 21,
+  differentialCap: null,
+  formats: ['round_robin', 'single_elimination', 'pools_knockout'],
+  entryKinds: ['team'],
+  rosterMin: 3,
+  rosterMax: 4,
+  coachesMax: 0,
+  minRestMinutes: null,
+  maxMatchesPerDay: null,
+  tiebreakOrder: ['matches_won', 'head_to_head', 'points_scored', 'lot'],
+  matchMinutes: 20,
+};
+
 export const RULESET_STATUSES = ['draft', 'published', 'retired'] as const;
 export const RulesetStatusSchema = z.enum(RULESET_STATUSES);
 export type RulesetStatus = z.infer<typeof RulesetStatusSchema>;
@@ -280,8 +554,14 @@ export type MatchOutcome = z.infer<typeof MatchOutcomeSchema>;
 export const MatchSideSchema = z.enum(['a', 'b']);
 export type MatchSide = z.infer<typeof MatchSideSchema>;
 
+/**
+ * The highest number one side may report in a row. TASK-246 (q1382) widened it
+ * from 99 for basketball scores; every other sport's rows stay far below it.
+ */
+export const GAME_SCORE_MAX = 199;
+
 export const GameScoreSchema = z
-  .object({ a: z.int().min(0).max(99), b: z.int().min(0).max(99) })
+  .object({ a: z.int().min(0).max(GAME_SCORE_MAX), b: z.int().min(0).max(GAME_SCORE_MAX) })
   .strict();
 export type GameScore = z.infer<typeof GameScoreSchema>;
 
@@ -537,6 +817,116 @@ export function validateTableTennisMatch(
 
 /*
  * ---------------------------------------------------------------------------
+ * Volleyball and basketball (TASK-246, q1381, q1382)
+ * ---------------------------------------------------------------------------
+ */
+
+/** The number of sets a volleyball match is played over (a final may differ). */
+function volleyballBest(rules: VolleyballRuleset, final: boolean): number {
+  return final && rules.finalSetsPerMatch !== null ? rules.finalSetsPerMatch : rules.setsPerMatch;
+}
+
+/**
+ * Whether one volleyball set is a legal final score: to `pointsPerSet` (the
+ * deciding set of a best-of to `decidingSetPoints`), won by `winBy`, ended at a
+ * cap by one point when one is set.
+ */
+export function volleyballSetProblem(
+  rules: VolleyballRuleset,
+  set: GameScore,
+  deciding: boolean,
+): MatchProblem | null {
+  return pickleballGameProblem(
+    deciding
+      ? { pointsToWin: rules.decidingSetPoints, winBy: rules.winBy, pointCap: rules.decidingSetCap }
+      : { pointsToWin: rules.pointsPerSet, winBy: rules.winBy, pointCap: rules.pointCap },
+    set,
+  );
+}
+
+/**
+ * Validates a reported volleyball match: best of `setsPerMatch` (or the
+ * final's), one row per set in points, the deciding set's row against its own
+ * target. A match not played to its end (an incomplete team, a default) names
+ * its winner and carries only the sets finished before it.
+ */
+export function validateVolleyballMatch(
+  rules: VolleyballRuleset,
+  report: MatchReport,
+  options: { readonly final?: boolean } = {},
+): MatchVerdict {
+  const best = volleyballBest(rules, options.final === true);
+  return validateBestOf(
+    {
+      best,
+      rowProblem: (set, index) => volleyballSetProblem(rules, set, best > 1 && index === best - 1),
+      interruptedRow: false,
+    },
+    report,
+  );
+}
+
+/**
+ * Whether a basketball game's final score is legal. A played game is never
+ * tied. With a 3x3 `scoreLimit` L the game ends at L (or L + 1, a two-point
+ * basket from L − 1) in regular time, or in an overtime that starts level below
+ * L and is won by the first team to score two points — so the winner never has
+ * more than L + 1, and a loser at L or more lost that overtime by one point.
+ */
+export function basketballScoreProblem(
+  rules: Pick<BasketballRuleset, 'scoreLimit'>,
+  game: GameScore,
+): MatchProblem | null {
+  const high = Math.max(game.a, game.b);
+  const low = Math.min(game.a, game.b);
+  if (high === low) return 'game_tied';
+  const limit = rules.scoreLimit;
+  if (limit === null) return null;
+  if (high > limit + 1) return 'game_over_target';
+  if (low >= limit && high !== low + 1) return 'game_over_target';
+  return null;
+}
+
+/**
+ * Validates a reported basketball game: a played game is exactly one row, the
+ * final score with any overtime, never tied. A forfeit, default or walkover
+ * names its winner and may carry the score it stopped at (one row, any value).
+ */
+export function validateBasketballMatch(
+  rules: BasketballRuleset,
+  report: MatchReport,
+): MatchVerdict {
+  if (report.games.length > 1) return { ok: false, problem: 'games_after_decided', game: 1 };
+  const row = report.games[0];
+  const points = { a: row?.a ?? 0, b: row?.b ?? 0 };
+  if (report.outcome === 'played') {
+    if (row === undefined) return { ok: false, problem: 'too_few_games' };
+    const problem = basketballScoreProblem(rules, row);
+    if (problem !== null) return { ok: false, problem, game: 0 };
+    const winner: MatchSide = row.a > row.b ? 'a' : 'b';
+    if (report.winner !== null && report.winner !== winner) {
+      return { ok: false, problem: 'winner_mismatch' };
+    }
+    const gamesWon = winner === 'a' ? { a: 1, b: 0 } : { a: 0, b: 1 };
+    return { ok: true, winner, outcome: 'played', gamesWon, points };
+  }
+  if (report.winner === null) return { ok: false, problem: 'winner_required' };
+  const gamesWon = report.winner === 'a' ? { a: 1, b: 0 } : { a: 0, b: 1 };
+  return { ok: true, winner: report.winner, outcome: report.outcome, gamesWon, points };
+}
+
+/**
+ * A basketball row as standings count it: with a `differentialCap`, a margin
+ * above the cap counts as the cap (the winner's points become the loser's plus
+ * the cap, q1382); the row as reported otherwise.
+ */
+export function cappedBasketballRow(cap: number | null, row: GameScore): GameScore {
+  if (cap === null) return row;
+  return { a: Math.min(row.a, row.b + cap), b: Math.min(row.b, row.a + cap) };
+}
+
+/*
+ * ---------------------------------------------------------------------------
  * Any sport
  * ---------------------------------------------------------------------------
  */
@@ -554,6 +944,10 @@ export function validateMatchReport(
       return validateTennisMatch(rules, report, options);
     case 'table_tennis':
       return validateTableTennisMatch(rules, report, options);
+    case 'volleyball':
+      return validateVolleyballMatch(rules, report, options);
+    case 'basketball':
+      return validateBasketballMatch(rules, report);
   }
 }
 
@@ -564,7 +958,10 @@ export function maxMatchRows(rules: TournamentRulesetSettings): number {
     case 'table_tennis':
       return Math.max(rules.gamesPerMatch, rules.finalGamesPerMatch ?? 0);
     case 'tennis':
+    case 'volleyball':
       return Math.max(rules.setsPerMatch, rules.finalSetsPerMatch ?? 0);
+    case 'basketball':
+      return 1;
   }
 }
 
@@ -574,11 +971,18 @@ export function maxMatchRows(rules: TournamentRulesetSettings): number {
  * and one game (FAC 2025 Reg. II.B.6): the unfinished set a retirement stopped
  * on is dropped and a deciding match tiebreak becomes 1–0. Pool matches are
  * never finals, so the pool length (`setsPerMatch`) places the deciding row.
- * Other sports count their rows as reported.
+ * TASK-246 (q1382): basketball with a `differentialCap` counts each game's
+ * margin at most the cap (`cappedBasketballRow`). Other sports count their
+ * rows as reported.
  */
 export function standingGamesFor(
   rules: TournamentRulesetSettings,
 ): (games: readonly GameScore[]) => readonly GameScore[] {
+  if (rules.sport === 'basketball') {
+    const cap = rules.differentialCap;
+    if (cap === null) return (games) => games;
+    return (games) => games.map((row) => cappedBasketballRow(cap, row));
+  }
   if (rules.sport !== 'tennis') return (games) => games;
   const best = rules.setsPerMatch;
   const tiebreak = matchTiebreakRules(rules);

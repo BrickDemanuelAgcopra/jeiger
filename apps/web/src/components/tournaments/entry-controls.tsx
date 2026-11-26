@@ -9,6 +9,8 @@
  *   account id, and a profile link is what people can share), or, TASK-244i, an
  *   email address the API sends a single-use invitation link to. Its
  *   Idempotency-Key is minted at the press and kept for a retry of the same press.
+ *   TASK-246: a team division registers under a team name; its players and
+ *   coaches are invited afterwards (`RosterPanel`).
  * - `EntryPanel` is one of the viewer's entries: where it stands, who is on it,
  *   and the controls `entryControlsFor` offers (decided by the page over the
  *   server's `now`, passed down so a hydrated page and the server agree).
@@ -18,7 +20,11 @@ import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge, Button, Input, Select } from '@jeiger/ui';
-import type { TournamentEntryKind, TournamentEntryView } from '@jeiger/contracts';
+import {
+  TOURNAMENT_TEAM_NAME_MAX,
+  type TournamentEntryKind,
+  type TournamentEntryView,
+} from '@jeiger/contracts';
 
 import { answerEntry, registerEntry } from '@/actions/tournament.actions';
 import type { ActionResult } from '@/actions/action-result';
@@ -61,11 +67,6 @@ export function RegisterForm(props: RegisterFormProps): React.JSX.Element {
       router.refresh();
     }
   }, [register.result, router]);
-
-  if (entryKind === 'team') {
-    // TASK-244b registers singles and doubles; a team's roster is a later rule (R2).
-    return <p className="text-sm text-foreground-muted">{t('teamLater')}</p>;
-  }
 
   const partnerError = errorFor('partnerAccount');
   const emailError = errorFor('partnerEmail');
@@ -113,6 +114,17 @@ export function RegisterForm(props: RegisterFormProps): React.JSX.Element {
           />
         </fieldset>
       ) : null}
+      {entryKind === 'team' ? (
+        <Input
+          name="teamName"
+          label={t('teamName')}
+          hint={t('teamNameHint')}
+          error={errorFor('teamName')}
+          autoComplete="off"
+          required
+          maxLength={TOURNAMENT_TEAM_NAME_MAX}
+        />
+      ) : null}
       {full ? <p className="text-sm text-foreground-muted">{t('fullWaitlist')}</p> : null}
       <TournamentFormError result={register.result} />
       <div>
@@ -121,7 +133,9 @@ export function RegisterForm(props: RegisterFormProps): React.JSX.Element {
             ? t('joinWaitlist')
             : entryKind === 'doubles'
               ? t('registerDoubles')
-              : t('register')}
+              : entryKind === 'team'
+                ? t('registerTeam')
+                : t('register')}
         </Button>
       </div>
     </form>

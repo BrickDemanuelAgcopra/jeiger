@@ -24,6 +24,10 @@
  * steps that read only the tied group's own matches — with rule 3's restart
  * that is the ITTF Statutes 2026 §3.7.5 procedure, and USTA's within-the-group
  * percentages (FAC Reg. II.B.6 steps 6 and 8).
+ *
+ * TASK-246 (q1381, q1382) adds volleyball's match points by set score
+ * (`set_points`, FIVB) and FIBA's steps: point difference and points scored
+ * among the tied teams, and points scored across the group.
  */
 
 import type { MatchOutcome, MatchSide, TiebreakCriterion } from './tournament-rulesets.js';
@@ -140,6 +144,35 @@ export function matchPointsOf(
   return points;
 }
 
+/**
+ * Volleyball match points by set score (FIVB pool ranking, q1381): a win by two
+ * or more sets (3–0, 3–1, 2–0) is 3 for the winner and 0 for the loser; a win in
+ * the deciding set (3–2, 2–1) is 2 and 1; a match not played to its end (a
+ * forfeit, a default, an incomplete team) is 3 and 0. Sets are the rows as
+ * standings count them.
+ */
+export function setPointsOf(
+  entries: readonly string[],
+  results: readonly PoolResult[],
+): Map<string, number> {
+  const points = new Map<string, number>(entries.map((id) => [id, 0]));
+  for (const result of results) {
+    const winner = result.winner === 'a' ? result.a : result.b;
+    const loser = result.winner === 'a' ? result.b : result.a;
+    const other: MatchSide = result.winner === 'a' ? 'b' : 'a';
+    let winnerSets = 0;
+    let loserSets = 0;
+    for (const game of result.games) {
+      if (game[result.winner] > game[other]) winnerSets += 1;
+      else if (game[other] > game[result.winner]) loserSets += 1;
+    }
+    const decider = result.outcome === 'played' && loserSets >= 1 && winnerSets - loserSets === 1;
+    if (points.has(winner)) points.set(winner, (points.get(winner) ?? 0) + (decider ? 2 : 3));
+    if (points.has(loser)) points.set(loser, (points.get(loser) ?? 0) + (decider ? 1 : 0));
+  }
+  return points;
+}
+
 /** Results among `group` only, as head-to-head steps read them. */
 function amongGroup(group: readonly string[], results: readonly PoolResult[]): PoolResult[] {
   const members = new Set(group);
@@ -181,6 +214,22 @@ function comparatorFor(
       return (x, y) =>
         compareRatio(at(x).pointsFor, at(x).pointsAgainst, at(y).pointsFor, at(y).pointsAgainst);
     }
+    case 'set_points': {
+      const points = setPointsOf([...all.keys()], results);
+      return (x, y) => (points.get(y) ?? 0) - (points.get(x) ?? 0);
+    }
+    case 'head_to_head_point_differential': {
+      const among = standingStats(group, amongGroup(group, results));
+      const at = (id: string): StandingStats => among.get(id) ?? EMPTY;
+      return (x, y) =>
+        at(y).pointsFor - at(y).pointsAgainst - (at(x).pointsFor - at(x).pointsAgainst);
+    }
+    case 'head_to_head_points_scored': {
+      const among = standingStats(group, amongGroup(group, results));
+      return (x, y) => (among.get(y)?.pointsFor ?? 0) - (among.get(x)?.pointsFor ?? 0);
+    }
+    case 'points_scored':
+      return (x, y) => of(y).pointsFor - of(x).pointsFor;
     case 'game_ratio':
       return (x, y) =>
         compareRatio(of(x).gamesWon, of(x).gamesLost, of(y).gamesWon, of(y).gamesLost);

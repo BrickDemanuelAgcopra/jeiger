@@ -64,7 +64,8 @@ export const TOURNAMENT_STAGE_STATUSES = ['pending', 'generated', 'complete'] as
 export const TournamentStageStatusSchema = z.enum(TOURNAMENT_STAGE_STATUSES);
 export type TournamentStageStatus = z.infer<typeof TournamentStageStatusSchema>;
 
-export const TOURNAMENT_MEMBER_ROLES = ['captain', 'partner', 'player'] as const;
+/** TASK-246 (q1383): `coach` — a team's coach, on no player count, free to coach several teams. */
+export const TOURNAMENT_MEMBER_ROLES = ['captain', 'partner', 'player', 'coach'] as const;
 export const TournamentMemberRoleSchema = z.enum(TOURNAMENT_MEMBER_ROLES);
 export type TournamentMemberRole = z.infer<typeof TournamentMemberRoleSchema>;
 
@@ -172,9 +173,11 @@ export const TOURNAMENT_SPORT_FLAGS: Readonly<Partial<Record<TournamentSport, Fl
   pickleball: 'tournaments_pickleball',
   tennis: 'tournaments_tennis',
   table_tennis: 'tournaments_table_tennis',
+  volleyball: 'tournaments_volleyball',
+  basketball: 'tournaments_basketball',
 };
 
-/** How many players one entry of a kind fields; a team's roster is its own rule (R2). */
+/** How many players one entry of a kind fields; a team's is its ruleset's `rosterMin` (R3). */
 export function teamSizeOf(kind: 'singles' | 'doubles'): number {
   return kind === 'singles' ? 1 : 2;
 }

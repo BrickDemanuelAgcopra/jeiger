@@ -23,7 +23,9 @@
 
 import { z } from 'zod';
 import {
+  BASKETBALL_FIBA_2026_PRESET,
   PICKLEBALL_USAP_2026_PRESET,
+  VOLLEYBALL_FIVB_2025_PRESET,
   TABLE_TENNIS_ITTF_2026_PRESET,
   TENNIS_USTA_FAC_2025_PRESET,
   RULESET_SPORTS,
@@ -207,6 +209,11 @@ export const RULESET_PRESETS: Readonly<
   pickleball: PICKLEBALL_USAP_2026_PRESET,
   tennis: TENNIS_USTA_FAC_2025_PRESET,
   table_tennis: TABLE_TENNIS_ITTF_2026_PRESET,
+  // TASK-246: one starting point per sport — FIVB and FIBA five-a-side. The USAV and FIBA 3x3
+  // presets (`VOLLEYBALL_USAV_2026_PRESET`, `BASKETBALL_FIBA_3X3_2026_PRESET`) differ only in
+  // numbers an administrator edits here (sets, rosters, variant, score limit).
+  volleyball: VOLLEYBALL_FIVB_2025_PRESET,
+  basketball: BASKETBALL_FIBA_2026_PRESET,
 };
 
 /** The words a field's key cannot carry. A key missing here is drawn from its name. */
@@ -230,6 +237,20 @@ export const SETTINGS_LABELS: Readonly<Record<string, string>> = {
   tiebreakPoints: 'Set tiebreak points',
   finalSet: 'Deciding set',
   matchTiebreakPoints: 'Match tiebreak points',
+  // TASK-246: volleyball, basketball and the team-sport scheduling numbers.
+  pointsPerSet: 'Points per set',
+  decidingSetPoints: 'Points in the deciding set',
+  decidingSetCap: 'Deciding-set point cap',
+  variant: 'Variant (five-a-side or 3x3)',
+  periods: 'Periods',
+  periodMinutes: 'Minutes per period',
+  scoreLimit: 'Score limit (3x3 sudden death)',
+  differentialCap: 'Point differential cap (standings)',
+  rosterMin: 'Fewest players on a roster',
+  rosterMax: 'Most players on a roster',
+  coachesMax: 'Most coaches on a roster',
+  minRestMinutes: 'Rest between matches (minutes)',
+  maxMatchesPerDay: 'Most matches a team plays in a day',
 };
 
 export type ChoiceValue = string | number;

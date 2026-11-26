@@ -36,6 +36,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   ADMISSION_TRANSITIONS,
   TOURNAMENT_EMAIL_INVITEE_NAME,
+  TOURNAMENT_TEAM_NAME_MAX,
   canTransition,
   type AdmissionState,
   type MyTournamentEntryView,
@@ -77,6 +78,8 @@ export interface TournamentRegistrationInput {
   readonly partnerUserId?: string;
   readonly partnerEmail?: string;
   readonly paymentRail?: TournamentFeeRail;
+  /** TASK-246 (q1383): a team division's entry is named by its team; no other entry is. */
+  readonly teamName?: string;
 }
 
 @Injectable()
@@ -125,6 +128,13 @@ export class TournamentRegistrationService {
       if (namesPartner && (division.entryKind !== 'doubles' || partnerUserId === entrant.userId)) {
         throw new TournamentRejectedError('partner_invalid', 'That partner cannot be named here.');
       }
+      const teamName = input.teamName?.trim();
+      if (division.entryKind === 'team' && (teamName === undefined || teamName === '')) {
+        throw new TournamentRejectedError('team_name_required', 'A team entry names its team.');
+      }
+      if (division.entryKind !== 'team' && teamName !== undefined) {
+        throw new TournamentRejectedError('team_name_invalid', 'Only a team entry takes a name.');
+      }
 
       await this.store.advisoryLock(db, divisionLockKey(division.id));
       this.absorb(
@@ -164,7 +174,10 @@ export class TournamentRegistrationService {
       const entry = await this.store.insertEntry(db, {
         divisionId: division.id,
         captainUserId: entrant.userId,
-        displayName: captainName,
+        displayName:
+          teamName === undefined || teamName === ''
+            ? captainName
+            : teamName.slice(0, TOURNAMENT_TEAM_NAME_MAX),
         admission,
         ...(paid ? { payment: 'pending' as const, paymentRail: rail, paymentDueAt } : {}),
       });
@@ -519,8 +532,13 @@ export class TournamentRegistrationService {
       paymentDueAt,
     });
     if (moved === null) throw new TournamentRejectedError('transition', 'This entry moved.');
+    // TASK-246 (q1383): a team's fee is one share, the captain's — never its roster's.
     const payers = (await this.store.membersOf(db, [entry.id])).flatMap((member) =>
-      member.status === 'accepted' && member.userId !== null ? [member.userId] : [],
+      member.status === 'accepted' &&
+      member.userId !== null &&
+      (division.entryKind !== 'team' || member.role === 'captain')
+        ? [member.userId]
+        : [],
     );
     await this.payments.openShares(db, tournament, division, moved, payers, rail, now);
     return moved;

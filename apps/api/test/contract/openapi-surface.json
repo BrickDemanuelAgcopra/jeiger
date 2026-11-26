@@ -28356,6 +28356,41 @@
       }
     }
   },
+  "/api/v1/tournaments/{tournamentId}/court-groups": {
+    "get": {
+      "operationId": "TournamentCourtGroupsController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "TournamentCourtGroupsController_write_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentCourtGroupsDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/tournaments/{tournamentId}/divisions": {
     "post": {
       "operationId": "TournamentsController_addDivision_v1",
@@ -28627,6 +28662,86 @@
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto",
         "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/roster": {
+    "post": {
+      "operationId": "TournamentEntriesController_addToRoster_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentRosterAddDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/roster/{userId}": {
+    "delete": {
+      "operationId": "TournamentEntriesController_removeFromRoster_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string",
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/roster/accept": {
+    "post": {
+      "operationId": "TournamentEntriesController_acceptRoster_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/roster/decline": {
+    "post": {
+      "operationId": "TournamentEntriesController_declineRoster_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

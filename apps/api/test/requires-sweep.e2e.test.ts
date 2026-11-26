@@ -567,6 +567,14 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'TournamentMatchesController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-246 · `TRN-6` (q1384). A tournament's shared-floor court groups are part of
+   * running its schedule: the organizer on the completion grant, a director on
+   * their staff row — the matches controller's reasoning above. (The roster
+   * routes are on `TournamentEntriesController`, waived above: the organizer's path
+   * asks `assertMayRun` in `TournamentRosterService`, a captain's is entering.)
+   */
+  { controller: 'TournamentCourtGroupsController', handlers: 'all', reason: 'universal' },
+  /*
    * TASK-244h · `TRN-5` (q1363). An organizer paying their own offline-fee bill
    * on their saved card is billing: a lapsed plan or a switched-off flag must
    * never keep anybody past due, so it is gated on nothing but the session.

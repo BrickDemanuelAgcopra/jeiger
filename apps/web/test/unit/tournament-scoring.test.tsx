@@ -180,8 +180,15 @@ describe('scoreReportOf', () => {
     expect(
       scoreReportOf(form({ outcome: 'played', 'games.0.a': '-1', 'games.0.b': '1.5' })),
     ).toEqual({ ok: false, paths: ['games.0.a', 'games.0.b'] });
+    // TASK-246: a basketball score reaches past 99, up to `GAME_SCORE_MAX` (199).
     expect(
-      scoreReportOf(form({ outcome: 'played', 'games.0.a': '100', 'games.0.b': '3' })),
+      scoreReportOf(form({ outcome: 'played', 'games.0.a': '102', 'games.0.b': '98' })),
+    ).toEqual({
+      ok: true,
+      report: { outcome: 'played', games: [{ a: 102, b: 98 }], winner: null },
+    });
+    expect(
+      scoreReportOf(form({ outcome: 'played', 'games.0.a': '200', 'games.0.b': '3' })),
     ).toEqual({ ok: false, paths: ['games.0.a'] });
   });
 

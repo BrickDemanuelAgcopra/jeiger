@@ -17,11 +17,16 @@
  * 4. offers the freed places, in registration order, to waitlisted entries whose
  *    every member has accepted (an entry still waiting for its partner is not
  *    draw-ready, so it is not offered a place it could not take up).
+ *
+ * TASK-246 (q1383): a team's roster invitations (`player`, `coach`) never move
+ * the entry — they neither lapse it nor keep a waitlisted team from an offer;
+ * only the doubles partner's invitation does.
  */
 
 import {
   ADMISSION_HOLDS_PLACE,
   type AdmissionState,
+  type TournamentMemberRole,
   type TournamentMemberStatus,
 } from '@jeiger/contracts';
 
@@ -39,6 +44,13 @@ export interface AdmissionMember {
   readonly entryId: string;
   readonly status: TournamentMemberStatus;
   readonly inviteExpiresAt: Date | null;
+  /** TASK-246: a roster member (`player`, `coach`) never moves the entry; absent reads as one that does. */
+  readonly role?: TournamentMemberRole;
+}
+
+/** Whether a member's answer decides the entry's admission (the captain and a doubles partner). */
+function movesAdmission(member: AdmissionMember): boolean {
+  return member.role !== 'player' && member.role !== 'coach';
 }
 
 export interface DivisionSettlement {
@@ -81,6 +93,7 @@ export function settleDivision(input: {
     input.entries.filter((entry) => LIVE.has(entry.admission)).map((entry) => [entry.id, entry]),
   );
   for (const member of input.members) {
+    if (!movesAdmission(member)) continue;
     if (member.status !== 'invited' || member.inviteExpiresAt === null) continue;
     if (member.inviteExpiresAt.getTime() > now) continue;
     const entry = liveEntries.get(member.entryId);
@@ -113,7 +126,7 @@ export function settleDivision(input: {
     const remaining = input.entries.filter((entry) => !withdrawn.has(entry.id));
     let free = input.capacity - placesHeld(remaining);
     const membersByEntry = new Map<string, AdmissionMember[]>();
-    for (const member of input.members) {
+    for (const member of input.members.filter(movesAdmission)) {
       membersByEntry.set(member.entryId, [...(membersByEntry.get(member.entryId) ?? []), member]);
     }
     const queue = remaining

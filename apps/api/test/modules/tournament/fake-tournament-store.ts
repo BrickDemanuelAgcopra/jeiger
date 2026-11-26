@@ -349,6 +349,7 @@ export class FakeTournamentStore {
         entry !== undefined &&
         entry.divisionId === divisionId &&
         member.userId === userId &&
+        member.role !== 'coach' &&
         (member.status === 'invited' || member.status === 'accepted') &&
         entry.admission !== 'withdrawn' &&
         entry.admission !== 'disqualified'
@@ -462,6 +463,20 @@ export class FakeTournamentStore {
     row.paymentDueAt = options.paymentDueAt ?? null;
     if (options.displayName !== undefined) row.displayName = options.displayName;
     return { ...row };
+  }
+
+  async deleteRosterMember(_db: Db, entryId: string, userId: string): Promise<boolean> {
+    for (const [id, member] of this.members) {
+      if (
+        member.entryId === entryId &&
+        member.userId === userId &&
+        (member.role === 'player' || member.role === 'coach')
+      ) {
+        this.members.delete(id);
+        return true;
+      }
+    }
+    return false;
   }
 
   async answerMember(

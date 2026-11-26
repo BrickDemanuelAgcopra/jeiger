@@ -5640,7 +5640,11 @@
       "own_report": "You reported this score, so the other side confirms or disputes it.",
       "confirm_window_closed": "Too late to dispute: the score has already confirmed itself.",
       "ruling_required": "The correction is recorded, but a match it changes has already started. Uphold or reject it.",
-      "schedule_conflict": "That schedule clashes with another match."
+      "schedule_conflict": "That schedule clashes with another match.",
+      "team_name_required": "Name the team to register it.",
+      "roster_full": "The roster is full.",
+      "coaches_full": "The team has as many coaches as the rules allow.",
+      "roster_invalid": "That person can’t be added to this roster. Check the link, and that they aren’t on it already."
     },
     "fieldErrors": {
       "summary": "Check the highlighted boxes.",
@@ -5673,10 +5677,11 @@
       "games": "Enter the points of each game played.",
       "courtLabel": "Keep the court name short.",
       "date": "Enter a date and a time.",
-      "time": "Enter a date and a time."
+      "time": "Enter a date and a time.",
+      "teamName": "Name the team (up to 80 characters).",
+      "memberAccount": "Paste their profile link."
     },
     "register": {
-      "teamLater": "Team entries open later.",
       "formLabel": "Register for {division}",
       "partner": "Your partner",
       "partnerFriend": "A friend",
@@ -5688,14 +5693,18 @@
       "registerDoubles": "Register and invite partner",
       "register": "Register",
       "partnerEmail": "Or invite your partner by email",
-      "partnerEmailHint": "We email them a link to accept. Their address is never shown."
+      "partnerEmailHint": "We email them a link to accept. Their address is never shown.",
+      "teamName": "Team name",
+      "teamNameHint": "Register the team, then invite its players and coaches.",
+      "registerTeam": "Register the team"
     },
     "entry": {
       "member": "{name} · {role} · {status}",
       "role": {
         "captain": "captain",
         "partner": "partner",
-        "player": "player"
+        "player": "player",
+        "coach": "coach"
       },
       "memberStatus": {
         "invited": "invited",
@@ -5711,7 +5720,24 @@
         "accept_offer": "Take the place",
         "withdraw": "Withdraw"
       },
-      "invitedByEmail": "Partner invited by email"
+      "invitedByEmail": "Partner invited by email",
+      "roster": {
+        "heading": "Roster",
+        "counts": "{players} of {max} players · {coaches} coaches",
+        "short": "The team needs at least {min} players who have said yes to take the court.",
+        "inviteLabel": "Invite to {team}",
+        "memberAccount": "Their profile link",
+        "memberAccountHint": "They are invited and join the roster themselves.",
+        "role": "As",
+        "rolePlayer": "Player",
+        "roleCoach": "Coach",
+        "invite": "Send invitation",
+        "remove": "Remove {name}",
+        "controlsLabel": "Your place on the roster",
+        "accept_roster": "Join the team",
+        "decline_roster": "Decline",
+        "leave_roster": "Leave the team"
+      }
     },
     "draw": {
       "none": "The draw is not ready yet.",
@@ -5937,7 +5963,24 @@
         "advantageSet": "no tiebreak: won by two games",
         "setTiebreak": "a {points}-point tiebreak at {at}–{at}",
         "decidingSet": "Deciding set",
-        "matchTiebreak": "A {points}-point match tiebreak instead of the deciding set"
+        "matchTiebreak": "A {points}-point match tiebreak instead of the deciding set",
+        "setsBestOf": "Best of {sets} sets",
+        "setPoints": "Sets to {points}, win by {winBy}",
+        "decidingSetPoints": "deciding set to {points}",
+        "setCap": "sets capped at {cap}",
+        "decidingCap": "deciding set capped at {cap}",
+        "variant": "Game",
+        "variantKind": {
+          "five_on_five": "Five-a-side",
+          "three_on_three": "3x3"
+        },
+        "periods": "{periods} × {minutes} minutes",
+        "scoreLimit": "first to {limit} wins in regular time",
+        "differentialCap": "Standings",
+        "differentialCapValue": "Each game’s margin counts up to {cap} points",
+        "roster": "Roster",
+        "rosterSize": "{min}–{max} players, up to {coaches} coaches",
+        "perDay": "At most {n} matches a team in a day"
       },
       "divisions": "Divisions",
       "noDivisions": "No divisions yet.",
@@ -6044,7 +6087,11 @@
         "match_points": "Placed by match points: 2 a win, 1 a loss played to its end ({won}–{lost}).",
         "head_to_head_match_points": "Level on the criteria before; placed by match points among the tied entries.",
         "head_to_head_game_ratio": "Level on the criteria before; placed by games won and lost among the tied entries.",
-        "head_to_head_point_ratio": "Level on the criteria before; placed by points won and lost among the tied entries."
+        "head_to_head_point_ratio": "Level on the criteria before; placed by points won and lost among the tied entries.",
+        "set_points": "Level on the criteria before; placed by match points by set score (3 a win, 2 and 1 for a deciding-set result).",
+        "head_to_head_point_differential": "Level on the criteria before; placed by point difference among the tied entries.",
+        "head_to_head_points_scored": "Level on the criteria before; placed by points scored among the tied entries.",
+        "points_scored": "Level on the criteria before; placed by points scored ({pointsFor})."
       }
     },
     "scoring": {
@@ -6088,7 +6135,7 @@
       "gamesHint": "Points for each side, one row per game played; in tennis, the games of each set, and a match tiebreak by its points. Leave unplayed rows empty.",
       "gamePoints": "Game {game}: {name}",
       "fieldErrors": {
-        "points": "Enter whole points from 0 to 99.",
+        "points": "Enter whole points from 0 to 199.",
         "games": "Enter the points of each game played.",
         "reason": "Say why, in under 500 characters.",
         "court": "Keep the court name short.",
@@ -6128,12 +6175,18 @@
         "player_overlap": "{match} overlaps {other}, with the same player in both.",
         "player_rest": "{match} leaves a player too little rest after or before {other}.",
         "court_overlap": "{match} is on the same court at the same time as {other}.",
-        "stage_order": "{match} would start before {other}, whose result it needs."
+        "stage_order": "{match} would start before {other}, whose result it needs.",
+        "coach_overlap": "{match} overlaps {other}, with the same coach in both.",
+        "work_conflict": "{match} overlaps {other}, and a team working one plays or works the other.",
+        "work_self": "{match} names one of its own teams as its work team.",
+        "daily_cap": "{match} gives a team more matches in one day than the rules allow.",
+        "floor_overlap": "{match} and {other} use courts on the same floor at the same time."
       },
       "saveSchedule": "Save court and time",
       "runLabel": "Call or start the match",
       "call": "Call to court",
-      "start": "Start"
+      "start": "Start",
+      "workTeam": "Work team: {name}"
     }
   }
 }

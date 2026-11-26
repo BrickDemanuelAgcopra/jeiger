@@ -38,12 +38,20 @@
  * (the position key holds a winners' and a losers' round 1 apart), scored to a
  * grand-final reset and finished; and a USTA-seeded draw stores the lot's seed
  * in its stage, from which the sheet draws again identically.
+ *
+ * TASK-246 (`TRN-4`, `TRN-6`, `TRN-10`, q1383–q1385): a volleyball team's roster
+ * is member rows the widened role CHECK takes (`coach`), bounded by the snapshot
+ * and one team per division for a player; and a work team assigned to a match is
+ * refused a match of its own at that time by the schedule's whole-tournament
+ * read (`work_entry_id` stored, shown on the match), beside a shared floor
+ * (`tournaments.court_groups`) read back from its column.
  */
 
 import { randomUUID } from 'node:crypto';
 
 import {
   TENNIS_USTA_FAC_2025_PRESET,
+  VOLLEYBALL_USAV_2026_PRESET,
   TournamentRulesetSettingsSchema,
   configKey,
   ustaDrawSheet,
@@ -72,6 +80,7 @@ import { TournamentOrganizerService } from '../../src/modules/tournament/tournam
 import { TournamentPaymentService } from '../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentNotifier } from '../../src/modules/tournament/tournament-notifier.service.js';
 import { TournamentReadService } from '../../src/modules/tournament/tournament-read.service.js';
+import { TournamentRosterService } from '../../src/modules/tournament/tournament-roster.service.js';
 import {
   TournamentRegistrationService,
   inviteTokenHash,
@@ -81,6 +90,10 @@ import { FakeMoney } from '../modules/tournament/fake-payment-ports.js';
 import { applyFullSchema } from './support/full-schema.js';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
+
+/** TASK-246: an instant `minutes` after 15:00 UTC on the tournament day. */
+const minutesPast15 = (minutes: number): Date =>
+  new Date(Date.parse('2027-01-16T15:00:00.000Z') + minutes * 60_000);
 
 const entrant = (userId: string) => ({ userId, flags: {} });
 
@@ -146,6 +159,7 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
   let reads: TournamentReadService;
   let matchStore: TournamentMatchStore;
   let scoring: TournamentMatchService;
+  let roster: TournamentRosterService;
   /** TASK-244i: every trigger the real notifier enqueued, as the engine received it. */
   const triggers: {
     templateKey: string;
@@ -176,7 +190,13 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     await dataSource.initialize();
     store = new TournamentStore(dataSource);
     // TASK-245a: tennis too, for the double-elimination division.
-    const flags = new Set<FlagKey>(['tournaments', 'tournaments_pickleball', 'tournaments_tennis']);
+    // TASK-246: volleyball, for the team division.
+    const flags = new Set<FlagKey>([
+      'tournaments',
+      'tournaments_pickleball',
+      'tournaments_tennis',
+      'tournaments_volleyball',
+    ]);
     const gate = new TournamentGate(
       { can: async () => ({ allowed: true }) } as never,
       { isOn: async (key: FlagKey) => flags.has(key) } as never,
@@ -246,6 +266,7 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       notifier,
     );
     reads = new TournamentReadService(store, gate, names);
+    roster = new TournamentRosterService(store, gate, config as never, names);
     contributor = new TournamentDataRightsContributor(
       { register: () => undefined } as never,
       store,
@@ -1285,6 +1306,183 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     expect(seeded.find((entry) => entry.id === entries[5])?.seed).toBe(2);
     expect(sheet.lines[0]).toBe(1);
     expect(sheet.lines.at(-1)).toBe(2);
+  });
+
+  /** TASK-246: a volleyball ruleset small enough to fill — 2–3 players, one coach. */
+  async function volleyballRuleset(): Promise<string> {
+    const [row] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ('volleyball', $1, 1, 'Volleyball (test)', $2::jsonb, 'published', now())
+       RETURNING id`,
+      [
+        `volleyball_${randomUUID().slice(0, 8)}`,
+        JSON.stringify({
+          ...VOLLEYBALL_USAV_2026_PRESET,
+          rosterMin: 2,
+          rosterMax: 3,
+          coachesMax: 1,
+          minRestMinutes: 0,
+          matchMinutes: 60,
+        }),
+      ],
+    )) as { id: string }[];
+    return row?.id ?? '';
+  }
+
+  /** TASK-246: a published volleyball tournament, one team division, teams registered. */
+  async function teamTournament(captains: readonly string[], lock: boolean) {
+    const created = await organizer.create(actor, {
+      sport: 'volleyball',
+      title: `Sixes ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T23:00:00.000Z'),
+      rulesetId: await volleyballRuleset(),
+    });
+    const view = await organizer.addDivision(actor, created.id, {
+      name: 'Open',
+      entryKind: 'team',
+      format: 'round_robin',
+      formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+      capacity: 8,
+      entryFeeMinor: 0,
+    });
+    const divisionId = view.divisions[0]?.id ?? '';
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    const entries = new Map<string, string>();
+    for (const captain of captains) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      const entry = await registration.register(
+        entrant(captain),
+        created.id,
+        divisionId,
+        { teamName: `Team ${captain.slice(0, 4)}` },
+        NOW,
+      );
+      entries.set(captain, entry.id);
+    }
+    if (lock) {
+      await organizer.closeRegistration(actor, created.id);
+      await organizer.lockDraw(actor, created.id, NOW);
+    }
+    return { id: created.id, divisionId, entries };
+  }
+
+  it('keeps a team roster in member rows: coaches, bounds, one team per player (TASK-246, q1383)', async () => {
+    const [capA, capB, player, other, coach] = Array.from({ length: 5 }, () => randomUUID()) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    const t = await teamTournament([capA, capB], false);
+    const teamA = t.entries.get(capA) ?? '';
+    const teamB = t.entries.get(capB) ?? '';
+    await roster.add(playerActor(capA), t.id, teamA, { userId: player, role: 'player' }, NOW);
+    await roster.add(playerActor(capA), t.id, teamA, { userId: coach, role: 'coach' }, NOW);
+    await roster.add(playerActor(capB), t.id, teamB, { userId: coach, role: 'coach' }, NOW);
+    const rows = (await dataSource.query(
+      `SELECT user_id, role, status FROM tournament_entry_members WHERE entry_id = $1
+        ORDER BY created_at, id`,
+      [teamA],
+    )) as { user_id: string; role: string; status: string }[];
+    expect(rows.map((row) => [row.user_id, row.role, row.status])).toEqual([
+      [capA, 'captain', 'accepted'],
+      [player, 'player', 'invited'],
+      [coach, 'coach', 'invited'],
+    ]);
+    // The widened CHECK still refuses a role no catalogue names.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE tournament_entry_members SET role = 'mascot' WHERE entry_id = $1`,
+          [teamA],
+        ),
+      ),
+    ).toBe('23514');
+
+    await expect(
+      roster.add(playerActor(capB), t.id, teamB, { userId: player, role: 'player' }, NOW),
+    ).rejects.toMatchObject({ reason: 'already_entered' });
+    await roster.answer(entrant(player), t.id, teamA, true, NOW);
+    await roster.answer(entrant(coach), t.id, teamA, true, NOW);
+    await roster.answer(entrant(coach), t.id, teamB, true, NOW);
+    await roster.add(playerActor(capA), t.id, teamA, { userId: other, role: 'player' }, NOW);
+    await expect(
+      roster.add(playerActor(capA), t.id, teamA, { userId: randomUUID(), role: 'player' }, NOW),
+    ).rejects.toMatchObject({ reason: 'roster_full' });
+
+    const view = await roster.remove(playerActor(other), t.id, teamA, other);
+    expect(view.members.map((member) => member.userId)).toEqual([capA, player, coach]);
+    // Roster invitations never moved the team: it holds its place, confirmed.
+    const [entry] = (await dataSource.query(
+      `SELECT display_name, admission FROM tournament_entries WHERE id = $1`,
+      [teamA],
+    )) as { display_name: string; admission: string }[];
+    expect(entry).toEqual({ display_name: `Team ${capA.slice(0, 4)}`, admission: 'confirmed' });
+  });
+
+  it('never schedules a work team to play while it works (TASK-246 acceptance, q1385)', async () => {
+    const captains = Array.from({ length: 4 }, () => randomUUID());
+    const [capA, capB, capC, capD] = captains as [string, string, string, string];
+    const t = await teamTournament(captains, true);
+    const all = await matchStore.matchesOfTournament(matchStore.pool, t.id);
+    const between = (x: string, y: string) => {
+      const ids = new Set([t.entries.get(x), t.entries.get(y)]);
+      const match = all.find((row) => ids.has(row.entryA ?? '') && ids.has(row.entryB ?? ''));
+      if (match === undefined) throw new Error('the round robin has every pairing');
+      return match;
+    };
+    const ab = between(capA, capB);
+    const cd = between(capC, capD);
+    const work = t.entries.get(capC) ?? '';
+
+    const [assigned] = await scoring.schedule(actor, t.id, [
+      { matchId: ab.id, courtLabel: 'Court 1', scheduledAt: minutesPast15(0), workEntryId: work },
+    ]);
+    expect(assigned?.workEntry?.id).toBe(work);
+    const [stored] = (await dataSource.query(
+      `SELECT work_entry_id FROM tournament_matches WHERE id = $1`,
+      [ab.id],
+    )) as { work_entry_id: string | null }[];
+    expect(stored?.work_entry_id).toBe(work);
+
+    await expect(
+      scoring.schedule(actor, t.id, [
+        { matchId: cd.id, courtLabel: 'Court 2', scheduledAt: minutesPast15(30) },
+      ]),
+    ).rejects.toMatchObject({
+      reason: 'schedule_conflict',
+      details: {
+        problems: [{ kind: 'work_conflict', matchId: cd.id, otherMatchId: ab.id, entryId: work }],
+      },
+    });
+    const [refusedRow] = (await dataSource.query(
+      `SELECT status, scheduled_at FROM tournament_matches WHERE id = $1`,
+      [cd.id],
+    )) as { status: string; scheduled_at: Date | null }[];
+    expect(refusedRow).toEqual({ status: 'unassigned', scheduled_at: null });
+    const [placed] = await scoring.schedule(actor, t.id, [
+      { matchId: cd.id, courtLabel: 'Court 2', scheduledAt: minutesPast15(60) },
+    ]);
+    expect(placed?.status).toBe('scheduled');
+
+    // A shared floor, stored in its column and read by the next schedule call.
+    await scoring.setCourtGroups(actor, t.id, [['Court 1', 'Court 3']]);
+    const [floor] = (await dataSource.query(`SELECT court_groups FROM tournaments WHERE id = $1`, [
+      t.id,
+    ])) as { court_groups: unknown }[];
+    expect(floor?.court_groups).toEqual([['Court 1', 'Court 3']]);
+    await expect(
+      scoring.schedule(actor, t.id, [
+        { matchId: between(capB, capD).id, courtLabel: 'Court 3', scheduledAt: minutesPast15(150) },
+        { matchId: between(capA, capC).id, courtLabel: 'Court 1', scheduledAt: minutesPast15(170) },
+      ]),
+    ).rejects.toMatchObject({ reason: 'schedule_conflict' });
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

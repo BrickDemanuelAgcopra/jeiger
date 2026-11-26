@@ -123,6 +123,11 @@ describe('the shipped router', () => {
     expect(owners('PUT tournaments/:p/matches/:p/schedule')).toEqual(['scheduleOne']);
     expect(owners('GET tournaments/:p/matches/:p')).toEqual(['match']);
     expect(owners('GET tournaments/:p/divisions/:p/standings')).toEqual(['standings']);
+    // TASK-246: rosters and shared floors.
+    expect(owners('POST tournaments/:p/entries/:p/roster')).toEqual(['addToRoster']);
+    expect(owners('POST tournaments/:p/entries/:p/roster/accept')).toEqual(['acceptRoster']);
+    expect(owners('DELETE tournaments/:p/entries/:p/roster/:p')).toEqual(['removeFromRoster']);
+    expect(owners('PUT tournaments/:p/court-groups')).toEqual(['write']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

@@ -66,7 +66,8 @@
 #     TASK-241's venue flags (`venue_units`, `venue_shared_space`, … — PRD RST-5, EVT-22,
 #     BIZ-9, BIZ-10, REV-4, §12 q1348): the owner turns each on, not a wave.
 #   · `tournaments`, `tournaments_pickleball` — TASK-244b, and `tournaments_tennis`,
-#     `tournaments_table_tennis` — TASK-245, the same way (PRD TRN-1, TRN-10, §12
+#     `tournaments_table_tennis` — TASK-245, and `tournaments_volleyball`,
+#     `tournaments_basketball` — TASK-246, the same way (PRD TRN-1, TRN-10, §12
 #     q1355, q1361): each sport goes on in production only after its tests pass.
 #   · `menu_vision`, `bee_pilot` — model-backed: no model vendor is configured
 #     in staging, so on proves only that a disabled path answers.
@@ -114,6 +115,7 @@ readonly HELD=(
   reviews_sport_criteria
   dashboard_category_sections
   tournaments tournaments_pickleball tournaments_tennis tournaments_table_tennis
+  tournaments_volleyball tournaments_basketball
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

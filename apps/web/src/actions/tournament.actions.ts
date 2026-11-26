@@ -16,6 +16,8 @@
  * | `addTournamentStaff`, `removeTournamentStaff` | `POST …/staff`, `DELETE …/staff/:userId` | the completion grant |
  * | `registerEntry` | `POST …/divisions/:divisionId/entries` | flags in the player's context; `Idempotency-Key` |
  * | `answerEntry` | `POST …/entries/:entryId/{partner/accept,partner/decline,offer/accept,withdraw}` | flags; the entry's members |
+ * | `inviteRosterMember` | `POST …/entries/:entryId/roster` | the captain, the organizer or a director; `Idempotency-Key` (TASK-246) |
+ * | `moveRoster` | `POST …/entries/:entryId/roster/{accept,decline}`, `DELETE …/roster/:userId` | the invitee; the captain, the organizer or a director, or the member leaving (TASK-246) |
  * | `removeDivision` | `DELETE …/divisions/:divisionId` | `@Requires('tournament.create')`; a draft, or no place held (TASK-244i) |
  * | `claimTournamentInvitation` | `POST …/invitations/claim` | the emailed token and the session; `Idempotency-Key` (TASK-244i) |
  * | `checkoutTournamentShare` | `POST …/entries/:entryId/checkout` | the caller's share, or as captain a partner's; `Idempotency-Key` |
@@ -39,7 +41,9 @@ import { z } from 'zod';
 import {
   IdSchema,
   TOURNAMENT_PARTNER_EMAIL_MAX,
+  TOURNAMENT_TEAM_NAME_MAX,
   TournamentCheckoutViewSchema,
+  TournamentRosterRoleSchema,
   TournamentInvitationClaimSchema,
   GRAND_FINAL_RESETS,
   TOURNAMENT_DIVISION_SEEDINGS,
@@ -639,7 +643,8 @@ function partnerOf(
 
 /**
  * `POST …/divisions/:divisionId/entries` — singles, or doubles naming a partner
- * (a friend picked from the list, or a profile link pasted; the pasted one wins).
+ * (a friend picked from the list, or a profile link pasted; the pasted one wins),
+ * or TASK-246 a team under its name (the roster is invited afterwards).
  * The key is minted by the form when it is pressed and reused on a retry.
  */
 export async function registerEntry(
@@ -655,17 +660,24 @@ export async function registerEntry(
   }
   const idempotencyKey = field(form, 'idempotencyKey');
   if (idempotencyKey === undefined) return failure('Reload the page and try again.');
-  const doubles = form.get('entryKind') === 'doubles';
-  const partner: ReturnType<typeof partnerOf> | Record<never, never> = doubles
-    ? partnerOf(form)
-    : {};
-  if (isFailure(partner)) return partner;
+  const kind = form.get('entryKind');
+  let body: ReturnType<typeof partnerOf> | { teamName: string } | Record<never, never> = {};
+  if (kind === 'doubles') {
+    body = partnerOf(form);
+  } else if (kind === 'team') {
+    const teamName = field(form, 'teamName');
+    if (teamName === undefined || teamName.length > TOURNAMENT_TEAM_NAME_MAX) {
+      return invalid(['teamName'], 'Name your team.');
+    }
+    body = { teamName };
+  }
+  if (isFailure(body)) return body;
   try {
     await call(
       guarded.token,
       'POST',
       `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/entries`,
-      partner,
+      body,
       idempotencyKey,
     );
   } catch (error) {
@@ -701,6 +713,83 @@ export async function answerEntry(
       'POST',
       `${tournamentPath(tournamentId)}/entries/${encodeURIComponent(entryId)}/${ENTRY_MOVE_PATH[move.data]}`,
     );
+  } catch (error) {
+    return fromApi(error, 'Nothing was changed. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ------------------------------------------------------------- rosters */
+
+const rosterPath = (tournamentId: string, entryId: string): string =>
+  `${tournamentPath(tournamentId)}/entries/${encodeURIComponent(entryId)}/roster`;
+
+/**
+ * TASK-246 · `POST …/entries/:entryId/roster` — the captain invites a player or
+ * a coach by a pasted profile link. The key is minted by the form at the press
+ * and kept for a retry of the same press.
+ */
+export async function inviteRosterMember(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const entryId = idOf(form, 'entryId');
+  if (tournamentId === null || entryId === null) return failure('That entry could not be found.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  const userId = accountIdIn(field(form, 'memberAccount'));
+  if (userId === undefined) return invalid(['memberAccount'], 'Paste their profile link.');
+  const role = TournamentRosterRoleSchema.safeParse(field(form, 'role'));
+  if (!role.success) return invalid(['role'], 'Choose player or coach.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      rosterPath(tournamentId, entryId),
+      { userId, role: role.data },
+      idempotencyKey,
+    );
+  } catch (error) {
+    return fromApi(error, 'They could not be invited.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+const RosterMoveSchema = z.enum(['accept_roster', 'decline_roster', 'leave_roster', 'remove']);
+
+/**
+ * TASK-246 · answer a roster invitation (`…/roster/{accept,decline}`), leave a
+ * team, or as its captain remove a member (`DELETE …/roster/:userId`).
+ */
+export async function moveRoster(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const entryId = idOf(form, 'entryId');
+  if (tournamentId === null || entryId === null) return failure('That entry could not be found.');
+  const move = RosterMoveSchema.safeParse(field(form, 'move'));
+  if (!move.success) return failure('Choose what to do.');
+  const base = rosterPath(tournamentId, entryId);
+  try {
+    if (move.data === 'accept_roster' || move.data === 'decline_roster') {
+      await call(
+        guarded.token,
+        'POST',
+        `${base}/${move.data === 'accept_roster' ? 'accept' : 'decline'}`,
+      );
+    } else {
+      const userId = idOf(form, 'userId');
+      if (userId === null) return failure('That member could not be found.');
+      await call(guarded.token, 'DELETE', `${base}/${encodeURIComponent(userId)}`);
+    }
   } catch (error) {
     return fromApi(error, 'Nothing was changed. Try again.');
   }

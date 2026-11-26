@@ -25,6 +25,7 @@ import {
   type MyTournamentEntryView,
   type TournamentBrowsePage,
   type TournamentEntryView,
+  type TournamentRosterRole,
   type TournamentSport,
   type TournamentPublicEntryView,
   type TournamentStageView,
@@ -129,16 +130,23 @@ export type TournamentPartner =
   | { readonly kind: 'account'; readonly userId: string }
   | { readonly kind: 'email'; readonly email: string };
 
+/** TASK-246 (q1383): a team registers under its name; its roster is invited afterwards. */
+export interface TournamentTeam {
+  readonly kind: 'team';
+  readonly teamName: string;
+}
+
 /**
  * `POST …/divisions/:divisionId/entries` — enter a division. A doubles entry
  * names its partner by account or, since TASK-244i, by email (the API emails
- * them a single-use link); the key is the decision's (division + partner),
- * minted by the screen and reused on a retry.
+ * them a single-use link); TASK-246, a team names itself. The key is the
+ * decision's (division + partner or team name), minted by the screen and
+ * reused on a retry.
  */
 export async function registerForDivision(
   tournamentId: string,
   divisionId: string,
-  partner: TournamentPartner | null,
+  partner: TournamentPartner | TournamentTeam | null,
   idempotencyKey: string,
 ): Promise<TournamentEntryView> {
   return api(
@@ -148,9 +156,11 @@ export async function registerForDivision(
       body:
         partner === null
           ? {}
-          : partner.kind === 'account'
-            ? { partnerUserId: partner.userId }
-            : { partnerEmail: partner.email },
+          : partner.kind === 'team'
+            ? { teamName: partner.teamName }
+            : partner.kind === 'account'
+              ? { partnerUserId: partner.userId }
+              : { partnerEmail: partner.email },
       idempotencyKey,
     },
     TournamentEntryViewSchema,
@@ -218,6 +228,65 @@ export async function withdrawEntry(
 ): Promise<TournamentEntryView> {
   return api(
     { method: 'POST', path: entryPath(tournamentId, entryId, 'withdraw'), body: {} },
+    TournamentEntryViewSchema,
+  );
+}
+
+/* ---------------------------------------------------------- rosters (TASK-246) */
+
+/**
+ * `POST …/entries/:entryId/roster` — the captain invites a player or a coach by
+ * account (q1383). The key is the decision's (entry + account + role), minted by
+ * the screen and reused on a retry.
+ */
+export async function inviteToRoster(
+  tournamentId: string,
+  entryId: string,
+  userId: string,
+  role: TournamentRosterRole,
+  idempotencyKey: string,
+): Promise<TournamentEntryView> {
+  return api(
+    {
+      method: 'POST',
+      path: entryPath(tournamentId, entryId, 'roster'),
+      body: { userId, role },
+      idempotencyKey,
+    },
+    TournamentEntryViewSchema,
+  );
+}
+
+/** `POST …/entries/:entryId/roster/{accept,decline}` — the invitee answers. */
+export async function answerRosterInvite(
+  tournamentId: string,
+  entryId: string,
+  accept: boolean,
+): Promise<TournamentEntryView> {
+  return api(
+    {
+      method: 'POST',
+      path: entryPath(tournamentId, entryId, accept ? 'roster/accept' : 'roster/decline'),
+      body: {},
+    },
+    TournamentEntryViewSchema,
+  );
+}
+
+/**
+ * `DELETE …/entries/:entryId/roster/:userId` — the captain removes a member, or
+ * a member leaves (their own account).
+ */
+export async function removeFromRoster(
+  tournamentId: string,
+  entryId: string,
+  userId: string,
+): Promise<TournamentEntryView> {
+  return api(
+    {
+      method: 'DELETE',
+      path: entryPath(tournamentId, entryId, `roster/${encodeURIComponent(userId)}`),
+    },
     TournamentEntryViewSchema,
   );
 }

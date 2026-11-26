@@ -11,6 +11,10 @@
  * | `POST …/:matchId/ruling`, `…/correction`, `…/correction/uphold`, `…/correction/reject` | the organizer or a director |
  * | `PUT /matches/schedule`, `PUT …/:matchId/schedule` | the organizer or a director |
  * | `POST …/:matchId/call`, `…/start` | the organizer, a director or a scorer |
+ * | `GET`/`PUT /tournaments/:id/court-groups` (TASK-246, q1384) | the organizer or a director |
+ *
+ * TASK-246 (q1385): a schedule item may name the match's work team
+ * (`workEntryId`: `null` clears it, absent keeps it).
  *
  * **No `@Requires()`**, the run routes' reasoning (`TournamentsController`,
  * `TournamentPaymentsController`): the organizer passes on the tournament's
@@ -36,12 +40,18 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import type { MatchReport, TournamentMatchDetailView } from '@jeiger/contracts';
+import {
+  TournamentCourtGroupsSchema,
+  type MatchReport,
+  type TournamentCourtGroupsView,
+  type TournamentMatchDetailView,
+} from '@jeiger/contracts';
 
 import { RequiresIdempotencyKey } from '../../infra/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import {
+  TournamentCourtGroupsDto,
   TournamentMatchParamDto,
   TournamentMatchReasonDto,
   TournamentMatchReportDto,
@@ -50,7 +60,7 @@ import {
   TournamentParamDto,
   TournamentScheduleBatchDto,
 } from './dto/tournament.dto.js';
-import { translateTournamentError } from './tournament.errors.js';
+import { TournamentRejectedError, translateTournamentError } from './tournament.errors.js';
 import { actorOf, type TournamentRequest } from './tournament-actor.js';
 import { TournamentMatchService, type ScheduleItem } from './tournament-match.service.js';
 
@@ -68,6 +78,7 @@ function scheduleItemOf(matchId: string, body: TournamentMatchScheduleDto): Sche
     matchId,
     courtLabel: body.courtLabel === null ? null : body.courtLabel.trim(),
     scheduledAt: body.scheduledAt === null ? null : new Date(body.scheduledAt),
+    ...(body.workEntryId === undefined ? {} : { workEntryId: body.workEntryId }),
   };
 }
 
@@ -383,5 +394,65 @@ export class TournamentMatchesController {
     return translateTournamentError(async () =>
       this.matches.start(actorOf(principal, request), params.tournamentId, params.matchId),
     );
+  }
+}
+
+/**
+ * TASK-246 (q1384): `/api/v1/tournaments/:tournamentId/court-groups` — the courts
+ * that share one floor, which the scheduler never uses at once. The organizer
+ * (on the completion grant) or a director; no `@Requires()`, the run routes'
+ * reasoning above, waived `universal` in the sweep.
+ */
+@ApiTags('tournaments')
+@ApiBearerAuth()
+@Controller({ path: 'tournaments/:tournamentId/court-groups', version: '1' })
+export class TournamentCourtGroupsController {
+  constructor(private readonly matches: TournamentMatchService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'The tournament’s shared-floor court groups.' })
+  @ApiOkResponse({ description: '`TournamentCourtGroupsView`.' })
+  @ApiNotFoundResponse({ description: 'Not your tournament.' })
+  async read(
+    @CurrentUser() principal: Principal,
+    @Req() request: TournamentRequest,
+    @Param() params: TournamentParamDto,
+  ): Promise<TournamentCourtGroupsView> {
+    return translateTournamentError(async () =>
+      this.matches.courtGroups(actorOf(principal, request), params.tournamentId),
+    );
+  }
+
+  @Put()
+  @ApiOperation({
+    summary: 'Set the courts that share one floor; the next schedule call never uses two at once.',
+  })
+  @ApiOkResponse({ description: '`TournamentCourtGroupsView`.' })
+  @ApiNotFoundResponse({ description: 'Not your tournament.' })
+  @ApiUnprocessableEntityResponse({
+    description: 'A group of fewer than two courts, a court twice in a group, or a blank label.',
+  })
+  @ApiForbiddenResponse({ description: RUN_REFUSAL })
+  async write(
+    @CurrentUser() principal: Principal,
+    @Req() request: TournamentRequest,
+    @Param() params: TournamentParamDto,
+    @Body() body: TournamentCourtGroupsDto,
+  ): Promise<TournamentCourtGroupsView> {
+    return translateTournamentError(async () => {
+      const parsed = TournamentCourtGroupsSchema.safeParse(
+        body.courtGroups.map((group) => [...group]),
+      );
+      if (!parsed.success) {
+        throw new TournamentRejectedError('invalid_settings', 'These court groups do not fit.', {
+          path: parsed.error.issues[0]?.path.join('.') ?? '',
+        });
+      }
+      return this.matches.setCourtGroups(
+        actorOf(principal, request),
+        params.tournamentId,
+        parsed.data,
+      );
+    });
   }
 }

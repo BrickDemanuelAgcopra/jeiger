@@ -17,14 +17,20 @@
  * and the join link that claims it, and a paid entry's share — paid by card on
  * the web (q688, q1369) or offline to the organizer. `paid_entry_not_available`
  * is gone: the API stopped answering it when paid entry shipped (TASK-244c).
+ *
+ * TASK-246: a team's name and roster (players and coaches invited by account,
+ * q1383), the roster refusals, and volleyball's and basketball's rules lines.
  */
 
 import type {
   AdmissionState,
+  BasketballVariant,
   DrawSource,
   TournamentEntryKind,
   TournamentFormat,
   TournamentMatchBracket,
+  TournamentMemberRole,
+  TournamentMemberStatus,
   TournamentPaymentState,
   TournamentRulesetSettings,
   TournamentSport,
@@ -48,6 +54,11 @@ export const TOURNAMENT_PLAYER_REFUSALS = [
   'payee_unpayable',
   'partner_required',
   'partner_invalid',
+  // TASK-246: a team's name and its roster.
+  'team_name_required',
+  'roster_full',
+  'coaches_full',
+  'roster_invalid',
   'flag',
   'geo',
   'mode',
@@ -181,6 +192,31 @@ export interface TournamentCopy {
   readonly joinAccepted: string;
   readonly joinBadLink: string;
   readonly joinOpenTournament: string;
+  /** TASK-246: team registration and the roster. */
+  readonly teamName: string;
+  readonly registerTeam: string;
+  readonly rosterHeading: string;
+  readonly rosterCounts: string;
+  readonly rosterShort: string;
+  readonly rosterAccountLabel: string;
+  readonly rosterAccountInvalid: string;
+  readonly rosterAs: string;
+  readonly rosterInvite: string;
+  readonly rosterRemove: string;
+  readonly rosterJoin: string;
+  readonly rosterDecline: string;
+  readonly rosterLeave: string;
+  readonly role: Readonly<Record<TournamentMemberRole, string>>;
+  readonly memberStatus: Readonly<Record<TournamentMemberStatus, string>>;
+  readonly volleyballSets: string;
+  readonly decidingSet: string;
+  readonly setCap: string;
+  readonly basketballVariant: Readonly<Record<BasketballVariant, string>>;
+  readonly periods: string;
+  readonly scoreLimit: string;
+  readonly differentialCap: string;
+  readonly rosterRule: string;
+  readonly perDay: string;
 }
 
 export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy>> = {
@@ -313,6 +349,11 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       payee_unpayable: 'The organizer cannot take card payments yet.',
       partner_required: 'Choose your doubles partner.',
       partner_invalid: 'That partner cannot be chosen: they may already be entered.',
+      team_name_required: 'Name the team to register it.',
+      roster_full: 'The roster is full.',
+      coaches_full: 'The team has as many coaches as the rules allow.',
+      roster_invalid:
+        'That person cannot be added: check the account, and that they are not on it already.',
       flag: 'Tournaments are not open here yet.',
       geo: 'Tournaments are not available in your region yet.',
       mode: 'Tournaments are not available in this mode.',
@@ -366,6 +407,30 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     joinAccepted: 'You are in. Your entry is on the tournament page.',
     joinBadLink: 'This invitation link is not valid.',
     joinOpenTournament: 'Open the tournament',
+    teamName: 'Team name',
+    registerTeam: 'Register the team',
+    rosterHeading: 'Roster',
+    rosterCounts: '{players} of {max} players · {coaches} coaches',
+    rosterShort: 'The team needs at least {min} players who have said yes to take the court.',
+    rosterAccountLabel: 'Their profile link or account id',
+    rosterAccountInvalid: 'Paste their profile link.',
+    rosterAs: 'As',
+    rosterInvite: 'Send invitation',
+    rosterRemove: 'Remove {name}',
+    rosterJoin: 'Join the team',
+    rosterDecline: 'Decline',
+    rosterLeave: 'Leave the team',
+    role: { captain: 'Captain', partner: 'Partner', player: 'Player', coach: 'Coach' },
+    memberStatus: { invited: 'invited', accepted: 'in', declined: 'declined' },
+    volleyballSets: 'Best of {n} sets to {points}, win by {by}',
+    decidingSet: 'Deciding set to {points}',
+    setCap: 'Sets end at {n} points',
+    basketballVariant: { five_on_five: 'Five-a-side', three_on_three: '3x3' },
+    periods: '{n} × {minutes} minutes',
+    scoreLimit: 'First to {n} wins in regular time',
+    differentialCap: 'Each game’s margin counts up to {n} points',
+    rosterRule: '{min}–{max} players, up to {coaches} coaches',
+    perDay: 'At most {n} matches a team in a day',
   },
   es: {
     listTitle: 'Torneos',
@@ -497,6 +562,11 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       payee_unpayable: 'La organización todavía no puede cobrar con tarjeta.',
       partner_required: 'Elige a tu pareja de dobles.',
       partner_invalid: 'No puedes elegir a esa pareja: puede que ya esté inscrita.',
+      team_name_required: 'Ponle nombre al equipo para inscribirlo.',
+      roster_full: 'La plantilla está completa.',
+      coaches_full: 'El equipo ya tiene tantos entrenadores como permiten las reglas.',
+      roster_invalid:
+        'No se puede añadir a esa persona: revisa la cuenta y que no esté ya en ella.',
       flag: 'Los torneos todavía no están disponibles aquí.',
       geo: 'Los torneos todavía no están disponibles en tu región.',
       mode: 'Los torneos no están disponibles en este modo.',
@@ -550,6 +620,30 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     joinAccepted: 'Ya estás dentro. Tu inscripción está en la página del torneo.',
     joinBadLink: 'Este enlace de invitación no es válido.',
     joinOpenTournament: 'Abrir el torneo',
+    teamName: 'Nombre del equipo',
+    registerTeam: 'Inscribir el equipo',
+    rosterHeading: 'Plantilla',
+    rosterCounts: '{players} de {max} jugadores · {coaches} entrenadores',
+    rosterShort: 'El equipo necesita al menos {min} jugadores que hayan aceptado para jugar.',
+    rosterAccountLabel: 'Su enlace de perfil o id de cuenta',
+    rosterAccountInvalid: 'Pega su enlace de perfil.',
+    rosterAs: 'Como',
+    rosterInvite: 'Enviar invitación',
+    rosterRemove: 'Quitar a {name}',
+    rosterJoin: 'Unirme al equipo',
+    rosterDecline: 'Rechazar',
+    rosterLeave: 'Dejar el equipo',
+    role: { captain: 'Capitán', partner: 'Pareja', player: 'Jugador', coach: 'Entrenador' },
+    memberStatus: { invited: 'invitado', accepted: 'dentro', declined: 'rechazó' },
+    volleyballSets: 'Al mejor de {n} sets a {points}, con diferencia de {by}',
+    decidingSet: 'Set decisivo a {points}',
+    setCap: 'Los sets terminan a {n} puntos',
+    basketballVariant: { five_on_five: 'Cinco contra cinco', three_on_three: '3x3' },
+    periods: '{n} × {minutes} minutos',
+    scoreLimit: 'Gana quien llegue a {n} en el tiempo reglamentario',
+    differentialCap: 'El margen de cada partido cuenta hasta {n} puntos',
+    rosterRule: 'De {min} a {max} jugadores, hasta {coaches} entrenadores',
+    perDay: 'Como máximo {n} partidos por equipo al día',
   },
 };
 
@@ -593,6 +687,48 @@ export function tournamentProblemOf(
 
 /** The ruleset snapshot as the lines a player reads before entering. */
 export function rulesSummary(rules: TournamentRulesetSettings, copy: TournamentCopy): string[] {
+  if (rules.sport === 'volleyball' || rules.sport === 'basketball') {
+    const lines: string[] = [];
+    if (rules.sport === 'volleyball') {
+      lines.push(
+        fill(copy.volleyballSets, {
+          n: rules.setsPerMatch,
+          points: rules.pointsPerSet,
+          by: rules.winBy,
+        }),
+      );
+      if (rules.setsPerMatch > 1) {
+        lines.push(fill(copy.decidingSet, { points: rules.decidingSetPoints }));
+      }
+      if (rules.finalSetsPerMatch !== null && rules.finalSetsPerMatch !== rules.setsPerMatch) {
+        lines.push(fill(copy.finalSets, { n: rules.finalSetsPerMatch }));
+      }
+      if (rules.pointCap !== null) lines.push(fill(copy.setCap, { n: rules.pointCap }));
+    } else {
+      lines.push(
+        `${copy.basketballVariant[rules.variant]} · ${fill(copy.periods, {
+          n: rules.periods,
+          minutes: rules.periodMinutes,
+        })}`,
+      );
+      if (rules.scoreLimit !== null) lines.push(fill(copy.scoreLimit, { n: rules.scoreLimit }));
+      if (rules.differentialCap !== null) {
+        lines.push(fill(copy.differentialCap, { n: rules.differentialCap }));
+      }
+    }
+    lines.push(
+      fill(copy.rosterRule, {
+        min: rules.rosterMin,
+        max: rules.rosterMax,
+        coaches: rules.coachesMax,
+      }),
+    );
+    if (rules.maxMatchesPerDay !== null) {
+      lines.push(fill(copy.perDay, { n: rules.maxMatchesPerDay }));
+    }
+    lines.push(fill(copy.minutes, { n: rules.matchMinutes }));
+    return lines;
+  }
   if (rules.sport === 'tennis') {
     const lines = [
       copy.scoring[rules.scoring],

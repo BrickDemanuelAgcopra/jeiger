@@ -43,6 +43,7 @@ import {
   canTransition,
   formatSettingsProblem,
   seedingOf,
+  teamRulesOf,
   teamSizeOf,
   type TournamentEntryKind,
   type TournamentEntryView,
@@ -222,12 +223,15 @@ export class TournamentOrganizerService {
       const divisions = await this.store.divisionsOf(db, tournamentId);
       await this.assertDivisionsWithin(actor, divisions.length + 1);
       const formatSettings = storedFormatSettings(input.formatSettings);
-      await this.assertDivision(db, actor, tournament, { ...input, formatSettings });
+      const settings = await this.assertDivision(db, actor, tournament, {
+        ...input,
+        formatSettings,
+      });
       await this.store.insertDivision(db, {
         tournamentId,
         name: input.name,
         entryKind: input.entryKind,
-        teamSize: teamSizeOf(input.entryKind === 'singles' ? 'singles' : 'doubles'),
+        teamSize: divisionTeamSize(input.entryKind, settings),
         format: input.format,
         formatSettings,
         capacity: input.capacity,
@@ -261,10 +265,10 @@ export class TournamentOrganizerService {
         capacity: patch.capacity ?? current.capacity,
         entryFeeMinor: patch.entryFeeMinor ?? current.entryFeeMinor,
       };
-      await this.assertDivision(db, actor, tournament, next);
+      const settings = await this.assertDivision(db, actor, tournament, next);
       await this.store.updateDivision(db, divisionId, {
         ...next,
-        teamSize: teamSizeOf(next.entryKind === 'singles' ? 'singles' : 'doubles'),
+        teamSize: divisionTeamSize(next.entryKind, settings),
       });
       return this.viewOf(db, tournament);
     });
@@ -758,18 +762,16 @@ export class TournamentOrganizerService {
     tournament: TournamentRow,
     division: DivisionInput,
     known?: TournamentRulesetSettings,
-  ): Promise<void> {
+  ): Promise<TournamentRulesetSettings> {
     let settings = known;
     if (settings === undefined) {
       const ruleset = await this.store.rulesetById(db, tournament.rulesetId);
       if (ruleset === null) throw new TournamentRejectedError('no_ruleset', 'No ruleset.');
       settings = TournamentRulesetSettingsSchema.parse(ruleset.settings);
     }
-    if (
-      division.entryKind === 'team' ||
-      !settings.entryKinds.includes(division.entryKind) ||
-      !settings.formats.includes(division.format)
-    ) {
+    // TASK-246 (q1383): a team division is offered only by a team sport's ruleset.
+    const entryKinds: readonly TournamentEntryKind[] = settings.entryKinds;
+    if (!entryKinds.includes(division.entryKind) || !settings.formats.includes(division.format)) {
       throw new TournamentRejectedError(
         'ruleset_mismatch',
         'This ruleset does not offer that entry kind or format.',
@@ -810,6 +812,7 @@ export class TournamentOrganizerService {
         );
       }
     }
+    return settings;
   }
 
   private async assertDivisionsWithin(actor: TournamentActor, count: number): Promise<void> {
@@ -949,6 +952,15 @@ function drawOrRefuse(
       { divisionId: division.id, confirmed: entrants },
     );
   }
+}
+
+/**
+ * How many players one entry of a division fields: 1 or 2, or for a team the
+ * ruleset's `rosterMin` (TASK-246, q1383).
+ */
+function divisionTeamSize(kind: TournamentEntryKind, settings: TournamentRulesetSettings): number {
+  if (kind !== 'team') return teamSizeOf(kind);
+  return teamRulesOf(settings)?.rosterMin ?? 1;
 }
 
 function assertWindow(startsAt: Date, endsAt: Date): void {

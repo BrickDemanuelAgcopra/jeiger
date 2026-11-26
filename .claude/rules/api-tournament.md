@@ -119,3 +119,17 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   `grandFinalReset`, `seeding: standard` never stored), so an older app still parses every row
   that does not use it. A lot the organizer must not predict is seeded with a **fresh random value
   stored with the draw** (`tournament_stages.settings.lotSeed`), never an id known before the lock.
+- **A team is members with roles, and a schedule reads its rules (TASK-246, q1381–q1385).** A roster
+  is `tournament_entry_members` rows (`player`, `coach`) beside the captain, invited by account and
+  answered by the invitee; its bounds are ruleset numbers (`teamRulesOf`) counted by the pure
+  `rosterProblem` over accepted members and **open** invitations under the division's advisory lock.
+  A roster invitation **never moves admission** — `settleDivision` lapses partner invitations only and
+  a waitlisted team is offered without waiting on its roster — and a role that may sit on several
+  entries (a coach) is left out of `isEnteredInDivision`, `myDivisionEntry` and scoring. Every
+  scheduling number is **read, never coded**: rest and per-day caps from the frozen snapshot
+  (`scheduleRulesOf`, `null` = the platform key / no cap), shared floors from the tournament's
+  `court_groups`, the day from the tournament's zone (`ScheduleConstraints.dayOf`). A **commitment is an
+  entry id on the slot** (`ScheduleSlot.entries`, `workEntryId`), checked in the same whole-tournament
+  pass both ways, so "the work team never plays then" holds whichever match is moved first. New slot
+  fields and wire fields are **optional** (`entries`, `coaches`, `workEntryId`; `workEntry` omitted
+  when none), so older callers and apps keep compiling and parsing.

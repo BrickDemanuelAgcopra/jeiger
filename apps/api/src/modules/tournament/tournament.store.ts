@@ -1056,6 +1056,7 @@ export class TournamentStore {
          JOIN tournament_entries e ON e.id = m.entry_id
         WHERE e.division_id = $1 AND m.user_id = $2
           AND m.status IN ('invited', 'accepted')
+          AND m.role <> 'coach'
           AND e.admission NOT IN ('withdrawn', 'disqualified')
         LIMIT 1`,
       [divisionId, userId],
@@ -1151,6 +1152,22 @@ export class TournamentStore {
    * An emailed invitation's token and sealed address go with the answer
    * (TASK-244i): they are held only while the invitation stands.
    */
+  /**
+   * TASK-246 (q1383): takes a player or coach off a roster. Never the captain
+   * (the entry's own account), so a statement aimed at one deletes nothing.
+   */
+  async deleteRosterMember(db: Db, entryId: string, userId: string): Promise<boolean> {
+    const rows = (await db.query(
+      `WITH gone AS (
+         DELETE FROM tournament_entry_members
+          WHERE entry_id = $1 AND user_id = $2 AND role IN ('player', 'coach')
+          RETURNING id)
+       SELECT id FROM gone`,
+      [entryId, userId],
+    )) as Raw[];
+    return rows.length > 0;
+  }
+
   async answerMember(
     db: Db,
     memberId: string,

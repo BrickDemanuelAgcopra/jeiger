@@ -80,7 +80,17 @@ export type TournamentRefusal =
    */
   | 'ruling_required'
   /** TASK-244d (`TRN-6`): a court or time clash, a player short of rest, or out of stage order. */
-  | 'schedule_conflict';
+  | 'schedule_conflict'
+  /** TASK-246 (q1383): a team registration names its team; only a team division takes a name. */
+  | 'team_name_required'
+  | 'team_name_invalid'
+  /** TASK-246 (q1383): the roster has its most players (`rosterMax`) or coaches (`coachesMax`). */
+  | 'roster_full'
+  | 'coaches_full'
+  /** TASK-246 (q1383): not a team entry, the account is already on it, or the captain. */
+  | 'roster_invalid'
+  /** TASK-246 (q1385): a work team that is not a standing entry of the match's division. */
+  | 'work_team_invalid';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([

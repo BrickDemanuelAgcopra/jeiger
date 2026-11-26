@@ -811,6 +811,27 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournaments_volleyball',
+    description:
+      'Volleyball tournaments (TASK-246, R3): rostered teams, rally sets validated against the ' +
+      'frozen ruleset (FIVB / USAV presets), pools ranked on match points by set score, set ' +
+      'ratio and point ratio, work teams and the constraint scheduler. Asked beside `tournaments` ' +
+      'when a volleyball tournament is created, published or registered for. Off: no volleyball ' +
+      'tournament is created, published or entered.',
+    source: 'PRD TRN-4, TRN-6, TRN-10; PRD §12 q1361, q1381, q1383–q1385; PDD §8.14; ADR-182 §5',
+    gates: [],
+  }),
+  define({
+    key: 'tournaments_basketball',
+    description:
+      'Basketball tournaments (TASK-246, R3): rostered teams, five-a-side and FIBA 3x3 played ' +
+      'separately, one final score per game, FIBA group ranking and an optional capped point ' +
+      'differential. Asked beside `tournaments` when a basketball tournament is created, ' +
+      'published or registered for. Off: no basketball tournament is created, published or entered.',
+    source: 'PRD TRN-4, TRN-6, TRN-10; PRD §12 q1361, q1382–q1385; PDD §8.14; ADR-182 §5',
+    gates: [],
+  }),
+  define({
     key: 'venue_rain_checks',
     description:
       'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +

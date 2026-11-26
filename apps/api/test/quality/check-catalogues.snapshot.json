@@ -511,7 +511,7 @@
     "final",
     "void"
   ],
-  "TOURNAMENT_MEMBER_ROLES": ["captain", "partner", "player"],
+  "TOURNAMENT_MEMBER_ROLES": ["captain", "partner", "player", "coach"],
   "TOURNAMENT_MEMBER_STATUSES": ["invited", "accepted", "declined"],
   "TOURNAMENT_ORGANIZER_STANDINGS": ["good", "past_due"],
   "TOURNAMENT_PAYMENT_RAILS": ["card", "offline", "comp"],
