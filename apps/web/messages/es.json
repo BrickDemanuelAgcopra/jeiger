@@ -5632,7 +5632,13 @@
       "fee_bill_declined": "Tu tarjeta fue rechazada o no hay ninguna guardada. No se cobró nada.",
       "division_has_entries": "Esta división tiene plazas ocupadas, así que no se puede quitar.",
       "division_locked": "Tras publicar, solo se pueden cambiar el nombre y la capacidad de una división.",
-      "capacity_below_held": "La capacidad no puede quedar por debajo de las plazas ya ocupadas."
+      "capacity_below_held": "La capacidad no puede quedar por debajo de las plazas ya ocupadas.",
+      "invalid_score": "Ese resultado no es posible con las reglas de este torneo.",
+      "match_not_ready": "Aún no se conocen los dos lados de este partido.",
+      "own_report": "Tú registraste este resultado; el otro lado lo confirma o lo disputa.",
+      "confirm_window_closed": "Demasiado tarde para disputarlo: el resultado ya se confirmó solo.",
+      "ruling_required": "La corrección quedó registrada, pero un partido al que afecta ya empezó. Confírmala o recházala.",
+      "schedule_conflict": "Ese horario choca con otro partido."
     },
     "fieldErrors": {
       "summary": "Revisa las casillas marcadas.",
@@ -5659,7 +5665,13 @@
       "reason": "El motivo debe tener menos de 500 caracteres.",
       "partnerEmail": "Escribe el correo de tu pareja, o déjalo vacío para nombrarla por enlace.",
       "rulesetId": "Elige un reglamento.",
-      "reference": "Escribe el número de recibo o la referencia de la transferencia."
+      "reference": "Escribe el número de recibo o la referencia de la transferencia.",
+      "outcome": "Elige cómo terminó el partido.",
+      "winner": "Elige el ganador.",
+      "games": "Escribe los puntos de cada juego jugado.",
+      "courtLabel": "Usa un nombre de pista más corto.",
+      "date": "Escribe una fecha y una hora.",
+      "time": "Escribe una fecha y una hora."
     },
     "register": {
       "teamLater": "Las inscripciones por equipos llegarán más adelante.",
@@ -5729,7 +5741,8 @@
       "poolPlace": "Grupo {pool}, puesto {place}",
       "unknown": "Por decidir",
       "seedShort": "#{seed}",
-      "won": "(ganó)"
+      "won": "(ganó)",
+      "score": "Resultado {score}"
     },
     "form": {
       "createLabel": "Nuevo torneo",
@@ -5857,6 +5870,12 @@
         "markRefundedLabel": "Marcar como devuelto el reembolso de {name} ({entry})",
         "feeBill": "Factura de comisiones de la plataforma",
         "billsUnreadable": "Tus facturas de comisiones no se pueden leer ahora."
+      },
+      "matches": {
+        "heading": "Partidos",
+        "intro": "Asigna la pista y la hora de cada partido, llámalo y registra su resultado. Las horas están en {zone}.",
+        "unreadable": "No se pudieron leer los partidos. Actualiza para intentarlo de nuevo.",
+        "none": "El cuadro no tiene partidos."
       }
     },
     "page": {
@@ -5898,7 +5917,8 @@
         "archived": "El torneo está archivado."
       },
       "organizedByUnknown": "El organizador ya no está en JEIGER.",
-      "paidNote": "La cuota es por jugador. Tu plaza queda reservada mientras pagas."
+      "paidNote": "La cuota es por jugador. Tu plaza queda reservada mientras pagas.",
+      "myMatches": "Mis partidos"
     },
     "payment": {
       "yourShare": "Tu parte: {amount} ({status}).",
@@ -5943,6 +5963,128 @@
       "waivedBecause": "Condonada: {reason}",
       "payLabel": "Pagar la factura de comisiones de {title}",
       "payNow": "Pagar {amount} ahora"
+    },
+    "scoreProblem": {
+      "game_tied": "El juego {game} está empatado. Un juego necesita un ganador.",
+      "game_not_finished": "El juego {game} no llegó a los puntos para ganar.",
+      "game_margin": "El juego {game} no se ganó por suficientes puntos.",
+      "game_over_target": "El juego {game} pasó de los puntos que permiten las reglas.",
+      "too_few_games": "No hay suficientes juegos para que nadie haya ganado el partido.",
+      "games_after_decided": "El juego {game} se jugó cuando el partido ya estaba ganado.",
+      "winner_mismatch": "El ganador elegido no es el lado que ganó los juegos.",
+      "winner_required": "Elige el ganador cuando el partido no se jugó hasta el final."
+    },
+    "standings": {
+      "unreadable": "No se pudo leer la clasificación.",
+      "label": "Clasificación de {division}",
+      "heading": "Clasificación",
+      "caption": "Clasificación de {division}",
+      "poolCaption": "Clasificación de {division}, grupo {pool}",
+      "pool": "Grupo {pool}",
+      "inPlay": "Aún se está jugando: el orden puede cambiar.",
+      "none": "Aún no hay resultados.",
+      "rank": "Puesto",
+      "entry": "Inscripción",
+      "wonLost": "Ganados–perdidos",
+      "games": "Juegos",
+      "points": "Puntos",
+      "why": "Por qué",
+      "record": "{won}–{lost} ({played} jugados)",
+      "pair": "{won}–{lost}",
+      "explanation": {
+        "only": "La única inscripción que quedaba por colocar.",
+        "matches_won": "Colocada por partidos ganados ({won}–{lost}).",
+        "head_to_head": "Empatada en los criterios anteriores; colocada por los resultados entre las empatadas.",
+        "game_ratio": "Empatada en los criterios anteriores; colocada por juegos ganados y perdidos ({gamesWon}–{gamesLost}).",
+        "point_ratio": "Empatada en los criterios anteriores; colocada por puntos ganados y perdidos ({pointsFor}–{pointsAgainst}).",
+        "point_differential": "Empatada en los criterios anteriores; colocada por diferencia de puntos ({difference}).",
+        "lot": "Empatada en todos los criterios; colocada por un sorteo."
+      }
+    },
+    "scoring": {
+      "name": {
+        "round": "{division} · ronda {round}, partido {match}",
+        "pool": "{division} · grupo {pool}, ronda {round}, partido {match}",
+        "third": "{division} · tercer puesto"
+      },
+      "matchLabel": "Partido: {match}",
+      "toBeDecided": "Por decidir",
+      "versus": "contra",
+      "notScheduled": "Aún sin pista ni hora.",
+      "courtAt": "{court} · {at}",
+      "noCourt": "Pista por asignar",
+      "noTime": "hora por fijar",
+      "finalScore": "Final: {score}. Ganó {winner}.",
+      "reportedScore": "Registrado: {score}.",
+      "finalNoGames": "Ganó {winner} ({outcome}).",
+      "outcome": {
+        "played": "jugado",
+        "forfeit": "abandono por incomparecencia",
+        "retired": "retirada",
+        "walkover": "victoria sin jugar"
+      },
+      "waitingForOther": "Esperando a que el otro lado confirme. Se confirma solo {at}.",
+      "confirmBy": "Confirma o disputa antes de {at}, o se confirma solo.",
+      "disputedNote": "En disputa: el director decidirá.",
+      "rulingRequiredNote": "Una corrección espera una decisión: un partido al que afecta ya empezó.",
+      "enterAsStaff": "Registrar el resultado",
+      "rule": "Decidir el resultado",
+      "correct": "Corregir el resultado",
+      "scoreForm": {
+        "report": "Registrar el resultado: {match}",
+        "ruling": "Decidir el resultado: {match}",
+        "correction": "Corregir el resultado: {match}"
+      },
+      "games": "Juegos",
+      "gamesHint": "Puntos de cada lado, una fila por juego jugado. Deja vacíos los juegos no jugados.",
+      "gamePoints": "Juego {game}: {name}",
+      "fieldErrors": {
+        "points": "Escribe puntos enteros de 0 a 99.",
+        "games": "Escribe los puntos de cada juego jugado.",
+        "reason": "Explica el motivo en menos de 500 caracteres.",
+        "court": "Usa un nombre de pista más corto.",
+        "when": "Escribe la fecha y la hora, o ninguna de las dos."
+      },
+      "outcomeLabel": "Cómo terminó",
+      "winnerLabel": "Ganador",
+      "winnerHint": "Necesario cuando el partido no se jugó hasta el final.",
+      "winnerFromScore": "Según el resultado",
+      "reason": "Motivo",
+      "scoreSubmit": {
+        "report": "Guardar resultado",
+        "ruling": "Decidir el resultado",
+        "correction": "Guardar la corrección"
+      },
+      "answerIntro": "Resultado registrado: {score}. ¿Es correcto?",
+      "confirmLabel": "Confirmar el resultado",
+      "confirm": "Confirmar",
+      "disputeLabel": "Disputar el resultado",
+      "disputeReason": "¿Qué tiene de malo?",
+      "dispute": "Disputar",
+      "decideCorrectionLabel": "Decidir la corrección",
+      "correctionWaits": "Una corrección de este resultado espera tu decisión.",
+      "affectedIntro": "Cambiaría estos partidos, que ya empezaron:",
+      "anotherMatch": "Otro partido",
+      "thisMatch": "Este partido",
+      "decisionReason": "Motivo de la decisión",
+      "uphold": "Confirmar corrección",
+      "reject": "Rechazar",
+      "scheduleLabel": "Pista y hora: {match}",
+      "court": "Pista",
+      "date": "Fecha",
+      "time": "Hora",
+      "scheduleHint": "En la zona horaria del torneo, {zone}. Vacía las dos casillas de hora para quitarla.",
+      "conflictIntro": "No se guardó nada. El horario choca:",
+      "conflict": {
+        "player_overlap": "{match} coincide con {other}, con el mismo jugador en los dos.",
+        "player_rest": "{match} deja a un jugador sin descanso suficiente antes o después de {other}.",
+        "court_overlap": "{match} está en la misma pista a la misma hora que {other}.",
+        "stage_order": "{match} empezaría antes que {other}, cuyo resultado necesita."
+      },
+      "saveSchedule": "Guardar pista y hora",
+      "runLabel": "Llamar o empezar el partido",
+      "call": "Llamar a pista",
+      "start": "Empezar"
     }
   }
 }

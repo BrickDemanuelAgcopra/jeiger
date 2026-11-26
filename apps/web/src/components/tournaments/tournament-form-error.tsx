@@ -12,6 +12,7 @@ import { DenyReasonSchema } from '@jeiger/contracts';
 
 import type { ActionResult } from '@/actions/action-result';
 import { FormError } from '@/components/forms/form-parts';
+import { isMatchProblem } from '@/lib/tournament-scoring';
 
 /** Tournament refusals this app words (`tournament.errors.ts`'s list). */
 export const TOURNAMENT_REFUSALS = [
@@ -45,6 +46,13 @@ export const TOURNAMENT_REFUSALS = [
   'partner_required',
   'partner_invalid',
   'window_invalid',
+  // TASK-244d/244e: scoring, confirmation, corrections and courts.
+  'invalid_score',
+  'match_not_ready',
+  'own_report',
+  'confirm_window_closed',
+  'ruling_required',
+  'schedule_conflict',
 ] as const;
 type TournamentRefusal = (typeof TOURNAMENT_REFUSALS)[number];
 
@@ -82,9 +90,16 @@ export function TournamentFormError<T>({
   }
   const refusal = refusalOf(code);
   if (refusal !== undefined) {
+    // TASK-244e: an impossible score names its problem and, where there is one, the game.
+    const problem = result.details?.['problem'];
+    const game = Number(result.details?.['game'] ?? Number.NaN);
+    const sentence =
+      refusal === 'invalid_score' && isMatchProblem(problem)
+        ? t(`scoreProblem.${problem}`, { game: Number.isInteger(game) ? game + 1 : 0 })
+        : t(`refusal.${refusal}`);
     return (
       <p role="alert" data-testid="tournament-refusal" data-reason={refusal} className={ALERT}>
-        {t(`refusal.${refusal}`)}
+        {sentence}
       </p>
     );
   }
@@ -124,6 +139,13 @@ const WORDED_FIELDS = new Set([
   'reference',
   'confirm',
   'reason',
+  // TASK-244e: score and schedule boxes.
+  'outcome',
+  'winner',
+  'games',
+  'courtLabel',
+  'date',
+  'time',
 ]);
 
 /** The sentence for one box, or `undefined` when the result names nothing there. */

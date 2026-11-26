@@ -14,6 +14,14 @@
  * 3. **The organizer closes registration and locks the draw**, and the public
  *    page draws the bracket — a final between the two teams, by name.
  * 4. A signed-out visitor reads the page and is asked to sign in to register.
+ * 4a. TASK-244e (the TASK-244d scoring layer): **the match is played to a
+ *    confirmed result**. The organizer gives the final a court and a time in
+ *    the console (a date box and a time box, not `datetime-local`, q1211), calls
+ *    it and starts it; Ana enters an impossible score (11–10) and is told in
+ *    plain words which game is wrong, keeps her boxes, fixes it and saves; Cy,
+ *    on the other side, confirms. The stored match is `final` with the games,
+ *    the log reads reported → confirmed, the tournament is `live`, and the
+ *    bracket names the winner with the court and the score.
  * 5. TASK-244i: a second tournament, made through the API, is listed under
  *    "Open tournaments" for a signed-out visitor (filtered by sport, paged by
  *    "More"); Fay registers naming her partner **by email**, the entry waits on
@@ -53,6 +61,7 @@ import {
   tournamentByTitle,
   tournamentEntriesOf,
   tournamentMatchCount,
+  tournamentMatchesOf,
   tournamentMembersOf,
   userIdByDisplayName,
   type TournamentsRestore,
@@ -73,6 +82,7 @@ let bea: Page;
 let beaId = '';
 let tournamentId = '';
 let organizerToken = '';
+let cy: Awaited<ReturnType<typeof registerByApi>> | undefined;
 
 interface ApiAccount {
   readonly userId: string;
@@ -279,7 +289,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
 
   test('the organizer closes registration, locks the draw, and the bracket is drawn', async () => {
     // A second confirmed team, through the API: a draw needs two per division.
-    const cy = await registerByApi('Cy');
+    cy = await registerByApi('Cy');
     const dee = await registerByApi('Dee');
     const view = (await (
       await fetch(`${API}/tournaments/${tournamentId}`, { signal: AbortSignal.timeout(30_000) })
@@ -327,6 +337,126 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     );
     await expectAccessible(ana);
   });
+
+  test('TASK-244e: the organizer schedules the final, Ana enters the score and Cy confirms it', async ({
+    browser,
+  }) => {
+    const opponent = cy;
+    test.skip(opponent === undefined, 'the draw test registers Cy');
+    if (opponent === undefined) return;
+    const entries = await tournamentEntriesOf(tournamentId);
+    const anaTeam = entries[0]?.displayName ?? '';
+    const cyTeam = entries[1]?.displayName ?? '';
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const storedMatch = async (): Promise<
+      Awaited<ReturnType<typeof tournamentMatchesOf>>[number] | undefined
+    > => (await tournamentMatchesOf(tournamentId))[0];
+
+    // The organizer: a court and a time, then call and start.
+    await organizer.goto(`/tournaments/${tournamentId}/manage`);
+    const panel = organizer
+      .getByTestId('manage-matches')
+      .filter({ visible: true })
+      .getByTestId('tournament-match-panel');
+    await expect(panel).toHaveCount(1);
+    await hydrated(organizer, '[data-testid="match-schedule-form"] button[type="submit"]');
+    const schedule = panel.getByTestId('match-schedule-form');
+    await fill(schedule, 'Court', 'Court 1');
+    await fill(schedule, 'Date', tomorrow);
+    await fill(schedule, 'Time', '10:00');
+    await schedule.getByRole('button', { name: 'Save court and time' }).click();
+    await expect
+      .poll(async () => (await storedMatch())?.status, { timeout: 30_000 })
+      .toBe('scheduled');
+    const scheduled = await storedMatch();
+    expect(scheduled?.courtLabel).toBe('Court 1');
+    expect(scheduled?.scheduledAt).not.toBeNull();
+    await expect(panel.getByTestId('match-when')).toContainText('Court 1', { timeout: 30_000 });
+
+    await panel.getByRole('button', { name: 'Call to court', exact: true }).click();
+    await expect
+      .poll(async () => (await storedMatch())?.status, { timeout: 30_000 })
+      .toBe('called');
+    const start = panel.getByRole('button', { name: 'Start', exact: true });
+    await expect(start).toBeVisible({ timeout: 30_000 });
+    await start.click();
+    await expect
+      .poll(async () => (await storedMatch())?.status, { timeout: 30_000 })
+      .toBe('in_progress');
+    await statusIs('live');
+    await expectAccessible(organizer);
+
+    // Ana: an impossible score is refused in plain words and the boxes keep it.
+    await ana.goto(`/tournaments/${tournamentId}`);
+    const mine = ana.getByTestId('tournament-my-matches').filter({ visible: true });
+    await expect(mine.getByTestId('tournament-match-panel')).toHaveCount(1);
+    await hydrated(ana, '[data-testid="match-score-form-report"] button[type="submit"]');
+    const score = mine.getByTestId('match-score-form-report');
+    await fill(score, `Game 1: ${anaTeam}`, '11');
+    await fill(score, `Game 1: ${cyTeam}`, '10');
+    await fill(score, `Game 2: ${anaTeam}`, '11');
+    await fill(score, `Game 2: ${cyTeam}`, '5');
+    await score.getByRole('button', { name: 'Save score' }).click();
+    const refusal = score.getByTestId('tournament-refusal');
+    await expect(refusal).toHaveAttribute('data-reason', 'invalid_score', { timeout: 30_000 });
+    await expect(refusal).toHaveText('Game 1 wasn’t won by enough points.');
+    await expect(score.getByLabel(`Game 2: ${cyTeam}`, { exact: true })).toHaveValue('5');
+    expect((await storedMatch())?.results).toEqual([]);
+
+    await fill(score, `Game 1: ${cyTeam}`, '7');
+    await score.getByRole('button', { name: 'Save score' }).click();
+    await expect
+      .poll(async () => (await storedMatch())?.status, { timeout: 30_000 })
+      .toBe('awaiting_confirmation');
+    await expect(mine.getByTestId('match-score')).toContainText('11–7, 11–5', { timeout: 30_000 });
+    await expectAccessible(ana);
+
+    // Cy, on the other side, confirms: the result is final.
+    const cyPage = await newPerson(browser);
+    try {
+      await signInThroughForm(cyPage, opponent.email, opponent.password);
+      await cyPage.goto(`/tournaments/${tournamentId}`);
+      const theirs = cyPage.getByTestId('tournament-my-matches').filter({ visible: true });
+      await hydrated(cyPage, 'form[aria-label="Confirm the score"] button[type="submit"]');
+      await expect(theirs).toContainText('Is it right?');
+      await theirs.getByRole('button', { name: 'Confirm', exact: true }).click();
+      await expect
+        .poll(async () => (await storedMatch())?.status, { timeout: 30_000 })
+        .toBe('final');
+      const stored = await storedMatch();
+      // Ana's side won both games, whichever side of the draw she was on.
+      expect(stored?.games).toEqual(
+        stored?.winnerSide === 'a'
+          ? [
+              { a: 11, b: 7 },
+              { a: 11, b: 5 },
+            ]
+          : [
+              { a: 7, b: 11 },
+              { a: 5, b: 11 },
+            ],
+      );
+      expect(stored?.results).toEqual(['reported', 'confirmed']);
+      await expect(theirs.getByTestId('match-status')).toHaveText('Final', { timeout: 30_000 });
+      await expectAccessible(cyPage);
+    } finally {
+      await cyPage.context().close();
+    }
+
+    // The bracket names the winner, with the court and the score.
+    await ana.goto(`/tournaments/${tournamentId}`);
+    const match = ana
+      .getByRole('region', { name: `${DIVISION} bracket` })
+      .filter({ visible: true })
+      .getByTestId('tournament-match');
+    await expect(match).toHaveAttribute('data-status', 'final');
+    await expect(match.locator('[data-slot-kind="entry"]', { hasText: '(won)' })).toContainText(
+      anaTeam,
+    );
+    await expect(match.getByTestId('match-extras')).toContainText('Court 1');
+    await expect(match.getByTestId('match-extras')).toContainText('Score');
+  });
+
   test('TASK-244i: an open tournament is listed for a visitor, and a partner invited by email claims the place', async ({
     browser,
   }) => {

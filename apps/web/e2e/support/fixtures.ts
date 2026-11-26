@@ -5309,6 +5309,56 @@ export async function tournamentEntriesOf(
   }
 }
 
+/**
+ * TASK-244e: a tournament's matches as stored — status, court, start, the
+ * accepted result and its log's kinds — in draw order.
+ */
+export async function tournamentMatchesOf(tournamentId: string): Promise<
+  {
+    id: string;
+    status: string;
+    courtLabel: string | null;
+    scheduledAt: string | null;
+    winnerSide: string | null;
+    games: { a: number; b: number }[];
+    results: string[];
+  }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      court_label: string | null;
+      scheduled_at: Date | null;
+      winner_side: string | null;
+      games: { a: number; b: number }[] | null;
+      results: string[] | null;
+    }>(
+      `SELECT m.id, m.status, m.court_label, m.scheduled_at, m.winner_side, m.games,
+              (SELECT array_agg(r.kind ORDER BY r.created_at)
+                 FROM tournament_results r WHERE r.match_id = m.id) AS results
+         FROM tournament_matches m
+         JOIN tournament_stages s ON s.id = m.stage_id
+         JOIN tournament_divisions d ON d.id = s.division_id
+        WHERE d.tournament_id = $1
+        ORDER BY s.ordinal, m.round, m.slot`,
+      [tournamentId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      status: row.status,
+      courtLabel: row.court_label,
+      scheduledAt: row.scheduled_at?.toISOString() ?? null,
+      winnerSide: row.winner_side,
+      games: row.games ?? [],
+      results: row.results ?? [],
+    }));
+  } finally {
+    await client.end();
+  }
+}
+
 /** How many matches the locked draw wrote for a tournament. */
 export async function tournamentMatchCount(tournamentId: string): Promise<number> {
   const client = await connect();

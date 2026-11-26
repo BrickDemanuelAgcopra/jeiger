@@ -211,6 +211,12 @@ export const BUILT_TASKS: readonly NavTask[] = [
    * node was built.
    */
   'TASK-107e',
+  /*
+   * P244f · Events ▸ Tournaments and ▸ Tournament Rulesets, over TASK-244b's
+   * `/admin/tournaments` and `/admin/tournament-rulesets`. Named with its
+   * letter for 091d's reason: TASK-244 was split before the nodes were built.
+   */
+  'TASK-244f',
 ];
 
 /** This task, for the sections it introduces. */
@@ -387,6 +393,14 @@ const SECTIONS: readonly SectionSource[] = [
       { label: 'Templates', task: 'TASK-087' },
       'Cost-Share Proposals',
       'Venue Bookings',
+      /*
+       * P244f · `TRN-1`, `TRN-2`: every tournament (read-only, with its frozen
+       * ruleset snapshot and its offline-fee bill) and the sport rulesets they
+       * are played under. Both read with `permission.community.read`, the key
+       * `/admin/tournaments` and `/admin/tournament-rulesets` ask.
+       */
+      { label: 'Tournaments', task: 'TASK-244f' },
+      { label: 'Tournament Rulesets', task: 'TASK-244f' },
     ],
   },
   {

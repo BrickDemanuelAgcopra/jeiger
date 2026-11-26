@@ -15,6 +15,13 @@
  * the card checkout or the offline instructions (TASK-244i) — and, once the
  * draw is locked, its bracket or pools. The organizer is named from the view's
  * own `organizerName` (TASK-244i), read by the API through the profile port.
+ *
+ * TASK-244e (the TASK-244d scoring layer, q1370): once drawn, a pool division
+ * shows its **standings** (`GET …/standings`, public), and a signed-in player
+ * sees **My matches** (`GET …/matches`, their own) — opponent, court and time,
+ * status, and Enter score / Confirm / Dispute as each match's `viewer` flags
+ * allow. The bracket adds court, time and score for every match the viewer can
+ * read in detail.
  */
 
 import type { Metadata, Route } from 'next';
@@ -30,9 +37,12 @@ import {
   type PartnerChoice,
 } from '@/components/tournaments/entry-controls';
 import { EntryPayment } from '@/components/tournaments/entry-payment';
+import { MatchPanel } from '@/components/tournaments/match-controls';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
+import { TournamentStandings } from '@/components/tournaments/tournament-standings';
 import { glassPanel } from '@/lib/glass';
+import { gameBoxesFor, matchesIPlay, matchNamesOf } from '@/lib/tournament-scoring';
 import {
   entryControlsFor,
   hasDraw,
@@ -49,9 +59,11 @@ import { friends } from '@/lib/server/social';
 import {
   divisionDraw,
   divisionEntries,
+  divisionStandings,
   manageTournament,
   myTournamentEntries,
   publicTournament,
+  tournamentMatches,
 } from '@/lib/server/tournaments';
 
 interface PageProps {
@@ -107,31 +119,51 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
 
   const registering = tournament.status === 'registration_open';
   const drawn = hasDraw(tournament.status);
-  const [t, tStatus, tSport, tKind, tFormat, locale, me, mine, csrf, partners, divisions] =
-    await Promise.all([
-      getTranslations('tournaments.page'),
-      getTranslations('tournaments.status'),
-      getTranslations('tournaments.sport'),
-      getTranslations('tournaments.entryKind'),
-      getTranslations('tournaments.format'),
-      getLocale(),
-      signedIn ? myProfile() : Promise.resolve(null),
-      signedIn ? myTournamentEntries() : Promise.resolve({ ok: true, items: [] }),
-      csrfToken(),
-      signedIn && registering && tournament.divisions.some((d) => d.entryKind === 'doubles')
-        ? partnerChoices()
-        : Promise.resolve([]),
-      Promise.all(
-        tournament.divisions
-          .filter((division) => division.status !== 'cancelled')
-          .toSorted((a, b) => a.ordinal - b.ordinal)
-          .map(async (division) => ({
-            division,
-            entries: drawn ? await divisionEntries(tournament.id, division.id) : [],
-            stages: drawn ? await divisionDraw(tournament.id, division.id) : [],
-          })),
-      ),
-    ]);
+  const [
+    t,
+    tStatus,
+    tSport,
+    tKind,
+    tFormat,
+    tName,
+    locale,
+    me,
+    mine,
+    csrf,
+    partners,
+    divisions,
+    matches,
+  ] = await Promise.all([
+    getTranslations('tournaments.page'),
+    getTranslations('tournaments.status'),
+    getTranslations('tournaments.sport'),
+    getTranslations('tournaments.entryKind'),
+    getTranslations('tournaments.format'),
+    getTranslations('tournaments.scoring.name'),
+    getLocale(),
+    signedIn ? myProfile() : Promise.resolve(null),
+    signedIn ? myTournamentEntries() : Promise.resolve({ ok: true, items: [] }),
+    csrfToken(),
+    signedIn && registering && tournament.divisions.some((d) => d.entryKind === 'doubles')
+      ? partnerChoices()
+      : Promise.resolve([]),
+    Promise.all(
+      tournament.divisions
+        .filter((division) => division.status !== 'cancelled')
+        .toSorted((a, b) => a.ordinal - b.ordinal)
+        .map(async (division) => ({
+          division,
+          entries: drawn ? await divisionEntries(tournament.id, division.id) : [],
+          stages: drawn ? await divisionDraw(tournament.id, division.id) : [],
+          // Standings exist for a stage of pools; a knockout division has none.
+          standings:
+            drawn && division.format !== 'single_elimination'
+              ? await divisionStandings(tournament.id, division.id)
+              : undefined,
+        })),
+    ),
+    signedIn && drawn ? tournamentMatches(tournament.id) : Promise.resolve({ ok: true, items: [] }),
+  ]);
   const viewerId = me?.userId ?? null;
   const myEntries = mine.items
     .filter((item) => item.entry.tournamentId === tournament.id)
@@ -141,6 +173,9 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
   const isOrganizer = viewerId !== null && viewerId === tournament.organizerUserId;
   const signInHref = `/login?next=${encodeURIComponent(tournamentHref(tournament.id))}` as Route;
   const publishableKey = stripePublishableKey();
+  const myMatches = matchesIPlay(matches.items);
+  const matchNames = matchNamesOf(matches.items, (key, values) => tName(key, values));
+  const matchDetails = Object.fromEntries(matches.items.map((match) => [match.id, match]));
 
   return (
     <div className="flex flex-col gap-6">
@@ -182,6 +217,32 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
         </section>
       )}
 
+      {myMatches.length === 0 ? null : (
+        <section
+          aria-labelledby="my-matches-heading"
+          className={glassPanel('flex flex-col gap-3 p-5 sm:p-6')}
+          data-testid="tournament-my-matches"
+        >
+          <h2 id="my-matches-heading" className="type-h3">
+            {t('myMatches')}
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {myMatches.map((match) => (
+              <li key={match.id}>
+                <MatchPanel
+                  csrf={csrf}
+                  tournamentId={tournament.id}
+                  match={match}
+                  timezone={tournament.timezone}
+                  gameBoxes={gameBoxesFor(rules)}
+                  matchNames={matchNames}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="divisions-heading" className="flex flex-col gap-4">
         <h2 id="divisions-heading" className="type-h2">
           {t('divisions')}
@@ -191,7 +252,7 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
             {t('noDivisions')}
           </p>
         ) : null}
-        {divisions.map(({ division, entries, stages }) => {
+        {divisions.map(({ division, entries, stages, standings }) => {
           const myEntry = standingEntryIn(myEntries, division.id);
           const full = division.placesTaken >= division.capacity;
           return (
@@ -276,8 +337,18 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                 </p>
               ) : null}
 
+              {standings === undefined ? null : (
+                <TournamentStandings divisionName={division.name} standings={standings} />
+              )}
+
               {drawn ? (
-                <TournamentDraw divisionName={division.name} stages={stages} entries={entries} />
+                <TournamentDraw
+                  divisionName={division.name}
+                  stages={stages}
+                  entries={entries}
+                  matchDetails={matchDetails}
+                  timezone={tournament.timezone}
+                />
               ) : null}
             </article>
           );

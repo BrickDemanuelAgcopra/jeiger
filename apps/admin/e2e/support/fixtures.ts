@@ -4771,3 +4771,159 @@ export async function sessionRevocations(userId: string): Promise<readonly (stri
     await client.end();
   }
 }
+
+/* ------------------------------------------ TASK-244f · tournaments (TRN-2) */
+
+/** The organizer cells a tournament needs, each the shape of its kind (P51). */
+const TOURNAMENT_CELLS: readonly (readonly [string, unknown])[] = [
+  ['tournament.create', true],
+  ['tournament.max_entrants', { limit: 64 }],
+  ['tournament.divisions_max', { limit: 4 }],
+  ['tournaments.per_month', { limit: null, period: 'monthly' }],
+];
+
+const TOURNAMENT_FLAGS = ['tournaments', 'tournaments_pickleball'] as const;
+
+/** What {@link allowTournamentOrganizer} found, so the restore puts it back. */
+export interface TournamentOrganizerRestore {
+  readonly flags: Readonly<Record<string, string | undefined>>;
+  readonly cells: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Everything a fresh database gives nobody, for one organizer (the web suite's
+ * `allowTournaments`, TASK-244e): `user_type = 'organizer'` — set **before the
+ * account first signs in**, because the audience is a claim on the access
+ * token —, the four cells on `organizer_starter` with an admin-store
+ * subscription to it, and the `tournaments` and `tournaments_pickleball` flags,
+ * which ship off.
+ */
+export async function allowTournamentOrganizer(
+  organizerUserId: string,
+): Promise<TournamentOrganizerRestore> {
+  const flags: Record<string, string | undefined> = {};
+  for (const key of TOURNAMENT_FLAGS) {
+    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    flags[key] = await flagState(key);
+  }
+  const cells: Record<string, unknown> = {};
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'organizer' WHERE id = $1`, [organizerUserId]);
+    for (const [featureKey, value] of TOURNAMENT_CELLS) {
+      // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+      const before = await client.query<{ value_json: unknown }>(
+        `SELECT e.value_json FROM entitlements e JOIN plans p ON p.id = e.plan_id
+          WHERE p.slug = 'organizer_starter' AND e.feature_key = $1`,
+        [featureKey],
+      );
+      cells[featureKey] = before.rows[0]?.value_json ?? null;
+      // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE slug = 'organizer_starter'
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+    await client.query(
+      `INSERT INTO user_subscriptions (user_id, plan_id, status, store)
+       SELECT $1, id, 'active', 'admin' FROM plans WHERE slug = 'organizer_starter'`,
+      [organizerUserId],
+    );
+  } finally {
+    await client.end();
+  }
+  for (const key of TOURNAMENT_FLAGS) {
+    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    await enableFlag(key);
+  }
+  await redisDel([`entitlement:v1:${organizerUserId}`, `rbac:v1:${organizerUserId}`]);
+  return { flags, cells };
+}
+
+/** Flags and cells back as {@link allowTournamentOrganizer} found them; the subscription gone. */
+export async function restoreTournamentOrganizer(
+  restore: TournamentOrganizerRestore,
+  organizerUserId: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    for (const [featureKey, value] of Object.entries(restore.cells)) {
+      // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+      await (value === null
+        ? client.query(
+            `DELETE FROM entitlements WHERE feature_key = $1
+               AND plan_id IN (SELECT id FROM plans WHERE slug = 'organizer_starter')`,
+            [featureKey],
+          )
+        : client.query(
+            `UPDATE entitlements SET value_json = $2::jsonb WHERE feature_key = $1
+               AND plan_id IN (SELECT id FROM plans WHERE slug = 'organizer_starter')`,
+            [featureKey, JSON.stringify(value)],
+          ));
+    }
+    await client.query(`DELETE FROM user_subscriptions WHERE user_id = $1`, [organizerUserId]);
+  } finally {
+    await client.end();
+  }
+  for (const [key, state] of Object.entries(restore.flags)) {
+    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    await (state === undefined ? clearFlag(key) : restoreFlagState(key, state));
+  }
+  await redisDel([`entitlement:v1:${organizerUserId}`]);
+}
+
+/** Every version of a ruleset key as stored: what the console's presses wrote. */
+export async function rulesetRowsByKey(key: string): Promise<
+  readonly {
+    readonly id: string;
+    readonly version: number;
+    readonly status: string;
+    readonly settings: Record<string, unknown>;
+  }[]
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      version: number;
+      status: string;
+      settings: Record<string, unknown>;
+    }>(
+      `SELECT id, version, status, settings FROM tournament_rulesets WHERE key = $1
+        ORDER BY version`,
+      [key],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A tournament's status, the ruleset it names and the settings it froze, as stored. */
+export async function tournamentSnapshotOf(tournamentId: string): Promise<
+  | {
+      readonly status: string;
+      readonly rulesetId: string;
+      readonly snapshot: Record<string, unknown> | null;
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      ruleset_id: string;
+      ruleset_snapshot: Record<string, unknown> | null;
+    }>(`SELECT status, ruleset_id, ruleset_snapshot FROM tournaments WHERE id = $1`, [
+      tournamentId,
+    ]);
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : { status: row.status, rulesetId: row.ruleset_id, snapshot: row.ruleset_snapshot };
+  } finally {
+    await client.end();
+  }
+}

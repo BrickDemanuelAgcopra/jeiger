@@ -6,13 +6,20 @@
  * where it comes from (a seed, the winner of a match, a pool place) — a bye is
  * never a match (ADR-182), so it is never drawn.
  *
+ * TASK-244e: the public draw view carries each match's status and winner only
+ * (`TournamentMatchView`, unchanged so strict clients keep parsing). Where the
+ * viewer can read a match's detail (`GET …/matches`: staff every match, a
+ * player their own), the card adds its court, its time in the tournament's
+ * zone and its score.
+ *
  * No directive: it holds no state, so the public page renders it on the server
  * and the unit test renders it under a provider.
  */
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Badge, cn } from '@jeiger/ui';
 import type {
+  TournamentMatchDetailView,
   TournamentMatchView,
   TournamentPublicEntryView,
   TournamentStageView,
@@ -26,18 +33,34 @@ import {
   type EntryName,
   type SlotLabel,
 } from '@/lib/tournament-view';
+import { scoreText } from '@/lib/tournament-scoring';
+
+/** What a card adds when the viewer can read the match's detail. */
+interface MatchExtras {
+  readonly details: Readonly<Record<string, TournamentMatchDetailView>>;
+  readonly timezone: string;
+}
+
+const NO_DETAILS: Readonly<Record<string, TournamentMatchDetailView>> = {};
 
 export interface TournamentDrawProps {
   readonly divisionName: string;
   readonly stages: readonly TournamentStageView[];
   readonly entries: readonly TournamentPublicEntryView[];
+  /** TASK-244e: the matches the viewer can read in detail, by id (none for a visitor). */
+  readonly matchDetails?: Readonly<Record<string, TournamentMatchDetailView>>;
+  /** The tournament's zone, for a detailed match's time. */
+  readonly timezone?: string;
 }
 
 export function TournamentDraw({
   divisionName,
   stages,
   entries,
+  matchDetails = NO_DETAILS,
+  timezone = 'UTC',
 }: TournamentDrawProps): React.JSX.Element {
+  const extras: MatchExtras = { details: matchDetails, timezone };
   const t = useTranslations('tournaments.draw');
   const names = new Map<string, EntryName>(
     entries.map((entry) => [entry.id, { displayName: entry.displayName, seed: entry.seed }]),
@@ -53,9 +76,21 @@ export function TournamentDraw({
         .toSorted((a, b) => a.ordinal - b.ordinal)
         .map((stage) =>
           stage.kind === 'single_elimination' ? (
-            <Bracket key={stage.id} stage={stage} names={names} divisionName={divisionName} />
+            <Bracket
+              key={stage.id}
+              stage={stage}
+              names={names}
+              divisionName={divisionName}
+              extras={extras}
+            />
           ) : (
-            <Pools key={stage.id} stage={stage} names={names} divisionName={divisionName} />
+            <Pools
+              key={stage.id}
+              stage={stage}
+              names={names}
+              divisionName={divisionName}
+              extras={extras}
+            />
           ),
         )}
     </div>
@@ -66,10 +101,12 @@ function Bracket({
   stage,
   names,
   divisionName,
+  extras,
 }: {
   readonly stage: TournamentStageView;
   readonly names: ReadonlyMap<string, EntryName>;
   readonly divisionName: string;
+  readonly extras: MatchExtras;
 }): React.JSX.Element {
   const t = useTranslations('tournaments.draw');
   const layout = bracketLayout(stage);
@@ -103,7 +140,7 @@ function Bracket({
             <ol className="flex flex-1 flex-col justify-around gap-3">
               {round.matches.map((match) => (
                 <li key={match.id}>
-                  <MatchCard match={match} names={names} />
+                  <MatchCard match={match} names={names} extras={extras} />
                 </li>
               ))}
             </ol>
@@ -115,7 +152,7 @@ function Bracket({
           <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">
             {t('thirdPlace')}
           </h4>
-          <MatchCard match={layout.thirdPlace} names={names} />
+          <MatchCard match={layout.thirdPlace} names={names} extras={extras} />
         </div>
       )}
     </section>
@@ -126,10 +163,12 @@ function Pools({
   stage,
   names,
   divisionName,
+  extras,
 }: {
   readonly stage: TournamentStageView;
   readonly names: ReadonlyMap<string, EntryName>;
   readonly divisionName: string;
+  readonly extras: MatchExtras;
 }): React.JSX.Element {
   const t = useTranslations('tournaments.draw');
   return (
@@ -160,7 +199,7 @@ function Pools({
                   <ul className="flex flex-col gap-2">
                     {round.matches.map((match) => (
                       <li key={match.id}>
-                        <MatchCard match={match} names={names} />
+                        <MatchCard match={match} names={names} extras={extras} />
                       </li>
                     ))}
                   </ul>
@@ -177,11 +216,15 @@ function Pools({
 function MatchCard({
   match,
   names,
+  extras,
 }: {
   readonly match: TournamentMatchView;
   readonly names: ReadonlyMap<string, EntryName>;
+  readonly extras: MatchExtras;
 }): React.JSX.Element {
   const t = useTranslations('tournaments.draw');
+  const locale = useLocale();
+  const detail = extras.details[match.id];
   const a = slotLabel(match.entryA, match.sourceA, names);
   const b = slotLabel(match.entryB, match.sourceB, names);
   return (
@@ -195,6 +238,9 @@ function MatchCard({
       <Side label={b} won={match.winnerEntry !== null && match.winnerEntry === match.entryB} />
       {match.status === 'final' || match.status === 'unassigned' ? null : (
         <Badge size="sm">{t(`status.${match.status}`)}</Badge>
+      )}
+      {detail === undefined ? null : (
+        <MatchExtrasLine detail={detail} locale={locale} zone={extras.timezone} />
       )}
     </div>
   );
@@ -240,6 +286,38 @@ function Side({
         </span>
       ) : null}
       {won ? <span className="sr-only">{t('won')}</span> : null}
+    </span>
+  );
+}
+
+/** A detailed match's court, time and score, when the viewer can read them. */
+function MatchExtrasLine({
+  detail,
+  locale,
+  zone,
+}: {
+  readonly detail: TournamentMatchDetailView;
+  readonly locale: string;
+  readonly zone: string;
+}): React.JSX.Element | null {
+  const t = useTranslations('tournaments.draw');
+  const parts: string[] = [];
+  if (detail.courtLabel !== null) parts.push(detail.courtLabel);
+  if (detail.scheduledAt !== null) {
+    parts.push(
+      new Intl.DateTimeFormat(locale, {
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: zone,
+      }).format(new Date(detail.scheduledAt)),
+    );
+  }
+  if (detail.games.length > 0) parts.push(t('score', { score: scoreText(detail.games) }));
+  if (parts.length === 0) return null;
+  return (
+    <span className="text-xs text-foreground-muted" data-testid="match-extras">
+      {parts.join(' · ')}
     </span>
   );
 }

@@ -17,6 +17,14 @@
  * holds no place (`canRemoveDivision`), the offline shares waiting for the
  * organizer are listed with Mark paid / Mark refunded (`offlineSharesToMark`),
  * and this tournament's fee bill is shown with Pay now.
+ *
+ * TASK-244e (the TASK-244d scoring layer, q1370): once drawn, a **Matches**
+ * panel lists every match (`GET …/matches`, the staff read) by division and
+ * round with its status, and draws each one's controls from its `viewer`
+ * flags: schedule (court, date and time in the tournament's zone, a clash
+ * named match by match), call and start, enter the score as staff, rule on a
+ * reported or disputed match, correct a final result with a reason, and
+ * uphold or reject a correction that waits for a ruling.
  */
 
 import type { Metadata, Route } from 'next';
@@ -42,10 +50,12 @@ import {
   SeedForm,
   TournamentDraftForm,
 } from '@/components/tournaments/organizer-forms';
+import { MatchPanel } from '@/components/tournaments/match-controls';
 import { FeeBillsList, OfflineShareForm } from '@/components/tournaments/organizer-money';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { glassPanel } from '@/lib/glass';
+import { gameBoxesFor, matchNamesOf, sortMatches } from '@/lib/tournament-scoring';
 import {
   canRemoveDivision,
   divisionEditMode,
@@ -65,6 +75,7 @@ import {
   divisionEntries,
   manageTournament,
   myTournamentFeeBills,
+  tournamentMatches,
   tournamentRulesets,
 } from '@/lib/server/tournaments';
 
@@ -96,29 +107,43 @@ export default async function ManageTournamentPage({
   const drawn = hasDraw(tournament.status);
   const draft = tournament.status === 'draft';
   const divisions = tournament.divisions.toSorted((a, b) => a.ordinal - b.ordinal);
-  const [t, tStatus, tKind, tFormat, tAdmission, csrf, staffNames, draws, rulesets, bills] =
-    await Promise.all([
-      getTranslations('tournaments.manage'),
-      getTranslations('tournaments.status'),
-      getTranslations('tournaments.entryKind'),
-      getTranslations('tournaments.format'),
-      getTranslations('tournaments.admission'),
-      csrfToken(),
-      profilesById(staff.map((member) => member.userId)).catch(
-        () => new Map<string, ProfilePreview>(),
-      ),
-      drawn
-        ? Promise.all(
-            divisions.map(async (division) => ({
-              divisionId: division.id,
-              entries: await divisionEntries(tournament.id, division.id),
-              stages: await divisionDraw(tournament.id, division.id),
-            })),
-          )
-        : Promise.resolve([]),
-      draft ? tournamentRulesets(tournament.sport) : Promise.resolve([]),
-      myTournamentFeeBills(),
-    ]);
+  const [
+    t,
+    tStatus,
+    tKind,
+    tFormat,
+    tAdmission,
+    tName,
+    csrf,
+    staffNames,
+    draws,
+    rulesets,
+    bills,
+    matches,
+  ] = await Promise.all([
+    getTranslations('tournaments.manage'),
+    getTranslations('tournaments.status'),
+    getTranslations('tournaments.entryKind'),
+    getTranslations('tournaments.format'),
+    getTranslations('tournaments.admission'),
+    getTranslations('tournaments.scoring.name'),
+    csrfToken(),
+    profilesById(staff.map((member) => member.userId)).catch(
+      () => new Map<string, ProfilePreview>(),
+    ),
+    drawn
+      ? Promise.all(
+          divisions.map(async (division) => ({
+            divisionId: division.id,
+            entries: await divisionEntries(tournament.id, division.id),
+            stages: await divisionDraw(tournament.id, division.id),
+          })),
+        )
+      : Promise.resolve([]),
+    draft ? tournamentRulesets(tournament.sport) : Promise.resolve([]),
+    myTournamentFeeBills(),
+    drawn ? tournamentMatches(tournament.id) : Promise.resolve({ ok: true, items: [] }),
+  ]);
   const draftRuleset = rulesets.find((ruleset) => ruleset.id === tournament.rulesetId);
   const offline = offlineSharesToMark(entries);
   const thisBill =
@@ -137,6 +162,9 @@ export default async function ManageTournamentPage({
   const start = isoToZonedLocal(tournament.startsAt, tournament.timezone);
   const end = isoToZonedLocal(tournament.endsAt, tournament.timezone);
   const zones = Intl.supportedValuesOf('timeZone');
+  const allMatches = sortMatches(matches.items);
+  const matchNames = matchNamesOf(allMatches, (key, values) => tName(key, values));
+  const matchDetails = Object.fromEntries(allMatches.map((match) => [match.id, match]));
   const entriesOf = (divisionId: string): TournamentEntryView[] =>
     entries.filter((entry) => entry.divisionId === divisionId && STANDING.has(entry.admission));
 
@@ -316,6 +344,8 @@ export default async function ManageTournamentPage({
                   divisionName={division.name}
                   stages={draw.stages}
                   entries={draw.entries}
+                  matchDetails={matchDetails}
+                  timezone={tournament.timezone}
                 />
               ) : null}
             </article>
@@ -338,6 +368,42 @@ export default async function ManageTournamentPage({
           </section>
         ) : null}
       </section>
+
+      {drawn ? (
+        <section
+          aria-labelledby="matches-heading"
+          className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+          data-testid="manage-matches"
+        >
+          <h2 id="matches-heading" className="type-h3">
+            {t('matches.heading')}
+          </h2>
+          <p className="text-sm text-foreground-muted">
+            {t('matches.intro', { zone: tournament.timezone })}
+          </p>
+          {!matches.ok ? (
+            <p className="text-sm text-foreground-muted">{t('matches.unreadable')}</p>
+          ) : allMatches.length === 0 ? (
+            <p className="text-sm text-foreground-muted">{t('matches.none')}</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {allMatches.map((match) => (
+                <li key={match.id}>
+                  <MatchPanel
+                    csrf={csrf}
+                    tournamentId={tournament.id}
+                    match={match}
+                    timezone={tournament.timezone}
+                    gameBoxes={gameBoxesFor(tournament.rulesetSnapshot)}
+                    matchNames={matchNames}
+                    console
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       {draft ? null : (
         <section

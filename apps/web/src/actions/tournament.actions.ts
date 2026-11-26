@@ -21,6 +21,10 @@
  * | `checkoutTournamentShare` | `POST …/entries/:entryId/checkout` | the caller's share, or as captain a partner's; `Idempotency-Key` |
  * | `markOfflineShare` | `POST …/payments/:paymentId/{mark-paid,mark-refunded}` | organizer or director; `reference`; `Idempotency-Key` |
  * | `payTournamentFeeBill` | `POST /me/tournament-fee-bills/:billId/pay` | the session; `Idempotency-Key` |
+ * | `scoreMatch` | `POST …/matches/:matchId/{report,ruling,correction}` | a player of the match or staff (report); the organizer or a director (ruling, correction); `Idempotency-Key` |
+ * | `answerMatch` | `POST …/matches/:matchId/{confirm,dispute,correction/uphold,correction/reject}` | the side that did not report; the organizer or a director; `Idempotency-Key` |
+ * | `scheduleMatch` | `PUT …/matches/:matchId/schedule` | the organizer or a director |
+ * | `runMatch` | `POST …/matches/:matchId/{call,start}` | the organizer, a director or a scorer |
  *
  * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
  * arrangement `event.actions.ts` has. A refusal comes back named: a `can()`
@@ -45,6 +49,7 @@ import {
   isTimeZone,
   parseMajorToMinor,
   zonedLocalToIso,
+  TOURNAMENT_COURT_LABEL_MAX,
   type FieldError,
 } from '@jeiger/contracts';
 
@@ -58,8 +63,9 @@ import {
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
+import { scoreReportOf, scoringDetailsOf } from '@/lib/tournament-scoring';
 import { accessToken } from '@/lib/server/session';
-import { manageTournament } from '@/lib/server/tournaments';
+import { manageTournament, publicTournament } from '@/lib/server/tournaments';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -831,5 +837,198 @@ export async function payTournamentFeeBill(
   }
   const tournamentId = idOf(form, 'tournamentId');
   if (tournamentId !== null) revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ---------------------------------------------------------------- scoring */
+
+/**
+ * A scoring refusal as a form failure: `fromApi`'s naming, plus the facts the
+ * form words — `invalid_score`'s problem and game, `schedule_conflict`'s
+ * problems, `ruling_required`'s affected matches (`scoringDetailsOf`).
+ */
+function scoringFromApi(error: unknown, fallback: string): ActionFailure {
+  const named = fromApi(error, fallback);
+  if (!(error instanceof ApiError)) return named;
+  const facts = scoringDetailsOf(error.envelope.details);
+  if (Object.keys(facts).length === 0) return named;
+  return failure(named.message, {
+    fieldErrors: named.fieldErrors,
+    ...(named.code === undefined ? {} : { code: named.code }),
+    details: { ...named.details, ...facts },
+  });
+}
+
+const matchPath = (tournamentId: string, matchId: string): string =>
+  `${tournamentPath(tournamentId)}/matches/${encodeURIComponent(matchId)}`;
+
+/** `TournamentMatchReasonDto`'s ceiling. */
+const REASON_MAX = 500;
+
+function reasonOf(form: FormData): string | ActionFailure {
+  const reason = field(form, 'reason');
+  if (reason === undefined || reason.length > REASON_MAX) {
+    return invalid(['reason'], 'Say why, in under 500 characters.');
+  }
+  return reason;
+}
+
+const ScoreModeSchema = z.enum(['report', 'ruling', 'correction']);
+
+/**
+ * Report a score (a player of the match, or staff), decide a reported or
+ * disputed one (`ruling`), or correct a final one (`correction`) — the last two
+ * with a reason. The boxes are read by `scoreReportOf`; whether the score is
+ * possible under the frozen rules is the API's answer (`invalid_score`). A
+ * correction that reaches a started match is recorded and answered 409
+ * `ruling_required` with the matches it would change.
+ */
+export async function scoreMatch(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const matchId = idOf(form, 'matchId');
+  if (tournamentId === null || matchId === null) return failure('That match could not be found.');
+  const mode = ScoreModeSchema.safeParse(field(form, 'mode'));
+  if (!mode.success) return failure('Choose what to do.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  const read = scoreReportOf(form);
+  if (!read.ok) return invalid(read.paths, 'Check the highlighted boxes.');
+  let reason: string | undefined;
+  if (mode.data !== 'report') {
+    const typed = reasonOf(form);
+    if (typeof typed !== 'string') return typed;
+    reason = typed;
+  }
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${matchPath(tournamentId, matchId)}/${mode.data}`,
+      { ...read.report, ...(reason === undefined ? {} : { reason }) },
+      idempotencyKey,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The score could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+const ANSWER_ROUTE = {
+  confirm: 'confirm',
+  dispute: 'dispute',
+  uphold: 'correction/uphold',
+  reject: 'correction/reject',
+} as const;
+const AnswerSchema = z.enum(['confirm', 'dispute', 'uphold', 'reject']);
+
+/**
+ * Confirm or dispute the score the other side reported (a dispute says why),
+ * or, as the organizer or a director, uphold or reject a correction that waits
+ * for a ruling (with the reason).
+ */
+export async function answerMatch(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const matchId = idOf(form, 'matchId');
+  if (tournamentId === null || matchId === null) return failure('That match could not be found.');
+  const move = AnswerSchema.safeParse(field(form, 'move'));
+  if (!move.success) return failure('Choose what to do.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  let body: { reason: string } | undefined;
+  if (move.data !== 'confirm') {
+    const reason = reasonOf(form);
+    if (typeof reason !== 'string') return reason;
+    body = { reason };
+  }
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${matchPath(tournamentId, matchId)}/${ANSWER_ROUTE[move.data]}`,
+      body,
+      idempotencyKey,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'Nothing was changed. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/**
+ * `PUT …/matches/:matchId/schedule` — a court and a start, read in the
+ * tournament's own zone re-read from the API (never a zone the form sent);
+ * both time boxes empty clears the time, an empty court clears the court. A
+ * clash anywhere in the tournament is refused whole (`schedule_conflict`, each
+ * problem named).
+ */
+export async function scheduleMatch(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const matchId = idOf(form, 'matchId');
+  if (tournamentId === null || matchId === null) return failure('That match could not be found.');
+  const court = field(form, 'courtLabel');
+  if (court !== undefined && court.length > TOURNAMENT_COURT_LABEL_MAX) {
+    return invalid(['courtLabel'], 'Keep the court name short.');
+  }
+  const date = field(form, 'date');
+  const time = field(form, 'time');
+  let scheduledAt: string | null = null;
+  if (date !== undefined || time !== undefined) {
+    const tournament = await publicTournament(tournamentId);
+    if (tournament === null) return failure('That tournament could not be found.');
+    const iso = zonedLocalToIso({ date: date ?? '', time: time ?? '' }, tournament.timezone);
+    if (iso === undefined) {
+      return invalid(['date', 'time'], 'Enter a date and a time.');
+    }
+    scheduledAt = iso;
+  }
+  try {
+    await call(guarded.token, 'PUT', `${matchPath(tournamentId, matchId)}/schedule`, {
+      courtLabel: court ?? null,
+      scheduledAt,
+    });
+  } catch (error) {
+    return scoringFromApi(error, 'The schedule could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+const RunSchema = z.enum(['call', 'start']);
+
+/** `POST …/matches/:matchId/{call,start}` — call a scheduled match to its court, then start it. */
+export async function runMatch(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const matchId = idOf(form, 'matchId');
+  if (tournamentId === null || matchId === null) return failure('That match could not be found.');
+  const move = RunSchema.safeParse(field(form, 'move'));
+  if (!move.success) return failure('Choose what to do.');
+  try {
+    await call(guarded.token, 'POST', `${matchPath(tournamentId, matchId)}/${move.data}`);
+  } catch (error) {
+    return scoringFromApi(error, 'Nothing was changed. Try again.');
+  }
+  revalidateTournament(tournamentId);
   return success(null);
 }

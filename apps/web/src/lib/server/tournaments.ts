@@ -7,8 +7,9 @@ import 'server-only';
  * - **Parsed, never cast**: every body goes through the strict contracts views
  *   (`TournamentViewSchema`, `TournamentPublicEntryViewSchema`,
  *   `TournamentStageViewSchema`, `MyTournamentEntryViewSchema`,
- *   `TournamentManageViewSchema`, and TASK-244i's browse page, ruleset list and
- *   fee bills).
+ *   `TournamentManageViewSchema`, TASK-244i's browse page, ruleset list and
+ *   fee bills, and the scoring layer's `TournamentMatchDetailViewSchema` and
+ *   `TournamentStandingsViewSchema`).
  * - **A token goes with a public read when there is one**, and an expired one is
  *   retried as a visitor, so a public page never becomes an error page.
  * - **404 is an answer** (`null`): a draft, a switched-off sport or somebody
@@ -23,18 +24,22 @@ import {
   MyTournamentFeeBillsViewSchema,
   TournamentBrowsePageSchema,
   TournamentManageViewSchema,
+  TournamentMatchDetailViewSchema,
   TournamentPublicEntryViewSchema,
   TournamentRulesetSummarySchema,
   TournamentStageViewSchema,
+  TournamentStandingsViewSchema,
   TournamentViewSchema,
   type MyTournamentEntryView,
   type MyTournamentFeeBillsView,
   type TournamentBrowsePage,
   type TournamentManageView,
+  type TournamentMatchDetailView,
   type TournamentPublicEntryView,
   type TournamentRulesetSummary,
   type TournamentSport,
   type TournamentStageView,
+  type TournamentStandingsView,
   type TournamentView,
 } from '@jeiger/contracts';
 
@@ -199,6 +204,45 @@ export async function tournamentRulesets(
 export async function myTournamentFeeBills(): Promise<MyTournamentFeeBillsView | null> {
   try {
     return await readMine('/me/tournament-fee-bills', MyTournamentFeeBillsViewSchema);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-244d/244e · `GET /tournaments/:id/matches` — every match for the
+ * organizer and staff, a player's own matches for a player, with what the
+ * viewer may do (`viewer`). Signed out, or nobody to this tournament: none.
+ * Cached per request (the page and the draw both read it).
+ */
+export const tournamentMatches = cache(
+  async (tournamentId: string): Promise<ListRead<TournamentMatchDetailView>> => {
+    try {
+      const items = await readMine(
+        `${tournamentPath(tournamentId)}/matches`,
+        z.array(TournamentMatchDetailViewSchema),
+      );
+      return items === null ? { ok: false, items: [] } : { ok: true, items };
+    } catch {
+      return { ok: false, items: [] };
+    }
+  },
+);
+
+/**
+ * TASK-244d/244e · `GET …/divisions/:divisionId/standings` — a division's pool
+ * standings from final results, each row saying why it ranks there; `null` on
+ * a 404 or when it could not be read, so the page says so rather than "none".
+ */
+export async function divisionStandings(
+  tournamentId: string,
+  divisionId: string,
+): Promise<TournamentStandingsView | null> {
+  try {
+    return await readPublic(
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/standings`,
+      TournamentStandingsViewSchema,
+    );
   } catch {
     return null;
   }

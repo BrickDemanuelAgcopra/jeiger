@@ -287,6 +287,12 @@ describe("'use server' modules", () => {
         // P88f · Content ▸ Talk's three decisions: remove a thread, a reply; lock.
         'actions/talk.actions.ts',
         'actions/taxonomy.actions.ts',
+        /*
+         * P244f · Events ▸ Tournament Rulesets (create, edit, publish, retire,
+         * version — permission.tournament.rulesets) and a tournament's
+         * offline-fee bill waiver (permission.finance.manage).
+         */
+        'actions/tournaments.actions.ts',
         'actions/trust.actions.ts',
         'actions/users.actions.ts',
         'actions/verification.actions.ts',

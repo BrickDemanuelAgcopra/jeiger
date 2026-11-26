@@ -5632,7 +5632,13 @@
       "fee_bill_declined": "Your card was declined, or there is no saved card. Nothing was charged.",
       "division_has_entries": "This division holds places, so it can’t be removed.",
       "division_locked": "After publishing, only a division’s name and capacity can change.",
-      "capacity_below_held": "Capacity can’t go below the places already held."
+      "capacity_below_held": "Capacity can’t go below the places already held.",
+      "invalid_score": "That score isn’t possible under this tournament’s rules.",
+      "match_not_ready": "Both sides of this match aren’t known yet.",
+      "own_report": "You reported this score, so the other side confirms or disputes it.",
+      "confirm_window_closed": "Too late to dispute: the score has already confirmed itself.",
+      "ruling_required": "The correction is recorded, but a match it changes has already started. Uphold or reject it.",
+      "schedule_conflict": "That schedule clashes with another match."
     },
     "fieldErrors": {
       "summary": "Check the highlighted boxes.",
@@ -5659,7 +5665,13 @@
       "reason": "Keep the reason under 500 characters.",
       "partnerEmail": "Enter your partner’s email address, or leave it empty to name them by link.",
       "rulesetId": "Choose a rule set.",
-      "reference": "Enter the receipt or transfer reference."
+      "reference": "Enter the receipt or transfer reference.",
+      "outcome": "Choose how the match ended.",
+      "winner": "Choose the winner.",
+      "games": "Enter the points of each game played.",
+      "courtLabel": "Keep the court name short.",
+      "date": "Enter a date and a time.",
+      "time": "Enter a date and a time."
     },
     "register": {
       "teamLater": "Team entries open later.",
@@ -5729,7 +5741,8 @@
       "poolPlace": "Pool {pool}, place {place}",
       "unknown": "To be decided",
       "seedShort": "#{seed}",
-      "won": "(won)"
+      "won": "(won)",
+      "score": "Score {score}"
     },
     "form": {
       "createLabel": "New tournament",
@@ -5857,6 +5870,12 @@
         "markRefundedLabel": "Mark {name}’s refund handed back ({entry})",
         "feeBill": "Platform fee bill",
         "billsUnreadable": "Your fee bills can’t be read just now."
+      },
+      "matches": {
+        "heading": "Matches",
+        "intro": "Set each match’s court and time, call it, and record its result. Times are in {zone}.",
+        "unreadable": "The matches could not be read just now. Refresh to try again.",
+        "none": "The draw has no matches."
       }
     },
     "page": {
@@ -5898,7 +5917,8 @@
         "archived": "The tournament is archived."
       },
       "organizedByUnknown": "The organizer is no longer on JEIGER.",
-      "paidNote": "The entry fee is per player. Your place is held while you pay."
+      "paidNote": "The entry fee is per player. Your place is held while you pay.",
+      "myMatches": "My matches"
     },
     "payment": {
       "yourShare": "Your share: {amount} ({status}).",
@@ -5943,6 +5963,128 @@
       "waivedBecause": "Waived: {reason}",
       "payLabel": "Pay the fee bill for {title}",
       "payNow": "Pay {amount} now"
+    },
+    "scoreProblem": {
+      "game_tied": "Game {game} is a tie. A game needs a winner.",
+      "game_not_finished": "Game {game} hasn’t reached the points to win.",
+      "game_margin": "Game {game} wasn’t won by enough points.",
+      "game_over_target": "Game {game} went past the points the rules allow.",
+      "too_few_games": "Not enough games for anybody to have won the match.",
+      "games_after_decided": "Game {game} was played after the match was already won.",
+      "winner_mismatch": "The winner chosen isn’t the side that won the games.",
+      "winner_required": "Choose the winner when the match wasn’t played to the end."
+    },
+    "standings": {
+      "unreadable": "The standings could not be read just now.",
+      "label": "{division} standings",
+      "heading": "Standings",
+      "caption": "{division} standings",
+      "poolCaption": "{division} standings, pool {pool}",
+      "pool": "Pool {pool}",
+      "inPlay": "Still being played: the order can change.",
+      "none": "No results yet.",
+      "rank": "Rank",
+      "entry": "Entry",
+      "wonLost": "Won–lost",
+      "games": "Games",
+      "points": "Points",
+      "why": "Why",
+      "record": "{won}–{lost} ({played} played)",
+      "pair": "{won}–{lost}",
+      "explanation": {
+        "only": "The only entry left to place.",
+        "matches_won": "Placed by matches won ({won}–{lost}).",
+        "head_to_head": "Level on the criteria before; placed by results among the tied entries.",
+        "game_ratio": "Level on the criteria before; placed by games won and lost ({gamesWon}–{gamesLost}).",
+        "point_ratio": "Level on the criteria before; placed by points won and lost ({pointsFor}–{pointsAgainst}).",
+        "point_differential": "Level on the criteria before; placed by point difference ({difference}).",
+        "lot": "Level on every criterion; placed by a seeded draw of lots."
+      }
+    },
+    "scoring": {
+      "name": {
+        "round": "{division} · round {round}, match {match}",
+        "pool": "{division} · pool {pool}, round {round}, match {match}",
+        "third": "{division} · third place"
+      },
+      "matchLabel": "Match: {match}",
+      "toBeDecided": "To be decided",
+      "versus": "vs",
+      "notScheduled": "No court or time yet.",
+      "courtAt": "{court} · {at}",
+      "noCourt": "Court to be named",
+      "noTime": "time to be set",
+      "finalScore": "Final: {score}. {winner} won.",
+      "reportedScore": "Reported: {score}.",
+      "finalNoGames": "{winner} won ({outcome}).",
+      "outcome": {
+        "played": "played",
+        "forfeit": "forfeit",
+        "retired": "retired",
+        "walkover": "walkover"
+      },
+      "waitingForOther": "Waiting for the other side to confirm. It confirms itself {at}.",
+      "confirmBy": "Confirm or dispute by {at}, or it confirms itself.",
+      "disputedNote": "Disputed: the director will rule on it.",
+      "rulingRequiredNote": "A correction waits for a ruling: a match it changes has started.",
+      "enterAsStaff": "Enter the score",
+      "rule": "Rule on the result",
+      "correct": "Correct the result",
+      "scoreForm": {
+        "report": "Enter the score: {match}",
+        "ruling": "Rule on the result: {match}",
+        "correction": "Correct the result: {match}"
+      },
+      "games": "Games",
+      "gamesHint": "Points for each side, one row per game played. Leave unplayed games empty.",
+      "gamePoints": "Game {game}: {name}",
+      "fieldErrors": {
+        "points": "Enter whole points from 0 to 99.",
+        "games": "Enter the points of each game played.",
+        "reason": "Say why, in under 500 characters.",
+        "court": "Keep the court name short.",
+        "when": "Enter both a date and a time, or neither."
+      },
+      "outcomeLabel": "How it ended",
+      "winnerLabel": "Winner",
+      "winnerHint": "Needed when the match wasn’t played to the end.",
+      "winnerFromScore": "From the score",
+      "reason": "Reason",
+      "scoreSubmit": {
+        "report": "Save score",
+        "ruling": "Decide the result",
+        "correction": "Save the correction"
+      },
+      "answerIntro": "Reported score: {score}. Is it right?",
+      "confirmLabel": "Confirm the score",
+      "confirm": "Confirm",
+      "disputeLabel": "Dispute the score",
+      "disputeReason": "What’s wrong with it?",
+      "dispute": "Dispute",
+      "decideCorrectionLabel": "Decide the correction",
+      "correctionWaits": "A correction to this result waits for your ruling.",
+      "affectedIntro": "It would change these matches, which have already started:",
+      "anotherMatch": "Another match",
+      "thisMatch": "This match",
+      "decisionReason": "Reason for the decision",
+      "uphold": "Uphold",
+      "reject": "Reject",
+      "scheduleLabel": "Court and time: {match}",
+      "court": "Court",
+      "date": "Date",
+      "time": "Time",
+      "scheduleHint": "In the tournament’s time zone, {zone}. Empty both time boxes to clear the time.",
+      "conflictIntro": "Nothing was saved. The schedule clashes:",
+      "conflict": {
+        "player_overlap": "{match} overlaps {other}, with the same player in both.",
+        "player_rest": "{match} leaves a player too little rest after or before {other}.",
+        "court_overlap": "{match} is on the same court at the same time as {other}.",
+        "stage_order": "{match} would start before {other}, whose result it needs."
+      },
+      "saveSchedule": "Save court and time",
+      "runLabel": "Call or start the match",
+      "call": "Call to court",
+      "start": "Start"
     }
   }
 }

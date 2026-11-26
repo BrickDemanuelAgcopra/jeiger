@@ -1370,3 +1370,15 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   handler, so state tracked by `onChange` stays empty while the submit sends the value. Linux WebKit under CI load
   did exactly that to `/signup`'s inline sign-in. Take what the next screen needs from `new FormData(form)` in the
   `onSubmit` handler; the unit test sets the control's `value` with no event and submits.
+- **A form drawn from a contracts schema, and a snapshot proved on two reads (`apps/admin` Events ▸ Tournament
+  Rulesets, TASK-244f).** When the rows an operator edits are validated by a **per-variant strict zod schema**
+  (a sport's ruleset settings), do not write a form per variant: read the variant's branch through zod's own
+  `z.toJSONSchema` and map each property to a control (`settingsFieldsOf`: `const` → fixed, `enum`/`anyOf` of
+  consts → choice, `integer`/`number` with its bounds, an array of an enum → ordered positions, `{type:'null'}`
+  → nullable, anything else → JSON), with only the **words** in a table. Read the boxes back with the same
+  field list (`settingsFromForm`: empty nullable → `null`, unreadable number → `NaN` for the schema to name),
+  and prove it by rendering the form and parsing `new FormData(form)` back to the preset. A refusal lands on
+  `settings.<field>` from the schema's issue path or the API's settings-relative `details.path`, worded per
+  field except a refinement's own sentence. The action re-reads the row for the variant rather than trusting a
+  hidden field. An e2e about a frozen copy uses a **run-unique key** and retires every version it published,
+  so the shared pool (the sport's "newest published") never holds a test row for longer than the test.
