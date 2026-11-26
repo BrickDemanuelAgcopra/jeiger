@@ -838,7 +838,16 @@ describe('courts and times (TRN-6)', () => {
   it('shows a player only their own matches, with what they may do', async () => {
     const { t, anaBen, anaCy } = await twoDivisions();
     const mine = await h.matches.myMatches(actor(ANA), t.id, NOW);
-    expect(mine.map((match) => match.id).toSorted()).toEqual([anaBen.id, anaCy.id].toSorted());
+    // Every match Ana is in (Ben and Dee in the first division, Cy in the
+    // second), and none of the others (Ben against Dee).
+    const anas = (await matchesOf(h, t.id))
+      .filter((match) =>
+        [match.entryA?.id, match.entryB?.id].some((id) => playerOf(h, id ?? null) === ANA),
+      )
+      .map((match) => match.id);
+    expect(anas).toHaveLength(3);
+    expect(anas).toEqual(expect.arrayContaining([anaBen.id, anaCy.id]));
+    expect(mine.map((match) => match.id).toSorted()).toEqual(anas.toSorted());
     for (const match of mine) {
       expect(TournamentMatchDetailViewSchema.parse(match).viewer).toMatchObject({
         staffRole: null,
