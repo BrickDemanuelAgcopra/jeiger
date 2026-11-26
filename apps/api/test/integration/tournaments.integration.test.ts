@@ -203,6 +203,7 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       feeBills,
       names,
       notifier,
+      { record: async () => undefined } as never,
     );
     registration = new TournamentRegistrationService(
       store,

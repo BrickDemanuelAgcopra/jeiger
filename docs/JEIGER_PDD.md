@@ -1345,7 +1345,7 @@ q1352–q1361. Pattern file: `.claude/rules/api-tournament.md`.
 |---|---|---|
 | Engine (pure) | `packages/contracts/src/tournament-{rulesets,draws,standings,states}.ts` | Ruleset zod schemas per sport (`.strict()`, versioned), score validation (`validatePickleballMatch` …), draw generators (`roundRobinRounds` — circle method, a bye slot for odd counts; `singleEliminationBracket` — size = next power of two, standard seed lines, byes to the top seeds, optional 3rd-place match; `poolsToKnockout` — snake pools, cross-pool seeding of qualifiers), advancement, `rankPool` (ordered tiebreak builder with tied-subgroup restart and a seeded lot), workload estimate. Property-tested: every entrant plays every other exactly once in a round robin; a bracket has `size − 1` matches; no bye is a match; rankings are a permutation |
 | Module | `apps/api/src/modules/tournament/` | Stores, services, controllers; `@Requires('tournament.create')` on every organizer mutation (plus `tournament.paid_entry` when a division's fee > 0) unless the tournament's completion grant covers it |
-| Admin | `apps/admin` Events ▸ Tournaments, ▸ Tournament Rulesets | Read every tournament; create/version/publish/retire rulesets (`permission.tournament.rulesets`) |
+| Admin | `apps/admin` Events ▸ Tournaments, ▸ Tournament Rulesets | Read every tournament and cancel one with a reason (`permission.community.manage`, audited, the organizer's refunds; PRD §12 q1371); create/version/publish/retire rulesets (`permission.tournament.rulesets`) |
 | Consumer | `apps/web` `/tournaments`, `/tournaments/:id` (divisions, bracket, standings, my matches), organizer console `/tournaments/:id/manage` (q657: organizer consoles live in `apps/web`) | |
 
 **Tables** (migration lane `1789014xxxxxx`).

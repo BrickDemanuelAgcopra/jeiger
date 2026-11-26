@@ -5,8 +5,11 @@
  *
  * Rulesets: list and read (`permission.community.read`), create a draft, edit a
  * draft, publish (immutable after), retire, and make the next version from any
- * version (`permission.tournament.rulesets`), each audited. Tournaments: read
- * only — an administrator does not run somebody else's tournament.
+ * version (`permission.tournament.rulesets`), each audited. Tournaments: read,
+ * and cancel with a reason under `permission.community.manage` (the Events
+ * console's manage permission; PRD §12 q1371) — the organizer's cancel, every
+ * paid share refunded, audited through `AuditService`. An administrator does not
+ * otherwise run somebody else's tournament.
  *
  * TASK-244h (PRD §12 q1363): a tournament's offline-fee bill — read with
  * `permission.analytics.view` (the finance console's reads, so the Read-only
@@ -47,6 +50,7 @@ import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import {
   AdminTournamentListQueryDto,
+  TournamentAdminCancelDto,
   CreateTournamentRulesetDto,
   TournamentFeeBillWaiveDto,
   TournamentParamDto,
@@ -56,6 +60,7 @@ import {
 } from './dto/tournament.dto.js';
 import { translateTournamentError } from './tournament.errors.js';
 import { TournamentFeeBillService } from './tournament-fee-bill.service.js';
+import { TournamentOrganizerService } from './tournament-organizer.service.js';
 import { TournamentReadService } from './tournament-read.service.js';
 import { TournamentRulesetService } from './tournament-ruleset.service.js';
 
@@ -63,6 +68,7 @@ const READ = 'permission.community.read';
 const RULESETS = 'permission.tournament.rulesets';
 const FINANCE_READ = 'permission.analytics.view';
 const FINANCE = 'permission.finance.manage';
+const MANAGE = 'permission.community.manage';
 const DEFAULT_LIMIT = 25;
 
 @ApiTags('admin')
@@ -190,6 +196,7 @@ export class AdminTournamentsController {
   constructor(
     private readonly reads: TournamentReadService,
     private readonly feeBills: TournamentFeeBillService,
+    private readonly organizer: TournamentOrganizerService,
   ) {}
 
   @Get()
@@ -213,6 +220,26 @@ export class AdminTournamentsController {
   @ApiNotFoundResponse({ description: 'No such tournament.' })
   async get(@Param() params: TournamentParamDto): Promise<TournamentView> {
     return translateTournamentError(async () => this.reads.adminGet(params.tournamentId));
+  }
+
+  @Post(':tournamentId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(MANAGE)
+  @ApiOperation({
+    summary:
+      'Cancel somebody else’s tournament, with a reason (audited; every paid share refunded).',
+  })
+  @ApiOkResponse({ description: '`TournamentView`.' })
+  @ApiNotFoundResponse({ description: 'No such tournament.' })
+  @ApiConflictResponse({ description: 'Already completed or cancelled.' })
+  async cancel(
+    @CurrentUser() principal: Principal,
+    @Param() params: TournamentParamDto,
+    @Body() body: TournamentAdminCancelDto,
+  ): Promise<TournamentView> {
+    return translateTournamentError(async () =>
+      this.organizer.adminCancel(principal.id, params.tournamentId, body.reason.trim()),
+    );
   }
 
   @Get(':tournamentId/fee-bill')

@@ -58,6 +58,7 @@ export const TOURNAMENT_PERMISSIONS = {
   rulesets: 'permission.tournament.rulesets',
   feeBillRead: 'permission.analytics.view',
   feeBillWaive: 'permission.finance.manage',
+  cancel: 'permission.community.manage',
 } as const;
 
 /* --------------------------------------------------------------- outcomes */
@@ -70,6 +71,7 @@ export const TOURNAMENT_OUTCOMES = {
     'Published. This version is now immutable; tournaments published from now on may take it.',
   retired: 'Retired. No new tournament may take this version; tournaments that took it keep it.',
   waived: 'The fee bill is waived.',
+  cancelled: 'Cancelled. Every paid entry is being refunded, and the players are told.',
 } as const;
 export type TournamentOutcome = keyof typeof TOURNAMENT_OUTCOMES;
 
@@ -77,6 +79,11 @@ export function tournamentOutcomeOf(value: unknown): TournamentOutcome | undefin
   return typeof value === 'string' && Object.hasOwn(TOURNAMENT_OUTCOMES, value)
     ? (value as TournamentOutcome)
     : undefined;
+}
+
+/** The statuses `POST /admin/tournaments/:id/cancel` moves from (any before `completed`). */
+export function tournamentCancellable(status: string): boolean {
+  return status !== 'completed' && status !== 'cancelled' && status !== 'archived';
 }
 
 /* ------------------------------------------------------- ruleset lifecycle */

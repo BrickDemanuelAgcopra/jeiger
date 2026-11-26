@@ -11,7 +11,9 @@
  * `tournaments.per_month`, and the run acts — registration, the draw, seeds,
  * staff — pass on a **completion grant** when only the plan refused (q1358).
  * Cancelling asks nothing but ownership: switching tournaments off, or a lapsed
- * plan, must never leave an organizer unable to call one off.
+ * plan, must never leave an organizer unable to call one off. A Super Admin may
+ * cancel anybody's (`adminCancel`, PRD §12 q1371): the same path with the same
+ * refunds, a required reason, and an `admin_audit` row in the same transaction.
  *
  * **Paid entry** (TASK-244c): a division with a fee asks `tournament.paid_entry`
  * (so the refusal is the pipeline's when the organizer lacks it) and needs a
@@ -48,6 +50,7 @@ import {
   type TournamentView,
 } from '@jeiger/contracts';
 
+import { AuditService } from '../config/audit.service.js';
 import { PROFILE_NAMES, type ProfileNameLookup } from '../profile/directory/profile-names.port.js';
 import { TournamentRejectedError } from './tournament.errors.js';
 import {
@@ -138,6 +141,7 @@ export class TournamentOrganizerService {
     private readonly feeBills: TournamentFeeBillService,
     @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
     private readonly notifier: TournamentNotifier,
+    private readonly audit: AuditService,
   ) {}
 
   /* --------------------------------------------------------------- drafts */
@@ -363,10 +367,61 @@ export class TournamentOrganizerService {
     reason: string | null,
     now = new Date(),
   ): Promise<TournamentView> {
+    return this.cancelWith(actor.userId, tournamentId, reason, now, async (db) =>
+      this.ownLocked(db, actor.userId, tournamentId),
+    );
+  }
+
+  /**
+   * A Super Admin calls off somebody else's tournament (PRD §12 q1371): the
+   * organizer's path — every paid share refunded under its division's lock, the
+   * card refunds after the commit, the cancelled notice — with the reason
+   * required and an `admin_audit` row committed with the change.
+   */
+  async adminCancel(
+    adminId: string,
+    tournamentId: string,
+    reason: string,
+    now = new Date(),
+  ): Promise<TournamentView> {
+    return this.cancelWith(
+      adminId,
+      tournamentId,
+      reason,
+      now,
+      async (db) => {
+        const row = await this.store.tournamentById(db, tournamentId, { forUpdate: true });
+        if (row === null) throw new TournamentRejectedError('not_found', 'No such tournament.');
+        return row;
+      },
+      async (db, before) => {
+        await this.audit.record(
+          {
+            actorId: adminId,
+            action: 'tournament.cancel',
+            entityType: 'tournament',
+            entityId: tournamentId,
+            before: { status: before.status, organizerUserId: before.organizerUserId },
+            after: { status: 'cancelled', reason },
+          },
+          this.store.managerOf(db),
+        );
+      },
+    );
+  }
+
+  private async cancelWith(
+    actorUserId: string,
+    tournamentId: string,
+    reason: string | null,
+    now: Date,
+    lockRow: (db: Db) => Promise<TournamentRow>,
+    record?: (db: Db, before: TournamentRow) => Promise<void>,
+  ): Promise<TournamentView> {
     const decision = await this.payments.cancellationDecision();
     const refunds: string[] = [];
     const view = await this.store.transaction(async (db) => {
-      const tournament = await this.ownLocked(db, actor.userId, tournamentId);
+      const tournament = await lockRow(db);
       assertTransition(tournament.status, 'cancelled');
       const row = await this.store.moveTournament(db, tournamentId, tournament.status, 'cancelled');
       if (row === null) throw transitionRefusal(tournament.status);
@@ -388,11 +443,12 @@ export class TournamentOrganizerService {
       }
       await this.store.insertAudit(db, {
         tournamentId,
-        actorUserId: actor.userId,
+        actorUserId,
         action: 'cancelled',
         reason,
         ...(refunds.length === 0 ? {} : { detail: { cardRefunds: refunds.length } }),
       });
+      if (record !== undefined) await record(db, tournament);
       return { view: await this.viewOf(db, row), refunded: paidShares > 0 };
     });
     await this.payments.executeRefunds(refunds);

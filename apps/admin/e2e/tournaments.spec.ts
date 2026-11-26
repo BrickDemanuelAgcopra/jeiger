@@ -342,6 +342,7 @@ test('the Read-only Auditor reads both consoles and is offered no control', asyn
   await page.goto(`/events/tournaments/${tournamentId}`);
   await expect(page.getByRole('heading', { name: TITLE, level: 1 })).toBeVisible();
   await expect(page.getByRole('form', { name: 'Waive the fee bill' })).toHaveCount(0);
+  await expect(page.getByRole('form', { name: 'Cancel the tournament' })).toHaveCount(0);
 });
 
 test('the tournament consoles pass axe', async ({ page }) => {
@@ -361,4 +362,32 @@ test('the tournament consoles pass axe', async ({ page }) => {
     // oxlint-disable-next-line no-await-in-loop -- one page at a time
     await expectAccessible(page);
   }
+});
+
+test('an admin cancels the tournament with a reason (PRD §12 q1371)', async ({ page }) => {
+  test.skip(admin === undefined || tournamentId === '', STACK_REQUIRED);
+  await useSession(page, adminSession);
+  await page.goto(`/events/tournaments/${tournamentId}`);
+  const form = page.getByRole('form', { name: 'Cancel the tournament' });
+
+  // No reason: refused on the box, nothing stored.
+  await form.getByRole('button', { name: 'Cancel the tournament', exact: true }).click();
+  await expect(form.getByText('To cancel a tournament, say why.')).toBeVisible();
+  expect((await tournamentSnapshotOf(tournamentId))?.status).toBe('published');
+
+  await expect(async () => {
+    await form.getByLabel('Why it is cancelled', { exact: true }).fill('Venue closed by the city');
+    await expect(form.getByLabel('Why it is cancelled', { exact: true })).toHaveValue(
+      'Venue closed by the city',
+    );
+  }).toPass();
+  await form.getByRole('button', { name: 'Cancel the tournament', exact: true }).click();
+  await expect(
+    outcome(page, 'Cancelled. Every paid entry is being refunded, and the players are told.'),
+  ).toBeVisible({ timeout: 30_000 });
+  expect((await tournamentSnapshotOf(tournamentId))?.status).toBe('cancelled');
+  // A cancelled tournament offers no second cancel.
+  await expect(
+    page.getByRole('form', { name: 'Cancel the tournament' }).filter({ visible: true }),
+  ).toHaveCount(0);
 });

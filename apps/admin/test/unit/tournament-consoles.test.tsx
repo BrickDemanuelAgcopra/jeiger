@@ -12,6 +12,9 @@ import { render, screen } from '@testing-library/react';
 import {
   PICKLEBALL_USAP_2026_PRESET,
   PickleballRulesetSchema,
+  TOURNAMENT_STATUSES,
+  TOURNAMENT_TRANSITIONS,
+  canTransition,
   RULESET_STATUSES,
   type TournamentRulesetView,
 } from '@jeiger/contracts';
@@ -232,6 +235,14 @@ describe('the fields a sport’s schema draws', () => {
 });
 
 describe('the lifecycle', () => {
+  it('offers Cancel exactly where the tournament machine allows cancelled (q1371)', () => {
+    for (const status of TOURNAMENT_STATUSES) {
+      expect(lib.tournamentCancellable(status), status).toBe(
+        canTransition(TOURNAMENT_TRANSITIONS, status, 'cancelled'),
+      );
+    }
+  });
+
   it('offers exactly the moves the service accepts from each status', () => {
     expect(Object.fromEntries(RULESET_STATUSES.map((s) => [s, lib.rulesetMovesFor(s)]))).toEqual({
       draft: ['publish'],

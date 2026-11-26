@@ -19,6 +19,7 @@ import {
 
 import type { ActionResult } from '@/actions/action-result';
 import {
+  cancelTournamentAction,
   createRulesetAction,
   moveRulesetAction,
   updateRulesetAction,
@@ -403,6 +404,39 @@ export function WaiveFeeBillForm({
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" variant="secondary" loading={pending}>
           Waive the bill
+        </Button>
+        <FormMessage state={result} />
+      </div>
+    </form>
+  );
+}
+
+/** PRD §12 q1371: cancel somebody else's tournament, with a reason. */
+export function CancelTournamentForm({
+  tournamentId,
+  csrfField,
+}: {
+  readonly tournamentId: string;
+  readonly csrfField: React.ReactNode;
+}): React.JSX.Element {
+  const { result, pending, formProps } = useKeptForm(cancelTournamentAction);
+  const reasonError = fieldErrorOf(result, 'reason');
+  return (
+    <form {...formProps} className="space-y-3" aria-label="Cancel the tournament">
+      {csrfField}
+      <input type="hidden" name="tournamentId" value={tournamentId} />
+      <TextareaField
+        id={`cancel-${tournamentId}-reason`}
+        name="reason"
+        label="Why it is cancelled"
+        rows={2}
+        maxLength={500}
+        hint="The players are told; the audit trail keeps it with your name. Every paid entry is refunded."
+        {...(reasonError === undefined ? {} : { error: reasonError })}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="sm" variant="danger" loading={pending}>
+          Cancel the tournament
         </Button>
         <FormMessage state={result} />
       </div>

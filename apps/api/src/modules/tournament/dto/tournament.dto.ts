@@ -536,6 +536,15 @@ export class TournamentFeeBillWaiveDto {
   reason!: string;
 }
 
+/** PRD §12 q1371: a Super Admin cancels somebody else's tournament, with a reason. */
+export class TournamentAdminCancelDto {
+  @ApiProperty({ minLength: 1, maxLength: 500 })
+  @IsString()
+  @Length(1, 500)
+  @Matches(/\S/u, { message: 'reason must not be blank' })
+  reason!: string;
+}
+
 /** TASK-244i (q1366): the token an emailed partner invitation carried. */
 export class TournamentClaimDto {
   @ApiProperty({ minLength: 20, maxLength: 200 })

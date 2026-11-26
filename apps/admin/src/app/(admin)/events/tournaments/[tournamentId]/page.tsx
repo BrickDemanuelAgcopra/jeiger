@@ -9,8 +9,8 @@
  * are read from the row the tournament names (`rulesetId`), which a published
  * version never changes.
  *
- * Read-only, as `GET /admin/tournaments/:id` is: cancelling is the organizer's
- * (it refunds every paid share under the division locks). The one write is
+ * Two writes: cancelling with a reason (`permission.community.manage`, PRD §12
+ * q1371 — the organizer's cancel, every paid share refunded, audited), and
  * waiving a pending or failed fee bill (`permission.finance.manage`); reading
  * the bill asks `permission.analytics.view`, and without it the panel says so.
  */
@@ -25,7 +25,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { Facts, Key } from '@/components/dating/rule-panels';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
-import { WaiveFeeBillForm } from '@/components/tournaments/ruleset-forms';
+import { CancelTournamentForm, WaiveFeeBillForm } from '@/components/tournaments/ruleset-forms';
 import { instantText } from '@/lib/certified-partner-consoles';
 import { amountText } from '@/lib/enterprise-ads-consoles';
 import { can } from '@/lib/operator';
@@ -40,6 +40,7 @@ import {
   rulesetPath,
   settingsFacts,
   settingsFieldsFor,
+  tournamentCancellable,
   tournamentOutcomeOf,
 } from '@/lib/tournament-consoles';
 
@@ -87,6 +88,7 @@ export default async function TournamentPage({
   const current = tournament.data;
   const canReadBill = can(session, TOURNAMENT_PERMISSIONS.feeBillRead);
   const canWaive = can(session, TOURNAMENT_PERMISSIONS.feeBillWaive);
+  const canCancel = can(session, TOURNAMENT_PERMISSIONS.cancel);
   const [ruleset, bill] = await Promise.all([
     getRuleset(current.rulesetId),
     canReadBill ? getTournamentFeeBill(current.id) : Promise.resolve(undefined),
@@ -106,7 +108,7 @@ export default async function TournamentPage({
 
       <Panel
         title="Tournament"
-        description="Running it — registration, the draw, scores, cancelling — is the organizer’s. This console reads it."
+        description="Running it — registration, the draw, scores — is the organizer’s. This console reads it and may cancel it."
       >
         <div className="mb-3">
           <Badge size="sm" mono tone="neutral">
@@ -129,6 +131,18 @@ export default async function TournamentPage({
             ['Created', instantText(current.createdAt)],
           ]}
         />
+        {tournamentCancellable(current.status) ? (
+          <div className="mt-4">
+            {canCancel ? (
+              <CancelTournamentForm tournamentId={current.id} csrfField={<CsrfField />} />
+            ) : (
+              <p className="text-sm text-foreground-muted">
+                Cancelling a tournament needs <Key>{TOURNAMENT_PERMISSIONS.cancel}</Key>, which you
+                do not hold.
+              </p>
+            )}
+          </div>
+        ) : null}
       </Panel>
 
       <Panel

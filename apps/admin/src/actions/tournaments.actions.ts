@@ -229,6 +229,39 @@ export async function waiveFeeBillAction(_previous: Previous, form: FormData): R
   redirect(href(tournamentPath(id.data), 'waived'));
 }
 
+/**
+ * Cancel somebody else's tournament (PRD §12 q1371), with the reason the audit
+ * keeps. The API refunds every paid share and tells the players.
+ */
+export async function cancelTournamentAction(_previous: Previous, form: FormData): Result {
+  const guard = await authorise(form, TOURNAMENT_PERMISSIONS.cancel);
+  if (!guard.ok) return guard;
+
+  const id = IdSchema.safeParse(form.get('tournamentId'));
+  if (!id.success) return failure('That tournament could not be identified.');
+  const reason = text(form, 'reason');
+  if (reason.length < 1 || reason.length > 500) {
+    return failure('To cancel a tournament, say why.', {
+      fieldErrors: [box('reason')],
+      code: 'validation_failed',
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/admin/tournaments/${encodeURIComponent(id.data)}/cancel`,
+      body: { reason },
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error, [], 'The tournament could not be cancelled.');
+  }
+  revalidatePath(TOURNAMENTS_PATH);
+  redirect(href(tournamentPath(id.data), 'cancelled'));
+}
+
 /* ------------------------------------------------------------------ helpers */
 
 type Checked =

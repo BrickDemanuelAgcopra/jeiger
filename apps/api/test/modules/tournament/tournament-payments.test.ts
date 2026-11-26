@@ -169,6 +169,7 @@ function harness(): Harness {
       feeBills,
       names,
       notifier.asNotifier(),
+      audit as never,
     ),
     registration: new TournamentRegistrationService(
       store.asStore(),
@@ -475,6 +476,30 @@ describe('rails, refunds, offline money and payout', () => {
     expect(h.money.refunds).toContainEqual({ transactionId: anaCharge, amount: 2500 });
     expect(h.store.entries.get(ana.id)?.payment).toBe('refunded');
     expect(h.store.entries.get(ben.id)?.payment).toBe('refunded');
+  });
+
+  it('lets a Super Admin cancel somebody else’s tournament: the same refunds, audited (q1371)', async () => {
+    const t = await openPaid(h);
+    const ana = await h.registration.register(entrant(ANA), t.id, t.divisionId, {}, NOW);
+    const anaCharge = await payByCard(h, ANA, t.id, ana.id, NOW);
+    const admin = '00000000-0000-4000-8000-00000000ad01';
+
+    const cancelled = await h.organizer.adminCancel(admin, t.id, 'organizer unreachable', NOW);
+    expect(cancelled.status).toBe('cancelled');
+    expect(h.money.refunds).toEqual([{ transactionId: anaCharge, amount: 2500 }]);
+    expect(h.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: admin,
+        action: 'tournament.cancel',
+        entityType: 'tournament',
+        entityId: t.id,
+        after: { status: 'cancelled', reason: 'organizer unreachable' },
+      }),
+      expect.anything(),
+    );
+    // A second cancel is a transition refusal, not a second set of refunds.
+    await expect(h.organizer.adminCancel(admin, t.id, 'again', NOW)).rejects.toThrow();
+    expect(h.money.refunds).toHaveLength(1);
   });
 
   it('pays the organizer after the tournament ends, net of the fee, once', async () => {

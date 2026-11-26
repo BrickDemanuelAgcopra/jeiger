@@ -91,3 +91,6 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   court and a time; a change bumps `schedule_version`, which keys its notice. New wire fields go in a
   **new** strict view (`TournamentMatchDetailView`) rather than widening one clients already parse
   strictly (`TournamentMatchView` in the public draw).
+- **An administrator's act on somebody else's row reuses the owner's path (q1371).** The admin cancel
+  is `cancelWith` with a different row loader (no ownership check) and a hook that writes the
+  `admin_audit` row in the same transaction — never a second cancel that could refund differently.

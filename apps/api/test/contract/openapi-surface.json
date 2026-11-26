@@ -8730,6 +8730,26 @@
       }
     }
   },
+  "/api/v1/admin/tournaments/{tournamentId}/cancel": {
+    "post": {
+      "operationId": "AdminTournamentsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentAdminCancelDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/tournaments/{tournamentId}/fee-bill": {
     "get": {
       "operationId": "AdminTournamentsController_feeBill_v1",

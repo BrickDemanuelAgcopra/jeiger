@@ -131,6 +131,7 @@ function harness(): Harness {
     ),
     names,
     notifier.asNotifier(),
+    { record: async () => undefined } as never,
   );
   const registration = new TournamentRegistrationService(
     store.asStore(),

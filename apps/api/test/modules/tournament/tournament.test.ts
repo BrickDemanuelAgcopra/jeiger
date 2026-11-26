@@ -194,6 +194,7 @@ function harness(): Harness {
       ),
       names,
       notifier.asNotifier(),
+      audit as never,
     ),
     registration: new TournamentRegistrationService(
       store.asStore(),
