@@ -1,0 +1,3 @@
+- [x] TASK-244e · 2026-11-26 · TRN-1, TRN-9 · **Web: tournament pages and organizer console** — commit acea2ded (scoring, standings, match console on top of the v0.7.67 pages). **Files:** `apps/web/src/lib/tournament-scoring.ts`, `components/tournaments/{match-controls,tournament-standings}.tsx`, tournament actions, en/es messages, `test/unit/tournament-scoring.test.tsx`, `e2e/tournaments.spec.ts` (schedule, call, start, report, confirm, bracket). **Verification:** CI run 45832543165 green on 83a69b77 (lint, typecheck, unit 1/2 + 2/2 + app boots, web/native unit, build, audit, all six Playwright shards); released as v0.7.68, deploy run 45847739988 (smoke passed) — web 1/2 and 2/2 webkit Playwright green; jeiger.com/tournaments 200 on prod.
+
+Part: Part J
