@@ -545,6 +545,14 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * `tournaments` flag and the sport's are asked in `TournamentRegistrationService`.
    */
   { controller: 'TournamentEntriesController', handlers: 'all', reason: 'universal' },
+  /*
+   * TASK-244c · `TRN-5`. Marking offline money by hand is a run act: the
+   * organizer passes on the completion grant (`assertMayRun`) and a director,
+   * who holds no plan, on their `tournament_staff` row and the tournaments
+   * flags — `@Requires` would refuse both at `plan`. The card checkout is on
+   * `TournamentEntriesController`, waived above: paying to enter is no tier's.
+   */
+  { controller: 'TournamentPaymentsController', handlers: 'all', reason: 'universal' },
   // TASK-243e · `RST-4`. Answering the quote the venue sent on the organizer's own request.
   {
     controller: 'EventVenueQuoteController',

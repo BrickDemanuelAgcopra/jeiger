@@ -216,6 +216,15 @@ export const FEE_STREAMS = [
    * with no row.
    */
   'sdk_rev_share',
+  /**
+   * `TRN-5` paid tournament entry (TASK-244c, PRD §12 q1359). The per-entry
+   * platform fee on a player's share of a division's entry fee — absorbed by
+   * the organizer or passed on to the player per tournament (`fee_payer`).
+   * PDD §8.14 files it beside `MON-2`'s ticket/dues fees, but no `MON-*` line
+   * names tournaments, so the catalogue says so. Ships with no row: nothing
+   * is charged until the owner prices it.
+   */
+  'tournament_entry_fee',
 ] as const;
 export const FeeStreamSchema = z.enum(FEE_STREAMS);
 export type FeeStream = z.infer<typeof FeeStreamSchema>;

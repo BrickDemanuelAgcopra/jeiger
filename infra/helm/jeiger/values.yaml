@@ -753,6 +753,8 @@ deployables:
       - services
       # P77 · `CS-8`, `PAY-3`: settlement charges, retries, reminders, payouts and the sweep.
       - settlement
+      # TASK-244c · `TRN-5`: the paid-entry sweep (lost webhooks, holds, refunds, payouts).
+      - tournament
       # P85b · `TS-3`: the Deception Detector's nightly re-scoring pass.
       - trust-detection
       # P70 · `VER-1`: the verification selfie compare.

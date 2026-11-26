@@ -135,6 +135,12 @@ export const TRANSACTION_TYPES = [
    * provider's statement settles or fails it (TASK-106i, q882, q1159).
    */
   'order',
+  /**
+   * `TRN-5` one player's share of a paid tournament entry (TASK-244c), on
+   * stream `tournament_entry_fee`, the organizer as payee and paid out after
+   * the tournament ends (PRD §12 q1357).
+   */
+  'tournament_entry',
 
   // The four that are not a sale.
   /** Money returned. Always points at a parent; never edits it (rule 4). */

@@ -11,7 +11,9 @@
  * `universal` in the sweep, like `RsvpController`.
  *
  * Registering is an invitation endpoint when it names a partner, so it takes an
- * `Idempotency-Key` (CLAUDE.md: payment and invitation endpoints).
+ * `Idempotency-Key` (CLAUDE.md: payment and invitation endpoints), and so does
+ * the card checkout of a paid entry's share (TASK-244c), which carries no
+ * `@Requires()` either: entering, and paying to enter, are nobody's plan.
  */
 
 import { Body, Controller, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
@@ -23,10 +25,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import type { TournamentEntryView } from '@jeiger/contracts';
+import type { TournamentCheckoutView, TournamentEntryView } from '@jeiger/contracts';
 
 import { RequiresIdempotencyKey } from '../../infra/idempotency/idempotency.decorator.js';
 import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
@@ -38,6 +41,7 @@ import {
   TournamentRegisterDto,
 } from './dto/tournament.dto.js';
 import { translateTournamentError } from './tournament.errors.js';
+import { TournamentPaymentService } from './tournament-payment.service.js';
 import {
   TournamentRegistrationService,
   type TournamentEntrant,
@@ -51,19 +55,28 @@ function entrantOf(principal: Principal, request: FlagRequestContext): Tournamen
 @ApiBearerAuth()
 @Controller({ path: 'tournaments/:tournamentId', version: '1' })
 export class TournamentEntriesController {
-  constructor(private readonly registration: TournamentRegistrationService) {}
+  constructor(
+    private readonly registration: TournamentRegistrationService,
+    private readonly payments: TournamentPaymentService,
+  ) {}
 
   @Post('divisions/:divisionId/entries')
   @HttpCode(HttpStatus.CREATED)
   @RequiresIdempotencyKey()
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiOperation({
-    summary: 'Enter a division: confirmed, pending a partner’s answer, or waitlisted when full.',
+    summary:
+      'Enter a division: confirmed (or, when paid, pending payment), pending a partner’s ' +
+      'answer, or waitlisted when full.',
   })
   @ApiCreatedResponse({ description: '`TournamentEntryView`.' })
   @ApiNotFoundResponse({ description: 'No such published tournament or division.' })
   @ApiConflictResponse({ description: 'Registration is closed, or you are already entered.' })
-  @ApiUnprocessableEntityResponse({ description: 'A partner is missing or cannot be named.' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'A partner is missing or cannot be named, the rail is not offered (`rail_unavailable`), ' +
+      'or the organizer cannot take cards (`payee_unpayable`).',
+  })
   async register(
     @CurrentUser() principal: Principal,
     @Req() request: FlagRequestContext,
@@ -75,8 +88,36 @@ export class TournamentEntriesController {
         entrantOf(principal, request),
         params.tournamentId,
         params.divisionId,
-        body.partnerUserId === undefined ? {} : { partnerUserId: body.partnerUserId },
+        {
+          ...(body.partnerUserId === undefined ? {} : { partnerUserId: body.partnerUserId }),
+          ...(body.paymentRail === undefined ? {} : { paymentRail: body.paymentRail }),
+        },
       ),
+    );
+  }
+
+  @Post('entries/:entryId/checkout')
+  @HttpCode(HttpStatus.OK)
+  @RequiresIdempotencyKey()
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOperation({
+    summary:
+      'Pay your share of a paid entry by card: answers the client secret Stripe Elements confirms.',
+  })
+  @ApiOkResponse({ description: '`TournamentCheckoutView`.' })
+  @ApiNotFoundResponse({ description: 'No share of yours on this entry.' })
+  @ApiConflictResponse({ description: 'The hold lapsed (`hold_expired`), or nothing is owed.' })
+  @ApiUnprocessableEntityResponse({
+    description: 'Paid offline, the organizer cannot take cards, or payments are frozen.',
+  })
+  @ApiServiceUnavailableResponse({ description: 'Card payments are not configured here.' })
+  async checkout(
+    @CurrentUser() principal: Principal,
+    @Req() request: FlagRequestContext,
+    @Param() params: TournamentEntryParamDto,
+  ): Promise<TournamentCheckoutView> {
+    return translateTournamentError(async () =>
+      this.payments.checkout(entrantOf(principal, request), params.tournamentId, params.entryId),
     );
   }
 

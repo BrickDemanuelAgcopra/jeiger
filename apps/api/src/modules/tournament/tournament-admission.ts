@@ -11,7 +11,10 @@
  *    `declined`, the provisional entry `withdrawn`);
  * 2. lapses every waitlist offer past `offer_expires_at` (`withdrawn` — an offer
  *    nobody took is given up, or the same entry would be offered again at once);
- * 3. offers the freed places, in registration order, to waitlisted entries whose
+ * 3. lapses every paid entry's hold past `payment_due_at` (`withdrawn` — its
+ *    shares are closed by the service: unpaid ones fail, paid ones are refunded
+ *    in full, because the place was never the player's; TASK-244c);
+ * 4. offers the freed places, in registration order, to waitlisted entries whose
  *    every member has accepted (an entry still waiting for its partner is not
  *    draw-ready, so it is not offered a place it could not take up).
  */
@@ -26,6 +29,8 @@ export interface AdmissionEntry {
   readonly id: string;
   readonly admission: AdmissionState;
   readonly offerExpiresAt: Date | null;
+  /** TASK-244c: while `pending_payment`, when the hold lapses. */
+  readonly paymentDueAt?: Date | null;
   readonly createdAt: Date;
 }
 
@@ -41,6 +46,8 @@ export interface DivisionSettlement {
   readonly lapsedInvites: readonly { readonly memberId: string; readonly entryId: string }[];
   /** Offers past their deadline: withdrawn. */
   readonly lapsedOffers: readonly string[];
+  /** TASK-244c: paid entries whose hold passed `payment_due_at` unpaid: withdrawn. */
+  readonly lapsedPayments: readonly string[];
   /** Waitlisted entries to offer a place, in order. */
   readonly offers: readonly string[];
 }
@@ -91,6 +98,16 @@ export function settleDivision(input: {
     }
   }
 
+  const lapsedPayments: string[] = [];
+  for (const entry of input.entries) {
+    if (entry.admission !== 'pending_payment' || withdrawn.has(entry.id)) continue;
+    const due = entry.paymentDueAt ?? null;
+    if (due !== null && due.getTime() <= now) {
+      lapsedPayments.push(entry.id);
+      withdrawn.add(entry.id);
+    }
+  }
+
   const offers: string[] = [];
   if (input.promote) {
     const remaining = input.entries.filter((entry) => !withdrawn.has(entry.id));
@@ -114,5 +131,5 @@ export function settleDivision(input: {
     }
   }
 
-  return { lapsedInvites, lapsedOffers, offers };
+  return { lapsedInvites, lapsedOffers, lapsedPayments, offers };
 }

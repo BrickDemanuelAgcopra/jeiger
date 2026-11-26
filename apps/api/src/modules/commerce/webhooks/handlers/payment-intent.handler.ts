@@ -24,7 +24,7 @@
  * `debug` rather than `warn`.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { Transaction } from '@jeiger/contracts';
 
 import { AD_PAYMENT_TYPES, AdPaymentAnnouncer } from '../../ad-billing/ad-payment.announcer.js';
@@ -57,6 +57,8 @@ import { DONATION_TRANSACTION_TYPE } from '../../donations/donation-billing.serv
 import { DonationPaymentAnnouncer } from '../../donations/donation-payment.announcer.js';
 import { VENUE_BOOKING_TRANSACTION_TYPE } from '../../venue-billing/venue-booking-billing.service.js';
 import { VenueBookingPaymentAnnouncer } from '../../venue-billing/venue-booking-payment.announcer.js';
+import { TOURNAMENT_ENTRY_TRANSACTION_TYPE } from '../../tournament-billing/tournament-entry-billing.service.js';
+import { TournamentEntryPaymentAnnouncer } from '../../tournament-billing/tournament-entry-payment.announcer.js';
 import { DUES_TRANSACTION_TYPE } from '../../dues/dues-billing.service.js';
 import { DuesPaymentAnnouncer } from '../../dues/dues-payment.announcer.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
@@ -87,6 +89,12 @@ export class PaymentIntentWebhookHandler {
     private readonly sdkPayments: SdkPaymentAnnouncer,
     /** TASK-241d: an organizer's court prepayment, `modules/restaurant`'s to settle. */
     private readonly venueBookingPayments: VenueBookingPaymentAnnouncer,
+    /**
+     * TASK-244c: a player's share of a paid tournament entry, `modules/tournament`'s
+     * to settle. Optional and last, so the suites' positional constructions need
+     * no new stub; Nest always supplies it.
+     */
+    @Optional() private readonly tournamentEntryPayments?: TournamentEntryPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -144,6 +152,7 @@ export class PaymentIntentWebhookHandler {
       // P103b: and a donation; the fundraising sweep re-reads the row.
       await this.donationPayments.announce(existing, 'succeeded');
       await this.venueBookingPayments.announce(existing, 'succeeded');
+      await this.tournamentEntryPayments?.announce(existing, 'succeeded');
       // P91b: an API invoice is the public API module's; `api.payment.updated`.
       await this.apiPayments.announce(existing, 'succeeded', apiInvoiceOf(intent));
       // P106b: and a partner statement is the partners module's; `partner.payment.updated`.
@@ -195,6 +204,7 @@ export class PaymentIntentWebhookHandler {
       await this.duesPayments.announce(existing, 'failed');
       await this.donationPayments.announce(existing, 'failed');
       await this.venueBookingPayments.announce(existing, 'failed');
+      await this.tournamentEntryPayments?.announce(existing, 'failed');
       this.logger.warn(
         `payment ${intentId} failed: ${str(nested(intent, 'last_payment_error'), 'code') ?? 'no code'}`,
       );
@@ -208,6 +218,7 @@ export class PaymentIntentWebhookHandler {
       await this.duesPayments.announce(existing, 'cancelled');
       await this.donationPayments.announce(existing, 'cancelled');
       await this.venueBookingPayments.announce(existing, 'cancelled');
+      await this.tournamentEntryPayments?.announce(existing, 'cancelled');
       await this.apiPayments.announce(existing, 'cancelled', apiInvoiceOf(intent));
       await this.partnerPayments.announce(existing, 'cancelled', partnerStatementOf(intent));
       await this.dataLicencePayments.announce(existing, 'cancelled', dataLicenceInvoiceOf(intent));
@@ -277,6 +288,8 @@ export class PaymentIntentWebhookHandler {
         DONATION_TRANSACTION_TYPE,
         // TASK-241d: and a court prepayment's.
         VENUE_BOOKING_TRANSACTION_TYPE,
+        // TASK-244c: and a tournament entry share's.
+        TOURNAMENT_ENTRY_TRANSACTION_TYPE,
         // P106b: and a partner statement's.
         PARTNER_STATEMENT_TRANSACTION_TYPE,
         // TASK-106j: and a data licence invoice's.

@@ -6,7 +6,9 @@
 
 import {
   TournamentRulesetSettingsSchema,
+  type CurrencyCode,
   type TournamentDivisionView,
+  type TournamentEntryPaymentView,
   type TournamentEntryView,
   type TournamentMatchView,
   type TournamentPublicEntryView,
@@ -21,6 +23,7 @@ import type {
   EntryRow,
   MatchRow,
   MemberRow,
+  PaymentRow,
   RulesetRow,
   StaffRow,
   StageRow,
@@ -99,10 +102,28 @@ export function tournamentView(
   };
 }
 
+/** TASK-244c: one member's share, as the entry's members and organizer read it. */
+export function paymentView(row: PaymentRow): TournamentEntryPaymentView {
+  return {
+    id: row.id,
+    userId: row.payerUserId,
+    rail: row.rail,
+    status: row.status,
+    shareMinor: row.shareMinor,
+    feeMinor: row.feeMinor,
+    feePayer: row.feePayer,
+    amountMinor: row.amountMinor,
+    currency: row.currency as CurrencyCode,
+    refundMinor: row.refundMinor,
+    paidAt: isoOrNull(row.paidAt),
+  };
+}
+
 export function entryView(
   entry: EntryRow,
   members: readonly MemberRow[],
   tournamentId: string,
+  payments: readonly PaymentRow[] = [],
 ): TournamentEntryView {
   return {
     id: entry.id,
@@ -111,6 +132,9 @@ export function entryView(
     displayName: entry.displayName,
     admission: entry.admission,
     payment: entry.payment,
+    paymentRail: entry.paymentRail,
+    paymentDueAt: isoOrNull(entry.paymentDueAt),
+    payments: payments.filter((row) => row.entryId === entry.id).map(paymentView),
     seed: entry.seed,
     offerExpiresAt: isoOrNull(entry.offerExpiresAt),
     members: members

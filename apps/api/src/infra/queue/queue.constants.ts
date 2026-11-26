@@ -218,6 +218,13 @@ export const QUEUE_NAMES = [
    */
   'restaurant',
   /**
+   * Paid tournament entry (`TRN-5`), TASK-244c: the sweep that re-reads card
+   * shares whose webhook was lost, releases lapsed holds, retries failed
+   * refunds and pays organizers out after a tournament ends. Its own queue
+   * because it moves money for a module no other queue serves.
+   */
+  'tournament',
+  /**
    * The AI receptionist (`AIP-1`), P99a: transcribing and summarising a
    * finished call's recording, and the retention sweep that deletes old
    * recordings and erases old calls' words.

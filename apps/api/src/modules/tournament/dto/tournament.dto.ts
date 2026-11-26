@@ -28,6 +28,7 @@ import {
   RULESET_STATUSES,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FEE_PAYERS,
+  TOURNAMENT_FEE_RAILS,
   TOURNAMENT_FORMATS,
   TOURNAMENT_SPORTS,
   TOURNAMENT_STAFF_ROLES,
@@ -35,6 +36,7 @@ import {
   type RulesetStatus,
   type TournamentEntryKind,
   type TournamentFeePayer,
+  type TournamentFeeRail,
   type TournamentFormat,
   type TournamentSport,
   type TournamentStaffRole,
@@ -396,4 +398,34 @@ export class TournamentRegisterDto {
   @IsOptional()
   @IsUUID('4')
   partnerUserId?: string;
+
+  @ApiPropertyOptional({
+    enum: TOURNAMENT_FEE_RAILS,
+    description:
+      'TASK-244c: how a paid division’s entry is paid — one of the region’s ' +
+      '`tournament.payment_rails`; card when offered and omitted.',
+  })
+  @IsOptional()
+  @IsIn(TOURNAMENT_FEE_RAILS)
+  paymentRail?: TournamentFeeRail;
+}
+
+/** TASK-244c: the parameters of one share of an entry. */
+export class TournamentPaymentParamDto extends TournamentEntryParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  paymentId!: string;
+}
+
+/** TASK-244c: a director's note on offline money — a receipt, a GCash reference. */
+export class TournamentOfflinePaymentDto {
+  @ApiProperty({
+    minLength: 1,
+    maxLength: 500,
+    description: 'Required: what proves the money moved (receipt number, transfer reference).',
+  })
+  @IsString()
+  @Length(1, 500)
+  @Matches(/\S/u, { message: 'reference must not be blank' })
+  reference!: string;
 }

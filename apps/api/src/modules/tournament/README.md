@@ -18,6 +18,8 @@ admin consoles follow.
 | Admission                      | `tournament-admission.ts` (pure `settleDivision`) + `tournament-admission.service.ts`             |
 | Draw                           | `tournament-draw.ts` — engine output → stages and matches; seed order                             |
 | Services                       | `tournament-ruleset`, `tournament-organizer`, `tournament-registration`, `tournament-read`        |
+| Money (TASK-244c)              | `tournament-money.ts` (pure share arithmetic) + `tournament-payment.service.ts` + the listener    |
+| Sweep (TASK-244c)              | `tournament-jobs.module.ts` — queue `tournament`, `tournament.sweep_cron`, `api-worker` only      |
 | Erasure / export               | `tournament-data-rights.contributor.ts` (also in `api-worker`)                                    |
 
 ## Routes
@@ -33,6 +35,8 @@ admin consoles follow.
 | `POST …/divisions/:divisionId/entries` (Idempotency-Key), `POST …/entries/:entryId/{partner/accept,partner/decline,offer/accept,withdraw}` | flags in the player's context, waived `universal`                                                             |
 | `GET /tournaments/:id`, `GET …/divisions/:divisionId/{entries,draw}`                                                                       | `@Public()`; a draft or a switched-off sport is a 404                                                         |
 | `GET /me/tournaments`, `GET /me/tournaments/:id`, `GET /me/tournament-entries`                                                             | the caller's own                                                                                              |
+| `POST …/entries/:entryId/checkout` (Idempotency-Key)                                                                                       | the caller's own share; flags in the player's context, waived `universal`                                     |
+| `POST …/entries/:entryId/payments/:paymentId/{mark-paid,mark-refunded}` (Idempotency-Key, `reference` required)                            | organizer (`assertMayRun`) or a `director` staff row; audited; waived `universal`                             |
 
 ## Rules worth knowing
 
@@ -47,7 +51,21 @@ admin consoles follow.
 - **Rulesets** are immutable once published (a trigger allows only `published → retired` and
   erasure forgetting the author); a change is a new version under the same key. A tournament
   snapshots the settings at publish.
-- **Paid entry** is refused with `paid_entry_not_available` (422) after asking
-  `tournament.paid_entry`, until TASK-244c.
+- **Paid entry (TASK-244c, `TRN-5`).** A priced division asks `tournament.paid_entry` and needs
+  a rail in the region's `tournament.payment_rails`. `entry_fee_minor` is **per player**: a paid
+  entry that gets a place is `pending_payment` until `payment_due_at` (card:
+  `tournament.entry_hold_minutes`; offline: `tournament.offline_payment_hours`) and each accepted
+  member pays their own **share** (`tournament_entry_payments`, terms frozen when it opens); the
+  entry is confirmed when every share is paid. Card goes through `TOURNAMENT_ENTRY_BILLING`
+  (refused `payee_unpayable` while the organizer has no payouts-enabled Connect account); offline
+  is marked by a director or the organizer with a reference, audited. A payment that lands while
+  the entry still holds its place is honoured; money for a released place is refunded in full,
+  never admitted. A withdrawal refunds a confirmed entry by `tournament.refund_schedule` (the fee
+  by `tournament.platform_fee_refundable`) and anything else in full; a cancellation refunds every
+  paid share in full; locking the draw withdraws an entry still waiting for payment and refunds
+  whatever it paid in full. Refunds are decided under the division lock and made after the commit; the
+  sweep retries a failed one, decides shares an erasure left, and pays each card share out after
+  `ends_at`. Not built: billing the organizer for offline fees (PRD §12 q1363), disputes
+  announced to this module (a disputed charge simply is not paid out).
 - **Notifications** (partner invite, waitlist offer, draw published — `TRN-9`) are not sent yet:
   the templates are a catalogue entry a later task adds.

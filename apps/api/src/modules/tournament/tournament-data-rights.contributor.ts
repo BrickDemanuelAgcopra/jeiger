@@ -16,7 +16,12 @@
  * - a tournament they organize is cancelled unless it is already over, and
  *   forgets its organizer (`retained`), because its players' entries hang off it;
  * - the author of a ruleset and the actor on the append-only result and audit
- *   logs are forgotten (the triggers allow exactly that one UPDATE).
+ *   logs are forgotten (the triggers allow exactly that one UPDATE);
+ * - TASK-244c: a share of a paid entry forgets its payer and its verifier and
+ *   is kept (`retained`) — it is money the ledger also holds. The shares of an
+ *   entry withdrawn here, or of a tournament cancelled here, are decided by the
+ *   tournament sweep (`undecidedPayments`): refunded in full, or by the
+ *   cancellation rule, and the card refunds made through `RefundService`.
  *
  * ## Why this module is in `api-worker.module.ts`
  *
@@ -90,6 +95,8 @@ export class TournamentDataRightsContributor implements OnModuleInit {
             RETURNING entry_id),
          withdrawn AS (
            UPDATE tournament_entries SET admission = 'withdrawn', offer_expires_at = NULL,
+                  payment_due_at = NULL,
+                  payment = CASE WHEN payment = 'pending' THEN 'failed' ELSE payment END,
                   updated_at = $2
             WHERE id IN (SELECT entry_id FROM lapsed)
               AND admission IN ('pending_partner', 'waitlisted')
@@ -101,6 +108,12 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         db,
         `WITH gone AS (
            UPDATE tournament_entries e SET admission = 'withdrawn', offer_expires_at = NULL,
+                  payment_due_at = NULL,
+                  -- An entry with shares is failed by the sweep's decision; one without is failed here.
+                  payment = CASE
+                    WHEN e.payment = 'pending' AND NOT EXISTS (
+                      SELECT 1 FROM tournament_entry_payments p WHERE p.entry_id = e.id)
+                    THEN 'failed' ELSE e.payment END,
                   updated_at = $2
              FROM tournament_divisions d, tournaments t
             WHERE d.id = e.division_id AND t.id = d.tournament_id
@@ -128,6 +141,17 @@ export class TournamentDataRightsContributor implements OnModuleInit {
             WHERE captain_user_id = $1 RETURNING 1)
          SELECT count(*)::int AS n FROM changed`,
         [userId, FORMER_PLAYER],
+      );
+      const payments = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_entry_payments
+              SET payer_user_id = CASE WHEN payer_user_id = $1 THEN NULL ELSE payer_user_id END,
+                  verified_by = CASE WHEN verified_by = $1 THEN NULL ELSE verified_by END,
+                  updated_at = now()
+            WHERE payer_user_id = $1 OR verified_by = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
       );
       const staff = await countOf(
         db,
@@ -182,6 +206,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         removed: { tournament_staff: staff },
         retained: {
           tournament_entry_members: members,
+          tournament_entry_payments: payments,
           tournament_entries: captained,
           tournament_entries_withdrawn: withdrawn,
           tournament_invitations_declined: declined,
@@ -198,10 +223,11 @@ export class TournamentDataRightsContributor implements OnModuleInit {
   async exportFor(userId: string): Promise<TournamentExport> {
     const db = this.store.pool;
     const rows = await this.store.entriesOfMember(db, userId);
-    const members = await this.store.membersOf(
-      db,
-      rows.map((row) => row.entry.id),
-    );
+    const ids = rows.map((row) => row.entry.id);
+    const [members, payments] = await Promise.all([
+      this.store.membersOf(db, ids),
+      this.store.paymentsOf(db, ids),
+    ]);
     const organized = await this.store.tournamentsOrganizedBy(db, userId);
     const staff = (await db.query(
       `SELECT tournament_id, role FROM tournament_staff WHERE user_id = $1 ORDER BY created_at`,
@@ -209,7 +235,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
     )) as Raw[];
     return {
       entries: rows.map((row) => ({
-        entry: entryView(row.entry, members, row.tournamentId),
+        entry: entryView(row.entry, members, row.tournamentId, payments),
         tournamentTitle: row.tournamentTitle,
         tournamentStatus: row.tournamentStatus,
         divisionName: row.divisionName,

@@ -9,6 +9,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 
@@ -24,8 +25,16 @@ export type TournamentRefusal =
   | 'already_entered'
   | 'offer_expired'
   | 'invite_expired'
-  /** A division with a fee > 0 (TASK-244c brings paid entry). */
-  | 'paid_entry_not_available'
+  /** TASK-244c: the rail asked for is not one `tournament.payment_rails` offers here. */
+  | 'rail_unavailable'
+  /** TASK-244c: card entry while the organizer has no payouts-enabled Connect account. */
+  | 'payee_unpayable'
+  /** TASK-244c: the place's payment hold lapsed before the payment was made or marked. */
+  | 'hold_expired'
+  /** TASK-244c: this deployment cannot take card payments (Stripe unconfigured). */
+  | 'payments_unavailable'
+  /** TASK-244c: the payer's payments are frozen (`TS-2`). */
+  | 'payments_frozen'
   | 'no_ruleset'
   | 'ruleset_mismatch'
   | 'invalid_settings'
@@ -45,6 +54,7 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'already_entered',
   'offer_expired',
   'invite_expired',
+  'hold_expired',
 ]);
 
 export class TournamentRejectedError extends Error {
@@ -67,6 +77,7 @@ export function httpErrorOf(error: TournamentRejectedError): Error {
   const body = { message: error.message, reason: error.reason, ...error.details };
   if (NOT_FOUND.has(error.reason)) return new NotFoundException(body);
   if (CONFLICT.has(error.reason)) return new ConflictException(body);
+  if (error.reason === 'payments_unavailable') return new ServiceUnavailableException(body);
   return new UnprocessableEntityException(body);
 }
 

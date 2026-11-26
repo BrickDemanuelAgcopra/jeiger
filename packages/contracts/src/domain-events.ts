@@ -543,6 +543,14 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'venue.booking.payment.updated',
   /*
+   * TASK-244c · `TRN-5`. A player's share of a paid tournament entry moved at
+   * the processor — `commerce`'s `TournamentEntryPaymentAnnouncer`, from the
+   * `payment_intent.*` handler. Subject `transaction`; payload
+   * `{ transactionId, status }`, the donation shape. Best-effort: the
+   * tournament sweep re-reads open shares through `LEDGER.findById`.
+   */
+  'tournament.entry.payment.updated',
+  /*
    * P90 · `CMS-1`. A CMS document went live, was republished, was taken down
    * or was deleted (`action`: `published | unpublished | deleted`). Subject
    * `cms_document`; payload `{ type, key, action, version, tags }` — `tags`

@@ -54,9 +54,11 @@ import {
   mergeFormatSettings,
   type DivisionInput,
 } from '../../../src/modules/tournament/tournament-organizer.service.js';
+import { TournamentPaymentService } from '../../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentReadService } from '../../../src/modules/tournament/tournament-read.service.js';
 import { TournamentRegistrationService } from '../../../src/modules/tournament/tournament-registration.service.js';
 import { TournamentRulesetService } from '../../../src/modules/tournament/tournament-ruleset.service.js';
+import { FakeMoney } from './fake-payment-ports.js';
 import { FakeTournamentStore } from './fake-tournament-store.js';
 
 const ORGANIZER = 'aaaaaaaa-0000-4000-8000-0000000244a1';
@@ -143,17 +145,30 @@ function harness(): Harness {
       new Map(ids.flatMap((id) => (NAMES[id] === undefined ? [] : [[id, NAMES[id]] as const]))),
   };
   const audit = { record: vi.fn(async () => undefined) };
+  const money = new FakeMoney();
+  const payments = new TournamentPaymentService(
+    store.asStore(),
+    admission,
+    gate,
+    config as never,
+    money.fees as never,
+    money.payouts as never,
+    money.billing as never,
+    money.ledger as never,
+    money.stripe as never,
+  );
   return {
     store,
     resolver,
     flags,
-    organizer: new TournamentOrganizerService(store.asStore(), gate, admission),
+    organizer: new TournamentOrganizerService(store.asStore(), gate, admission, payments),
     registration: new TournamentRegistrationService(
       store.asStore(),
       gate,
       admission,
       config as never,
       names,
+      payments,
     ),
     reads: new TournamentReadService(store.asStore(), gate),
     rulesets: new TournamentRulesetService(store.asStore(), audit as never),
@@ -326,7 +341,7 @@ describe('organizer rules', () => {
     h.resolver.grantAll();
   });
 
-  it('asks tournament.paid_entry for a fee, then refuses paid entry until TASK-244c', async () => {
+  it('asks tournament.paid_entry for a fee, and takes the division once it is granted', async () => {
     const created = await h.organizer.create(actor(), {
       sport: 'pickleball',
       title: 'Paid',
@@ -342,11 +357,15 @@ describe('organizer rules', () => {
     );
     expect(unpaid.details).toMatchObject({ featureKey: 'tournament.paid_entry', reason: 'plan' });
     h.resolver.answers.set('tournament.paid_entry', allow());
-    const later = await rejection(async () =>
-      h.organizer.addDivision(actor(), created.id, { ...DOUBLES, entryFeeMinor: 2500 }),
+    const priced = await h.organizer.addDivision(actor(), created.id, {
+      ...DOUBLES,
+      entryFeeMinor: 2500,
+    });
+    expect(priced.divisions[0]?.entryFeeMinor).toBe(2500);
+    expect(httpErrorOf(unpaid)).toBeInstanceOf(ForbiddenException);
+    expect(httpErrorOf(new TournamentRejectedError('rail_unavailable', 'x'))).toBeInstanceOf(
+      UnprocessableEntityException,
     );
-    expect(later.reason).toBe('paid_entry_not_available');
-    expect(httpErrorOf(later)).toBeInstanceOf(UnprocessableEntityException);
   });
 
   it('holds a division to tournament.max_entrants and the count to tournament.divisions_max', async () => {
@@ -705,7 +724,7 @@ describe('pure parts', () => {
     expect(decision.offers).toEqual(['d', 'e']);
     expect(
       settleDivision({ entries: [], members: [], capacity: 1, now: NOW, promote: false }),
-    ).toEqual({ lapsedInvites: [], lapsedOffers: [], offers: [] });
+    ).toEqual({ lapsedInvites: [], lapsedOffers: [], lapsedPayments: [], offers: [] });
   });
 
   it('orders seeds manual-first and maps seed sources to entries', () => {

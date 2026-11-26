@@ -10,6 +10,12 @@
  * In `api-core` for its routes and in `api-worker` for its erasure contributor
  * (`TournamentDataRightsContributor`): a module absent from the worker's root is
  * one whose rows survive an erasure.
+ *
+ * TASK-244c: money moves through commerce's `@Global()` ports
+ * (`TOURNAMENT_ENTRY_BILLING`, `LEDGER`, `STRIPE_GATEWAY`, `PAYOUT_ACCOUNTS`)
+ * and the fee through `FEE_ENGINE`; the payment outcome arrives as a domain
+ * event (`TournamentPaymentListener`). `TournamentPaymentService` is exported
+ * for `TournamentJobsModule`, which only `api-worker` imports.
  */
 
 import { Module } from '@nestjs/common';
@@ -25,6 +31,9 @@ import { TournamentDataRightsContributor } from './tournament-data-rights.contri
 import { TournamentEntriesController } from './tournament-entries.controller.js';
 import { TournamentGate } from './tournament-gate.service.js';
 import { TournamentOrganizerService } from './tournament-organizer.service.js';
+import { TournamentPaymentListener } from './tournament-payment.listener.js';
+import { TournamentPaymentService } from './tournament-payment.service.js';
+import { TournamentPaymentsController } from './tournament-payments.controller.js';
 import { TournamentPublicController } from './tournament-public.controller.js';
 import { TournamentReadService } from './tournament-read.service.js';
 import { TournamentRegistrationService } from './tournament-registration.service.js';
@@ -35,6 +44,7 @@ import { TournamentsController } from './tournaments.controller.js';
   controllers: [
     TournamentsController,
     TournamentEntriesController,
+    TournamentPaymentsController,
     TournamentPublicController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
@@ -44,11 +54,14 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentStore,
     TournamentGate,
     TournamentAdmissionService,
+    TournamentPaymentService,
+    TournamentPaymentListener,
     TournamentRulesetService,
     TournamentOrganizerService,
     TournamentRegistrationService,
     TournamentReadService,
     TournamentDataRightsContributor,
   ],
+  exports: [TournamentPaymentService],
 })
 export class TournamentModule {}

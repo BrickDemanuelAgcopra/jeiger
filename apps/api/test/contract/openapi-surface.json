@@ -28347,6 +28347,28 @@
       }
     }
   },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/checkout": {
+    "post": {
+      "operationId": "TournamentEntriesController_checkout_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/tournaments/{tournamentId}/entries/{entryId}/offer/accept": {
     "post": {
       "operationId": "TournamentEntriesController_acceptOffer_v1",
@@ -28401,6 +28423,54 @@
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/payments/{paymentId}/mark-paid": {
+    "post": {
+      "operationId": "TournamentPaymentsController_markPaid_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:entryId!:string",
+        "path:paymentId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentOfflinePaymentDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/payments/{paymentId}/mark-refunded": {
+    "post": {
+      "operationId": "TournamentPaymentsController_markRefunded_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:entryId!:string",
+        "path:paymentId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentOfflinePaymentDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
       }
     }
   },

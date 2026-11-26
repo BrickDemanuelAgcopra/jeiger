@@ -9,11 +9,20 @@
  * capacity under the division's **advisory lock** (pool size > 1, so the
  * requests really overlap), the audit log is append-only except for erasure,
  * and the erasure contributor detaches a player.
+ *
+ * TASK-244c (`TRN-5`): paid entry against the same tables, with the money ports
+ * faked (`fake-payment-ports.ts`, the ledger's status set by the test as the
+ * webhook would): six players racing for the last paid place leave exactly one
+ * holding it, a card payment that lands after its hold lapsed is refunded and
+ * never overfills, a doubles entry is confirmed only when both shares are paid,
+ * an offline share is marked paid with an audit row, and the new CHECKs refuse
+ * a `pending_payment` entry without a deadline and a share whose terms do not
+ * add up.
  */
 
 import { randomUUID } from 'node:crypto';
 
-import { configKey, type FlagKey } from '@jeiger/contracts';
+import { configKey, type ConfigKey, type FlagKey } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -29,7 +38,9 @@ import {
   type TournamentActor,
 } from '../../src/modules/tournament/tournament-gate.service.js';
 import { TournamentOrganizerService } from '../../src/modules/tournament/tournament-organizer.service.js';
+import { TournamentPaymentService } from '../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentRegistrationService } from '../../src/modules/tournament/tournament-registration.service.js';
+import { FakeMoney } from '../modules/tournament/fake-payment-ports.js';
 import { applyFullSchema } from './support/full-schema.js';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
@@ -54,7 +65,11 @@ describe('tournaments (TASK-244b)', () => {
   let store: TournamentStore;
   let organizer: TournamentOrganizerService;
   let registration: TournamentRegistrationService;
+  let payments: TournamentPaymentService;
   let contributor: TournamentDataRightsContributor;
+  const money = new FakeMoney();
+  /** The region rows an administrator writes (q1357): both rails. */
+  const overrides = new Map<string, unknown>([['tournament.payment_rails', ['card', 'offline']]]);
   const organizerId = randomUUID();
   const actor: TournamentActor = {
     userId: organizerId,
@@ -78,12 +93,31 @@ describe('tournaments (TASK-244b)', () => {
       { can: async () => ({ allowed: true }) } as never,
       { isOn: async (key: FlagKey) => flags.has(key) } as never,
     );
-    const config = { get: async (key: string) => configKey(key)?.default };
+    const config = {
+      get: async (key: string) =>
+        overrides.has(key) ? overrides.get(key) : configKey(key as ConfigKey)?.default,
+    };
     const admission = new TournamentAdmissionService(store, config as never);
-    organizer = new TournamentOrganizerService(store, gate, admission);
-    registration = new TournamentRegistrationService(store, gate, admission, config as never, {
-      displayNamesOf: async () => new Map(),
-    });
+    payments = new TournamentPaymentService(
+      store,
+      admission,
+      gate,
+      config as never,
+      money.fees as never,
+      money.payouts as never,
+      money.billing as never,
+      money.ledger as never,
+      money.stripe as never,
+    );
+    organizer = new TournamentOrganizerService(store, gate, admission, payments);
+    registration = new TournamentRegistrationService(
+      store,
+      gate,
+      admission,
+      config as never,
+      { displayNamesOf: async () => new Map() },
+      payments,
+    );
     contributor = new TournamentDataRightsContributor(
       { register: () => undefined } as never,
       store,
@@ -97,6 +131,7 @@ describe('tournaments (TASK-244b)', () => {
   async function openDivision(input: {
     readonly entryKind: 'singles' | 'doubles';
     readonly capacity: number;
+    readonly entryFeeMinor?: number;
   }): Promise<{ id: string; divisionId: string }> {
     const created = await organizer.create(actor, {
       sport: 'pickleball',
@@ -113,7 +148,7 @@ describe('tournaments (TASK-244b)', () => {
       format: 'round_robin',
       formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
       capacity: input.capacity,
-      entryFeeMinor: 0,
+      entryFeeMinor: input.entryFeeMinor ?? 0,
     });
     await organizer.publish(actor, created.id, NOW);
     await organizer.openRegistration(actor, created.id);
@@ -274,6 +309,136 @@ describe('tournaments (TASK-244b)', () => {
     expect((await contributor.erase(ana, NOW)).retained).toMatchObject({
       tournament_entry_members: 0,
     });
+  });
+
+  /** A card checkout for a share, then the processor's yes. */
+  async function payByCard(
+    userId: string,
+    tournamentId: string,
+    entryId: string,
+    at: Date,
+  ): Promise<string> {
+    const checkout = await payments.checkout(entrant(userId), tournamentId, entryId, at);
+    const share = await store.paymentById(store.pool, checkout.paymentId);
+    const transactionId = share?.transactionId ?? '';
+    money.decide(transactionId, 'succeeded');
+    await payments.settle(transactionId, at);
+    return transactionId;
+  }
+
+  it('leaves exactly one of six racing players holding the last paid place (TASK-244c)', async () => {
+    const t = await openDivision({ entryKind: 'singles', capacity: 1, entryFeeMinor: 2500 });
+    const answers = await Promise.allSettled(
+      Array.from({ length: 6 }, async () =>
+        registration.register(entrant(randomUUID()), t.id, t.divisionId, {}, NOW),
+      ),
+    );
+    expect(answers.every((answer) => answer.status === 'fulfilled')).toBe(true);
+    const entries = await store.entriesOfDivision(store.pool, t.divisionId);
+    const holding = entries.filter((entry) => entry.admission === 'pending_payment');
+    expect(holding).toHaveLength(1);
+    expect(entries.filter((entry) => entry.admission === 'waitlisted')).toHaveLength(5);
+    expect(await store.paymentsOf(store.pool, [holding[0]?.id ?? ''])).toHaveLength(1);
+  });
+
+  it('refunds a card payment that lands after its hold lapsed, never overfilling (TASK-244c)', async () => {
+    const t = await openDivision({ entryKind: 'singles', capacity: 1, entryFeeMinor: 2500 });
+    const [ana, ben] = [randomUUID(), randomUUID()];
+    const first = await registration.register(entrant(ana), t.id, t.divisionId, {}, NOW);
+    const checkout = await payments.checkout(entrant(ana), t.id, first.id, NOW);
+    const charge = (await store.paymentById(store.pool, checkout.paymentId))?.transactionId ?? '';
+
+    const after = new Date(NOW.getTime() + 20 * 60_000);
+    const second = await registration.register(entrant(ben), t.id, t.divisionId, {}, after);
+    expect(second.admission).toBe('pending_payment');
+
+    money.decide(charge, 'succeeded');
+    await payments.settle(charge, new Date(after.getTime() + 60_000));
+    expect(money.refunds).toContainEqual({ transactionId: charge, amount: 2500 });
+    const share = await store.paymentById(store.pool, checkout.paymentId);
+    expect(share).toMatchObject({ status: 'refunded', refundMinor: 2500 });
+    const entries = await store.entriesOfDivision(store.pool, t.divisionId);
+    expect(
+      entries.filter((entry) => ['pending_payment', 'confirmed'].includes(entry.admission)),
+    ).toHaveLength(1);
+  });
+
+  it('confirms a paid doubles entry only when both shares are paid (TASK-244c)', async () => {
+    const t = await openDivision({ entryKind: 'doubles', capacity: 4, entryFeeMinor: 1500 });
+    const [ana, ben] = [randomUUID(), randomUUID()];
+    const entry = await registration.register(
+      entrant(ana),
+      t.id,
+      t.divisionId,
+      { partnerUserId: ben },
+      NOW,
+    );
+    const accepted = await registration.answerPartner(entrant(ben), t.id, entry.id, true, NOW);
+    expect(accepted.admission).toBe('pending_payment');
+    expect(accepted.payments).toHaveLength(2);
+
+    await payByCard(ana, t.id, entry.id, NOW);
+    expect((await store.entryById(store.pool, entry.id))?.admission).toBe('pending_payment');
+    await payByCard(ben, t.id, entry.id, NOW);
+    expect(await store.entryById(store.pool, entry.id)).toMatchObject({
+      admission: 'confirmed',
+      payment: 'paid',
+      paymentDueAt: null,
+    });
+  });
+
+  it('marks an offline share paid with an audit row (TASK-244c)', async () => {
+    overrides.set('tournament.payment_rails', ['offline']);
+    try {
+      const t = await openDivision({ entryKind: 'singles', capacity: 4, entryFeeMinor: 50_000 });
+      const entry = await registration.register(entrant(randomUUID()), t.id, t.divisionId, {}, NOW);
+      const share = entry.payments[0];
+      expect(share).toMatchObject({ rail: 'offline', amountMinor: 50_000 });
+      const marked = await payments.markPaid(
+        actor,
+        t.id,
+        entry.id,
+        share?.id ?? '',
+        'Cash at the desk, receipt 0042',
+        NOW,
+      );
+      expect(marked).toMatchObject({ admission: 'confirmed', payment: 'paid' });
+      const audit = (await dataSource.query(
+        `SELECT actor_user_id, action, entry_id, reason FROM tournament_audit
+          WHERE tournament_id = $1 AND action = 'payment_marked_paid'`,
+        [t.id],
+      )) as Record<string, unknown>[];
+      expect(audit).toEqual([
+        {
+          actor_user_id: organizerId,
+          action: 'payment_marked_paid',
+          entry_id: entry.id,
+          reason: 'Cash at the desk, receipt 0042',
+        },
+      ]);
+    } finally {
+      overrides.set('tournament.payment_rails', ['card', 'offline']);
+    }
+  });
+
+  it('refuses a held entry with no deadline, and a share whose terms do not add up (TASK-244c)', async () => {
+    const t = await openDivision({ entryKind: 'singles', capacity: 4, entryFeeMinor: 2500 });
+    const entry = await registration.register(entrant(randomUUID()), t.id, t.divisionId, {}, NOW);
+    expect(
+      await sqlstate(() =>
+        dataSource.query(`UPDATE tournament_entries SET payment_due_at = NULL WHERE id = $1`, [
+          entry.id,
+        ]),
+      ),
+    ).toBe('23514');
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE tournament_entry_payments SET amount_minor = amount_minor + 1 WHERE entry_id = $1`,
+          [entry.id],
+        ),
+      ),
+    ).toBe('23514');
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

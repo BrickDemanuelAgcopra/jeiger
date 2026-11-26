@@ -91,8 +91,13 @@ export type TournamentPaymentRail = z.infer<typeof TournamentPaymentRailSchema>;
 /** The rails a region may offer for entry fees (`tournament.payment_rails`, q1354, q1357). */
 export const TOURNAMENT_FEE_RAILS = ['card', 'offline'] as const;
 export const TournamentFeeRailSchema = z.enum(TOURNAMENT_FEE_RAILS);
+export type TournamentFeeRail = z.infer<typeof TournamentFeeRailSchema>;
 
-/** What `tournament_audit` records (PDD §8.14 "Money"); TASK-244b's acts. */
+/**
+ * What `tournament_audit` records (PDD §8.14 "Money"); TASK-244b's acts, and
+ * TASK-244c's offline money: a director marking a share paid, or its refund
+ * made, by hand with a reference note — never a fake gateway status.
+ */
 export const TOURNAMENT_AUDIT_ACTIONS = [
   'published',
   'registration_opened',
@@ -102,6 +107,8 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
   'staff_added',
   'staff_removed',
   'seed_set',
+  'payment_marked_paid',
+  'payment_refund_marked',
 ] as const;
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;
@@ -244,6 +251,29 @@ export const TournamentEntryMemberViewSchema = z
   .strict();
 export type TournamentEntryMemberView = z.infer<typeof TournamentEntryMemberViewSchema>;
 
+/**
+ * One player's share of a paid entry (TASK-244c, `TRN-5`): each member of a
+ * doubles entry pays their own, and the entry is confirmed only when every
+ * share is paid. `amountMinor` is what the player is charged — the share plus
+ * the platform fee when the tournament passes it on (`feePayer`).
+ */
+export const TournamentEntryPaymentViewSchema = z
+  .object({
+    id: IdSchema,
+    userId: IdSchema.nullable(),
+    rail: TournamentFeeRailSchema,
+    status: TournamentPaymentStateSchema,
+    shareMinor: z.int().min(0),
+    feeMinor: z.int().min(0),
+    feePayer: TournamentFeePayerSchema,
+    amountMinor: z.int().min(0),
+    currency: CurrencyCodeSchema,
+    refundMinor: z.int().min(0),
+    paidAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type TournamentEntryPaymentView = z.infer<typeof TournamentEntryPaymentViewSchema>;
+
 /** An entry as its organizer and its own members read it. */
 export const TournamentEntryViewSchema = z
   .object({
@@ -253,6 +283,12 @@ export const TournamentEntryViewSchema = z
     displayName: z.string(),
     admission: AdmissionStateSchema,
     payment: TournamentPaymentStateSchema,
+    /** TASK-244c: how a paid entry is paid; `null` for a free one. */
+    paymentRail: TournamentPaymentRailSchema.nullable(),
+    /** TASK-244c: while `pending_payment`, when the held place is released. */
+    paymentDueAt: IsoDateTimeSchema.nullable(),
+    /** TASK-244c: one per member once the entry is waiting for payment. */
+    payments: z.array(TournamentEntryPaymentViewSchema),
     seed: z.int().min(1).nullable(),
     offerExpiresAt: IsoDateTimeSchema.nullable(),
     members: z.array(TournamentEntryMemberViewSchema),
@@ -271,6 +307,19 @@ export const MyTournamentEntryViewSchema = z
   })
   .strict();
 export type MyTournamentEntryView = z.infer<typeof MyTournamentEntryViewSchema>;
+
+/**
+ * A card checkout for one share (TASK-244c): the entry as it now stands and the
+ * client secret Stripe Elements confirms; `null` once the share needs no card.
+ */
+export const TournamentCheckoutViewSchema = z
+  .object({
+    entry: TournamentEntryViewSchema,
+    paymentId: IdSchema,
+    clientSecret: z.string().nullable(),
+  })
+  .strict();
+export type TournamentCheckoutView = z.infer<typeof TournamentCheckoutViewSchema>;
 
 /** An entry on a public page: its name and standing, and nobody's account (`TRN-9`). */
 export const TournamentPublicEntryViewSchema = z

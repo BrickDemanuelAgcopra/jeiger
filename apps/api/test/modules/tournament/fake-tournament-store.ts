@@ -16,6 +16,7 @@ import {
   type AdmissionState,
   type RulesetStatus,
   type TournamentDivisionStatus,
+  type TournamentPaymentState,
   type TournamentSport,
   type TournamentStaffRole,
   type TournamentStatus,
@@ -34,9 +35,12 @@ import type {
   NewEntry,
   NewMatch,
   NewMember,
+  NewPayment,
   NewRuleset,
   NewStage,
   NewTournament,
+  PaymentPatch,
+  PaymentRow,
   RulesetRow,
   StaffRow,
   StageRow,
@@ -60,6 +64,9 @@ export class FakeTournamentStore {
   readonly divisions = new Map<string, Mutable<DivisionRow>>();
   readonly entries = new Map<string, Mutable<EntryRow>>();
   readonly members = new Map<string, Mutable<MemberRow>>();
+  /** TASK-244c: shares of paid entries, and every card attempt's charge → share. */
+  readonly payments = new Map<string, Mutable<PaymentRow>>();
+  readonly attempts = new Map<string, string>();
   readonly stages = new Map<string, StageRow>();
   readonly matches: MatchRow[] = [];
   readonly staff: StaffRow[] = [];
@@ -345,11 +352,21 @@ export class FakeTournamentStore {
     });
   }
 
+  async entryById(_db: Db, entryId: string): Promise<EntryRow | null> {
+    const row = this.entries.get(entryId);
+    return row === undefined ? null : { ...row };
+  }
+
   async insertEntry(_db: Db, input: NewEntry): Promise<EntryRow> {
     const row: Mutable<EntryRow> = {
-      ...input,
+      divisionId: input.divisionId,
+      captainUserId: input.captainUserId,
+      displayName: input.displayName,
+      admission: input.admission,
       id: randomUUID(),
-      payment: 'not_required',
+      payment: input.payment ?? 'not_required',
+      paymentRail: input.paymentRail ?? null,
+      paymentDueAt: input.paymentDueAt ?? null,
       seed: null,
       offerExpiresAt: null,
       createdAt: this.nextInstant(),
@@ -369,12 +386,17 @@ export class FakeTournamentStore {
     entryId: string,
     from: readonly AdmissionState[],
     to: AdmissionState,
-    options: { readonly offerExpiresAt?: Date | null; readonly displayName?: string } = {},
+    options: {
+      readonly offerExpiresAt?: Date | null;
+      readonly paymentDueAt?: Date | null;
+      readonly displayName?: string;
+    } = {},
   ): Promise<EntryRow | null> {
     const row = this.entries.get(entryId);
     if (row === undefined || !from.includes(row.admission)) return null;
     row.admission = to;
     row.offerExpiresAt = options.offerExpiresAt ?? null;
+    row.paymentDueAt = options.paymentDueAt ?? null;
     if (options.displayName !== undefined) row.displayName = options.displayName;
     return { ...row };
   }
@@ -415,6 +437,184 @@ export class FakeTournamentStore {
         },
       ];
     });
+  }
+
+  async moveEntryPayment(
+    _db: Db,
+    entryId: string,
+    from: readonly TournamentPaymentState[],
+    to: TournamentPaymentState,
+  ): Promise<EntryRow | null> {
+    const row = this.entries.get(entryId);
+    if (row === undefined || !from.includes(row.payment)) return null;
+    row.payment = to;
+    return { ...row };
+  }
+
+  /* ------------------------------------------------- payments (TASK-244c) */
+
+  async insertPayment(_db: Db, input: NewPayment): Promise<PaymentRow> {
+    const row: Mutable<PaymentRow> = {
+      ...input,
+      id: randomUUID(),
+      status: 'pending',
+      attempts: 0,
+      transactionId: null,
+      reference: null,
+      verifiedBy: null,
+      paidAt: null,
+      closedAt: null,
+      refundMinor: 0,
+      feeRefundedMinor: 0,
+      refundTransactionId: null,
+      payoutTransactionId: null,
+      paidOutAt: null,
+      createdAt: this.nextInstant(),
+    };
+    this.payments.set(row.id, row);
+    return { ...row };
+  }
+
+  async paymentsOf(_db: Db, entryIds: readonly string[]): Promise<PaymentRow[]> {
+    const wanted = new Set(entryIds);
+    return [...this.payments.values()].filter((row) => wanted.has(row.entryId)).map(copyOf);
+  }
+
+  async paymentById(_db: Db, id: string): Promise<PaymentRow | null> {
+    const row = this.payments.get(id);
+    return row === undefined ? null : { ...row };
+  }
+
+  async movePayment(
+    _db: Db,
+    id: string,
+    from: readonly TournamentPaymentState[],
+    to: TournamentPaymentState,
+    patch: PaymentPatch = {},
+  ): Promise<PaymentRow | null> {
+    const row = this.payments.get(id);
+    if (row === undefined || !from.includes(row.status)) return null;
+    row.status = to;
+    if (patch.transactionId !== undefined) row.transactionId = patch.transactionId;
+    if (patch.paidAt !== undefined) row.paidAt = patch.paidAt;
+    if (patch.reference !== undefined) row.reference = patch.reference;
+    if (patch.verifiedBy !== undefined) row.verifiedBy = patch.verifiedBy;
+    if (patch.closedAt !== undefined) row.closedAt = row.closedAt ?? patch.closedAt;
+    if (patch.refundMinor !== undefined) row.refundMinor = patch.refundMinor;
+    if (patch.feeRefundedMinor !== undefined) row.feeRefundedMinor = patch.feeRefundedMinor;
+    if (patch.refundTransactionId !== undefined) {
+      row.refundTransactionId = patch.refundTransactionId;
+    }
+    return { ...row };
+  }
+
+  async startPaymentAttempt(_db: Db, id: string, transactionId: string): Promise<void> {
+    if (!this.attempts.has(transactionId)) this.attempts.set(transactionId, id);
+    const row = this.payments.get(id);
+    if (row === undefined || row.status !== 'pending') return;
+    row.transactionId = transactionId;
+    row.attempts += 1;
+  }
+
+  async paymentIdOfCharge(_db: Db, transactionId: string): Promise<string | null> {
+    return this.attempts.get(transactionId) ?? null;
+  }
+
+  async closePayment(_db: Db, id: string, at: Date): Promise<void> {
+    const row = this.payments.get(id);
+    if (row !== undefined && row.closedAt === null) row.closedAt = at;
+  }
+
+  async citePayout(_db: Db, id: string, payoutTransactionId: string): Promise<void> {
+    const row = this.payments.get(id);
+    if (row !== undefined && row.payoutTransactionId === null) {
+      row.payoutTransactionId = payoutTransactionId;
+    }
+  }
+
+  async markPaidOut(_db: Db, id: string, at: Date): Promise<void> {
+    const row = this.payments.get(id);
+    if (row !== undefined && row.paidOutAt === null) row.paidOutAt = at;
+  }
+
+  async openCardPayments(_db: Db, since: Date, limit: number): Promise<PaymentRow[]> {
+    return [...this.payments.values()]
+      .filter(
+        (row) =>
+          row.rail === 'card' &&
+          (row.status === 'pending' || row.status === 'failed') &&
+          row.transactionId !== null &&
+          row.createdAt.getTime() >= since.getTime(),
+      )
+      .slice(0, limit)
+      .map(copyOf);
+  }
+
+  async divisionsWithLapsedHolds(
+    _db: Db,
+    now: Date,
+    limit: number,
+  ): Promise<{ readonly tournamentId: string; readonly divisionId: string }[]> {
+    const ids = new Set(
+      [...this.entries.values()]
+        .filter(
+          (entry) =>
+            entry.admission === 'pending_payment' &&
+            entry.paymentDueAt !== null &&
+            entry.paymentDueAt.getTime() <= now.getTime(),
+        )
+        .map((entry) => entry.divisionId),
+    );
+    return [...ids].slice(0, limit).flatMap((divisionId) => {
+      const division = this.divisions.get(divisionId);
+      return division === undefined ? [] : [{ tournamentId: division.tournamentId, divisionId }];
+    });
+  }
+
+  async undecidedPayments(_db: Db, limit: number): Promise<PaymentRow[]> {
+    return [...this.payments.values()]
+      .filter((row) => {
+        const entry = this.entries.get(row.entryId);
+        const tournament = this.tournaments.get(row.tournamentId);
+        return (
+          row.closedAt === null &&
+          (row.status === 'pending' || row.status === 'paid') &&
+          (entry?.admission === 'withdrawn' ||
+            entry?.admission === 'disqualified' ||
+            tournament?.status === 'cancelled')
+        );
+      })
+      .slice(0, limit)
+      .map(copyOf);
+  }
+
+  async refundsDue(_db: Db, limit: number): Promise<PaymentRow[]> {
+    return [...this.payments.values()]
+      .filter(
+        (row) =>
+          row.status === 'refund_pending' && row.rail === 'card' && row.transactionId !== null,
+      )
+      .slice(0, limit)
+      .map(copyOf);
+  }
+
+  async payablePayments(_db: Db, now: Date, limit: number): Promise<PaymentRow[]> {
+    return [...this.payments.values()]
+      .filter((row) => {
+        const entry = this.entries.get(row.entryId);
+        const tournament = this.tournaments.get(row.tournamentId);
+        return (
+          row.rail === 'card' &&
+          (row.status === 'paid' || row.status === 'refunded') &&
+          row.paidOutAt === null &&
+          row.transactionId !== null &&
+          tournament !== undefined &&
+          tournament.endsAt.getTime() <= now.getTime() &&
+          (row.closedAt !== null || entry?.admission === 'confirmed')
+        );
+      })
+      .slice(0, limit)
+      .map(copyOf);
   }
 
   /* -------------------------------------------------------------- draws */

@@ -30,6 +30,7 @@
  * | `DUES_BILLING` | rsvp (P103a) | renew a member's dues off-session on their saved card, take a period by hand, refund one |
  * | `DONATION_BILLING` | rsvp (P103b) | take a gift to a fundraising campaign on-session, refund one |
  * | `VENUE_BOOKING_BILLING` | restaurant (TASK-241d) | take an organizer's court prepayment on-session, refund one |
+ * | `TOURNAMENT_ENTRY_BILLING` | tournament (TASK-244c) | take a player's share of a paid entry on-session, refund one |
  * | `TICKET_BILLING` | rsvp (q1033) | refund a ticket order — Stripe first, then the reversal |
  * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  * | `GIFT_FACTS` | affiliates (P106c) | what a gift's purchase was worth, to whom, and whether it still stands |
@@ -109,6 +110,9 @@ import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer
 import { VENUE_BOOKING_BILLING } from './venue-billing/venue-booking-billing.port.js';
 import { VenueBookingBillingService } from './venue-billing/venue-booking-billing.service.js';
 import { VenueBookingPaymentAnnouncer } from './venue-billing/venue-booking-payment.announcer.js';
+import { TOURNAMENT_ENTRY_BILLING } from './tournament-billing/tournament-entry-billing.port.js';
+import { TournamentEntryBillingService } from './tournament-billing/tournament-entry-billing.service.js';
+import { TournamentEntryPaymentAnnouncer } from './tournament-billing/tournament-entry-payment.announcer.js';
 import { DUES_BILLING } from './dues/dues-billing.port.js';
 import { TICKET_BILLING } from './tickets/ticket-billing.port.js';
 import { TicketBillingService } from './tickets/ticket-billing.service.js';
@@ -384,6 +388,10 @@ export class CommerceModule {
         VenueBookingBillingService,
         { provide: VENUE_BOOKING_BILLING, useExisting: VenueBookingBillingService },
         VenueBookingPaymentAnnouncer,
+        // TASK-244c · `TRN-5`: a player's share of a paid tournament entry.
+        TournamentEntryBillingService,
+        { provide: TOURNAMENT_ENTRY_BILLING, useExisting: TournamentEntryBillingService },
+        TournamentEntryPaymentAnnouncer,
         RefundService,
         FinanceReadModelService,
         // TASK-107b · one brand's own revenue, for its operator's report (ADR-170 §5).
@@ -510,6 +518,8 @@ export class CommerceModule {
         // P103b: what `modules/rsvp` takes and refunds donations through.
         DONATION_BILLING,
         VENUE_BOOKING_BILLING,
+        // TASK-244c: what `modules/tournament` takes and refunds entry fees through.
+        TOURNAMENT_ENTRY_BILLING,
         // q1033: what `modules/rsvp` refunds a ticket order through.
         TICKET_BILLING,
         // P106c: what `monetization/affiliates` reads a gift's purchase through.

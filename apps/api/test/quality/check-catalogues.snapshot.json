@@ -268,7 +268,8 @@
     "ad_syndication_share",
     "brand_rev_share",
     "sdk_licence",
-    "sdk_rev_share"
+    "sdk_rev_share",
+    "tournament_entry_fee"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
@@ -479,11 +480,14 @@
     "cancelled",
     "staff_added",
     "staff_removed",
-    "seed_set"
+    "seed_set",
+    "payment_marked_paid",
+    "payment_refund_marked"
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],
   "TOURNAMENT_FEE_PAYERS": ["organizer", "participant"],
+  "TOURNAMENT_FEE_RAILS": ["card", "offline"],
   "TOURNAMENT_FORMATS": ["round_robin", "single_elimination", "pools_knockout"],
   "TOURNAMENT_MATCH_STATUSES": [
     "unassigned",
@@ -559,6 +563,7 @@
     "data_licence",
     "sdk_licence",
     "order",
+    "tournament_entry",
     "refund",
     "chargeback",
     "payout",

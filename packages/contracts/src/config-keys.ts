@@ -9239,6 +9239,33 @@ const tournamentKeys = [
     description: 'How long a paid entry’s checkout holds its place.',
   }),
   define({
+    key: 'tournament.offline_payment_hours',
+    schema: z.int().min(1).max(720),
+    /*
+     * TASK-244c (q1354): an offline payment (cash, GCash, a bank transfer) is
+     * verified by a person, so its place is held for days, not the card
+     * checkout's minutes — the hold must never lapse faster than an organizer
+     * can check a transfer. Three days, `partner_accept_hours`' default.
+     */
+    default: 72,
+    scope: 'region',
+    source: 'PRD TRN-5, §12 q1354 — TASK-244c working default (ADR-182)',
+    description:
+      'How long an entry paying offline holds its place while a director verifies the payment.',
+  }),
+  define({
+    key: 'tournament.sweep_cron',
+    schema: CronPatternSchema,
+    // Every five minutes: it re-reads card shares whose webhook was lost,
+    // releases lapsed holds, retries failed refunds and pays organizers out
+    // after `ends_at`. A hold lapses by being touched whatever this says.
+    default: '*/5 * * * *',
+    scope: 'global',
+    source: 'PRD TRN-5 — TASK-244c working default (ADR-182; `ticket.sweep_cron`’s shape)',
+    description:
+      'When the tournament sweep runs: lost webhooks, lapsed holds, refunds and payouts (UTC).',
+  }),
+  define({
     key: 'tournament.min_rest_minutes',
     schema: z.int().min(0).max(600),
     default: 15,

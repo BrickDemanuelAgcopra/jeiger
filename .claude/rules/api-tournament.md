@@ -32,6 +32,20 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   tables allow** (`canTransition(TOURNAMENT_TRANSITIONS | ADMISSION_TRANSITIONS, …)`), so a racing
   second answer moves nothing. A draw is written once at the lock from the engine's output
   (`planDivisionDraw`); a bye is never a match, and the draw seed is written onto each entry.
+- **Money per member, decided under the lock, moved after the commit (TASK-244c).** A paid entry
+  is one **share per member** (`tournament_entry_payments`), terms frozen when it opens, and the
+  entry's `payment` is an aggregate moved only where `TOURNAMENT_PAYMENT_TRANSITIONS` allows
+  (`followShares`). Anything that stops an entry standing — a lapse in `settleDivision`
+  (`lapsedPayments`), a withdrawal, a cancellation, an erasure — **decides** its shares in the same
+  transaction (`TournamentAdmissionService.closeEntry`: unpaid → `failed`, paid →
+  `refund_pending` with the amount, `closed_at` set) and answers the card shares to refund; the
+  caller makes those refunds **after the commit** through the seller port, and the sweep retries
+  any that failed and decides shares nobody decided (`undecidedPayments`). Money that arrives is
+  applied under the division lock: honoured while the entry still holds its place, refunded in
+  full otherwise (`failed → pending → paid → refund_pending` is the machine's own path). A share
+  finds its charge through `tournament_entry_payment_attempts` (every attempt), because the
+  ledger's `Transaction` carries no metadata. A refusal raised after a settle pass inside the
+  transaction is **returned and thrown after the commit**, so the lapse it wrote stands.
 - **Append-only logs that erasure may touch once.** `tournament_results` and `tournament_audit`
   refuse UPDATE and DELETE by trigger except an UPDATE that only nulls `actor_user_id`; the erasure
   contributor detaches entries and members (`Former player`), withdraws entries before the draw,

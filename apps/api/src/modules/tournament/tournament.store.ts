@@ -21,6 +21,8 @@ import {
   TournamentMatchStatusSchema,
   TournamentMemberRoleSchema,
   TournamentMemberStatusSchema,
+  TournamentFeeRailSchema,
+  TournamentPaymentRailSchema,
   TournamentPaymentStateSchema,
   TournamentSportSchema,
   TournamentStaffRoleSchema,
@@ -34,11 +36,13 @@ import {
   type TournamentDivisionStatus,
   type TournamentEntryKind,
   type TournamentFeePayer,
+  type TournamentFeeRail,
   type TournamentFormat,
   type TournamentFormatSettings,
   type TournamentMatchStatus,
   type TournamentMemberRole,
   type TournamentMemberStatus,
+  type TournamentPaymentRail,
   type TournamentPaymentState,
   type TournamentSport,
   type TournamentStaffRole,
@@ -108,8 +112,40 @@ export interface EntryRow {
   readonly displayName: string;
   readonly admission: AdmissionState;
   readonly payment: TournamentPaymentState;
+  /** TASK-244c: how a paid entry pays; `null` for a free one. */
+  readonly paymentRail: TournamentPaymentRail | null;
+  /** TASK-244c: while `pending_payment`, when the held place is released. */
+  readonly paymentDueAt: Date | null;
   readonly seed: number | null;
   readonly offerExpiresAt: Date | null;
+  readonly createdAt: Date;
+}
+
+/** TASK-244c: one member's share of a paid entry (`tournament_entry_payments`). */
+export interface PaymentRow {
+  readonly id: string;
+  readonly entryId: string;
+  readonly tournamentId: string;
+  readonly payerUserId: string | null;
+  readonly rail: TournamentFeeRail;
+  readonly status: TournamentPaymentState;
+  readonly shareMinor: number;
+  readonly feeMinor: number;
+  readonly feePayer: TournamentFeePayer;
+  readonly feeScheduleId: string | null;
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly attempts: number;
+  readonly transactionId: string | null;
+  readonly reference: string | null;
+  readonly verifiedBy: string | null;
+  readonly paidAt: Date | null;
+  readonly closedAt: Date | null;
+  readonly refundMinor: number;
+  readonly feeRefundedMinor: number;
+  readonly refundTransactionId: string | null;
+  readonly payoutTransactionId: string | null;
+  readonly paidOutAt: Date | null;
   readonly createdAt: Date;
 }
 
@@ -220,6 +256,36 @@ export interface NewEntry {
   readonly captainUserId: string;
   readonly displayName: string;
   readonly admission: AdmissionState;
+  /** TASK-244c: `pending` for a paid division (the machine has no way out of `not_required`). */
+  readonly payment?: TournamentPaymentState;
+  readonly paymentRail?: TournamentPaymentRail | null;
+  readonly paymentDueAt?: Date | null;
+}
+
+/** TASK-244c: a share's terms, frozen when it opens. */
+export interface NewPayment {
+  readonly entryId: string;
+  readonly tournamentId: string;
+  readonly payerUserId: string;
+  readonly rail: TournamentFeeRail;
+  readonly shareMinor: number;
+  readonly feeMinor: number;
+  readonly feePayer: TournamentFeePayer;
+  readonly feeScheduleId: string | null;
+  readonly amountMinor: number;
+  readonly currency: string;
+}
+
+/** TASK-244c: what a share's move writes beside its status (absent fields are kept). */
+export interface PaymentPatch {
+  readonly transactionId?: string;
+  readonly paidAt?: Date;
+  readonly reference?: string;
+  readonly verifiedBy?: string;
+  readonly closedAt?: Date;
+  readonly refundMinor?: number;
+  readonly feeRefundedMinor?: number;
+  readonly refundTransactionId?: string;
 }
 
 export interface NewMember {
@@ -344,8 +410,42 @@ function entryOf(raw: Raw): EntryRow {
     displayName: str(raw['display_name']),
     admission: AdmissionStateSchema.parse(raw['admission']),
     payment: TournamentPaymentStateSchema.parse(raw['payment']),
+    paymentRail:
+      raw['payment_rail'] === null || raw['payment_rail'] === undefined
+        ? null
+        : TournamentPaymentRailSchema.parse(raw['payment_rail']),
+    paymentDueAt: dateOrNull(raw['payment_due_at']),
     seed: intOrNull(raw['seed']),
     offerExpiresAt: dateOrNull(raw['offer_expires_at']),
+    createdAt: dateOf(raw['created_at']),
+  };
+}
+
+function paymentOf(raw: Raw): PaymentRow {
+  return {
+    id: str(raw['id']),
+    entryId: str(raw['entry_id']),
+    tournamentId: str(raw['tournament_id']),
+    payerUserId: strOrNull(raw['payer_user_id']),
+    rail: TournamentFeeRailSchema.parse(raw['rail']),
+    status: TournamentPaymentStateSchema.parse(raw['status']),
+    shareMinor: Number(raw['share_minor']),
+    feeMinor: Number(raw['fee_minor']),
+    feePayer: TournamentFeePayerSchema.parse(raw['fee_payer']),
+    feeScheduleId: strOrNull(raw['fee_schedule_id']),
+    amountMinor: Number(raw['amount_minor']),
+    currency: str(raw['currency']),
+    attempts: Number(raw['attempts']),
+    transactionId: strOrNull(raw['transaction_id']),
+    reference: strOrNull(raw['reference']),
+    verifiedBy: strOrNull(raw['verified_by']),
+    paidAt: dateOrNull(raw['paid_at']),
+    closedAt: dateOrNull(raw['closed_at']),
+    refundMinor: Number(raw['refund_minor']),
+    feeRefundedMinor: Number(raw['fee_refunded_minor']),
+    refundTransactionId: strOrNull(raw['refund_transaction_id']),
+    payoutTransactionId: strOrNull(raw['payout_transaction_id']),
+    paidOutAt: dateOrNull(raw['paid_out_at']),
     createdAt: dateOf(raw['created_at']),
   };
 }
@@ -405,8 +505,14 @@ const TOURNAMENT_COLUMNS = `id, organizer_user_id, sport, title, description, re
   fee_payer, version, created_at, updated_at`;
 const DIVISION_COLUMNS = `id, tournament_id, name, entry_kind, team_size, format, format_settings,
   capacity, entry_fee_minor, status, ordinal`;
-const ENTRY_COLUMNS = `id, division_id, captain_user_id, display_name, admission, payment, seed,
-  offer_expires_at, created_at`;
+const ENTRY_COLUMNS = `id, division_id, captain_user_id, display_name, admission, payment,
+  payment_rail, payment_due_at, seed, offer_expires_at, created_at`;
+/** Every `tournament_entry_payments` column a `PaymentRow` reads, prefixed `p.`. */
+const PAYMENT_COLUMNS = `p.id, p.entry_id, p.tournament_id, p.payer_user_id, p.rail, p.status,
+  p.share_minor, p.fee_minor, p.fee_payer, p.fee_schedule_id, p.amount_minor, p.currency,
+  p.attempts, p.transaction_id, p.reference, p.verified_by, p.paid_at, p.closed_at, p.refund_minor,
+  p.fee_refunded_minor, p.refund_transaction_id, p.payout_transaction_id, p.paid_out_at,
+  p.created_at`;
 const MEMBER_COLUMNS = `id, entry_id, user_id, display_name, role, status, invite_expires_at`;
 const MATCH_COLUMNS = `id, stage_id, pool, round, slot, entry_a, entry_b, source_a, source_b,
   third_place, status, winner_entry`;
@@ -842,12 +948,21 @@ export class TournamentStore {
   async entryInTournament(db: Db, tournamentId: string, entryId: string): Promise<EntryRow | null> {
     const rows = (await db.query(
       `SELECT e.id, e.division_id, e.captain_user_id, e.display_name, e.admission, e.payment,
-              e.seed, e.offer_expires_at, e.created_at
+              e.payment_rail, e.payment_due_at, e.seed, e.offer_expires_at, e.created_at
          FROM tournament_entries e
          JOIN tournament_divisions d ON d.id = e.division_id
         WHERE e.id = $1 AND d.tournament_id = $2`,
       [entryId, tournamentId],
     )) as Raw[];
+    const row = rows[0];
+    return row === undefined ? null : entryOf(row);
+  }
+
+  /** TASK-244c: one entry by id, whatever its tournament (the money paths start from a share). */
+  async entryById(db: Db, entryId: string): Promise<EntryRow | null> {
+    const rows = (await db.query(`SELECT ${ENTRY_COLUMNS} FROM tournament_entries WHERE id = $1`, [
+      entryId,
+    ])) as Raw[];
     const row = rows[0];
     return row === undefined ? null : entryOf(row);
   }
@@ -868,10 +983,19 @@ export class TournamentStore {
 
   async insertEntry(db: Db, input: NewEntry): Promise<EntryRow> {
     const rows = (await db.query(
-      `INSERT INTO tournament_entries (division_id, captain_user_id, display_name, admission)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO tournament_entries (division_id, captain_user_id, display_name, admission,
+         payment, payment_rail, payment_due_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${ENTRY_COLUMNS}`,
-      [input.divisionId, input.captainUserId, input.displayName, input.admission],
+      [
+        input.divisionId,
+        input.captainUserId,
+        input.displayName,
+        input.admission,
+        input.payment ?? 'not_required',
+        input.paymentRail ?? null,
+        input.paymentDueAt ?? null,
+      ],
     )) as Raw[];
     return entryOf(rows[0] ?? {});
   }
@@ -896,15 +1020,20 @@ export class TournamentStore {
 
   /**
    * Move an entry's admission from one of `from` to `to`; `null` when it was in
-   * none of them. `offerExpiresAt` is written with it (and cleared otherwise),
-   * which is what the `offered ⇔ offer_expires_at` CHECK asks.
+   * none of them. `offerExpiresAt` and `paymentDueAt` are written with it (and
+   * cleared otherwise), which is what the `offered ⇔ offer_expires_at` and
+   * `pending_payment ⇔ payment_due_at` CHECKs ask.
    */
   async moveAdmission(
     db: Db,
     entryId: string,
     from: readonly AdmissionState[],
     to: AdmissionState,
-    options: { readonly offerExpiresAt?: Date | null; readonly displayName?: string } = {},
+    options: {
+      readonly offerExpiresAt?: Date | null;
+      readonly paymentDueAt?: Date | null;
+      readonly displayName?: string;
+    } = {},
   ): Promise<EntryRow | null> {
     const rows = (await db.query(
       `WITH changed AS (
@@ -912,11 +1041,19 @@ export class TournamentStore {
             SET admission = $3,
                 offer_expires_at = $4,
                 display_name = COALESCE($5, display_name),
+                payment_due_at = $6,
                 updated_at = now()
           WHERE id = $1 AND admission = ANY($2::text[])
           RETURNING ${ENTRY_COLUMNS})
        SELECT * FROM changed`,
-      [entryId, from, to, options.offerExpiresAt ?? null, options.displayName ?? null],
+      [
+        entryId,
+        from,
+        to,
+        options.offerExpiresAt ?? null,
+        options.displayName ?? null,
+        options.paymentDueAt ?? null,
+      ],
     )) as Raw[];
     const row = rows[0];
     return row === undefined ? null : entryOf(row);
@@ -953,7 +1090,8 @@ export class TournamentStore {
   async entriesOfMember(db: Db, userId: string): Promise<MemberEntryRow[]> {
     const rows = (await db.query(
       `SELECT DISTINCT e.id, e.division_id, e.captain_user_id, e.display_name, e.admission,
-              e.payment, e.seed, e.offer_expires_at, e.created_at,
+              e.payment, e.payment_rail, e.payment_due_at, e.seed, e.offer_expires_at,
+              e.created_at,
               t.id AS tournament_id, t.title AS tournament_title, t.status AS tournament_status,
               d.name AS division_name
          FROM tournament_entry_members m
@@ -971,6 +1109,255 @@ export class TournamentStore {
       tournamentStatus: TournamentStatusSchema.parse(row['tournament_status']),
       divisionName: str(row['division_name']),
     }));
+  }
+
+  /** TASK-244c: an entry's aggregate payment state, from one of `from`; `null` when it was not. */
+  async moveEntryPayment(
+    db: Db,
+    entryId: string,
+    from: readonly TournamentPaymentState[],
+    to: TournamentPaymentState,
+  ): Promise<EntryRow | null> {
+    const rows = (await db.query(
+      `WITH changed AS (
+         UPDATE tournament_entries SET payment = $3, updated_at = now()
+          WHERE id = $1 AND payment = ANY($2::text[])
+          RETURNING ${ENTRY_COLUMNS})
+       SELECT * FROM changed`,
+      [entryId, from, to],
+    )) as Raw[];
+    const row = rows[0];
+    return row === undefined ? null : entryOf(row);
+  }
+
+  /* ------------------------------------------------- payments (TASK-244c) */
+
+  async insertPayment(db: Db, input: NewPayment): Promise<PaymentRow> {
+    const rows = (await db.query(
+      `INSERT INTO tournament_entry_payments AS p (entry_id, tournament_id, payer_user_id, rail,
+         share_minor, fee_minor, fee_payer, fee_schedule_id, amount_minor, currency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING ${PAYMENT_COLUMNS}`,
+      [
+        input.entryId,
+        input.tournamentId,
+        input.payerUserId,
+        input.rail,
+        input.shareMinor,
+        input.feeMinor,
+        input.feePayer,
+        input.feeScheduleId,
+        input.amountMinor,
+        input.currency,
+      ],
+    )) as Raw[];
+    return paymentOf(rows[0] ?? {});
+  }
+
+  async paymentsOf(db: Db, entryIds: readonly string[]): Promise<PaymentRow[]> {
+    if (entryIds.length === 0) return [];
+    const rows = (await db.query(
+      `SELECT ${PAYMENT_COLUMNS} FROM tournament_entry_payments p
+        WHERE p.entry_id = ANY($1::uuid[])
+        ORDER BY p.created_at, p.id`,
+      [entryIds],
+    )) as Raw[];
+    return rows.map(paymentOf);
+  }
+
+  async paymentById(
+    db: Db,
+    id: string,
+    options: { readonly forUpdate?: boolean } = {},
+  ): Promise<PaymentRow | null> {
+    const lock = options.forUpdate === true ? ' FOR UPDATE' : '';
+    const rows = (await db.query(
+      `SELECT ${PAYMENT_COLUMNS} FROM tournament_entry_payments p WHERE p.id = $1${lock}`,
+      [id],
+    )) as Raw[];
+    const row = rows[0];
+    return row === undefined ? null : paymentOf(row);
+  }
+
+  /**
+   * Move a share from one of `from` to `to`, writing `patch` beside it; `null`
+   * when it was in none of them (a racing second answer moves nothing).
+   */
+  async movePayment(
+    db: Db,
+    id: string,
+    from: readonly TournamentPaymentState[],
+    to: TournamentPaymentState,
+    patch: PaymentPatch = {},
+  ): Promise<PaymentRow | null> {
+    const rows = (await db.query(
+      `WITH changed AS (
+         UPDATE tournament_entry_payments AS p
+            SET status = $3,
+                transaction_id = COALESCE($4, p.transaction_id),
+                paid_at = COALESCE($5, p.paid_at),
+                reference = COALESCE($6, p.reference),
+                verified_by = COALESCE($7, p.verified_by),
+                closed_at = COALESCE($8, p.closed_at),
+                refund_minor = COALESCE($9, p.refund_minor),
+                fee_refunded_minor = COALESCE($10, p.fee_refunded_minor),
+                refund_transaction_id = COALESCE($11, p.refund_transaction_id),
+                updated_at = now()
+          WHERE p.id = $1 AND p.status = ANY($2::text[])
+          RETURNING ${PAYMENT_COLUMNS})
+       SELECT * FROM changed`,
+      [
+        id,
+        from,
+        to,
+        patch.transactionId ?? null,
+        patch.paidAt ?? null,
+        patch.reference ?? null,
+        patch.verifiedBy ?? null,
+        patch.closedAt ?? null,
+        patch.refundMinor ?? null,
+        patch.feeRefundedMinor ?? null,
+        patch.refundTransactionId ?? null,
+      ],
+    )) as Raw[];
+    const row = rows[0];
+    return row === undefined ? null : paymentOf(row);
+  }
+
+  /**
+   * A card attempt opened: remember its charge (every attempt, so a late
+   * success on an earlier one still finds the share), cite it and count it
+   * (the next attempt's key).
+   */
+  async startPaymentAttempt(db: Db, id: string, transactionId: string): Promise<void> {
+    await db.query(
+      `INSERT INTO tournament_entry_payment_attempts (transaction_id, payment_id)
+       VALUES ($1, $2) ON CONFLICT (transaction_id) DO NOTHING`,
+      [transactionId, id],
+    );
+    await db.query(
+      `UPDATE tournament_entry_payments
+          SET transaction_id = $2, attempts = attempts + 1, updated_at = now()
+        WHERE id = $1 AND status = 'pending'`,
+      [id, transactionId],
+    );
+  }
+
+  /** The share a card charge was raised for, by any of its attempts. */
+  async paymentIdOfCharge(db: Db, transactionId: string): Promise<string | null> {
+    const rows = (await db.query(
+      `SELECT payment_id FROM tournament_entry_payment_attempts WHERE transaction_id = $1`,
+      [transactionId],
+    )) as Raw[];
+    const row = rows[0];
+    return row === undefined ? null : str(row['payment_id']);
+  }
+
+  /** Close a share whose decision kept it as it is (a 0 % refund); `closed_at` once. */
+  async closePayment(db: Db, id: string, at: Date): Promise<void> {
+    await db.query(
+      `UPDATE tournament_entry_payments SET closed_at = $2, updated_at = now()
+        WHERE id = $1 AND closed_at IS NULL`,
+      [id, at],
+    );
+  }
+
+  /** The payout's ledger row is cited before the transfer, so a retry reuses it. */
+  async citePayout(db: Db, id: string, payoutTransactionId: string): Promise<void> {
+    await db.query(
+      `UPDATE tournament_entry_payments SET payout_transaction_id = $2, updated_at = now()
+        WHERE id = $1 AND payout_transaction_id IS NULL`,
+      [id, payoutTransactionId],
+    );
+  }
+
+  /** The organizer was paid for a share (or it owed nothing): stamped once. */
+  async markPaidOut(db: Db, id: string, at: Date): Promise<void> {
+    await db.query(
+      `UPDATE tournament_entry_payments SET paid_out_at = $2, updated_at = now()
+        WHERE id = $1 AND paid_out_at IS NULL`,
+      [id, at],
+    );
+  }
+
+  /** Card shares with a charge cited and not yet paid, opened since `since` (lost webhooks). */
+  async openCardPayments(db: Db, since: Date, limit: number): Promise<PaymentRow[]> {
+    const rows = (await db.query(
+      `SELECT ${PAYMENT_COLUMNS} FROM tournament_entry_payments p
+        WHERE p.rail = 'card' AND p.status IN ('pending', 'failed')
+          AND p.transaction_id IS NOT NULL AND p.created_at >= $1
+        ORDER BY p.created_at LIMIT $2`,
+      [since, limit],
+    )) as Raw[];
+    return rows.map(paymentOf);
+  }
+
+  /** Divisions holding a `pending_payment` entry past its deadline (the sweep touches them). */
+  async divisionsWithLapsedHolds(
+    db: Db,
+    now: Date,
+    limit: number,
+  ): Promise<{ readonly tournamentId: string; readonly divisionId: string }[]> {
+    const rows = (await db.query(
+      `SELECT DISTINCT d.tournament_id, d.id
+         FROM tournament_entries e JOIN tournament_divisions d ON d.id = e.division_id
+        WHERE e.admission = 'pending_payment' AND e.payment_due_at <= $1
+        LIMIT $2`,
+      [now, limit],
+    )) as Raw[];
+    return rows.map((row) => ({
+      tournamentId: str(row['tournament_id']),
+      divisionId: str(row['id']),
+    }));
+  }
+
+  /**
+   * Shares nobody has decided although their entry no longer stands or their
+   * tournament was cancelled — an erasure, or a crash between a withdrawal and
+   * its decision. The sweep decides them.
+   */
+  async undecidedPayments(db: Db, limit: number): Promise<PaymentRow[]> {
+    const rows = (await db.query(
+      `SELECT ${PAYMENT_COLUMNS}
+         FROM tournament_entry_payments p
+         JOIN tournament_entries e ON e.id = p.entry_id
+         JOIN tournaments t ON t.id = p.tournament_id
+        WHERE p.closed_at IS NULL AND p.status IN ('pending', 'paid')
+          AND (e.admission IN ('withdrawn', 'disqualified') OR t.status = 'cancelled')
+        ORDER BY p.created_at LIMIT $1`,
+      [limit],
+    )) as Raw[];
+    return rows.map(paymentOf);
+  }
+
+  /** Card refunds decided and not yet made (a failed one stays here until it goes through). */
+  async refundsDue(db: Db, limit: number): Promise<PaymentRow[]> {
+    const rows = (await db.query(
+      `SELECT ${PAYMENT_COLUMNS} FROM tournament_entry_payments p
+        WHERE p.status = 'refund_pending' AND p.rail = 'card' AND p.transaction_id IS NOT NULL
+        ORDER BY p.updated_at LIMIT $1`,
+      [limit],
+    )) as Raw[];
+    return rows.map(paymentOf);
+  }
+
+  /**
+   * Card shares the organizer is owed for: the tournament has ended, the share
+   * was paid (and is decided, or its entry confirmed), and no payout went out.
+   */
+  async payablePayments(db: Db, now: Date, limit: number): Promise<PaymentRow[]> {
+    const rows = (await db.query(
+      `SELECT ${PAYMENT_COLUMNS}
+         FROM tournament_entry_payments p
+         JOIN tournament_entries e ON e.id = p.entry_id
+         JOIN tournaments t ON t.id = p.tournament_id
+        WHERE p.rail = 'card' AND p.status IN ('paid', 'refunded') AND p.paid_out_at IS NULL
+          AND p.transaction_id IS NOT NULL AND t.ends_at <= $1
+          AND (p.closed_at IS NOT NULL OR e.admission = 'confirmed')
+        ORDER BY p.created_at LIMIT $2`,
+      [now, limit],
+    )) as Raw[];
+    return rows.map(paymentOf);
   }
 
   /* -------------------------------------------------------------- draws */

@@ -102,6 +102,7 @@ import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { RestaurantJobsModule } from './modules/restaurant/restaurant-jobs.module.js';
 import { TournamentModule } from './modules/tournament/tournament.module.js';
+import { TournamentJobsModule } from './modules/tournament/tournament-jobs.module.js';
 import { GameModule } from './modules/game/game.module.js';
 import { GameJobsModule } from './modules/game/game-jobs.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
@@ -342,6 +343,11 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * staff and organized tournaments; absent here, they would survive an erasure.
      */
     TournamentModule,
+    /*
+     * TASK-244c · `TRN-5`. The tournament sweep: lost card webhooks, lapsed
+     * payment holds, failed refunds and organizer payouts after `ends_at`.
+     */
+    TournamentJobsModule,
     /*
      * P45. Not for erasure — `modules/costshare` holds no personal data and
      * contributes nothing to `DataRightsRegistry` — but for the two things only

@@ -172,7 +172,7 @@ export class TournamentsController {
   @ApiConflictResponse({ description: 'No longer a draft.' })
   @ApiUnprocessableEntityResponse({
     description:
-      'Not offered by the ruleset, over a plan limit, or a fee (`paid_entry_not_available`).',
+      'Not offered by the ruleset, over a plan limit, or a fee where no rail is offered (`rail_unavailable`).',
   })
   async addDivision(
     @CurrentUser() principal: Principal,

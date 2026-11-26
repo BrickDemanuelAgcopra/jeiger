@@ -132,6 +132,9 @@ export const FEE_STREAM_CATALOGUE = {
   brand_rev_share: { wave: 'later', named: 'white-label/multi-brand' },
   sdk_licence: { wave: 'later', named: 'SDK licensing' },
   sdk_rev_share: { wave: 'later', named: 'SDK licensing' },
+  // PDD §8.14 says "MON-2", but `MON-2`'s words name tickets and dues, not
+  // tournaments (TRN-5, q1359), so no line names it (TASK-244c).
+  tournament_entry_fee: { wave: null, named: null },
 } as const satisfies Readonly<Record<FeeStream, FeeStreamCatalogueEntry>>;
 
 /** A stream `MON-2` names, as a type, so a table keyed on it must price every one. */

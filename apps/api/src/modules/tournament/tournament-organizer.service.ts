@@ -13,9 +13,12 @@
  * Cancelling asks nothing but ownership: switching tournaments off, or a lapsed
  * plan, must never leave an organizer unable to call one off.
  *
- * **Paid entry** is TASK-244c's: a division with a fee asks `tournament.paid_entry`
- * (so the refusal is the pipeline's when the organizer lacks it) and is then
- * refused `paid_entry_not_available`.
+ * **Paid entry** (TASK-244c): a division with a fee asks `tournament.paid_entry`
+ * (so the refusal is the pipeline's when the organizer lacks it) and needs a
+ * rail the region offers (`tournament.payment_rails`). Cancelling decides every
+ * paid share — a full refund, the platform fee by
+ * `tournament.platform_fee_refundable` — and makes the card refunds after the
+ * commit (`TournamentPaymentService`).
  */
 
 import { Injectable } from '@nestjs/common';
@@ -55,6 +58,7 @@ import {
   type PlannedStage,
 } from './tournament-draw.js';
 import { TournamentGate, type TournamentActor } from './tournament-gate.service.js';
+import { TournamentPaymentService } from './tournament-payment.service.js';
 import { entryView, staffView, tournamentView } from './tournament-views.js';
 
 export interface NewTournamentInput {
@@ -113,6 +117,7 @@ export class TournamentOrganizerService {
     private readonly store: TournamentStore,
     private readonly gate: TournamentGate,
     private readonly admission: TournamentAdmissionService,
+    private readonly payments: TournamentPaymentService,
   ) {}
 
   /* --------------------------------------------------------------- drafts */
@@ -268,13 +273,20 @@ export class TournamentOrganizerService {
     return this.runMove(actor, tournamentId, 'registration_closed', 'registration_closed');
   }
 
-  /** Any state before `completed` → `cancelled`; ownership alone (see the header). */
+  /**
+   * Any state before `completed` → `cancelled`; ownership alone (see the header).
+   * Every entry's money is decided under its division's lock: paid shares are
+   * refunded in full (the fee by config), unpaid ones fail (TASK-244c).
+   */
   async cancel(
     actor: Pick<TournamentActor, 'userId'>,
     tournamentId: string,
     reason: string | null,
+    now = new Date(),
   ): Promise<TournamentView> {
-    return this.store.transaction(async (db) => {
+    const decision = await this.payments.cancellationDecision();
+    const refunds: string[] = [];
+    const view = await this.store.transaction(async (db) => {
       const tournament = await this.ownLocked(db, actor.userId, tournamentId);
       assertTransition(tournament.status, 'cancelled');
       const row = await this.store.moveTournament(db, tournamentId, tournament.status, 'cancelled');
@@ -282,15 +294,26 @@ export class TournamentOrganizerService {
       for (const division of await this.store.divisionsOf(db, tournamentId)) {
         // oxlint-disable-next-line no-await-in-loop -- a handful of divisions
         await this.store.setDivisionStatus(db, division.id, 'cancelled');
+        // oxlint-disable-next-line no-await-in-loop -- under each division's lock in turn
+        await this.store.advisoryLock(db, divisionLockKey(division.id));
+        // oxlint-disable-next-line no-await-in-loop -- a division's entries, in order
+        for (const entry of await this.store.entriesOfDivision(db, division.id)) {
+          if (entry.payment === 'not_required') continue;
+          // oxlint-disable-next-line no-await-in-loop -- one or two shares an entry
+          refunds.push(...(await this.admission.closeEntry(db, entry.id, decision, now)));
+        }
       }
       await this.store.insertAudit(db, {
         tournamentId,
         actorUserId: actor.userId,
         action: 'cancelled',
         reason,
+        ...(refunds.length === 0 ? {} : { detail: { cardRefunds: refunds.length } }),
       });
       return this.viewOf(db, row);
     });
+    await this.payments.executeRefunds(refunds);
+    return view;
   }
 
   /**
@@ -303,7 +326,8 @@ export class TournamentOrganizerService {
     tournamentId: string,
     now = new Date(),
   ): Promise<TournamentView> {
-    return this.store.transaction(async (db) => {
+    const refunds: string[] = [];
+    const view = await this.store.transaction(async (db) => {
       const tournament = await this.ownLocked(db, actor.userId, tournamentId);
       await this.gate.assertMayRun(actor, tournament);
       assertTransition(tournament.status, 'draw_locked');
@@ -312,7 +336,7 @@ export class TournamentOrganizerService {
       );
       for (const division of divisions) {
         // oxlint-disable-next-line no-await-in-loop -- divisions draw one after another
-        await this.drawDivision(db, division, now);
+        refunds.push(...(await this.drawDivision(db, division, now)));
       }
       const row = await this.store.moveTournament(
         db,
@@ -329,6 +353,8 @@ export class TournamentOrganizerService {
       });
       return this.viewOf(db, row);
     });
+    await this.payments.executeRefunds(refunds);
+    return view;
   }
 
   /** Set (or clear) an entry's manual seed before the draw locks. */
@@ -414,13 +440,14 @@ export class TournamentOrganizerService {
         divisions.map(async (division) => this.store.entriesOfDivision(db, division.id)),
       )
     ).flat();
-    const members = await this.store.membersOf(
-      db,
-      entries.map((entry) => entry.id),
-    );
+    const ids = entries.map((entry) => entry.id);
+    const [members, payments] = await Promise.all([
+      this.store.membersOf(db, ids),
+      this.store.paymentsOf(db, ids),
+    ]);
     return {
       tournament: await this.viewOf(db, tournament),
-      entries: entries.map((entry) => entryView(entry, members, tournamentId)),
+      entries: entries.map((entry) => entryView(entry, members, tournamentId, payments)),
       staff: (await this.store.staffOf(db, tournamentId)).map(staffView),
     };
   }
@@ -460,10 +487,21 @@ export class TournamentOrganizerService {
     });
   }
 
-  private async drawDivision(db: Db, division: DivisionRow, now: Date): Promise<void> {
+  /** Draws one division; answers the card shares to refund after the commit (TASK-244c). */
+  private async drawDivision(db: Db, division: DivisionRow, now: Date): Promise<string[]> {
     await this.store.advisoryLock(db, divisionLockKey(division.id));
     // Settle lapsed invitations and offers first; nothing is offered once the draw is made.
-    await this.admission.settle(db, division, now, false);
+    const refunds = [...(await this.admission.settle(db, division, now, false)).refunds];
+    // TASK-244c: an entry still waiting for payment is not drawn and cannot be drawn later,
+    // so its hold ends here and anything already paid on it goes back in full.
+    for (const entry of await this.store.entriesOfDivision(db, division.id)) {
+      if (entry.admission !== 'pending_payment') continue;
+      // oxlint-disable-next-line no-await-in-loop -- a handful, in order
+      const moved = await this.store.moveAdmission(db, entry.id, ['pending_payment'], 'withdrawn');
+      if (moved === null) continue;
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      refunds.push(...(await this.admission.closeEntry(db, entry.id, { kind: 'full' }, now)));
+    }
     const confirmed = (await this.store.entriesOfDivision(db, division.id)).filter(
       (entry) => entry.admission === 'confirmed',
     );
@@ -506,6 +544,7 @@ export class TournamentOrganizerService {
       );
     }
     await this.store.setDivisionStatus(db, division.id, 'drawn');
+    return refunds;
   }
 
   /** The ruleset a draft plays under: the one named, or the sport's newest published. */
@@ -525,7 +564,7 @@ export class TournamentOrganizerService {
   /**
    * A division is legal under its ruleset (entry kind, format), its format
    * settings draw, its capacity is within `tournament.max_entrants`, and a fee
-   * is refused (paid entry is TASK-244c).
+   * needs `tournament.paid_entry` and a rail the region offers (TASK-244c).
    */
   private async assertDivision(
     db: Db,
@@ -577,10 +616,13 @@ export class TournamentOrganizerService {
     }
     if (division.entryFeeMinor > 0) {
       await this.gate.assertCan(actor, 'tournament.paid_entry');
-      throw new TournamentRejectedError(
-        'paid_entry_not_available',
-        'Paid entry is not available yet; set the entry fee to 0.',
-      );
+      const rails = await this.payments.railsFor(tournament);
+      if (rails.length === 0) {
+        throw new TournamentRejectedError(
+          'rail_unavailable',
+          'Entry fees cannot be taken in this region yet; set the entry fee to 0.',
+        );
+      }
     }
   }
 
