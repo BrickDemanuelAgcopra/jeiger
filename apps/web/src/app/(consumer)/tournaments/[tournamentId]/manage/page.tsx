@@ -29,6 +29,13 @@
  * TASK-246a (q1384): once published and until it ends, a **Shared floors**
  * panel lists the court groups the scheduler keeps apart
  * (`GET …/court-groups`) and edits them (`CourtGroupsEditor`).
+ *
+ * TASK-247a (q1388, q1389, q1393, q1394): a golf or bowling division, once
+ * published and until it ends, carries a **Course, starts and final** panel: the
+ * golf course card (`GolfCourseForm`, the stored course read from the public
+ * leaderboard), and while the draw is locked or the tournament live a round's
+ * start list (`StartListForm`) and, for a bowling ruleset with a stepladder,
+ * seeding and scoring it (`StepladderPanel`).
  */
 
 import type { Metadata, Route } from 'next';
@@ -42,6 +49,8 @@ import {
   minorToMajorString,
   type ProfilePreview,
   type TournamentEntryView,
+  type TournamentGolfCourseView,
+  type TournamentLeaderboardView,
 } from '@jeiger/contracts';
 
 import {
@@ -55,11 +64,17 @@ import {
   TournamentDraftForm,
 } from '@/components/tournaments/organizer-forms';
 import { CourtGroupsEditor } from '@/components/tournaments/court-groups-editor';
+import {
+  GolfCourseForm,
+  StartListForm,
+  StepladderPanel,
+} from '@/components/tournaments/aggregate-console';
 import { MatchPanel } from '@/components/tournaments/match-controls';
 import { FeeBillsList, OfflineShareForm } from '@/components/tournaments/organizer-money';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { glassPanel } from '@/lib/glass';
+import { startsFor } from '@/lib/tournament-aggregate-console';
 import { courtGroupText } from '@/lib/tournament-court-groups';
 import { gameBoxesFor, matchNamesOf, sortMatches } from '@/lib/tournament-scoring';
 import {
@@ -79,6 +94,7 @@ import { profilesById } from '@/lib/server/messaging';
 import {
   divisionDraw,
   divisionEntries,
+  divisionLeaderboard,
   manageTournament,
   myTournamentFeeBills,
   tournamentCourtGroups,
@@ -118,6 +134,11 @@ export default async function ManageTournamentPage({
     tournament.status === 'completed' ||
     tournament.status === 'archived';
   const floorsOpen = !draft && !ended;
+  // TASK-247a: start lists and the stepladder are made while the tournament runs.
+  const running = tournament.status === 'draw_locked' || tournament.status === 'live';
+  const rules = tournament.rulesetSnapshot;
+  const aggregateRules =
+    rules !== null && (rules.sport === 'golf' || rules.sport === 'bowling') ? rules : null;
   const divisions = tournament.divisions.toSorted((a, b) => a.ordinal - b.ordinal);
   const [
     t,
@@ -126,6 +147,7 @@ export default async function ManageTournamentPage({
     tFormat,
     tAdmission,
     tName,
+    tAggregate,
     csrf,
     staffNames,
     draws,
@@ -133,6 +155,7 @@ export default async function ManageTournamentPage({
     bills,
     matches,
     courtGroups,
+    boards,
   ] = await Promise.all([
     getTranslations('tournaments.manage'),
     getTranslations('tournaments.status'),
@@ -140,6 +163,7 @@ export default async function ManageTournamentPage({
     getTranslations('tournaments.format'),
     getTranslations('tournaments.admission'),
     getTranslations('tournaments.scoring.name'),
+    getTranslations('tournaments.manage.aggregate'),
     csrfToken(),
     profilesById(staff.map((member) => member.userId)).catch(
       () => new Map<string, ProfilePreview>(),
@@ -157,6 +181,16 @@ export default async function ManageTournamentPage({
     myTournamentFeeBills(),
     drawn ? tournamentMatches(tournament.id) : Promise.resolve({ ok: true, items: [] }),
     floorsOpen ? tournamentCourtGroups(tournament.id) : Promise.resolve(null),
+    floorsOpen && aggregateRules !== null
+      ? Promise.all(
+          divisions
+            .filter((division) => division.format === 'aggregate')
+            .map(async (division) => ({
+              divisionId: division.id,
+              board: await divisionLeaderboard(tournament.id, division.id),
+            })),
+        )
+      : Promise.resolve([]),
   ]);
   const draftRuleset = rulesets.find((ruleset) => ruleset.id === tournament.rulesetId);
   const offline = offlineSharesToMark(entries);
@@ -179,6 +213,8 @@ export default async function ManageTournamentPage({
   const allMatches = sortMatches(matches.items);
   const matchNames = matchNamesOf(allMatches, (key, values) => tName(key, values));
   const matchDetails = Object.fromEntries(allMatches.map((match) => [match.id, match]));
+  const boardOf = (divisionId: string): TournamentLeaderboardView | null =>
+    boards.find((item) => item.divisionId === divisionId)?.board ?? null;
   const entriesOf = (divisionId: string): TournamentEntryView[] =>
     entries.filter((entry) => entry.divisionId === divisionId && STANDING.has(entry.admission));
 
@@ -353,6 +389,79 @@ export default async function ManageTournamentPage({
                 </div>
               )}
 
+              {floorsOpen && aggregateRules !== null && division.format === 'aggregate' ? (
+                <section
+                  aria-labelledby={`aggregate-${division.id}`}
+                  className="flex flex-col gap-4 border-t border-border pt-3"
+                  data-testid="manage-aggregate"
+                >
+                  <h4 id={`aggregate-${division.id}`} className="type-label">
+                    {tAggregate('heading')}
+                  </h4>
+                  {aggregateRules.sport === 'golf' ? (
+                    <div className="flex flex-col gap-2" data-testid="manage-course">
+                      <h5 className="type-label">{tAggregate('course.heading')}</h5>
+                      <p className="text-sm text-foreground-muted">{tAggregate('course.intro')}</p>
+                      <CourseLine
+                        course={boardOf(division.id)?.golf?.course ?? null}
+                        none={tAggregate('course.none')}
+                        current={(course) =>
+                          tAggregate('course.current', {
+                            name: course.name,
+                            tee: course.tee,
+                            par: course.par,
+                            rating: course.courseRating.toFixed(1),
+                            slope: course.slopeRating,
+                          })
+                        }
+                      />
+                      <GolfCourseForm
+                        csrf={csrf}
+                        tournamentId={tournament.id}
+                        divisionId={division.id}
+                        divisionName={division.name}
+                        course={boardOf(division.id)?.golf?.course ?? null}
+                        holes={aggregateRules.holes}
+                      />
+                    </div>
+                  ) : null}
+                  {running ? (
+                    <div className="flex flex-col gap-2" data-testid="manage-start-list">
+                      <h5 className="type-label">{tAggregate('starts.heading')}</h5>
+                      <StartListForm
+                        csrf={csrf}
+                        tournamentId={tournament.id}
+                        divisionId={division.id}
+                        divisionName={division.name}
+                        rounds={aggregateRules.rounds}
+                        starts={startsFor(
+                          aggregateRules.sport,
+                          aggregateRules.sport === 'golf' ? aggregateRules.startTypes : [],
+                        )}
+                        teeIntervalMinutes={
+                          aggregateRules.sport === 'golf' ? aggregateRules.teeIntervalMinutes : null
+                        }
+                        timezone={tournament.timezone}
+                      />
+                    </div>
+                  ) : null}
+                  {running &&
+                  aggregateRules.sport === 'bowling' &&
+                  aggregateRules.stepladderFinalists !== null ? (
+                    <div className="flex flex-col gap-2" data-testid="manage-stepladder">
+                      <h5 className="type-label">{tAggregate('stepladder.heading')}</h5>
+                      <StepladderPanel
+                        csrf={csrf}
+                        tournamentId={tournament.id}
+                        divisionId={division.id}
+                        divisionName={division.name}
+                        stepladder={boardOf(division.id)?.bowling?.stepladder ?? null}
+                      />
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
               {drawn && draw !== undefined ? (
                 <TournamentDraw
                   divisionName={division.name}
@@ -520,5 +629,22 @@ export default async function ManageTournamentPage({
         )}
       </section>
     </div>
+  );
+}
+
+/** The stored course in one line, or the sentence that none is set yet. */
+function CourseLine({
+  course,
+  none,
+  current,
+}: {
+  readonly course: TournamentGolfCourseView | null;
+  readonly none: string;
+  readonly current: (course: TournamentGolfCourseView) => string;
+}): React.JSX.Element {
+  return (
+    <p className="text-sm" data-testid="course-saved">
+      {course === null ? none : current(course)}
+    </p>
   );
 }

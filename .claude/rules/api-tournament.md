@@ -163,3 +163,14 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   or keep a conflict for a person — never overwrite; a refusal rolls back so the id stays free. A link into
   another module's table (`venue_leagues`) is an id with **no foreign key**, checked through a narrow
   read-only port the owner exports and injected `@Optional()`, refusing when absent rather than guessing.
+- **A rulebook's allowance on a difference, and a port that needs another actor's consent (TASK-247a,
+  q1403–q1407).** When a governing body changes **what** an allowance multiplies (WHS 2024: match play takes
+  90 % of the **difference** between Course Handicaps, not of each), compute the difference on the same
+  exact unrounded integers the stroke-play path uses (`courseHandicapScaled`) and round **once** — and pin a
+  fixture where rounding first gives another answer (10.4 v 15.0 → 4, not 5). A seed that waited a release
+  (q1377) goes in the next migration with `ON CONFLICT DO NOTHING` and a `down` that removes only unused
+  platform rows (`1789015000000-TournamentR4Rulesets`), and its integration test asserts the presets name
+  nothing newer than the release before parses. A hold on another module's resource that **its owner must
+  accept** (a venue's tee sheet) is never written straight through a port: it is a booking subject the
+  owner's acceptance path already decides, so until that subject exists the allocation stays pure and the
+  integration is a task (TASK-247b).

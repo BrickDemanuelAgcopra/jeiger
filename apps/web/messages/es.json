@@ -5970,6 +5970,71 @@
         "none": "Aún no hay suelos compartidos: todas las pistas se pueden usar a la vez.",
         "saved": "Suelos compartidos guardados.",
         "unreadable": "No se pudieron leer los suelos compartidos. Actualiza para intentarlo de nuevo."
+      },
+      "aggregate": {
+        "heading": "Campo, salidas y final",
+        "course": {
+          "heading": "Tarjeta del campo",
+          "intro": "Las barras que juega esta división, tal como las publica el campo. Se puede cambiar hasta que se registre la primera tarjeta.",
+          "none": "Aún no hay campo: no se pueden registrar tarjetas de golf hasta indicarlo.",
+          "current": "{name}, barras {tee} · par {par} · Course Rating {rating} · Slope {slope}",
+          "formLabel": "Tarjeta del campo de {division}",
+          "name": "Campo",
+          "tee": "Barras",
+          "courseRating": "Course Rating",
+          "courseRatingHint": "Con un decimal, tal como se publica (por ejemplo 71.4).",
+          "slopeRating": "Slope Rating",
+          "slopeRatingHint": "Un número entero de 55 a 155.",
+          "pars": "Par de cada hoyo",
+          "parsHint": "{holes} números en orden de hoyo, separados por comas.",
+          "strokeIndexes": "Hándicap de cada hoyo",
+          "strokeIndexesHint": "{holes} números en orden de hoyo, cada uno del 1 al {holes} una sola vez.",
+          "error": "Revisa esta casilla: no encaja con la tarjeta del campo.",
+          "save": "Guardar el campo",
+          "saved": "Campo guardado."
+        },
+        "starts": {
+          "heading": "Orden de salida",
+          "intro": "Las inscripciones salen por el orden de cabezas de serie del sorteo. Las horas están en {zone}.",
+          "formLabel": "Orden de salida de {division}",
+          "round": "Ronda",
+          "start": "Salida",
+          "startType": {
+            "tee_times": "Horarios de salida",
+            "shotgun": "Salida a tiro",
+            "lanes": "Turnos en pares de pistas"
+          },
+          "date": "Fecha de la primera salida",
+          "time": "Hora de la primera salida",
+          "interval": "Minutos entre salidas",
+          "intervalHint": "Déjalo vacío para usar los {minutes} del reglamento.",
+          "tees": "Tees",
+          "teesOne": "Solo el hoyo 1",
+          "teesTwo": "Hoyos 1 y 10",
+          "groupsPerHole": "Grupos en cada hoyo",
+          "squadMinutes": "Minutos por turno",
+          "firstLane": "Primera pista",
+          "pairs": "Pares de pistas por turno",
+          "error": "Revisa esta casilla.",
+          "save": "Hacer el orden de salida",
+          "saved": "Orden de salida guardado."
+        },
+        "stepladder": {
+          "heading": "Final en escalera",
+          "seedLabel": "Sembrar la escalera de {division}",
+          "notSeeded": "Siémbrala cuando estén todas las partidas de clasificación: pasan los mejores jugadores con su hándicap.",
+          "seed": "Sembrar la escalera",
+          "gameLabel": "Partida {step} de la escalera",
+          "next": "Partida {step}: n.º {a} {aName} contra n.º {b} {bName}",
+          "pins": "Bolos, {name}",
+          "pinsError": "Escribe una partida de 0 a 300.",
+          "winner": "Ganador del desempate",
+          "winnerHint": "Solo cuando los totales con hándicap son iguales.",
+          "winnerNone": "Sin desempate",
+          "save": "Guardar la partida",
+          "game": "Partida {step}: {aName} {aPins}, {bName} {bPins} — pasa {winner}",
+          "champion": "Campeón: {name}"
+        }
       }
     },
     "page": {

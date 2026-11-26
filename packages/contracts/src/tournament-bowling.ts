@@ -418,3 +418,70 @@ export function stepladderWinner(
   }
   return game.winner;
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * A summed team (q1406)
+ * ---------------------------------------------------------------------------
+ *
+ * Beside Baker (one game bowled in turn), the common team event has each member
+ * bowl **their own games** and the team's score is the members' games summed.
+ * Its handicap is the **sum of the individual handicaps** (each Rule 100d(2) on
+ * the member's own average, fractions dropped per bowler, a member without an
+ * acceptable average carrying none unless one is assigned) — the "sum of
+ * individual handicap" basis USBC leaves to the event, a working default
+ * recorded in q1406. A pure engine first (the TASK-245 rule): the ruleset field
+ * and the per-member card are TASK-247b's.
+ */
+
+/** One member of a summed team: their games of one round (`null` = not entered) and average. */
+export interface BowlingTeamMember {
+  readonly games: readonly (number | null)[];
+  readonly average: BowlingAverage;
+}
+
+export interface BowlingTeamSeries {
+  /** Pins bowled by every member, summed. */
+  readonly scratch: number;
+  /** The team's handicap per game: the members' handicaps summed. */
+  readonly handicapPerGame: number;
+  /** Handicap × the team games complete (a game counts once every member has bowled it). */
+  readonly handicap: number;
+  readonly total: number;
+  /** Team games every member has entered. */
+  readonly gamesComplete: number;
+}
+
+/**
+ * A summed team's series in one round: the members' pins added, and the
+ * members' handicaps added once per team game that every member has bowled.
+ */
+export function bowlingTeamSeries(
+  rules: Pick<
+    BowlingRuleset,
+    | 'scoring'
+    | 'handicapBasis'
+    | 'handicapPercent'
+    | 'handicapCap'
+    | 'minimumAverageGames'
+    | 'assignedAverage'
+  >,
+  members: readonly BowlingTeamMember[],
+): BowlingTeamSeries {
+  let scratch = 0;
+  let handicapPerGame = 0;
+  let games = Number.POSITIVE_INFINITY;
+  for (const member of members) {
+    handicapPerGame += bowlingHandicap(rules, bowlingAverageOf(rules, member.average));
+    let entered = 0;
+    for (const game of member.games) {
+      if (game === null) continue;
+      scratch += game;
+      entered += 1;
+    }
+    games = Math.min(games, entered);
+  }
+  const gamesComplete = members.length === 0 ? 0 : games;
+  const handicap = handicapPerGame * gamesComplete;
+  return { scratch, handicapPerGame, handicap, total: scratch + handicap, gamesComplete };
+}

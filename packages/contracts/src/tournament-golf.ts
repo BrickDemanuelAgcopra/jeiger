@@ -708,3 +708,145 @@ export function golfStartList(
   }
   return { ok: true, slots };
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * Match play and four-ball (`TRN-10`; TASK-247a, PRD §12 q1405)
+ * ---------------------------------------------------------------------------
+ *
+ * Pure engines first, wired later (the TASK-245 rule): a golf division still
+ * draws no matches, and storing a golf match-play bracket is TASK-247b's. The
+ * arithmetic follows the Rules of Golf (2023) and the Rules of Handicapping
+ * (2024), research recorded in q1405:
+ *
+ * - Appendix C: singles match play 100 %, four-ball match play 90 %, four-ball
+ *   stroke play 85 %. In match play the player with the lowest handicap plays
+ *   off zero and the others receive the allowance **of the difference** (the
+ *   2024 change: applied to the difference, not to each player's handicap),
+ *   from the **unrounded** Course Handicaps, rounded once (Rule 6.1 Note) —
+ *   the USGA's example: Course Handicaps 10, 18, 27, 39 at 90 % → 0, 7, 15, 26.
+ * - Rule 3.2a: a hole is won by the side with the lower net score and halved on
+ *   equal scores; the match is won when a side leads by more holes than are left
+ *   ("3&2"), or leads after the last hole ("1 up").
+ * - Rule 23.2: in four-ball each partner plays their own ball and the side's
+ *   score on a hole is the lower net score of the partners; a partner who
+ *   returns no score (picks up) does not count, and a side with no score at all
+ *   loses the hole (a conceded hole, Rule 3.2b).
+ */
+
+/** Appendix C's recommended allowances for the match-play family. */
+export const GOLF_SINGLES_MATCH_PLAY_ALLOWANCE = 100;
+export const GOLF_FOUR_BALL_MATCH_PLAY_ALLOWANCE = 90;
+export const GOLF_FOUR_BALL_STROKE_PLAY_ALLOWANCE = 85;
+
+/**
+ * Strokes each player receives in a match (Appendix C, 2024): the lowest
+ * unrounded Course Handicap plays off zero; every other player receives
+ * `percent` % of the difference from it, rounded once with .5 upward. Order is
+ * kept: the answer's `n`-th number is `indexes[n]`'s.
+ */
+export function matchPlayStrokes(
+  indexes: readonly number[],
+  course: Pick<GolfCourse, 'courseRating' | 'slopeRating' | 'holes'>,
+  percent: number,
+): number[] {
+  const scaled = indexes.map((index) => courseHandicapScaled(index, course));
+  if (scaled.length === 0) return [];
+  const lowest = Math.min(...scaled);
+  return scaled.map((value) => roundHalfUp((value - lowest) * percent, 113_000));
+}
+
+/** One player's card in a match: gross strokes per hole (`0` = no score, `null` = not played yet). */
+export interface GolfMatchPlayer {
+  readonly holes: readonly GolfHoleScore[];
+  /** Strokes received in the match (`matchPlayStrokes`). */
+  readonly strokes: number;
+}
+
+export type GolfMatchHole = 'a' | 'b' | 'halved';
+
+export interface GolfMatchState {
+  /** Each hole played, in order, until the match was decided or the cards stop. */
+  readonly holes: readonly GolfMatchHole[];
+  /** Holes up for side a (negative: side b leads). */
+  readonly up: number;
+  /** Holes played. */
+  readonly thru: number;
+  /** `null` while the match goes on, and when it is all square after the last hole. */
+  readonly winner: 'a' | 'b' | null;
+  /** How it ended: "3&2", "1 up", "AS" (all square after the last hole), or `null` while on. */
+  readonly result: string | null;
+}
+
+/**
+ * A side's net score on hole `index` (Rule 23.2): the lowest net of its players
+ * who returned a score; `0` when none did (the hole is conceded); `null` when a
+ * player has not entered the hole yet.
+ */
+function sideNet(
+  side: readonly GolfMatchPlayer[],
+  index: number,
+  hole: GolfHole,
+  count: number,
+): number | null {
+  let best: number | null = null;
+  for (const player of side) {
+    const gross = player.holes[index];
+    if (gross === undefined || gross === null) return null;
+    if (gross === 0) continue;
+    const net = gross - strokesReceived(player.strokes, hole.strokeIndex, count);
+    if (best === null || net < best) best = net;
+  }
+  return best ?? 0;
+}
+
+function holeOutcome(netA: number, netB: number): GolfMatchHole {
+  if (netA === netB) return 'halved';
+  // 0 is a side with no score: it loses to any score.
+  if (netA === 0) return 'b';
+  if (netB === 0) return 'a';
+  return netA < netB ? 'a' : 'b';
+}
+
+/**
+ * A match between two sides of one player (singles) or two (four-ball), hole
+ * by hole from hole 1 (Rule 3.2a). The walk stops at the first hole a player
+ * has not entered, or when the match is decided.
+ */
+export function golfMatchPlay(
+  course: Pick<GolfCourse, 'holes'>,
+  a: readonly GolfMatchPlayer[],
+  b: readonly GolfMatchPlayer[],
+): GolfMatchState {
+  const count = course.holes.length;
+  const holes: GolfMatchHole[] = [];
+  let up = 0;
+  for (const [index, hole] of course.holes.entries()) {
+    const netA = sideNet(a, index, hole, count);
+    const netB = sideNet(b, index, hole, count);
+    if (netA === null || netB === null) break;
+    const outcome = holeOutcome(netA, netB);
+    holes.push(outcome);
+    if (outcome === 'a') up += 1;
+    if (outcome === 'b') up -= 1;
+    const left = count - holes.length;
+    if (Math.abs(up) > left) {
+      const lead = String(Math.abs(up));
+      return {
+        holes,
+        up,
+        thru: holes.length,
+        winner: up > 0 ? 'a' : 'b',
+        result: left === 0 ? `${lead} up` : `${lead}&${String(left)}`,
+      };
+    }
+  }
+  const finished = holes.length === count;
+  return {
+    holes,
+    up,
+    thru: holes.length,
+    winner: null,
+    result: finished && up === 0 ? 'AS' : null,
+  };
+}

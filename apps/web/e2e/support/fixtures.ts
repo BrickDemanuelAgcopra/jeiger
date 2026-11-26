@@ -5117,7 +5117,13 @@ const TOURNAMENT_CELLS: readonly (readonly [string, unknown])[] = [
   ['tournaments.per_month', { limit: null, period: 'monthly' }],
 ];
 
-const TOURNAMENT_FLAGS = ['tournaments', 'tournaments_pickleball'] as const;
+// TASK-247a: golf and bowling for the aggregate console spec.
+const TOURNAMENT_FLAGS = [
+  'tournaments',
+  'tournaments_pickleball',
+  'tournaments_golf',
+  'tournaments_bowling',
+] as const;
 
 /** What `allowTournaments` found, so `restoreTournaments` puts it back. */
 export interface TournamentsRestore {
@@ -5134,12 +5140,13 @@ export interface TournamentsRestore {
  * - **The four cells on `organizer_starter`** and an admin-store subscription to
  *   it, as an operator comping a plan would (`seedOrganizer` in the business
  *   suite) — there is no default organizer plan (q219).
- * - **`tournaments` and `tournaments_pickleball`**, which ship off.
+ * - **`tournaments`, `tournaments_pickleball`, `tournaments_golf` and
+ *   `tournaments_bowling`**, which ship off.
  */
 export async function allowTournaments(organizerUserId: string): Promise<TournamentsRestore> {
   const flags: Record<string, string> = {};
   for (const key of TOURNAMENT_FLAGS) {
-    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    // oxlint-disable-next-line no-await-in-loop -- four flags, in order
     flags[key] = await flagStateOf(key);
   }
   const cells: Record<string, unknown> = {};
@@ -5171,7 +5178,7 @@ export async function allowTournaments(organizerUserId: string): Promise<Tournam
     await client.end();
   }
   for (const key of TOURNAMENT_FLAGS) {
-    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    // oxlint-disable-next-line no-await-in-loop -- four flags, in order
     await setFlagState(key, 'enabled');
   }
   await redisDel([`entitlement:v1:${organizerUserId}`, `rbac:v1:${organizerUserId}`]);
@@ -5206,7 +5213,7 @@ export async function restoreTournaments(
     await client.end();
   }
   for (const [key, state] of Object.entries(restore.flags)) {
-    // oxlint-disable-next-line no-await-in-loop -- two flags, in order
+    // oxlint-disable-next-line no-await-in-loop -- four flags, in order
     await restoreFlagState(key, state);
   }
   if (organizerUserId !== undefined) await redisDel([`entitlement:v1:${organizerUserId}`]);

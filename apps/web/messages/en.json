@@ -5970,6 +5970,71 @@
         "none": "No shared floors yet: every court can be used at once.",
         "saved": "Shared floors saved.",
         "unreadable": "The shared floors could not be read just now. Refresh to try again."
+      },
+      "aggregate": {
+        "heading": "Course, starts and final",
+        "course": {
+          "heading": "Course card",
+          "intro": "The tee this division plays, as the course publishes it. It can change until the first card is recorded.",
+          "none": "No course yet: golf cards can’t be recorded until one is set.",
+          "current": "{name}, {tee} tee · par {par} · Course Rating {rating} · Slope {slope}",
+          "formLabel": "Course card for {division}",
+          "name": "Course",
+          "tee": "Tee",
+          "courseRating": "Course Rating",
+          "courseRatingHint": "One decimal, as published (for example 71.4).",
+          "slopeRating": "Slope Rating",
+          "slopeRatingHint": "A whole number from 55 to 155.",
+          "pars": "Par of each hole",
+          "parsHint": "{holes} numbers in hole order, separated by commas.",
+          "strokeIndexes": "Stroke index of each hole",
+          "strokeIndexesHint": "{holes} numbers in hole order, each from 1 to {holes} once.",
+          "error": "Check this box: it doesn’t fit the course card.",
+          "save": "Save course",
+          "saved": "Course saved."
+        },
+        "starts": {
+          "heading": "Start list",
+          "intro": "Entries go out in draw-seed order. Times are in {zone}.",
+          "formLabel": "Start list for {division}",
+          "round": "Round",
+          "start": "Start",
+          "startType": {
+            "tee_times": "Tee times",
+            "shotgun": "Shotgun",
+            "lanes": "Squads on lane pairs"
+          },
+          "date": "First start date",
+          "time": "First start time",
+          "interval": "Minutes between tee times",
+          "intervalHint": "Leave empty for the ruleset’s {minutes}.",
+          "tees": "Tees",
+          "teesOne": "Hole 1 only",
+          "teesTwo": "Holes 1 and 10",
+          "groupsPerHole": "Groups on each hole",
+          "squadMinutes": "Minutes per squad",
+          "firstLane": "First lane",
+          "pairs": "Lane pairs per squad",
+          "error": "Check this box.",
+          "save": "Make start list",
+          "saved": "Start list saved."
+        },
+        "stepladder": {
+          "heading": "Stepladder final",
+          "seedLabel": "Seed the stepladder of {division}",
+          "notSeeded": "Seed it once every qualifying game is entered: the top bowlers go through with their handicap.",
+          "seed": "Seed the stepladder",
+          "gameLabel": "Stepladder game {step}",
+          "next": "Game {step}: No. {a} {aName} against No. {b} {bName}",
+          "pins": "Pins, {name}",
+          "pinsError": "Enter a game from 0 to 300.",
+          "winner": "Roll-off winner",
+          "winnerHint": "Only when the totals with handicap are equal.",
+          "winnerNone": "No roll-off",
+          "save": "Save game",
+          "game": "Game {step}: {aName} {aPins}, {bName} {bPins} — {winner} goes through",
+          "champion": "Champion: {name}"
+        }
       }
     },
     "page": {

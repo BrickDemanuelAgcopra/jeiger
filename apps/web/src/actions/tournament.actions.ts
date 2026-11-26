@@ -28,6 +28,10 @@
  * | `scheduleMatch` | `PUT …/matches/:matchId/schedule` | the organizer or a director |
  * | `runMatch` | `POST …/matches/:matchId/{call,start}` | the organizer, a director or a scorer |
  * | `saveCourtGroups` | `PUT …/court-groups` | the organizer or a director (TASK-246a) |
+ * | `saveGolfCourse` | `PUT …/divisions/:divisionId/course` | the organizer or a director (TASK-247a) |
+ * | `saveStartList` | `POST …/divisions/:divisionId/rounds/:round/start-list` | the organizer or a director (TASK-247a) |
+ * | `seedStepladder` | `POST …/divisions/:divisionId/stepladder` | the organizer or a director; `Idempotency-Key` (TASK-247a) |
+ * | `recordStepladderGame` | `POST …/divisions/:divisionId/stepladder/games` | staff; `Idempotency-Key` (TASK-247a) |
  *
  * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
  * arrangement `event.actions.ts` has. A refusal comes back named: a `can()`
@@ -76,6 +80,11 @@ import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/serve
 import { COURT_GROUP_FIELD, courtGroupsFromBoxes } from '@/lib/tournament-court-groups';
 import { scoreReportOf, scoringDetailsOf } from '@/lib/tournament-scoring';
 import { scorecardInputOf } from '@/lib/tournament-scorecards';
+import {
+  courseFromForm,
+  startListFromForm,
+  stepladderGameFromForm,
+} from '@/lib/tournament-aggregate-console';
 import { accessToken } from '@/lib/server/session';
 import { manageTournament, publicTournament } from '@/lib/server/tournaments';
 
@@ -1236,6 +1245,144 @@ export async function recordScorecard(
     return scoringFromApi(error, 'The card could not be saved.');
   }
   revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* --------------------------------- TASK-247a: the golf and bowling console */
+
+const divisionPath = (tournamentId: string, divisionId: string): string =>
+  `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}`;
+
+/** The tournament and division a console form names, or `null`. */
+function divisionOf(form: FormData): { tournamentId: string; divisionId: string } | null {
+  const tournamentId = idOf(form, 'tournamentId');
+  const divisionId = idOf(form, 'divisionId');
+  return tournamentId === null || divisionId === null ? null : { tournamentId, divisionId };
+}
+
+/**
+ * TASK-247a (`TRN-10`, q1388): `PUT …/divisions/:divisionId/course` — a golf
+ * division's tee: its ratings and each hole's par and stroke index, read by the
+ * contracts' `GolfCourseSchema` before any request. The API refuses a card of
+ * the wrong length for the ruleset and a change once a card is recorded.
+ */
+export async function saveGolfCourse(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const scope = divisionOf(form);
+  if (scope === null) return failure('That division could not be found.');
+  const read = courseFromForm(form);
+  if (!read.ok) return invalid(read.paths, 'Check the highlighted boxes.');
+  try {
+    await call(
+      guarded.token,
+      'PUT',
+      `${divisionPath(scope.tournamentId, scope.divisionId)}/course`,
+      { course: read.value },
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The course could not be saved.');
+  }
+  revalidateTournament(scope.tournamentId);
+  return success(null);
+}
+
+/**
+ * TASK-247a (`TRN-10`, q1389, q1393): `POST …/rounds/:round/start-list` — tee
+ * times off one tee or two, a shotgun, or bowling squads on lane pairs. The
+ * first start is read in the tournament's own zone re-read from the API, never
+ * a zone the form sent. Entries are placed in draw-seed order by the API.
+ */
+export async function saveStartList(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const scope = divisionOf(form);
+  const round = RoundSchema.safeParse(field(form, 'round'));
+  if (scope === null) return failure('That division could not be found.');
+  if (!round.success) return invalid(['round'], 'Choose a round.');
+  const tournament = await publicTournament(scope.tournamentId);
+  if (tournament === null) return failure('That tournament could not be found.');
+  const read = startListFromForm(form, tournament.timezone);
+  if (!read.ok) return invalid(read.paths, 'Check the highlighted boxes.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${divisionPath(scope.tournamentId, scope.divisionId)}/rounds/${String(round.data)}/start-list`,
+      read.value,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The start list could not be made.');
+  }
+  revalidateTournament(scope.tournamentId);
+  return success(null);
+}
+
+/**
+ * TASK-247a (`TRN-10`, q1394): `POST …/stepladder` — seed a bowling stepladder
+ * from the complete qualifying leaderboard. A second press is refused
+ * `stepladder_exists`, so nothing is seeded twice.
+ */
+export async function seedStepladder(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const scope = divisionOf(form);
+  if (scope === null) return failure('That division could not be found.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${divisionPath(scope.tournamentId, scope.divisionId)}/stepladder`,
+      undefined,
+      idempotencyKey,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The stepladder could not be seeded.');
+  }
+  revalidateTournament(scope.tournamentId);
+  return success(null);
+}
+
+/**
+ * TASK-247a (`TRN-10`, q1394): `POST …/stepladder/games` — the next game's
+ * scratch pins for each side, the roll-off's winner on equal totals, and the
+ * stepladder's version as read (a stale write is `scorecard_stale`).
+ */
+export async function recordStepladderGame(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const scope = divisionOf(form);
+  if (scope === null) return failure('That division could not be found.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  const read = stepladderGameFromForm(form);
+  if (!read.ok) return invalid(read.paths, 'Check the highlighted boxes.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${divisionPath(scope.tournamentId, scope.divisionId)}/stepladder/games`,
+      read.value,
+      idempotencyKey,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The game could not be saved.');
+  }
+  revalidateTournament(scope.tournamentId);
   return success(null);
 }
 

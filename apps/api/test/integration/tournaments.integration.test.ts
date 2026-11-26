@@ -63,6 +63,8 @@
  * erased organizer's circuit is kept without them.
  * TASK-246a (`TRN-2`, `TRN-10`, q1386): the four R3 presets are listed published
  * at version 1 by the public ruleset read, each equal to its contracts preset.
+ * TASK-247a (`TRN-2`, `TRN-10`, q1403): the four R4 golf and bowling presets are
+ * listed the same way, parse with the strict union and name only `aggregate`.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -70,7 +72,9 @@ import { randomUUID } from 'node:crypto';
 import {
   BASKETBALL_FIBA_2026_PRESET,
   BASKETBALL_FIBA_3X3_2026_PRESET,
+  BOWLING_BAKER_2026_PRESET,
   BOWLING_USBC_2026_PRESET,
+  GOLF_SCRAMBLE_WHS_2024_PRESET,
   GOLF_WHS_2024_PRESET,
   PICKLEBALL_USAP_2026_PRESET,
   TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
@@ -1261,6 +1265,54 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       ['basketball_fiba_3x3_2026', 'published', null],
       ['volleyball_fivb_2025', 'published', null],
       ['volleyball_usav_2026', 'published', null],
+    ]);
+  });
+
+  /* ------------------------------------------------------- TASK-247a */
+
+  it('lists the golf and bowling rulesets published at version 1 (TASK-247a, q1403)', async () => {
+    const SEEDED = [
+      'bowling_baker_2026',
+      'bowling_usbc_2026',
+      'golf_scramble_whs_2024',
+      'golf_whs_2024',
+    ] as const;
+    // `GET /tournament-rulesets?sport=…` answers `reads.publishedRulesets(sport)`.
+    const seeded = async (sport: 'golf' | 'bowling') =>
+      (await reads.publishedRulesets(sport))
+        .filter((row) => row.version === 1 && (SEEDED as readonly string[]).includes(row.key))
+        .map((row) => ({
+          key: row.key,
+          settings: TournamentRulesetSettingsSchema.parse(row.settings),
+        }));
+    const golf = await seeded('golf');
+    const bowling = await seeded('bowling');
+    expect(golf.map((row) => row.key).toSorted()).toEqual([
+      'golf_scramble_whs_2024',
+      'golf_whs_2024',
+    ]);
+    expect(bowling.map((row) => row.key).toSorted()).toEqual([
+      'bowling_baker_2026',
+      'bowling_usbc_2026',
+    ]);
+    const byKey = new Map([...golf, ...bowling].map((row) => [row.key, row]));
+    expect(byKey.get('golf_whs_2024')?.settings).toEqual(GOLF_WHS_2024_PRESET);
+    expect(byKey.get('golf_scramble_whs_2024')?.settings).toEqual(GOLF_SCRAMBLE_WHS_2024_PRESET);
+    expect(byKey.get('bowling_usbc_2026')?.settings).toEqual(BOWLING_USBC_2026_PRESET);
+    expect(byKey.get('bowling_baker_2026')?.settings).toEqual(BOWLING_BAKER_2026_PRESET);
+    // The release before (TASK-247's) parses `aggregate` and nothing newer.
+    for (const row of byKey.values()) expect(row.settings.formats).toEqual(['aggregate']);
+
+    const rows = (await dataSource.query(
+      `SELECT key, status, created_by FROM tournament_rulesets
+        WHERE key = ANY($1::text[]) AND version = 1 ORDER BY key`,
+      [[...SEEDED]],
+    )) as { key: string; status: string; created_by: string | null }[];
+    expect(rows.map((row) => [row.key, row.status, row.created_by])).toEqual([
+      ['bowling_baker_2026', 'published', null],
+      ['bowling_usbc_2026', 'published', null],
+      ['golf_scramble_whs_2024', 'published', null],
+      ['golf_whs_2024', 'published', null],
     ]);
   });
 
