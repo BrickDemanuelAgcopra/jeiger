@@ -14,6 +14,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { headers } from 'next/headers';
+import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import {
   RULESET_SPORTS,
@@ -47,6 +48,8 @@ function dayIn(zone: string, days: number): string {
 }
 
 export default async function NewTournamentPage(): Promise<React.JSX.Element> {
+  // Per request: nothing here may run at build time, where no environment exists.
+  await connection();
   const sportFlags = RULESET_SPORTS.flatMap((sport) => {
     const flag = TOURNAMENT_SPORT_FLAGS[sport];
     return flag === undefined ? [] : [flag];
