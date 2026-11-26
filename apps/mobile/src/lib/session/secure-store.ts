@@ -93,6 +93,8 @@ const KEYS = {
   preference: (name: string): string => `jeiger.v1.pref.${name}`,
   roomSeat: (gameId: string): string => `jeiger.v1.rps_seat.${gameId}`,
   affiliateClicks: 'jeiger.v1.affiliate_clicks',
+  /** TASK-248 (q1402): a tournament's scores queued on this phone. */
+  offlineScores: (tournamentId: string): string => `jeiger.v1.trn_offline.${tournamentId}`,
 } as const;
 
 /**
@@ -246,6 +248,29 @@ export async function forgetRoomSeat(gameId: string): Promise<void> {
     await remove(KEYS.roomSeat(gameId));
   } catch {
     // An entry that outlives its room is refused by the server and then removed.
+  }
+}
+
+/** TASK-248 (q1402): a tournament's queued scores as stored (JSON), or `null` when none. */
+export async function loadOfflineScores(tournamentId: string): Promise<string | null> {
+  try {
+    return await read(KEYS.offlineScores(tournamentId));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keep a tournament's queued scores; `null` forgets them. A keychain that
+ * refuses loses the queue on this phone only: nothing was sent, and the player
+ * can enter the score again.
+ */
+export async function saveOfflineScores(tournamentId: string, value: string | null): Promise<void> {
+  try {
+    if (value === null) await remove(KEYS.offlineScores(tournamentId));
+    else await write(KEYS.offlineScores(tournamentId), value);
+  } catch {
+    // See above.
   }
 }
 

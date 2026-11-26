@@ -20,6 +20,7 @@ import {
 } from './primitives.js';
 import { DrawSourceSchema, TournamentMatchBracketSchema } from './tournament-draws.js';
 import { GrandFinalResetSchema, type GrandFinalReset } from './tournament-elimination.js';
+import { SwissSettingsSchema } from './tournament-swiss.js';
 import {
   RulesetStatusSchema,
   TournamentEntryKindSchema,
@@ -56,6 +57,8 @@ export const TOURNAMENT_STAGE_KINDS = [
   'pools',
   'single_elimination',
   'double_elimination',
+  // TASK-248 (q1396): one stage whose matches are written a round at a time by the organizer.
+  'swiss',
 ] as const;
 export const TournamentStageKindSchema = z.enum(TOURNAMENT_STAGE_KINDS);
 export type TournamentStageKind = z.infer<typeof TournamentStageKindSchema>;
@@ -134,6 +137,9 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
   'scorecard_recorded',
   'stepladder_seeded',
   'stepladder_game_recorded',
+  // TASK-248 (q1396, q1402): a Swiss round paired, a queued offline score applied or dismissed.
+  'swiss_round_paired',
+  'offline_score_resolved',
 ] as const;
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;
@@ -224,6 +230,8 @@ export const TournamentFormatSettingsSchema = z
     thirdPlace: z.boolean(),
     grandFinalReset: GrandFinalResetSchema.optional(),
     seeding: TournamentDivisionSeedingSchema.optional(),
+    /** TASK-248 (q1396): a `swiss` division's rounds, bye score and tie-breaks; required there. */
+    swiss: SwissSettingsSchema.optional(),
   })
   .strict();
 export type TournamentFormatSettings = z.infer<typeof TournamentFormatSettingsSchema>;
@@ -250,7 +258,17 @@ export function formatSettingsProblem(
   | 'reset_not_allowed'
   | 'seeding_not_allowed'
   | 'third_place_not_allowed'
+  | 'swiss_required'
+  | 'swiss_not_allowed'
+  | 'swiss_rounds_over_capacity'
   | null {
+  if (format === 'swiss') {
+    if (settings.swiss === undefined) return 'swiss_required';
+    // Every round pairs two different entries, so a full field meets at most capacity − 1 others.
+    if (settings.swiss.rounds > capacity - 1) return 'swiss_rounds_over_capacity';
+  } else if (settings.swiss !== undefined) {
+    return 'swiss_not_allowed';
+  }
   if (settings.grandFinalReset !== undefined && format !== 'double_elimination') {
     return 'reset_not_allowed';
   }
@@ -259,7 +277,10 @@ export function formatSettingsProblem(
   }
   // A double elimination's loser already plays on: there is no bronze match to add; an
   // aggregate division (TASK-247) plays no match at all.
-  if (settings.thirdPlace && (format === 'double_elimination' || format === 'aggregate')) {
+  if (
+    settings.thirdPlace &&
+    (format === 'double_elimination' || format === 'aggregate' || format === 'swiss')
+  ) {
     return 'third_place_not_allowed';
   }
   if (format === 'pools_knockout') {

@@ -133,9 +133,17 @@ describe('the fields a sport’s schema draws', () => {
     expect(fields.find((field) => field.name === 'pointCap')).toMatchObject({ nullable: true });
     // TASK-245a (q1375): a ruleset may offer double elimination, drawn from the catalogue.
     expect(fields.find((field) => field.name === 'formats')).toMatchObject({
-      options: ['round_robin', 'single_elimination', 'pools_knockout', 'double_elimination'],
+      // TASK-248 (q1396): and Swiss, the same way.
+      options: [
+        'round_robin',
+        'single_elimination',
+        'pools_knockout',
+        'double_elimination',
+        'swiss',
+      ],
     });
     expect(lib.choiceLabel('double_elimination')).toBe('double elimination');
+    expect(lib.choiceLabel('swiss')).toBe('swiss');
     expect(fields.find((field) => field.name === 'finalGamesPerMatch')).toMatchObject({
       options: [1, 3, 5],
       nullable: true,

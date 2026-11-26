@@ -46,6 +46,9 @@ import {
   TournamentRosterRoleSchema,
   TournamentInvitationClaimSchema,
   GRAND_FINAL_RESETS,
+  SWISS_ROUNDS_MAX,
+  SWISS_SETTINGS_DEFAULT,
+  SWISS_TIEBREAKS,
   TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FORMATS,
@@ -309,6 +312,9 @@ const DivisionInputSchema = z.object({
   // TASK-245a: a double elimination's grand final (q1375), a single elimination's seeding (q1374).
   grandFinalReset: z.enum(GRAND_FINAL_RESETS).optional(),
   seeding: z.enum(TOURNAMENT_DIVISION_SEEDINGS).optional(),
+  // TASK-248 (q1396): a Swiss division's rounds and what a bye scores.
+  swissRounds: z.coerce.number().int().min(1).max(SWISS_ROUNDS_MAX).optional(),
+  swissByeScore: z.enum(['0', '1']).optional(),
 });
 
 /**
@@ -342,10 +348,16 @@ export async function saveDivision(
     qualifiersPerPool: field(form, 'qualifiersPerPool'),
     grandFinalReset: field(form, 'grandFinalReset'),
     seeding: field(form, 'seeding'),
+    swissRounds: field(form, 'swissRounds'),
+    swissByeScore: field(form, 'swissByeScore'),
   });
   if (!parsed.success) {
     const paths = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
     return invalid(paths, 'Check the highlighted boxes.');
+  }
+  const swiss = parsed.data.format === 'swiss';
+  if (swiss && parsed.data.swissRounds === undefined) {
+    return invalid(['swissRounds'], 'A Swiss division needs its number of rounds.');
   }
   const pooled = parsed.data.format === 'pools_knockout';
   if (pooled && (parsed.data.pools === undefined || parsed.data.qualifiersPerPool === undefined)) {
@@ -375,13 +387,26 @@ export async function saveDivision(
     thirdPlace:
       form.get('thirdPlace') === 'on' &&
       parsed.data.format !== 'round_robin' &&
-      parsed.data.format !== 'double_elimination',
+      parsed.data.format !== 'double_elimination' &&
+      parsed.data.format !== 'swiss',
     // Each only where its format uses it; the API refuses it anywhere else.
     ...(parsed.data.format === 'double_elimination'
       ? { grandFinalReset: parsed.data.grandFinalReset ?? 'double' }
       : {}),
     ...(parsed.data.format === 'single_elimination'
       ? { seeding: parsed.data.seeding ?? 'standard' }
+      : {}),
+    // TASK-248: the tie-breaks ticked, in the catalogue's order.
+    ...(swiss
+      ? {
+          swiss: {
+            rounds: parsed.data.swissRounds ?? SWISS_SETTINGS_DEFAULT.rounds,
+            byeScore: parsed.data.swissByeScore === '0' ? 0 : 1,
+            tiebreaks: SWISS_TIEBREAKS.filter(
+              (tiebreak) => form.get(`tiebreak_${tiebreak}`) === 'on',
+            ),
+          },
+        }
       : {}),
     entryFeeMinor,
   };
@@ -1175,6 +1200,39 @@ export async function recordScorecard(
     );
   } catch (error) {
     return scoringFromApi(error, 'The card could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ------------------------------------------------------------- Swiss rounds */
+
+/**
+ * TASK-248 (`TRN-3`, q1396): the organizer or a director pairs the next Swiss
+ * round. The API pairs it from the scores as they stand and refuses
+ * (`swiss_round_not_ready`) while a match of the round before is open or when
+ * every round is paired; a second press answers the same refusal, so nothing
+ * is paired twice.
+ */
+export async function pairSwissRound(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const divisionId = idOf(form, 'divisionId');
+  if (tournamentId === null || divisionId === null) {
+    return failure('That division could not be found.');
+  }
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/swiss/rounds`,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The round could not be paired. Try again.');
   }
   revalidateTournament(tournamentId);
   return success(null);

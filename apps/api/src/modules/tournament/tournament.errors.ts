@@ -106,7 +106,19 @@ export type TournamentRefusal =
   | 'stepladder_exists'
   | 'stepladder_not_ready'
   /** TASK-247 (q1394): a stepladder game with equal totals names its roll-off winner. */
-  | 'invalid_stepladder_game';
+  | 'invalid_stepladder_game'
+  /** TASK-248 (q1396): the act is a Swiss division's and this one is not Swiss. */
+  | 'not_swiss'
+  /** TASK-248 (q1396): a round is paired only once the one before is final, and only so many. */
+  | 'swiss_round_not_ready'
+  /** TASK-248 (q1400): a circuit request the rules refuse (`details.problem`). */
+  | 'invalid_circuit'
+  /** TASK-248 (q1401): the venue league is not the organizer's, or cannot be read here. */
+  | 'venue_league_invalid'
+  /** TASK-248 (q1402): a replay batch or a resolution that is not well formed. */
+  | 'invalid_offline_score'
+  /** TASK-248 (q1402): a queued score already resolved, or not a conflict. */
+  | 'offline_score_closed';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -126,6 +138,8 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'scorecard_stale',
   'stepladder_exists',
   'stepladder_not_ready',
+  'swiss_round_not_ready',
+  'offline_score_closed',
 ]);
 
 export class TournamentRejectedError extends Error {

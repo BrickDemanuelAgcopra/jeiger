@@ -854,6 +854,35 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournaments_swiss',
+    description:
+      'Swiss divisions (TASK-248, R5): a set number of rounds paired by score a round at a time ' +
+      'by the organizer, never a rematch while another pairing exists, with Buchholz, ' +
+      'Median-Buchholz and Sonneborn-Berger tie-breaks. Asked when a Swiss division is made and ' +
+      'when a round is paired. Off: no Swiss division is created or paired.',
+    source: 'PRD TRN-3; PRD §12 q1396–q1398; PDD §8.14',
+    gates: [],
+  }),
+  define({
+    key: 'tournaments_circuits',
+    description:
+      'Season circuits (TASK-248, R5): an organizer links divisions of their tournaments into one ' +
+      'season, optionally on a venue league, and players earn points per finishing place from ' +
+      'the circuit’s own points schedule. Off: no circuit is created or shown.',
+    source: 'PRD TRN-3; PRD §12 q1400, q1401; PDD §8.14',
+    gates: [],
+  }),
+  define({
+    key: 'tournaments_offline_scoring',
+    description:
+      'Offline score replay (TASK-248, R5): scores a phone queued without a connection are ' +
+      'replayed with their client id and the match version they were entered on; a conflict is ' +
+      'kept for the organizer to apply or dismiss, never overwritten. Off: the replay is refused ' +
+      'and the phone keeps its queue.',
+    source: 'PRD TRN-6, TRN-7; PRD §12 q1402; PDD §8.14',
+    gates: [],
+  }),
+  define({
     key: 'venue_rain_checks',
     description:
       'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +

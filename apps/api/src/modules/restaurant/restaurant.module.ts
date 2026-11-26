@@ -131,6 +131,8 @@ import { AdminVenueBookingsController } from './admin-venue-bookings.controller.
 import { VenueBookingsController } from './venue-bookings.controller.js';
 import { VenueOccupancyProvider } from './venue-occupancy.provider.js';
 import { VENUE_BOOKING_FACTS } from './venue-booking-facts.port.js';
+import { VENUE_LEAGUE_FACTS } from './venue-league-facts.port.js';
+import { VenueLeagueFactsProvider } from './venue-league-facts.provider.js';
 import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
 import { RestaurantAnalyticsSource } from './analytics/restaurant-analytics.source.js';
 import { FloorService } from './guest-manager/floor.service.js';
@@ -293,12 +295,16 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     // P77 · `CS-8`: whether the venue accepted, for the settlement's payout and deposit.
     VenueBookingFactsProvider,
     { provide: VENUE_BOOKING_FACTS, useExisting: VenueBookingFactsProvider },
+    // TASK-248 (q1401): who organizes a league, for a tournament circuit that names it.
+    VenueLeagueFactsProvider,
+    { provide: VENUE_LEAGUE_FACTS, useExisting: VenueLeagueFactsProvider },
     // Registered into `DataRightsRegistry` in its own `onModuleInit`. Injected by nothing.
     RestaurantDataRightsContributor,
   ],
   exports: [
     VENUE_OCCUPANCY,
     VENUE_BOOKING_FACTS,
+    VENUE_LEAGUE_FACTS,
     // For `RestaurantJobsModule` alone (see the header).
     ReservationService,
     WaitlistService,

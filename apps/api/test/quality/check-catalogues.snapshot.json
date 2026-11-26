@@ -492,7 +492,9 @@
     "start_list_set",
     "scorecard_recorded",
     "stepladder_seeded",
-    "stepladder_game_recorded"
+    "stepladder_game_recorded",
+    "swiss_round_paired",
+    "offline_score_resolved"
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],
@@ -504,7 +506,8 @@
     "single_elimination",
     "pools_knockout",
     "double_elimination",
-    "aggregate"
+    "aggregate",
+    "swiss"
   ],
   "TOURNAMENT_MATCH_BRACKETS": ["winners", "losers", "grand_final"],
   "TOURNAMENT_MATCH_STATUSES": [
@@ -519,6 +522,8 @@
   ],
   "TOURNAMENT_MEMBER_ROLES": ["captain", "partner", "player", "coach"],
   "TOURNAMENT_MEMBER_STATUSES": ["invited", "accepted", "declined"],
+  "TOURNAMENT_OFFLINE_CONFLICTS": ["stale_version", "already_final", "match_changed"],
+  "TOURNAMENT_OFFLINE_SCORE_STATUSES": ["applied", "matched", "conflict", "resolved", "dismissed"],
   "TOURNAMENT_ORGANIZER_STANDINGS": ["good", "past_due"],
   "TOURNAMENT_PAYMENT_RAILS": ["card", "offline", "comp"],
   "TOURNAMENT_PAYMENT_STATES": [
@@ -540,7 +545,13 @@
     "bowling"
   ],
   "TOURNAMENT_STAFF_ROLES": ["director", "scorer", "check_in"],
-  "TOURNAMENT_STAGE_KINDS": ["round_robin", "pools", "single_elimination", "double_elimination"],
+  "TOURNAMENT_STAGE_KINDS": [
+    "round_robin",
+    "pools",
+    "single_elimination",
+    "double_elimination",
+    "swiss"
+  ],
   "TOURNAMENT_STAGE_STATUSES": ["pending", "generated", "complete"],
   "TOURNAMENT_STATUSES": [
     "draft",

@@ -37,6 +37,11 @@
  *   log; the match rows carry no account. The export lists the rows they wrote,
  *   with the reason they gave.
  *
+ * - TASK-248 (q1400, q1402): a circuit they organize forgets its organizer and
+ *   is kept (`retained`) — its players' season hangs off it; a score they queued
+ *   offline, or a conflict they resolved, forgets them and is kept beside the
+ *   result log it explains. The export lists both.
+ *
  * ## Why this module is in `api-worker.module.ts`
  *
  * CLAUDE.md: "a module absent from `api-worker.module.ts` is a module whose rows
@@ -87,6 +92,19 @@ export interface TournamentExport {
     readonly games: unknown;
     readonly reason: string | null;
     readonly createdAt: string;
+  }[];
+  /** TASK-248: the circuits they organize. */
+  readonly circuits: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly createdAt: string;
+  }[];
+  /** TASK-248: the scores they queued offline, and what became of each. */
+  readonly offlineScores: readonly {
+    readonly matchId: string;
+    readonly status: string;
+    readonly report: unknown;
+    readonly recordedAt: string;
   }[];
 }
 
@@ -252,6 +270,25 @@ export class TournamentDataRightsContributor implements OnModuleInit {
       );
       // TASK-247: the cards and stepladders this account recorded stand, without its id.
       const cards = await this.scorecards.detachRecorder(db, userId);
+      // TASK-248: circuits stand without their organizer; queued scores without their sender.
+      const circuits = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_circuits SET organizer_user_id = NULL
+            WHERE organizer_user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
+      );
+      const offline = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_offline_scores
+              SET user_id = CASE WHEN user_id = $1 THEN NULL ELSE user_id END,
+                  resolved_by = CASE WHEN resolved_by = $1 THEN NULL ELSE resolved_by END
+            WHERE user_id = $1 OR resolved_by = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
+      );
       return {
         removed: {
           tournament_staff: staff,
@@ -271,6 +308,8 @@ export class TournamentDataRightsContributor implements OnModuleInit {
           tournament_results: results,
           tournament_fee_bills: bills,
           tournament_scorecards: cards,
+          tournament_circuits: circuits,
+          tournament_offline_scores: offline,
         },
       };
     });
@@ -295,7 +334,28 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         WHERE actor_user_id = $1 ORDER BY created_at, id`,
       [userId],
     )) as Raw[];
+    const circuits = (await db.query(
+      `SELECT id, name, created_at FROM tournament_circuits
+        WHERE organizer_user_id = $1 ORDER BY created_at, id`,
+      [userId],
+    )) as Raw[];
+    const offline = (await db.query(
+      `SELECT match_id, status, report, recorded_at FROM tournament_offline_scores
+        WHERE user_id = $1 ORDER BY created_at, id`,
+      [userId],
+    )) as Raw[];
     return {
+      circuits: circuits.map((row) => ({
+        id: String(row['id']),
+        name: String(row['name']),
+        createdAt: new Date(row['created_at'] as string | Date).toISOString(),
+      })),
+      offlineScores: offline.map((row) => ({
+        matchId: String(row['match_id']),
+        status: String(row['status']),
+        report: row['report'] ?? null,
+        recordedAt: new Date(row['recorded_at'] as string | Date).toISOString(),
+      })),
       entries: rows.map((row) => ({
         entry: entryView(row.entry, members, row.tournamentId, payments),
         tournamentTitle: row.tournamentTitle,

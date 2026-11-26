@@ -10,6 +10,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsEmail,
@@ -34,6 +35,8 @@ import {
   GRAND_FINAL_RESETS,
   MATCH_OUTCOMES,
   RULESET_STATUSES,
+  SWISS_ROUNDS_MAX,
+  SWISS_TIEBREAKS,
   TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_COURT_LABEL_MAX,
   TOURNAMENT_SCHEDULE_BATCH_MAX,
@@ -53,6 +56,7 @@ import {
   type MatchOutcome,
   type MatchSide,
   type RulesetStatus,
+  type SwissTiebreak,
   type TournamentDivisionSeeding,
   type TournamentEntryKind,
   type TournamentFeePayer,
@@ -329,6 +333,29 @@ export class UpdateTournamentDto {
   rulesetId?: string;
 }
 
+/**
+ * TASK-248 (q1396): a Swiss division's rounds, what a bye scores and the
+ * tie-break order (`SwissSettingsSchema`).
+ */
+export class TournamentSwissSettingsDto {
+  @ApiProperty({ minimum: 1, maximum: SWISS_ROUNDS_MAX })
+  @IsInt()
+  @Min(1)
+  @Max(SWISS_ROUNDS_MAX)
+  rounds!: number;
+
+  @ApiProperty({ enum: [0, 1], description: '1: a bye scores as a win; 0: it scores nothing.' })
+  @IsIn([0, 1])
+  byeScore!: 0 | 1;
+
+  @ApiProperty({ enum: SWISS_TIEBREAKS, isArray: true, maxItems: SWISS_TIEBREAKS.length })
+  @IsArray()
+  @ArrayMaxSize(SWISS_TIEBREAKS.length)
+  @ArrayUnique()
+  @IsIn(SWISS_TIEBREAKS, { each: true })
+  tiebreaks!: SwissTiebreak[];
+}
+
 export class TournamentDivisionDto {
   @ApiProperty({ minLength: 1, maxLength: 80 })
   @IsString()
@@ -377,6 +404,15 @@ export class TournamentDivisionDto {
   @IsOptional()
   @IsIn(TOURNAMENT_DIVISION_SEEDINGS)
   seeding?: TournamentDivisionSeeding;
+
+  @ApiPropertyOptional({
+    type: TournamentSwissSettingsDto,
+    description: '`swiss` only, and required there (TASK-248, q1396).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TournamentSwissSettingsDto)
+  swiss?: TournamentSwissSettingsDto;
 
   @ApiProperty({ minimum: 2, maximum: 1024 })
   @IsInt()
@@ -443,6 +479,15 @@ export class UpdateTournamentDivisionDto {
   @IsOptional()
   @IsIn(TOURNAMENT_DIVISION_SEEDINGS)
   seeding?: TournamentDivisionSeeding;
+
+  @ApiPropertyOptional({
+    type: TournamentSwissSettingsDto,
+    description: '`swiss` only, and required there (TASK-248, q1396).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TournamentSwissSettingsDto)
+  swiss?: TournamentSwissSettingsDto;
 
   @ApiPropertyOptional({ minimum: 2, maximum: 1024 })
   @IsOptional()

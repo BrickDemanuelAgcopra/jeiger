@@ -392,4 +392,20 @@ export class TournamentMatchStore {
       status,
     ]);
   }
+
+  /** TASK-248: a stage's `settings` jsonb as stored (a Swiss stage's rounds and byes). */
+  async stageSettings(db: Db, stageId: string): Promise<unknown> {
+    const rows = (await db.query(`SELECT settings FROM tournament_stages WHERE id = $1`, [
+      stageId,
+    ])) as Raw[];
+    return rows[0]?.['settings'] ?? null;
+  }
+
+  /** TASK-248: replaces a stage's `settings` (a Swiss stage after a round is paired). */
+  async setStageSettings(db: Db, stageId: string, settings: unknown): Promise<void> {
+    await db.query(`UPDATE tournament_stages SET settings = $2::jsonb WHERE id = $1`, [
+      stageId,
+      JSON.stringify(settings),
+    ]);
+  }
 }

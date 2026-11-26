@@ -20,6 +20,8 @@ import {
   TournamentBrowsePageSchema,
   TournamentEntryViewSchema,
   TournamentLeaderboardViewSchema,
+  TournamentMatchDetailViewSchema,
+  TournamentOfflineReplayViewSchema,
   TournamentPublicEntryViewSchema,
   TournamentScorecardViewSchema,
   TournamentScorecardsViewSchema,
@@ -29,6 +31,9 @@ import {
   type TournamentBrowsePage,
   type TournamentEntryView,
   type TournamentLeaderboardView,
+  type TournamentMatchDetailView,
+  type TournamentOfflineReplayView,
+  type TournamentOfflineScoreItem,
   type TournamentScorecardInput,
   type TournamentScorecardView,
   type TournamentScorecardsView,
@@ -343,5 +348,30 @@ export async function recordScorecard(
       body: input,
     },
     TournamentScorecardViewSchema,
+  );
+}
+
+/* ------------------------------------------------- offline scores (TASK-248) */
+
+/** `GET /tournaments/:id/matches` — the viewer's own matches (staff: every match). */
+export async function myMatches(
+  tournamentId: string,
+): Promise<Read<readonly TournamentMatchDetailView[]>> {
+  return read(`${base(tournamentId)}/matches`, z.array(TournamentMatchDetailViewSchema));
+}
+
+/**
+ * `POST /tournaments/:id/offline-scores` — replay the scores queued on this
+ * phone. Each item is answered on its own (applied, matched, a conflict kept
+ * for the organizer, or refused); a replay of an item already received
+ * records nothing (its client id), so a retry after a lost answer is safe.
+ */
+export async function replayOfflineScores(
+  tournamentId: string,
+  items: readonly TournamentOfflineScoreItem[],
+): Promise<TournamentOfflineReplayView> {
+  return api(
+    { method: 'POST', path: `${base(tournamentId)}/offline-scores`, body: { items } },
+    TournamentOfflineReplayViewSchema,
   );
 }

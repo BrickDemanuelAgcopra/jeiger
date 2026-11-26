@@ -147,3 +147,19 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   to widen for older apps. When the port another module owns cannot model the subject (the tee sheet sells
   to an event's venue booking; a tournament has none), keep the allocation pure in the tournament module and
   record the port integration as a question and a follow-up, rather than bending the other module.
+- **A pairing with a promise is a matching with a look-ahead, and a queued write is answered by the state it meets
+  (TASK-248, q1396–q1402).** "Never X while another way exists" is not a greedy rule's to keep: guide the greedy
+  pass by an **exact count** (`maximumMatchingSize`, Edmonds' blossom) and take, at each step, the first
+  preferred choice that keeps the optimum reachable (`pairFewestRepeats`) — then the promise is a theorem, and
+  the test is a fast-check property against **brute force on small n**, never a few hand-picked rounds. Swiss
+  and rotating partners share it; any later "fewest repeats" (opponents, courts) should too. A format that is
+  **paired later** draws an empty stage at the lock and writes each round's matches with **seed sources** under
+  `matchesLockKey`, so `planSeats` never moves them and a result and a pairing cannot interleave; the stage's
+  progress (`roundsPaired`, byes) is its `settings` jsonb, and `advance` must not call such a stage complete
+  while rounds are left. A **queued write from a client that was offline** carries a client id (idempotency),
+  what it saw (entries, the latest result id — the row's `version` is on no wire a strict client parses, so
+  never widen a view to carry it), and is judged **under the row's lock against the state it meets**
+  (`offlineScoreVerdict`): apply through the normal path in the same transaction, recognise the same result,
+  or keep a conflict for a person — never overwrite; a refusal rolls back so the id stays free. A link into
+  another module's table (`venue_leagues`) is an id with **no foreign key**, checked through a narrow
+  read-only port the owner exports and injected `@Optional()`, refusing when absent rather than guessing.

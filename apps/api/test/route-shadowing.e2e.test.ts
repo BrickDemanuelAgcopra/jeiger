@@ -136,6 +136,18 @@ describe('the shipped router', () => {
     expect(owners('PUT tournaments/:p/divisions/:p/scorecards/:p/rounds/:p')).toEqual(['record']);
     expect(owners('POST tournaments/:p/divisions/:p/stepladder')).toEqual(['seedStepladder']);
     expect(owners('POST tournaments/:p/divisions/:p/stepladder/games')).toEqual(['stepladderGame']);
+    // TASK-248: Swiss rounds, offline score replay and circuits.
+    expect(owners('GET tournaments/:p/divisions/:p/swiss')).toEqual(['view']);
+    expect(owners('POST tournaments/:p/divisions/:p/swiss/rounds')).toEqual(['pair']);
+    expect(owners('POST tournaments/:p/offline-scores')).toEqual(['replay']);
+    expect(owners('GET tournaments/:p/offline-scores')).toEqual(['list']);
+    expect(owners('POST tournaments/:p/offline-scores/:p/resolve')).toEqual(['resolve']);
+    expect(owners('POST tournament-circuits')).toEqual(['create']);
+    expect(owners('GET tournament-circuits/:p')).toEqual(['view']);
+    expect(owners('PUT tournament-circuits/:p')).toEqual(['update']);
+    expect(owners('POST tournament-circuits/:p/stops')).toEqual(['addStop']);
+    expect(owners('DELETE tournament-circuits/:p/stops/:p')).toEqual(['removeStop']);
+    expect(owners('GET me/tournament-circuits')).toEqual(['mine']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

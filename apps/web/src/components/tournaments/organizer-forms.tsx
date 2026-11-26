@@ -15,6 +15,9 @@ import { useTranslations } from 'next-intl';
 import { Button, Checkbox, Input, Select } from '@jeiger/ui';
 import {
   GRAND_FINAL_RESETS,
+  SWISS_ROUNDS_MAX,
+  SWISS_SETTINGS_DEFAULT,
+  SWISS_TIEBREAKS,
   TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FORMATS,
@@ -431,7 +434,46 @@ export function DivisionForm(props: DivisionFormProps): React.JSX.Element {
           }))}
         />
       ) : null}
-      {format === 'round_robin' || format === 'double_elimination' ? null : (
+      {format === 'swiss' ? (
+        <fieldset className="flex flex-col gap-2" data-testid="swiss-settings">
+          <legend className="text-sm font-semibold">{t('swiss')}</legend>
+          <Input
+            name="swissRounds"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={SWISS_ROUNDS_MAX}
+            label={t('swissRounds')}
+            hint={t('swissRoundsHint')}
+            defaultValue={String(
+              division?.formatSettings.swiss?.rounds ?? SWISS_SETTINGS_DEFAULT.rounds,
+            )}
+            error={errorFor('swissRounds')}
+          />
+          <Select
+            name="swissByeScore"
+            label={t('swissByeScore')}
+            defaultValue={String(
+              division?.formatSettings.swiss?.byeScore ?? SWISS_SETTINGS_DEFAULT.byeScore,
+            )}
+            options={[
+              { value: '1', label: t('swissByeWin') },
+              { value: '0', label: t('swissByeNothing') },
+            ]}
+          />
+          {SWISS_TIEBREAKS.map((tiebreak) => (
+            <Checkbox
+              key={tiebreak}
+              name={`tiebreak_${tiebreak}`}
+              defaultChecked={(
+                division?.formatSettings.swiss?.tiebreaks ?? SWISS_SETTINGS_DEFAULT.tiebreaks
+              ).includes(tiebreak)}
+              label={t(`swissTiebreaks.${tiebreak}`)}
+            />
+          ))}
+        </fieldset>
+      ) : null}
+      {format === 'round_robin' || format === 'double_elimination' || format === 'swiss' ? null : (
         <Checkbox
           name="thirdPlace"
           defaultChecked={division?.formatSettings.thirdPlace ?? false}

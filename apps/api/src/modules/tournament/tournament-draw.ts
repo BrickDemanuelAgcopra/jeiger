@@ -16,6 +16,10 @@
  * (`ustaDrawSheet`), its organizer-set seeds counted against `ustaMaxSeeds` and
  * the lot's seed stored in the stage's settings, so the sheet can be drawn
  * again from what is stored (q1374).
+ *
+ * **TASK-248.** A `swiss` division draws one empty stage holding its rounds,
+ * bye score and tie-breaks (`SwissStageSettings`); its rounds are paired later,
+ * one at a time (q1396).
  */
 
 import {
@@ -31,6 +35,7 @@ import {
   type DrawSource,
   type EliminationMatch,
   type RoundRobinRound,
+  type SwissStageSettings,
   type TournamentFormat,
   type TournamentFormatSettings,
   type TournamentMatchBracket,
@@ -218,6 +223,19 @@ export function planDivisionDraw(
     // leaderboard (`TournamentScorecardService`), so the lock writes no stage.
     case 'aggregate':
       return [];
+    // TASK-248 (q1396): a Swiss stage is written empty — the organizer pairs each round once the
+    // one before is final (`TournamentSwissService.pairRound`), from the scores as they stand.
+    case 'swiss': {
+      if (settings.swiss === undefined) throw new RangeError('a Swiss division names its rounds');
+      const stage: SwissStageSettings = {
+        rounds: settings.swiss.rounds,
+        byeScore: settings.swiss.byeScore,
+        tiebreaks: [...settings.swiss.tiebreaks],
+        roundsPaired: 0,
+        byes: [],
+      };
+      return [{ ordinal: 1, kind: 'swiss', status: 'generated', settings: stage, matches: [] }];
+    }
     case 'pools_knockout': {
       if (settings.pools === null || settings.qualifiersPerPool === null) {
         throw new RangeError('a pools division names its pools and qualifiers');

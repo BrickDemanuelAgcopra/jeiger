@@ -53,6 +53,14 @@
  * fixture, the scores CHECK refuses 301, the new audit actions pass their
  * CHECK, and erasure detaches the recorder; a bowling stepladder is seeded once from
  * the handicap leaderboard and its game appended in jsonb.
+ *
+ * TASK-248 (`TRN-3`, `TRN-6`, q1396–q1402): a Swiss division (the widened format
+ * and stage CHECKs) is paired over three rounds with no rematch, its byes and
+ * rounds kept in the stage's settings jsonb and every pairing audited; a queued
+ * offline score is applied once by its client id (a replay records nothing), a
+ * stale one is kept as a conflict the CHECKs describe, and a refused one rolls
+ * back with nothing stored; a circuit scores a finished stop's players and an
+ * erased organizer's circuit is kept without them.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -60,6 +68,9 @@ import { randomUUID } from 'node:crypto';
 import {
   BOWLING_USBC_2026_PRESET,
   GOLF_WHS_2024_PRESET,
+  PICKLEBALL_USAP_2026_PRESET,
+  TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
+  pairKey,
   TENNIS_USTA_FAC_2025_PRESET,
   VOLLEYBALL_USAV_2026_PRESET,
   TournamentRulesetSettingsSchema,
@@ -67,6 +78,7 @@ import {
   ustaDrawSheet,
   type ConfigKey,
   type FlagKey,
+  type MatchReport,
 } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -74,6 +86,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { TournamentStore } from '../../src/modules/tournament/tournament.store.js';
 import { TournamentAdmissionService } from '../../src/modules/tournament/tournament-admission.service.js';
+import { TournamentCircuitService } from '../../src/modules/tournament/tournament-circuit.service.js';
+import { TournamentCircuitStore } from '../../src/modules/tournament/tournament-circuit.store.js';
+import { TournamentOfflineScoreService } from '../../src/modules/tournament/tournament-offline.service.js';
+import { TournamentOfflineStore } from '../../src/modules/tournament/tournament-offline.store.js';
+import { TournamentSwissService } from '../../src/modules/tournament/tournament-swiss.service.js';
 import { TournamentFeeBillService } from '../../src/modules/tournament/tournament-fee-bill.service.js';
 import { TournamentFeeBillStore } from '../../src/modules/tournament/tournament-fee-bill.store.js';
 import {
@@ -141,6 +158,22 @@ const straightSets = (side: 'a' | 'b') => ({
   winner: null,
 });
 
+/** TASK-248: a score queued offline against a match as the phone showed it. */
+const queuedItem = (
+  match:
+    | { readonly id: string; readonly entryA: string | null; readonly entryB: string | null }
+    | undefined,
+  report: MatchReport,
+) => ({
+  clientId: randomUUID(),
+  matchId: match?.id ?? '',
+  seenResultId: null,
+  entryA: match?.entryA ?? '',
+  entryB: match?.entryB ?? '',
+  report,
+  recordedAt: '2026-12-01T11:00:00.000Z',
+});
+
 const playerActor = (userId: string): TournamentActor => ({
   userId,
   entitlement: { userId, audience: 'consumer' },
@@ -189,6 +222,10 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
   let scoring: TournamentMatchService;
   let roster: TournamentRosterService;
   let scorecards: TournamentScorecardService;
+  // TASK-248.
+  let swiss: TournamentSwissService;
+  let offline: TournamentOfflineScoreService;
+  let circuits: TournamentCircuitService;
   /** TASK-244i: every trigger the real notifier enqueued, as the engine received it. */
   const triggers: {
     templateKey: string;
@@ -228,6 +265,10 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       // TASK-247: golf and bowling, for the aggregate divisions.
       'tournaments_golf',
       'tournaments_bowling',
+      // TASK-248: Swiss, offline replay and circuits.
+      'tournaments_swiss',
+      'tournaments_offline_scoring',
+      'tournaments_circuits',
     ]);
     const gate = new TournamentGate(
       { can: async () => ({ allowed: true }) } as never,
@@ -303,6 +344,21 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       store,
       new TournamentScorecardStore(dataSource),
       gate,
+    );
+    swiss = new TournamentSwissService(store, matchStore, gate);
+    offline = new TournamentOfflineScoreService(
+      store,
+      matchStore,
+      new TournamentOfflineStore(dataSource),
+      scoring,
+      gate,
+    );
+    circuits = new TournamentCircuitService(
+      new TournamentCircuitStore(dataSource),
+      store,
+      matchStore,
+      gate,
+      null,
     );
     contributor = new TournamentDataRightsContributor(
       { register: () => undefined } as never,
@@ -1710,6 +1766,219 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     ).rejects.toMatchObject({ reason: 'transition' });
   });
 
+  /** TASK-248: a pickleball ruleset that offers Swiss, published as an administrator would. */
+  async function swissRuleset(): Promise<string> {
+    const [row] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ('pickleball', $1, 1, 'Pickleball Swiss', $2::jsonb, 'published', now())
+       RETURNING id`,
+      [
+        `pickleball_swiss_${randomUUID().slice(0, 8)}`,
+        JSON.stringify({
+          ...PICKLEBALL_USAP_2026_PRESET,
+          formats: [...PICKLEBALL_USAP_2026_PRESET.formats, 'swiss'],
+        }),
+      ],
+    )) as { id: string }[];
+    return row?.id ?? '';
+  }
+
+  /** TASK-248: side A's player reports a 2–0 for `side`, side B's confirms it. */
+  async function playOut(tournamentId: string, matchId: string, side: 'a' | 'b'): Promise<void> {
+    const match = await matchStore.matchById(matchStore.pool, tournamentId, matchId);
+    const captainOf = async (entryId: string | null | undefined) =>
+      (await store.entryById(store.pool, entryId ?? ''))?.captainUserId ?? '';
+    await scoring.report(
+      playerActor(await captainOf(match?.entryA)),
+      tournamentId,
+      matchId,
+      twoNil(side),
+      NOW,
+    );
+    await scoring.confirm(playerActor(await captainOf(match?.entryB)), tournamentId, matchId, NOW);
+  }
+
+  it('TASK-248: pairs a Swiss division over three rounds with no rematch (acceptance)', async () => {
+    const rulesetId = await swissRuleset();
+    const created = await organizer.create(actor, {
+      sport: 'pickleball',
+      title: `Swiss ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T22:00:00.000Z'),
+      rulesetId,
+    });
+    const withDivision = await organizer.addDivision(actor, created.id, {
+      name: 'Swiss singles',
+      entryKind: 'singles',
+      format: 'swiss',
+      formatSettings: {
+        pools: null,
+        qualifiersPerPool: null,
+        thirdPlace: false,
+        swiss: { rounds: 3, byeScore: 1, tiebreaks: ['median_buchholz', 'buchholz'] },
+      },
+      capacity: 8,
+      entryFeeMinor: 0,
+    });
+    const divisionId = withDivision.divisions[0]?.id ?? '';
+    expect(withDivision.divisions[0]?.formatSettings.swiss?.rounds).toBe(3);
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    for (let count = 0; count < 5; count += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      await registration.register(entrant(randomUUID()), created.id, divisionId, {}, NOW);
+    }
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    const [stage] = await store.stagesOf(store.pool, divisionId);
+    expect(stage).toMatchObject({ kind: 'swiss', status: 'generated' });
+
+    const pairs = new Set<string>();
+    for (let round = 1; round <= 3; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- rounds in order
+      await swiss.pairRound(actor, created.id, divisionId);
+      // oxlint-disable-next-line no-await-in-loop -- rounds in order
+      const rows = (await matchStore.matchesOfDivision(matchStore.pool, divisionId)).filter(
+        (row) => row.round === round,
+      );
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        const key = pairKey(row.entryA ?? '', row.entryB ?? '');
+        expect(pairs.has(key)).toBe(false);
+        pairs.add(key);
+        // oxlint-disable-next-line no-await-in-loop -- one match at a time
+        await playOut(created.id, row.id, 'a');
+      }
+    }
+    const [settings] = (await dataSource.query(
+      `SELECT settings, status FROM tournament_stages WHERE id = $1`,
+      [stage?.id],
+    )) as { settings: { roundsPaired: number; byes: { entryId: string }[] }; status: string }[];
+    expect(settings?.settings.roundsPaired).toBe(3);
+    expect(new Set(settings?.settings.byes.map((bye) => bye.entryId)).size).toBe(3);
+    expect(settings?.status).toBe('complete');
+    const audited = (await dataSource.query(
+      `SELECT count(*)::int AS n FROM tournament_audit
+        WHERE tournament_id = $1 AND action = 'swiss_round_paired'`,
+      [created.id],
+    )) as { n: number }[];
+    expect(audited[0]?.n).toBe(3);
+    const view = await swiss.view(created.id, divisionId, {});
+    expect(view).toMatchObject({ complete: true, nextRoundReady: false, roundsPaired: 3 });
+    expect(view.rows.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5]);
+    await expect(swiss.pairRound(actor, created.id, divisionId)).rejects.toMatchObject({
+      reason: 'swiss_round_not_ready',
+    });
+  });
+
+  it('TASK-248: replays an offline score once, keeps a stale one, and stores nothing refused', async () => {
+    const [ana, ben, cy] = [randomUUID(), randomUUID(), randomUUID()];
+    const t = await drawnSingles('round_robin', [[ana, ben, cy]]);
+    const [first, second, third] = await matchStore.matchesOfTournament(matchStore.pool, t.id);
+    const captainOf = async (entryId: string | null | undefined) =>
+      (await store.entryById(store.pool, entryId ?? ''))?.captainUserId ?? '';
+
+    // Applied once, by its client id.
+    const queued = queuedItem(first, twoNil('a'));
+    const sender = playerActor(await captainOf(first?.entryA));
+    const applied = await offline.replay(sender, t.id, { items: [queued] }, NOW);
+    expect(applied.results[0]).toMatchObject({ status: 'applied', conflict: null });
+    const again = await offline.replay(sender, t.id, { items: [queued] }, NOW);
+    expect(again.results[0]).toMatchObject({ status: 'applied' });
+    expect(await matchStore.resultsOf(matchStore.pool, [first?.id ?? ''])).toHaveLength(1);
+
+    // A different result reported since: kept as a conflict, the match untouched.
+    await scoring.report(
+      playerActor(await captainOf(second?.entryB)),
+      t.id,
+      second?.id ?? '',
+      twoNil('b'),
+      NOW,
+    );
+    const stale = await offline.replay(
+      playerActor(await captainOf(second?.entryA)),
+      t.id,
+      { items: [queuedItem(second, twoNil('a'))] },
+      NOW,
+    );
+    expect(stale.results[0]).toMatchObject({ status: 'conflict', conflict: 'stale_version' });
+    expect(await matchStore.resultsOf(matchStore.pool, [second?.id ?? ''])).toHaveLength(1);
+    const conflicts = await offline.list(actor, t.id, 'conflict');
+    expect(conflicts.map((row) => [row.matchId, row.conflict])).toEqual([
+      [second?.id, 'stale_version'],
+    ]);
+
+    // Refused: the transaction rolls back, so the client id is free for a fixed copy.
+    const illegal = queuedItem(third, {
+      outcome: 'played',
+      games: [{ a: 11, b: 10 }],
+      winner: null,
+    });
+    const refused = await offline.replay(
+      playerActor(await captainOf(third?.entryA)),
+      t.id,
+      { items: [illegal] },
+      NOW,
+    );
+    expect(refused.results[0]).toMatchObject({ status: 'refused', error: 'invalid_score' });
+    const kept = (await dataSource.query(
+      `SELECT count(*)::int AS n FROM tournament_offline_scores WHERE client_id = $1`,
+      [illegal.clientId],
+    )) as { n: number }[];
+    expect(kept[0]?.n).toBe(0);
+
+    // The CHECKs: an applied row names no conflict, a conflict row names one.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE tournament_offline_scores SET conflict = 'already_final' WHERE client_id = $1`,
+          [queued.clientId],
+        ),
+      ),
+    ).toBe('23514');
+    const dismissed = await offline.resolve(
+      actor,
+      t.id,
+      conflicts[0]?.id ?? '',
+      { action: 'dismiss', reason: null },
+      NOW,
+    );
+    expect(dismissed).toMatchObject({ status: 'dismissed' });
+    expect(dismissed.resolvedAt).not.toBeNull();
+  });
+
+  it('TASK-248: scores a finished circuit stop and keeps an erased organizer’s circuit', async () => {
+    const circuit = await circuits.create(actor, {
+      name: `Ladder ${randomUUID().slice(0, 8)}`,
+      description: null,
+      points: TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
+      venueLeagueId: null,
+    });
+    const [ana, ben] = [randomUUID(), randomUUID()];
+    const t = await drawnSingles('single_elimination', [[ana, ben]]);
+    const [final] = await matchStore.matchesOfTournament(matchStore.pool, t.id);
+    await playOut(t.id, final?.id ?? '', 'a');
+    const view = await circuits.addStop(actor, circuit.id, {
+      tournamentId: t.id,
+      divisionId: t.divisionIds[0] ?? '',
+    });
+    expect(view.stops.map((stop) => stop.scored)).toEqual([true]);
+    expect(view.table.map((row) => [row.rank, row.points])).toEqual([
+      [1, 100],
+      [2, 70],
+    ]);
+    const outsider = randomUUID();
+    await contributor.erase(outsider, NOW);
+    const [kept] = (await dataSource.query(
+      `SELECT organizer_user_id FROM tournament_circuits WHERE id = $1`,
+      [circuit.id],
+    )) as { organizer_user_id: string | null }[];
+    expect(kept?.organizer_user_id).toBe(organizerId);
+  });
+
   it('cancels and detaches the tournaments an erased organizer ran', async () => {
     const t = await openDivision({ entryKind: 'singles', capacity: 4 });
     await contributor.erase(organizerId, NOW);
@@ -1717,5 +1986,11 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     expect(row).toMatchObject({ status: 'cancelled', organizerUserId: null });
     const [division] = await store.divisionsOf(store.pool, t.id);
     expect(division?.status).toBe('cancelled');
+    // TASK-248: the organizer's circuits stand without them.
+    const circuitRows = (await dataSource.query(
+      `SELECT count(*)::int AS n FROM tournament_circuits WHERE organizer_user_id = $1`,
+      [organizerId],
+    )) as { n: number }[];
+    expect(circuitRows[0]?.n).toBe(0);
   });
 });

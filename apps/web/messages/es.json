@@ -5586,7 +5586,8 @@
       "single_elimination": "Eliminación directa",
       "pools_knockout": "Grupos y luego eliminatoria",
       "double_elimination": "Doble eliminación",
-      "aggregate": "Clasificación (golf, bolos)"
+      "aggregate": "Clasificación (golf, bolos)",
+      "swiss": "Suizo"
     },
     "admission": {
       "pending_partner": "Esperando a la pareja",
@@ -5796,7 +5797,8 @@
       "unknown": "Por decidir",
       "seedShort": "#{seed}",
       "won": "(ganó)",
-      "score": "Resultado {score}"
+      "score": "Resultado {score}",
+      "swissRounds": "Rondas del sistema suizo"
     },
     "form": {
       "createLabel": "Nuevo torneo",
@@ -5856,6 +5858,17 @@
         "warningWaitlist": "¿Quitar esta división? Todos los de su lista de espera salen de ella. No se puede deshacer.",
         "confirm": "Sí, quitarla",
         "keep": "Mantenerla"
+      },
+      "swiss": "Rondas del sistema suizo",
+      "swissRounds": "Rondas",
+      "swissRoundsHint": "Cada ronda se empareja cuando la anterior es definitiva. Menos rondas que inscripciones.",
+      "swissByeScore": "Un descanso (una inscripción impar que no juega una ronda)",
+      "swissByeWin": "Cuenta como victoria",
+      "swissByeNothing": "No suma nada",
+      "swissTiebreaks": {
+        "buchholz": "Desempatar por Buchholz (los puntos de los rivales)",
+        "median_buchholz": "Desempatar por Buchholz mediano (sin el mejor ni el peor rival)",
+        "sonneborn_berger": "Desempatar por Sonneborn-Berger (los puntos de los rivales vencidos)"
       }
     },
     "manage": {
@@ -6294,6 +6307,56 @@
       "enteredIndexNote": "Introduce el hándicap tal como lo muestra tu federación; JEIGER nunca emite uno. Un hándicap «plus» es negativo (+1,5 es -1,5).",
       "enteredAverageNote": "Introduce el promedio tal como lo muestra tu libro; déjalo vacío si no tienes.",
       "save": "Guardar tarjeta"
+    },
+    "swiss": {
+      "heading": "Clasificación del sistema suizo",
+      "label": "Clasificación del sistema suizo de {division}",
+      "caption": "Clasificación del sistema suizo de {division}, con desempates",
+      "rounds": "Ronda {paired} de {rounds} emparejada",
+      "complete": "Se han jugado todas las rondas.",
+      "byeScore": "{score, plural, =0 {Un descanso no suma nada.} other {Un descanso cuenta como victoria.}}",
+      "unreadable": "No se pudo leer la clasificación del sistema suizo en este momento.",
+      "none": "Todavía no ha jugado nadie.",
+      "rank": "Puesto",
+      "entry": "Inscripción",
+      "score": "Puntos",
+      "played": "Jugados",
+      "tiebreak": {
+        "buchholz": "Buchholz",
+        "median_buchholz": "Buchholz mediano",
+        "sonneborn_berger": "Sonneborn-Berger"
+      },
+      "decidedBy": {
+        "score": "por puntos",
+        "buchholz": "por Buchholz",
+        "median_buchholz": "por Buchholz mediano",
+        "sonneborn_berger": "por Sonneborn-Berger",
+        "seed": "por la siembra del cuadro"
+      },
+      "withdrawn": "retirada",
+      "byes": "Descansos: {list}",
+      "byeEntry": "ronda {round}, {name}",
+      "pair": "Emparejar la ronda {round}",
+      "pairLabel": "Emparejar la siguiente ronda del sistema suizo de {division}",
+      "pairHint": "Empareja inscripciones con los mismos puntos cuando puede y nunca a dos que ya se enfrentaron mientras exista otro emparejamiento.",
+      "waiting": "La siguiente ronda se puede emparejar cuando todos los partidos de esta ronda sean definitivos."
+    },
+    "circuit": {
+      "title": "Circuito de temporada",
+      "notFound": "Este circuito no está disponible.",
+      "stops": "Paradas",
+      "stop": "{tournament} · {division}",
+      "scored": "puntuada",
+      "unscored": "aún sin puntuar",
+      "table": "Tabla de puntos",
+      "caption": "Tabla de puntos de {name}",
+      "rank": "Puesto",
+      "player": "Jugador",
+      "points": "Puntos",
+      "empty": "Todavía no se ha puntuado ninguna parada.",
+      "schedule": "Puntos por puesto: {places}; por participar: {participation}.",
+      "bestOf": "Cuentan las {count} mejores paradas de cada jugador.",
+      "league": "Se juega en una liga de un local."
     }
   }
 }

@@ -26,6 +26,10 @@
  * TASK-247 (q1387–q1394): a golf or bowling division (`aggregate`) draws no
  * bracket — it shows its **leaderboard** (`GET …/leaderboard`, public) and, to
  * staff and its players, the cards they may record (`GET …/scorecards`).
+ *
+ * TASK-248 (q1396): a Swiss division shows its standings with tie-breaks
+ * (`GET …/swiss`, public) instead of pool standings, its rounds in the draw,
+ * and to its organizer the press that pairs the next round.
  */
 
 import type { Metadata, Route } from 'next';
@@ -46,6 +50,7 @@ import { MatchPanel } from '@/components/tournaments/match-controls';
 import { RosterPanel } from '@/components/tournaments/roster-controls';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { ScorecardPanel } from '@/components/tournaments/scorecard-controls';
+import { SwissStandings } from '@/components/tournaments/swiss-standings';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { TournamentStandings } from '@/components/tournaments/tournament-standings';
 import { glassPanel } from '@/lib/glass';
@@ -69,6 +74,7 @@ import {
   divisionLeaderboard,
   divisionScorecards,
   divisionStandings,
+  divisionSwiss,
   manageTournament,
   myTournamentEntries,
   publicTournament,
@@ -170,8 +176,14 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
             drawn &&
             division.format !== 'single_elimination' &&
             division.format !== 'double_elimination' &&
-            division.format !== 'aggregate'
+            division.format !== 'aggregate' &&
+            division.format !== 'swiss'
               ? await divisionStandings(tournament.id, division.id)
+              : undefined,
+          // TASK-248: a Swiss division's standings carry its tie-breaks.
+          swiss:
+            drawn && division.format === 'swiss'
+              ? await divisionSwiss(tournament.id, division.id)
               : undefined,
           leaderboard:
             drawn && division.format === 'aggregate'
@@ -273,135 +285,152 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
             {t('noDivisions')}
           </p>
         ) : null}
-        {divisions.map(({ division, entries, stages, standings, leaderboard, scorecards }) => {
-          const myEntry = standingEntryIn(myEntries, division.id);
-          const full = division.placesTaken >= division.capacity;
-          return (
-            <article
-              key={division.id}
-              aria-labelledby={`division-${division.id}`}
-              className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
-              data-testid="tournament-division"
-            >
-              <div className="flex flex-col gap-1">
-                <h3 id={`division-${division.id}`} className="type-h3">
-                  {division.name}
-                </h3>
-                <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-foreground-muted">
-                  <span>{tKind(division.entryKind)}</span>
-                  <span>{tFormat(division.format)}</span>
-                  <span>
-                    {t('places', { taken: division.placesTaken, capacity: division.capacity })}
-                  </span>
-                  {division.waitlisted > 0 ? (
-                    <span>{t('waitlisted', { count: division.waitlisted })}</span>
-                  ) : null}
-                  <span data-testid="division-fee">
-                    {division.entryFeeMinor === 0
-                      ? t('free')
-                      : t('fee', {
-                          amount: formatMoney(division.entryFeeMinor, tournament.currency, locale),
-                        })}
-                  </span>
-                </p>
-              </div>
+        {divisions.map(
+          ({ division, entries, stages, standings, swiss, leaderboard, scorecards }) => {
+            const myEntry = standingEntryIn(myEntries, division.id);
+            const full = division.placesTaken >= division.capacity;
+            return (
+              <article
+                key={division.id}
+                aria-labelledby={`division-${division.id}`}
+                className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+                data-testid="tournament-division"
+              >
+                <div className="flex flex-col gap-1">
+                  <h3 id={`division-${division.id}`} className="type-h3">
+                    {division.name}
+                  </h3>
+                  <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-foreground-muted">
+                    <span>{tKind(division.entryKind)}</span>
+                    <span>{tFormat(division.format)}</span>
+                    <span>
+                      {t('places', { taken: division.placesTaken, capacity: division.capacity })}
+                    </span>
+                    {division.waitlisted > 0 ? (
+                      <span>{t('waitlisted', { count: division.waitlisted })}</span>
+                    ) : null}
+                    <span data-testid="division-fee">
+                      {division.entryFeeMinor === 0
+                        ? t('free')
+                        : t('fee', {
+                            amount: formatMoney(
+                              division.entryFeeMinor,
+                              tournament.currency,
+                              locale,
+                            ),
+                          })}
+                    </span>
+                  </p>
+                </div>
 
-              {myEntry === undefined ? null : (
-                <div className="flex flex-col gap-2 border-t border-border pt-3">
-                  <h4 className="type-label">{t('yourEntry')}</h4>
-                  <EntryPanel
-                    csrf={csrf}
-                    tournamentId={tournament.id}
-                    entry={myEntry}
-                    controls={entryControlsFor(myEntry, viewerId, tournament.status, now)}
-                    timezone={tournament.timezone}
-                  />
-                  {division.entryKind === 'team' && viewerId !== null ? (
-                    <RosterPanel
+                {myEntry === undefined ? null : (
+                  <div className="flex flex-col gap-2 border-t border-border pt-3">
+                    <h4 className="type-label">{t('yourEntry')}</h4>
+                    <EntryPanel
                       csrf={csrf}
                       tournamentId={tournament.id}
                       entry={myEntry}
-                      actions={tournamentRosterActions(
-                        myEntry,
-                        viewerId,
-                        tournament.status,
-                        new Date(now),
-                      )}
-                      rules={rules === null ? null : teamRulesOf(rules)}
-                      nowMs={now}
+                      controls={entryControlsFor(myEntry, viewerId, tournament.status, now)}
+                      timezone={tournament.timezone}
                     />
-                  ) : null}
-                  <EntryPayment
-                    csrf={csrf}
-                    tournamentId={tournament.id}
-                    entry={myEntry}
-                    viewerId={viewerId}
-                    timezone={tournament.timezone}
-                    publishableKey={publishableKey}
-                  />
-                </div>
-              )}
-
-              {registering && myEntry === undefined ? (
-                signedIn ? (
-                  <div className="flex flex-col gap-2 border-t border-border pt-3">
-                    {division.entryFeeMinor > 0 ? (
-                      <p className="text-xs text-foreground-muted">{t('paidNote')}</p>
+                    {division.entryKind === 'team' && viewerId !== null ? (
+                      <RosterPanel
+                        csrf={csrf}
+                        tournamentId={tournament.id}
+                        entry={myEntry}
+                        actions={tournamentRosterActions(
+                          myEntry,
+                          viewerId,
+                          tournament.status,
+                          new Date(now),
+                        )}
+                        rules={rules === null ? null : teamRulesOf(rules)}
+                        nowMs={now}
+                      />
                     ) : null}
-                    <RegisterForm
+                    <EntryPayment
                       csrf={csrf}
                       tournamentId={tournament.id}
-                      divisionId={division.id}
-                      divisionName={division.name}
-                      entryKind={division.entryKind}
-                      full={full}
-                      friends={partners}
+                      entry={myEntry}
+                      viewerId={viewerId}
+                      timezone={tournament.timezone}
+                      publishableKey={publishableKey}
                     />
                   </div>
-                ) : (
-                  <p className="text-sm">
-                    <Link href={signInHref} className="underline underline-offset-4">
-                      {t('signInToRegister')}
-                    </Link>
+                )}
+
+                {registering && myEntry === undefined ? (
+                  signedIn ? (
+                    <div className="flex flex-col gap-2 border-t border-border pt-3">
+                      {division.entryFeeMinor > 0 ? (
+                        <p className="text-xs text-foreground-muted">{t('paidNote')}</p>
+                      ) : null}
+                      <RegisterForm
+                        csrf={csrf}
+                        tournamentId={tournament.id}
+                        divisionId={division.id}
+                        divisionName={division.name}
+                        entryKind={division.entryKind}
+                        full={full}
+                        friends={partners}
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-sm">
+                      <Link href={signInHref} className="underline underline-offset-4">
+                        {t('signInToRegister')}
+                      </Link>
+                    </p>
+                  )
+                ) : null}
+
+                {!registering && !drawn && tournament.status !== 'cancelled' ? (
+                  <p className="text-sm text-foreground-muted">
+                    {t(`closedNote.${tournament.status}`)}
                   </p>
-                )
-              ) : null}
+                ) : null}
 
-              {!registering && !drawn && tournament.status !== 'cancelled' ? (
-                <p className="text-sm text-foreground-muted">
-                  {t(`closedNote.${tournament.status}`)}
-                </p>
-              ) : null}
+                {standings === undefined ? null : (
+                  <TournamentStandings divisionName={division.name} standings={standings} />
+                )}
 
-              {standings === undefined ? null : (
-                <TournamentStandings divisionName={division.name} standings={standings} />
-              )}
+                {swiss === undefined ? null : (
+                  <SwissStandings
+                    csrf={csrf}
+                    tournamentId={tournament.id}
+                    divisionId={division.id}
+                    divisionName={division.name}
+                    swiss={swiss}
+                    canPair={isOrganizer}
+                  />
+                )}
 
-              {leaderboard === undefined ? null : (
-                <AggregateLeaderboard divisionName={division.name} leaderboard={leaderboard} />
-              )}
+                {leaderboard === undefined ? null : (
+                  <AggregateLeaderboard divisionName={division.name} leaderboard={leaderboard} />
+                )}
 
-              {scorecards === null ? null : (
-                <ScorecardPanel
-                  csrf={csrf}
-                  tournamentId={tournament.id}
-                  cards={scorecards}
-                  timezone={tournament.timezone}
-                />
-              )}
+                {scorecards === null ? null : (
+                  <ScorecardPanel
+                    csrf={csrf}
+                    tournamentId={tournament.id}
+                    cards={scorecards}
+                    timezone={tournament.timezone}
+                  />
+                )}
 
-              {drawn && division.format !== 'aggregate' ? (
-                <TournamentDraw
-                  divisionName={division.name}
-                  stages={stages}
-                  entries={entries}
-                  matchDetails={matchDetails}
-                  timezone={tournament.timezone}
-                />
-              ) : null}
-            </article>
-          );
-        })}
+                {drawn && division.format !== 'aggregate' ? (
+                  <TournamentDraw
+                    divisionName={division.name}
+                    stages={stages}
+                    entries={entries}
+                    matchDetails={matchDetails}
+                    timezone={tournament.timezone}
+                  />
+                ) : null}
+              </article>
+            );
+          },
+        )}
       </section>
     </div>
   );

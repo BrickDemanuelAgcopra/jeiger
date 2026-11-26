@@ -256,6 +256,23 @@ export interface TournamentCopy {
   readonly cardSave: string;
   readonly cardSaved: string;
   readonly cardInvalid: string;
+  /* TASK-248 (q1402): scores entered on the phone, queued until they reach the API. */
+  readonly offlineHeading: string;
+  readonly offlineScoresNote: string;
+  readonly offlineGame: string;
+  readonly offlineSave: string;
+  readonly offlineInvalid: string;
+  readonly offlineQueued: string;
+  readonly offlineSend: string;
+  readonly offlineNone: string;
+  readonly offlineFull: string;
+  readonly offlineResult: {
+    readonly applied: string;
+    readonly matched: string;
+    readonly conflict: string;
+    readonly refused: string;
+    readonly offline: string;
+  };
 }
 
 export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy>> = {
@@ -376,6 +393,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       pools_knockout: 'Pools, then knockout',
       double_elimination: 'Double elimination',
       aggregate: 'Leaderboard',
+      swiss: 'Swiss',
     },
     refusal: {
       not_found: 'This tournament or entry is not available to you.',
@@ -514,6 +532,23 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     cardSave: 'Save card',
     cardSaved: 'Card saved.',
     cardInvalid: 'Check the boxes: whole numbers only, games from 0 to 300.',
+    offlineHeading: 'Your scores',
+    offlineScoresNote:
+      'A score you save is kept on this phone until it reaches the tournament, so you can enter it without a signal.',
+    offlineGame: 'Game {n}',
+    offlineSave: 'Save score',
+    offlineInvalid: 'Enter each game played as two whole numbers.',
+    offlineQueued: '{n} saved on this phone, not sent yet.',
+    offlineSend: 'Send saved scores',
+    offlineNone: 'No match is waiting for your score.',
+    offlineFull: 'This phone is holding as many scores as it can. Send them first.',
+    offlineResult: {
+      applied: 'Sent. The other side is asked to confirm it.',
+      matched: 'Already recorded: the same score was there.',
+      conflict: 'A different score was recorded first. The organizer will decide.',
+      refused: 'Not accepted: {reason}',
+      offline: 'No connection. Your score is kept and will be sent later.',
+    },
   },
   es: {
     listTitle: 'Torneos',
@@ -633,6 +668,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       pools_knockout: 'Grupos y después eliminatoria',
       double_elimination: 'Doble eliminación',
       aggregate: 'Clasificación',
+      swiss: 'Suizo',
     },
     refusal: {
       not_found: 'Este torneo o esta inscripción no está disponible para ti.',
@@ -772,6 +808,23 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     cardSave: 'Guardar tarjeta',
     cardSaved: 'Tarjeta guardada.',
     cardInvalid: 'Revisa las casillas: solo números enteros, partidas de 0 a 300.',
+    offlineHeading: 'Tus resultados',
+    offlineScoresNote:
+      'Un resultado que guardas se queda en este teléfono hasta que llega al torneo, así que puedes introducirlo sin cobertura.',
+    offlineGame: 'Juego {n}',
+    offlineSave: 'Guardar resultado',
+    offlineInvalid: 'Introduce cada juego disputado como dos números enteros.',
+    offlineQueued: '{n} guardado(s) en este teléfono, sin enviar todavía.',
+    offlineSend: 'Enviar los resultados guardados',
+    offlineNone: 'Ningún partido espera tu resultado.',
+    offlineFull: 'Este teléfono ya guarda todos los resultados que puede. Envíalos primero.',
+    offlineResult: {
+      applied: 'Enviado. Se pide al otro lado que lo confirme.',
+      matched: 'Ya estaba registrado: era el mismo resultado.',
+      conflict: 'Se registró antes un resultado distinto. Decidirá la organización.',
+      refused: 'No aceptado: {reason}',
+      offline: 'Sin conexión. Tu resultado se guarda y se enviará más tarde.',
+    },
   },
 };
 

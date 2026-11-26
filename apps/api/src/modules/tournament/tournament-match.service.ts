@@ -62,6 +62,7 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  SwissStageSettingsSchema,
   TOURNAMENT_MATCH_TRANSITIONS,
   TOURNAMENT_MATCH_UNSTARTED,
   TournamentRulesetSettingsSchema,
@@ -324,44 +325,81 @@ export class TournamentMatchService {
   ): Promise<TournamentMatchDetailView> {
     return this.commit(async (db) => {
       const context = await this.scope(db, actor, tournamentId, matchId, true);
-      const { tournament, match } = context;
-      assertRunning(tournament);
-      this.assertReady(match);
-      assertMove(match, 'awaiting_confirmation');
-      const scored = await this.verdict(db, tournament, match, report);
-      const hours = await this.config.get('tournament.score_confirm_hours');
-      const due = new Date(now.getTime() + hours * HOUR_MS);
-      const result = await this.matches.insertResult(db, {
-        matchId,
-        kind: 'reported',
-        games: scored.games,
-        outcome: scored.outcome,
-        winnerSide: scored.winnerSide,
-        reason: null,
-        actorUserId: actor.userId,
-      });
-      const moved = await this.matches.updateMatch(
-        db,
-        matchId,
-        { from: [match.status], version: match.version },
-        {
-          status: 'awaiting_confirmation',
-          winnerSide: scored.winnerSide,
-          outcome: scored.outcome,
-          games: scored.games,
-          // A staff report (no side of their own) may be answered by either side.
-          reportedBySide: context.access.side,
-          confirmDueAt: due,
-        },
-      );
-      if (moved === null) throw transitionRefusal(match.status, matchId);
-      await this.goLive(db, tournament);
-      return {
-        value: await this.detail(db, { ...context, match: moved }),
-        notices: [{ kind: 'result_to_confirm', tournamentId, matchId, resultId: result.id }],
-        confirmJob: { tournamentId, matchId, resultId: result.id, at: due },
-      };
+      return this.reportIn(db, actor, context, report, now);
     });
+  }
+
+  /**
+   * TASK-248 (q1402): a score queued offline. Under the match's write lock,
+   * `decide` compares the queued item with the match as it stands and records
+   * what became of it; only when it answers `true` is the score reported, in
+   * the same transaction — so a refusal (an illegal score) records nothing and
+   * a conflict never moves the match.
+   */
+  async reportOffline(
+    actor: TournamentActor,
+    tournamentId: string,
+    matchId: string,
+    report: MatchReport,
+    decide: (db: Db, match: ScoredMatchRow) => Promise<boolean>,
+    now = new Date(),
+  ): Promise<TournamentMatchDetailView> {
+    return this.commit(async (db) => {
+      const context = await this.scope(db, actor, tournamentId, matchId, true);
+      if (!(await decide(db, context.match))) {
+        return { value: await this.detail(db, context), notices: [] };
+      }
+      return this.reportIn(db, actor, context, report, now);
+    });
+  }
+
+  /** The report's body, inside the caller's transaction and under its locks. */
+  private async reportIn(
+    db: Db,
+    actor: TournamentActor,
+    context: MatchContext,
+    report: MatchReport,
+    now: Date,
+  ): Promise<Outcome<TournamentMatchDetailView>> {
+    const { tournament, match } = context;
+    const tournamentId = tournament.id;
+    const matchId = match.id;
+    assertRunning(tournament);
+    this.assertReady(match);
+    assertMove(match, 'awaiting_confirmation');
+    const scored = await this.verdict(db, tournament, match, report);
+    const hours = await this.config.get('tournament.score_confirm_hours');
+    const due = new Date(now.getTime() + hours * HOUR_MS);
+    const result = await this.matches.insertResult(db, {
+      matchId,
+      kind: 'reported',
+      games: scored.games,
+      outcome: scored.outcome,
+      winnerSide: scored.winnerSide,
+      reason: null,
+      actorUserId: actor.userId,
+    });
+    const moved = await this.matches.updateMatch(
+      db,
+      matchId,
+      { from: [match.status], version: match.version },
+      {
+        status: 'awaiting_confirmation',
+        winnerSide: scored.winnerSide,
+        outcome: scored.outcome,
+        games: scored.games,
+        // A staff report (no side of their own) may be answered by either side.
+        reportedBySide: context.access.side,
+        confirmDueAt: due,
+      },
+    );
+    if (moved === null) throw transitionRefusal(match.status, matchId);
+    await this.goLive(db, tournament);
+    return {
+      value: await this.detail(db, { ...context, match: moved }),
+      notices: [{ kind: 'result_to_confirm', tournamentId, matchId, resultId: result.id }],
+      confirmJob: { tournamentId, matchId, resultId: result.id, at: due },
+    };
   }
 
   /** The other side agrees: the result is final and the bracket advances. */
@@ -1368,7 +1406,11 @@ export class TournamentMatchService {
     }
     for (const stage of await this.store.stagesOf(db, division.id)) {
       const inStage = [...after.values()].filter((row) => row.stageId === stage.id);
+      // TASK-248 (q1396): a Swiss stage is finished only once its last round is paired too.
+      // oxlint-disable-next-line no-await-in-loop -- a stage or two
+      const swissLeft = stage.kind === 'swiss' ? await this.swissRoundsLeft(db, stage.id) : 0;
       const done =
+        swissLeft === 0 &&
         inStage.length > 0 &&
         inStage.every((row) => row.status === 'final' || row.status === 'void');
       if (done && stage.status !== 'complete') {
@@ -1463,6 +1505,14 @@ export class TournamentMatchService {
         to === 'called' ? [{ kind: 'match_called', tournamentId, matchId }] : [];
       return { value: await this.detail(db, { ...context, match: moved }), notices };
     });
+  }
+
+  /** TASK-248: the rounds of a Swiss stage not paired yet. */
+  private async swissRoundsLeft(db: Db, stageId: string): Promise<number> {
+    const settings = SwissStageSettingsSchema.safeParse(
+      await this.matches.stageSettings(db, stageId),
+    );
+    return settings.success ? settings.data.rounds - settings.data.roundsPaired : 0;
   }
 
   /** The first match played moves the tournament `draw_locked → live` (a racing second is a no-op). */

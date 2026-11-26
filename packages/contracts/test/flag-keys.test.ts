@@ -218,6 +218,10 @@ const TASK244_FLAG_KEYS = [
   // TASK-247 · `TRN-10`: R4's golf and bowling (q1387–q1395).
   'tournaments_golf',
   'tournaments_bowling',
+  // TASK-248 · `TRN-3`, `TRN-6`: R5's Swiss, circuits and offline replay (q1396–q1402).
+  'tournaments_swiss',
+  'tournaments_circuits',
+  'tournaments_offline_scoring',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

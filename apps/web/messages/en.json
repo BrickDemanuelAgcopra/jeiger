@@ -5586,7 +5586,8 @@
       "single_elimination": "Single elimination",
       "pools_knockout": "Pools, then knockout",
       "double_elimination": "Double elimination",
-      "aggregate": "Leaderboard (golf, bowling)"
+      "aggregate": "Leaderboard (golf, bowling)",
+      "swiss": "Swiss"
     },
     "admission": {
       "pending_partner": "Waiting for partner",
@@ -5796,7 +5797,8 @@
       "unknown": "To be decided",
       "seedShort": "#{seed}",
       "won": "(won)",
-      "score": "Score {score}"
+      "score": "Score {score}",
+      "swissRounds": "Swiss rounds"
     },
     "form": {
       "createLabel": "New tournament",
@@ -5856,6 +5858,17 @@
         "warningWaitlist": "Remove this division? Everybody on its waitlist is taken off it. This can’t be undone.",
         "confirm": "Yes, remove it",
         "keep": "Keep it"
+      },
+      "swiss": "Swiss rounds",
+      "swissRounds": "Rounds",
+      "swissRoundsHint": "Each round is paired once the one before is final. Fewer rounds than entries.",
+      "swissByeScore": "A bye (an odd entry sitting a round out)",
+      "swissByeWin": "Scores as a win",
+      "swissByeNothing": "Scores nothing",
+      "swissTiebreaks": {
+        "buchholz": "Break ties on Buchholz (the opponents’ scores)",
+        "median_buchholz": "Break ties on Median-Buchholz (without the best and worst opponent)",
+        "sonneborn_berger": "Break ties on Sonneborn-Berger (the scores of opponents beaten)"
       }
     },
     "manage": {
@@ -6294,6 +6307,56 @@
       "enteredIndexNote": "Enter the index as your handicap authority shows it; JEIGER never issues one. A plus index is negative (+1.5 is -1.5).",
       "enteredAverageNote": "Enter the average as your book shows it; leave it empty if you have none.",
       "save": "Save card"
+    },
+    "swiss": {
+      "heading": "Swiss standings",
+      "label": "Swiss standings of {division}",
+      "caption": "Swiss standings of {division}, with tie-breaks",
+      "rounds": "Round {paired} of {rounds} paired",
+      "complete": "Every round is played.",
+      "byeScore": "{score, plural, =0 {A bye scores nothing.} other {A bye scores as a win.}}",
+      "unreadable": "The Swiss standings could not be read just now.",
+      "none": "Nobody has played yet.",
+      "rank": "Rank",
+      "entry": "Entry",
+      "score": "Score",
+      "played": "Played",
+      "tiebreak": {
+        "buchholz": "Buchholz",
+        "median_buchholz": "Median-Buchholz",
+        "sonneborn_berger": "Sonneborn-Berger"
+      },
+      "decidedBy": {
+        "score": "by score",
+        "buchholz": "on Buchholz",
+        "median_buchholz": "on Median-Buchholz",
+        "sonneborn_berger": "on Sonneborn-Berger",
+        "seed": "on the draw seed"
+      },
+      "withdrawn": "withdrawn",
+      "byes": "Byes: {list}",
+      "byeEntry": "round {round}, {name}",
+      "pair": "Pair round {round}",
+      "pairLabel": "Pair the next Swiss round of {division}",
+      "pairHint": "Pairs entries on the same score where it can, and never two who have met while another pairing exists.",
+      "waiting": "The next round can be paired once every match of this round is final."
+    },
+    "circuit": {
+      "title": "Season circuit",
+      "notFound": "This circuit is not available.",
+      "stops": "Stops",
+      "stop": "{tournament} · {division}",
+      "scored": "scored",
+      "unscored": "not scored yet",
+      "table": "Points table",
+      "caption": "Points table of {name}",
+      "rank": "Rank",
+      "player": "Player",
+      "points": "Points",
+      "empty": "No stop has been scored yet.",
+      "schedule": "Points by place: {places}; taking part: {participation}.",
+      "bestOf": "Each player’s best {count} stops count.",
+      "league": "Played in a venue league."
     }
   }
 }

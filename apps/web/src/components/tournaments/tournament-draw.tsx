@@ -17,6 +17,9 @@
  * which ("Loser of winners' round 2, match 1"); a grand-final reset that was
  * not needed shows as void.
  *
+ * TASK-248 (q1396): a Swiss stage is drawn like a round robin — its rounds of
+ * pairs as the organizer paired them, one round at a time.
+ *
  * No directive: it holds no state, so the public page renders it on the server
  * and the unit test renders it under a provider.
  */
@@ -253,7 +256,13 @@ function Pools({
       data-testid="tournament-pools"
       className="flex flex-col gap-3"
     >
-      <h3 className="type-label">{stage.kind === 'round_robin' ? t('roundRobin') : t('pools')}</h3>
+      <h3 className="type-label">
+        {stage.kind === 'round_robin'
+          ? t('roundRobin')
+          : stage.kind === 'swiss'
+            ? t('swissRounds')
+            : t('pools')}
+      </h3>
       <div className="grid gap-4 sm:grid-cols-2">
         {poolGroups(stage).map((group) => (
           <div

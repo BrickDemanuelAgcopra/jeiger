@@ -124,13 +124,15 @@ export function mergeFormatSettings(
   patch: DivisionPatchInput,
 ): TournamentFormatSettings {
   const format = patch.format ?? current.format;
-  const { grandFinalReset, seeding, ...kept } = current.formatSettings;
+  const { grandFinalReset, seeding, swiss, ...kept } = current.formatSettings;
   const base: TournamentFormatSettings = {
     ...(format === 'pools_knockout' ? kept : { ...kept, pools: null, qualifiersPerPool: null }),
     ...(format === 'double_elimination' && grandFinalReset !== undefined
       ? { grandFinalReset }
       : {}),
     ...(format === 'single_elimination' && seeding !== undefined ? { seeding } : {}),
+    // TASK-248: leaving `swiss` drops its rounds and tie-breaks.
+    ...(format === 'swiss' && swiss !== undefined ? { swiss } : {}),
   };
   return storedFormatSettings({ ...base, ...patch.formatSettings });
 }
@@ -780,6 +782,8 @@ export class TournamentOrganizerService {
         { entryKind: division.entryKind, format: division.format },
       );
     }
+    // TASK-248 (q1396): Swiss ships behind its own flag, asked beside the sport's.
+    if (division.format === 'swiss') await this.gate.assertFeatureOn(actor, 'tournaments_swiss');
     const problem = formatSettingsProblem(
       division.format,
       division.formatSettings,

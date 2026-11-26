@@ -25,6 +25,11 @@
  * schedules matches (`TournamentMatchesController`, the standings read on
  * `TournamentPublicController`); exported for the worker's auto-confirm job and
  * sweep (`TournamentJobsModule`).
+ *
+ * TASK-248: Swiss rounds (`TournamentSwissService`), offline score replay
+ * (`TournamentOfflineScoreService`) and season circuits
+ * (`TournamentCircuitService`, which reads a venue league through the
+ * restaurant module's `@Global()` `VENUE_LEAGUE_FACTS` port, optionally).
  */
 
 import { Module } from '@nestjs/common';
@@ -68,6 +73,21 @@ import {
   TournamentScorecardsController,
 } from './tournament-scorecards.controller.js';
 import { TournamentsController } from './tournaments.controller.js';
+import {
+  MeTournamentCircuitsController,
+  TournamentCircuitsController,
+  TournamentCircuitsPublicController,
+} from './tournament-circuits.controller.js';
+import { TournamentCircuitService } from './tournament-circuit.service.js';
+import { TournamentCircuitStore } from './tournament-circuit.store.js';
+import { TournamentOfflineScoresController } from './tournament-offline.controller.js';
+import { TournamentOfflineScoreService } from './tournament-offline.service.js';
+import { TournamentOfflineStore } from './tournament-offline.store.js';
+import {
+  TournamentSwissController,
+  TournamentSwissPublicController,
+} from './tournament-swiss.controller.js';
+import { TournamentSwissService } from './tournament-swiss.service.js';
 
 @Module({
   controllers: [
@@ -85,6 +105,13 @@ import { TournamentsController } from './tournaments.controller.js';
     // TASK-247: golf and bowling — courses, start lists, cards, the stepladder, leaderboards.
     TournamentScorecardsController,
     TournamentLeaderboardPublicController,
+    // TASK-248: Swiss rounds, offline score replay and season circuits.
+    TournamentSwissController,
+    TournamentSwissPublicController,
+    TournamentOfflineScoresController,
+    TournamentCircuitsController,
+    TournamentCircuitsPublicController,
+    MeTournamentCircuitsController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
     AdminTournamentsController,
@@ -109,6 +136,12 @@ import { TournamentsController } from './tournaments.controller.js';
     // TASK-247: aggregate divisions (golf, bowling).
     TournamentScorecardStore,
     TournamentScorecardService,
+    // TASK-248 (q1396-q1402): Swiss pairing, offline replay and circuits.
+    TournamentSwissService,
+    TournamentOfflineStore,
+    TournamentOfflineScoreService,
+    TournamentCircuitStore,
+    TournamentCircuitService,
     TournamentDataRightsContributor,
   ],
   exports: [TournamentPaymentService, TournamentFeeBillService, TournamentMatchService],

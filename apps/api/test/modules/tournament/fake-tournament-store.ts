@@ -69,6 +69,8 @@ export class FakeTournamentStore {
   readonly payments = new Map<string, Mutable<PaymentRow>>();
   readonly attempts = new Map<string, string>();
   readonly stages = new Map<string, StageRow>();
+  /** TASK-248: each stage's `settings` jsonb (a Swiss stage's rounds and byes). */
+  readonly stageSettings = new Map<string, unknown>();
   readonly matches: MatchRow[] = [];
   readonly staff: StaffRow[] = [];
   readonly audit: NewAudit[] = [];
@@ -719,6 +721,7 @@ export class FakeTournamentStore {
       status: input.status,
     };
     this.stages.set(row.id, row);
+    this.stageSettings.set(row.id, structuredClone(input.settings));
     return row;
   }
 

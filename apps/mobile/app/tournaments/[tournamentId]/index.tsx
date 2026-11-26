@@ -29,6 +29,7 @@ import { Badge, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { DivisionCard } from '@/components/tournaments/DivisionCard';
+import { OfflineScores } from '@/components/tournaments/OfflineScores';
 import { isRefused, type Read } from '@/lib/api/refusal';
 import { myTournamentEntries, tournament } from '@/lib/api/tournaments';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
@@ -169,6 +170,12 @@ export default function TournamentScreen() {
             />
           ))
         )}
+        {/* TASK-248 (q1402): a player's scores, queued on the phone until they reach the API. */}
+        {viewerUserId !== null && (view.status === 'draw_locked' || view.status === 'live') ? (
+          <GlassSurface testID="tournament-offline-scores">
+            <OfflineScores tournamentId={view.id} copy={copy} now={() => new Date()} />
+          </GlassSurface>
+        ) : null}
       </ScrollView>
     );
   }

@@ -25,6 +25,7 @@ import {
   type Decision,
   type FeatureKey,
   type FlagContext,
+  type FlagKey,
   type TournamentSport,
 } from '@jeiger/contracts';
 
@@ -98,6 +99,28 @@ export class TournamentGate {
       this.flags.isOn(sportFlag, flags),
     ]);
     return general && specific;
+  }
+
+  /**
+   * TASK-248: whether tournaments and one of their own capability flags
+   * (`tournaments_swiss`, `tournaments_circuits`, `tournaments_offline_scoring`) are on.
+   */
+  async featureIsOn(flag: FlagKey, flags: FlagContext): Promise<boolean> {
+    const [general, specific] = await Promise.all([
+      this.flags.isOn('tournaments', flags),
+      this.flags.isOn(flag, flags),
+    ]);
+    return general && specific;
+  }
+
+  /** {@link featureIsOn}, refused at `flag` in the pipeline's shape. */
+  async assertFeatureOn(actor: TournamentActor, flag: FlagKey): Promise<void> {
+    if (await this.featureIsOn(flag, actor.flags)) return;
+    throw new TournamentRejectedError('capability', 'You do not have access to this capability.', {
+      featureKey: 'tournament.create',
+      reason: 'flag',
+      flag,
+    });
   }
 
   /** An organizer's sport check: refused at `flag` in the pipeline's shape. */

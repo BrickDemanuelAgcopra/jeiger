@@ -584,6 +584,18 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'TournamentScorecardsController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-248 · `TRN-3`, `TRN-6`, `TRN-7` (q1396, q1402). Pairing a Swiss round is running a
+   * published tournament (the organizer on the completion grant through `assertMayRun` in
+   * `assertTournamentDirector`, or a director on their staff row), and replaying or
+   * reconciling scores queued offline is scoring — no tier's capability (q543), the
+   * matches controller's reasoning above. The flags (`tournaments_swiss`,
+   * `tournaments_offline_scoring`) are asked in the services. The Swiss table is on
+   * `TournamentSwissPublicController`, `@Public()` and read-only. Circuits carry
+   * `@Requires('tournament.create')` and need no waiver.
+   */
+  { controller: 'TournamentSwissController', handlers: 'all', reason: 'universal' },
+  { controller: 'TournamentOfflineScoresController', handlers: 'all', reason: 'universal' },
+  /*
    * TASK-244h · `TRN-5` (q1363). An organizer paying their own offline-fee bill
    * on their saved card is billing: a lapsed plan or a switched-off flag must
    * never keep anybody past due, so it is gated on nothing but the session.

@@ -219,4 +219,13 @@ export class FakeMatchStore {
     const stage = this.base.stages.get(stageId);
     if (stage !== undefined) this.base.stages.set(stageId, { ...stage, status });
   }
+
+  /** TASK-248: a stage's settings, as the jsonb column round-trips them. */
+  async stageSettings(_db: Db, stageId: string): Promise<unknown> {
+    return structuredClone(this.base.stageSettings.get(stageId) ?? null);
+  }
+
+  async setStageSettings(_db: Db, stageId: string, settings: unknown): Promise<void> {
+    this.base.stageSettings.set(stageId, structuredClone(settings));
+  }
 }

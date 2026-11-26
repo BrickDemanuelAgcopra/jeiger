@@ -54,6 +54,9 @@ export const TOURNAMENT_FORMATS = [
   // TASK-247 (q1388): golf and bowling divisions draw no matches — every entry's cards
   // feed a leaderboard (`TRN-3`: aggregate, lower is better in stroke play).
   'aggregate',
+  // TASK-248 (q1396): a set number of rounds, each paired by score once the one before is
+  // final, never a rematch while another pairing exists (`tournament-swiss.ts`).
+  'swiss',
 ] as const;
 export const TournamentFormatSchema = z.enum(TOURNAMENT_FORMATS);
 export type TournamentFormat = z.infer<typeof TournamentFormatSchema>;
@@ -64,6 +67,7 @@ export const TOURNAMENT_MATCH_FORMATS = [
   'single_elimination',
   'pools_knockout',
   'double_elimination',
+  'swiss',
 ] as const satisfies readonly TournamentFormat[];
 const MatchFormatSchema = z.enum(TOURNAMENT_MATCH_FORMATS);
 

@@ -199,6 +199,8 @@ const STAGE_ORDER = {
   round_robin: 0,
   single_elimination: 1,
   double_elimination: 1,
+  // TASK-248: a Swiss division has one stage, its rounds in order.
+  swiss: 0,
 } as const;
 
 /** TASK-245a: a double elimination's brackets in play order; every other stage has none. */

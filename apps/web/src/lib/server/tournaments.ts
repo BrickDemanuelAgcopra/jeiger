@@ -25,6 +25,8 @@ import {
   TournamentBrowsePageSchema,
   TournamentManageViewSchema,
   TournamentLeaderboardViewSchema,
+  TournamentCircuitViewSchema,
+  TournamentSwissViewSchema,
   TournamentScorecardsViewSchema,
   TournamentMatchDetailViewSchema,
   TournamentPublicEntryViewSchema,
@@ -36,6 +38,8 @@ import {
   type MyTournamentFeeBillsView,
   type TournamentBrowsePage,
   type TournamentLeaderboardView,
+  type TournamentCircuitView,
+  type TournamentSwissView,
   type TournamentScorecardsView,
   type TournamentManageView,
   type TournamentMatchDetailView,
@@ -282,6 +286,39 @@ export async function divisionScorecards(
     return await readMine(
       `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/scorecards`,
       TournamentScorecardsViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-248 (q1396): a Swiss division's rounds, byes and standings with their
+ * tie-breaks (public); `null` when they could not be read.
+ */
+export async function divisionSwiss(
+  tournamentId: string,
+  divisionId: string,
+): Promise<TournamentSwissView | null> {
+  try {
+    return await readPublic(
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/swiss`,
+      TournamentSwissViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-248 (q1400): a season circuit, its stops and its points table (public
+ * while circuits are on); `null` when there is none to show.
+ */
+export async function tournamentCircuit(circuitId: string): Promise<TournamentCircuitView | null> {
+  try {
+    return await readPublic(
+      `/tournament-circuits/${encodeURIComponent(circuitId)}`,
+      TournamentCircuitViewSchema,
     );
   } catch {
     return null;

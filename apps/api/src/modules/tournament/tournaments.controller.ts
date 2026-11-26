@@ -46,6 +46,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type {
+  SwissSettings,
   TournamentEntryView,
   TournamentFormatSettings,
   TournamentStaffView,
@@ -65,6 +66,7 @@ import {
   TournamentSeedDto,
   TournamentStaffDto,
   TournamentStaffParamDto,
+  TournamentSwissSettingsDto,
   UpdateTournamentDivisionDto,
   UpdateTournamentDto,
 } from './dto/tournament.dto.js';
@@ -80,7 +82,7 @@ import {
 function formatSettingsOf(
   body: Pick<
     UpdateTournamentDivisionDto,
-    'pools' | 'qualifiersPerPool' | 'thirdPlace' | 'grandFinalReset' | 'seeding'
+    'pools' | 'qualifiersPerPool' | 'thirdPlace' | 'grandFinalReset' | 'seeding' | 'swiss'
   >,
 ): Partial<TournamentFormatSettings> {
   return {
@@ -89,7 +91,13 @@ function formatSettingsOf(
     ...(body.thirdPlace === undefined ? {} : { thirdPlace: body.thirdPlace }),
     ...(body.grandFinalReset === undefined ? {} : { grandFinalReset: body.grandFinalReset }),
     ...(body.seeding === undefined ? {} : { seeding: body.seeding }),
+    ...(body.swiss === undefined ? {} : { swiss: swissOf(body.swiss) }),
   };
+}
+
+/** TASK-248: the Swiss settings as a plain object (never the DTO instance, `asSubmitted`'s rule). */
+function swissOf(dto: TournamentSwissSettingsDto): SwissSettings {
+  return { rounds: dto.rounds, byeScore: dto.byeScore, tiebreaks: [...dto.tiebreaks] };
 }
 
 function draftPatchOf(body: UpdateTournamentDto): TournamentDraftPatch {
@@ -196,6 +204,7 @@ export class TournamentsController {
           thirdPlace: body.thirdPlace ?? false,
           ...(body.grandFinalReset === undefined ? {} : { grandFinalReset: body.grandFinalReset }),
           ...(body.seeding === undefined ? {} : { seeding: body.seeding }),
+          ...(body.swiss === undefined ? {} : { swiss: swissOf(body.swiss) }),
         },
         capacity: body.capacity,
         entryFeeMinor: body.entryFeeMinor ?? 0,
