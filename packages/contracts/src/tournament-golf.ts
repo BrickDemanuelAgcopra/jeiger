@@ -309,7 +309,8 @@ export function strokesReceived(playing: number, strokeIndex: number, holes: num
   const base = Math.floor(count / holes);
   const extra = count % holes;
   if (playing >= 0) return base + (strokeIndex <= extra ? 1 : 0);
-  return -(base + (strokeIndex > holes - extra ? 1 : 0));
+  // `0 - x`, never `-x`: a plus handicap that gives nothing back on this hole is 0, not −0.
+  return 0 - (base + (strokeIndex > holes - extra ? 1 : 0));
 }
 
 /** Rules of Golf 21.1b: 2 + (par − net), never below 0; a hole with no score returned is 0. */
