@@ -1,0 +1,3 @@
+- [x] TASK-244c · 2026-11-26 · TRN-5 · **Paid entry** — commits cd2cdcc8, 1010c155. **Files:** `apps/api/src/modules/tournament/*` (payments, admission), `modules/commerce/tournament-billing/`, migration `1789014100000-TournamentPaidEntry`. **Verification:** CI run 45754828277 green on f0e7e4d7 (unit, integration, build, every Playwright shard; one webkit shard re-run after its runner lost the checkout); released as v0.7.67, deploy run 45754841533 (smoke passed); prod read-back: `/flags/evaluate` tournaments + tournaments_pickleball true, `GET /api/v1/tournament-rulesets` returns USAP-2026, jeiger.com/tournaments 200.
+
+Part: Part J

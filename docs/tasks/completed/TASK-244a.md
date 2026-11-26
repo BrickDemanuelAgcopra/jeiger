@@ -1,0 +1,3 @@
+- [x] TASK-244a · 2026-11-26 · TRN-2, TRN-3, TRN-7, TRN-8 · **Tournament engine (pure, contracts)** — commits 64f400b3, 12065653. **Files:** `packages/contracts/src/tournament-{rulesets,draws,standings,states}.ts`, `packages/contracts/test/tournament-engine.test.ts`. **Verification:** CI run 45754828277 green on f0e7e4d7 (unit, integration, build, every Playwright shard; one webkit shard re-run after its runner lost the checkout); released as v0.7.67, deploy run 45754841533 (smoke passed); prod read-back: `/flags/evaluate` tournaments + tournaments_pickleball true, `GET /api/v1/tournament-rulesets` returns USAP-2026, jeiger.com/tournaments 200.
+
+Part: Part J

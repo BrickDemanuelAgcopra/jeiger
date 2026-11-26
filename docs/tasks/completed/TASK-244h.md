@@ -1,0 +1,3 @@
+- [x] TASK-244h · 2026-11-26 · TRN-5 · **Paid entry follow-ups: doubles payment window and offline-fee bills** (q1362, q1363) — commits 047cc59e. **Files:** `apps/api/src/modules/tournament/*`, migration `1789014200000-TournamentFeeBills`; `tournament.payment_rails` `["card","offline"]` at `region:US` set in prod (q1364). **Verification:** CI run 45754828277 green on f0e7e4d7 (unit, integration, build, every Playwright shard; one webkit shard re-run after its runner lost the checkout); released as v0.7.67, deploy run 45754841533 (smoke passed); prod read-back: `/flags/evaluate` tournaments + tournaments_pickleball true, `GET /api/v1/tournament-rulesets` returns USAP-2026, jeiger.com/tournaments 200.
+
+Part: Part J
