@@ -471,6 +471,65 @@
   "TICKET_TIER_STATUSES": ["draft", "on_sale", "off_sale"],
   "TOPIC_ENTITY_TYPES": ["event", "group"],
   "TOPIC_STATUSES": ["active", "disabled", "merged"],
+  "TOURNAMENT_AUDIT_ACTIONS": [
+    "published",
+    "registration_opened",
+    "registration_closed",
+    "draw_locked",
+    "cancelled",
+    "staff_added",
+    "staff_removed",
+    "seed_set"
+  ],
+  "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
+  "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],
+  "TOURNAMENT_FEE_PAYERS": ["organizer", "participant"],
+  "TOURNAMENT_FORMATS": ["round_robin", "single_elimination", "pools_knockout"],
+  "TOURNAMENT_MATCH_STATUSES": [
+    "unassigned",
+    "scheduled",
+    "called",
+    "in_progress",
+    "awaiting_confirmation",
+    "disputed",
+    "final",
+    "void"
+  ],
+  "TOURNAMENT_MEMBER_ROLES": ["captain", "partner", "player"],
+  "TOURNAMENT_MEMBER_STATUSES": ["invited", "accepted", "declined"],
+  "TOURNAMENT_PAYMENT_RAILS": ["card", "offline", "comp"],
+  "TOURNAMENT_PAYMENT_STATES": [
+    "not_required",
+    "pending",
+    "paid",
+    "refund_pending",
+    "refunded",
+    "failed"
+  ],
+  "TOURNAMENT_RESULT_KINDS": ["reported", "confirmed", "disputed", "ruled", "corrected"],
+  "TOURNAMENT_SPORTS": [
+    "pickleball",
+    "tennis",
+    "table_tennis",
+    "volleyball",
+    "basketball",
+    "golf",
+    "bowling"
+  ],
+  "TOURNAMENT_STAFF_ROLES": ["director", "scorer", "check_in"],
+  "TOURNAMENT_STAGE_KINDS": ["round_robin", "pools", "single_elimination"],
+  "TOURNAMENT_STAGE_STATUSES": ["pending", "generated", "complete"],
+  "TOURNAMENT_STATUSES": [
+    "draft",
+    "published",
+    "registration_open",
+    "registration_closed",
+    "draw_locked",
+    "live",
+    "completed",
+    "cancelled",
+    "archived"
+  ],
   "TRANSACTION_STATUSES": [
     "pending",
     "requires_action",
@@ -821,5 +880,16 @@
   "SDK_INVOICE_STATUSES": ["pending", "paid", "failed", "nothing_due"],
   "SDK_KEY_STATUSES": ["active", "revoked"],
   "SDK_LICENCE_STATES": ["draft", "active", "suspended", "ended"],
-  "SDK_USAGE_MONTH_STATUSES": ["open", "closed"]
+  "SDK_USAGE_MONTH_STATUSES": ["open", "closed"],
+  "ADMISSION_STATES": [
+    "pending_partner",
+    "pending_payment",
+    "waitlisted",
+    "offered",
+    "confirmed",
+    "withdrawn",
+    "disqualified"
+  ],
+  "MATCH_OUTCOMES": ["played", "forfeit", "retired", "walkover"],
+  "RULESET_STATUSES": ["draft", "published", "retired"]
 }

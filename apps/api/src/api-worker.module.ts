@@ -101,6 +101,7 @@ import { TrustJobsModule } from './modules/trust/trust-jobs.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { RestaurantJobsModule } from './modules/restaurant/restaurant-jobs.module.js';
+import { TournamentModule } from './modules/tournament/tournament.module.js';
 import { GameModule } from './modules/game/game.module.js';
 import { GameJobsModule } from './modules/game/game-jobs.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
@@ -336,6 +337,11 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * processor must not be.
      */
     RestaurantJobsModule,
+    /*
+     * TASK-244b. `TournamentDataRightsContributor` answers for entries, members,
+     * staff and organized tournaments; absent here, they would survive an erasure.
+     */
+    TournamentModule,
     /*
      * P45. Not for erasure — `modules/costshare` holds no personal data and
      * contributes nothing to `DataRightsRegistry` — but for the two things only

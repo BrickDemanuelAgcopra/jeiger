@@ -8567,6 +8567,169 @@
       }
     }
   },
+  "/api/v1/admin/tournament-rulesets": {
+    "get": {
+      "operationId": "AdminTournamentRulesetsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:sport?:string",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminTournamentRulesetsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateTournamentRulesetDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/tournament-rulesets/{rulesetId}": {
+    "get": {
+      "operationId": "AdminTournamentRulesetsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:rulesetId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "AdminTournamentRulesetsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:rulesetId!:string"
+      ],
+      "requestBody": "application/json:UpdateTournamentRulesetDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/tournament-rulesets/{rulesetId}/publish": {
+    "post": {
+      "operationId": "AdminTournamentRulesetsController_publish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:rulesetId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/tournament-rulesets/{rulesetId}/retire": {
+    "post": {
+      "operationId": "AdminTournamentRulesetsController_retire_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:rulesetId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/tournament-rulesets/{rulesetId}/versions": {
+    "post": {
+      "operationId": "AdminTournamentRulesetsController_newVersion_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:rulesetId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "201": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/tournaments": {
+    "get": {
+      "operationId": "AdminTournamentsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/tournaments/{tournamentId}": {
+    "get": {
+      "operationId": "AdminTournamentsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/trust/detections": {
     "get": {
       "operationId": "AdminDetectionsController_list_v1",
@@ -24277,6 +24440,54 @@
       }
     }
   },
+  "/api/v1/me/tournament-entries": {
+    "get": {
+      "operationId": "MeTournamentsController_entries_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/tournaments": {
+    "get": {
+      "operationId": "MeTournamentsController_organized_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/tournaments/{tournamentId}": {
+    "get": {
+      "operationId": "MeTournamentsController_manage_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/verification": {
     "get": {
       "operationId": "MeVerificationController_summary_v1",
@@ -27951,6 +28162,382 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:VenueTypeListResponse"
+      }
+    }
+  },
+  "/api/v1/tournaments": {
+    "post": {
+      "operationId": "TournamentsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:CreateTournamentDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}": {
+    "get": {
+      "operationId": "TournamentPublicController_tournament_v1",
+      "security": [],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "TournamentsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:UpdateTournamentDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/cancel": {
+    "post": {
+      "operationId": "TournamentsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentCancelDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions": {
+    "post": {
+      "operationId": "TournamentsController_addDivision_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentDivisionDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}": {
+    "patch": {
+      "operationId": "TournamentsController_updateDivision_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:UpdateTournamentDivisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/draw": {
+    "get": {
+      "operationId": "TournamentPublicController_draw_v1",
+      "security": [],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/entries": {
+    "get": {
+      "operationId": "TournamentPublicController_entries_v1",
+      "security": [],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "TournamentEntriesController_register_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentRegisterDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/draw": {
+    "post": {
+      "operationId": "TournamentsController_lockDraw_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/offer/accept": {
+    "post": {
+      "operationId": "TournamentEntriesController_acceptOffer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/partner/accept": {
+    "post": {
+      "operationId": "TournamentEntriesController_acceptPartner_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/partner/decline": {
+    "post": {
+      "operationId": "TournamentEntriesController_declinePartner_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/seed": {
+    "put": {
+      "operationId": "TournamentsController_setSeed_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentSeedDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/entries/{entryId}/withdraw": {
+    "post": {
+      "operationId": "TournamentEntriesController_withdraw_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:entryId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/publish": {
+    "post": {
+      "operationId": "TournamentsController_publish_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/registration/close": {
+    "post": {
+      "operationId": "TournamentsController_closeRegistration_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/registration/open": {
+    "post": {
+      "operationId": "TournamentsController_openRegistration_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/staff": {
+    "post": {
+      "operationId": "TournamentsController_addStaff_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentStaffDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/staff/{userId}": {
+    "delete": {
+      "operationId": "TournamentsController_removeStaff_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string",
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

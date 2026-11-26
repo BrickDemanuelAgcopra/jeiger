@@ -1,0 +1,317 @@
+/**
+ * Tournament records and wire shapes (`TRN-1`–`TRN-4`; TASK-244b, PDD §8.14,
+ * ADR-182).
+ *
+ * The engine (`tournament-{rulesets,draws,standings,states}.ts`) is pure
+ * arithmetic over seeds and scores; this file is the vocabulary the API stores
+ * around it — the catalogues its CHECK constraints are built from (`${list(X)}`,
+ * watched by `check-catalogues.test.ts`), the per-sport flags, and the `.strict()`
+ * views the API answers with, so a client parses exactly what a mapper sends.
+ */
+
+import { z } from 'zod';
+
+import type { FlagKey } from './flag-keys.js';
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  IdSchema,
+  IsoDateTimeSchema,
+} from './primitives.js';
+import { DrawSourceSchema } from './tournament-draws.js';
+import {
+  RulesetStatusSchema,
+  TournamentEntryKindSchema,
+  TournamentFormatSchema,
+  TournamentRulesetSettingsSchema,
+  TournamentSportSchema,
+  type TournamentSport,
+} from './tournament-rulesets.js';
+import {
+  AdmissionStateSchema,
+  TournamentMatchStatusSchema,
+  TournamentPaymentStateSchema,
+  TournamentStatusSchema,
+} from './tournament-states.js';
+
+/*
+ * ---------------------------------------------------------------------------
+ * Catalogues behind CHECK constraints
+ * ---------------------------------------------------------------------------
+ */
+
+/** A division is configured while the tournament is a draft, drawn at the lock, or cancelled. */
+export const TOURNAMENT_DIVISION_STATUSES = ['active', 'drawn', 'cancelled'] as const;
+export const TournamentDivisionStatusSchema = z.enum(TOURNAMENT_DIVISION_STATUSES);
+export type TournamentDivisionStatus = z.infer<typeof TournamentDivisionStatusSchema>;
+
+/** What one stage of a division's draw is: one round robin, its pools, or a bracket. */
+export const TOURNAMENT_STAGE_KINDS = ['round_robin', 'pools', 'single_elimination'] as const;
+export const TournamentStageKindSchema = z.enum(TOURNAMENT_STAGE_KINDS);
+export type TournamentStageKind = z.infer<typeof TournamentStageKindSchema>;
+
+export const TOURNAMENT_STAGE_STATUSES = ['pending', 'generated', 'complete'] as const;
+export const TournamentStageStatusSchema = z.enum(TOURNAMENT_STAGE_STATUSES);
+export type TournamentStageStatus = z.infer<typeof TournamentStageStatusSchema>;
+
+export const TOURNAMENT_MEMBER_ROLES = ['captain', 'partner', 'player'] as const;
+export const TournamentMemberRoleSchema = z.enum(TOURNAMENT_MEMBER_ROLES);
+export type TournamentMemberRole = z.infer<typeof TournamentMemberRoleSchema>;
+
+export const TOURNAMENT_MEMBER_STATUSES = ['invited', 'accepted', 'declined'] as const;
+export const TournamentMemberStatusSchema = z.enum(TOURNAMENT_MEMBER_STATUSES);
+export type TournamentMemberStatus = z.infer<typeof TournamentMemberStatusSchema>;
+
+/** Staff roles scoped to one tournament (`TRN-9`). */
+export const TOURNAMENT_STAFF_ROLES = ['director', 'scorer', 'check_in'] as const;
+export const TournamentStaffRoleSchema = z.enum(TOURNAMENT_STAFF_ROLES);
+export type TournamentStaffRole = z.infer<typeof TournamentStaffRoleSchema>;
+
+/** The append-only result log's entry kinds (`TRN-7`); written from TASK-244d on. */
+export const TOURNAMENT_RESULT_KINDS = [
+  'reported',
+  'confirmed',
+  'disputed',
+  'ruled',
+  'corrected',
+] as const;
+export const TournamentResultKindSchema = z.enum(TOURNAMENT_RESULT_KINDS);
+export type TournamentResultKind = z.infer<typeof TournamentResultKindSchema>;
+
+/** Who carries the platform fee on a paid entry (`TRN-5`). */
+export const TOURNAMENT_FEE_PAYERS = ['organizer', 'participant'] as const;
+export const TournamentFeePayerSchema = z.enum(TOURNAMENT_FEE_PAYERS);
+export type TournamentFeePayer = z.infer<typeof TournamentFeePayerSchema>;
+
+/** How an entry was paid: card, offline (marked by a director), or complimentary. */
+export const TOURNAMENT_PAYMENT_RAILS = ['card', 'offline', 'comp'] as const;
+export const TournamentPaymentRailSchema = z.enum(TOURNAMENT_PAYMENT_RAILS);
+export type TournamentPaymentRail = z.infer<typeof TournamentPaymentRailSchema>;
+
+/** The rails a region may offer for entry fees (`tournament.payment_rails`, q1354, q1357). */
+export const TOURNAMENT_FEE_RAILS = ['card', 'offline'] as const;
+export const TournamentFeeRailSchema = z.enum(TOURNAMENT_FEE_RAILS);
+
+/** What `tournament_audit` records (PDD §8.14 "Money"); TASK-244b's acts. */
+export const TOURNAMENT_AUDIT_ACTIONS = [
+  'published',
+  'registration_opened',
+  'registration_closed',
+  'draw_locked',
+  'cancelled',
+  'staff_added',
+  'staff_removed',
+  'seed_set',
+] as const;
+export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
+export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;
+
+/** The one value `tournament.prize_mode` accepts in v1 (q1352): never an entry-funded pool. */
+export const TOURNAMENT_PRIZE_MODES = ['organizer_or_sponsor'] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Sports and their flags (q1361)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The flag each sport ships behind, asked beside `tournaments`. A sport with
+ * no entry here cannot be created at all, whatever rulesets exist for it.
+ */
+export const TOURNAMENT_SPORT_FLAGS: Readonly<Partial<Record<TournamentSport, FlagKey>>> = {
+  pickleball: 'tournaments_pickleball',
+};
+
+/** How many players one entry of a kind fields; a team's roster is its own rule (R2). */
+export function teamSizeOf(kind: 'singles' | 'doubles'): number {
+  return kind === 'singles' ? 1 : 2;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Format settings
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A division's draw options. `pools` and `qualifiersPerPool` are a
+ * `pools_knockout` division's alone; `thirdPlace` adds the bronze match to any
+ * bracket.
+ */
+export const TournamentFormatSettingsSchema = z
+  .object({
+    pools: z.int().min(2).max(32).nullable(),
+    qualifiersPerPool: z.int().min(1).max(8).nullable(),
+    thirdPlace: z.boolean(),
+  })
+  .strict();
+export type TournamentFormatSettings = z.infer<typeof TournamentFormatSettingsSchema>;
+
+/** Why a division's format settings cannot draw, or `null` when they can. */
+export function formatSettingsProblem(
+  format: z.infer<typeof TournamentFormatSchema>,
+  settings: TournamentFormatSettings,
+  capacity: number,
+): 'pools_required' | 'pools_not_allowed' | 'capacity_below_pools' | null {
+  if (format === 'pools_knockout') {
+    if (settings.pools === null || settings.qualifiersPerPool === null) return 'pools_required';
+    if (capacity < settings.pools * Math.max(2, settings.qualifiersPerPool)) {
+      return 'capacity_below_pools';
+    }
+    return null;
+  }
+  return settings.pools === null && settings.qualifiersPerPool === null
+    ? null
+    : 'pools_not_allowed';
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Views
+ * ---------------------------------------------------------------------------
+ */
+
+export const TournamentRulesetViewSchema = z
+  .object({
+    id: IdSchema,
+    sport: TournamentSportSchema,
+    key: z.string(),
+    version: z.int().min(1),
+    name: z.string(),
+    settings: TournamentRulesetSettingsSchema,
+    status: RulesetStatusSchema,
+    createdBy: IdSchema.nullable(),
+    publishedAt: IsoDateTimeSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type TournamentRulesetView = z.infer<typeof TournamentRulesetViewSchema>;
+
+export const TournamentDivisionViewSchema = z
+  .object({
+    id: IdSchema,
+    tournamentId: IdSchema,
+    name: z.string(),
+    entryKind: TournamentEntryKindSchema,
+    teamSize: z.int().min(1),
+    format: TournamentFormatSchema,
+    formatSettings: TournamentFormatSettingsSchema,
+    capacity: z.int().min(2),
+    entryFeeMinor: z.int().min(0),
+    status: TournamentDivisionStatusSchema,
+    ordinal: z.int().min(0),
+    /** Entries holding a place (`ADMISSION_HOLDS_PLACE`). */
+    placesTaken: z.int().min(0),
+    waitlisted: z.int().min(0),
+  })
+  .strict();
+export type TournamentDivisionView = z.infer<typeof TournamentDivisionViewSchema>;
+
+export const TournamentViewSchema = z
+  .object({
+    id: IdSchema,
+    organizerUserId: IdSchema.nullable(),
+    sport: TournamentSportSchema,
+    title: z.string(),
+    description: z.string().nullable(),
+    region: CountryCodeSchema,
+    currency: CurrencyCodeSchema,
+    timezone: z.string(),
+    startsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema,
+    status: TournamentStatusSchema,
+    rulesetId: IdSchema,
+    /** The settings frozen at publish; `null` on a draft. */
+    rulesetSnapshot: TournamentRulesetSettingsSchema.nullable(),
+    completionGrantAt: IsoDateTimeSchema.nullable(),
+    feePayer: TournamentFeePayerSchema,
+    divisions: z.array(TournamentDivisionViewSchema),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type TournamentView = z.infer<typeof TournamentViewSchema>;
+
+export const TournamentEntryMemberViewSchema = z
+  .object({
+    userId: IdSchema.nullable(),
+    displayName: z.string(),
+    role: TournamentMemberRoleSchema,
+    status: TournamentMemberStatusSchema,
+    inviteExpiresAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type TournamentEntryMemberView = z.infer<typeof TournamentEntryMemberViewSchema>;
+
+/** An entry as its organizer and its own members read it. */
+export const TournamentEntryViewSchema = z
+  .object({
+    id: IdSchema,
+    tournamentId: IdSchema,
+    divisionId: IdSchema,
+    displayName: z.string(),
+    admission: AdmissionStateSchema,
+    payment: TournamentPaymentStateSchema,
+    seed: z.int().min(1).nullable(),
+    offerExpiresAt: IsoDateTimeSchema.nullable(),
+    members: z.array(TournamentEntryMemberViewSchema),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type TournamentEntryView = z.infer<typeof TournamentEntryViewSchema>;
+
+/** One of a person's own entries, with where it is ("my entries"). */
+export const MyTournamentEntryViewSchema = z
+  .object({
+    entry: TournamentEntryViewSchema,
+    tournamentTitle: z.string(),
+    tournamentStatus: TournamentStatusSchema,
+    divisionName: z.string(),
+  })
+  .strict();
+export type MyTournamentEntryView = z.infer<typeof MyTournamentEntryViewSchema>;
+
+/** An entry on a public page: its name and standing, and nobody's account (`TRN-9`). */
+export const TournamentPublicEntryViewSchema = z
+  .object({
+    id: IdSchema,
+    displayName: z.string(),
+    admission: AdmissionStateSchema,
+    seed: z.int().min(1).nullable(),
+  })
+  .strict();
+export type TournamentPublicEntryView = z.infer<typeof TournamentPublicEntryViewSchema>;
+
+export const TournamentMatchViewSchema = z
+  .object({
+    id: IdSchema,
+    pool: z.int().min(0).nullable(),
+    round: z.int().min(1),
+    slot: z.int().min(0),
+    entryA: IdSchema.nullable(),
+    entryB: IdSchema.nullable(),
+    sourceA: DrawSourceSchema,
+    sourceB: DrawSourceSchema,
+    thirdPlace: z.boolean(),
+    status: TournamentMatchStatusSchema,
+    winnerEntry: IdSchema.nullable(),
+  })
+  .strict();
+export type TournamentMatchView = z.infer<typeof TournamentMatchViewSchema>;
+
+export const TournamentStageViewSchema = z
+  .object({
+    id: IdSchema,
+    ordinal: z.int().min(1),
+    kind: TournamentStageKindSchema,
+    status: TournamentStageStatusSchema,
+    matches: z.array(TournamentMatchViewSchema),
+  })
+  .strict();
+export type TournamentStageView = z.infer<typeof TournamentStageViewSchema>;
+
+export const TournamentStaffViewSchema = z
+  .object({ userId: IdSchema, role: TournamentStaffRoleSchema, createdAt: IsoDateTimeSchema })
+  .strict();
+export type TournamentStaffView = z.infer<typeof TournamentStaffViewSchema>;

@@ -1,0 +1,399 @@
+/**
+ * The wire shapes of the tournament routes (TASK-244b). The views are the
+ * `.strict()` schemas in `@jeiger/contracts` (`tournament-records.ts`); these
+ * are the request bodies, queries and parameters, as class-validator and
+ * Swagger mirrors under the global `whitelist` + `forbidNonWhitelisted` pipe.
+ */
+
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsTimeZone,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import {
+  RULESET_STATUSES,
+  TOURNAMENT_ENTRY_KINDS,
+  TOURNAMENT_FEE_PAYERS,
+  TOURNAMENT_FORMATS,
+  TOURNAMENT_SPORTS,
+  TOURNAMENT_STAFF_ROLES,
+  TOURNAMENT_STATUSES,
+  type RulesetStatus,
+  type TournamentEntryKind,
+  type TournamentFeePayer,
+  type TournamentFormat,
+  type TournamentSport,
+  type TournamentStaffRole,
+  type TournamentStatus,
+} from '@jeiger/contracts';
+
+/* -------------------------------------------------------------- parameters */
+
+export class TournamentParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  tournamentId!: string;
+}
+
+export class TournamentDivisionParamDto extends TournamentParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  divisionId!: string;
+}
+
+export class TournamentEntryParamDto extends TournamentParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  entryId!: string;
+}
+
+export class TournamentStaffParamDto extends TournamentParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  userId!: string;
+}
+
+export class TournamentRulesetParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  rulesetId!: string;
+}
+
+/* ----------------------------------------------------------------- queries */
+
+export class TournamentPageQueryDto {
+  @ApiPropertyOptional({ default: 25, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ default: 0, minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+export class AdminTournamentListQueryDto extends TournamentPageQueryDto {
+  @ApiPropertyOptional({ enum: TOURNAMENT_STATUSES })
+  @IsOptional()
+  @IsIn(TOURNAMENT_STATUSES)
+  status?: TournamentStatus;
+}
+
+export class TournamentRulesetListQueryDto {
+  @ApiPropertyOptional({ enum: TOURNAMENT_SPORTS })
+  @IsOptional()
+  @IsIn(TOURNAMENT_SPORTS)
+  sport?: TournamentSport;
+
+  @ApiPropertyOptional({ enum: RULESET_STATUSES })
+  @IsOptional()
+  @IsIn(RULESET_STATUSES)
+  status?: RulesetStatus;
+}
+
+/* ------------------------------------------------------------------ admin */
+
+export class CreateTournamentRulesetDto {
+  @ApiProperty({ enum: TOURNAMENT_SPORTS })
+  @IsIn(TOURNAMENT_SPORTS)
+  sport!: TournamentSport;
+
+  @ApiProperty({
+    example: 'pickleball_local_rally',
+    description:
+      'A new key starts at version 1; an existing key of the same sport gets its next version.',
+  })
+  @Matches(/^[a-z0-9_]{2,64}$/u)
+  key!: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 120 })
+  @IsString()
+  @Length(1, 120)
+  name!: string;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description: 'The sport’s settings; validated by `TournamentRulesetSettingsSchema`.',
+  })
+  @IsObject()
+  settings!: Record<string, unknown>;
+}
+
+export class UpdateTournamentRulesetDto {
+  @ApiPropertyOptional({ minLength: 1, maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  name?: string;
+
+  @ApiPropertyOptional({ type: 'object', additionalProperties: true })
+  @IsOptional()
+  @IsObject()
+  settings?: Record<string, unknown>;
+}
+
+/* -------------------------------------------------------------- organizer */
+
+export class CreateTournamentDto {
+  @ApiProperty({ enum: TOURNAMENT_SPORTS })
+  @IsIn(TOURNAMENT_SPORTS)
+  sport!: TournamentSport;
+
+  @ApiProperty({ minLength: 1, maxLength: 120 })
+  @IsString()
+  @Length(1, 120)
+  title!: string;
+
+  @ApiPropertyOptional({ maxLength: 4000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  description?: string;
+
+  @ApiProperty({ example: 'US', description: 'ISO-3166-1 alpha-2.' })
+  @Matches(/^[A-Z]{2}$/u)
+  region!: string;
+
+  @ApiProperty({ example: 'USD' })
+  @Matches(/^[A-Z]{3}$/u)
+  currency!: string;
+
+  @ApiProperty({ example: 'America/New_York' })
+  @IsTimeZone()
+  timezone!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  startsAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsISO8601({ strict: true })
+  endsAt!: string;
+
+  @ApiPropertyOptional({ enum: TOURNAMENT_FEE_PAYERS, default: 'participant' })
+  @IsOptional()
+  @IsIn(TOURNAMENT_FEE_PAYERS)
+  feePayer?: TournamentFeePayer;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'A published ruleset of the sport; the newest published one when omitted.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  rulesetId?: string;
+}
+
+export class UpdateTournamentDto {
+  @ApiPropertyOptional({ minLength: 1, maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  title?: string;
+
+  @ApiPropertyOptional({ maxLength: 4000, nullable: true, type: 'string' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  description?: string | null;
+
+  @ApiPropertyOptional({ example: 'US' })
+  @IsOptional()
+  @Matches(/^[A-Z]{2}$/u)
+  region?: string;
+
+  @ApiPropertyOptional({ example: 'USD' })
+  @IsOptional()
+  @Matches(/^[A-Z]{3}$/u)
+  currency?: string;
+
+  @ApiPropertyOptional({ example: 'America/New_York' })
+  @IsOptional()
+  @IsTimeZone()
+  timezone?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  startsAt?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  endsAt?: string;
+
+  @ApiPropertyOptional({ enum: TOURNAMENT_FEE_PAYERS })
+  @IsOptional()
+  @IsIn(TOURNAMENT_FEE_PAYERS)
+  feePayer?: TournamentFeePayer;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  rulesetId?: string;
+}
+
+export class TournamentDivisionDto {
+  @ApiProperty({ minLength: 1, maxLength: 80 })
+  @IsString()
+  @Length(1, 80)
+  name!: string;
+
+  @ApiProperty({ enum: TOURNAMENT_ENTRY_KINDS })
+  @IsIn(TOURNAMENT_ENTRY_KINDS)
+  entryKind!: TournamentEntryKind;
+
+  @ApiProperty({ enum: TOURNAMENT_FORMATS })
+  @IsIn(TOURNAMENT_FORMATS)
+  format!: TournamentFormat;
+
+  @ApiPropertyOptional({ minimum: 2, maximum: 32, description: '`pools_knockout` only.' })
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(32)
+  pools?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 8, description: '`pools_knockout` only.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8)
+  qualifiersPerPool?: number;
+
+  @ApiPropertyOptional({ default: false, description: 'A bronze match in the bracket.' })
+  @IsOptional()
+  @IsBoolean()
+  thirdPlace?: boolean;
+
+  @ApiProperty({ minimum: 2, maximum: 1024 })
+  @IsInt()
+  @Min(2)
+  @Max(1024)
+  capacity!: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    default: 0,
+    description: 'Integer minor units. Above 0 is refused until paid entry ships (TASK-244c).',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  entryFeeMinor?: number;
+}
+
+export class UpdateTournamentDivisionDto {
+  @ApiPropertyOptional({ minLength: 1, maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @Length(1, 80)
+  name?: string;
+
+  @ApiPropertyOptional({ enum: TOURNAMENT_ENTRY_KINDS })
+  @IsOptional()
+  @IsIn(TOURNAMENT_ENTRY_KINDS)
+  entryKind?: TournamentEntryKind;
+
+  @ApiPropertyOptional({ enum: TOURNAMENT_FORMATS })
+  @IsOptional()
+  @IsIn(TOURNAMENT_FORMATS)
+  format?: TournamentFormat;
+
+  @ApiPropertyOptional({ minimum: 2, maximum: 32, nullable: true, type: 'integer' })
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(32)
+  pools?: number | null;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 8, nullable: true, type: 'integer' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8)
+  qualifiersPerPool?: number | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  thirdPlace?: boolean;
+
+  @ApiPropertyOptional({ minimum: 2, maximum: 1024 })
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(1024)
+  capacity?: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  entryFeeMinor?: number;
+}
+
+export class TournamentCancelDto {
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
+export class TournamentSeedDto {
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    nullable: true,
+    description: 'The manual seed, or `null` to draw this entry in registration order.',
+  })
+  @ValidateIf((_object: unknown, value: unknown) => value !== null)
+  @IsInt()
+  @Min(1)
+  @Max(1024)
+  seed!: number | null;
+}
+
+export class TournamentStaffDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  userId!: string;
+
+  @ApiProperty({ enum: TOURNAMENT_STAFF_ROLES })
+  @IsIn(TOURNAMENT_STAFF_ROLES)
+  role!: TournamentStaffRole;
+}
+
+/* ------------------------------------------------------------ participant */
+
+export class TournamentRegisterDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'A doubles division’s partner, by account; they accept the invitation.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  partnerUserId?: string;
+}

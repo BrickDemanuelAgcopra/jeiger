@@ -517,6 +517,34 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     handlers: ['start', 'cancel'],
     reason: 'universal',
   },
+  /*
+   * TASK-244b · `TRN-1`. Running a published tournament — registration, the draw,
+   * seeds, staff — passes on its completion grant when the organizer's plan has
+   * lapsed (PRD §12 q1358), so `TournamentGate.assertMayRun` asks
+   * `can('tournament.create')` in the service and lets only a `plan` refusal
+   * through for a tournament with a grant; `@Requires` would refuse it outright.
+   * Cancelling asks ownership alone (the `AttendeesController` argument). Drafting
+   * and publishing carry `@Requires('tournament.create')` / `tournaments.per_month`.
+   */
+  {
+    controller: 'TournamentsController',
+    handlers: [
+      'openRegistration',
+      'closeRegistration',
+      'lockDraw',
+      'cancel',
+      'setSeed',
+      'addStaff',
+      'removeStaff',
+    ],
+    reason: 'universal',
+  },
+  /*
+   * TASK-244b · `TRN-4`. Entering a tournament is no tier's capability (§29 sells
+   * running one), so a key would refuse every player at `plan` (q543); the
+   * `tournaments` flag and the sport's are asked in `TournamentRegistrationService`.
+   */
+  { controller: 'TournamentEntriesController', handlers: 'all', reason: 'universal' },
   // TASK-243e · `RST-4`. Answering the quote the venue sent on the organizer's own request.
   {
     controller: 'EventVenueQuoteController',

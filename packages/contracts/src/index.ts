@@ -84,6 +84,7 @@ export * from './tournament-rulesets.js';
 export * from './tournament-draws.js';
 export * from './tournament-standings.js';
 export * from './tournament-states.js';
+export * from './tournament-records.js';
 export * from './venue-quotes.js';
 export * from './venue-rain-checks.js';
 export * from './venue-tee-sheets.js';

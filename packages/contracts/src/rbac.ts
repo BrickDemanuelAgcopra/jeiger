@@ -951,6 +951,19 @@ const internalPermissions = [
     source: 'Feature map §13 ("Gamification config"), §40 (Games ▸ Leaderboards); PRD RPS-7',
   }),
   permission({
+    key: 'permission.tournament.rulesets',
+    label: 'Administer tournament rulesets',
+    description:
+      'Create, edit, version, publish and retire the sport rulesets tournaments are played ' +
+      'under (§40 Events ▸ Tournament Rulesets). A published version is immutable; a ' +
+      'tournament snapshots the version it was published with. Reading tournaments is ' +
+      '`permission.community.read`.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD TRN-2, §12 q1353; PDD §8.14 ("Admin"); ADR-182 §2 (TASK-244b)',
+  }),
+  permission({
     key: 'permission.ai.manage',
     label: 'Administer AI',
     description: 'Models, prompts, guardrails, the kill switch and usage or cost review.',
@@ -1631,6 +1644,9 @@ const internalRoles = [
       // the same kind — not enforcement, which stays with Trust & Safety.
       'permission.games.read',
       'permission.games.manage',
+      // TASK-244b · `TRN-2`: §40's Events ▸ Tournament Rulesets — the rules
+      // organizers' tournaments are played under, a community decision.
+      'permission.tournament.rulesets',
       // §40's Dating ▸ People Feed (P66): the rules the feed runs on, read
       // beside the community consoles. Reading only.
       'permission.dating.read',

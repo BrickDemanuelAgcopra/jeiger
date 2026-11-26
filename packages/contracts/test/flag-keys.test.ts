@@ -205,6 +205,8 @@ const TASK243_FLAG_KEYS = [
   'venue_external_booking',
   'reviews_sport_criteria',
 ];
+/** TASK-244b · `TRN-1`: tournaments, and one flag per sport (q1355, q1361). */
+const TASK244_FLAG_KEYS = ['tournaments', 'tournaments_pickleball'];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',
   'meetup_reminders',
@@ -282,6 +284,7 @@ describe('FLAG_KEYS', () => {
         ...TASK241_FLAG_KEYS,
         ...TASK242_FLAG_KEYS,
         ...TASK243_FLAG_KEYS,
+        ...TASK244_FLAG_KEYS,
       ].toSorted(),
     );
   });

@@ -1,0 +1,229 @@
+/**
+ * What `modules/tournament` erases and exports for one person (`AUTH-6`; TASK-244b).
+ *
+ * ## Erasure
+ *
+ * An entry is the person's **and** the division's record — once a draw is made,
+ * other people's matches name it — so erasure **detaches** rather than deletes:
+ *
+ * - an invitation still open to them is declined, and the provisional entry it
+ *   held is withdrawn;
+ * - an entry they are on, in a tournament whose draw is not yet made, is
+ *   withdrawn (the place goes back to the waitlist on the division's next touch);
+ * - every member row and every entry they captain forgets the account and the
+ *   name (`Former player`) and is kept (`retained`);
+ * - staff roles are deleted (`removed`);
+ * - a tournament they organize is cancelled unless it is already over, and
+ *   forgets its organizer (`retained`), because its players' entries hang off it;
+ * - the author of a ruleset and the actor on the append-only result and audit
+ *   logs are forgotten (the triggers allow exactly that one UPDATE).
+ *
+ * ## Why this module is in `api-worker.module.ts`
+ *
+ * CLAUDE.md: "a module absent from `api-worker.module.ts` is a module whose rows
+ * survive an erasure, silently".
+ */
+
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import type { MyTournamentEntryView } from '@jeiger/contracts';
+
+import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
+import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
+import { TournamentStore, type Db } from './tournament.store.js';
+import { entryView } from './tournament-views.js';
+
+export const FORMER_PLAYER = 'Former player';
+
+/** Statuses in which a tournament is not over, so erasure cancels it. */
+const OPEN_STATUSES = [
+  'draft',
+  'published',
+  'registration_open',
+  'registration_closed',
+  'draw_locked',
+  'live',
+];
+
+/** Statuses before the draw, in which a person's entry is withdrawn rather than kept. */
+const BEFORE_DRAW = ['published', 'registration_open', 'registration_closed'];
+
+export interface TournamentExport {
+  readonly entries: readonly MyTournamentEntryView[];
+  readonly organized: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly status: string;
+    readonly createdAt: string;
+  }[];
+  readonly staff: readonly { readonly tournamentId: string; readonly role: string }[];
+}
+
+type Raw = Record<string, unknown>;
+
+async function countOf(db: Db, sql: string, params: readonly unknown[]): Promise<number> {
+  const rows = (await db.query(sql, [...params])) as Raw[];
+  return Number(rows[0]?.['n'] ?? 0);
+}
+
+@Injectable()
+export class TournamentDataRightsContributor implements OnModuleInit {
+  constructor(
+    private readonly registry: DataRightsRegistry,
+    private readonly store: TournamentStore,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register({
+      name: 'tournament',
+      erase: async (userId) => this.erase(userId),
+      exportFor: async (userId) => this.exportFor(userId),
+    });
+  }
+
+  async erase(userId: string, now = new Date()): Promise<ErasureOutcome> {
+    return this.store.transaction(async (db) => {
+      const declined = await countOf(
+        db,
+        `WITH lapsed AS (
+           UPDATE tournament_entry_members SET status = 'declined', responded_at = $2
+            WHERE user_id = $1 AND status = 'invited'
+            RETURNING entry_id),
+         withdrawn AS (
+           UPDATE tournament_entries SET admission = 'withdrawn', offer_expires_at = NULL,
+                  updated_at = $2
+            WHERE id IN (SELECT entry_id FROM lapsed)
+              AND admission IN ('pending_partner', 'waitlisted')
+            RETURNING id)
+         SELECT count(*)::int AS n FROM lapsed`,
+        [userId, now],
+      );
+      const withdrawn = await countOf(
+        db,
+        `WITH gone AS (
+           UPDATE tournament_entries e SET admission = 'withdrawn', offer_expires_at = NULL,
+                  updated_at = $2
+             FROM tournament_divisions d, tournaments t
+            WHERE d.id = e.division_id AND t.id = d.tournament_id
+              AND t.status = ANY($3::text[])
+              AND e.admission IN ('pending_partner', 'pending_payment', 'waitlisted', 'offered',
+                                  'confirmed')
+              AND EXISTS (SELECT 1 FROM tournament_entry_members m
+                           WHERE m.entry_id = e.id AND m.user_id = $1 AND m.status = 'accepted')
+            RETURNING e.id)
+         SELECT count(*)::int AS n FROM gone`,
+        [userId, now, BEFORE_DRAW],
+      );
+      const members = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_entry_members SET user_id = NULL, display_name = $2
+            WHERE user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId, FORMER_PLAYER],
+      );
+      const captained = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_entries SET captain_user_id = NULL, display_name = $2, updated_at = now()
+            WHERE captain_user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId, FORMER_PLAYER],
+      );
+      const staff = await countOf(
+        db,
+        `WITH gone AS (DELETE FROM tournament_staff WHERE user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM gone`,
+        [userId],
+      );
+      await db.query(`UPDATE tournament_staff SET created_by = NULL WHERE created_by = $1`, [
+        userId,
+      ]);
+      const cancelled = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournaments SET status = 'cancelled', version = version + 1, updated_at = now()
+            WHERE organizer_user_id = $1 AND status = ANY($2::text[]) RETURNING id),
+         divisions AS (
+           UPDATE tournament_divisions SET status = 'cancelled', updated_at = now()
+            WHERE tournament_id IN (SELECT id FROM changed) AND status <> 'cancelled'
+            RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId, OPEN_STATUSES],
+      );
+      const organized = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournaments SET organizer_user_id = NULL WHERE organizer_user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
+      );
+      const rulesets = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_rulesets SET created_by = NULL WHERE created_by = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
+      );
+      const audit = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_audit SET actor_user_id = NULL WHERE actor_user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
+      );
+      const results = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_results SET actor_user_id = NULL WHERE actor_user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
+      );
+      return {
+        removed: { tournament_staff: staff },
+        retained: {
+          tournament_entry_members: members,
+          tournament_entries: captained,
+          tournament_entries_withdrawn: withdrawn,
+          tournament_invitations_declined: declined,
+          tournaments: organized,
+          tournaments_cancelled: cancelled,
+          tournament_rulesets: rulesets,
+          tournament_audit: audit,
+          tournament_results: results,
+        },
+      };
+    });
+  }
+
+  async exportFor(userId: string): Promise<TournamentExport> {
+    const db = this.store.pool;
+    const rows = await this.store.entriesOfMember(db, userId);
+    const members = await this.store.membersOf(
+      db,
+      rows.map((row) => row.entry.id),
+    );
+    const organized = await this.store.tournamentsOrganizedBy(db, userId);
+    const staff = (await db.query(
+      `SELECT tournament_id, role FROM tournament_staff WHERE user_id = $1 ORDER BY created_at`,
+      [userId],
+    )) as Raw[];
+    return {
+      entries: rows.map((row) => ({
+        entry: entryView(row.entry, members, row.tournamentId),
+        tournamentTitle: row.tournamentTitle,
+        tournamentStatus: row.tournamentStatus,
+        divisionName: row.divisionName,
+      })),
+      organized: organized.map((row) => ({
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      staff: staff.map((row) => ({
+        tournamentId: String(row['tournament_id']),
+        role: String(row['role']),
+      })),
+    };
+  }
+}

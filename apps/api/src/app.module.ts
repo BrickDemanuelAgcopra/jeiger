@@ -152,6 +152,7 @@ import { MonetizationModule } from './modules/monetization/monetization.module.j
 import { TrustModule } from './modules/trust/trust.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
+import { TournamentModule } from './modules/tournament/tournament.module.js';
 import { GameModule } from './modules/game/game.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
 import { DatingModule } from './modules/dating/dating.module.js';
@@ -338,6 +339,11 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * `event.confirmed` consumer PDD §8.5 hangs the venue request on.
      */
     RestaurantModule,
+    /*
+     * TASK-244b · `TRN-1`–`TRN-4`. Tournaments: its own tables, and only `@Global()`
+     * ports (`PROFILE_NAMES`, `EntitlementResolver`, `FlagsService`, `ConfigStore`).
+     */
+    TournamentModule,
     /*
      * P45 · `CS-1`..`CS-3`, `CS-7`, `EVT-7`. After `EventModule` (whose
      * `EVENT_NEGOTIATION` port it injects) and `RestaurantModule` (whose

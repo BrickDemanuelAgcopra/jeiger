@@ -763,6 +763,34 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournaments',
+    description:
+      'Tournaments for premium organizers (TASK-244b): an organizer drafts and publishes a ' +
+      'tournament of divisions, players register free (a doubles partner accepts an ' +
+      'invitation; a full division takes a waitlist) and the draw locks into stages and ' +
+      'matches. Off: every tournament capability is refused at `flag`, registration and ' +
+      'the public pages answer 404; cancelling stays possible.',
+    source:
+      'PRD TRN-1; PRD §12 q1355, q1361; PDD §8.14; ADR-182; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [
+      'tournament.create',
+      'tournament.paid_entry',
+      'tournament.max_entrants',
+      'tournament.divisions_max',
+      'tournaments.per_month',
+    ],
+  }),
+  define({
+    key: 'tournaments_pickleball',
+    description:
+      'Pickleball tournaments (TASK-244b), the first sport (q1361): asked beside ' +
+      '`tournaments` when a pickleball tournament is created, published or registered for. ' +
+      'Off: no pickleball tournament is created, published or entered.',
+    source:
+      'PRD TRN-1, TRN-2; PRD §12 q1361; PDD §8.14 ("later `tournaments_<sport>`"); ADR-182 §5',
+    gates: [],
+  }),
+  define({
     key: 'venue_rain_checks',
     description:
       'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +

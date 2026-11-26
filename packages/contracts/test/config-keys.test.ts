@@ -322,6 +322,9 @@ describe('CONFIG_KEYS', () => {
       // to a rule that decides against the person setting it — so unset places
       // no bound and an operator adds one (PRD §12 q645).
       'ticket.price_limits',
+      // TASK-244b · `TRN-11`. Who funds a prize is q1352's decision; PDD §21 gives
+      // `tournament.prize_mode` no default, so no prize text shows until it is set.
+      'tournament.prize_mode',
       // P85b. The two numbers that decide what an automated detector *does*.
       // Opening a case about somebody on a machine's say-so is the decision
       // CLAUDE.md forbids shipping as code, and with neither map set no text

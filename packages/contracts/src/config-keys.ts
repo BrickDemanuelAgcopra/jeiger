@@ -194,6 +194,8 @@ import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { SettlementHoursSchema } from './settlements.js';
 import { DUES_INTERVALS, DuesHoursSchema, DUES_TRIAL_DAYS_CEILING } from './dues.js';
+import { VenueQuoteCancellationStepSchema } from './venue-quotes.js';
+import { TOURNAMENT_PRIZE_MODES, TournamentFeeRailSchema } from './tournament-records.js';
 import { FUNDRAISING_DURATION_DAYS_CEILING } from './fundraising.js';
 import {
   CallConversationKindsSchema,
@@ -9196,6 +9198,111 @@ const enterpriseKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * PDD §21 — tournaments (TASK-244b, ADR-182, PRD §12 q1352–q1361)
+ * ---------------------------------------------------------------------------
+ */
+
+const tournamentKeys = [
+  define({
+    key: 'tournament.score_confirm_hours',
+    schema: z.int().min(1).max(168),
+    default: 24,
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-7, §12 q1353 — working default (ADR-182, TASK-244)',
+    description: 'After this long an unanswered reported result is confirmed.',
+  }),
+  define({
+    key: 'tournament.partner_accept_hours',
+    schema: z.int().min(1).max(720),
+    default: 72,
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-4 — working default (ADR-182, TASK-244)',
+    description:
+      'How long an invited doubles partner has to accept before the provisional entry lapses.',
+  }),
+  define({
+    key: 'tournament.waitlist_offer_minutes',
+    schema: z.int().min(5).max(10_080),
+    default: 120,
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-4 — working default (ADR-182, TASK-244)',
+    description: 'How long the head of a division’s waitlist holds an offered place.',
+  }),
+  define({
+    key: 'tournament.entry_hold_minutes',
+    schema: z.int().min(1).max(1440),
+    default: 15,
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-5 — working default (ADR-182, TASK-244)',
+    description: 'How long a paid entry’s checkout holds its place.',
+  }),
+  define({
+    key: 'tournament.min_rest_minutes',
+    schema: z.int().min(0).max(600),
+    default: 15,
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-6 — working default (ADR-182, TASK-244)',
+    description: 'Least time between two of one player’s matches; the scheduler refuses less.',
+  }),
+  define({
+    key: 'tournament.match_minutes_default',
+    schema: z.int().min(5).max(240),
+    default: 25,
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-6 — working default (ADR-182, TASK-244)',
+    description: 'Court minutes per match for the workload estimate when the ruleset names none.',
+  }),
+  define({
+    key: 'tournament.refund_schedule',
+    schema: z.array(VenueQuoteCancellationStepSchema).max(10),
+    default: [
+      { daysBefore: 7, refundPercent: 100 },
+      { daysBefore: 2, refundPercent: 50 },
+      { daysBefore: 0, refundPercent: 0 },
+    ],
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-5, §12 q1359 — working default (ADR-182, TASK-244)',
+    description:
+      'Participant withdrawal refunds by days before the start; an organizer cancellation always refunds in full.',
+  }),
+  define({
+    key: 'tournament.payment_rails',
+    schema: z
+      .array(TournamentFeeRailSchema)
+      .max(2)
+      .refine((rails) => new Set(rails).size === rails.length, 'each rail appears once'),
+    /*
+     * PDD §21 states `["offline"]` with region `US` at `["card", "offline"]`.
+     * The catalogue carries one default per key, so the global one is seeded and
+     * the US value is an administrator's `region:US` row (TASK-244c, q1357).
+     */
+    default: ['offline'],
+    scope: 'region',
+    source: 'PDD §21; PRD TRN-5, §12 q1354, q1357 — working default (ADR-182, TASK-244)',
+    description: 'Which entry-fee rails a region’s organizers may use.',
+  }),
+  define({
+    key: 'tournament.platform_fee_refundable',
+    schema: z.boolean(),
+    default: false,
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-5, §12 q1359 — working default (ADR-182, TASK-244)',
+    description: 'Whether the platform fee is returned with a refund.',
+  }),
+  define({
+    key: 'tournament.prize_mode',
+    schema: z.enum(TOURNAMENT_PRIZE_MODES),
+    // No default (PDD §21): prize text is shown only once an administrator has
+    // said who funds prizes, and v1 accepts only the organizer or a sponsor (q1352).
+    scope: 'global',
+    source: 'PDD §21; PRD TRN-11, §3.2, §12 q1352',
+    description:
+      'Must be set before any prize text is shown; `organizer_or_sponsor` is the only value v1 accepts.',
+  }),
+] as const;
+
 const receptionistKeys = [
   define({
     key: 'receptionist.telephony_providers',
@@ -9418,6 +9525,7 @@ export const CONFIG_KEYS = [
   ...sdkKeys,
   ...integrationKeys,
   ...receptionistKeys,
+  ...tournamentKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

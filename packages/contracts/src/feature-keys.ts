@@ -99,6 +99,13 @@ export const FEATURE_KEYS = [
   'event.ai_generate',
   'registration.forms',
   'network.create',
+  // TASK-244b · `TRN-1`: tournaments for premium organizers (PDD §8.14, ADR-182, q1355);
+  // behind `tournaments`. No plan grants them until the plan builder does.
+  'tournament.create',
+  'tournament.paid_entry',
+  'tournament.max_entrants',
+  'tournament.divisions_max',
+  'tournaments.per_month',
 
   // Business / organiser dashboard capabilities (feature map §21–27, §29)
   'analytics.pro',
@@ -297,6 +304,19 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.ai_generate': { kind: 'quota', audience: ['consumer', 'organizer'] },
   'registration.forms': { kind: 'boolean', audience: ['organizer'] },
   'network.create': { kind: 'boolean', audience: ['business', 'organizer'] },
+  /*
+   * TASK-244b · `TRN-1` (PRD §12 q1355, q1358). Organizer-only: a tournament is
+   * an organizer's paid capability, and organizers have no free tier (q35), so
+   * an account without an organizer plan carrying these is refused at `plan`.
+   * `tournament.max_entrants` bounds one division's capacity and
+   * `tournament.divisions_max` one tournament's divisions — standing limits,
+   * checked, never consumed; `tournaments.per_month` is spent at publish.
+   */
+  'tournament.create': { kind: 'boolean', audience: ['organizer'] },
+  'tournament.paid_entry': { kind: 'boolean', audience: ['organizer'] },
+  'tournament.max_entrants': { kind: 'limit', audience: ['organizer'] },
+  'tournament.divisions_max': { kind: 'limit', audience: ['organizer'] },
+  'tournaments.per_month': { kind: 'quota', audience: ['organizer'] },
 
   'analytics.pro': { kind: 'boolean', audience: ['business', 'organizer'] },
   /*

@@ -33,7 +33,12 @@ describe('FEATURE_KEYS', () => {
     // TASK-172 · `EVT-15` added `event.invitation_style.custom` (PDD §8.13).
     // TASK-174 · `NOT-3`, `NOT-4` added `event.guest_import` and `event.blast`.
     // TASK-176 · `EVT-17` added `greeting_card.create`.
-    expect(FEATURE_KEYS).toHaveLength(75);
+    // TASK-244b · `TRN-1` added the five tournament keys (PDD §8.14, ADR-182).
+    expect(FEATURE_KEYS).toHaveLength(80);
+    expect(FEATURE_KEY_META['tournaments.per_month']).toEqual({
+      kind: 'quota',
+      audience: ['organizer'],
+    });
     expect(FEATURE_KEY_META['event.cohosts']).toEqual({
       kind: 'boolean',
       audience: ['consumer', 'organizer'],

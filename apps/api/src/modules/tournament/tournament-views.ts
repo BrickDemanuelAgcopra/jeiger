@@ -1,0 +1,169 @@
+/**
+ * Rows → the `.strict()` views in `@jeiger/contracts` (`tournament-records.ts`).
+ * One mapper per view, so the wire carries exactly the schema's fields and the
+ * unit tests parse what a service answers with the schema a client will use.
+ */
+
+import {
+  TournamentRulesetSettingsSchema,
+  type TournamentDivisionView,
+  type TournamentEntryView,
+  type TournamentMatchView,
+  type TournamentPublicEntryView,
+  type TournamentRulesetView,
+  type TournamentStaffView,
+  type TournamentStageView,
+  type TournamentView,
+} from '@jeiger/contracts';
+
+import type {
+  DivisionRow,
+  EntryRow,
+  MatchRow,
+  MemberRow,
+  RulesetRow,
+  StaffRow,
+  StageRow,
+  TournamentRow,
+} from './tournament.store.js';
+
+export type DivisionCounts = ReadonlyMap<
+  string,
+  { readonly placesTaken: number; readonly waitlisted: number }
+>;
+
+const iso = (date: Date): string => date.toISOString();
+const isoOrNull = (date: Date | null): string | null => (date === null ? null : date.toISOString());
+
+export function rulesetView(row: RulesetRow): TournamentRulesetView {
+  return {
+    id: row.id,
+    sport: row.sport,
+    key: row.key,
+    version: row.version,
+    name: row.name,
+    settings: TournamentRulesetSettingsSchema.parse(row.settings),
+    status: row.status,
+    createdBy: row.createdBy,
+    publishedAt: isoOrNull(row.publishedAt),
+    createdAt: iso(row.createdAt),
+  };
+}
+
+export function divisionView(row: DivisionRow, counts: DivisionCounts): TournamentDivisionView {
+  const count = counts.get(row.id);
+  return {
+    id: row.id,
+    tournamentId: row.tournamentId,
+    name: row.name,
+    entryKind: row.entryKind,
+    teamSize: row.teamSize,
+    format: row.format,
+    formatSettings: row.formatSettings,
+    capacity: row.capacity,
+    entryFeeMinor: row.entryFeeMinor,
+    status: row.status,
+    ordinal: row.ordinal,
+    placesTaken: count?.placesTaken ?? 0,
+    waitlisted: count?.waitlisted ?? 0,
+  };
+}
+
+export function tournamentView(
+  row: TournamentRow,
+  divisions: readonly DivisionRow[],
+  counts: DivisionCounts,
+): TournamentView {
+  return {
+    id: row.id,
+    organizerUserId: row.organizerUserId,
+    sport: row.sport,
+    title: row.title,
+    description: row.description,
+    region: row.region,
+    currency: row.currency,
+    timezone: row.timezone,
+    startsAt: iso(row.startsAt),
+    endsAt: iso(row.endsAt),
+    status: row.status,
+    rulesetId: row.rulesetId,
+    rulesetSnapshot:
+      row.rulesetSnapshot === null
+        ? null
+        : TournamentRulesetSettingsSchema.parse(row.rulesetSnapshot),
+    completionGrantAt: isoOrNull(row.completionGrantAt),
+    feePayer: row.feePayer,
+    divisions: divisions.map((division) => divisionView(division, counts)),
+    createdAt: iso(row.createdAt),
+    updatedAt: iso(row.updatedAt),
+  };
+}
+
+export function entryView(
+  entry: EntryRow,
+  members: readonly MemberRow[],
+  tournamentId: string,
+): TournamentEntryView {
+  return {
+    id: entry.id,
+    tournamentId,
+    divisionId: entry.divisionId,
+    displayName: entry.displayName,
+    admission: entry.admission,
+    payment: entry.payment,
+    seed: entry.seed,
+    offerExpiresAt: isoOrNull(entry.offerExpiresAt),
+    members: members
+      .filter((member) => member.entryId === entry.id)
+      .map((member) => ({
+        userId: member.userId,
+        displayName: member.displayName,
+        role: member.role,
+        status: member.status,
+        inviteExpiresAt: isoOrNull(member.inviteExpiresAt),
+      })),
+    createdAt: iso(entry.createdAt),
+  };
+}
+
+export function publicEntryView(entry: EntryRow): TournamentPublicEntryView {
+  return {
+    id: entry.id,
+    displayName: entry.displayName,
+    admission: entry.admission,
+    seed: entry.seed,
+  };
+}
+
+function matchView(row: MatchRow): TournamentMatchView {
+  return {
+    id: row.id,
+    pool: row.pool,
+    round: row.round,
+    slot: row.slot,
+    entryA: row.entryA,
+    entryB: row.entryB,
+    sourceA: row.sourceA,
+    sourceB: row.sourceB,
+    thirdPlace: row.thirdPlace,
+    status: row.status,
+    winnerEntry: row.winnerEntry,
+  };
+}
+
+export function stageViews(
+  stages: readonly StageRow[],
+  matches: readonly MatchRow[],
+): TournamentStageView[] {
+  return stages.map((stage) => ({
+    id: stage.id,
+    ordinal: stage.ordinal,
+    kind: stage.kind,
+    status: stage.status,
+    matches: matches.filter((match) => match.stageId === stage.id).map(matchView),
+  }));
+}
+
+export function staffView(row: StaffRow): TournamentStaffView {
+  return { userId: row.userId, role: row.role, createdAt: iso(row.createdAt) };
+}
