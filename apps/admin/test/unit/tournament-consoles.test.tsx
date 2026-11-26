@@ -142,9 +142,18 @@ describe('the fields a sport’s schema draws', () => {
     });
   });
 
-  it('draws nothing for a sport with no schema yet', () => {
-    expect(lib.settingsFieldsFor('golf')).toEqual([]);
-    expect(lib.settingsSchemaFor('golf')).toBeUndefined();
+  it('words every field of golf and bowling (TASK-247)', () => {
+    for (const sport of ['golf', 'bowling'] as const) {
+      const fields = lib.settingsFieldsFor(sport);
+      expect(fields.length, sport).toBeGreaterThan(0);
+      for (const field of fields) expect(lib.SETTINGS_LABELS[field.name], field.name).toBeDefined();
+    }
+    expect(lib.RULESET_PRESETS.golf?.sport).toBe('golf');
+    expect(lib.RULESET_PRESETS.bowling?.sport).toBe('bowling');
+    // Every sport has a schema since TASK-247: none draws an empty form.
+    expect(lib.settingsFieldsFor('golf').map((field) => field.name)).toContain(
+      'strokeNetAllowancePercent',
+    );
   });
 
   it('words every field of the team sports (TASK-246)', () => {

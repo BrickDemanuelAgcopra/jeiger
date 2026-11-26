@@ -127,6 +127,13 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
   'match_started',
   'result_ruled',
   'result_corrected',
+  // TASK-247 (q1388–q1394): an aggregate division's acts — its course set, a round's start
+  // list made, a card recorded, the stepladder seeded and a stepladder game recorded.
+  'course_set',
+  'start_list_set',
+  'scorecard_recorded',
+  'stepladder_seeded',
+  'stepladder_game_recorded',
 ] as const;
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;
@@ -175,6 +182,8 @@ export const TOURNAMENT_SPORT_FLAGS: Readonly<Partial<Record<TournamentSport, Fl
   table_tennis: 'tournaments_table_tennis',
   volleyball: 'tournaments_volleyball',
   basketball: 'tournaments_basketball',
+  golf: 'tournaments_golf',
+  bowling: 'tournaments_bowling',
 };
 
 /** How many players one entry of a kind fields; a team's is its ruleset's `rosterMin` (R3). */
@@ -248,8 +257,11 @@ export function formatSettingsProblem(
   if (seedingOf(settings) === 'usta' && format !== 'single_elimination') {
     return 'seeding_not_allowed';
   }
-  // A double elimination's loser already plays on: there is no bronze match to add.
-  if (settings.thirdPlace && format === 'double_elimination') return 'third_place_not_allowed';
+  // A double elimination's loser already plays on: there is no bronze match to add; an
+  // aggregate division (TASK-247) plays no match at all.
+  if (settings.thirdPlace && (format === 'double_elimination' || format === 'aggregate')) {
+    return 'third_place_not_allowed';
+  }
   if (format === 'pools_knockout') {
     if (settings.pools === null || settings.qualifiersPerPool === null) return 'pools_required';
     if (capacity < settings.pools * Math.max(2, settings.qualifiersPerPool)) {

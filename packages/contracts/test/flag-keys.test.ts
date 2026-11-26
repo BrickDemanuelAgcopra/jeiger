@@ -215,6 +215,9 @@ const TASK244_FLAG_KEYS = [
   // TASK-246 · `TRN-10`: R3's two team sports (q1381, q1382).
   'tournaments_volleyball',
   'tournaments_basketball',
+  // TASK-247 · `TRN-10`: R4's golf and bowling (q1387–q1395).
+  'tournaments_golf',
+  'tournaments_bowling',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

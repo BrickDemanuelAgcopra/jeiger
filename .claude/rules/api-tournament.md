@@ -133,3 +133,17 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   pass both ways, so "the work team never plays then" holds whichever match is moved first. New slot
   fields and wire fields are **optional** (`entries`, `coaches`, `workEntryId`; `workEntry` omitted
   when none), so older callers and apps keep compiling and parsing.
+- **A sport with no matches is an aggregate division of cards (TASK-247, q1387–q1395).** Golf and bowling
+  draw **no stage** (`aggregate` format; the match sports' schemas offer `TOURNAMENT_MATCH_FORMATS` only, so
+  a ruleset can never pair a match sport with it): every confirmed entry keeps one **card per round**
+  (`tournament_scorecards`, scores `NULL` = not entered) and the leaderboards are **pure engines computed on
+  read** from the frozen snapshot, never stored. A number a governing body issues (a Handicap Index, a book
+  average) is **entered** on the card with its source and is never computed; its arithmetic runs on exact
+  integers (index and rating in tenths, `CH × 1130`) and rounds once, where the rulebook rounds. A card is
+  written from the **version read** (`version = 0` takes the row a start list made; a lost race answers 409
+  `scorecard_stale`) under the division's `scorecardsLockKey`, audited. Something that looks like a match but
+  carries what the match wire cannot (300-pin games plus handicap, a roll-off winner — a stepladder) is **its
+  own row with a pure state machine** (`stepladderState`), not a match the strict `GameScore` wire would have
+  to widen for older apps. When the port another module owns cannot model the subject (the tee sheet sells
+  to an event's venue booking; a tournament has none), keep the allocation pure in the tournament module and
+  record the port integration as a question and a follow-up, rather than bending the other module.

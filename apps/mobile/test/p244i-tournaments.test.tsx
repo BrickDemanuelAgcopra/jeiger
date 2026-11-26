@@ -278,8 +278,17 @@ describe('open tournaments on the list', () => {
   it('filters by sport, offering only sports that have a flag', async () => {
     await draw(<MyTournamentsScreen />);
     await waitFor(() => expect(screen.getByTestId('tournaments-open-empty')).toBeTruthy());
-    expect(BROWSABLE_SPORTS).toEqual(['pickleball', 'tennis', 'table_tennis']);
-    expect(screen.queryByTestId('sport-volleyball')).toBeNull();
+    // Every sport with a flag (TASK-246 added volleyball and basketball, TASK-247 golf and bowling).
+    expect(BROWSABLE_SPORTS).toEqual([
+      'pickleball',
+      'tennis',
+      'table_tennis',
+      'volleyball',
+      'basketball',
+      'golf',
+      'bowling',
+    ]);
+    expect(screen.getByTestId('sport-golf')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('sport-pickleball'));
 

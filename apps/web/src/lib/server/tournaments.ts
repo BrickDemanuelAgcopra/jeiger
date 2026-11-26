@@ -24,6 +24,8 @@ import {
   MyTournamentFeeBillsViewSchema,
   TournamentBrowsePageSchema,
   TournamentManageViewSchema,
+  TournamentLeaderboardViewSchema,
+  TournamentScorecardsViewSchema,
   TournamentMatchDetailViewSchema,
   TournamentPublicEntryViewSchema,
   TournamentRulesetSummarySchema,
@@ -33,6 +35,8 @@ import {
   type MyTournamentEntryView,
   type MyTournamentFeeBillsView,
   type TournamentBrowsePage,
+  type TournamentLeaderboardView,
+  type TournamentScorecardsView,
   type TournamentManageView,
   type TournamentMatchDetailView,
   type TournamentPublicEntryView,
@@ -242,6 +246,42 @@ export async function divisionStandings(
     return await readPublic(
       `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/standings`,
       TournamentStandingsViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-247: a golf or bowling division's leaderboards (public, computed by the
+ * API from the cards); `null` when they could not be read.
+ */
+export async function divisionLeaderboard(
+  tournamentId: string,
+  divisionId: string,
+): Promise<TournamentLeaderboardView | null> {
+  try {
+    return await readPublic(
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/leaderboard`,
+      TournamentLeaderboardViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-247: a division's cards as the signed-in viewer may see them (staff, or a
+ * player of the division); `null` for anybody else or when unreadable.
+ */
+export async function divisionScorecards(
+  tournamentId: string,
+  divisionId: string,
+): Promise<TournamentScorecardsView | null> {
+  try {
+    return await readMine(
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/scorecards`,
+      TournamentScorecardsViewSchema,
     );
   } catch {
     return null;

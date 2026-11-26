@@ -22,6 +22,10 @@
  * status, and Enter score / Confirm / Dispute as each match's `viewer` flags
  * allow. The bracket adds court, time and score for every match the viewer can
  * read in detail.
+ *
+ * TASK-247 (q1387–q1394): a golf or bowling division (`aggregate`) draws no
+ * bracket — it shows its **leaderboard** (`GET …/leaderboard`, public) and, to
+ * staff and its players, the cards they may record (`GET …/scorecards`).
  */
 
 import type { Metadata, Route } from 'next';
@@ -36,10 +40,12 @@ import {
   RegisterForm,
   type PartnerChoice,
 } from '@/components/tournaments/entry-controls';
+import { AggregateLeaderboard } from '@/components/tournaments/aggregate-leaderboard';
 import { EntryPayment } from '@/components/tournaments/entry-payment';
 import { MatchPanel } from '@/components/tournaments/match-controls';
 import { RosterPanel } from '@/components/tournaments/roster-controls';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
+import { ScorecardPanel } from '@/components/tournaments/scorecard-controls';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { TournamentStandings } from '@/components/tournaments/tournament-standings';
 import { glassPanel } from '@/lib/glass';
@@ -60,6 +66,8 @@ import { friends } from '@/lib/server/social';
 import {
   divisionDraw,
   divisionEntries,
+  divisionLeaderboard,
+  divisionScorecards,
   divisionStandings,
   manageTournament,
   myTournamentEntries,
@@ -156,13 +164,23 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
           division,
           entries: drawn ? await divisionEntries(tournament.id, division.id) : [],
           stages: drawn ? await divisionDraw(tournament.id, division.id) : [],
-          // Standings exist for a stage of pools; a knockout division has none.
+          // Standings exist for a stage of pools; a knockout division has none, and a golf or
+          // bowling division (TASK-247) has a leaderboard of its cards instead.
           standings:
             drawn &&
             division.format !== 'single_elimination' &&
-            division.format !== 'double_elimination'
+            division.format !== 'double_elimination' &&
+            division.format !== 'aggregate'
               ? await divisionStandings(tournament.id, division.id)
               : undefined,
+          leaderboard:
+            drawn && division.format === 'aggregate'
+              ? await divisionLeaderboard(tournament.id, division.id)
+              : undefined,
+          scorecards:
+            signedIn && drawn && division.format === 'aggregate'
+              ? await divisionScorecards(tournament.id, division.id)
+              : null,
         })),
     ),
     signedIn && drawn ? tournamentMatches(tournament.id) : Promise.resolve({ ok: true, items: [] }),
@@ -255,7 +273,7 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
             {t('noDivisions')}
           </p>
         ) : null}
-        {divisions.map(({ division, entries, stages, standings }) => {
+        {divisions.map(({ division, entries, stages, standings, leaderboard, scorecards }) => {
           const myEntry = standingEntryIn(myEntries, division.id);
           const full = division.placesTaken >= division.capacity;
           return (
@@ -359,7 +377,20 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                 <TournamentStandings divisionName={division.name} standings={standings} />
               )}
 
-              {drawn ? (
+              {leaderboard === undefined ? null : (
+                <AggregateLeaderboard divisionName={division.name} leaderboard={leaderboard} />
+              )}
+
+              {scorecards === null ? null : (
+                <ScorecardPanel
+                  csrf={csrf}
+                  tournamentId={tournament.id}
+                  cards={scorecards}
+                  timezone={tournament.timezone}
+                />
+              )}
+
+              {drawn && division.format !== 'aggregate' ? (
                 <TournamentDraw
                   divisionName={division.name}
                   stages={stages}

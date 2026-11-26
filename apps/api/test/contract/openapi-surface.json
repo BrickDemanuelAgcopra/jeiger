@@ -28452,6 +28452,28 @@
       }
     }
   },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/course": {
+    "put": {
+      "operationId": "TournamentScorecardsController_course_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentGolfCourseDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/draw": {
     "get": {
       "operationId": "TournamentPublicController_draw_v1",
@@ -28502,6 +28524,85 @@
       }
     }
   },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/leaderboard": {
+    "get": {
+      "operationId": "TournamentLeaderboardPublicController_leaderboard_v1",
+      "security": [],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/rounds/{round}/start-list": {
+    "post": {
+      "operationId": "TournamentScorecardsController_startList_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:round!:number",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentStartListDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/scorecards": {
+    "get": {
+      "operationId": "TournamentScorecardsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/scorecards/{entryId}/rounds/{round}": {
+    "put": {
+      "operationId": "TournamentScorecardsController_record_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:entryId!:string",
+        "path:round!:number",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentScorecardDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/standings": {
     "get": {
       "operationId": "TournamentPublicController_standings_v1",
@@ -28514,6 +28615,50 @@
       "responses": {
         "200": "empty",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/stepladder": {
+    "post": {
+      "operationId": "TournamentScorecardsController_seedStepladder_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/stepladder/games": {
+    "post": {
+      "operationId": "TournamentScorecardsController_stepladderGame_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:divisionId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentStepladderGameDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
       }
     }
   },

@@ -832,6 +832,28 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournaments_golf',
+    description:
+      'Golf tournaments (TASK-247, R4): hole-by-hole rounds feeding gross, net (WHS Appendix C ' +
+      'allowances applied to an entered Handicap Index — JEIGER never issues one) and Stableford ' +
+      'leaderboards and a team scramble, with a tee-time or shotgun start list. Asked beside ' +
+      '`tournaments` when a golf tournament is created, published or registered for. Off: no golf ' +
+      'tournament is created, published or entered.',
+    source: 'PRD TRN-3, TRN-10; PRD §12 q1356, q1361, q1387–q1391; PDD §8.14; ADR-182 §5',
+    gates: [],
+  }),
+  define({
+    key: 'tournaments_bowling',
+    description:
+      'Bowling tournaments (TASK-247, R4): game totals entered by hand (0–300), scratch or ' +
+      'handicap from an entered average (basis, percentage and cap as ruleset numbers), squads ' +
+      'and lane pairs, Baker teams and a stepladder final. Asked beside `tournaments` when a ' +
+      'bowling tournament is created, published or registered for. Off: no bowling tournament is ' +
+      'created, published or entered.',
+    source: 'PRD TRN-3, TRN-10; PRD §12 q1361, q1392–q1395; PDD §8.14; ADR-182 §5',
+    gates: [],
+  }),
+  define({
     key: 'venue_rain_checks',
     description:
       'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +

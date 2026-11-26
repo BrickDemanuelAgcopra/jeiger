@@ -116,6 +116,8 @@ const PROBLEMS: Readonly<Record<MatchProblem, true>> = {
   games_after_decided: true,
   winner_mismatch: true,
   winner_required: true,
+  // TASK-247: golf and bowling play no matches; never asked of a match the page draws.
+  not_a_match_sport: true,
 };
 export const MATCH_PROBLEMS = Object.keys(PROBLEMS) as readonly MatchProblem[];
 

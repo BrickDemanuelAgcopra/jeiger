@@ -128,6 +128,14 @@ describe('the shipped router', () => {
     expect(owners('POST tournaments/:p/entries/:p/roster/accept')).toEqual(['acceptRoster']);
     expect(owners('DELETE tournaments/:p/entries/:p/roster/:p')).toEqual(['removeFromRoster']);
     expect(owners('PUT tournaments/:p/court-groups')).toEqual(['write']);
+    // TASK-247: golf and bowling divisions.
+    expect(owners('PUT tournaments/:p/divisions/:p/course')).toEqual(['course']);
+    expect(owners('GET tournaments/:p/divisions/:p/leaderboard')).toEqual(['leaderboard']);
+    expect(owners('POST tournaments/:p/divisions/:p/rounds/:p/start-list')).toEqual(['startList']);
+    expect(owners('GET tournaments/:p/divisions/:p/scorecards')).toEqual(['list']);
+    expect(owners('PUT tournaments/:p/divisions/:p/scorecards/:p/rounds/:p')).toEqual(['record']);
+    expect(owners('POST tournaments/:p/divisions/:p/stepladder')).toEqual(['seedStepladder']);
+    expect(owners('POST tournaments/:p/divisions/:p/stepladder/games')).toEqual(['stepladderGame']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

@@ -70,6 +70,7 @@ import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { scoreReportOf, scoringDetailsOf } from '@/lib/tournament-scoring';
+import { scorecardInputOf } from '@/lib/tournament-scorecards';
 import { accessToken } from '@/lib/server/session';
 import { manageTournament, publicTournament } from '@/lib/server/tournaments';
 
@@ -1134,6 +1135,46 @@ export async function runMatch(
     await call(guarded.token, 'POST', `${matchPath(tournamentId, matchId)}/${move.data}`);
   } catch (error) {
     return scoringFromApi(error, 'Nothing was changed. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ------------------------------------------------- golf and bowling cards */
+
+const RoundSchema = z.coerce.number().int().min(1).max(4);
+
+/**
+ * TASK-247 (`TRN-10`, q1387–q1394): record a golf or bowling card — the scores
+ * as they stand and each player's entered handicap (a Handicap Index with its
+ * source and date, or a bowling average) — from the version the page read. A
+ * card that moved since is refused `scorecard_stale`; the rules (holes, games,
+ * 0–300) are the API's answer (`invalid_scorecard`).
+ */
+export async function recordScorecard(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const divisionId = idOf(form, 'divisionId');
+  const entryId = idOf(form, 'entryId');
+  const round = RoundSchema.safeParse(field(form, 'round'));
+  if (tournamentId === null || divisionId === null || entryId === null || !round.success) {
+    return failure('That card could not be found.');
+  }
+  const read = scorecardInputOf(form);
+  if (!read.ok) return invalid(read.paths, 'Check the highlighted boxes.');
+  try {
+    await call(
+      guarded.token,
+      'PUT',
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/scorecards/${encodeURIComponent(entryId)}/rounds/${String(round.data)}`,
+      read.input,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The card could not be saved.');
   }
   revalidateTournament(tournamentId);
   return success(null);

@@ -129,6 +129,78 @@ function SportRows({
           <TeamRows rules={rules} t={t} />
         </>
       );
+    // TASK-247 (q1387–q1394): golf and bowling play no matches — a round's card feeds
+    // leaderboards, and every handicap is applied to a number the player entered.
+    case 'golf':
+      return (
+        <>
+          <Row term={t('round')}>
+            {t('holesRounds', { holes: rules.holes, rounds: rules.rounds })}
+          </Row>
+          <Row term={t('competitions')}>
+            {rules.competitions
+              .map((competition) => t(`competitionKind.${competition}`))
+              .join(' · ')}
+          </Row>
+          <Row term={t('allowances')}>
+            {t('allowanceValues', {
+              net: rules.strokeNetAllowancePercent,
+              stableford: rules.stablefordAllowancePercent,
+            })}
+            {rules.scrambleTeamSize === null
+              ? null
+              : ` · ${t('scrambleAllowances', {
+                  players: rules.scrambleTeamSize,
+                  percents: rules.scrambleAllowancePercents.join('/'),
+                })}`}
+          </Row>
+          <Row term={t('countback')}>
+            {rules.countbackHoles.length === 0
+              ? t('countbackNone')
+              : t('countbackHoles', { holes: rules.countbackHoles.join(', ') })}
+          </Row>
+          <Row term={t('starts')}>
+            {rules.startTypes.map((start) => t(`startKind.${start}`)).join(' · ')}
+          </Row>
+          <Row term={t('handicapIndex')}>{t('handicapIndexEntered')}</Row>
+        </>
+      );
+    case 'bowling':
+      return (
+        <>
+          <Row term={t('series')}>
+            {t('gamesRounds', { games: rules.gamesPerRound, rounds: rules.rounds })}
+          </Row>
+          <Row term={t('bowlingScoring')}>
+            {rules.scoring === 'scratch'
+              ? t('scratch')
+              : t('handicapFormula', {
+                  percent: rules.handicapPercent,
+                  basis: rules.handicapBasis,
+                })}
+            {rules.scoring === 'handicap' && rules.handicapCap !== null
+              ? ` · ${t('handicapCap', { cap: rules.handicapCap })}`
+              : null}
+          </Row>
+          {rules.scoring === 'handicap' ? (
+            <Row term={t('averageRule')}>
+              {t('averageGames', { games: rules.minimumAverageGames })}
+              {' · '}
+              {rules.assignedAverage === null
+                ? t('noAverageScratch')
+                : t('noAverageAssigned', { average: rules.assignedAverage })}
+            </Row>
+          ) : null}
+          {rules.bakerPlayers === null ? null : (
+            <Row term={t('baker')}>{t('bakerPlayers', { players: rules.bakerPlayers })}</Row>
+          )}
+          {rules.stepladderFinalists === null ? null : (
+            <Row term={t('stepladder')}>
+              {t('stepladderFinalists', { finalists: rules.stepladderFinalists })}
+            </Row>
+          )}
+        </>
+      );
   }
 }
 

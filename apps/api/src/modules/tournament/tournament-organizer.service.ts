@@ -771,7 +771,9 @@ export class TournamentOrganizerService {
     }
     // TASK-246 (q1383): a team division is offered only by a team sport's ruleset.
     const entryKinds: readonly TournamentEntryKind[] = settings.entryKinds;
-    if (!entryKinds.includes(division.entryKind) || !settings.formats.includes(division.format)) {
+    // TASK-247: golf and bowling offer `aggregate` only; every other sport the match formats.
+    const formats: readonly TournamentFormat[] = settings.formats;
+    if (!entryKinds.includes(division.entryKind) || !formats.includes(division.format)) {
       throw new TournamentRejectedError(
         'ruleset_mismatch',
         'This ruleset does not offer that entry kind or format.',

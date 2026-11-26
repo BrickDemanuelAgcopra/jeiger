@@ -63,6 +63,7 @@ import {
 } from '@/lib/tournament-copy';
 
 import { DrawView } from './DrawView';
+import { LeaderboardView } from './LeaderboardView';
 import { PartnerPicker } from './PartnerPicker';
 import { RosterSection } from './RosterSection';
 
@@ -153,7 +154,14 @@ export function DivisionCard({
           />
         )}
 
-        {division.status === 'drawn' ? (
+        {division.status === 'drawn' && division.format === 'aggregate' ? (
+          <LeaderboardView
+            tournamentId={tournament.id}
+            divisionId={division.id}
+            signedIn={viewerUserId !== null}
+            copy={copy}
+          />
+        ) : division.status === 'drawn' ? (
           <DrawView tournamentId={tournament.id} divisionId={division.id} copy={copy} />
         ) : null}
       </View>

@@ -24,6 +24,7 @@
 
 import type {
   AdmissionState,
+  GolfCompetition,
   BasketballVariant,
   DrawSource,
   TournamentEntryKind,
@@ -59,6 +60,10 @@ export const TOURNAMENT_PLAYER_REFUSALS = [
   'roster_full',
   'coaches_full',
   'roster_invalid',
+  // TASK-247: a golf or bowling card.
+  'course_required',
+  'invalid_scorecard',
+  'scorecard_stale',
   'flag',
   'geo',
   'mode',
@@ -217,6 +222,40 @@ export interface TournamentCopy {
   readonly differentialCap: string;
   readonly rosterRule: string;
   readonly perDay: string;
+  /** TASK-247: golf and bowling rules, leaderboards and cards. */
+  readonly golfRound: string;
+  readonly golfCompetitions: string;
+  readonly golfAllowances: string;
+  readonly golfCountback: string;
+  readonly golfIndexEntered: string;
+  readonly bowlingSeries: string;
+  readonly bowlingScratch: string;
+  readonly bowlingHandicap: string;
+  readonly bowlingStepladder: string;
+  readonly competition: Readonly<Record<GolfCompetition, string>>;
+  readonly leaderboardHeading: string;
+  readonly leaderboardLoading: string;
+  readonly leaderboardFailed: string;
+  readonly leaderboardCourse: string;
+  readonly leaderboardEnteredNote: string;
+  readonly leaderboardStrokes: string;
+  readonly leaderboardPoints: string;
+  readonly leaderboardThru: string;
+  readonly leaderboardCountback: string;
+  readonly leaderboardBowling: string;
+  readonly leaderboardChampion: string;
+  readonly cardHeading: string;
+  readonly cardHole: string;
+  readonly cardGame: string;
+  readonly cardIndex: string;
+  readonly cardSource: string;
+  readonly cardDate: string;
+  readonly cardAverage: string;
+  readonly cardAverageGames: string;
+  readonly cardIndexNote: string;
+  readonly cardSave: string;
+  readonly cardSaved: string;
+  readonly cardInvalid: string;
 }
 
 export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy>> = {
@@ -336,6 +375,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       single_elimination: 'Single elimination',
       pools_knockout: 'Pools, then knockout',
       double_elimination: 'Double elimination',
+      aggregate: 'Leaderboard',
     },
     refusal: {
       not_found: 'This tournament or entry is not available to you.',
@@ -354,6 +394,10 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       coaches_full: 'The team has as many coaches as the rules allow.',
       roster_invalid:
         'That person cannot be added: check the account, and that they are not on it already.',
+      course_required: 'The organizer has not set the course yet.',
+      invalid_scorecard: 'The card does not fit the rules: check every box.',
+      scorecard_stale:
+        'Somebody saved this card since you opened it. Open the tournament again to see it.',
       flag: 'Tournaments are not open here yet.',
       geo: 'Tournaments are not available in your region yet.',
       mode: 'Tournaments are not available in this mode.',
@@ -431,6 +475,45 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     differentialCap: 'Each game’s margin counts up to {n} points',
     rosterRule: '{min}–{max} players, up to {coaches} coaches',
     perDay: 'At most {n} matches a team in a day',
+    golfRound: '{holes} holes · {rounds} round(s)',
+    golfCompetitions: 'Competitions: {list}',
+    golfAllowances: 'Allowances: net {net}% · Stableford {stableford}%',
+    golfCountback: 'Ties: countback on the last {holes} holes',
+    golfIndexEntered: 'Each player enters their Handicap Index; JEIGER never issues one',
+    bowlingSeries: '{games} games · {rounds} block(s)',
+    bowlingScratch: 'Scratch',
+    bowlingHandicap: 'Handicap: {percent}% of {basis} minus the average',
+    bowlingStepladder: 'Stepladder of the top {n}',
+    competition: {
+      stroke_gross: 'Gross',
+      stroke_net: 'Net',
+      stableford: 'Stableford',
+      scramble_gross: 'Scramble gross',
+      scramble_net: 'Scramble net',
+    },
+    leaderboardHeading: 'Leaderboard',
+    leaderboardLoading: 'Reading the leaderboard…',
+    leaderboardFailed: 'The leaderboard could not be read just now.',
+    leaderboardCourse: '{name}, {tee} tees · par {par}',
+    leaderboardEnteredNote: 'Net and Stableford use the Handicap Index each player entered.',
+    leaderboardStrokes: '{total} strokes ({toPar})',
+    leaderboardPoints: '{total} points',
+    leaderboardThru: 'thru {n}',
+    leaderboardCountback: 'ahead on the last {n} holes',
+    leaderboardBowling: '{total} ({scratch} + {handicap} handicap)',
+    leaderboardChampion: 'Champion: {name}',
+    cardHeading: 'Your card, round {round}',
+    cardHole: 'Hole {n}',
+    cardGame: 'Game {n}',
+    cardIndex: 'Handicap Index',
+    cardSource: 'Issued by',
+    cardDate: 'As of (YYYY-MM-DD)',
+    cardAverage: 'Average',
+    cardAverageGames: 'Games in it',
+    cardIndexNote: 'Enter the index as your handicap authority shows it; a plus index is negative.',
+    cardSave: 'Save card',
+    cardSaved: 'Card saved.',
+    cardInvalid: 'Check the boxes: whole numbers only, games from 0 to 300.',
   },
   es: {
     listTitle: 'Torneos',
@@ -549,6 +632,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       single_elimination: 'Eliminación directa',
       pools_knockout: 'Grupos y después eliminatoria',
       double_elimination: 'Doble eliminación',
+      aggregate: 'Clasificación',
     },
     refusal: {
       not_found: 'Este torneo o esta inscripción no está disponible para ti.',
@@ -567,6 +651,10 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       coaches_full: 'El equipo ya tiene tantos entrenadores como permiten las reglas.',
       roster_invalid:
         'No se puede añadir a esa persona: revisa la cuenta y que no esté ya en ella.',
+      course_required: 'El organizador todavía no ha fijado el campo.',
+      invalid_scorecard: 'La tarjeta no cumple las reglas: revisa cada casilla.',
+      scorecard_stale:
+        'Alguien guardó esta tarjeta después de que la abrieras. Vuelve a abrir el torneo para verla.',
       flag: 'Los torneos todavía no están disponibles aquí.',
       geo: 'Los torneos todavía no están disponibles en tu región.',
       mode: 'Los torneos no están disponibles en este modo.',
@@ -644,6 +732,46 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     differentialCap: 'El margen de cada partido cuenta hasta {n} puntos',
     rosterRule: 'De {min} a {max} jugadores, hasta {coaches} entrenadores',
     perDay: 'Como máximo {n} partidos por equipo al día',
+    golfRound: '{holes} hoyos · {rounds} vuelta(s)',
+    golfCompetitions: 'Competiciones: {list}',
+    golfAllowances: 'Porcentajes: neto {net}% · Stableford {stableford}%',
+    golfCountback: 'Empates: desempate por los últimos {holes} hoyos',
+    golfIndexEntered: 'Cada jugador introduce su hándicap; JEIGER nunca emite uno',
+    bowlingSeries: '{games} partidas · {rounds} bloque(s)',
+    bowlingScratch: 'Sin hándicap',
+    bowlingHandicap: 'Hándicap: {percent}% de {basis} menos el promedio',
+    bowlingStepladder: 'Escalera de los {n} primeros',
+    competition: {
+      stroke_gross: 'Bruto',
+      stroke_net: 'Neto',
+      stableford: 'Stableford',
+      scramble_gross: 'Scramble bruto',
+      scramble_net: 'Scramble neto',
+    },
+    leaderboardHeading: 'Clasificación',
+    leaderboardLoading: 'Leyendo la clasificación…',
+    leaderboardFailed: 'No se pudo leer la clasificación en este momento.',
+    leaderboardCourse: '{name}, salidas {tee} · par {par}',
+    leaderboardEnteredNote: 'Neto y Stableford usan el hándicap que introdujo cada jugador.',
+    leaderboardStrokes: '{total} golpes ({toPar})',
+    leaderboardPoints: '{total} puntos',
+    leaderboardThru: '{n} hoyos',
+    leaderboardCountback: 'por delante en los últimos {n} hoyos',
+    leaderboardBowling: '{total} ({scratch} + {handicap} de hándicap)',
+    leaderboardChampion: 'Campeón: {name}',
+    cardHeading: 'Tu tarjeta, vuelta {round}',
+    cardHole: 'Hoyo {n}',
+    cardGame: 'Partida {n}',
+    cardIndex: 'Hándicap de juego',
+    cardSource: 'Emitido por',
+    cardDate: 'Fecha (AAAA-MM-DD)',
+    cardAverage: 'Promedio',
+    cardAverageGames: 'Partidas',
+    cardIndexNote:
+      'Introduce el hándicap tal como lo muestra tu federación; un hándicap «plus» es negativo.',
+    cardSave: 'Guardar tarjeta',
+    cardSaved: 'Tarjeta guardada.',
+    cardInvalid: 'Revisa las casillas: solo números enteros, partidas de 0 a 300.',
   },
 };
 
@@ -687,6 +815,40 @@ export function tournamentProblemOf(
 
 /** The ruleset snapshot as the lines a player reads before entering. */
 export function rulesSummary(rules: TournamentRulesetSettings, copy: TournamentCopy): string[] {
+  if (rules.sport === 'golf') {
+    const lines = [
+      fill(copy.golfRound, { holes: rules.holes, rounds: rules.rounds }),
+      fill(copy.golfCompetitions, {
+        list: rules.competitions.map((competition) => copy.competition[competition]).join(' · '),
+      }),
+      fill(copy.golfAllowances, {
+        net: rules.strokeNetAllowancePercent,
+        stableford: rules.stablefordAllowancePercent,
+      }),
+    ];
+    if (rules.countbackHoles.length > 0) {
+      lines.push(fill(copy.golfCountback, { holes: rules.countbackHoles.join(', ') }));
+    }
+    lines.push(copy.golfIndexEntered);
+    lines.push(fill(copy.minutes, { n: rules.matchMinutes }));
+    return lines;
+  }
+  if (rules.sport === 'bowling') {
+    const lines = [
+      fill(copy.bowlingSeries, { games: rules.gamesPerRound, rounds: rules.rounds }),
+      rules.scoring === 'scratch'
+        ? copy.bowlingScratch
+        : fill(copy.bowlingHandicap, {
+            percent: rules.handicapPercent,
+            basis: rules.handicapBasis,
+          }),
+    ];
+    if (rules.stepladderFinalists !== null) {
+      lines.push(fill(copy.bowlingStepladder, { n: rules.stepladderFinalists }));
+    }
+    lines.push(fill(copy.minutes, { n: rules.matchMinutes }));
+    return lines;
+  }
   if (rules.sport === 'volleyball' || rules.sport === 'basketball') {
     const lines: string[] = [];
     if (rules.sport === 'volleyball') {

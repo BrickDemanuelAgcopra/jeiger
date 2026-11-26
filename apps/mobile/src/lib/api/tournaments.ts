@@ -19,12 +19,19 @@ import {
   MyTournamentEntryViewSchema,
   TournamentBrowsePageSchema,
   TournamentEntryViewSchema,
+  TournamentLeaderboardViewSchema,
   TournamentPublicEntryViewSchema,
+  TournamentScorecardViewSchema,
+  TournamentScorecardsViewSchema,
   TournamentStageViewSchema,
   TournamentViewSchema,
   type MyTournamentEntryView,
   type TournamentBrowsePage,
   type TournamentEntryView,
+  type TournamentLeaderboardView,
+  type TournamentScorecardInput,
+  type TournamentScorecardView,
+  type TournamentScorecardsView,
   type TournamentRosterRole,
   type TournamentSport,
   type TournamentPublicEntryView,
@@ -288,5 +295,53 @@ export async function removeFromRoster(
       path: entryPath(tournamentId, entryId, `roster/${encodeURIComponent(userId)}`),
     },
     TournamentEntryViewSchema,
+  );
+}
+
+/* ------------------------------------------------- golf and bowling (TASK-247) */
+
+const divisionPath = (tournamentId: string, divisionId: string): string =>
+  `${base(tournamentId)}/divisions/${encodeURIComponent(divisionId)}`;
+
+/** `GET …/divisions/:divisionId/leaderboard` — a golf or bowling division's boards (public). */
+export async function divisionLeaderboard(
+  tournamentId: string,
+  divisionId: string,
+): Promise<Read<TournamentLeaderboardView>> {
+  return read(
+    `${divisionPath(tournamentId, divisionId)}/leaderboard`,
+    TournamentLeaderboardViewSchema,
+  );
+}
+
+/** `GET …/divisions/:divisionId/scorecards` — the cards a player of the division may read. */
+export async function divisionScorecards(
+  tournamentId: string,
+  divisionId: string,
+): Promise<Read<TournamentScorecardsView>> {
+  return read(
+    `${divisionPath(tournamentId, divisionId)}/scorecards`,
+    TournamentScorecardsViewSchema,
+  );
+}
+
+/**
+ * `PUT …/scorecards/:entryId/rounds/:round` — a player records their card from
+ * the version they read; a card that moved since is refused `scorecard_stale`.
+ */
+export async function recordScorecard(
+  tournamentId: string,
+  divisionId: string,
+  entryId: string,
+  round: number,
+  input: TournamentScorecardInput,
+): Promise<TournamentScorecardView> {
+  return api(
+    {
+      method: 'PUT',
+      path: `${divisionPath(tournamentId, divisionId)}/scorecards/${encodeURIComponent(entryId)}/rounds/${String(round)}`,
+      body: input,
+    },
+    TournamentScorecardViewSchema,
   );
 }

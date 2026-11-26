@@ -50,6 +50,7 @@ import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { TournamentStore, type Db } from './tournament.store.js';
 import { TournamentFeeBillStore } from './tournament-fee-bill.store.js';
+import { TournamentScorecardStore } from './tournament-scorecard.store.js';
 import { entryView, feeBillView } from './tournament-views.js';
 
 export const FORMER_PLAYER = 'Former player';
@@ -102,6 +103,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
     private readonly registry: DataRightsRegistry,
     private readonly store: TournamentStore,
     private readonly feeBills: TournamentFeeBillStore,
+    private readonly scorecards: TournamentScorecardStore,
   ) {}
 
   onModuleInit(): void {
@@ -248,6 +250,8 @@ export class TournamentDataRightsContributor implements OnModuleInit {
          SELECT count(*)::int AS n FROM changed`,
         [userId],
       );
+      // TASK-247: the cards and stepladders this account recorded stand, without its id.
+      const cards = await this.scorecards.detachRecorder(db, userId);
       return {
         removed: {
           tournament_staff: staff,
@@ -266,6 +270,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
           tournament_audit: audit,
           tournament_results: results,
           tournament_fee_bills: bills,
+          tournament_scorecards: cards,
         },
       };
     });

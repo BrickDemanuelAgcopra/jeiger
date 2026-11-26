@@ -214,6 +214,10 @@ export function planDivisionDraw(
         },
       ];
     }
+    // TASK-247 (q1388): golf and bowling draw no matches — the entries' cards feed a
+    // leaderboard (`TournamentScorecardService`), so the lock writes no stage.
+    case 'aggregate':
+      return [];
     case 'pools_knockout': {
       if (settings.pools === null || settings.qualifiersPerPool === null) {
         throw new RangeError('a pools division names its pools and qualifiers');

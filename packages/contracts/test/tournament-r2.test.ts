@@ -99,13 +99,15 @@ function poolMatch(
 
 describe('sports with rulesets (q1361)', () => {
   it('tennis and table tennis have a schema, a preset and a flag', () => {
-    // TASK-246 added volleyball and basketball (q1381, q1382).
+    // TASK-246 added volleyball and basketball (q1381, q1382), TASK-247 golf and bowling.
     expect(RULESET_SPORTS).toEqual([
       'pickleball',
       'tennis',
       'table_tennis',
       'volleyball',
       'basketball',
+      'golf',
+      'bowling',
     ]);
     expect(TOURNAMENT_SPORT_FLAGS.tennis).toBe('tournaments_tennis');
     expect(TOURNAMENT_SPORT_FLAGS.table_tennis).toBe('tournaments_table_tennis');

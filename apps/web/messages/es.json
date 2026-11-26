@@ -5585,7 +5585,8 @@
       "round_robin": "Todos contra todos",
       "single_elimination": "Eliminación directa",
       "pools_knockout": "Grupos y luego eliminatoria",
-      "double_elimination": "Doble eliminación"
+      "double_elimination": "Doble eliminación",
+      "aggregate": "Clasificación (golf, bolos)"
     },
     "admission": {
       "pending_partner": "Esperando a la pareja",
@@ -5644,7 +5645,16 @@
       "team_name_required": "Ponle nombre al equipo para inscribirlo.",
       "roster_full": "La plantilla está completa.",
       "coaches_full": "El equipo ya tiene tantos entrenadores como permiten las reglas.",
-      "roster_invalid": "No se puede añadir a esa persona a esta plantilla. Revisa el enlace y que no esté ya en ella."
+      "roster_invalid": "No se puede añadir a esa persona a esta plantilla. Revisa el enlace y que no esté ya en ella.",
+      "not_aggregate": "Eso es de una división de golf o de bolos.",
+      "course_required": "El organizador todavía no ha fijado el campo.",
+      "invalid_course": "La tarjeta del campo no está completa.",
+      "invalid_scorecard": "La tarjeta no cumple las reglas. Revisa las casillas marcadas.",
+      "scorecard_stale": "Alguien guardó esta tarjeta después de que la abrieras. Actualiza y vuelve a introducirla.",
+      "start_list_invalid": "No se puede hacer ese orden de salida con estas inscripciones.",
+      "stepladder_exists": "La escalera final ya está fijada.",
+      "stepladder_not_ready": "Hay que introducir todas las partidas de clasificación, sin empate en el corte.",
+      "invalid_stepladder_game": "Con totales iguales hay que indicar quién ganó el desempate, y el ganador debe tener el total más alto."
     },
     "fieldErrors": {
       "summary": "Revisa las casillas marcadas.",
@@ -5980,7 +5990,44 @@
         "differentialCapValue": "El margen de cada partido cuenta hasta {cap} puntos",
         "roster": "Plantilla",
         "rosterSize": "De {min} a {max} jugadores, hasta {coaches} entrenadores",
-        "perDay": "Como máximo {n} partidos por equipo al día"
+        "perDay": "Como máximo {n} partidos por equipo al día",
+        "round": "Vuelta",
+        "holesRounds": "{holes} hoyos · {rounds, plural, one {# vuelta} other {# vueltas}}",
+        "competitions": "Competiciones",
+        "competitionKind": {
+          "stroke_gross": "Juego por golpes bruto",
+          "stroke_net": "Juego por golpes neto",
+          "stableford": "Stableford",
+          "scramble_gross": "Scramble (bruto)",
+          "scramble_net": "Scramble (neto)"
+        },
+        "allowances": "Porcentajes de hándicap",
+        "allowanceValues": "Neto {net}% · Stableford {stableford}%",
+        "scrambleAllowances": "Scramble de {players} jugadores {percents}%",
+        "countback": "Empates",
+        "countbackNone": "Los empates se mantienen",
+        "countbackHoles": "Desempate por los últimos {holes} hoyos",
+        "starts": "Salidas",
+        "startKind": {
+          "tee_times": "Horas de salida",
+          "shotgun": "Salida simultánea"
+        },
+        "handicapIndex": "Hándicap de juego",
+        "handicapIndexEntered": "Lo introduce cada jugador con su origen y fecha; JEIGER nunca emite uno",
+        "series": "Serie",
+        "gamesRounds": "{games, plural, one {# partida} other {# partidas}} · {rounds, plural, one {# bloque} other {# bloques}}",
+        "bowlingScoring": "Puntuación",
+        "scratch": "Sin hándicap",
+        "handicapFormula": "Hándicap: {percent}% de {basis} menos el promedio",
+        "handicapCap": "como máximo {cap} bolos por partida",
+        "averageRule": "Promedios",
+        "averageGames": "Un promedio de {games} partidas o más",
+        "noAverageScratch": "sin promedio se juega sin hándicap",
+        "noAverageAssigned": "sin promedio se juega como {average}",
+        "baker": "Baker",
+        "bakerPlayers": "{players} jugadores comparten cada partida",
+        "stepladder": "Final",
+        "stepladderFinalists": "Escalera de los {finalists} primeros"
       },
       "divisions": "Divisiones",
       "noDivisions": "Aún no hay divisiones.",
@@ -6057,7 +6104,8 @@
       "too_few_games": "No hay suficientes juegos para que nadie haya ganado el partido.",
       "games_after_decided": "El juego {game} se jugó cuando el partido ya estaba ganado.",
       "winner_mismatch": "El ganador elegido no es el lado que ganó los juegos.",
-      "winner_required": "Elige el ganador cuando el partido no se jugó hasta el final."
+      "winner_required": "Elige el ganador cuando el partido no se jugó hasta el final.",
+      "not_a_match_sport": "Este deporte no juega partidos; registra una tarjeta."
     },
     "standings": {
       "unreadable": "No se pudo leer la clasificación.",
@@ -6187,6 +6235,65 @@
       "call": "Llamar a pista",
       "start": "Empezar",
       "workTeam": "Equipo de arbitraje: {name}"
+    },
+    "leaderboard": {
+      "unreadable": "No se pudo leer la clasificación en este momento.",
+      "label": "Clasificación de {division}",
+      "heading": "Clasificación",
+      "noCourse": "El campo todavía no está fijado.",
+      "course": "{name}, salidas {tee} · par {par} · valoración {rating} / slope {slope}",
+      "enteredNote": "Neto y Stableford usan el hándicap que introdujo cada jugador.",
+      "competition": {
+        "stroke_gross": "Bruto",
+        "stroke_net": "Neto",
+        "stableford": "Stableford",
+        "scramble_gross": "Scramble bruto",
+        "scramble_net": "Scramble neto"
+      },
+      "allowance": "{percent}% del hándicap",
+      "none": "No hay nadie inscrito.",
+      "caption": "{division}: {competition}",
+      "position": "Pos.",
+      "entry": "Inscripción",
+      "strokes": "Golpes",
+      "points": "Puntos",
+      "toPar": "Al par",
+      "thru": "Hoyos",
+      "countback": "Por delante en los últimos {holes} hoyos",
+      "bowlingScoring": {
+        "scratch": "Sin hándicap",
+        "handicap": "Con hándicap"
+      },
+      "bowlingCaption": "Clasificación de bolos de {division}",
+      "scratch": "Sin hándicap",
+      "handicap": "Hándicap",
+      "total": "Total",
+      "games": "Partidas",
+      "perGame": "{pins} por partida",
+      "stepladder": "Escalera",
+      "stepladderGame": "Partido {step}: {a} {aPins} – {b} {bPins}, gana {winner}",
+      "champion": "Campeón: {name}"
+    },
+    "scorecard": {
+      "heading": "Tarjetas",
+      "cardLabel": "{name}, vuelta {round}",
+      "teeAt": "Sale {at} en el hoyo {hole}",
+      "squadAt": "Turno {squad} a las {at}, pistas {lane}",
+      "holes": "Golpes por hoyo",
+      "games": "Totales por partida",
+      "holesHint": "Deja un hoyo vacío hasta jugarlo; 0 significa sin resultado.",
+      "gamesHint": "Cada partida de 0 a 300; déjala vacía hasta jugarla.",
+      "hole": "Hoyo {n}",
+      "game": "Partida {n}",
+      "player": "Jugador {n}",
+      "handicapIndex": "Hándicap de juego",
+      "source": "Emitido por",
+      "date": "Fecha",
+      "average": "Promedio",
+      "averageGames": "Partidas",
+      "enteredIndexNote": "Introduce el hándicap tal como lo muestra tu federación; JEIGER nunca emite uno. Un hándicap «plus» es negativo (+1,5 es -1,5).",
+      "enteredAverageNote": "Introduce el promedio tal como lo muestra tu libro; déjalo vacío si no tienes.",
+      "save": "Guardar tarjeta"
     }
   }
 }

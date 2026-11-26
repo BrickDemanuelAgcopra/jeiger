@@ -77,6 +77,7 @@ import {
   seatChanges,
   standingExplanation,
   standingGamesFor,
+  tiebreakOrderOf,
   validateMatchReport,
   type FlagContext,
   type GameScore,
@@ -1064,7 +1065,7 @@ export class TournamentMatchService {
         entries: entriesOfMatches(inPool),
         results: poolResultsOf(inPool, standingGamesFor(rules)),
         withdrawn,
-        order: rules.tiebreakOrder,
+        order: tiebreakOrderOf(rules),
         lotSeed: `${divisionId}:${String(pool ?? 0)}`,
       });
       return {
@@ -1086,7 +1087,7 @@ export class TournamentMatchService {
         })),
       };
     });
-    return { divisionId, tiebreakOrder: [...rules.tiebreakOrder], pools: views };
+    return { divisionId, tiebreakOrder: [...tiebreakOrderOf(rules)], pools: views };
   }
 
   /* ------------------------------------------------------------- helpers */
@@ -1326,7 +1327,7 @@ export class TournamentMatchService {
     const plan = planSeats({
       matches: rows,
       withdrawn: withdrawnOf(entries),
-      order: rulesOf(tournament).tiebreakOrder,
+      order: tiebreakOrderOf(rulesOf(tournament)),
       standingGames: standingGamesFor(rulesOf(tournament)),
       lotSeed: division.id,
     });
@@ -1406,7 +1407,7 @@ export class TournamentMatchService {
     const entries = await this.store.entriesOfDivision(db, division.id);
     const input = {
       withdrawn: withdrawnOf(entries),
-      order: rulesOf(tournament).tiebreakOrder,
+      order: tiebreakOrderOf(rulesOf(tournament)),
       standingGames: standingGamesFor(rulesOf(tournament)),
       lotSeed: division.id,
     };

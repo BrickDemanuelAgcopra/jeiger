@@ -60,6 +60,16 @@ export const TOURNAMENT_REFUSALS = [
   'roster_full',
   'coaches_full',
   'roster_invalid',
+  // TASK-247: golf and bowling cards and the stepladder.
+  'not_aggregate',
+  'course_required',
+  'invalid_course',
+  'invalid_scorecard',
+  'scorecard_stale',
+  'start_list_invalid',
+  'stepladder_exists',
+  'stepladder_not_ready',
+  'invalid_stepladder_game',
 ] as const;
 type TournamentRefusal = (typeof TOURNAMENT_REFUSALS)[number];
 

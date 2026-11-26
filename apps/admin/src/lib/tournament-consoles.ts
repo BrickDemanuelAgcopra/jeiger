@@ -24,6 +24,8 @@
 import { z } from 'zod';
 import {
   BASKETBALL_FIBA_2026_PRESET,
+  BOWLING_USBC_2026_PRESET,
+  GOLF_WHS_2024_PRESET,
   PICKLEBALL_USAP_2026_PRESET,
   VOLLEYBALL_FIVB_2025_PRESET,
   TABLE_TENNIS_ITTF_2026_PRESET,
@@ -214,6 +216,11 @@ export const RULESET_PRESETS: Readonly<
   // numbers an administrator edits here (sets, rosters, variant, score limit).
   volleyball: VOLLEYBALL_FIVB_2025_PRESET,
   basketball: BASKETBALL_FIBA_2026_PRESET,
+  // TASK-247: the WHS individual card and the USBC-style handicap event. The scramble
+  // (`GOLF_SCRAMBLE_WHS_2024_PRESET`) and Baker (`BOWLING_BAKER_2026_PRESET`) presets differ
+  // only in numbers an administrator edits here (team size, allowances, competitions).
+  golf: GOLF_WHS_2024_PRESET,
+  bowling: BOWLING_USBC_2026_PRESET,
 };
 
 /** The words a field's key cannot carry. A key missing here is drawn from its name. */
@@ -251,6 +258,30 @@ export const SETTINGS_LABELS: Readonly<Record<string, string>> = {
   coachesMax: 'Most coaches on a roster',
   minRestMinutes: 'Rest between matches (minutes)',
   maxMatchesPerDay: 'Most matches a team plays in a day',
+  // TASK-247: golf (WHS Appendix C allowances on an entered index, q1387–q1390).
+  holes: 'Holes in a round',
+  rounds: 'Rounds',
+  competitions: 'Competitions a round feeds',
+  strokeNetAllowancePercent: 'Net stroke play allowance (%)',
+  stablefordAllowancePercent: 'Stableford allowance (%)',
+  scrambleTeamSize: 'Players on a scramble team',
+  scrambleAllowancePercents: 'Scramble allowances, lowest handicap first (%)',
+  maxHandicapIndex: 'Highest Handicap Index accepted',
+  countbackHoles: 'Countback on the last N holes, in order',
+  startTypes: 'Starts offered',
+  groupSize: 'Players in a group',
+  teeIntervalMinutes: 'Minutes between tee times',
+  // TASK-247: bowling (USBC-style handicap, q1391–q1394).
+  gamesPerRound: 'Games in a round',
+  handicapBasis: 'Handicap basis (pins)',
+  handicapPercent: 'Handicap percentage (%)',
+  handicapCap: 'Most handicap a game (pins)',
+  minimumAverageGames: 'Games an entering average needs',
+  assignedAverage: 'Average given to a bowler without one',
+  bakerPlayers: 'Players on a Baker team',
+  perPair: 'Bowlers on a pair of lanes',
+  movePairsEachGame: 'Pairs moved right after each game',
+  stepladderFinalists: 'Stepladder finalists',
 };
 
 export type ChoiceValue = string | number;

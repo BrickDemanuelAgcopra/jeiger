@@ -487,7 +487,12 @@
     "match_called",
     "match_started",
     "result_ruled",
-    "result_corrected"
+    "result_corrected",
+    "course_set",
+    "start_list_set",
+    "scorecard_recorded",
+    "stepladder_seeded",
+    "stepladder_game_recorded"
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],
@@ -498,7 +503,8 @@
     "round_robin",
     "single_elimination",
     "pools_knockout",
-    "double_elimination"
+    "double_elimination",
+    "aggregate"
   ],
   "TOURNAMENT_MATCH_BRACKETS": ["winners", "losers", "grand_final"],
   "TOURNAMENT_MATCH_STATUSES": [

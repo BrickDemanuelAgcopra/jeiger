@@ -45,11 +45,21 @@
  * refused a match of its own at that time by the schedule's whole-tournament
  * read (`work_entry_id` stored, shown on the match), beside a shared floor
  * (`tournaments.court_groups`) read back from its column.
+ *
+ * TASK-247 (`TRN-3`, `TRN-10`, q1387–q1394): a golf division (`aggregate`, the
+ * widened format CHECK) locks with no stage, takes its course and a two-tee start
+ * list (cards created at version 0), a player's card upserts that row from version
+ * 0 and a second write from 0 is stale, the net leaderboard ranks the hand-computed
+ * fixture, the scores CHECK refuses 301, the new audit actions pass their
+ * CHECK, and erasure detaches the recorder; a bowling stepladder is seeded once from
+ * the handicap leaderboard and its game appended in jsonb.
  */
 
 import { randomUUID } from 'node:crypto';
 
 import {
+  BOWLING_USBC_2026_PRESET,
+  GOLF_WHS_2024_PRESET,
   TENNIS_USTA_FAC_2025_PRESET,
   VOLLEYBALL_USAV_2026_PRESET,
   TournamentRulesetSettingsSchema,
@@ -81,6 +91,8 @@ import { TournamentPaymentService } from '../../src/modules/tournament/tournamen
 import { TournamentNotifier } from '../../src/modules/tournament/tournament-notifier.service.js';
 import { TournamentReadService } from '../../src/modules/tournament/tournament-read.service.js';
 import { TournamentRosterService } from '../../src/modules/tournament/tournament-roster.service.js';
+import { TournamentScorecardService } from '../../src/modules/tournament/tournament-scorecard.service.js';
+import { TournamentScorecardStore } from '../../src/modules/tournament/tournament-scorecard.store.js';
 import {
   TournamentRegistrationService,
   inviteTokenHash,
@@ -135,6 +147,22 @@ const playerActor = (userId: string): TournamentActor => ({
   flags: {},
 });
 
+/** TASK-247: a golf card as a client sends it — one player's entered index. */
+const integrationGolfCard = (holes: number[], index: number, version: number) => ({
+  sport: 'golf' as const,
+  scores: holes,
+  players: [{ handicapIndex: index, source: 'GHIN', date: '2027-03-01' }],
+  version,
+});
+
+/** TASK-247: a bowling card of game totals with an entered 30-game average. */
+const integrationBowlingCard = (games: number[], average: number) => ({
+  sport: 'bowling' as const,
+  scores: games,
+  players: [{ average, averageGames: 30 }],
+  version: 0,
+});
+
 /** The SQLSTATE a statement failed with, or undefined when it succeeded. */
 async function sqlstate(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
@@ -160,6 +188,7 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
   let matchStore: TournamentMatchStore;
   let scoring: TournamentMatchService;
   let roster: TournamentRosterService;
+  let scorecards: TournamentScorecardService;
   /** TASK-244i: every trigger the real notifier enqueued, as the engine received it. */
   const triggers: {
     templateKey: string;
@@ -196,6 +225,9 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       'tournaments_pickleball',
       'tournaments_tennis',
       'tournaments_volleyball',
+      // TASK-247: golf and bowling, for the aggregate divisions.
+      'tournaments_golf',
+      'tournaments_bowling',
     ]);
     const gate = new TournamentGate(
       { can: async () => ({ allowed: true }) } as never,
@@ -267,10 +299,16 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     );
     reads = new TournamentReadService(store, gate, names);
     roster = new TournamentRosterService(store, gate, config as never, names);
+    scorecards = new TournamentScorecardService(
+      store,
+      new TournamentScorecardStore(dataSource),
+      gate,
+    );
     contributor = new TournamentDataRightsContributor(
       { register: () => undefined } as never,
       store,
       billStore,
+      new TournamentScorecardStore(dataSource),
     );
   }, 240_000);
 
@@ -1483,6 +1521,193 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
         { matchId: between(capA, capC).id, courtLabel: 'Court 1', scheduledAt: minutesPast15(170) },
       ]),
     ).rejects.toMatchObject({ reason: 'schedule_conflict' });
+  });
+
+  /** TASK-247: a published golf or bowling ruleset row, as an administrator would write it. */
+  async function aggregateRuleset(sport: 'golf' | 'bowling'): Promise<string> {
+    const settings =
+      sport === 'golf'
+        ? GOLF_WHS_2024_PRESET
+        : { ...BOWLING_USBC_2026_PRESET, stepladderFinalists: 2 };
+    const [row] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ($1, $2, 1, 'Aggregate (test)', $3::jsonb, 'published', now())
+       RETURNING id`,
+      [sport, `${sport}_${randomUUID().slice(0, 8)}`, JSON.stringify(settings)],
+    )) as { id: string }[];
+    return row?.id ?? '';
+  }
+
+  /** TASK-247: a locked aggregate tournament, one singles division, `players` entered. */
+  async function aggregateTournament(sport: 'golf' | 'bowling', players: readonly string[]) {
+    const created = await organizer.create(actor, {
+      sport,
+      title: `${sport} ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-03-06T13:00:00.000Z'),
+      endsAt: new Date('2027-03-06T23:00:00.000Z'),
+      rulesetId: await aggregateRuleset(sport),
+    });
+    const view = await organizer.addDivision(actor, created.id, {
+      name: 'Open',
+      entryKind: 'singles',
+      format: 'aggregate',
+      formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+      capacity: 8,
+      entryFeeMinor: 0,
+    });
+    const divisionId = view.divisions[0]?.id ?? '';
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    const entries: string[] = [];
+    for (const player of players) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      const entry = await registration.register(entrant(player), created.id, divisionId, {}, NOW);
+      entries.push(entry.id);
+    }
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    return { id: created.id, divisionId, entries };
+  }
+
+  it('TASK-247: stores golf cards against the widened CHECKs and ranks the net fixture', async () => {
+    const [ana, ben] = [randomUUID(), randomUUID()];
+    const t = await aggregateTournament('golf', [ana, ben]);
+    const [e1, e2] = t.entries as [string, string];
+    // The lock drew no stage for an aggregate division.
+    const [stages] = (await dataSource.query(
+      `SELECT count(*)::int AS n FROM tournament_stages WHERE division_id = $1`,
+      [t.divisionId],
+    )) as { n: number }[];
+    expect(stages?.n).toBe(0);
+    const course = {
+      name: 'Fixture Links',
+      tee: 'Blue',
+      courseRating: 71.4,
+      slopeRating: 128,
+      holes: Array.from({ length: 18 }, (_, index) => ({ par: 4, strokeIndex: index + 1 })),
+    };
+    await scorecards.setCourse(actor, t.id, t.divisionId, course);
+    // The start list creates both cards (version 0), off two tees.
+    const list = await scorecards.setStartList(actor, t.id, t.divisionId, 1, {
+      start: 'tee_times',
+      firstTeeAt: '2027-03-06T13:00:00.000Z',
+      tees: [1, 10],
+    });
+    expect(list.cards.every((card) => card.id !== null && card.version === 0)).toBe(true);
+    const aHoles = [5, 5, 5, 5, 5, 5, 5, 4, 4, 5, 5, 4, 5, 5, 5, 5, 4, 4];
+    const bHoles = [6, 5, 5, 5, 5, 5, 5, 5, 6, 5, 5, 5, 6, 5, 5, 5, 5, 5];
+    // Version 0 takes the row the start list made; a second write from 0 is stale.
+    const first = await scorecards.record(
+      playerActor(ana),
+      t.id,
+      t.divisionId,
+      e1,
+      1,
+      integrationGolfCard(aHoles, 12.4, 0),
+    );
+    expect(first).toMatchObject({ version: 1, startHole: 1 });
+    await expect(
+      scorecards.record(
+        playerActor(ana),
+        t.id,
+        t.divisionId,
+        e1,
+        1,
+        integrationGolfCard(aHoles, 12.4, 0),
+      ),
+    ).rejects.toMatchObject({ reason: 'scorecard_stale' });
+    await scorecards.record(actor, t.id, t.divisionId, e2, 1, integrationGolfCard(bHoles, 20, 0));
+    const board = await scorecards.leaderboard(t.id, t.divisionId, {});
+    const net = board.golf?.competitions.find((c) => c.competition === 'stroke_net');
+    // Net 72 each (85 − 13, 93 − 21); A ahead on the last six holes (23.667 against 24).
+    expect(net?.rows.map((row) => [row.entryId, row.position, row.total, row.countback])).toEqual([
+      [e1, 1, 72, 6],
+      [e2, 2, 72, 6],
+    ]);
+    expect((await store.tournamentById(store.pool, t.id))?.status).toBe('live');
+    // The scores CHECK refuses a 301 whatever the service says.
+    expect(
+      await sqlstate(async () =>
+        dataSource.query(`UPDATE tournament_scorecards SET scores = '{301}' WHERE entry_id = $1`, [
+          e1,
+        ]),
+      ),
+    ).toBe('23514');
+    // Every act is an audit row the widened CHECK takes.
+    const actions = (await dataSource.query(
+      `SELECT action FROM tournament_audit WHERE tournament_id = $1`,
+      [t.id],
+    )) as { action: string }[];
+    expect(actions.map((row) => row.action)).toEqual(
+      expect.arrayContaining(['course_set', 'start_list_set', 'scorecard_recorded']),
+    );
+    // Erasure detaches the recorder and leaves the card standing.
+    await contributor.erase(ana, NOW);
+    const [card] = (await dataSource.query(
+      `SELECT recorded_by, version FROM tournament_scorecards WHERE entry_id = $1`,
+      [e1],
+    )) as { recorded_by: string | null; version: number }[];
+    expect(card).toEqual({ recorded_by: null, version: 1 });
+  });
+
+  it('TASK-247: seeds a bowling stepladder and appends its game in jsonb', async () => {
+    const [ana, ben, cy] = [randomUUID(), randomUUID(), randomUUID()];
+    const t = await aggregateTournament('bowling', [ana, ben, cy]);
+    const [e1, e2, e3] = t.entries as [string, string, string];
+    // 90 % of 220: avg 180 → 36, 167 → 47, 200 → 18 a game.
+    await scorecards.record(
+      actor,
+      t.id,
+      t.divisionId,
+      e1,
+      1,
+      integrationBowlingCard([200, 190, 210], 180),
+    );
+    await scorecards.record(
+      actor,
+      t.id,
+      t.divisionId,
+      e2,
+      1,
+      integrationBowlingCard([180, 170, 190], 167),
+    );
+    await scorecards.record(
+      actor,
+      t.id,
+      t.divisionId,
+      e3,
+      1,
+      integrationBowlingCard([230, 220, 240], 200),
+    );
+    const seeded = await scorecards.seedStepladder(actor, t.id, t.divisionId);
+    // 690 + 54 = 744, 600 + 108 = 708, 540 + 141 = 681.
+    expect(seeded.bowling?.rows.map((row) => [row.entryId, row.total])).toEqual([
+      [e3, 744],
+      [e1, 708],
+      [e2, 681],
+    ]);
+    await expect(scorecards.seedStepladder(actor, t.id, t.divisionId)).rejects.toMatchObject({
+      reason: 'stepladder_exists',
+    });
+    const done = await scorecards.recordStepladderGame(actor, t.id, t.divisionId, {
+      a: 210,
+      b: 220,
+      winner: null,
+      version: 0,
+    });
+    // 210 + 36 = 246 against 220 + 18 = 238: seed 2 is champion.
+    expect(done.bowling?.stepladder).toMatchObject({ champion: 2, next: null, version: 1 });
+    await expect(
+      scorecards.recordStepladderGame(actor, t.id, t.divisionId, {
+        a: 1,
+        b: 2,
+        winner: null,
+        version: 1,
+      }),
+    ).rejects.toMatchObject({ reason: 'transition' });
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

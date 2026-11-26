@@ -5585,7 +5585,8 @@
       "round_robin": "Round robin",
       "single_elimination": "Single elimination",
       "pools_knockout": "Pools, then knockout",
-      "double_elimination": "Double elimination"
+      "double_elimination": "Double elimination",
+      "aggregate": "Leaderboard (golf, bowling)"
     },
     "admission": {
       "pending_partner": "Waiting for partner",
@@ -5644,7 +5645,16 @@
       "team_name_required": "Name the team to register it.",
       "roster_full": "The roster is full.",
       "coaches_full": "The team has as many coaches as the rules allow.",
-      "roster_invalid": "That person can’t be added to this roster. Check the link, and that they aren’t on it already."
+      "roster_invalid": "That person can’t be added to this roster. Check the link, and that they aren’t on it already.",
+      "not_aggregate": "That belongs to a golf or bowling division.",
+      "course_required": "The organizer has not set the course yet.",
+      "invalid_course": "The course card is not complete.",
+      "invalid_scorecard": "The card does not fit the rules. Check the highlighted boxes.",
+      "scorecard_stale": "Somebody saved this card since you opened it. Refresh and enter it again.",
+      "start_list_invalid": "That start list cannot be made with these entries.",
+      "stepladder_exists": "The stepladder is already set.",
+      "stepladder_not_ready": "Every qualifying game must be entered, with no tie across the cut.",
+      "invalid_stepladder_game": "Equal totals need the roll-off winner, and a winner must have the higher total."
     },
     "fieldErrors": {
       "summary": "Check the highlighted boxes.",
@@ -5980,7 +5990,44 @@
         "differentialCapValue": "Each game’s margin counts up to {cap} points",
         "roster": "Roster",
         "rosterSize": "{min}–{max} players, up to {coaches} coaches",
-        "perDay": "At most {n} matches a team in a day"
+        "perDay": "At most {n} matches a team in a day",
+        "round": "Round",
+        "holesRounds": "{holes} holes · {rounds, plural, one {# round} other {# rounds}}",
+        "competitions": "Competitions",
+        "competitionKind": {
+          "stroke_gross": "Gross stroke play",
+          "stroke_net": "Net stroke play",
+          "stableford": "Stableford",
+          "scramble_gross": "Scramble (gross)",
+          "scramble_net": "Scramble (net)"
+        },
+        "allowances": "Handicap allowances",
+        "allowanceValues": "Net {net}% · Stableford {stableford}%",
+        "scrambleAllowances": "{players}-player scramble {percents}%",
+        "countback": "Ties",
+        "countbackNone": "Ties stand",
+        "countbackHoles": "Countback on the last {holes} holes",
+        "starts": "Starts",
+        "startKind": {
+          "tee_times": "Tee times",
+          "shotgun": "Shotgun"
+        },
+        "handicapIndex": "Handicap Index",
+        "handicapIndexEntered": "Entered by each player with its source and date; JEIGER never issues one",
+        "series": "Series",
+        "gamesRounds": "{games, plural, one {# game} other {# games}} · {rounds, plural, one {# block} other {# blocks}}",
+        "bowlingScoring": "Scoring",
+        "scratch": "Scratch",
+        "handicapFormula": "Handicap: {percent}% of {basis} minus the average",
+        "handicapCap": "at most {cap} pins a game",
+        "averageRule": "Averages",
+        "averageGames": "An entering average of {games} games or more",
+        "noAverageScratch": "no average bowls scratch",
+        "noAverageAssigned": "no average bowls as {average}",
+        "baker": "Baker",
+        "bakerPlayers": "{players} players share each game",
+        "stepladder": "Final",
+        "stepladderFinalists": "Stepladder of the top {finalists}"
       },
       "divisions": "Divisions",
       "noDivisions": "No divisions yet.",
@@ -6057,7 +6104,8 @@
       "too_few_games": "Not enough games for anybody to have won the match.",
       "games_after_decided": "Game {game} was played after the match was already won.",
       "winner_mismatch": "The winner chosen isn’t the side that won the games.",
-      "winner_required": "Choose the winner when the match wasn’t played to the end."
+      "winner_required": "Choose the winner when the match wasn’t played to the end.",
+      "not_a_match_sport": "This sport plays no matches; record a card instead."
     },
     "standings": {
       "unreadable": "The standings could not be read just now.",
@@ -6187,6 +6235,65 @@
       "call": "Call to court",
       "start": "Start",
       "workTeam": "Work team: {name}"
+    },
+    "leaderboard": {
+      "unreadable": "The leaderboard could not be read just now.",
+      "label": "{division} leaderboard",
+      "heading": "Leaderboard",
+      "noCourse": "The course is not set yet.",
+      "course": "{name}, {tee} tees · par {par} · rating {rating} / slope {slope}",
+      "enteredNote": "Net and Stableford use the Handicap Index each player entered.",
+      "competition": {
+        "stroke_gross": "Gross",
+        "stroke_net": "Net",
+        "stableford": "Stableford",
+        "scramble_gross": "Scramble gross",
+        "scramble_net": "Scramble net"
+      },
+      "allowance": "{percent}% allowance",
+      "none": "Nobody is entered.",
+      "caption": "{division}: {competition}",
+      "position": "Pos.",
+      "entry": "Entry",
+      "strokes": "Strokes",
+      "points": "Points",
+      "toPar": "To par",
+      "thru": "Thru",
+      "countback": "Ahead on the last {holes} holes",
+      "bowlingScoring": {
+        "scratch": "Scratch",
+        "handicap": "With handicap"
+      },
+      "bowlingCaption": "{division} bowling leaderboard",
+      "scratch": "Scratch",
+      "handicap": "Handicap",
+      "total": "Total",
+      "games": "Games",
+      "perGame": "{pins} a game",
+      "stepladder": "Stepladder",
+      "stepladderGame": "Match {step}: {a} {aPins} – {b} {bPins}, {winner} wins",
+      "champion": "Champion: {name}"
+    },
+    "scorecard": {
+      "heading": "Cards",
+      "cardLabel": "{name}, round {round}",
+      "teeAt": "Tees off {at} on hole {hole}",
+      "squadAt": "Squad {squad} at {at}, lanes {lane}",
+      "holes": "Strokes per hole",
+      "games": "Game totals",
+      "holesHint": "Leave a hole empty until it is played; 0 means no score returned.",
+      "gamesHint": "Each game from 0 to 300; leave a game empty until it is bowled.",
+      "hole": "Hole {n}",
+      "game": "Game {n}",
+      "player": "Player {n}",
+      "handicapIndex": "Handicap Index",
+      "source": "Issued by",
+      "date": "As of",
+      "average": "Average",
+      "averageGames": "Games in it",
+      "enteredIndexNote": "Enter the index as your handicap authority shows it; JEIGER never issues one. A plus index is negative (+1.5 is -1.5).",
+      "enteredAverageNote": "Enter the average as your book shows it; leave it empty if you have none.",
+      "save": "Save card"
     }
   }
 }

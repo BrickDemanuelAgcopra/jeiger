@@ -24,6 +24,9 @@
 
 import { z } from 'zod';
 
+import { BowlingRulesetSchema, type BowlingRuleset } from './tournament-bowling.js';
+import { GolfRulesetSchema, type GolfRuleset } from './tournament-golf.js';
+
 /** Every sport the architecture carries; each is enabled by its own flag (q1361). */
 export const TOURNAMENT_SPORTS = [
   'pickleball',
@@ -48,9 +51,21 @@ export const TOURNAMENT_FORMATS = [
   'single_elimination',
   'pools_knockout',
   'double_elimination',
+  // TASK-247 (q1388): golf and bowling divisions draw no matches — every entry's cards
+  // feed a leaderboard (`TRN-3`: aggregate, lower is better in stroke play).
+  'aggregate',
 ] as const;
 export const TournamentFormatSchema = z.enum(TOURNAMENT_FORMATS);
 export type TournamentFormat = z.infer<typeof TournamentFormatSchema>;
+
+/** The formats that draw matches: every format but `aggregate` (a match sport offers only these). */
+export const TOURNAMENT_MATCH_FORMATS = [
+  'round_robin',
+  'single_elimination',
+  'pools_knockout',
+  'double_elimination',
+] as const satisfies readonly TournamentFormat[];
+const MatchFormatSchema = z.enum(TOURNAMENT_MATCH_FORMATS);
 
 export const TOURNAMENT_ENTRY_KINDS = ['singles', 'doubles', 'team'] as const;
 export const TournamentEntryKindSchema = z.enum(TOURNAMENT_ENTRY_KINDS);
@@ -108,7 +123,7 @@ export const PickleballRulesetSchema = z
     winBy: z.union([z.literal(1), z.literal(2)]),
     /** A local recreational cap (the first side to reach it wins by one); `null` in sanctioned play. */
     pointCap: z.int().min(6).max(30).nullable(),
-    formats: z.array(TournamentFormatSchema).min(1),
+    formats: z.array(MatchFormatSchema).min(1),
     entryKinds: z.array(z.enum(['singles', 'doubles'])).min(1),
     tiebreakOrder: TiebreakOrderSchema,
     /** Court minutes one match is estimated to take (the workload estimate). */
@@ -150,7 +165,7 @@ export const TennisRulesetSchema = z
     tiebreakPoints: z.int().min(5).max(12),
     finalSet: z.enum(['full', 'match_tiebreak']),
     matchTiebreakPoints: z.int().min(7).max(15),
-    formats: z.array(TournamentFormatSchema).min(1),
+    formats: z.array(MatchFormatSchema).min(1),
     entryKinds: z.array(z.enum(['singles', 'doubles'])).min(1),
     tiebreakOrder: TiebreakOrderSchema,
     matchMinutes: z.int().min(5).max(300),
@@ -182,7 +197,7 @@ export const TableTennisRulesetSchema = z
     gamesPerMatch: z.union([z.literal(3), z.literal(5), z.literal(7)]),
     finalGamesPerMatch: z.union([z.literal(3), z.literal(5), z.literal(7)]).nullable(),
     pointsToWin: z.int().min(5).max(21),
-    formats: z.array(TournamentFormatSchema).min(1),
+    formats: z.array(MatchFormatSchema).min(1),
     entryKinds: z.array(z.enum(['singles', 'doubles'])).min(1),
     tiebreakOrder: TiebreakOrderSchema,
     matchMinutes: z.int().min(5).max(240),
@@ -229,7 +244,7 @@ export const VolleyballRulesetSchema = z
     winBy: z.union([z.literal(1), z.literal(2)]),
     pointCap: z.int().min(6).max(50).nullable(),
     decidingSetCap: z.int().min(6).max(50).nullable(),
-    formats: z.array(TournamentFormatSchema).min(1),
+    formats: z.array(MatchFormatSchema).min(1),
     ...teamRuleFields,
     tiebreakOrder: TiebreakOrderSchema,
     matchMinutes: z.int().min(5).max(300),
@@ -272,7 +287,7 @@ export const BasketballRulesetSchema = z
     periodMinutes: z.int().min(3).max(20),
     scoreLimit: z.int().min(5).max(50).nullable(),
     differentialCap: z.int().min(1).max(100).nullable(),
-    formats: z.array(TournamentFormatSchema).min(1),
+    formats: z.array(MatchFormatSchema).min(1),
     ...teamRuleFields,
     tiebreakOrder: TiebreakOrderSchema,
     matchMinutes: z.int().min(5).max(240),
@@ -284,23 +299,47 @@ export const BasketballRulesetSchema = z
   });
 export type BasketballRuleset = z.infer<typeof BasketballRulesetSchema>;
 
-/** Every sport's settings, discriminated by `sport`; R4 adds its schemas here. */
+/**
+ * Every sport's settings, discriminated by `sport`. TASK-247 (R4) adds golf and
+ * bowling (`tournament-golf.ts`, `tournament-bowling.ts`), whose divisions are
+ * aggregate leaderboards.
+ */
 export const TournamentRulesetSettingsSchema = z.discriminatedUnion('sport', [
   PickleballRulesetSchema,
   TennisRulesetSchema,
   TableTennisRulesetSchema,
   VolleyballRulesetSchema,
   BasketballRulesetSchema,
+  GolfRulesetSchema,
+  BowlingRulesetSchema,
 ]);
 export type TournamentRulesetSettings = z.infer<typeof TournamentRulesetSettingsSchema>;
 
-/** The sports a ruleset can be written for today (others have no schema yet). */
+/** The settings of a sport that plays matches (every sport but golf and bowling). */
+export type MatchRulesetSettings = Exclude<TournamentRulesetSettings, GolfRuleset | BowlingRuleset>;
+
+/** Whether these rules play matches (`false` for golf and bowling, whose divisions are aggregate). */
+export function isMatchRuleset(rules: TournamentRulesetSettings): rules is MatchRulesetSettings {
+  return rules.sport !== 'golf' && rules.sport !== 'bowling';
+}
+
+/**
+ * The tiebreak order a match sport's pools rank on; an aggregate sport has no
+ * pools, and ranks its leaderboard with its own rules (countback), so `lot`.
+ */
+export function tiebreakOrderOf(rules: TournamentRulesetSettings): readonly TiebreakCriterion[] {
+  return isMatchRuleset(rules) ? rules.tiebreakOrder : ['lot'];
+}
+
+/** The sports a ruleset can be written for (every sport has a schema since TASK-247). */
 export const RULESET_SPORTS: readonly TournamentSport[] = [
   'pickleball',
   'tennis',
   'table_tennis',
   'volleyball',
   'basketball',
+  'golf',
+  'bowling',
 ];
 
 /** A team sport's roster bounds (q1383). */
@@ -320,6 +359,15 @@ export function teamRulesOf(rules: TournamentRulesetSettings): TeamRules | null 
         rosterMax: rules.rosterMax,
         coachesMax: rules.coachesMax,
       };
+    // TASK-247 (q1390): a scramble team and a Baker team are exactly their size, no coaches.
+    case 'golf':
+      return rules.scrambleTeamSize === null
+        ? null
+        : { rosterMin: rules.scrambleTeamSize, rosterMax: rules.scrambleTeamSize, coachesMax: 0 };
+    case 'bowling':
+      return rules.bakerPlayers === null
+        ? null
+        : { rosterMin: rules.bakerPlayers, rosterMax: rules.bakerPlayers, coachesMax: 0 };
     case 'pickleball':
     case 'tennis':
     case 'table_tennis':
@@ -346,6 +394,8 @@ export function scheduleRulesOf(rules: TournamentRulesetSettings): ScheduleRules
     case 'pickleball':
     case 'tennis':
     case 'table_tennis':
+    case 'golf':
+    case 'bowling':
       return { minRestMinutes: null, maxMatchesPerDay: null };
   }
 }
@@ -583,7 +633,9 @@ export type MatchProblem =
   | 'too_few_games'
   | 'games_after_decided'
   | 'winner_mismatch'
-  | 'winner_required';
+  | 'winner_required'
+  // TASK-247: golf and bowling divisions play no matches, so no report is ever legal.
+  | 'not_a_match_sport';
 
 export type MatchVerdict =
   | {
@@ -948,6 +1000,9 @@ export function validateMatchReport(
       return validateVolleyballMatch(rules, report, options);
     case 'basketball':
       return validateBasketballMatch(rules, report);
+    case 'golf':
+    case 'bowling':
+      return { ok: false, problem: 'not_a_match_sport' };
   }
 }
 
@@ -962,6 +1017,9 @@ export function maxMatchRows(rules: TournamentRulesetSettings): number {
       return Math.max(rules.setsPerMatch, rules.finalSetsPerMatch ?? 0);
     case 'basketball':
       return 1;
+    case 'golf':
+    case 'bowling':
+      return 0;
   }
 }
 

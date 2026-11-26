@@ -90,7 +90,23 @@ export type TournamentRefusal =
   /** TASK-246 (q1383): not a team entry, the account is already on it, or the captain. */
   | 'roster_invalid'
   /** TASK-246 (q1385): a work team that is not a standing entry of the match's division. */
-  | 'work_team_invalid';
+  | 'work_team_invalid'
+  /** TASK-247: the act is an aggregate division's (golf, bowling) and this one draws matches. */
+  | 'not_aggregate'
+  /** TASK-247 (q1388): a golf division's cards need its course (par, stroke index, ratings). */
+  | 'course_required'
+  | 'invalid_course'
+  /** TASK-247: a card's numbers break the frozen ruleset (`details.problem`). */
+  | 'invalid_scorecard'
+  /** TASK-247: the card (or the stepladder) moved since it was read; read it again. */
+  | 'scorecard_stale'
+  /** TASK-247 (q1389, q1393): a start list the rules or the request cannot place. */
+  | 'start_list_invalid'
+  /** TASK-247 (q1394): the stepladder is seeded once, from a complete qualifying leaderboard. */
+  | 'stepladder_exists'
+  | 'stepladder_not_ready'
+  /** TASK-247 (q1394): a stepladder game with equal totals names its roll-off winner. */
+  | 'invalid_stepladder_game';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -107,6 +123,9 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'confirm_window_closed',
   'ruling_required',
   'schedule_conflict',
+  'scorecard_stale',
+  'stepladder_exists',
+  'stepladder_not_ready',
 ]);
 
 export class TournamentRejectedError extends Error {

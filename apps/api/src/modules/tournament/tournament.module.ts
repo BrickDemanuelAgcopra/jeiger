@@ -61,6 +61,12 @@ import { TournamentReadService } from './tournament-read.service.js';
 import { TournamentRegistrationService } from './tournament-registration.service.js';
 import { TournamentRosterService } from './tournament-roster.service.js';
 import { TournamentRulesetService } from './tournament-ruleset.service.js';
+import { TournamentScorecardService } from './tournament-scorecard.service.js';
+import { TournamentScorecardStore } from './tournament-scorecard.store.js';
+import {
+  TournamentLeaderboardPublicController,
+  TournamentScorecardsController,
+} from './tournament-scorecards.controller.js';
 import { TournamentsController } from './tournaments.controller.js';
 
 @Module({
@@ -76,6 +82,9 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentMatchesController,
     // TASK-246 (q1384): `/tournaments/:id/court-groups`, the shared floors the scheduler reads.
     TournamentCourtGroupsController,
+    // TASK-247: golf and bowling — courses, start lists, cards, the stepladder, leaderboards.
+    TournamentScorecardsController,
+    TournamentLeaderboardPublicController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
     AdminTournamentsController,
@@ -97,6 +106,9 @@ import { TournamentsController } from './tournaments.controller.js';
     TournamentRosterService,
     TournamentReadService,
     TournamentMatchService,
+    // TASK-247: aggregate divisions (golf, bowling).
+    TournamentScorecardStore,
+    TournamentScorecardService,
     TournamentDataRightsContributor,
   ],
   exports: [TournamentPaymentService, TournamentFeeBillService, TournamentMatchService],
