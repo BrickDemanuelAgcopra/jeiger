@@ -22,6 +22,9 @@
  *    on the other side, confirms. The stored match is `final` with the games,
  *    the log reads reported → confirmed, the tournament is `live`, and the
  *    bracket names the winner with the court and the score.
+ * 4b. TASK-246a (q1384): **the organizer saves a shared floor** — a box of one
+ *    court is named and keeps its text, then "Court 1, Court 2" is stored
+ *    (read back from `GET …/court-groups`) and shown after a reload.
  * 5. TASK-244i: a second tournament, made through the API, is listed under
  *    "Open tournaments" for a signed-out visitor (filtered by sport, paged by
  *    "More"); Fay registers naming her partner **by email**, the entry waits on
@@ -455,6 +458,44 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     );
     await expect(match.getByTestId('match-extras')).toContainText('Court 1');
     await expect(match.getByTestId('match-extras')).toContainText('Score');
+  });
+
+  test('TASK-246a: the organizer saves a shared floor and sees it after a reload', async () => {
+    test.skip(tournamentId === '', 'the draft test makes the tournament');
+    const stored = async (): Promise<unknown> => {
+      const response = await fetch(`${API}/tournaments/${tournamentId}/court-groups`, {
+        headers: { Authorization: `Bearer ${organizerToken}` },
+        signal: AbortSignal.timeout(60_000),
+      });
+      expect(response.ok, `court-groups ${response.status}`).toBe(true);
+      return ((await response.json()) as { courtGroups: unknown }).courtGroups;
+    };
+
+    await organizer.goto(`/tournaments/${tournamentId}/manage`);
+    const panel = organizer.getByTestId('manage-court-groups').filter({ visible: true });
+    await expect(panel.getByText('No shared floors yet', { exact: false })).toBeVisible();
+    await hydrated(organizer, '[data-testid="court-groups-form"] button[type="submit"]');
+    const form = panel.getByRole('form', { name: 'Shared floors' });
+    // One court is not a floor: the box is named and keeps its text.
+    await fill(form, 'Floor 1', 'Court 1');
+    await form.getByRole('button', { name: 'Save shared floors' }).click();
+    await expect(
+      form.getByText('List at least two different courts', { exact: false }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(form.getByLabel('Floor 1', { exact: true })).toHaveValue('Court 1');
+    expect(await stored()).toEqual([]);
+
+    await fill(form, 'Floor 1', 'Court 1, Court 2');
+    await form.getByRole('button', { name: 'Save shared floors' }).click();
+    await expect.poll(async () => stored(), { timeout: 30_000 }).toEqual([['Court 1', 'Court 2']]);
+
+    await organizer.reload();
+    const after = organizer.getByTestId('manage-court-groups').filter({ visible: true });
+    await expect(after.getByTestId('court-groups-saved')).toHaveText('Court 1, Court 2');
+    await expect(
+      after.getByRole('form', { name: 'Shared floors' }).getByLabel('Floor 1', { exact: true }),
+    ).toHaveValue('Court 1, Court 2');
+    await expectAccessible(organizer);
   });
 
   test('TASK-244i: an open tournament is listed for a visitor, and a partner invited by email claims the place', async ({

@@ -23,6 +23,7 @@ import {
   MyTournamentEntryViewSchema,
   MyTournamentFeeBillsViewSchema,
   TournamentBrowsePageSchema,
+  TournamentCourtGroupsViewSchema,
   TournamentManageViewSchema,
   TournamentLeaderboardViewSchema,
   TournamentCircuitViewSchema,
@@ -37,6 +38,7 @@ import {
   type MyTournamentEntryView,
   type MyTournamentFeeBillsView,
   type TournamentBrowsePage,
+  type TournamentCourtGroups,
   type TournamentLeaderboardView,
   type TournamentCircuitView,
   type TournamentSwissView,
@@ -320,6 +322,25 @@ export async function tournamentCircuit(circuitId: string): Promise<TournamentCi
       `/tournament-circuits/${encodeURIComponent(circuitId)}`,
       TournamentCircuitViewSchema,
     );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-246a (q1384) · `GET /tournaments/:id/court-groups` — the courts that share
+ * one floor, for the organizer or a director; `null` for anybody else or when it
+ * could not be read, so the console says so rather than "none".
+ */
+export async function tournamentCourtGroups(
+  tournamentId: string,
+): Promise<TournamentCourtGroups | null> {
+  try {
+    const view = await readMine(
+      `${tournamentPath(tournamentId)}/court-groups`,
+      TournamentCourtGroupsViewSchema,
+    );
+    return view === null ? null : view.courtGroups;
   } catch {
     return null;
   }

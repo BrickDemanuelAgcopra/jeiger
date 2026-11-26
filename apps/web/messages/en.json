@@ -5956,6 +5956,20 @@
         "intro": "Set each match’s court and time, call it, and record its result. Times are in {zone}.",
         "unreadable": "The matches could not be read just now. Refresh to try again.",
         "none": "The draw has no matches."
+      },
+      "courtGroups": {
+        "heading": "Shared floors",
+        "intro": "Courts on one floor are never used at the same time. Write each floor’s courts in one box, separated by commas, exactly as you name them in the schedule.",
+        "formLabel": "Shared floors",
+        "group": "Floor {number}",
+        "groupHint": "For example: Court 1, Court 2",
+        "groupError": "List at least two different courts, separated by commas, each up to 60 characters.",
+        "add": "Add a floor",
+        "remove": "Remove floor {number}",
+        "save": "Save shared floors",
+        "none": "No shared floors yet: every court can be used at once.",
+        "saved": "Shared floors saved.",
+        "unreadable": "The shared floors could not be read just now. Refresh to try again."
       }
     },
     "page": {

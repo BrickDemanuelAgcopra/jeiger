@@ -27,6 +27,7 @@
  * | `answerMatch` | `POST …/matches/:matchId/{confirm,dispute,correction/uphold,correction/reject}` | the side that did not report; the organizer or a director; `Idempotency-Key` |
  * | `scheduleMatch` | `PUT …/matches/:matchId/schedule` | the organizer or a director |
  * | `runMatch` | `POST …/matches/:matchId/{call,start}` | the organizer, a director or a scorer |
+ * | `saveCourtGroups` | `PUT …/court-groups` | the organizer or a director (TASK-246a) |
  *
  * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
  * arrangement `event.actions.ts` has. A refusal comes back named: a `can()`
@@ -72,6 +73,7 @@ import {
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
+import { COURT_GROUP_FIELD, courtGroupsFromBoxes } from '@/lib/tournament-court-groups';
 import { scoreReportOf, scoringDetailsOf } from '@/lib/tournament-scoring';
 import { scorecardInputOf } from '@/lib/tournament-scorecards';
 import { accessToken } from '@/lib/server/session';
@@ -1160,6 +1162,38 @@ export async function runMatch(
     await call(guarded.token, 'POST', `${matchPath(tournamentId, matchId)}/${move.data}`);
   } catch (error) {
     return scoringFromApi(error, 'Nothing was changed. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/**
+ * TASK-246a (`TRN-6`, q1384): `PUT …/court-groups` — the courts that share one
+ * floor, one box per group, replacing every group the tournament had (an empty
+ * list clears them). The boxes are read by the same schema the API applies, so a
+ * group of one court is named on its box before any request.
+ */
+export async function saveCourtGroups(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  const boxes = form
+    .getAll(COURT_GROUP_FIELD)
+    .filter((value): value is string => typeof value === 'string');
+  const read = courtGroupsFromBoxes(boxes);
+  if (!read.ok) {
+    return invalid(read.paths, 'List at least two different courts, separated by commas.');
+  }
+  try {
+    await call(guarded.token, 'PUT', `${tournamentPath(tournamentId)}/court-groups`, {
+      courtGroups: read.groups,
+    });
+  } catch (error) {
+    return fromApi(error, 'The court groups could not be saved.');
   }
   revalidateTournament(tournamentId);
   return success(null);

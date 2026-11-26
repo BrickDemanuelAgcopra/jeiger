@@ -25,6 +25,10 @@
  * named match by match), call and start, enter the score as staff, rule on a
  * reported or disputed match, correct a final result with a reason, and
  * uphold or reject a correction that waits for a ruling.
+ *
+ * TASK-246a (q1384): once published and until it ends, a **Shared floors**
+ * panel lists the court groups the scheduler keeps apart
+ * (`GET …/court-groups`) and edits them (`CourtGroupsEditor`).
  */
 
 import type { Metadata, Route } from 'next';
@@ -50,11 +54,13 @@ import {
   SeedForm,
   TournamentDraftForm,
 } from '@/components/tournaments/organizer-forms';
+import { CourtGroupsEditor } from '@/components/tournaments/court-groups-editor';
 import { MatchPanel } from '@/components/tournaments/match-controls';
 import { FeeBillsList, OfflineShareForm } from '@/components/tournaments/organizer-money';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { glassPanel } from '@/lib/glass';
+import { courtGroupText } from '@/lib/tournament-court-groups';
 import { gameBoxesFor, matchNamesOf, sortMatches } from '@/lib/tournament-scoring';
 import {
   canRemoveDivision,
@@ -75,6 +81,7 @@ import {
   divisionEntries,
   manageTournament,
   myTournamentFeeBills,
+  tournamentCourtGroups,
   tournamentMatches,
   tournamentRulesets,
 } from '@/lib/server/tournaments';
@@ -106,6 +113,11 @@ export default async function ManageTournamentPage({
 
   const drawn = hasDraw(tournament.status);
   const draft = tournament.status === 'draft';
+  const ended =
+    tournament.status === 'cancelled' ||
+    tournament.status === 'completed' ||
+    tournament.status === 'archived';
+  const floorsOpen = !draft && !ended;
   const divisions = tournament.divisions.toSorted((a, b) => a.ordinal - b.ordinal);
   const [
     t,
@@ -120,6 +132,7 @@ export default async function ManageTournamentPage({
     rulesets,
     bills,
     matches,
+    courtGroups,
   ] = await Promise.all([
     getTranslations('tournaments.manage'),
     getTranslations('tournaments.status'),
@@ -143,6 +156,7 @@ export default async function ManageTournamentPage({
     draft ? tournamentRulesets(tournament.sport) : Promise.resolve([]),
     myTournamentFeeBills(),
     drawn ? tournamentMatches(tournament.id) : Promise.resolve({ ok: true, items: [] }),
+    floorsOpen ? tournamentCourtGroups(tournament.id) : Promise.resolve(null),
   ]);
   const draftRuleset = rulesets.find((ruleset) => ruleset.id === tournament.rulesetId);
   const offline = offlineSharesToMark(entries);
@@ -401,6 +415,37 @@ export default async function ManageTournamentPage({
                 </li>
               ))}
             </ul>
+          )}
+        </section>
+      ) : null}
+
+      {floorsOpen ? (
+        <section
+          aria-labelledby="court-groups-heading"
+          className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+          data-testid="manage-court-groups"
+        >
+          <h2 id="court-groups-heading" className="type-h3">
+            {t('courtGroups.heading')}
+          </h2>
+          <p className="text-sm text-foreground-muted">{t('courtGroups.intro')}</p>
+          {courtGroups === null ? (
+            <p className="text-sm text-foreground-muted">{t('courtGroups.unreadable')}</p>
+          ) : (
+            <>
+              {courtGroups.length === 0 ? (
+                <p className="text-sm text-foreground-muted">{t('courtGroups.none')}</p>
+              ) : (
+                <ul className="flex flex-col gap-1 text-sm" data-testid="court-groups-saved">
+                  {courtGroups.map((group, index) => (
+                    <li key={`${String(index)}-${courtGroupText(group)}`}>
+                      {courtGroupText(group)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <CourtGroupsEditor csrf={csrf} tournamentId={tournament.id} groups={courtGroups} />
+            </>
           )}
         </section>
       ) : null}

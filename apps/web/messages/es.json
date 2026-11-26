@@ -5956,6 +5956,20 @@
         "intro": "Asigna la pista y la hora de cada partido, llámalo y registra su resultado. Las horas están en {zone}.",
         "unreadable": "No se pudieron leer los partidos. Actualiza para intentarlo de nuevo.",
         "none": "El cuadro no tiene partidos."
+      },
+      "courtGroups": {
+        "heading": "Pistas que comparten suelo",
+        "intro": "Las pistas de un mismo suelo nunca se usan a la vez. Escribe las pistas de cada suelo en una casilla, separadas por comas, tal como las nombras en el horario.",
+        "formLabel": "Pistas que comparten suelo",
+        "group": "Suelo {number}",
+        "groupHint": "Por ejemplo: Pista 1, Pista 2",
+        "groupError": "Indica al menos dos pistas distintas, separadas por comas, de hasta 60 caracteres cada una.",
+        "add": "Añadir un suelo",
+        "remove": "Quitar el suelo {number}",
+        "save": "Guardar los suelos compartidos",
+        "none": "Aún no hay suelos compartidos: todas las pistas se pueden usar a la vez.",
+        "saved": "Suelos compartidos guardados.",
+        "unreadable": "No se pudieron leer los suelos compartidos. Actualiza para intentarlo de nuevo."
       }
     },
     "page": {

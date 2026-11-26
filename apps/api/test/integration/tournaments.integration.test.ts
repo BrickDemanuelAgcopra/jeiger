@@ -61,17 +61,22 @@
  * stale one is kept as a conflict the CHECKs describe, and a refused one rolls
  * back with nothing stored; a circuit scores a finished stop's players and an
  * erased organizer's circuit is kept without them.
+ * TASK-246a (`TRN-2`, `TRN-10`, q1386): the four R3 presets are listed published
+ * at version 1 by the public ruleset read, each equal to its contracts preset.
  */
 
 import { randomUUID } from 'node:crypto';
 
 import {
+  BASKETBALL_FIBA_2026_PRESET,
+  BASKETBALL_FIBA_3X3_2026_PRESET,
   BOWLING_USBC_2026_PRESET,
   GOLF_WHS_2024_PRESET,
   PICKLEBALL_USAP_2026_PRESET,
   TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
   pairKey,
   TENNIS_USTA_FAC_2025_PRESET,
+  VOLLEYBALL_FIVB_2025_PRESET,
   VOLLEYBALL_USAV_2026_PRESET,
   TournamentRulesetSettingsSchema,
   configKey,
@@ -1209,6 +1214,54 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       // The release before cannot read `double_elimination`: the seeds name the R1 formats (q1378).
       expect(settings.formats).not.toContain('double_elimination');
     }
+  });
+
+  /* ------------------------------------------------------- TASK-246a */
+
+  it('lists the volleyball and basketball rulesets published at version 1 (TASK-246a, q1386)', async () => {
+    // `GET /tournament-rulesets?sport=…` answers `reads.publishedRulesets(sport)`.
+    const seeded = async (sport: 'volleyball' | 'basketball') =>
+      (await reads.publishedRulesets(sport))
+        .filter((row) => row.version === 1 && row.key.startsWith(`${sport}_`))
+        .map((row) => ({
+          key: row.key,
+          settings: TournamentRulesetSettingsSchema.parse(row.settings),
+        }))
+        .toSorted((a, b) => a.key.localeCompare(b.key));
+    const volleyball = await seeded('volleyball');
+    const basketball = await seeded('basketball');
+    expect(volleyball.map((row) => row.key)).toEqual(
+      expect.arrayContaining(['volleyball_fivb_2025', 'volleyball_usav_2026']),
+    );
+    expect(basketball.map((row) => row.key)).toEqual(
+      expect.arrayContaining(['basketball_fiba_2026', 'basketball_fiba_3x3_2026']),
+    );
+    const byKey = new Map([...volleyball, ...basketball].map((row) => [row.key, row]));
+    expect(byKey.get('volleyball_fivb_2025')?.settings).toEqual(VOLLEYBALL_FIVB_2025_PRESET);
+    expect(byKey.get('volleyball_usav_2026')?.settings).toEqual(VOLLEYBALL_USAV_2026_PRESET);
+    expect(byKey.get('basketball_fiba_2026')?.settings).toEqual(BASKETBALL_FIBA_2026_PRESET);
+    expect(byKey.get('basketball_fiba_3x3_2026')?.settings).toEqual(
+      BASKETBALL_FIBA_3X3_2026_PRESET,
+    );
+
+    const rows = (await dataSource.query(
+      `SELECT key, status, created_by FROM tournament_rulesets
+        WHERE key = ANY($1::text[]) AND version = 1 ORDER BY key`,
+      [
+        [
+          'basketball_fiba_2026',
+          'basketball_fiba_3x3_2026',
+          'volleyball_fivb_2025',
+          'volleyball_usav_2026',
+        ],
+      ],
+    )) as { key: string; status: string; created_by: string | null }[];
+    expect(rows.map((row) => [row.key, row.status, row.created_by])).toEqual([
+      ['basketball_fiba_2026', 'published', null],
+      ['basketball_fiba_3x3_2026', 'published', null],
+      ['volleyball_fivb_2025', 'published', null],
+      ['volleyball_usav_2026', 'published', null],
+    ]);
   });
 
   /** A tennis ruleset offering double elimination, published as an administrator would. */
