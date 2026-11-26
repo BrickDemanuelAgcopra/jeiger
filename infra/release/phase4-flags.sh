@@ -110,7 +110,7 @@ readonly EARLIER=(
   reviews_verified_booking
   reviews_sport_criteria
   dashboard_category_sections
-  tournaments tournaments_pickleball
+  tournaments tournaments_pickleball tournaments_tennis tournaments_table_tennis
 )
 
 readonly HELD_WHY='PRD §12 q864'

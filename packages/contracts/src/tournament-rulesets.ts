@@ -12,6 +12,14 @@
  * the 2026 rulebook change document (research notes, `racquet_sports.md`):
  * games to 11, win by 2, best of three, side-out scoring; rally scoring is a
  * provisional option a director may pick; no point cap in sanctioned play.
+ *
+ * R2 (TASK-245, PRD §12 q1372, q1373) adds tennis (sets of games, set
+ * tiebreaks, ad / no-ad, short sets, a match tiebreak in lieu of the deciding
+ * set; the USTA Friend at Court 2025 preset) and table tennis (games to 11 won
+ * by two, best of 3/5/7; the ITTF 2026 preset with its group ranking). Every
+ * sport reports a match as rows of two numbers (`GameScore`): a game's points,
+ * or in tennis a set's games — so the wire, the store and the score forms are
+ * the same for every sport.
  */
 
 import { z } from 'zod';
@@ -50,6 +58,13 @@ export const TIEBREAK_CRITERIA = [
   'point_ratio',
   'point_differential',
   'lot',
+  // TASK-245 (q1373): ITTF group ranking and USTA's within-the-tied-group steps. `match_points`
+  // is 2 a win, 1 a played loss, 0 a loss not played to its end (ITTF Statutes 2026 §3.7.5.1);
+  // each `head_to_head_*` step reads only the matches among the entries still tied.
+  'match_points',
+  'head_to_head_match_points',
+  'head_to_head_game_ratio',
+  'head_to_head_point_ratio',
 ] as const;
 export const TiebreakCriterionSchema = z.enum(TIEBREAK_CRITERIA);
 export type TiebreakCriterion = z.infer<typeof TiebreakCriterionSchema>;
@@ -88,14 +103,85 @@ export const PickleballRulesetSchema = z
   });
 export type PickleballRuleset = z.infer<typeof PickleballRulesetSchema>;
 
-/** Every sport's settings, discriminated by `sport`; R2–R4 add their schemas here. */
+const SetsPerMatchSchema = z.union([z.literal(1), z.literal(3), z.literal(5)]);
+
+/**
+ * Tennis (TASK-245, `TRN-10`, PRD §12 q1372). A match is sets of games; the
+ * score a player reports is **one row per set, in games** (`6–4`, `7–6`), and a
+ * match tiebreak played in lieu of the deciding set is that set's row **in
+ * points** (`10–8`). The loser's points of a set tiebreak (`7–6(5)`) are not
+ * reported: legality never needs them. `scoring` (ad / no-ad) changes how a
+ * game is won, never which set scores are possible, so it is shown, not checked.
+ *
+ * - `gamesPerSet` 6 (standard), 4 (short sets), 8 (pro set);
+ * - `tiebreakAt` the all-games score a set tiebreak is played at — `gamesPerSet`
+ *   (6–6 → 7–6) or one below it (Fast4: 3–3 → 4–3); `null` is an advantage set,
+ *   won only by two games;
+ * - `finalSet` `match_tiebreak`: the deciding set is a tiebreak to
+ *   `matchTiebreakPoints` (10), won by two.
+ */
+export const TennisRulesetSchema = z
+  .object({
+    sport: z.literal('tennis'),
+    scoring: z.enum(['advantage', 'no_ad']),
+    setsPerMatch: SetsPerMatchSchema,
+    /** Sets in a division's final, when it differs. */
+    finalSetsPerMatch: SetsPerMatchSchema.nullable(),
+    gamesPerSet: z.int().min(3).max(10),
+    tiebreakAt: z.int().min(2).max(10).nullable(),
+    tiebreakPoints: z.int().min(5).max(12),
+    finalSet: z.enum(['full', 'match_tiebreak']),
+    matchTiebreakPoints: z.int().min(7).max(15),
+    formats: z.array(TournamentFormatSchema).min(1),
+    entryKinds: z.array(z.enum(['singles', 'doubles'])).min(1),
+    tiebreakOrder: TiebreakOrderSchema,
+    matchMinutes: z.int().min(5).max(300),
+  })
+  .strict()
+  .refine(
+    (rules) =>
+      rules.tiebreakAt === null ||
+      rules.tiebreakAt === rules.gamesPerSet ||
+      rules.tiebreakAt === rules.gamesPerSet - 1,
+    { message: 'a set tiebreak is played at games-all or one below', path: ['tiebreakAt'] },
+  )
+  .refine(
+    (rules) =>
+      rules.finalSet === 'full' || (rules.setsPerMatch > 1 && (rules.finalSetsPerMatch ?? 3) > 1),
+    { message: 'a match tiebreak replaces a deciding set', path: ['finalSet'] },
+  );
+export type TennisRuleset = z.infer<typeof TennisRulesetSchema>;
+
+/**
+ * Table tennis (TASK-245, `TRN-10`, PRD §12 q1373): games to `pointsToWin`
+ * (11), always won by two, best of 3, 5 or 7. The ITTF preset ranks groups on
+ * match points and then only among the tied players (`match_points`,
+ * `head_to_head_*`).
+ */
+export const TableTennisRulesetSchema = z
+  .object({
+    sport: z.literal('table_tennis'),
+    gamesPerMatch: z.union([z.literal(3), z.literal(5), z.literal(7)]),
+    finalGamesPerMatch: z.union([z.literal(3), z.literal(5), z.literal(7)]).nullable(),
+    pointsToWin: z.int().min(5).max(21),
+    formats: z.array(TournamentFormatSchema).min(1),
+    entryKinds: z.array(z.enum(['singles', 'doubles'])).min(1),
+    tiebreakOrder: TiebreakOrderSchema,
+    matchMinutes: z.int().min(5).max(240),
+  })
+  .strict();
+export type TableTennisRuleset = z.infer<typeof TableTennisRulesetSchema>;
+
+/** Every sport's settings, discriminated by `sport`; R3–R4 add their schemas here. */
 export const TournamentRulesetSettingsSchema = z.discriminatedUnion('sport', [
   PickleballRulesetSchema,
+  TennisRulesetSchema,
+  TableTennisRulesetSchema,
 ]);
 export type TournamentRulesetSettings = z.infer<typeof TournamentRulesetSettingsSchema>;
 
 /** The sports a ruleset can be written for today (others have no schema yet). */
-export const RULESET_SPORTS: readonly TournamentSport[] = ['pickleball'];
+export const RULESET_SPORTS: readonly TournamentSport[] = ['pickleball', 'tennis', 'table_tennis'];
 
 export const PICKLEBALL_USAP_2026_PRESET: PickleballRuleset = {
   sport: 'pickleball',
@@ -109,6 +195,62 @@ export const PICKLEBALL_USAP_2026_PRESET: PickleballRuleset = {
   entryKinds: ['singles', 'doubles'],
   tiebreakOrder: ['matches_won', 'head_to_head', 'game_ratio', 'point_ratio', 'lot'],
   matchMinutes: 25,
+};
+
+/**
+ * USTA's default (Friend at Court 2025, Reg. I.E — the 2026 text was not
+ * obtained, q1372): best of three tiebreak sets, the 7-point set tiebreak at
+ * 6–6, advantage scoring. A round robin ranks on matches won, head-to-head, then
+ * the percentage of sets (`game_ratio`: a set is a row) and of games
+ * (`point_ratio`: a row's numbers are games) across the round robin, then the
+ * same within the tied group — the restart re-applies head-to-head between
+ * steps (FAC Reg. II.B.6).
+ */
+export const TENNIS_USTA_FAC_2025_PRESET: TennisRuleset = {
+  sport: 'tennis',
+  scoring: 'advantage',
+  setsPerMatch: 3,
+  finalSetsPerMatch: null,
+  gamesPerSet: 6,
+  tiebreakAt: 6,
+  tiebreakPoints: 7,
+  finalSet: 'full',
+  matchTiebreakPoints: 10,
+  formats: ['round_robin', 'single_elimination', 'pools_knockout'],
+  entryKinds: ['singles', 'doubles'],
+  tiebreakOrder: [
+    'matches_won',
+    'head_to_head',
+    'game_ratio',
+    'point_ratio',
+    'head_to_head_game_ratio',
+    'head_to_head_point_ratio',
+    'lot',
+  ],
+  matchMinutes: 90,
+};
+
+/**
+ * ITTF (Statutes 2026 §3.7.5): games to 11 won by two, best of five; groups
+ * ranked on 2/1/0 match points, ties broken only by the results among the tied
+ * players (match points, games, points), restarting whenever one is separated,
+ * then a lot.
+ */
+export const TABLE_TENNIS_ITTF_2026_PRESET: TableTennisRuleset = {
+  sport: 'table_tennis',
+  gamesPerMatch: 5,
+  finalGamesPerMatch: null,
+  pointsToWin: 11,
+  formats: ['round_robin', 'single_elimination', 'pools_knockout'],
+  entryKinds: ['singles', 'doubles'],
+  tiebreakOrder: [
+    'match_points',
+    'head_to_head_match_points',
+    'head_to_head_game_ratio',
+    'head_to_head_point_ratio',
+    'lot',
+  ],
+  matchMinutes: 30,
 };
 
 export const RULESET_STATUSES = ['draft', 'published', 'retired'] as const;
@@ -185,35 +327,56 @@ export function pickleballGameProblem(
   return null;
 }
 
+/** What one best-of-N match needs from its sport: its length and how a row is judged. */
+interface BestOf {
+  readonly best: number;
+  /** The problem with row `index` of the reported games, or `null` when it is a finished game. */
+  readonly rowProblem: (game: GameScore, index: number) => MatchProblem | null;
+  /**
+   * Whether a match not played to its end may stop on an unfinished last row
+   * (tennis: "6–3 2–1 ret."). Pickleball and table tennis report finished games only.
+   */
+  readonly interruptedRow: boolean;
+}
+
+/** A row that could still be played on: a score the game or set passes through. */
+const UNFINISHED: ReadonlySet<MatchProblem> = new Set([
+  'game_tied',
+  'game_not_finished',
+  'game_margin',
+]);
+
 /**
- * Validates a reported pickleball match against the frozen ruleset (`TRN-7`).
- * A played match must reach the majority of `gamesPerMatch` (or of
- * `finalGamesPerMatch` in a final) with no game after it was decided; a
- * forfeit, retirement or walkover names its winner and may carry the games
- * finished before it, each of which must still be legal.
+ * The shared best-of-N reading (`TRN-7`). A played match must reach the
+ * majority of `best` with no row after it was decided; a forfeit, retirement
+ * or walkover names its winner and may carry the rows finished before it, each
+ * of which must still be legal (and, where `interruptedRow`, one unfinished
+ * last row).
  */
-export function validatePickleballMatch(
-  rules: PickleballRuleset,
-  report: MatchReport,
-  options: { readonly final?: boolean } = {},
-): MatchVerdict {
-  const best =
-    options.final === true && rules.finalGamesPerMatch !== null
-      ? rules.finalGamesPerMatch
-      : rules.gamesPerMatch;
-  const needed = Math.floor(best / 2) + 1;
+function validateBestOf(rules: BestOf, report: MatchReport): MatchVerdict {
+  const needed = Math.floor(rules.best / 2) + 1;
   const won = { a: 0, b: 0 };
   const points = { a: 0, b: 0 };
+  const last = report.games.length - 1;
   for (const [index, game] of report.games.entries()) {
     if (won.a === needed || won.b === needed)
       return { ok: false, problem: 'games_after_decided', game: index };
-    const problem = pickleballGameProblem(rules, game);
-    if (problem !== null) return { ok: false, problem, game: index };
-    won[game.a > game.b ? 'a' : 'b'] += 1;
+    const problem = rules.rowProblem(game, index);
+    if (problem === null) {
+      won[game.a > game.b ? 'a' : 'b'] += 1;
+    } else {
+      const interrupted =
+        rules.interruptedRow &&
+        index === last &&
+        report.outcome !== 'played' &&
+        UNFINISHED.has(problem);
+      if (!interrupted) return { ok: false, problem, game: index };
+    }
     points.a += game.a;
     points.b += game.b;
   }
-  if (report.games.length > best) return { ok: false, problem: 'games_after_decided', game: best };
+  if (report.games.length > rules.best)
+    return { ok: false, problem: 'games_after_decided', game: rules.best };
   if (report.outcome === 'played') {
     const winner: MatchSide | null = won.a === needed ? 'a' : won.b === needed ? 'b' : null;
     if (winner === null) return { ok: false, problem: 'too_few_games' };
@@ -226,6 +389,148 @@ export function validatePickleballMatch(
   return { ok: true, winner: report.winner, outcome: report.outcome, gamesWon: won, points };
 }
 
+/**
+ * Validates a reported pickleball match against the frozen ruleset (`TRN-7`):
+ * best of `gamesPerMatch` (or `finalGamesPerMatch` in a final), every game legal.
+ */
+export function validatePickleballMatch(
+  rules: PickleballRuleset,
+  report: MatchReport,
+  options: { readonly final?: boolean } = {},
+): MatchVerdict {
+  const best =
+    options.final === true && rules.finalGamesPerMatch !== null
+      ? rules.finalGamesPerMatch
+      : rules.gamesPerMatch;
+  return validateBestOf(
+    { best, rowProblem: (game) => pickleballGameProblem(rules, game), interruptedRow: false },
+    report,
+  );
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Tennis (TASK-245, q1372)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Whether one set's games are a legal final score (a row of a tennis report).
+ * A set is won at `gamesPerSet` by two or more; past it only by exactly two
+ * (7–5, or 10–8 in an advantage set); at `tiebreakAt`-all a tiebreak decides it
+ * by one game (7–6, Fast4 4–3), so a score past that (8–6 with a tiebreak at
+ * 6–6) never ends a set.
+ */
+export function tennisSetProblem(
+  rules: Pick<TennisRuleset, 'gamesPerSet' | 'tiebreakAt'>,
+  set: GameScore,
+): MatchProblem | null {
+  const high = Math.max(set.a, set.b);
+  const low = Math.min(set.a, set.b);
+  const at = rules.tiebreakAt;
+  if (at !== null && low === at && high === at + 1) return null;
+  if (at !== null && (low > at || (low === at && high > at + 1))) return 'game_over_target';
+  if (high === low) return 'game_tied';
+  if (high < rules.gamesPerSet) return 'game_not_finished';
+  if (high - low < 2) return 'game_margin';
+  if (high > rules.gamesPerSet && high - low !== 2) return 'game_over_target';
+  return null;
+}
+
+/** The number of sets a match is played over (a final may differ). */
+function tennisBest(rules: TennisRuleset, final: boolean): number {
+  return final && rules.finalSetsPerMatch !== null ? rules.finalSetsPerMatch : rules.setsPerMatch;
+}
+
+/** The match tiebreak as a game: to `matchTiebreakPoints`, won by two, no cap. */
+function matchTiebreakRules(
+  rules: TennisRuleset,
+): Pick<PickleballRuleset, 'pointsToWin' | 'winBy' | 'pointCap'> {
+  return { pointsToWin: rules.matchTiebreakPoints, winBy: 2, pointCap: null };
+}
+
+/**
+ * Validates a reported tennis match (`TRN-10`): one row per set in games; the
+ * deciding row in points when `finalSet` is a match tiebreak (a tiebreak to
+ * `matchTiebreakPoints`, won by two). A retirement or default may stop on an
+ * unfinished set ("6–3 2–1 ret."); every other row must be a finished set.
+ */
+export function validateTennisMatch(
+  rules: TennisRuleset,
+  report: MatchReport,
+  options: { readonly final?: boolean } = {},
+): MatchVerdict {
+  const best = tennisBest(rules, options.final === true);
+  const tiebreak = matchTiebreakRules(rules);
+  return validateBestOf(
+    {
+      best,
+      rowProblem: (set, index) =>
+        rules.finalSet === 'match_tiebreak' && best > 1 && index === best - 1
+          ? pickleballGameProblem(tiebreak, set)
+          : tennisSetProblem(rules, set),
+      interruptedRow: true,
+    },
+    report,
+  );
+}
+
+/**
+ * USTA's result codes (Friend at Court 2025, Table 10) for the outcomes JEIGER
+ * records: a walkover is `Wo`, a retirement `Ret`, a default `Def` (stored as
+ * `forfeit`). A withdrawal (`Wd`) happens before the first match and is an
+ * entry withdrawn, never a match outcome; a reason code goes in the result's
+ * `reason` (q1372).
+ */
+export function tennisResultCode(outcome: MatchOutcome): 'Wo' | 'Ret' | 'Def' | null {
+  switch (outcome) {
+    case 'played':
+      return null;
+    case 'walkover':
+      return 'Wo';
+    case 'retired':
+      return 'Ret';
+    case 'forfeit':
+      return 'Def';
+  }
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Table tennis (TASK-245, q1373)
+ * ---------------------------------------------------------------------------
+ */
+
+/** Whether one table tennis game is a legal final score: to `pointsToWin`, won by two. */
+export function tableTennisGameProblem(
+  rules: Pick<TableTennisRuleset, 'pointsToWin'>,
+  game: GameScore,
+): MatchProblem | null {
+  return pickleballGameProblem({ pointsToWin: rules.pointsToWin, winBy: 2, pointCap: null }, game);
+}
+
+/** Validates a reported table tennis match: best of `gamesPerMatch` (or the final's). */
+export function validateTableTennisMatch(
+  rules: TableTennisRuleset,
+  report: MatchReport,
+  options: { readonly final?: boolean } = {},
+): MatchVerdict {
+  const best =
+    options.final === true && rules.finalGamesPerMatch !== null
+      ? rules.finalGamesPerMatch
+      : rules.gamesPerMatch;
+  return validateBestOf(
+    { best, rowProblem: (game) => tableTennisGameProblem(rules, game), interruptedRow: false },
+    report,
+  );
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Any sport
+ * ---------------------------------------------------------------------------
+ */
+
 /** Validates a match report for whichever sport the frozen ruleset is for. */
 export function validateMatchReport(
   rules: TournamentRulesetSettings,
@@ -235,5 +540,44 @@ export function validateMatchReport(
   switch (rules.sport) {
     case 'pickleball':
       return validatePickleballMatch(rules, report, options);
+    case 'tennis':
+      return validateTennisMatch(rules, report, options);
+    case 'table_tennis':
+      return validateTableTennisMatch(rules, report, options);
   }
+}
+
+/** The most rows one match of these rules can report (games; sets in tennis), a final's included. */
+export function maxMatchRows(rules: TournamentRulesetSettings): number {
+  switch (rules.sport) {
+    case 'pickleball':
+    case 'table_tennis':
+      return Math.max(rules.gamesPerMatch, rules.finalGamesPerMatch ?? 0);
+    case 'tennis':
+      return Math.max(rules.setsPerMatch, rules.finalSetsPerMatch ?? 0);
+  }
+}
+
+/**
+ * A match's rows as standings count them (`rankPool`'s games and points). In
+ * tennis only **completed** sets count and a match tiebreak counts as one set
+ * and one game (FAC 2025 Reg. II.B.6): the unfinished set a retirement stopped
+ * on is dropped and a deciding match tiebreak becomes 1–0. Pool matches are
+ * never finals, so the pool length (`setsPerMatch`) places the deciding row.
+ * Other sports count their rows as reported.
+ */
+export function standingGamesFor(
+  rules: TournamentRulesetSettings,
+): (games: readonly GameScore[]) => readonly GameScore[] {
+  if (rules.sport !== 'tennis') return (games) => games;
+  const best = rules.setsPerMatch;
+  const tiebreak = matchTiebreakRules(rules);
+  return (games) =>
+    games.flatMap((set, index): GameScore[] => {
+      if (rules.finalSet === 'match_tiebreak' && best > 1 && index === best - 1) {
+        if (pickleballGameProblem(tiebreak, set) !== null) return [];
+        return [set.a > set.b ? { a: 1, b: 0 } : { a: 0, b: 1 }];
+      }
+      return tennisSetProblem(rules, set) === null ? [set] : [];
+    });
 }

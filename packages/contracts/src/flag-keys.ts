@@ -791,6 +791,26 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournaments_tennis',
+    description:
+      'Tennis tournaments (TASK-245, R2): sets of games with set tiebreaks, ad or no-ad, short ' +
+      'sets and an optional match tiebreak in lieu of the deciding set, validated against the ' +
+      'frozen ruleset. Asked beside `tournaments` when a tennis tournament is created, ' +
+      'published or registered for. Off: no tennis tournament is created, published or entered.',
+    source: 'PRD TRN-10; PRD §12 q1361, q1372; PDD §8.14; ADR-182 §5',
+    gates: [],
+  }),
+  define({
+    key: 'tournaments_table_tennis',
+    description:
+      'Table tennis tournaments (TASK-245, R2): games to 11 won by two, best of 3, 5 or 7, and ' +
+      'ITTF group ranking (2/1/0 match points, ties broken among the tied players only). Asked ' +
+      'beside `tournaments` when a table tennis tournament is created, published or registered ' +
+      'for. Off: no table tennis tournament is created, published or entered.',
+    source: 'PRD TRN-10; PRD §12 q1361, q1373; PDD §8.14; ADR-182 §5',
+    gates: [],
+  }),
+  define({
     key: 'venue_rain_checks',
     description:
       'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +

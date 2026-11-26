@@ -20,6 +20,7 @@
 import {
   MATCH_OUTCOMES,
   SCHEDULE_PROBLEM_KINDS,
+  maxMatchRows,
   type GameScore,
   type MatchOutcome,
   type MatchProblem,
@@ -38,12 +39,13 @@ import { poolLetter } from '@/lib/tournament-view';
 export const GAMES_MAX = 7;
 
 /**
- * How many game rows a score form draws: the snapshot's longest match (the
- * final may play more), or five when the tournament carries no snapshot.
+ * How many game rows a score form draws: the snapshot's longest match — games,
+ * or sets in tennis (`maxMatchRows`; the final may play more), or five when the
+ * tournament carries no snapshot.
  */
 export function gameBoxesFor(rules: TournamentRulesetSettings | null): number {
   if (rules === null) return 5;
-  return Math.min(GAMES_MAX, Math.max(rules.gamesPerMatch, rules.finalGamesPerMatch ?? 0));
+  return Math.min(GAMES_MAX, maxMatchRows(rules));
 }
 
 /** The control names of one game's two boxes. */

@@ -99,15 +99,32 @@ export function singleEliminationBracket(
   options: { readonly thirdPlace?: boolean } = {},
 ): DrawMatch[] {
   if (!Number.isInteger(n) || n < 2) return [];
-  const size = bracketSize(n);
-  const lines = seedLines(size);
+  const lines = seedLines(bracketSize(n)).map((seed) => (seed <= n ? seed : null));
+  return bracketFromLines(lines, options);
+}
+
+/**
+ * A single-elimination bracket from a filled draw sheet: `lines[k]` is the
+ * seed on line k + 1, or `null` for a bye (TASK-245: the USTA sheet,
+ * `ustaDrawSheet`, is filled by other rules than `seedLines`). A seed facing a
+ * bye is carried into round 2 (rule 1); two byes never face each other.
+ * Slots keep their line position, so round 1's slot is its line pair.
+ */
+export function bracketFromLines(
+  lines: readonly (number | null)[],
+  options: { readonly thirdPlace?: boolean } = {},
+): DrawMatch[] {
+  const size = lines.length;
+  if (size < 2 || (size & (size - 1)) !== 0) {
+    throw new RangeError('a draw sheet has a power-of-two number of lines ≥ 2');
+  }
   const matches: DrawMatch[] = [];
   // What leaves each position of the previous round: a seed who had a bye, or a winner.
   let carried: DrawSource[] = [];
   for (let slot = 0; slot < size / 2; slot += 1) {
-    const top = lines[2 * slot] ?? 0;
-    const bottom = lines[2 * slot + 1] ?? 0;
-    if (top <= n && bottom <= n) {
+    const top = lines[2 * slot] ?? null;
+    const bottom = lines[2 * slot + 1] ?? null;
+    if (top !== null && bottom !== null) {
       matches.push({
         round: 1,
         slot,
@@ -115,8 +132,10 @@ export function singleEliminationBracket(
         b: { kind: 'seed', seed: bottom },
       });
       carried.push({ kind: 'winner', round: 1, slot });
+    } else if (top !== null || bottom !== null) {
+      carried.push({ kind: 'seed', seed: top ?? bottom ?? 0 });
     } else {
-      carried.push({ kind: 'seed', seed: Math.min(top, bottom) });
+      throw new RangeError('two byes face each other');
     }
   }
   let round = 2;

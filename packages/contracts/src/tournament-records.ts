@@ -160,6 +160,8 @@ export const TOURNAMENT_PRIZE_MODES = ['organizer_or_sponsor'] as const;
  */
 export const TOURNAMENT_SPORT_FLAGS: Readonly<Partial<Record<TournamentSport, FlagKey>>> = {
   pickleball: 'tournaments_pickleball',
+  tennis: 'tournaments_tennis',
+  table_tennis: 'tournaments_table_tennis',
 };
 
 /** How many players one entry of a kind fields; a team's roster is its own rule (R2). */

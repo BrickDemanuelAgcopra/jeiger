@@ -64,6 +64,7 @@ import {
   scheduleProblems,
   seatChanges,
   standingExplanation,
+  standingGamesFor,
   validateMatchReport,
   type FlagContext,
   type GameScore,
@@ -928,7 +929,7 @@ export class TournamentMatchService {
       const inPool = pooled.filter((row) => row.pool === pool);
       const ranked = rankPool({
         entries: entriesOfMatches(inPool),
-        results: poolResultsOf(inPool),
+        results: poolResultsOf(inPool, standingGamesFor(rules)),
         withdrawn,
         order: rules.tiebreakOrder,
         lotSeed: `${divisionId}:${String(pool ?? 0)}`,
@@ -1193,6 +1194,7 @@ export class TournamentMatchService {
       matches: rows,
       withdrawn: withdrawnOf(entries),
       order: rulesOf(tournament).tiebreakOrder,
+      standingGames: standingGamesFor(rulesOf(tournament)),
       lotSeed: division.id,
     });
     const notices: TournamentNotice[] = [];
@@ -1267,6 +1269,7 @@ export class TournamentMatchService {
     const input = {
       withdrawn: withdrawnOf(entries),
       order: rulesOf(tournament).tiebreakOrder,
+      standingGames: standingGamesFor(rulesOf(tournament)),
       lotSeed: division.id,
     };
     const started = (matches: readonly ScoredMatchRow[]) =>

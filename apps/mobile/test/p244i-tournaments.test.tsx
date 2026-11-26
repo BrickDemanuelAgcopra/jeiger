@@ -9,12 +9,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { ThemeProvider } from '@jeiger/ui-native';
-import type {
-  MyTournamentEntryView,
-  TournamentDivisionView,
-  TournamentEntryPaymentView,
-  TournamentEntryView,
-  TournamentView,
+import {
+  TABLE_TENNIS_ITTF_2026_PRESET,
+  TENNIS_USTA_FAC_2025_PRESET,
+  type MyTournamentEntryView,
+  type TournamentDivisionView,
+  type TournamentEntryPaymentView,
+  type TournamentEntryView,
+  type TournamentView,
 } from '@jeiger/contracts';
 
 const mockTournaments = {
@@ -95,6 +97,7 @@ import {
   TOURNAMENT_COPY,
   TOURNAMENT_PLAYER_REFUSALS,
   fill,
+  rulesSummary,
   tournamentCopy,
 } from '@/lib/tournament-copy';
 import { looksLikeEmail } from '@/components/tournaments/PartnerPicker';
@@ -273,8 +276,8 @@ describe('open tournaments on the list', () => {
   it('filters by sport, offering only sports that have a flag', async () => {
     await draw(<MyTournamentsScreen />);
     await waitFor(() => expect(screen.getByTestId('tournaments-open-empty')).toBeTruthy());
-    expect(BROWSABLE_SPORTS).toEqual(['pickleball']);
-    expect(screen.queryByTestId('sport-tennis')).toBeNull();
+    expect(BROWSABLE_SPORTS).toEqual(['pickleball', 'tennis', 'table_tennis']);
+    expect(screen.queryByTestId('sport-volleyball')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('sport-pickleball'));
 
@@ -561,6 +564,28 @@ describe('words', () => {
       expect(TOURNAMENT_COPY.en[key].length).toBeGreaterThan(0);
       expect(TOURNAMENT_COPY.es[key].length).toBeGreaterThan(0);
       expect(TOURNAMENT_COPY.es[key]).not.toBe(TOURNAMENT_COPY.en[key]);
+    }
+  });
+});
+
+describe('TASK-245: tennis and table tennis rules', () => {
+  it('says sets, tiebreaks and the match tiebreak for tennis, games to 11 for table tennis', () => {
+    const en = TOURNAMENT_COPY.en;
+    expect(
+      rulesSummary({ ...TENNIS_USTA_FAC_2025_PRESET, finalSet: 'match_tiebreak' }, en),
+    ).toEqual([
+      'Advantage scoring',
+      'Best of 3 sets of 6 games',
+      'A 7-point tiebreak at 6–6',
+      'A 10-point match tiebreak instead of the deciding set',
+      'About 90 minutes a match',
+    ]);
+    expect(rulesSummary(TABLE_TENNIS_ITTF_2026_PRESET, en)).toEqual([
+      'Best of 5 games to 11, win by 2',
+      'About 30 minutes a match',
+    ]);
+    for (const line of rulesSummary(TENNIS_USTA_FAC_2025_PRESET, TOURNAMENT_COPY.es)) {
+      expect(line).not.toMatch(/\{/u);
     }
   });
 });

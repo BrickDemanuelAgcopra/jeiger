@@ -23,6 +23,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SCHEDULE_PROBLEM_KINDS,
+  TABLE_TENNIS_ITTF_2026_PRESET,
+  TENNIS_USTA_FAC_2025_PRESET,
   type TournamentMatchDetailView,
   type TournamentMatchViewer,
   type TournamentStandingsView,
@@ -31,6 +33,7 @@ import {
 import en from '../../messages/en.json';
 import es from '../../messages/es.json';
 import { failure } from '@/actions/action-result';
+import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import {
   MATCH_PROBLEMS,
@@ -554,6 +557,42 @@ describe('copy', () => {
       for (const kind of SCHEDULE_PROBLEM_KINDS) {
         expect(tournaments.scoring.conflict[kind], kind).toMatch(/\{match\}.*\{other\}/u);
       }
+    }
+  });
+});
+
+describe('TASK-245: tennis and table tennis rules', () => {
+  it('draws as many rows as the longest match: sets in tennis, games in table tennis', () => {
+    expect(gameBoxesFor(TENNIS_USTA_FAC_2025_PRESET)).toBe(3);
+    expect(gameBoxesFor({ ...TENNIS_USTA_FAC_2025_PRESET, finalSetsPerMatch: 5 })).toBe(5);
+    expect(gameBoxesFor({ ...TABLE_TENNIS_ITTF_2026_PRESET, finalGamesPerMatch: 7 })).toBe(7);
+  });
+
+  it('says each sport’s rules in its own words, in both languages', () => {
+    for (const locale of ['en', 'es'] as const) {
+      render(
+        <NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : es} timeZone="UTC">
+          <RulesetSummary
+            rules={{ ...TENNIS_USTA_FAC_2025_PRESET, finalSet: 'match_tiebreak' }}
+            testId="tennis"
+          />
+          <RulesetSummary rules={TABLE_TENNIS_ITTF_2026_PRESET} testId="table-tennis" />
+        </NextIntlClientProvider>,
+      );
+      const tennis = screen.getByTestId('tennis').textContent ?? '';
+      const tableTennis = screen.getByTestId('table-tennis').textContent ?? '';
+      if (locale === 'en') {
+        expect(tennis).toContain('Best of 3 sets');
+        expect(tennis).toContain('a 7-point tiebreak at 6–6');
+        expect(tennis).toContain('A 10-point match tiebreak instead of the deciding set');
+        expect(tableTennis).toContain('First to 11, win by 2');
+      } else {
+        expect(tennis).toContain('Al mejor de 3 sets');
+        expect(tennis).toContain('tie-break a 7 puntos con 6–6');
+      }
+      expect(tennis).not.toMatch(/\{|tournaments\./u);
+      expect(tableTennis).not.toMatch(/\{|tournaments\./u);
+      cleanup();
     }
   });
 });

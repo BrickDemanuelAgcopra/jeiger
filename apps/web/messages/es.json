@@ -5886,7 +5886,9 @@
         "scoring": "Puntuación",
         "scoringKind": {
           "side_out": "Puntuación con saque",
-          "rally": "Puntuación rally"
+          "rally": "Puntuación rally",
+          "advantage": "Con ventaja",
+          "no_ad": "Sin ventaja (punto decisivo)"
         },
         "games": "Juegos",
         "bestOf": "Al mejor de {games}",
@@ -5895,7 +5897,16 @@
         "points": "A {points}, con ventaja de {winBy}",
         "cap": "con tope en {cap}",
         "matchLength": "Duración del partido",
-        "minutes": "Unos {minutes} minutos"
+        "minutes": "Unos {minutes} minutos",
+        "sets": "Sets",
+        "bestOfSets": "Al mejor de {sets} sets",
+        "finalBestOfSets": "final al mejor de {sets} sets",
+        "setFormat": "Cada set",
+        "gamesPerSet": "Sets a {games} juegos",
+        "advantageSet": "sin tie-break: se gana por dos juegos",
+        "setTiebreak": "tie-break a {points} puntos con {at}–{at}",
+        "decidingSet": "Set decisivo",
+        "matchTiebreak": "Un super tie-break a {points} puntos en lugar del set decisivo"
       },
       "divisions": "Divisiones",
       "noDivisions": "Aún no hay divisiones.",
@@ -5998,7 +6009,11 @@
         "game_ratio": "Empatada en los criterios anteriores; colocada por juegos ganados y perdidos ({gamesWon}–{gamesLost}).",
         "point_ratio": "Empatada en los criterios anteriores; colocada por puntos ganados y perdidos ({pointsFor}–{pointsAgainst}).",
         "point_differential": "Empatada en los criterios anteriores; colocada por diferencia de puntos ({difference}).",
-        "lot": "Empatada en todos los criterios; colocada por un sorteo."
+        "lot": "Empatada en todos los criterios; colocada por un sorteo.",
+        "match_points": "Colocada por puntos de partido: 2 por victoria, 1 por derrota jugada hasta el final ({won}–{lost}).",
+        "head_to_head_match_points": "Empatada en los criterios anteriores; colocada por puntos de partido entre las empatadas.",
+        "head_to_head_game_ratio": "Empatada en los criterios anteriores; colocada por juegos ganados y perdidos entre las empatadas.",
+        "head_to_head_point_ratio": "Empatada en los criterios anteriores; colocada por puntos ganados y perdidos entre las empatadas."
       }
     },
     "scoring": {
@@ -6036,7 +6051,7 @@
         "correction": "Corregir el resultado: {match}"
       },
       "games": "Juegos",
-      "gamesHint": "Puntos de cada lado, una fila por juego jugado. Deja vacíos los juegos no jugados.",
+      "gamesHint": "Puntos de cada lado, una fila por juego jugado; en tenis, los juegos de cada set, y un super tie-break por sus puntos. Deja vacías las filas no jugadas.",
       "gamePoints": "Juego {game}: {name}",
       "fieldErrors": {
         "points": "Escribe puntos enteros de 0 a 99.",

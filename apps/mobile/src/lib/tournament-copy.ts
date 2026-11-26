@@ -117,8 +117,20 @@ export interface TournamentCopy {
   readonly loserOf: string;
   readonly poolPlace: string;
   readonly match: string;
-  readonly scoring: { readonly side_out: string; readonly rally: string };
+  readonly scoring: {
+    readonly side_out: string;
+    readonly rally: string;
+    readonly advantage: string;
+    readonly no_ad: string;
+  };
   readonly games: string;
+  /** TASK-245: tennis and table tennis. */
+  readonly sets: string;
+  readonly finalSets: string;
+  readonly setTiebreak: string;
+  readonly advantageSet: string;
+  readonly matchTiebreak: string;
+  readonly tableTennisGames: string;
   readonly singleGame: string;
   readonly finalGames: string;
   readonly cap: string;
@@ -222,8 +234,19 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     loserOf: 'Loser of round {round}, match {match}',
     poolPlace: 'Pool {letter}, place {place}',
     match: 'Match {n}',
-    scoring: { side_out: 'Side-out scoring', rally: 'Rally scoring' },
+    scoring: {
+      side_out: 'Side-out scoring',
+      rally: 'Rally scoring',
+      advantage: 'Advantage scoring',
+      no_ad: 'No-ad scoring',
+    },
     games: 'Best of {n} games to {points}, win by {by}',
+    sets: 'Best of {n} sets of {games} games',
+    finalSets: 'Final: best of {n} sets',
+    setTiebreak: 'A {points}-point tiebreak at {at}–{at}',
+    advantageSet: 'No set tiebreak: a set is won by two games',
+    matchTiebreak: 'A {points}-point match tiebreak instead of the deciding set',
+    tableTennisGames: 'Best of {n} games to {points}, win by 2',
     singleGame: 'One game to {points}, win by {by}',
     finalGames: 'Final: best of {n}',
     cap: 'Games end at {n} points',
@@ -382,8 +405,19 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     loserOf: 'Perdedor de la ronda {round}, partido {match}',
     poolPlace: 'Grupo {letter}, puesto {place}',
     match: 'Partido {n}',
-    scoring: { side_out: 'Puntuación con saque', rally: 'Puntuación rally' },
+    scoring: {
+      side_out: 'Puntuación con saque',
+      rally: 'Puntuación rally',
+      advantage: 'Con ventaja',
+      no_ad: 'Sin ventaja (punto decisivo)',
+    },
     games: 'Al mejor de {n} juegos a {points}, con diferencia de {by}',
+    sets: 'Al mejor de {n} sets a {games} juegos',
+    finalSets: 'Final: al mejor de {n} sets',
+    setTiebreak: 'Tie-break a {points} puntos con {at}–{at}',
+    advantageSet: 'Sin tie-break: el set se gana por dos juegos',
+    matchTiebreak: 'Un super tie-break a {points} puntos en lugar del set decisivo',
+    tableTennisGames: 'Al mejor de {n} juegos a {points}, con diferencia de 2',
     singleGame: 'Un juego a {points}, con diferencia de {by}',
     finalGames: 'Final: al mejor de {n}',
     cap: 'Los juegos terminan a {n} puntos',
@@ -522,6 +556,33 @@ export function tournamentProblemOf(
 
 /** The ruleset snapshot as the lines a player reads before entering. */
 export function rulesSummary(rules: TournamentRulesetSettings, copy: TournamentCopy): string[] {
+  if (rules.sport === 'tennis') {
+    const lines = [
+      copy.scoring[rules.scoring],
+      fill(copy.sets, { n: rules.setsPerMatch, games: rules.gamesPerSet }),
+      rules.tiebreakAt === null
+        ? copy.advantageSet
+        : fill(copy.setTiebreak, { points: rules.tiebreakPoints, at: rules.tiebreakAt }),
+    ];
+    if (rules.finalSetsPerMatch !== null && rules.finalSetsPerMatch !== rules.setsPerMatch) {
+      lines.push(fill(copy.finalSets, { n: rules.finalSetsPerMatch }));
+    }
+    if (rules.finalSet === 'match_tiebreak') {
+      lines.push(fill(copy.matchTiebreak, { points: rules.matchTiebreakPoints }));
+    }
+    lines.push(fill(copy.minutes, { n: rules.matchMinutes }));
+    return lines;
+  }
+  if (rules.sport === 'table_tennis') {
+    const lines = [
+      fill(copy.tableTennisGames, { n: rules.gamesPerMatch, points: rules.pointsToWin }),
+    ];
+    if (rules.finalGamesPerMatch !== null && rules.finalGamesPerMatch !== rules.gamesPerMatch) {
+      lines.push(fill(copy.finalGames, { n: rules.finalGamesPerMatch }));
+    }
+    lines.push(fill(copy.minutes, { n: rules.matchMinutes }));
+    return lines;
+  }
   const lines = [
     copy.scoring[rules.scoring],
     fill(rules.gamesPerMatch === 1 ? copy.singleGame : copy.games, {

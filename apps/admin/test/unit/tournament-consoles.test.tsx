@@ -138,8 +138,8 @@ describe('the fields a sport’s schema draws', () => {
   });
 
   it('draws nothing for a sport with no schema yet', () => {
-    expect(lib.settingsFieldsFor('tennis')).toEqual([]);
-    expect(lib.settingsSchemaFor('tennis')).toBeUndefined();
+    expect(lib.settingsFieldsFor('volleyball')).toEqual([]);
+    expect(lib.settingsSchemaFor('volleyball')).toBeUndefined();
   });
 
   it('has a preset that parses with its own sport’s schema, for every preset', () => {

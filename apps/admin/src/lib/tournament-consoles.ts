@@ -24,6 +24,8 @@
 import { z } from 'zod';
 import {
   PICKLEBALL_USAP_2026_PRESET,
+  TABLE_TENNIS_ITTF_2026_PRESET,
+  TENNIS_USTA_FAC_2025_PRESET,
   RULESET_SPORTS,
   RULESET_STATUSES,
   TOURNAMENT_STATUSES,
@@ -203,6 +205,8 @@ export const RULESET_PRESETS: Readonly<
   Partial<Record<TournamentSport, TournamentRulesetSettings>>
 > = {
   pickleball: PICKLEBALL_USAP_2026_PRESET,
+  tennis: TENNIS_USTA_FAC_2025_PRESET,
+  table_tennis: TABLE_TENNIS_ITTF_2026_PRESET,
 };
 
 /** The words a field's key cannot carry. A key missing here is drawn from its name. */
@@ -218,6 +222,14 @@ export const SETTINGS_LABELS: Readonly<Record<string, string>> = {
   entryKinds: 'Entry kinds',
   tiebreakOrder: 'Tiebreak order',
   matchMinutes: 'Minutes per match (estimate)',
+  // TASK-245: tennis.
+  setsPerMatch: 'Sets per match',
+  finalSetsPerMatch: 'Sets in a final',
+  gamesPerSet: 'Games per set',
+  tiebreakAt: 'Set tiebreak at games-all',
+  tiebreakPoints: 'Set tiebreak points',
+  finalSet: 'Deciding set',
+  matchTiebreakPoints: 'Match tiebreak points',
 };
 
 export type ChoiceValue = string | number;

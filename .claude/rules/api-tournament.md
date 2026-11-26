@@ -94,3 +94,16 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
 - **An administrator's act on somebody else's row reuses the owner's path (q1371).** The admin cancel
   is `cancelWith` with a different row loader (no ownership check) and a hook that writes the
   `admin_audit` row in the same transaction — never a second cancel that could refund differently.
+- **A sport is rows of two numbers, a reading and a counting (TASK-245, q1372–q1377).** Every sport
+  reports a match as `{a, b}` rows (a tennis set in games, a match tiebreak in points), so a new
+  sport changes no wire, column or score form: its validator is a `rowProblem` over the shared
+  best-of reading (`validateBestOf` in `tournament-rulesets.ts`), `validateMatchReport` and
+  `maxMatchRows` gain a `case`, and a sport whose rows are not what standings count gives
+  `standingGamesFor` a branch (the API passes it to `poolResultsOf`/`planSeats` — never rank raw
+  rows). A governing body's ranking is **criteria in the builder**, not a second ranker: add values
+  to `TIEBREAK_CRITERIA` (scoped to the tied group where the body says so), a `standingExplanation`
+  line and the web's `explanation.*` copy (en/es). **Never seed a row the release before cannot
+  parse**: a new sport's preset ruleset is seeded one release after its schema ships (the old
+  release lists every ruleset through its own strict union). Draw engines the API does not store
+  yet (`tournament-elimination.ts`, `tournament-team-ties.ts`) are pure and property-tested first,
+  wired later.

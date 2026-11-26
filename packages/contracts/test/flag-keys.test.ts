@@ -206,7 +206,13 @@ const TASK243_FLAG_KEYS = [
   'reviews_sport_criteria',
 ];
 /** TASK-244b · `TRN-1`: tournaments, and one flag per sport (q1355, q1361). */
-const TASK244_FLAG_KEYS = ['tournaments', 'tournaments_pickleball'];
+const TASK244_FLAG_KEYS = [
+  'tournaments',
+  'tournaments_pickleball',
+  // TASK-245 · `TRN-10`: R2's two sports (q1372, q1373).
+  'tournaments_tennis',
+  'tournaments_table_tennis',
+];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',
   'meetup_reminders',

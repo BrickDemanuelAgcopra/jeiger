@@ -5886,7 +5886,9 @@
         "scoring": "Scoring",
         "scoringKind": {
           "side_out": "Side-out scoring",
-          "rally": "Rally scoring"
+          "rally": "Rally scoring",
+          "advantage": "Advantage scoring",
+          "no_ad": "No-ad scoring"
         },
         "games": "Games",
         "bestOf": "Best of {games}",
@@ -5895,7 +5897,16 @@
         "points": "First to {points}, win by {winBy}",
         "cap": "capped at {cap}",
         "matchLength": "Match length",
-        "minutes": "About {minutes} minutes"
+        "minutes": "About {minutes} minutes",
+        "sets": "Sets",
+        "bestOfSets": "Best of {sets} sets",
+        "finalBestOfSets": "final best of {sets} sets",
+        "setFormat": "Each set",
+        "gamesPerSet": "Sets to {games} games",
+        "advantageSet": "no tiebreak: won by two games",
+        "setTiebreak": "a {points}-point tiebreak at {at}–{at}",
+        "decidingSet": "Deciding set",
+        "matchTiebreak": "A {points}-point match tiebreak instead of the deciding set"
       },
       "divisions": "Divisions",
       "noDivisions": "No divisions yet.",
@@ -5998,7 +6009,11 @@
         "game_ratio": "Level on the criteria before; placed by games won and lost ({gamesWon}–{gamesLost}).",
         "point_ratio": "Level on the criteria before; placed by points won and lost ({pointsFor}–{pointsAgainst}).",
         "point_differential": "Level on the criteria before; placed by point difference ({difference}).",
-        "lot": "Level on every criterion; placed by a seeded draw of lots."
+        "lot": "Level on every criterion; placed by a seeded draw of lots.",
+        "match_points": "Placed by match points: 2 a win, 1 a loss played to its end ({won}–{lost}).",
+        "head_to_head_match_points": "Level on the criteria before; placed by match points among the tied entries.",
+        "head_to_head_game_ratio": "Level on the criteria before; placed by games won and lost among the tied entries.",
+        "head_to_head_point_ratio": "Level on the criteria before; placed by points won and lost among the tied entries."
       }
     },
     "scoring": {
@@ -6036,7 +6051,7 @@
         "correction": "Correct the result: {match}"
       },
       "games": "Games",
-      "gamesHint": "Points for each side, one row per game played. Leave unplayed games empty.",
+      "gamesHint": "Points for each side, one row per game played; in tennis, the games of each set, and a match tiebreak by its points. Leave unplayed rows empty.",
       "gamePoints": "Game {game}: {name}",
       "fieldErrors": {
         "points": "Enter whole points from 0 to 99.",

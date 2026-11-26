@@ -19,6 +19,11 @@
  * Ratios are compared by cross-multiplication of integers (won ÷ (won + lost)),
  * so there is no float and no division by zero: an entry with nothing played
  * has ratio 0.
+ *
+ * TASK-245 (q1373) adds ITTF match points (2/1/0) and the `head_to_head_*`
+ * steps that read only the tied group's own matches — with rule 3's restart
+ * that is the ITTF Statutes 2026 §3.7.5 procedure, and USTA's within-the-group
+ * percentages (FAC Reg. II.B.6 steps 6 and 8).
  */
 
 import type { MatchOutcome, MatchSide, TiebreakCriterion } from './tournament-rulesets.js';
@@ -115,6 +120,32 @@ function compareRatio(xWon: number, xLost: number, yWon: number, yLost: number):
 
 type Comparator = (x: string, y: string) => number;
 
+/**
+ * ITTF match points (Statutes 2026 §3.7.5.1, q1373): 2 for a win, 1 for a loss
+ * in a match played to its end, 0 for a loss in one not played or not
+ * finished (a walkover, a default, a retirement).
+ */
+export function matchPointsOf(
+  entries: readonly string[],
+  results: readonly PoolResult[],
+): Map<string, number> {
+  const points = new Map<string, number>(entries.map((id) => [id, 0]));
+  for (const result of results) {
+    const loserGets = result.outcome === 'played' ? 1 : 0;
+    const winner = result.winner === 'a' ? result.a : result.b;
+    const loser = result.winner === 'a' ? result.b : result.a;
+    if (points.has(winner)) points.set(winner, (points.get(winner) ?? 0) + 2);
+    if (points.has(loser)) points.set(loser, (points.get(loser) ?? 0) + loserGets);
+  }
+  return points;
+}
+
+/** Results among `group` only, as head-to-head steps read them. */
+function amongGroup(group: readonly string[], results: readonly PoolResult[]): PoolResult[] {
+  const members = new Set(group);
+  return results.filter((result) => members.has(result.a) && members.has(result.b));
+}
+
 function comparatorFor(
   criterion: TiebreakCriterion,
   group: readonly string[],
@@ -127,12 +158,28 @@ function comparatorFor(
     case 'matches_won':
       return (x, y) => of(y).won - of(x).won;
     case 'head_to_head': {
-      const members = new Set(group);
-      const among = standingStats(
-        group,
-        results.filter((result) => members.has(result.a) && members.has(result.b)),
-      );
+      const among = standingStats(group, amongGroup(group, results));
       return (x, y) => (among.get(y)?.won ?? 0) - (among.get(x)?.won ?? 0);
+    }
+    case 'match_points': {
+      const points = matchPointsOf([...all.keys()], results);
+      return (x, y) => (points.get(y) ?? 0) - (points.get(x) ?? 0);
+    }
+    case 'head_to_head_match_points': {
+      const points = matchPointsOf(group, amongGroup(group, results));
+      return (x, y) => (points.get(y) ?? 0) - (points.get(x) ?? 0);
+    }
+    case 'head_to_head_game_ratio': {
+      const among = standingStats(group, amongGroup(group, results));
+      const at = (id: string): StandingStats => among.get(id) ?? EMPTY;
+      return (x, y) =>
+        compareRatio(at(x).gamesWon, at(x).gamesLost, at(y).gamesWon, at(y).gamesLost);
+    }
+    case 'head_to_head_point_ratio': {
+      const among = standingStats(group, amongGroup(group, results));
+      const at = (id: string): StandingStats => among.get(id) ?? EMPTY;
+      return (x, y) =>
+        compareRatio(at(x).pointsFor, at(x).pointsAgainst, at(y).pointsFor, at(y).pointsAgainst);
     }
     case 'game_ratio':
       return (x, y) =>

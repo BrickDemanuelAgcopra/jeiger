@@ -97,8 +97,16 @@ export interface SeatPlan {
   readonly poolPlaces: ReadonlyMap<number, readonly string[]>;
 }
 
-/** The final results of a set of round-robin matches, as `rankPool` reads them. */
-export function poolResultsOf(matches: readonly SeatMatch[]): PoolResult[] {
+/**
+ * The final results of a set of round-robin matches, as `rankPool` reads them.
+ * `standingGames` turns a match's rows into what standings count
+ * (`standingGamesFor(snapshot)`: tennis drops an unfinished set and counts a
+ * match tiebreak 1–0); the rows as reported when omitted.
+ */
+export function poolResultsOf(
+  matches: readonly SeatMatch[],
+  standingGames: (games: readonly GameScore[]) => readonly GameScore[] = (games) => games,
+): PoolResult[] {
   return matches.flatMap((match) =>
     match.status === 'final' &&
     match.winnerSide !== null &&
@@ -111,7 +119,7 @@ export function poolResultsOf(matches: readonly SeatMatch[]): PoolResult[] {
             b: match.entryB,
             winner: match.winnerSide,
             outcome: match.outcome,
-            games: match.games,
+            games: standingGames(match.games),
           },
         ]
       : [],
@@ -144,6 +152,8 @@ export function planSeats(input: {
   readonly withdrawn: ReadonlySet<string>;
   readonly order: readonly TiebreakCriterion[];
   readonly lotSeed: string;
+  /** What standings count of a match's rows (`standingGamesFor(snapshot)`); the rows as reported when omitted. */
+  readonly standingGames?: (games: readonly GameScore[]) => readonly GameScore[];
 }): SeatPlan {
   const poolMatches = input.matches.filter((match) => match.stageKind === 'pools');
   const poolsComplete =
@@ -158,7 +168,7 @@ export function planSeats(input: {
       const inPool = poolMatches.filter((match) => (match.pool ?? 0) === pool);
       const standings = rankPool({
         entries: entriesOfMatches(inPool),
-        results: poolResultsOf(inPool),
+        results: poolResultsOf(inPool, input.standingGames),
         withdrawn: input.withdrawn,
         order: input.order,
         lotSeed: `${input.lotSeed}:${String(pool)}`,
@@ -401,6 +411,14 @@ export function standingExplanation(standing: Standing): string {
     }
     case 'lot':
       return 'Level on every criterion; placed by a seeded draw of lots.';
+    case 'match_points':
+      return `Placed by match points (2 a win, 1 a played loss): ${String(stats.won)}–${String(stats.lost)}.`;
+    case 'head_to_head_match_points':
+      return 'Level on the criteria before; placed by match points among the tied entries.';
+    case 'head_to_head_game_ratio':
+      return 'Level on the criteria before; placed by games won and lost among the tied entries.';
+    case 'head_to_head_point_ratio':
+      return 'Level on the criteria before; placed by points won and lost among the tied entries.';
   }
 }
 

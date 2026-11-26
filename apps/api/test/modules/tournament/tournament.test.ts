@@ -13,6 +13,8 @@
 
 import {
   PICKLEBALL_USAP_2026_PRESET,
+  TABLE_TENNIS_ITTF_2026_PRESET,
+  TENNIS_USTA_FAC_2025_PRESET,
   TOURNAMENT_EMAIL_INVITEE_NAME,
   TournamentBrowsePageSchema,
   TournamentEntryViewSchema,
@@ -703,6 +705,53 @@ describe('the ruleset console (TRN-2, q1353)', () => {
       h.rulesets.create({ sport: 'golf', key: 'golf', name: 'Golf', settings: {} }, ADMIN),
     );
     expect(sport.reason).toBe('invalid_settings');
+  });
+
+  it('TASK-245: writes tennis and table tennis rulesets, refusing another sport’s settings', async () => {
+    const tennis = await h.rulesets.create(
+      {
+        sport: 'tennis',
+        key: 'tennis_usta_fac_2025',
+        name: 'USTA',
+        settings: TENNIS_USTA_FAC_2025_PRESET,
+      },
+      ADMIN,
+    );
+    expect(TournamentRulesetViewSchema.parse(tennis).settings).toEqual(TENNIS_USTA_FAC_2025_PRESET);
+    const tableTennis = await h.rulesets.create(
+      {
+        sport: 'table_tennis',
+        key: 'table_tennis_ittf_2026',
+        name: 'ITTF',
+        settings: TABLE_TENNIS_ITTF_2026_PRESET,
+      },
+      ADMIN,
+    );
+    expect(tableTennis.settings).toEqual(TABLE_TENNIS_ITTF_2026_PRESET);
+    const crossed = await rejection(async () =>
+      h.rulesets.create(
+        {
+          sport: 'tennis',
+          key: 'crossed',
+          name: 'Crossed',
+          settings: TABLE_TENNIS_ITTF_2026_PRESET,
+        },
+        ADMIN,
+      ),
+    );
+    expect(crossed).toMatchObject({ reason: 'invalid_settings', details: { path: 'sport' } });
+    const offLine = await rejection(async () =>
+      h.rulesets.create(
+        {
+          sport: 'tennis',
+          key: 'off_line',
+          name: 'Tiebreak at 4–4 in six-game sets',
+          settings: { ...TENNIS_USTA_FAC_2025_PRESET, tiebreakAt: 4 },
+        },
+        ADMIN,
+      ),
+    );
+    expect(offLine).toMatchObject({ reason: 'invalid_settings', details: { path: 'tiebreakAt' } });
   });
 
   it('only lets a new tournament take a published ruleset', async () => {
