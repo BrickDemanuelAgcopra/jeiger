@@ -580,10 +580,12 @@ describe('copy', () => {
       for (const problem of MATCH_PROBLEMS) {
         expect(tournaments.scoreProblem[problem], problem).toMatch(/\S/u);
       }
+      const SINGLE_MATCH_KINDS = new Set<string>(['work_self', 'daily_cap']);
       for (const kind of SCHEDULE_PROBLEM_KINDS) {
-        // `work_self` is one match naming its own team, so it has no other match to name.
+        // `work_self` (a match naming its own team) and `daily_cap` (a team's day over the cap) are
+        // about one match, so they name no other.
         expect(tournaments.scoring.conflict[kind], kind).toMatch(
-          kind === 'work_self' ? /\{match\}/u : /\{match\}.*\{other\}/u,
+          SINGLE_MATCH_KINDS.has(kind) ? /\{match\}/u : /\{match\}.*\{other\}/u,
         );
       }
     }
