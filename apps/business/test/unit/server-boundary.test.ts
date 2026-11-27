@@ -255,6 +255,8 @@ describe("'use server' modules", () => {
         'actions/sponsor.actions.ts',
         'actions/submission.actions.ts',
         'actions/team.actions.ts',
+        // TASK-247c · a course answers a tournament's request to keep a round (q1417).
+        'actions/tournament-hold.actions.ts',
         'actions/venue-booking.actions.ts',
         'actions/venue.actions.ts',
         'actions/verification.actions.ts',

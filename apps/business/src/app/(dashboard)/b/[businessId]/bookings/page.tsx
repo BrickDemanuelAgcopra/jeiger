@@ -110,6 +110,17 @@ export default async function BookingsPage({
     <>
       <PageHeader title={t('title')} description={t('subtitle')} />
 
+      {/* TASK-247c (q1417): tournaments' requests have their own list — their wire names no event. */}
+      <p className="text-sm">
+        <Link
+          href={businessPath(businessId, 'bookings/tournaments') as Route}
+          className="text-link underline underline-offset-2"
+          data-testid="tournament-holds-link"
+        >
+          {t('tournaments.link')}
+        </Link>
+      </p>
+
       <Panel title={t('queue', { count: waiting.length })} description={t('queueHint')}>
         {!page.ok ? (
           <ReadNotice reason={page.reason} />

@@ -6035,6 +6035,58 @@
           "game": "Game {step}: {aName} {aPins}, {bName} {bPins} — {winner} goes through",
           "champion": "Champion: {name}"
         }
+      },
+      "venueHold": {
+        "heading": "Venue",
+        "intro": "Ask a golf course or bowling centre to keep a round’s tee times or lanes for this tournament. The venue answers on its own dashboard; nothing is held until it accepts.",
+        "unreadable": "The requests could not be read just now. Refresh to try again.",
+        "none": "No venue has been asked yet.",
+        "line": "Round {round} · {start}",
+        "start": {
+          "tee_times": "tee times",
+          "shotgun": "shotgun start",
+          "lanes": "lanes"
+        },
+        "status": {
+          "requested": "Waiting for the venue",
+          "proposed_time": "Another time proposed",
+          "accepted": "Accepted",
+          "declined": "Declined",
+          "cancelled": "Withdrawn",
+          "held": "Held",
+          "expired": "Expired"
+        },
+        "held": "Kept on the venue’s sheet.",
+        "window": "{from} to {to}",
+        "players": "{players, plural, one {# player} other {# players}}",
+        "lane": "Lane {lane} → {unit}",
+        "decidedAt": "Answered {at}",
+        "notes": "The venue’s note: {notes}",
+        "withdraw": "Withdraw the request for round {round}",
+        "searchLabel": "Find a venue",
+        "search": "Venue name",
+        "searchButton": "Search venues",
+        "searchFirst": "Search for the course or bowling centre first, then choose what to ask it for.",
+        "searchUnreadable": "The venue search could not be read just now. Try again.",
+        "searchNone": "No bookable venue matches “{query}”.",
+        "requestLabel": "Ask a venue to keep a round",
+        "offerLegend": "Venue and what it offers",
+        "division": "Division",
+        "round": "Round",
+        "roundN": "Round {round}",
+        "requestHint": "The round’s window is read from its start list: make the start list before asking.",
+        "request": "Ask the venue",
+        "problem": {
+          "exists": "This round already has a request the venue has not refused.",
+          "unavailable": "Venues cannot be asked from here just now.",
+          "no_tee_sheet": "That venue keeps no tee sheet for what you chose. Choose its golf offer.",
+          "no_lanes": "That venue has no lanes to keep for this round. Choose its bowling offer.",
+          "no_start_list": "Make this round’s start list first.",
+          "not_a_tee_sheet_round": "This division’s rounds cannot be held at a venue.",
+          "lanes_taken": "Those lanes are already taken for this round’s window.",
+          "other": "The venue could not be asked for this round."
+        },
+        "offerMissing": "Choose a venue and what to ask it for."
       }
     },
     "page": {
@@ -6091,7 +6143,8 @@
           "stroke_net": "Net stroke play",
           "stableford": "Stableford",
           "scramble_gross": "Scramble (gross)",
-          "scramble_net": "Scramble (net)"
+          "scramble_net": "Scramble (net)",
+          "four_ball_stroke": "Four-ball stroke play"
         },
         "allowances": "Handicap allowances",
         "allowanceValues": "Net {net}% · Stableford {stableford}%",
@@ -6119,7 +6172,8 @@
         "baker": "Baker",
         "bakerPlayers": "{players} players share each game",
         "stepladder": "Final",
-        "stepladderFinalists": "Stepladder of the top {finalists}"
+        "stepladderFinalists": "Stepladder of the top {finalists}",
+        "fourBallStrokeAllowance": "Four-ball stroke play {percent}%"
       },
       "divisions": "Divisions",
       "noDivisions": "No divisions yet.",
@@ -6340,7 +6394,8 @@
         "stroke_net": "Net",
         "stableford": "Stableford",
         "scramble_gross": "Scramble gross",
-        "scramble_net": "Scramble net"
+        "scramble_net": "Scramble net",
+        "four_ball_stroke": "Four-ball"
       },
       "allowance": "{percent}% allowance",
       "none": "Nobody is entered.",
@@ -6388,7 +6443,9 @@
       "enteredAverageNote": "Enter the average as your book shows it; leave it empty if you have none.",
       "save": "Save card",
       "memberGame": "Member {member}, game {n}",
-      "summedHint": "Each member bowls their own series; the team scores their games added."
+      "summedHint": "Each member bowls their own series; the team scores their games added.",
+      "partnerHole": "Partner {partner}, hole {n}",
+      "fourBallHint": "Enter each partner’s strokes on every hole; the side scores the better net ball on each hole."
     },
     "swiss": {
       "heading": "Swiss standings",

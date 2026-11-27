@@ -36,6 +36,9 @@ import {
   TournamentStageViewSchema,
   TournamentStandingsViewSchema,
   TournamentViewSchema,
+  TournamentVenueHoldViewSchema,
+  VenueResultSchema,
+  VenueSearchQuerySchema,
   type MyTournamentEntryView,
   type MyTournamentFeeBillsView,
   type TournamentBrowsePage,
@@ -52,7 +55,9 @@ import {
   type TournamentSport,
   type TournamentStageView,
   type TournamentStandingsView,
+  type TournamentVenueHoldView,
   type TournamentView,
+  type VenueResult,
 } from '@jeiger/contracts';
 
 import {
@@ -362,6 +367,56 @@ export async function tournamentCourtGroups(
       TournamentCourtGroupsViewSchema,
     );
     return view === null ? null : view.courtGroups;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-247c (q1412, q1417) · `GET /tournaments/:id/venue-holds` — every request
+ * the tournament made to a venue (the organizer or a director). `ok: false`
+ * when it could not be read, so the console says so rather than "none".
+ */
+export async function tournamentVenueHolds(
+  tournamentId: string,
+): Promise<{ readonly ok: boolean; readonly items: readonly TournamentVenueHoldView[] }> {
+  try {
+    const items = await readMine(
+      `${tournamentPath(tournamentId)}/venue-holds`,
+      z.array(TournamentVenueHoldViewSchema),
+    );
+    return items === null ? { ok: false, items: [] } : { ok: true, items };
+  } catch {
+    return { ok: false, items: [] };
+  }
+}
+
+const VenueSearchPageSchema = z
+  .object({ items: z.array(VenueResultSchema), hasMore: z.boolean() })
+  .strict();
+
+/** The most venues the console's search lists. */
+const VENUE_SEARCH_LIMIT = 10;
+
+/**
+ * TASK-247c (q1417) · `GET /businesses/venues?q=` — the public venue search, as
+ * a visitor reads it, for the organizer to pick the course or bowling centre a
+ * round is asked of. Only bookable venues that offer something (a venue type)
+ * are kept: the request names one of its offers. `null` when the search could
+ * not be read.
+ */
+export async function venueSearch(query: string): Promise<readonly VenueResult[] | null> {
+  const checked = VenueSearchQuerySchema.safeParse({ q: query, limit: VENUE_SEARCH_LIMIT });
+  if (!checked.success || checked.data.q === undefined) return [];
+  const params = new URLSearchParams({ q: checked.data.q, limit: String(VENUE_SEARCH_LIMIT) });
+  const path = `/businesses/venues?${params.toString()}`;
+  try {
+    const page = parsed(
+      path,
+      VenueSearchPageSchema,
+      await apiFetch<unknown>({ path, forward: await forwardedFromHeaders() }),
+    );
+    return page.items.filter((venue) => venue.venueTypes.length > 0 && venue.bookable !== false);
   } catch {
     return null;
   }

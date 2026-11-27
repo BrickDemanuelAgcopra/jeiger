@@ -359,7 +359,7 @@ describe('a tournament asks a course to keep a round (q1412, q1413)', () => {
     expect(asks).toEqual([]);
   });
 
-  it('refuses a round with no start list, and a bowling round (no lane model)', async () => {
+  it('refuses a round with no start list, and a bowling round with no lanes yet', async () => {
     const { port } = fakePort('ok');
     const empty = tournamentHarness({ starts: [], port });
     expect(
@@ -376,7 +376,8 @@ describe('a tournament asks a course to keep a round (q1412, q1413)', () => {
           bowling.service.request(actor, TOURNAMENT, DIVISION, 1, INPUT),
         )
       ).details,
-    ).toEqual({ problem: 'lanes_not_modelled' });
+      // TASK-247c (q1416): lanes are modelled now; a bowling start list with no lane is none.
+    ).toEqual({ problem: 'no_start_list' });
   });
 
   it('answers a second request for the same round 409 `venue_hold_exists`', async () => {
@@ -396,7 +397,12 @@ function courseHarness(occupied: { readonly places: number; readonly blocks: num
   let status: VenueBookingStatus = 'requested';
   const blocks = new Set<string>();
   const published: string[] = [];
-  const fact = (): VenueTournamentHoldFact => ({
+  // TASK-247c: the store answers the record (a tee-sheet hold: no lanes, nobody to tell).
+  const fact = (): VenueTournamentHoldFact & {
+    readonly laneRange: null;
+    readonly requestedBy: null;
+    readonly conversationId: null;
+  } => ({
     bookingId: BOOKING,
     tournamentId: TOURNAMENT,
     holdKey: `${DIVISION}:1`,
@@ -411,6 +417,9 @@ function courseHarness(occupied: { readonly places: number; readonly blocks: num
     held: blocks.has(BOOKING),
     decidedAt: null,
     notes: null,
+    laneRange: null,
+    requestedBy: null,
+    conversationId: null,
   });
   const dataSource = { transaction: async <T>(run: (manager: unknown) => Promise<T>) => run({}) };
   const holdStore = { byId: async () => fact() };

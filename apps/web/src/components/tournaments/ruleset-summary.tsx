@@ -153,6 +153,11 @@ function SportRows({
                   players: rules.scrambleTeamSize,
                   percents: rules.scrambleAllowancePercents.join('/'),
                 })}`}
+            {rules.fourBallStrokeAllowancePercent === undefined
+              ? null
+              : ` · ${t('fourBallStrokeAllowance', {
+                  percent: rules.fourBallStrokeAllowancePercent,
+                })}`}
           </Row>
           <Row term={t('countback')}>
             {rules.countbackHoles.length === 0

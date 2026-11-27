@@ -65,7 +65,9 @@ export function AggregateLeaderboard({
             >
               <h4 className="text-sm font-semibold">
                 {t(`competition.${board.competition}`)}
-                {board.competition === 'stroke_net' || board.competition === 'stableford'
+                {board.competition === 'stroke_net' ||
+                board.competition === 'stableford' ||
+                board.competition === 'four_ball_stroke'
                   ? ` · ${t('allowance', { percent: board.allowancePercent })}`
                   : null}
               </h4>

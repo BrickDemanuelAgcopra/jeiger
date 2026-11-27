@@ -57,6 +57,8 @@ export function toVenueTournamentHold(hold: VenueTournamentHoldFact): VenueTourn
     held: hold.held,
     decidedAt: hold.decidedAt?.toISOString() ?? null,
     notes: hold.notes,
+    // TASK-247c (q1416): omitted for a tee sheet's hold, so an older console still parses it.
+    ...(hold.lanes === undefined ? {} : { lanes: [...hold.lanes] }),
   };
 }
 

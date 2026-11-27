@@ -197,6 +197,21 @@ describe('the fields a sport’s schema draws', () => {
     });
   });
 
+  it('reads four-ball stroke play’s optional allowance as a number, or leaves it out (TASK-247c, q1415)', () => {
+    const golf = lib.settingsFieldsFor('golf');
+    expect(golf.find((field) => field.name === 'fourBallStrokeAllowancePercent')).toEqual({
+      kind: 'json',
+      name: 'fourBallStrokeAllowancePercent',
+      optional: true,
+    });
+    expect(lib.SETTINGS_LABELS['fourBallStrokeAllowancePercent']).toBeDefined();
+    const boxes = new Map<string, string>([['settings.fourBallStrokeAllowancePercent', '']]);
+    const reader = { get: (name: string) => boxes.get(name) ?? null };
+    expect('fourBallStrokeAllowancePercent' in lib.settingsFromForm(golf, reader)).toBe(false);
+    boxes.set('settings.fourBallStrokeAllowancePercent', '85');
+    expect(lib.settingsFromForm(golf, reader)['fourBallStrokeAllowancePercent']).toBe(85);
+  });
+
   it('words every field of the team sports (TASK-246)', () => {
     for (const sport of ['volleyball', 'basketball'] as const) {
       const fields = lib.settingsFieldsFor(sport);

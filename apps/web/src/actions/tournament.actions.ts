@@ -32,6 +32,8 @@
  * | `saveStartList` | `POST …/divisions/:divisionId/rounds/:round/start-list` | the organizer or a director (TASK-247a) |
  * | `seedStepladder` | `POST …/divisions/:divisionId/stepladder` | the organizer or a director; `Idempotency-Key` (TASK-247a) |
  * | `recordStepladderGame` | `POST …/divisions/:divisionId/stepladder/games` | staff; `Idempotency-Key` (TASK-247a) |
+ * | `requestVenueHold` | `POST …/divisions/:divisionId/rounds/:round/venue-hold` | the organizer or a director; flag `tournament_venue_holds` asked in the service (TASK-247c) |
+ * | `withdrawVenueHold` | `DELETE …/venue-holds/:bookingId` | the organizer or a director (TASK-247c) |
  *
  * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
  * arrangement `event.actions.ts` has. A refusal comes back named: a `can()`
@@ -86,6 +88,11 @@ import {
   startListFromForm,
   stepladderGameFromForm,
 } from '@/lib/tournament-aggregate-console';
+import {
+  VENUE_HOLD_CODE_PREFIX,
+  venueHoldProblemOf,
+  venueHoldRequestOf,
+} from '@/lib/tournament-venue-holds';
 import { accessToken } from '@/lib/server/session';
 import { manageTournament, publicTournament } from '@/lib/server/tournaments';
 
@@ -1446,6 +1453,86 @@ export async function pairSwissRound(
     );
   } catch (error) {
     return scoringFromApi(error, 'The round could not be paired. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ----------------------------- TASK-247c: holding a round at the venue */
+
+/** The most rounds a golf or bowling ruleset plays (both schemas' bound). */
+const VENUE_HOLD_ROUNDS_MAX = 4;
+
+/**
+ * A venue-hold refusal: `venue_hold_invalid` with its `details.problem`, and
+ * `venue_hold_exists`, travel as `venue:<problem>` so the panel words them
+ * (`venueHoldProblemOf`); everything else is `fromApi`'s naming.
+ */
+function venueHoldFromApi(error: unknown, fallback: string): ActionFailure {
+  const named = fromApi(error, fallback);
+  if (!(error instanceof ApiError)) return named;
+  const reason = error.denyReason;
+  if (reason !== 'venue_hold_invalid' && reason !== 'venue_hold_exists') return named;
+  const problem = venueHoldProblemOf(reason, error.envelope.details?.['problem']);
+  return failure(named.message, {
+    code: `${VENUE_HOLD_CODE_PREFIX}${problem}`,
+    fieldErrors: named.fieldErrors,
+  });
+}
+
+/**
+ * TASK-247c (`TRN-6`, `RST-7`; q1412, q1417): `POST …/divisions/:divisionId/
+ * rounds/:round/venue-hold` — ask the venue the organizer picked to keep a
+ * round's window (tee times, a shotgun or a bowling round's lanes). A request,
+ * never a hold: the venue answers on its own console.
+ */
+export async function requestVenueHold(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  if (tournamentId === null) return failure('That tournament could not be found.');
+  const read = venueHoldRequestOf(form, VENUE_HOLD_ROUNDS_MAX);
+  if (!read.ok) return invalid(read.paths, 'Choose a division, a round and a venue.');
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${divisionPath(tournamentId, read.divisionId)}/rounds/${String(read.round)}/venue-hold`,
+      read.input,
+    );
+  } catch (error) {
+    return venueHoldFromApi(error, 'The venue could not be asked just now.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/**
+ * TASK-247c (q1412): `DELETE /tournaments/:id/venue-holds/:bookingId` — withdraw a
+ * request, or an accepted hold (the venue's sheet reopens).
+ */
+export async function withdrawVenueHold(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const bookingId = idOf(form, 'bookingId');
+  if (tournamentId === null || bookingId === null) {
+    return failure('That request could not be found.');
+  }
+  try {
+    await call(
+      guarded.token,
+      'DELETE',
+      `${tournamentPath(tournamentId)}/venue-holds/${encodeURIComponent(bookingId)}`,
+    );
+  } catch (error) {
+    return venueHoldFromApi(error, 'The request could not be withdrawn just now.');
   }
   revalidateTournament(tournamentId);
   return success(null);

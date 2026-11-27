@@ -766,6 +766,21 @@ const businessTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1417): a tournament asked the venue to
+   * keep a round's tee times or lanes (a Tournament request thread), fired by
+   * `modules/restaurant`; copy ships with it (`tournament-hold-copy.ts`).
+   */
+  define({
+    key: 'business.tournament_hold_request',
+    category: 'business',
+    description: 'A tournament asked the venue to keep a round’s tee times or lanes.',
+    source: 'PRD TRN-6, RST-7; PRD §12 q1412, q1417',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessId', 'businessName', 'holdLabel', 'startsAt', 'endsAt', 'conversationId'],
+    transactional: false,
+    placeholder: false,
+  }),
   define({
     key: 'business.theme_product_used',
     category: 'business',
@@ -1034,6 +1049,21 @@ const eventTemplates = [
       'dueAt',
       'tournamentUrl',
     ],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
+   * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1417): the venue accepted or declined a
+   * tournament's request to keep a round, told to whoever asked; fired by
+   * `modules/restaurant`, copy in `tournament-hold-copy.ts`.
+   */
+  define({
+    key: 'events.tournament_venue_hold_decision',
+    category: 'events',
+    description: 'The venue accepted or declined your tournament’s request to keep a round.',
+    source: 'PRD TRN-6, RST-7; PRD §12 q1412, q1417',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['tournamentId', 'holdLabel', 'venueName', 'decision', 'detail'],
     transactional: false,
     placeholder: false,
   }),

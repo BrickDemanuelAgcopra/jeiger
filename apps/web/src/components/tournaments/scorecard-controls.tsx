@@ -66,7 +66,9 @@ function CardForm({
   const golf = view.sport === 'golf';
   // TASK-247b (q1411): a summed team's card holds every member's series, member by member.
   const summed = view.teamFormat === 'summed';
-  const total = summed ? view.slots * view.players : view.slots;
+  // TASK-247c (q1415): a four-ball side's card holds both partners' holes, partner by partner.
+  const fourBall = golf && view.fourBall === true;
+  const total = summed || fourBall ? view.slots * view.players : view.slots;
   const slots = Array.from({ length: total }, (_, index) => index);
   const players = Array.from({ length: view.players }, (_, index) => index);
   const label = t('cardLabel', { name: card.displayName, round: card.round });
@@ -102,20 +104,26 @@ function CardForm({
         <legend className="text-sm">{golf ? t('holes') : t('games')}</legend>
         <p className="text-xs text-foreground-muted">{golf ? t('holesHint') : t('gamesHint')}</p>
         {summed ? <p className="text-xs text-foreground-muted">{t('summedHint')}</p> : null}
+        {fourBall ? <p className="text-xs text-foreground-muted">{t('fourBallHint')}</p> : null}
         <div className="flex flex-wrap gap-2">
           {slots.map((index) => {
             const id = `${card.entryId}-${String(card.round)}-score-${String(index)}`;
             return (
               <div key={index} className="flex flex-col gap-1">
                 <label htmlFor={id} className="text-xs">
-                  {golf
-                    ? t('hole', { n: index + 1 })
-                    : summed
-                      ? t('memberGame', {
-                          member: Math.floor(index / view.slots) + 1,
-                          n: (index % view.slots) + 1,
-                        })
-                      : t('game', { n: index + 1 })}
+                  {fourBall
+                    ? t('partnerHole', {
+                        partner: Math.floor(index / view.slots) + 1,
+                        n: (index % view.slots) + 1,
+                      })
+                    : golf
+                      ? t('hole', { n: index + 1 })
+                      : summed
+                        ? t('memberGame', {
+                            member: Math.floor(index / view.slots) + 1,
+                            n: (index % view.slots) + 1,
+                          })
+                        : t('game', { n: index + 1 })}
                 </label>
                 <Input
                   id={id}

@@ -133,6 +133,12 @@ export const TournamentScorecardsViewSchema = z
      * Omitted otherwise, so an app built before it still parses the view.
      */
     teamFormat: z.literal('summed').optional(),
+    /**
+     * TASK-247c (q1415): `true` when each card is a four-ball side's — every
+     * partner's `slots` holes, partner by partner. Omitted otherwise, so an app
+     * built before it still parses the view.
+     */
+    fourBall: z.literal(true).optional(),
   })
   .strict();
 export type TournamentScorecardsView = z.infer<typeof TournamentScorecardsViewSchema>;

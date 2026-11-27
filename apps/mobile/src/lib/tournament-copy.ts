@@ -258,6 +258,8 @@ export interface TournamentCopy {
   readonly cardInvalid: string;
   /* TASK-247b (q1408–q1411): a summed team's card, and a golf match-play match's card. */
   readonly cardMemberGame: string;
+  /** TASK-247c (q1415): a four-ball side's card, partner by partner. */
+  readonly cardPartnerHole: string;
   readonly golfMatchHeading: string;
   readonly golfMatchPlayer: string;
   readonly golfMatchHoles: string;
@@ -270,7 +272,13 @@ export interface TournamentCopy {
   readonly golfMatchHalved: string;
   readonly golfMatchSideA: string;
   readonly golfMatchSideB: string;
-  readonly golfMatchOnWeb: string;
+  /* TASK-247c (q1418): entering a golf match card on the phone. */
+  readonly golfMatchSidePlayer: string;
+  readonly golfMatchHoleNote: string;
+  readonly golfMatchInvalid: string;
+  readonly golfMatchStale: string;
+  readonly golfMatchReread: string;
+  readonly golfMatchSave: string;
   /* TASK-248 (q1402): scores entered on the phone, queued until they reach the API. */
   readonly offlineHeading: string;
   readonly offlineScoresNote: string;
@@ -523,6 +531,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       stableford: 'Stableford',
       scramble_gross: 'Scramble gross',
       scramble_net: 'Scramble net',
+      four_ball_stroke: 'Four-ball stroke play',
     },
     leaderboardHeading: 'Leaderboard',
     leaderboardLoading: 'Reading the leaderboard…',
@@ -548,6 +557,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     cardSaved: 'Card saved.',
     cardInvalid: 'Check the boxes: whole numbers only, games from 0 to 300.',
     cardMemberGame: 'Member {member}, game {n}',
+    cardPartnerHole: 'Partner {partner}, hole {n}',
     golfMatchHeading: 'Match card',
     golfMatchPlayer: '{name} {n} (gets {strokes})',
     golfMatchHoles: 'Holes: {holes}',
@@ -560,7 +570,14 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     golfMatchHalved: 'All square after the round; the match goes on to extra holes.',
     golfMatchSideA: 'Side A',
     golfMatchSideB: 'Side B',
-    golfMatchOnWeb: 'The card is kept on the web.',
+    golfMatchSidePlayer: '{name}, player {n}',
+    golfMatchHoleNote:
+      'Leave a hole empty until it is played; 0 means no score returned (the hole goes to the other side).',
+    golfMatchInvalid:
+      'Check the boxes: whole numbers for strokes, and each player’s index, source and date (YYYY-MM-DD).',
+    golfMatchStale: 'Somebody saved this card since you opened it. Read it again before saving.',
+    golfMatchReread: 'Read the card again',
+    golfMatchSave: 'Save the card',
     offlineHeading: 'Your scores',
     offlineScoresNote:
       'A score you save is kept on this phone until it reaches the tournament, so you can enter it without a signal.',
@@ -812,6 +829,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       stableford: 'Stableford',
       scramble_gross: 'Scramble bruto',
       scramble_net: 'Scramble neto',
+      four_ball_stroke: 'Fourball por golpes',
     },
     leaderboardHeading: 'Clasificación',
     leaderboardLoading: 'Leyendo la clasificación…',
@@ -838,6 +856,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     cardSaved: 'Tarjeta guardada.',
     cardInvalid: 'Revisa las casillas: solo números enteros, partidas de 0 a 300.',
     cardMemberGame: 'Miembro {member}, partida {n}',
+    cardPartnerHole: 'Compañero {partner}, hoyo {n}',
     golfMatchHeading: 'Tarjeta del partido',
     golfMatchPlayer: '{name} {n} (recibe {strokes})',
     golfMatchHoles: 'Hoyos: {holes}',
@@ -850,7 +869,15 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     golfMatchHalved: 'Empatados al final de la vuelta; el partido sigue en hoyos extra.',
     golfMatchSideA: 'Lado A',
     golfMatchSideB: 'Lado B',
-    golfMatchOnWeb: 'La tarjeta se lleva en la web.',
+    golfMatchSidePlayer: '{name}, jugador {n}',
+    golfMatchHoleNote:
+      'Deja un hoyo vacío hasta jugarlo; 0 significa sin resultado (el hoyo es para el otro lado).',
+    golfMatchInvalid:
+      'Revisa las casillas: números enteros para los golpes, y el hándicap, la fuente y la fecha (AAAA-MM-DD) de cada jugador.',
+    golfMatchStale:
+      'Alguien guardó esta tarjeta después de que la abrieras. Vuelve a leerla antes de guardar.',
+    golfMatchReread: 'Volver a leer la tarjeta',
+    golfMatchSave: 'Guardar la tarjeta',
     offlineHeading: 'Tus resultados',
     offlineScoresNote:
       'Un resultado que guardas se queda en este teléfono hasta que llega al torneo, así que puedes introducirlo sin cobertura.',

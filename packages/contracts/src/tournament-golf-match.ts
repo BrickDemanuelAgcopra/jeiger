@@ -11,7 +11,7 @@
  * row the match wire already carries, so no strict match view widens.
  *
  * A tournament's **venue hold** asks the course to keep a round's tee times (or
- * its shotgun) for the tournament: a venue booking whose subject is the
+ * its shotgun; TASK-247c: a bowling centre its lanes) for the tournament: a venue booking whose subject is the
  * tournament (`venue_bookings.tournament_id`), decided by the venue on its
  * usual requests; once accepted, the window is a block on the tee sheet.
  */
@@ -148,9 +148,21 @@ export const TournamentVenueHoldInputSchema = z
   .strict();
 export type TournamentVenueHoldInput = z.infer<typeof TournamentVenueHoldInputSchema>;
 
-/** How a round's start occupies the tee sheet. */
-export const TOURNAMENT_VENUE_HOLD_STARTS = ['tee_times', 'shotgun'] as const;
+/**
+ * How a round's start occupies the venue: a golf course's tee sheet (tee
+ * times or a shotgun), or — TASK-247c (q1416) — a bowling centre's lanes.
+ */
+export const TOURNAMENT_VENUE_HOLD_STARTS = ['tee_times', 'shotgun', 'lanes'] as const;
 export type TournamentVenueHoldStart = (typeof TOURNAMENT_VENUE_HOLD_STARTS)[number];
+
+/**
+ * TASK-247c (q1416): one of a bowling round's lanes and the venue's unit it is —
+ * the start list's lane `n` is the venue's `n`-th lane (`venueLanesByNumber`).
+ */
+export const TournamentVenueHoldLaneSchema = z
+  .object({ lane: z.int().min(1), unitId: IdSchema, label: z.string() })
+  .strict();
+export type TournamentVenueHoldLane = z.infer<typeof TournamentVenueHoldLaneSchema>;
 
 export const TournamentVenueHoldViewSchema = z
   .object({
@@ -169,6 +181,12 @@ export const TournamentVenueHoldViewSchema = z
     decidedAt: z.string().nullable(),
     /** The venue's note with its answer. */
     notes: z.string().nullable(),
+    /**
+     * TASK-247c (q1416): a bowling round's lanes, each with the venue's unit —
+     * **omitted** for a tee sheet's hold, so an app built before it still
+     * parses every golf hold.
+     */
+    lanes: z.array(TournamentVenueHoldLaneSchema).optional(),
   })
   .strict();
 export type TournamentVenueHoldView = z.infer<typeof TournamentVenueHoldViewSchema>;
@@ -192,6 +210,8 @@ export const VenueTournamentHoldSchema = z
     held: z.boolean(),
     decidedAt: z.string().nullable(),
     notes: z.string().nullable(),
+    /** TASK-247c (q1416): a bowling round's lanes; omitted for a tee sheet's hold. */
+    lanes: z.array(TournamentVenueHoldLaneSchema).optional(),
   })
   .strict();
 export type VenueTournamentHold = z.infer<typeof VenueTournamentHoldSchema>;

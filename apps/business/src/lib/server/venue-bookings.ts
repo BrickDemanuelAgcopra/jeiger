@@ -39,6 +39,7 @@ import {
   VenueCalendarSchema,
   VenueQuoteSchema,
   VenueRainCheckSchema,
+  VenueTournamentHoldSchema,
   VenueUnitChoicesSchema,
   type VenueBooking,
   type VenueBookingStatus,
@@ -46,6 +47,7 @@ import {
   type VenueRouting,
   type VenueQuote,
   type VenueRainCheck,
+  type VenueTournamentHold,
   type VenueUnitChoices,
 } from '@jeiger/contracts';
 
@@ -149,6 +151,21 @@ export async function venueQuote(
     VenueQuoteSchema.nullish(),
   );
   return result.ok ? { ok: true, data: result.data ?? null } : result;
+}
+
+/**
+ * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1412, q1417): the tournaments' requests
+ * to keep a round on this venue's tee sheet or lanes, by window — their own
+ * route and wire, since a tournament's booking names no event. The permission
+ * alone: reading what was asked sells nothing.
+ */
+export async function tournamentHolds(
+  businessId: string,
+): Promise<ReadResult<VenueTournamentHold[]>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/tournament-holds`,
+    VenueTournamentHoldSchema.array(),
+  );
 }
 
 /**

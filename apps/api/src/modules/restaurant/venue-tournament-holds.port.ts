@@ -13,9 +13,18 @@
  *
  * Narrow on purpose: ids, instants and a label — nothing of the tournament's
  * rules, entries or people crosses it.
+ *
+ * TASK-247c (PRD §12 q1416): a bowling centre's **lanes** too. The start list
+ * names lanes by number; lane `n` is the centre's `n`-th lane
+ * (`venueLanesByNumber`), and acceptance holds those units' cells for the
+ * window, as an event booking's acceptance holds its courts.
  */
 
-import type { TournamentVenueHoldStart, VenueBookingStatus } from '@jeiger/contracts';
+import type {
+  TournamentVenueHoldLane,
+  TournamentVenueHoldStart,
+  VenueBookingStatus,
+} from '@jeiger/contracts';
 
 export interface VenueTournamentHoldAsk {
   readonly tournamentId: string;
@@ -30,6 +39,8 @@ export interface VenueTournamentHoldAsk {
   readonly endsAt: Date;
   readonly players: number;
   readonly actorUserId: string;
+  /** TASK-247c (q1416): the lanes a bowling round uses, by the centre's numbers; with `start: 'lanes'` only. */
+  readonly lanes?: { readonly first: number; readonly last: number };
 }
 
 export interface VenueTournamentHoldFact {
@@ -48,12 +59,16 @@ export interface VenueTournamentHoldFact {
   readonly held: boolean;
   readonly decidedAt: Date | null;
   readonly notes: string | null;
+  /** TASK-247c (q1416): a lanes hold's lanes and the centre's units; absent for a tee sheet's. */
+  readonly lanes?: readonly TournamentVenueHoldLane[];
 }
 
 /** Why a request or a withdrawal was refused. */
 export type VenueTournamentHoldRefusal =
   /** The course offers no tee sheet for that venue type (or tee sheets are absent here). */
   | 'no_tee_sheet'
+  /** TASK-247c: the centre does not book that offer's units by lane, or has fewer lanes than asked. */
+  | 'no_lanes'
   /** This round already has a request the course has not refused. */
   | 'already_held'
   /** No such booking of this tournament, or it can no longer be withdrawn. */

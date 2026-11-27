@@ -54,6 +54,12 @@ export const GOLF_COMPETITIONS = [
   'stableford',
   'scramble_gross',
   'scramble_net',
+  /**
+   * TASK-247c (q1415): four-ball stroke play — two partners a side, each
+   * playing their own ball; the side's score on a hole is the better of their
+   * net scores (Rule 23), at Appendix C's 85 % of each Course Handicap.
+   */
+  'four_ball_stroke',
 ] as const;
 export const GolfCompetitionSchema = z.enum(GOLF_COMPETITIONS);
 export type GolfCompetition = z.infer<typeof GolfCompetitionSchema>;
@@ -69,6 +75,9 @@ export const GOLF_TEAM_COMPETITIONS: readonly GolfCompetition[] = [
   'scramble_gross',
   'scramble_net',
 ];
+
+/** TASK-247c (q1415): the competitions a four-ball side's card (a `doubles` entry) feeds. */
+export const GOLF_FOUR_BALL_COMPETITIONS: readonly GolfCompetition[] = ['four_ball_stroke'];
 
 /** How a round's groups start (q1389): off one or two tees at intervals, or all at once. */
 export const GOLF_START_TYPES = ['tee_times', 'shotgun'] as const;
@@ -164,6 +173,13 @@ export const GolfRulesetSchema = z
     matchMinutes: z.int().min(30).max(480),
     /** TASK-247b (q1408): match play — absent when none is offered. */
     matchPlay: GolfMatchPlaySchema.optional(),
+    /**
+     * TASK-247c (q1415): four-ball stroke play's allowance (Appendix C: 85 % of
+     * each partner's Course Handicap). **Present exactly when `competitions`
+     * names `four_ball_stroke`, absent otherwise**, so a release that predates
+     * it still parses every ruleset that does not use it (q1378's rule).
+     */
+    fourBallStrokeAllowancePercent: PercentSchema.optional(),
   })
   .strict()
   .refine((rules) => new Set(rules.competitions).size === rules.competitions.length, {
@@ -201,6 +217,15 @@ export const GolfRulesetSchema = z
     message: 'each format appears once',
     path: ['formats'],
   })
+  .refine(
+    (rules) =>
+      rules.competitions.includes('four_ball_stroke') ===
+      (rules.fourBallStrokeAllowancePercent !== undefined),
+    {
+      message: 'four-ball stroke play names its allowance, and only it does',
+      path: ['fourBallStrokeAllowancePercent'],
+    },
+  )
   .refine((rules) => golfMatchPlayProblem(rules) === null, {
     message: 'match play is offered by a knockout format, with entry kinds to play it',
     path: ['matchPlay'],
@@ -226,7 +251,10 @@ export function golfMatchPlayProblem(rules: {
   if (rules.formats.includes('aggregate') && rules.competitions.length === 0) {
     return 'aggregate_without_competition';
   }
-  const fourBall = play?.competitions.includes('four_ball') === true;
+  // TASK-247c (q1415): a four-ball side plays match play, stroke play, or both.
+  const fourBall =
+    play?.competitions.includes('four_ball') === true ||
+    (rules.formats.includes('aggregate') && rules.competitions.includes('four_ball_stroke'));
   if (rules.entryKinds.includes('doubles') !== fourBall) return 'doubles_is_four_ball';
   if (play?.competitions.includes('singles') === true && !rules.entryKinds.includes('singles')) {
     return 'singles_without_entries';
@@ -240,14 +268,18 @@ export function golfMatchPlayProblem(rules: {
  * match play (`single_elimination`) for singles and four-ball sides (`doubles`).
  */
 export function golfDivisionFits(
-  rules: Pick<GolfRuleset, 'formats' | 'entryKinds' | 'matchPlay'>,
+  rules: Pick<GolfRuleset, 'formats' | 'entryKinds' | 'matchPlay' | 'competitions'>,
   format: string,
   entryKind: string,
 ): boolean {
   const kinds: readonly string[] = rules.entryKinds;
   const formats: readonly string[] = rules.formats;
   if (!kinds.includes(entryKind) || !formats.includes(format)) return false;
-  if (format === 'aggregate') return entryKind === 'singles' || entryKind === 'team';
+  if (format === 'aggregate') {
+    // TASK-247c (q1415): a four-ball side's cards feed four-ball stroke play.
+    if (entryKind === 'doubles') return rules.competitions.includes('four_ball_stroke');
+    return entryKind === 'singles' || entryKind === 'team';
+  }
   const play = rules.matchPlay;
   if (play === undefined) return false;
   if (entryKind === 'singles') return play.competitions.includes('singles');
@@ -291,6 +323,29 @@ export const GOLF_WHS_2024_PRESET: GolfRuleset = {
   formats: ['aggregate'],
   entryKinds: ['singles'],
   matchMinutes: 270,
+};
+
+/**
+ * TASK-247c (q1414): match play over the WHS 2024 handicaps (q1405, q1408) —
+ * singles at 100 % and four-ball at 90 % of the difference from the lowest
+ * unrounded Course Handicap (the `GOLF_*_MATCH_PLAY_ALLOWANCE` values, written
+ * here as numbers because those constants are declared further down), a level
+ * match going on to extra holes (Rule 3.2a(4)), drawn as a single-elimination
+ * bracket of singles players or four-ball sides. It names only TASK-247b's
+ * fields, so it is seeded one release after that schema (q1377).
+ */
+export const GOLF_MATCH_PLAY_WHS_2024_PRESET: GolfRuleset = {
+  ...GOLF_WHS_2024_PRESET,
+  competitions: [],
+  startTypes: ['tee_times'],
+  formats: ['single_elimination'],
+  entryKinds: ['singles', 'doubles'],
+  matchPlay: {
+    competitions: ['singles', 'four_ball'],
+    singlesAllowancePercent: 100,
+    fourBallAllowancePercent: 90,
+    halvedMatch: 'extra_holes',
+  },
 };
 
 /** A four-player scramble outing (Appendix C: 25/20/15/10 %), shotgun first. */
@@ -509,6 +564,8 @@ function allowanceOf(rules: GolfRuleset, competition: GolfCompetition): number {
       return 0;
     case 'scramble_net':
       return 100;
+    case 'four_ball_stroke':
+      return rules.fourBallStrokeAllowancePercent ?? GOLF_FOUR_BALL_STROKE_PLAY_ALLOWANCE;
   }
 }
 
@@ -541,8 +598,11 @@ export function golfCardProblem(
   course: Pick<GolfCourse, 'holes'>,
   card: { readonly holes: readonly GolfHoleScore[]; readonly indexes: readonly number[] },
   players: number,
+  /** TASK-247c (q1415): every player's holes, player by player (a four-ball side's card). */
+  memberCards = false,
 ): GolfCardProblem | null {
-  if (card.holes.length !== course.holes.length || course.holes.length !== rules.holes) {
+  const rows = memberCards ? players : 1;
+  if (card.holes.length !== course.holes.length * rows || course.holes.length !== rules.holes) {
     return 'holes_mismatch';
   }
   for (const strokes of card.holes) {
@@ -660,6 +720,33 @@ export function golfLeaderboard(input: {
         complete = false;
         continue;
       }
+      if (competition === 'four_ball_stroke') {
+        // TASK-247c (q1415): the side's better net ball per hole; the countback
+        // reads those net scores, so it is handed them with no handicap left.
+        const side = fourBallStrokeRound(
+          course,
+          card.holes,
+          card.indexes,
+          allowanceOf(rules, competition),
+        );
+        lines.push({
+          round,
+          playingHandicap: side.playingHandicap,
+          thru: side.thru,
+          gross: side.gross,
+          value: side.value,
+        });
+        if (side.value === null) {
+          complete = false;
+          continue;
+        }
+        total += side.value;
+        parPlayed += par;
+        if (round === rules.rounds) {
+          last = { holes: side.netHoles.map((net) => net ?? 0), playing: 0 };
+        }
+        continue;
+      }
       const playing = cardPlayingHandicap(rules, course, competition, card.indexes);
       const line = roundValue(competition, course, card.holes, playing);
       lines.push({ round, playingHandicap: playing, ...line });
@@ -741,10 +828,95 @@ export function golfLeaderboard(input: {
   };
 }
 
-/** The competitions a division's cards feed: individual or team, as the ruleset lists them. */
-export function golfCompetitionsFor(rules: GolfRuleset, team: boolean): GolfCompetition[] {
-  const allowed = team ? GOLF_TEAM_COMPETITIONS : GOLF_INDIVIDUAL_COMPETITIONS;
+/**
+ * The competitions a division's cards feed, as the ruleset lists them:
+ * individual, scramble team (`true` / `'team'`) or four-ball side
+ * (`'doubles'`, TASK-247c).
+ */
+export function golfCompetitionsFor(
+  rules: GolfRuleset,
+  kind: boolean | 'singles' | 'doubles' | 'team',
+): GolfCompetition[] {
+  const allowed =
+    kind === 'doubles'
+      ? GOLF_FOUR_BALL_COMPETITIONS
+      : kind === true || kind === 'team'
+        ? GOLF_TEAM_COMPETITIONS
+        : GOLF_INDIVIDUAL_COMPETITIONS;
   return rules.competitions.filter((competition) => allowed.includes(competition));
+}
+
+/** One four-ball stroke-play round of a side (TASK-247c, q1415). */
+export interface GolfFourBallRound {
+  /** Holes both partners have an entry on (a pick-up counts as entered). */
+  readonly thru: number;
+  /** The counting partner's gross strokes summed; `null` until the side has a score on every hole. */
+  readonly gross: number | null;
+  /** The side's net score; `null` until it has a score on every hole. */
+  readonly value: number | null;
+  /** The lower of the partners' Playing Handicaps (shown on the line). */
+  readonly playingHandicap: number;
+  /** The side's net score on each hole (`null`: not entered, or no partner scored). */
+  readonly netHoles: readonly (number | null)[];
+}
+
+/**
+ * A four-ball side's stroke-play round (Rules of Golf 23.2, Appendix C): each
+ * partner plays to `percent` % of their own unrounded Course Handicap (Rule
+ * 6.2a, rounded once); on each hole the side scores the **lower net** of the
+ * partners who returned a score (a pick-up, `0`, does not count; equal nets
+ * count the lower gross); a hole on which neither partner scored leaves the
+ * side with no score for the round (Rule 23.2b), so the round has no total.
+ * `holes` is the card player by player: the first partner's holes, then the
+ * second's.
+ */
+export function fourBallStrokeRound(
+  course: GolfCourse,
+  holes: readonly GolfHoleScore[],
+  indexes: readonly number[],
+  percent: number,
+): GolfFourBallRound {
+  const count = course.holes.length;
+  const players = Math.max(1, indexes.length);
+  const playing = indexes.map((index) => playingHandicap(index, course, percent));
+  const netHoles: (number | null)[] = [];
+  let thru = 0;
+  let gross = 0;
+  let value = 0;
+  let scored = true;
+  for (const [hole, card] of course.holes.entries()) {
+    let entered = true;
+    let best: { readonly net: number; readonly gross: number } | null = null;
+    for (let player = 0; player < players; player += 1) {
+      const strokes = holes[player * count + hole] ?? null;
+      if (strokes === null) {
+        entered = false;
+        continue;
+      }
+      if (strokes === 0) continue;
+      const net = strokes - strokesReceived(playing[player] ?? 0, card.strokeIndex, count);
+      if (best === null || net < best.net || (net === best.net && strokes < best.gross)) {
+        best = { net, gross: strokes };
+      }
+    }
+    if (entered) thru += 1;
+    if (!entered || best === null) {
+      netHoles.push(null);
+      scored = false;
+      continue;
+    }
+    netHoles.push(best.net);
+    gross += best.gross;
+    value += best.net;
+  }
+  const complete = scored && thru === count;
+  return {
+    thru,
+    gross: complete ? gross : null,
+    value: complete ? value : null,
+    playingHandicap: playing.length === 0 ? 0 : Math.min(...playing),
+    netHoles,
+  };
 }
 
 /*

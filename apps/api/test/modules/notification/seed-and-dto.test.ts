@@ -50,6 +50,7 @@ import { CO_BRAND_COPY } from '../../../src/modules/notification/seed/co-brand-c
 import { COHOST_COPY } from '../../../src/modules/notification/seed/cohost-copy.js';
 import { MEETUP_INVITATION_COPY } from '../../../src/modules/notification/seed/meetup-invitation-copy.js';
 import { TOURNAMENT_COPY } from '../../../src/modules/notification/seed/tournament-copy.js';
+import { TOURNAMENT_HOLD_COPY } from '../../../src/modules/notification/seed/tournament-hold-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
@@ -208,6 +209,8 @@ describe('the Account copy', () => {
       ...MEETUP_INVITATION_COPY,
       // TASK-244i · `TRN-9`: the tournament notices.
       ...TOURNAMENT_COPY,
+      // TASK-247c · a tournament's venue-hold request and the venue's answer.
+      ...TOURNAMENT_HOLD_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
@@ -851,6 +854,56 @@ describe('the tournament copy', () => {
       for (const [channel, copy] of Object.entries(channels)) {
         expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
         // oxlint-disable-next-line no-await-in-loop -- a handful of renders, in order.
+        const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
+        expect(result.body, `${key}/${channel}`).not.toContain('{{');
+      }
+    }
+  });
+});
+
+/* TASK-247c · `TRN-6`, `RST-7` (q1417): the venue-hold notices. */
+describe('the tournament venue-hold copy', () => {
+  const values = {
+    siteName: 'JEIGER',
+    subject: 'Subject',
+    deepLink: 'https://jeiger.com/x',
+    unsubscribeUrl: '',
+    businessId: '11111111-2222-4333-8444-555555555555',
+    businessName: 'Strike Hall',
+    conversationId: '22222222-2222-4333-8444-555555555555',
+    tournamentId: '33333333-2222-4333-8444-555555555555',
+    holdLabel: 'Spring Rollers — Open, round 1',
+    startsAt: '2027-03-02T18:00:00.000Z',
+    endsAt: '2027-03-02T19:30:00.000Z',
+    venueName: 'Strike Hall',
+    decision: 'accepted',
+    detail: 'Shoes at the desk.',
+  };
+
+  it('declares both keys, links each to a path and renders every channel', async () => {
+    expect(Object.keys(TOURNAMENT_HOLD_COPY).toSorted()).toEqual([
+      'business.tournament_hold_request',
+      'events.tournament_venue_hold_decision',
+    ]);
+    for (const [key, channels] of Object.entries(TOURNAMENT_HOLD_COPY)) {
+      const declared = NOTIFICATION_TEMPLATES.find((definition) => definition.key === key);
+      expect(declared?.placeholder, key).toBe(false);
+      expect(Object.keys(channels).toSorted(), key).toEqual(
+        [...(declared?.channels ?? [])].toSorted(),
+      );
+      for (const [channel, copy] of Object.entries(channels)) {
+        // A path with ids as variables, never a URL in a variable (q541).
+        expect(
+          DeepLinkTemplateSchema.safeParse(copy.deepLinkTpl).success,
+          `${key}/${channel}`,
+        ).toBe(true);
+        expect(copy.deepLinkTpl, `${key}/${channel}`).toMatch(
+          key.startsWith('business.')
+            ? /^\/b\/\{\{businessId\}\}\/inbox\/\{\{conversationId\}\}$/u
+            : /^\/tournaments\/\{\{tournamentId\}\}\/manage$/u,
+        );
+        expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+        // oxlint-disable-next-line no-await-in-loop -- six renders, in order.
         const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
         expect(result.body, `${key}/${channel}`).not.toContain('{{');
       }

@@ -192,3 +192,17 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   its own route and wire. A migration that touches two modules' tables is **split per owner**
   (`1789015100000`/`1789015110000`), because suites that hand-list one module's migrations cannot apply the
   other's. A write on another connection inside a transaction (the tee block) must be undone in the `catch`.
+- **A number the venue owns, a subject of its own in another module's inbox, and a competition a side plays
+  (TASK-247c, q1414–q1419).** When a tournament names another module's resource **by the venue's own number**
+  (a start list's "lane 7"), bind it to the owner's rows by an order the owner already keeps and shows — lane `n`
+  is the `n`-th active single-cell unit in layout order (`venueLanesByNumber`) — rather than a mapping table
+  nobody maintains, and hold it through the owner's **existing write** (`holdUnits` under the venue lock, so the
+  exclusion constraint is the referee). A request another module routes into a business inbox gets **its own
+  subject type** (`tournament_hold`) whenever the existing subject's panel reads a wire the new row breaks, and
+  the module keeps who asked on its own side table (`requested_by`, nulled by erasure) to tell them the answer —
+  never by reading the conversation. A notice whose catalogue entry carries variables is **not a placeholder**
+  (a placeholder has none): it ships with copy, deep links as paths with ids (`/b/{{businessId}}/inbox/…`), in a
+  copy migration of its own so the suites that hand-list one module's migrations build no notification tables.
+  A competition a pair plays as one entry (four-ball stroke play) is a card of **every partner's holes, partner
+  by partner**, an engine that answers the side's per-hole net (`fourBallStrokeRound`) and feeds the countback
+  those nets with no handicap left, and an optional wire marker (`fourBall`) the clients draw two rows from.

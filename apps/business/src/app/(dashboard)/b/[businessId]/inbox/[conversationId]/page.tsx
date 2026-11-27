@@ -28,6 +28,10 @@
  *   Service account reads the facts and is told, in a sentence naming the
  *   permission, that answering is somebody else's. A button that 403s would be
  *   worse than no button.
+ * - **a tournament's request** (TASK-247c, q1417) — the request card and its
+ *   Accept / Decline, read from the venue's tournament-holds list (its own
+ *   wire: a tournament's booking names no event), under the same
+ *   `permission.reservation.manage` rule as a venue request.
  * - **a theme notice** — a line saying there is nothing to answer. Nothing in
  *   the documents lets a shop refuse to be somebody's party theme, and
  *   inventing a refusal would give it a veto (PRD §12 q230).
@@ -52,6 +56,8 @@ import { BUSINESS_THREAD_SUBJECT_TYPES } from '@jeiger/contracts';
 
 import { BookingActions } from '@/components/bookings/booking-actions';
 import { BookingCard } from '@/components/bookings/booking-card';
+import { TournamentHoldActions } from '@/components/bookings/tournament-hold-actions';
+import { TournamentHoldCard } from '@/components/bookings/tournament-hold-card';
 import { CsrfField } from '@/components/csrf-field';
 import { MessageList, ReplyComposer, ThreadStatusControls } from '@/components/inbox/thread-view';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -61,7 +67,14 @@ import { can } from '@/lib/membership';
 import { businessDetail } from '@/lib/server/business';
 import { messages, thread } from '@/lib/server/inbox';
 import { membership, viewerId } from '@/lib/server/memberships';
-import { venueBooking, venueBookingUnits, venueBookings } from '@/lib/server/venue-bookings';
+import {
+  tournamentHolds,
+  venueBooking,
+  venueBookingUnits,
+  venueBookings,
+} from '@/lib/server/venue-bookings';
+import { tournamentHoldActionCopy } from '@/lib/tournament-hold-copy';
+import { tournamentHoldOutcomeOf, type TournamentHoldOutcome } from '@/lib/tournament-holds';
 
 const INBOX = 'permission.inbox.manage';
 const DECIDE = 'permission.reservation.manage';
@@ -73,10 +86,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ThreadPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ businessId: string; conversationId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const { businessId, conversationId } = await params;
+  const [{ businessId, conversationId }, query] = await Promise.all([params, searchParams]);
   const [mine, t] = await Promise.all([membership(businessId), getTranslations('inbox')]);
   if (mine === undefined) notFound();
   if (!can(mine, INBOX)) return <PermissionRequired permission={INBOX} />;
@@ -122,6 +137,16 @@ export default async function ThreadPage({
 
       {subjectType === BUSINESS_THREAD_SUBJECT_TYPES.venueBooking && subjectId !== null ? (
         <VenueRequestPanel businessId={businessId} bookingId={subjectId} mayDecide={mayDecide} />
+      ) : null}
+
+      {subjectType === BUSINESS_THREAD_SUBJECT_TYPES.tournamentHold && subjectId !== null ? (
+        <TournamentHoldPanel
+          businessId={businessId}
+          bookingId={subjectId}
+          conversationId={conversationId}
+          mayDecide={mayDecide}
+          done={tournamentHoldOutcomeOf(query['done'])}
+        />
       ) : null}
 
       {subjectType === BUSINESS_THREAD_SUBJECT_TYPES.themeNotice ? (
@@ -232,6 +257,85 @@ async function VenueRequestPanel({
           csrfField={<CsrfField />}
           copy={await bookingActionCopy()}
           unitChoices={await venueBookingUnits(businessId, booking.id)}
+        />
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * A tournament's request behind a Tournament request thread (TASK-247c, q1417),
+ * found in the venue's list by its booking id — there is no single-request
+ * route, and the list is bounded (a season of rounds). Gated like the venue
+ * request: the list is `permission.reservation.manage` at the API, so it is read
+ * only for somebody who holds it, and anybody else reads a sentence naming it.
+ */
+async function TournamentHoldPanel({
+  businessId,
+  bookingId,
+  conversationId,
+  mayDecide,
+  done,
+}: {
+  readonly businessId: string;
+  readonly bookingId: string;
+  readonly conversationId: string;
+  readonly mayDecide: boolean;
+  readonly done: TournamentHoldOutcome | undefined;
+}): Promise<React.JSX.Element> {
+  const t = await getTranslations('bookings.tournaments');
+
+  if (!mayDecide) {
+    return (
+      <Panel title={t('request')}>
+        <p
+          className="text-sm text-foreground-muted"
+          data-testid="tournament-hold-permission-required"
+        >
+          {t('needsPermission', { permission: DECIDE })}
+        </p>
+      </Panel>
+    );
+  }
+
+  const [holds, detail, copy] = await Promise.all([
+    tournamentHolds(businessId),
+    businessDetail(businessId),
+    tournamentHoldActionCopy(),
+  ]);
+  if (!holds.ok) {
+    return (
+      <Panel title={t('request')}>
+        <ReadNotice reason={holds.reason} />
+      </Panel>
+    );
+  }
+  const hold = holds.data.find((one) => one.bookingId === bookingId);
+  if (hold === undefined) {
+    return (
+      <Panel title={t('request')}>
+        <ReadNotice reason="not_found" />
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel title={t('request')} description={t('decideHint')}>
+      <div className="space-y-6">
+        {done === undefined ? null : (
+          <output className="block text-sm" data-testid="tournament-hold-done">
+            {t(`done.${done}`)}
+          </output>
+        )}
+        <TournamentHoldCard hold={hold} timezone={detail.ok ? detail.data.timezone : null} />
+        <TournamentHoldActions
+          businessId={businessId}
+          bookingId={hold.bookingId}
+          status={hold.status}
+          origin="thread"
+          conversationId={conversationId}
+          csrfField={<CsrfField />}
+          copy={copy}
         />
       </div>
     </Panel>

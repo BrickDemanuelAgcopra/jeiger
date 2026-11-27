@@ -375,6 +375,39 @@ export function contiguousVenueRun<U extends VenueUnitCells>(
 }
 
 /**
+ * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1416): the venue's lanes **by number**.
+ * A tournament's start list names lanes the way a bowling centre does — "lane
+ * 7" — and the centre's units are its lanes in the order it lays them out
+ * (the order its calendar draws and `defaultVenueUnitLabel` numbers: lane `n`
+ * of a venue that laid nothing out is "Lane n"). So lane `n` is the `n`-th
+ * **active single-cell** unit in the order given (the layout's, active units
+ * first, by position); a unit over several cells (a pair booked as one) is no
+ * lane of its own and is left out of the count. Lanes `first…last` answer
+ * those units in lane order, or `null` when the venue has fewer lanes.
+ */
+export function venueLanesByNumber<U extends VenueUnitCells>(
+  units: readonly U[],
+  first: number,
+  last: number,
+): { readonly lane: number; readonly unit: U }[] | null {
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) {
+    return null;
+  }
+  const lanes = units.filter(
+    (unit) => (unit.status ?? 'active') === 'active' && unit.cells.length === 1,
+  );
+  if (last > lanes.length) return null;
+  const answer: { readonly lane: number; readonly unit: U }[] = [];
+  for (let lane = first; lane <= last; lane += 1) {
+    const unit = lanes[lane - 1];
+    /* c8 ignore next -- `last <= lanes.length` above */
+    if (unit === undefined) return null;
+    answer.push({ lane, unit });
+  }
+  return answer;
+}
+
+/**
  * TASK-243b: how many units a booking needs — what its set-up asks for, and at
  * least ⌈party ÷ maxPerUnit⌉ when the offer caps people per unit (8 bowlers at
  * 6 a lane need 2). Only the capacity floor: allocation still applies adjacency

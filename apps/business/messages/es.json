@@ -1297,6 +1297,48 @@
       "untitled": "Evento sin título",
       "blockedBy": "Bloqueada por {unit}",
       "unassigned": "{count, plural, one {# reserva aceptada no tiene} other {# reservas aceptadas no tienen}} unidad: aceptadas antes de que existieran las unidades, o para un evento sin detalles del local."
+    },
+    "tournaments": {
+      "link": "Solicitudes de torneos",
+      "title": "Solicitudes de torneos",
+      "subtitle": "Torneos que te piden reservar los horarios de salida, la salida simultánea o las pistas de una ronda. Nada se cierra en tu hoja hasta que aceptes.",
+      "list": "Solicitudes",
+      "listHint": "Por franja, en la zona horaria del local.",
+      "empty": "Ningún torneo te ha pedido reservar una ronda.",
+      "request": "Solicitud de torneo",
+      "decideHint": "Se avisa al organizador en ambos casos; aceptar cierra la franja en tu hoja.",
+      "needsPermission": "Responder a una solicitud de torneo requiere {permission}, que no tienes aquí. Pídelo a quien gestione el equipo de este negocio.",
+      "start": "Salida",
+      "starts": {
+        "tee_times": "Horarios de salida",
+        "shotgun": "Salida simultánea",
+        "lanes": "Pistas"
+      },
+      "players": "Jugadores",
+      "playersCount": "{count, plural, one {# jugador} other {# jugadores}}",
+      "held": "En tu hoja",
+      "heldYes": "Cerrado para el torneo",
+      "heldNo": "Sin cerrar",
+      "lanes": "Pistas solicitadas",
+      "lane": "Pista {lane}: {unit}",
+      "done": {
+        "accepted": "Aceptada. La franja está cerrada en tu hoja y se ha avisado al organizador.",
+        "declined": "Rechazada. Se ha avisado al organizador."
+      },
+      "actions": {
+        "accept": "Aceptar",
+        "decline": "Rechazar",
+        "cancel": "Cancelar",
+        "note": "Nota para el organizador (opcional)",
+        "noteHint": "Lo que deba saber.",
+        "settled": "Esta solicitud ya se respondió o se retiró; no queda nada por hacer.",
+        "refusals": {
+          "not_found": "Esta solicitud ya no está. Recarga la página.",
+          "illegal_transition": "Esta solicitud ya se respondió o se retiró. Recarga la página para ver cómo está.",
+          "unit_taken": "Algo dentro de esta franja ya está reservado o cerrado en tu hoja, así que no se puede reservar para el torneo.",
+          "not_bookable": "Este negocio no puede aceptar esta reserva ahora. Revisa la sección Espacio."
+        }
+      }
     }
   },
   "gifts": {

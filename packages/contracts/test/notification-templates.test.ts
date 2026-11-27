@@ -179,6 +179,8 @@ describe('placeholder and transactional flags', () => {
       'business.submission_verify',
       // P44's venue request and theme notice fire from `modules/restaurant`.
       'business.venue_request',
+      // TASK-247c · `TRN-6`: a tournament's venue-hold request fires from `modules/restaurant`.
+      'business.tournament_hold_request',
       'business.theme_product_used',
       // P79's review outcome and failed-charge notices fire from `modules/ads`.
       'business.ad_reviewed',
@@ -208,6 +210,8 @@ describe('placeholder and transactional flags', () => {
       'events.tournament_partner_invited_email',
       'events.tournament_waitlist_offer',
       'events.tournament_payment_due',
+      // TASK-247c · `TRN-6`: the venue's answer to a hold request.
+      'events.tournament_venue_hold_decision',
       'events.tournament_draw_published',
       'events.tournament_cancelled',
       'events.tournament_fee_bill_failed',

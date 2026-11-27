@@ -161,6 +161,23 @@ export const BOWLING_BAKER_2026_PRESET: BowlingRuleset = {
   entryKinds: ['team'],
 };
 
+/**
+ * TASK-247c (q1414): a four-member team whose members each bowl their own
+ * three-game series, the team's score their games summed with the members'
+ * handicaps (90 % of 220, q1406, q1411) — two teams to a pair, no stepladder.
+ * It names only TASK-247b's `teamFormat`, so it is seeded one release after
+ * that schema (q1377).
+ */
+export const BOWLING_SUMMED_TEAM_2026_PRESET: BowlingRuleset = {
+  ...BOWLING_USBC_2026_PRESET,
+  bakerPlayers: 4,
+  perPair: 2,
+  stepladderFinalists: null,
+  entryKinds: ['team'],
+  matchMinutes: 150,
+  teamFormat: 'summed',
+};
+
 /*
  * ---------------------------------------------------------------------------
  * Averages and handicap
@@ -400,6 +417,25 @@ export function bowlingLaneList(
       lane: request.firstLane + 2 * pair,
     };
   });
+}
+
+/**
+ * TASK-247c (q1416): the lanes a round's start list uses — from the lowest
+ * pair's odd lane to the highest pair's even lane (a pair is two lanes, and
+ * entries move within the squad's pairs, Rule 320a). `null` when no card has a
+ * lane yet.
+ */
+export function bowlingRoundLanes(
+  slots: readonly { readonly lane: number | null }[],
+): { readonly first: number; readonly last: number } | null {
+  let first: number | null = null;
+  let last: number | null = null;
+  for (const slot of slots) {
+    if (slot.lane === null) continue;
+    first = first === null ? slot.lane : Math.min(first, slot.lane);
+    last = last === null ? slot.lane + 1 : Math.max(last, slot.lane + 1);
+  }
+  return first === null || last === null ? null : { first, last };
 }
 
 /**

@@ -252,8 +252,17 @@ export class RestaurantDataRightsContributor implements OnModuleInit {
           [leagues.map((row) => row.id)],
         );
       }
+      // TASK-247c (q1417): a tournament's request stays the venue's record and forgets who asked.
+      const tournamentRequests = await manager.query<{ booking_id: string }[]>(
+        `WITH forgotten AS (
+           UPDATE venue_tournament_holds SET requested_by = NULL
+            WHERE requested_by = $1 RETURNING booking_id
+         ) SELECT booking_id FROM forgotten`,
+        [userId],
+      );
       return {
         retained:
+          tournamentRequests.length +
           leagues.length +
           decisions +
           reservations +

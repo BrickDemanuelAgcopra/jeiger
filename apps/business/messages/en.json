@@ -1297,6 +1297,48 @@
       "untitled": "Untitled event",
       "blockedBy": "Blocked by {unit}",
       "unassigned": "{count, plural, one {# accepted booking holds} other {# accepted bookings hold}} no unit: accepted before units existed, or for an event with no venue details."
+    },
+    "tournaments": {
+      "link": "Tournament requests",
+      "title": "Tournament requests",
+      "subtitle": "Tournaments asking you to keep a round’s tee times, shotgun or lanes. Nothing is closed on your sheet until you accept.",
+      "list": "Requests",
+      "listHint": "By window, in this venue’s own time zone.",
+      "empty": "No tournament has asked you to keep a round.",
+      "request": "Tournament request",
+      "decideHint": "The organizer is told either way; accepting closes the window on your sheet.",
+      "needsPermission": "Answering a tournament request needs {permission}, which you do not hold here. Ask whoever manages this listing’s team.",
+      "start": "Start",
+      "starts": {
+        "tee_times": "Tee times",
+        "shotgun": "Shotgun",
+        "lanes": "Lanes"
+      },
+      "players": "Players",
+      "playersCount": "{count, plural, one {# player} other {# players}}",
+      "held": "On your sheet",
+      "heldYes": "Closed for the tournament",
+      "heldNo": "Not closed",
+      "lanes": "Lanes asked for",
+      "lane": "Lane {lane}: {unit}",
+      "done": {
+        "accepted": "Accepted. The window is closed on your sheet and the organizer has been told.",
+        "declined": "Declined. The organizer has been told."
+      },
+      "actions": {
+        "accept": "Accept",
+        "decline": "Decline",
+        "cancel": "Never mind",
+        "note": "Note to the organizer (optional)",
+        "noteHint": "Anything they should know.",
+        "settled": "This request has been answered or withdrawn; there is nothing left to do.",
+        "refusals": {
+          "not_found": "This request is no longer here. Reload the page.",
+          "illegal_transition": "This request has already been answered or withdrawn. Reload the page to see where it stands.",
+          "unit_taken": "Something inside this window is already booked or closed on your sheet, so it cannot be kept for the tournament.",
+          "not_bookable": "This listing cannot take this booking at the moment. Check the Venue section."
+        }
+      }
     }
   },
   "gifts": {

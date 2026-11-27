@@ -12,16 +12,17 @@
  *
  * The window is read from the round's start list — the first tee time to the
  * last group's plus the interval between groups, or for a shotgun the start
- * and the round's `matchMinutes` (the ruleset's estimate of a round). Bowling
- * lanes have no model in the restaurant
- * module, so a bowling round is refused (`venue_hold_invalid`, q1413,
- * TASK-247c). Behind `tournament_venue_holds`, asked at the act that begins a
- * request (asking), never at a withdrawal.
+ * and the round's `matchMinutes` (the ruleset's estimate of a round).
+ * TASK-247c (q1416): a bowling round asks a centre for the lanes its start list
+ * names — lane `n` is the centre's `n`-th lane — from the first squad's start to
+ * the last squad's end. Behind `tournament_venue_holds`, asked at the act that
+ * begins a request (asking), never at a withdrawal.
  */
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   TournamentRulesetSettingsSchema,
+  bowlingRoundLanes,
   teamRulesOf,
   type TournamentVenueHoldInput,
   type TournamentVenueHoldView,
@@ -115,6 +116,8 @@ export function venueHoldView(hold: VenueTournamentHoldFact): TournamentVenueHol
     held: hold.held,
     decidedAt: hold.decidedAt?.toISOString() ?? null,
     notes: hold.notes,
+    // TASK-247c (q1416): omitted for a tee sheet's hold, so an older app still parses it.
+    ...(hold.lanes === undefined ? {} : { lanes: [...hold.lanes] }),
   };
 }
 
@@ -152,22 +155,28 @@ export class TournamentVenueHoldService {
     const division = await this.store.divisionById(db, tournamentId, divisionId);
     if (division === null || division.status === 'cancelled') throw notFound();
     const rules = TournamentRulesetSettingsSchema.parse(tournament.rulesetSnapshot);
-    if (rules.sport !== 'golf' || division.format !== 'aggregate') {
-      // q1413: no lane model exists to hold a bowling round's lanes on (TASK-247c).
-      throw invalid(rules.sport === 'bowling' ? 'lanes_not_modelled' : 'not_a_tee_sheet_round');
+    if ((rules.sport !== 'golf' && rules.sport !== 'bowling') || division.format !== 'aggregate') {
+      throw invalid('not_a_tee_sheet_round');
     }
     if (!Number.isInteger(round) || round < 1 || round > rules.rounds) throw notFound();
     const cards = (await this.cards.cardsOf(db, division.id)).filter(
       (card) => card.round === round && card.startsAt !== null,
     );
-    const shotgun = isShotgun(cards);
+    const starts = cards.flatMap((card) => (card.startsAt === null ? [] : [card.startsAt]));
+    // TASK-247c (q1416): a bowling round holds the lanes its start list names, by the
+    // centre's numbers, from the first squad to the last squad's end: its start plus
+    // the shorter of the gap between squads and a series (the ruleset's `matchMinutes`).
+    const lanes = rules.sport === 'bowling' ? bowlingRoundLanes(cards) : null;
+    const shotgun = rules.sport === 'golf' && isShotgun(cards);
     const window = startListWindow(
-      cards.flatMap((card) => (card.startsAt === null ? [] : [card.startsAt])),
+      starts,
       shotgun,
-      rules.teeIntervalMinutes,
+      rules.sport === 'golf' ? rules.teeIntervalMinutes : rules.matchMinutes,
       rules.matchMinutes,
     );
-    if (window === null) throw invalid('no_start_list');
+    if (window === null || (rules.sport === 'bowling' && lanes === null)) {
+      throw invalid('no_start_list');
+    }
     const perCard =
       division.entryKind === 'team' ? (teamRulesOf(rules)?.rosterMin ?? division.teamSize) : 1;
     const answer = await port.request({
@@ -176,11 +185,12 @@ export class TournamentVenueHoldService {
       label: `${tournament.title} — ${division.name}, round ${String(round)}`.slice(0, 240),
       businessId: input.businessId,
       venueTypeId: input.venueTypeId,
-      start: shotgun ? 'shotgun' : 'tee_times',
+      start: lanes !== null ? 'lanes' : shotgun ? 'shotgun' : 'tee_times',
       startsAt: window.startsAt,
       endsAt: window.endsAt,
       players: Math.max(1, cards.length * perCard),
       actorUserId: actor.userId,
+      ...(lanes === null ? {} : { lanes }),
     });
     if (!answer.ok) {
       if (answer.refusal === 'already_held') {

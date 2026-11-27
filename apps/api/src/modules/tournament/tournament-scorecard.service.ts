@@ -326,6 +326,7 @@ export class TournamentScorecardService {
             indexes: input.sport === 'golf' ? input.players.map((p) => p.handicapIndex) : [],
           },
           players,
+          fourBallSide(rules, division),
         );
         if (problem !== null) {
           throw new TournamentRejectedError('invalid_scorecard', 'This card breaks the rules.', {
@@ -626,6 +627,8 @@ export class TournamentScorecardService {
       cards,
       // TASK-247b (q1411): omitted unless the team's members bowl their own series.
       ...(summedTeam(rules, division) ? { teamFormat: 'summed' as const } : {}),
+      // TASK-247c (q1415): omitted unless each card is a four-ball side's.
+      ...(fourBallSide(rules, division) ? { fourBall: true as const } : {}),
     };
   }
 
@@ -655,7 +658,7 @@ export class TournamentScorecardService {
           competitions:
             course === null
               ? []
-              : golfCompetitionsFor(rules, division.entryKind === 'team').map((competition) => {
+              : golfCompetitionsFor(rules, golfCardKind(division)).map((competition) => {
                   const board = golfLeaderboard({ rules, course, competition, entryIds, cards });
                   return {
                     competition,
@@ -683,6 +686,22 @@ export class TournamentScorecardService {
       },
     };
   }
+}
+
+/**
+ * TASK-247c (q1415): a golf stroke-play division of four-ball sides — each card
+ * holds both partners' holes, partner by partner.
+ */
+function fourBallSide(rules: GolfRuleset | BowlingRuleset, division: DivisionRow): boolean {
+  return (
+    rules.sport === 'golf' && division.format === 'aggregate' && division.entryKind === 'doubles'
+  );
+}
+
+/** Which of a golf ruleset's competitions a division's cards feed (TASK-247c: four-ball sides too). */
+function golfCardKind(division: DivisionRow): 'singles' | 'doubles' | 'team' {
+  if (division.entryKind === 'team') return 'team';
+  return division.entryKind === 'doubles' ? 'doubles' : 'singles';
 }
 
 /** TASK-247b (q1411): a bowling team division whose members each bowl a series, summed. */
@@ -727,8 +746,9 @@ function assertRound(rules: GolfRuleset | BowlingRuleset, round: number): void {
   }
 }
 
-/** Players on one card: one, or the whole scramble / Baker team. */
+/** Players on one card: one, a four-ball side's two (TASK-247c), or the whole scramble / Baker team. */
 function playersPerCard(rules: GolfRuleset | BowlingRuleset, division: DivisionRow): number {
+  if (fourBallSide(rules, division)) return 2;
   if (division.entryKind !== 'team') return 1;
   return teamRulesOf(rules)?.rosterMin ?? division.teamSize;
 }
@@ -758,9 +778,10 @@ function startsOf(
   if (input.start === 'lanes' || !rules.startTypes.includes(input.start)) {
     throw refuse('start_not_offered');
   }
-  // A scramble team is a group of its own; individual players go `groupSize` to a group.
+  // A scramble team or a four-ball side (TASK-247c) fills its players' places in a
+  // group; individual players go `groupSize` to a group.
   const perGroup =
-    division.entryKind === 'team'
+    division.entryKind === 'team' || fourBallSide(rules, division)
       ? Math.max(1, Math.floor(rules.groupSize / playersPerCard(rules, division)))
       : rules.groupSize;
   const planned = golfStartList(

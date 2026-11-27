@@ -36,6 +36,13 @@
  * leaderboard), and while the draw is locked or the tournament live a round's
  * start list (`StartListForm`) and, for a bowling ruleset with a stepladder,
  * seeding and scoring it (`StepladderPanel`).
+ *
+ * TASK-247c (q1412, q1416, q1417): while a golf or bowling tournament runs, with
+ * `tournament_venue_holds` on for the viewer (`myFlagsOf`, the flag the service
+ * asks), a **Venue** panel lists the tournament's requests to keep a round at a
+ * course or bowling centre (`GET …/venue-holds`) with Withdraw where it still
+ * stands, and asks a venue picked from the public venue search (`?venueQ=`, a
+ * GET form) for a division's round (`VenueHoldPanel`).
  */
 
 import type { Metadata, Route } from 'next';
@@ -64,6 +71,7 @@ import {
   TournamentDraftForm,
 } from '@/components/tournaments/organizer-forms';
 import { CourtGroupsEditor } from '@/components/tournaments/court-groups-editor';
+import { VenueHoldPanel, type VenueHoldChoice } from '@/components/tournaments/venue-hold-panel';
 import {
   GolfCourseForm,
   StartListForm,
@@ -76,6 +84,7 @@ import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { glassPanel } from '@/lib/glass';
 import { startsFor } from '@/lib/tournament-aggregate-console';
 import { courtGroupText } from '@/lib/tournament-court-groups';
+import { VENUE_SEARCH_PARAM, venueSearchOf } from '@/lib/tournament-venue-holds';
 import { gameBoxesFor, matchNamesOf, sortMatches } from '@/lib/tournament-scoring';
 import {
   canRemoveDivision,
@@ -87,9 +96,11 @@ import {
   offlineSharesToMark,
   payerName,
   tournamentHref,
+  tournamentManageHref,
   type LifecycleMove,
 } from '@/lib/tournament-view';
 import { csrfToken } from '@/lib/server/csrf';
+import { myFlagsOf } from '@/lib/server/flags';
 import { profilesById } from '@/lib/server/messaging';
 import {
   divisionDraw,
@@ -100,10 +111,13 @@ import {
   tournamentCourtGroups,
   tournamentMatches,
   tournamentRulesets,
+  tournamentVenueHolds,
+  venueSearch,
 } from '@/lib/server/tournaments';
 
 interface PageProps {
   readonly params: Promise<{ tournamentId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -121,8 +135,10 @@ const STANDING = new Set([
 
 export default async function ManageTournamentPage({
   params,
+  searchParams,
 }: PageProps): Promise<React.JSX.Element> {
   const { tournamentId } = await params;
+  const query = await searchParams;
   const view = await manageTournament(tournamentId);
   if (view === null) notFound();
   const { tournament, entries, staff } = view;
@@ -140,6 +156,12 @@ export default async function ManageTournamentPage({
   const aggregateRules =
     rules !== null && (rules.sport === 'golf' || rules.sport === 'bowling') ? rules : null;
   const divisions = tournament.divisions.toSorted((a, b) => a.ordinal - b.ordinal);
+  // TASK-247c (q1417): the venue panel is drawn where the service would take a request.
+  const venueHoldsOn =
+    running &&
+    aggregateRules !== null &&
+    (await myFlagsOf(['tournament_venue_holds'])).tournament_venue_holds;
+  const venueQuery = venueHoldsOn ? venueSearchOf(query[VENUE_SEARCH_PARAM]) : undefined;
   const [
     t,
     tStatus,
@@ -156,6 +178,8 @@ export default async function ManageTournamentPage({
     matches,
     courtGroups,
     boards,
+    venueHolds,
+    venueResults,
   ] = await Promise.all([
     getTranslations('tournaments.manage'),
     getTranslations('tournaments.status'),
@@ -191,7 +215,17 @@ export default async function ManageTournamentPage({
             })),
         )
       : Promise.resolve([]),
+    venueHoldsOn ? tournamentVenueHolds(tournament.id) : Promise.resolve({ ok: true, items: [] }),
+    venueQuery === undefined ? Promise.resolve([]) : venueSearch(venueQuery),
   ]);
+  const venueChoices: readonly VenueHoldChoice[] | null =
+    venueResults === null
+      ? null
+      : venueResults.map((venue) => ({
+          id: venue.id,
+          name: venue.name,
+          offers: venue.venueTypes.map((type) => ({ id: type.id, name: type.name })),
+        }));
   const draftRuleset = rulesets.find((ruleset) => ruleset.id === tournament.rulesetId);
   const offline = offlineSharesToMark(entries);
   const thisBill =
@@ -556,6 +590,31 @@ export default async function ManageTournamentPage({
               <CourtGroupsEditor csrf={csrf} tournamentId={tournament.id} groups={courtGroups} />
             </>
           )}
+        </section>
+      ) : null}
+
+      {venueHoldsOn && aggregateRules !== null ? (
+        <section
+          aria-labelledby="venue-holds-heading"
+          className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+          data-testid="manage-venue-holds"
+        >
+          <h2 id="venue-holds-heading" className="type-h3">
+            {t('venueHold.heading')}
+          </h2>
+          <VenueHoldPanel
+            csrf={csrf}
+            tournamentId={tournament.id}
+            timezone={tournament.timezone}
+            searchAction={tournamentManageHref(tournament.id)}
+            divisions={divisions
+              .filter((division) => division.format === 'aggregate')
+              .map((division) => ({ id: division.id, name: division.name }))}
+            rounds={aggregateRules.rounds}
+            holds={venueHolds}
+            query={venueQuery}
+            choices={venueChoices}
+          />
         </section>
       ) : null}
 

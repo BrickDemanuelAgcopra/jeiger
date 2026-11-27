@@ -33,6 +33,7 @@ import { VenueQuoteShotgun1789013220000 } from '../../src/migrations/17890132200
 import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000-VenueRainChecks.js';
 import { VenueLeagues1789013230000 } from '../../src/migrations/1789013230000-VenueLeagues.js';
 import { VenueTournamentBookings1789015110000 } from '../../src/migrations/1789015110000-VenueTournamentBookings.js';
+import { VenueTournamentLanes1789015210000 } from '../../src/migrations/1789015210000-VenueTournamentLanes.js';
 import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
@@ -113,6 +114,8 @@ describe('venue bookings', () => {
       await new VenueLeagues1789013230000().up(runner);
       // TASK-247b: a booking's subject is an event or a tournament.
       await new VenueTournamentBookings1789015110000().up(runner);
+      // TASK-247c: a tournament's hold may name lanes and who asked.
+      await new VenueTournamentLanes1789015210000().up(runner);
     } finally {
       await runner.release();
     }
@@ -931,6 +934,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueTournamentLanes1789015210000().down(runner);
         await new VenueTournamentBookings1789015110000().down(runner);
         await new VenueLeagues1789013230000().down(runner);
         await new VenueRainChecks1789013150000().down(runner);
@@ -959,6 +963,7 @@ describe('venue bookings', () => {
         await new VenueRainChecks1789013150000().up(runner);
         await new VenueLeagues1789013230000().up(runner);
         await new VenueTournamentBookings1789015110000().up(runner);
+        await new VenueTournamentLanes1789015210000().up(runner);
       } finally {
         await runner.release();
       }

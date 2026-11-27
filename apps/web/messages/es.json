@@ -6035,6 +6035,58 @@
           "game": "Partida {step}: {aName} {aPins}, {bName} {bPins} — pasa {winner}",
           "champion": "Campeón: {name}"
         }
+      },
+      "venueHold": {
+        "heading": "Sede",
+        "intro": "Pide a un campo de golf o a una bolera que reserve las salidas o las pistas de una ronda para este torneo. La sede responde desde su propio panel; no se reserva nada hasta que acepte.",
+        "unreadable": "No se pudieron leer las solicitudes. Actualiza para intentarlo de nuevo.",
+        "none": "Todavía no se ha pedido nada a ninguna sede.",
+        "line": "Ronda {round} · {start}",
+        "start": {
+          "tee_times": "salidas",
+          "shotgun": "salida simultánea",
+          "lanes": "pistas"
+        },
+        "status": {
+          "requested": "Esperando a la sede",
+          "proposed_time": "Otra hora propuesta",
+          "accepted": "Aceptada",
+          "declined": "Rechazada",
+          "cancelled": "Retirada",
+          "held": "Reservada",
+          "expired": "Caducada"
+        },
+        "held": "Reservada en la hoja de la sede.",
+        "window": "De {from} a {to}",
+        "players": "{players, plural, one {# jugador} other {# jugadores}}",
+        "lane": "Pista {lane} → {unit}",
+        "decidedAt": "Respondida el {at}",
+        "notes": "Nota de la sede: {notes}",
+        "withdraw": "Retirar la solicitud de la ronda {round}",
+        "searchLabel": "Buscar una sede",
+        "search": "Nombre de la sede",
+        "searchButton": "Buscar sedes",
+        "searchFirst": "Busca primero el campo o la bolera y luego elige qué pedirle.",
+        "searchUnreadable": "No se pudo leer la búsqueda de sedes. Inténtalo de nuevo.",
+        "searchNone": "Ninguna sede reservable coincide con «{query}».",
+        "requestLabel": "Pedir a una sede que reserve una ronda",
+        "offerLegend": "Sede y lo que ofrece",
+        "division": "División",
+        "round": "Ronda",
+        "roundN": "Ronda {round}",
+        "requestHint": "La franja de la ronda se lee de su lista de salida: crea la lista de salida antes de pedirlo.",
+        "request": "Pedir a la sede",
+        "problem": {
+          "exists": "Esta ronda ya tiene una solicitud que la sede no ha rechazado.",
+          "unavailable": "Ahora mismo no se puede pedir nada a las sedes desde aquí.",
+          "no_tee_sheet": "Esa sede no tiene hoja de salidas para lo que elegiste. Elige su oferta de golf.",
+          "no_lanes": "Esa sede no tiene pistas que reservar para esta ronda. Elige su oferta de bolos.",
+          "no_start_list": "Crea primero la lista de salida de esta ronda.",
+          "not_a_tee_sheet_round": "Las rondas de esta división no se pueden reservar en una sede.",
+          "lanes_taken": "Esas pistas ya están ocupadas en la franja de esta ronda.",
+          "other": "No se pudo pedir esta ronda a la sede."
+        },
+        "offerMissing": "Elige una sede y qué pedirle."
       }
     },
     "page": {
@@ -6091,7 +6143,8 @@
           "stroke_net": "Juego por golpes neto",
           "stableford": "Stableford",
           "scramble_gross": "Scramble (bruto)",
-          "scramble_net": "Scramble (neto)"
+          "scramble_net": "Scramble (neto)",
+          "four_ball_stroke": "Cuatro bolas por golpes"
         },
         "allowances": "Porcentajes de hándicap",
         "allowanceValues": "Neto {net}% · Stableford {stableford}%",
@@ -6119,7 +6172,8 @@
         "baker": "Baker",
         "bakerPlayers": "{players} jugadores comparten cada partida",
         "stepladder": "Final",
-        "stepladderFinalists": "Escalera de los {finalists} primeros"
+        "stepladderFinalists": "Escalera de los {finalists} primeros",
+        "fourBallStrokeAllowance": "Cuatro bolas por golpes {percent}%"
       },
       "divisions": "Divisiones",
       "noDivisions": "Aún no hay divisiones.",
@@ -6340,7 +6394,8 @@
         "stroke_net": "Neto",
         "stableford": "Stableford",
         "scramble_gross": "Scramble bruto",
-        "scramble_net": "Scramble neto"
+        "scramble_net": "Scramble neto",
+        "four_ball_stroke": "Cuatro bolas"
       },
       "allowance": "{percent}% del hándicap",
       "none": "No hay nadie inscrito.",
@@ -6388,7 +6443,9 @@
       "enteredAverageNote": "Introduce el promedio tal como lo muestra tu libro; déjalo vacío si no tienes.",
       "save": "Guardar tarjeta",
       "memberGame": "Miembro {member}, partida {n}",
-      "summedHint": "Cada miembro juega su propia serie; el equipo suma sus partidas."
+      "summedHint": "Cada miembro juega su propia serie; el equipo suma sus partidas.",
+      "partnerHole": "Compañero {partner}, hoyo {n}",
+      "fourBallHint": "Anota los golpes de cada compañero en cada hoyo; la pareja cuenta la mejor bola neta de cada hoyo."
     },
     "swiss": {
       "heading": "Clasificación del sistema suizo",

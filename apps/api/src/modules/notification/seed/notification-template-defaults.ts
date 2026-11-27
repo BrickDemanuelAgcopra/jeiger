@@ -70,6 +70,7 @@ import { RECEPTIONIST_COPY } from './receptionist-copy.js';
 import { ORGANIZATION_COPY } from './organization-copy.js';
 import { CO_BRAND_COPY } from './co-brand-copy.js';
 import { TOURNAMENT_COPY } from './tournament-copy.js';
+import { TOURNAMENT_HOLD_COPY } from './tournament-hold-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -141,6 +142,8 @@ const SEEDED_COPY = {
   ...MEETUP_INVITATION_COPY,
   // TASK-244i · `TRN-9`: the tournament player and organizer notices.
   ...TOURNAMENT_COPY,
+  // TASK-247c · `TRN-6`, `RST-7`: a tournament's venue-hold request and the venue's answer.
+  ...TOURNAMENT_HOLD_COPY,
 };
 
 /**

@@ -156,6 +156,12 @@ export const BUSINESS_THREAD_SUBJECT_TYPES = {
   themeNotice: 'theme_notice',
   /** P80 · `SVC-1`: a Request-a-Quote lead — the project, the quote, the conversation. */
   serviceLead: 'service_lead',
+  /**
+   * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1417): a tournament's request to keep
+   * a round on the venue's tee sheet or lanes — its own subject, because the
+   * venue-booking panel reads an event's booking wire.
+   */
+  tournamentHold: 'tournament_hold',
 } as const;
 export type BusinessThreadSubjectType =
   (typeof BUSINESS_THREAD_SUBJECT_TYPES)[keyof typeof BUSINESS_THREAD_SUBJECT_TYPES];

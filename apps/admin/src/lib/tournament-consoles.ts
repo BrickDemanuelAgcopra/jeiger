@@ -285,6 +285,8 @@ export const SETTINGS_LABELS: Readonly<Record<string, string>> = {
   // TASK-247b (q1408, q1411): optional, left out when empty.
   matchPlay: 'Match play (JSON; empty for none)',
   teamFormat: 'Team format (none = Baker)',
+  // TASK-247c (q1415): present exactly when four-ball stroke play is a competition.
+  fourBallStrokeAllowancePercent: 'Four-ball stroke play allowance (%; empty for none)',
 };
 
 export type ChoiceValue = string | number;

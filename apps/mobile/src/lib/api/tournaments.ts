@@ -31,6 +31,7 @@ import {
   type MyTournamentEntryView,
   type TournamentBrowsePage,
   type TournamentEntryView,
+  type TournamentGolfMatchCardInput,
   type TournamentGolfMatchCardView,
   type TournamentLeaderboardView,
   type TournamentMatchDetailView,
@@ -363,6 +364,27 @@ export async function golfMatchCard(
 ): Promise<Read<TournamentGolfMatchCardView>> {
   return read(
     `${base(tournamentId)}/matches/${encodeURIComponent(matchId)}/golf-card`,
+    TournamentGolfMatchCardViewSchema,
+  );
+}
+
+/**
+ * TASK-247c (q1418): `PUT /tournaments/:id/matches/:matchId/golf-card` — the
+ * whole card from the version read; a card that moved since is refused
+ * `scorecard_stale`, and a card that decides the match reports its result with
+ * it (the other side confirms it as any score).
+ */
+export async function recordGolfMatchCard(
+  tournamentId: string,
+  matchId: string,
+  input: TournamentGolfMatchCardInput,
+): Promise<TournamentGolfMatchCardView> {
+  return api(
+    {
+      method: 'PUT',
+      path: `${base(tournamentId)}/matches/${encodeURIComponent(matchId)}/golf-card`,
+      body: input,
+    },
     TournamentGolfMatchCardViewSchema,
   );
 }

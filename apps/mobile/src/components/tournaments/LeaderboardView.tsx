@@ -203,8 +203,10 @@ function CardEntry({
   const theme = useTheme();
   // TASK-247b (q1411): a summed team's card holds every member's series, member by member.
   const summed = view.teamFormat === 'summed';
+  // TASK-247c (q1415): a four-ball side's card holds both partners' holes, partner by partner.
+  const fourBall = view.fourBall === true;
   const [boxes, setBoxes] = useState<CardBoxes>(() =>
-    boxesOf(card, summed ? view.slots * view.players : view.slots, view.players),
+    boxesOf(card, summed || fourBall ? view.slots * view.players : view.slots, view.players),
   );
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -259,12 +261,17 @@ function CardEntry({
           <View key={key} style={{ width: 72 }}>
             <Input
               label={
-                summed
-                  ? fill(copy.cardMemberGame, {
-                      member: Math.floor(index / view.slots) + 1,
+                fourBall
+                  ? fill(copy.cardPartnerHole, {
+                      partner: Math.floor(index / view.slots) + 1,
                       n: (index % view.slots) + 1,
                     })
-                  : fill(golf ? copy.cardHole : copy.cardGame, { n: index + 1 })
+                  : summed
+                    ? fill(copy.cardMemberGame, {
+                        member: Math.floor(index / view.slots) + 1,
+                        n: (index % view.slots) + 1,
+                      })
+                    : fill(golf ? copy.cardHole : copy.cardGame, { n: index + 1 })
               }
               value={score}
               onChangeText={(value) => setScore(index, value)}

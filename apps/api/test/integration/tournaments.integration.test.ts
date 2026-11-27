@@ -73,7 +73,9 @@ import {
   BASKETBALL_FIBA_2026_PRESET,
   BASKETBALL_FIBA_3X3_2026_PRESET,
   BOWLING_BAKER_2026_PRESET,
+  BOWLING_SUMMED_TEAM_2026_PRESET,
   BOWLING_USBC_2026_PRESET,
+  GOLF_MATCH_PLAY_WHS_2024_PRESET,
   GOLF_SCRAMBLE_WHS_2024_PRESET,
   GOLF_WHS_2024_PRESET,
   PICKLEBALL_USAP_2026_PRESET,
@@ -124,6 +126,7 @@ import {
   inviteTokenHash,
 } from '../../src/modules/tournament/tournament-registration.service.js';
 import { TeeSheetsService } from '../../src/modules/business/venue/tee-sheets.service.js';
+import { VenueUnitsService } from '../../src/modules/business/venue/venue-units.service.js';
 import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
 import { VenueTeeService } from '../../src/modules/restaurant/venue-tee.service.js';
 import { VenueTeeStore } from '../../src/modules/restaurant/venue-tee.store.js';
@@ -1338,6 +1341,36 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     ]);
   });
 
+  /* ------------------------------------------------------- TASK-247c */
+
+  it('lists the match-play and summed-team rulesets published at version 1 (TASK-247c, q1414)', async () => {
+    // `GET /tournament-rulesets?sport=…` answers `reads.publishedRulesets(sport)`.
+    const seeded = async (sport: 'golf' | 'bowling', key: string) =>
+      (await reads.publishedRulesets(sport))
+        .filter((row) => row.version === 1 && row.key === key)
+        .map((row) => TournamentRulesetSettingsSchema.parse(row.settings));
+    expect(await seeded('golf', 'golf_match_play_whs_2024')).toEqual([
+      GOLF_MATCH_PLAY_WHS_2024_PRESET,
+    ]);
+    expect(await seeded('bowling', 'bowling_summed_team_2026')).toEqual([
+      BOWLING_SUMMED_TEAM_2026_PRESET,
+    ]);
+    // Rollback to TASK-247b's release: the presets name its fields and nothing newer.
+    for (const preset of [GOLF_MATCH_PLAY_WHS_2024_PRESET, BOWLING_SUMMED_TEAM_2026_PRESET]) {
+      expect(JSON.stringify(preset)).not.toContain('four_ball_stroke');
+      expect(Object.keys(preset)).not.toContain('fourBallStrokeAllowancePercent');
+    }
+    const rows = (await dataSource.query(
+      `SELECT key, status, created_by FROM tournament_rulesets
+        WHERE key = ANY($1::text[]) AND version = 1 ORDER BY key`,
+      [['bowling_summed_team_2026', 'golf_match_play_whs_2024']],
+    )) as { key: string; status: string; created_by: string | null }[];
+    expect(rows.map((row) => [row.key, row.status, row.created_by])).toEqual([
+      ['bowling_summed_team_2026', 'published', null],
+      ['golf_match_play_whs_2024', 'published', null],
+    ]);
+  });
+
   /** A tennis ruleset offering double elimination, published as an administrator would. */
   async function tennisDoubleEliminationRuleset(): Promise<string> {
     const [row] = (await dataSource.query(
@@ -2479,6 +2512,200 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     );
     await dataSource.query(`DELETE FROM venue_bookings WHERE business_id = $1`, [business]);
     await dataSource.query(`DELETE FROM venue_tee_blocks WHERE business_id = $1`, [business]);
+    await dataSource.query(`DELETE FROM businesses WHERE id = $1`, [business]);
+    await dataSource.query(`DELETE FROM locations WHERE id = $1`, [country]);
+  });
+
+  it('TASK-247c: holds a bowling round’s lanes on the centre’s units once it accepts (q1416)', async () => {
+    const business = randomUUID();
+    const country = randomUUID();
+    const laneType = randomUUID();
+    // A user-assigned ISO code (QM–QZ), never a real country's.
+    await dataSource.query(
+      `INSERT INTO locations (id, kind, name, slug, code)
+       VALUES ($1, 'country', 'Lane Hold Land', $2, 'QX')`,
+      [country, `lane-hold-${country.slice(0, 8)}`],
+    );
+    await dataSource.query(
+      `INSERT INTO businesses (id, slug, name, status, location_id)
+       VALUES ($1, $2, 'Strike 247c', 'published', $3)`,
+      [business, `strike-247c-${business.slice(0, 8)}`, country],
+    );
+    await dataSource.query(
+      `INSERT INTO business_venue_types (business_id, venue_type_id, units) VALUES ($1, $2, 6)`,
+      [business, laneType],
+    );
+    // Six lanes on one floor, each a cell, laid out in order: lane n is "Lane n".
+    const [space] = (await dataSource.query(
+      `INSERT INTO venue_spaces (business_id, name, cells, position)
+       VALUES ($1, 'Lanes', 6, 0) RETURNING id`,
+      [business],
+    )) as { id: string }[];
+    const unitIds: string[] = [];
+    for (let lane = 1; lane <= 6; lane += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- six lanes, in order
+      const [unit] = (await dataSource.query(
+        `INSERT INTO venue_units (business_id, venue_type_id, space_id, label, cells, position)
+         VALUES ($1, $2, $3, $4, ARRAY[$5]::smallint[], $5) RETURNING id`,
+        [business, laneType, space?.id, `Lane ${String(lane)}`, lane],
+      )) as { id: string }[];
+      unitIds.push(unit?.id ?? '');
+    }
+    // The business module's units service; no type row (an exclusive offer) and
+    // `venue_units` off, so it reads the layout above and creates nothing.
+    const units = new VenueUnitsService(
+      dataSource,
+      { get: async () => undefined, getMany: async () => new Map() } as never,
+      { isOn: async () => false } as never,
+      {} as never,
+      {} as never,
+    );
+    const centre = new VenueTournamentHoldService(
+      dataSource,
+      new VenueTournamentHoldStore(dataSource),
+      new VenueBookingStore(dataSource),
+      { updated: async () => undefined } as never,
+      undefined,
+      units,
+    );
+    const gate = new TournamentGate(
+      { can: async () => ({ allowed: true }) } as never,
+      {
+        isOn: async (key: FlagKey) =>
+          ['tournaments', 'tournaments_bowling', 'tournament_venue_holds'].includes(key),
+      } as never,
+    );
+    const holds = new TournamentVenueHoldService(
+      store,
+      new TournamentScorecardStore(dataSource),
+      gate,
+      centre,
+    );
+    const t = await aggregateTournament('bowling', [randomUUID(), randomUUID(), randomUUID()]);
+    // One squad at 18:00 on the pair 3–4: four bowlers a pair, so all three bowl there.
+    await scorecards.setStartList(actor, t.id, t.divisionId, 1, {
+      start: 'lanes',
+      firstSquadAt: '2027-03-02T18:00:00.000Z',
+      squadMinutes: 120,
+      firstLane: 3,
+      pairs: 1,
+    });
+    const asked = await holds.request(actor, t.id, t.divisionId, 1, {
+      businessId: business,
+      venueTypeId: laneType,
+    });
+    // One squad: 18:00 plus a series (`matchMinutes`, 90): 19:30.
+    expect(asked).toMatchObject({
+      round: 1,
+      start: 'lanes',
+      startsAt: '2027-03-02T18:00:00.000Z',
+      endsAt: '2027-03-02T19:30:00.000Z',
+      players: 3,
+      status: 'requested',
+      held: false,
+      lanes: [
+        { lane: 3, unitId: unitIds[2], label: 'Lane 3' },
+        { lane: 4, unitId: unitIds[3], label: 'Lane 4' },
+      ],
+    });
+    const [hold] = (await dataSource.query(
+      `SELECT start_kind, first_lane, last_lane, requested_by FROM venue_tournament_holds
+        WHERE booking_id = $1`,
+      [asked.bookingId],
+    )) as {
+      start_kind: string;
+      first_lane: number;
+      last_lane: number;
+      requested_by: string;
+    }[];
+    expect(hold).toEqual({
+      start_kind: 'lanes',
+      first_lane: 3,
+      last_lane: 4,
+      requested_by: actor.userId,
+    });
+    // A lanes hold names its lanes; a tee-sheet hold names none.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE venue_tournament_holds SET first_lane = NULL, last_lane = NULL
+            WHERE booking_id = $1`,
+          [asked.bookingId],
+        ),
+      ),
+    ).toBe('23514');
+
+    const cells = async () =>
+      (
+        (await dataSource.query(
+          `SELECT cell, lower(slot) AS from_at, upper(slot) AS to_at FROM venue_cell_holds
+            WHERE booking_id = $1 ORDER BY cell`,
+          [asked.bookingId],
+        )) as { cell: number; from_at: Date; to_at: Date }[]
+      ).map((row) => [
+        Number(row.cell),
+        new Date(row.from_at).toISOString(),
+        new Date(row.to_at).toISOString(),
+      ]);
+    expect(await cells()).toEqual([]);
+    const accepted = await centre.decide(business, asked.bookingId, 'accept', null, actor.userId);
+    expect(accepted).toMatchObject({ status: 'accepted', held: true });
+    // Lanes 3 and 4 are taken for the window (no turnaround stated by the offer).
+    expect(await cells()).toEqual([
+      [3, '2027-03-02T18:00:00.000Z', '2027-03-02T19:30:00.000Z'],
+      [4, '2027-03-02T18:00:00.000Z', '2027-03-02T19:30:00.000Z'],
+    ]);
+    expect((await holds.list(actor, t.id))[0]).toMatchObject({
+      status: 'accepted',
+      held: true,
+      lanes: [
+        { lane: 3, label: 'Lane 3' },
+        { lane: 4, label: 'Lane 4' },
+      ],
+    });
+    // The database itself refuses another booking on lane 4 inside the window.
+    const [other] = (await dataSource.query(
+      `INSERT INTO venue_bookings (event_id, tournament_id, business_id, slot_start, slot_end,
+                                   party_size, status)
+       VALUES (NULL, $1, $2, '2027-03-02T19:00:00Z', '2027-03-02T20:00:00Z', 2, 'accepted')
+       RETURNING id`,
+      [randomUUID(), business],
+    )) as { id: string }[];
+    const [lanes] = (await dataSource.query(`SELECT cell_base FROM venue_spaces WHERE id = $1`, [
+      space?.id,
+    ])) as { cell_base: string }[];
+    expect(
+      await sqlstate(() =>
+        new VenueBookingStore(dataSource).holdUnits(
+          { id: other?.id ?? '', businessId: business },
+          [
+            {
+              id: unitIds[3] ?? '',
+              spaceId: space?.id ?? '',
+              cellBase: Number(lanes?.cell_base),
+              cells: [4],
+            },
+          ],
+          {
+            start: new Date('2027-03-02T19:00:00Z'),
+            end: new Date('2027-03-02T20:00:00Z'),
+          },
+          null,
+          dataSource.manager,
+        ),
+      ),
+    ).toBe('23P01');
+
+    // Withdrawn, the lanes are free again.
+    await holds.withdraw(actor, t.id, asked.bookingId);
+    expect(await cells()).toEqual([]);
+    await dataSource.query(`DELETE FROM venue_cell_holds WHERE business_id = $1`, [business]);
+    await dataSource.query(`DELETE FROM venue_booking_units WHERE unit_id = ANY($1::uuid[])`, [
+      unitIds,
+    ]);
+    await dataSource.query(`DELETE FROM venue_bookings WHERE business_id = $1`, [business]);
+    await dataSource.query(`DELETE FROM venue_units WHERE business_id = $1`, [business]);
+    await dataSource.query(`DELETE FROM venue_spaces WHERE business_id = $1`, [business]);
     await dataSource.query(`DELETE FROM businesses WHERE id = $1`, [business]);
     await dataSource.query(`DELETE FROM locations WHERE id = $1`, [country]);
   });
