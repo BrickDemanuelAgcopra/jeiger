@@ -6570,7 +6570,28 @@
       "chooseStop": "Division of one of your tournaments",
       "noChoices": "None of your tournaments has a division to link.",
       "add": "Link it",
-      "notYours": "This circuit is not one of yours."
+      "notYours": "This circuit is not one of yours.",
+      "leagueWeek": {
+        "noLeague": "Name the circuit’s venue league above to play a stop in one of its weeks.",
+        "form": "League week for {stop}",
+        "week": "League week",
+        "name": "Name the week",
+        "clear": "No league week",
+        "none": "Not played in a league week.",
+        "booked": "Week {week}: {courts} · {start} – {end} ({zone})",
+        "notBookedNow": "Week {week} is not booked at the venue now, so this stop’s matches cannot be scheduled.",
+        "unreadable": "Week {week}’s courts and times could not be read just now.",
+        "problem": {
+          "no_league": "Name the circuit’s venue league before a week of it.",
+          "unavailable": "Venue leagues cannot be read just now, so no week can be named. Try again later.",
+          "league_invalid": "The circuit’s venue league is no longer yours, or it was cancelled. Name the league again.",
+          "no_week": "The league has no such week.",
+          "not_booked": "The venue has not booked that week, so its courts and times are unknown.",
+          "no_courts": "That week’s booking holds no court.",
+          "not_a_week": "Enter a week number, 1 or more.",
+          "other": "The league week could not be saved."
+        }
+      }
     },
     "offlineConflicts": {
       "heading": "Scores entered offline that need a decision",

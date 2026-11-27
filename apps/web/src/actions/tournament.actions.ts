@@ -37,6 +37,7 @@
  * | `generateRotatingRound` | `POST …/divisions/:divisionId/rotating/rounds` | the organizer or a director; flag `tournaments_rotating` in the service (TASK-248a) |
  * | `createCircuit`, `saveCircuit` | `POST /tournament-circuits`, `PUT /tournament-circuits/:id` | `@Requires('tournament.create')`; flag `tournaments_circuits` (TASK-248a) |
  * | `addCircuitStop`, `removeCircuitStop` | `POST …/:id/stops`, `DELETE …/:id/stops/:stopId` | `@Requires('tournament.create')`; the circuit's organizer (TASK-248a) |
+ * | `setCircuitStopWeek` | `PUT …/:id/stops/:stopId/league-week` | `@Requires('tournament.create')`; the circuit's organizer (TASK-248c) |
  * | `resolveOfflineScore` | `POST …/offline-scores/:scoreId/resolve` | the organizer or a director; `Idempotency-Key` (TASK-248a) |
  *
  * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
@@ -87,7 +88,14 @@ import {
   tournamentManageHref,
   TOURNAMENTS_PATH,
 } from '@/lib/tournament-view';
-import { CIRCUIT_FIELDS, circuitFormOf, leagueEventIdOf } from '@/lib/tournament-circuits';
+import {
+  CIRCUIT_FIELDS,
+  LEAGUE_WEEK_CODE_PREFIX,
+  circuitFormOf,
+  leagueEventIdOf,
+  leagueWeekFormOf,
+  leagueWeekProblemOf,
+} from '@/lib/tournament-circuits';
 import { eventVenueLeague } from '@/lib/server/events';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -1727,6 +1735,48 @@ export async function removeCircuitStop(
     );
   } catch (error) {
     return fromApi(error, 'The stop could not be unlinked.');
+  }
+  revalidateCircuit(circuitId);
+  return success(null);
+}
+
+/**
+ * TASK-248c (q1426): `PUT /tournament-circuits/:id/stops/:stopId/league-week` —
+ * name the week of the circuit's venue league a stop is played in, or clear it
+ * (the pressed "No league week" button). A `league_week_invalid` refusal
+ * travels as `league-week:<problem>` so the form words it; a box that names no
+ * week is refused here as the API would (`not_a_week`), before any request.
+ */
+export async function setCircuitStopWeek(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const circuitId = idOf(form, 'circuitId');
+  const stopId = idOf(form, 'stopId');
+  if (circuitId === null || stopId === null) return failure('That stop could not be found.');
+  const read = leagueWeekFormOf(form);
+  if (!read.ok) {
+    return failure('Enter a week number.', {
+      code: `${LEAGUE_WEEK_CODE_PREFIX}not_a_week`,
+      fieldErrors: [{ path: 'week', code: 'invalid', message: 'Enter a week number.' }],
+    });
+  }
+  try {
+    await call(
+      guarded.token,
+      'PUT',
+      `/tournament-circuits/${encodeURIComponent(circuitId)}/stops/${encodeURIComponent(stopId)}/league-week`,
+      { week: read.week },
+    );
+  } catch (error) {
+    const named = fromApi(error, 'The league week could not be saved.');
+    if (!(error instanceof ApiError) || error.denyReason !== 'league_week_invalid') return named;
+    return failure(named.message, {
+      code: `${LEAGUE_WEEK_CODE_PREFIX}${leagueWeekProblemOf(error.envelope.details?.['problem'])}`,
+      fieldErrors: named.fieldErrors,
+    });
   }
   revalidateCircuit(circuitId);
   return success(null);

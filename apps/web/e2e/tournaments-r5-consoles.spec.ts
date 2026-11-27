@@ -23,6 +23,15 @@
  *    integration suite's way, retired after the run), four players and a drawn
  *    rotating-partner division; the organizer generates round 1 — one game of
  *    four — and the next round waits on it.
+ * 4. **A stop's league week** (TASK-248c, q1426, q1429) on the circuit console: a
+ *    circuit in the planted league with one linked stop (both made through the
+ *    API — the console's own forms are case 1's subject). Week 1 of the league is
+ *    planted **booked and accepted on two courts** (`plantLeagueWeekBooking`, the
+ *    rows the restaurant module's `bookedWeek` reads, as the API integration
+ *    suite's TASK-248b case plants them); week 2 is left unbooked. The organizer
+ *    names week 2 and is told the venue has not booked it (the box keeps the 2),
+ *    names week 1 and sees its courts and window, then clears it with "No league
+ *    week" — the stored `league_week` asserted after every press.
  *
  * Grants its own flags (`tournaments*` through `allowTournaments`, plus
  * `tournaments_circuits`, `tournaments_offline_scoring` and `tournaments_rotating`,
@@ -47,8 +56,11 @@ import {
   enableFlag,
   flagStateOf,
   markEmailVerified,
+  circuitStopLeagueWeek,
+  plantLeagueWeekBooking,
   plantVenueLeague,
   publishRotatingRuleset,
+  removeLeagueWeekBooking,
   removeVenueLeague,
   restoreFlagState,
   restoreTournaments,
@@ -57,6 +69,7 @@ import {
   tournamentCircuitRow,
   tournamentMatchesOf,
   userIdByDisplayName,
+  type PlantedLeagueWeekBooking,
   type PlantedVenueLeague,
   type TournamentsRestore,
 } from './support/fixtures';
@@ -77,6 +90,7 @@ let organizerId = '';
 let organizerToken = '';
 let organizer: Page;
 let league: PlantedVenueLeague | undefined;
+let leagueWeek: PlantedLeagueWeekBooking | undefined;
 
 interface ApiAccount {
   readonly userId: string;
@@ -267,6 +281,7 @@ test.describe('TRN-3 / TRN-6 / TRN-7 — the organizer’s R5 screens (TASK-248b
   });
 
   test.afterAll(async () => {
+    if (leagueWeek !== undefined) await removeLeagueWeekBooking(leagueWeek);
     if (league !== undefined) await removeVenueLeague(league);
     await cleanUpTournamentCircuits(PREFIX);
     await retireRulesets(RULESET_PREFIX);
@@ -366,6 +381,74 @@ test.describe('TRN-3 / TRN-6 / TRN-7 — the organizer’s R5 screens (TASK-248b
     ).toBeVisible({ timeout: 30_000 });
     // The league is still the one saved: unlinking a stop changes nothing else.
     expect((await tournamentCircuitRow(circuitId))?.venueLeagueId).toBe(league.leagueId);
+  });
+
+  test('a stop’s league week: an unbooked week refused, a booked week named with its courts, then cleared', async () => {
+    // Case 1 plants the league; a retried worker re-runs `beforeAll` only.
+    league ??= await plantVenueLeague(organizerId, `${PREFIX} League night ${RUN}`);
+    leagueWeek ??= await plantLeagueWeekBooking(league, `${PREFIX} Courts ${RUN}`);
+    const division = await pickleballTournament({
+      name: 'Week stop',
+      division: { name: 'Open', entryKind: 'singles', format: 'round_robin', capacity: 8 },
+      players: [],
+      draw: false,
+    });
+    const circuit = (await api('POST', '/tournament-circuits', organizerToken, {
+      name: `${CIRCUIT} weeks`,
+      description: null,
+      points: { places: [100, 60, 30], participation: 5, bestOf: null },
+      venueLeagueId: league.leagueId,
+    })) as { id: string };
+    const linked = (await api('POST', `/tournament-circuits/${circuit.id}/stops`, organizerToken, {
+      tournamentId: division.tournamentId,
+      divisionId: division.divisionId,
+    })) as { stops: { id: string }[] };
+    const stopId = linked.stops[0]?.id ?? '';
+    expect(stopId).not.toBe('');
+
+    await open(organizer, `/tournaments/circuits/${circuit.id}/manage`);
+    await hydrated(organizer, '[data-testid="league-week-form"] button[type="submit"]');
+    const weekForm = (): Locator =>
+      organizer
+        .getByRole('form', { name: `League week for ${division.title} · Open`, exact: true })
+        .filter({ visible: true });
+    await expect(
+      weekForm().getByText('Not played in a league week.', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      weekForm().getByRole('button', { name: 'No league week', exact: true }),
+    ).toHaveCount(0);
+
+    // Week 2 is one of the league's four, but the venue has not booked it.
+    await fill(weekForm(), 'League week', '2');
+    await weekForm().getByRole('button', { name: 'Name the week', exact: true }).click();
+    await expect(weekForm().getByTestId('league-week-refusal')).toHaveText(
+      'The venue has not booked that week, so its courts and times are unknown.',
+      { timeout: 30_000 },
+    );
+    await expect(weekForm().getByLabel('League week', { exact: true })).toHaveValue('2');
+    expect(await circuitStopLeagueWeek(stopId)).toBeNull();
+
+    // Week 1 is booked and accepted on two courts.
+    await fill(weekForm(), 'League week', '1');
+    await weekForm().getByRole('button', { name: 'Name the week', exact: true }).click();
+    await expect.poll(async () => circuitStopLeagueWeek(stopId), { timeout: 30_000 }).toBe(1);
+    const booking = weekForm().getByTestId('league-week-booking');
+    await expect(booking).toContainText('Week 1: Court 1, Court 2 · ', { timeout: 30_000 });
+    // The stop's tournament is in UTC, so its window is written in UTC.
+    await expect(booking).toContainText('(UTC)');
+    await expect(weekForm().getByLabel('League week', { exact: true })).toHaveValue('1');
+    await expectAccessible(organizer);
+
+    // …and cleared.
+    await weekForm().getByRole('button', { name: 'No league week', exact: true }).click();
+    await expect.poll(async () => circuitStopLeagueWeek(stopId), { timeout: 30_000 }).toBeNull();
+    await expect(weekForm().getByText('Not played in a league week.', { exact: true })).toBeVisible(
+      {
+        timeout: 30_000,
+      },
+    );
+    await expect(weekForm().getByTestId('league-week-booking')).toHaveCount(0);
   });
 
   test('offline-score conflicts: one applied with a reason, one dismissed', async () => {

@@ -27,6 +27,7 @@ import {
   TournamentManageViewSchema,
   TournamentLeaderboardViewSchema,
   TournamentCircuitViewSchema,
+  TournamentCircuitLeagueWeekViewSchema,
   TournamentCircuitSummarySchema,
   TournamentOfflineScoreViewSchema,
   TournamentRotatingViewSchema,
@@ -48,6 +49,7 @@ import {
   type TournamentCourtGroups,
   type TournamentLeaderboardView,
   type TournamentCircuitView,
+  type TournamentCircuitLeagueWeekView,
   type TournamentCircuitSummary,
   type TournamentOfflineScoreView,
   type TournamentRotatingView,
@@ -402,6 +404,26 @@ export async function tournamentCircuit(circuitId: string): Promise<TournamentCi
     return await readPublic(
       `/tournament-circuits/${encodeURIComponent(circuitId)}`,
       TournamentCircuitViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-248c (q1426) · `GET /tournament-circuits/:id/stops/:stopId/league-week` —
+ * the week a stop names and the courts and window its booking holds, for the
+ * circuit's organizer; `null` for anybody else or when it could not be read, so
+ * the console says so rather than "not booked".
+ */
+export async function circuitStopLeagueWeek(
+  circuitId: string,
+  stopId: string,
+): Promise<TournamentCircuitLeagueWeekView | null> {
+  try {
+    return await readMine(
+      `/tournament-circuits/${encodeURIComponent(circuitId)}/stops/${encodeURIComponent(stopId)}/league-week`,
+      TournamentCircuitLeagueWeekViewSchema,
     );
   } catch {
     return null;

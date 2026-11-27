@@ -17,6 +17,7 @@ import {
   TOURNAMENT_CIRCUIT_DESCRIPTION_MAX,
   TOURNAMENT_CIRCUIT_NAME_MAX,
   TournamentCircuitPointsSchema,
+  TournamentCircuitStopWeekInputSchema,
   type TournamentCircuitPoints,
 } from '@jeiger/contracts';
 
@@ -104,4 +105,66 @@ export function leagueEventIdOf(value: string): string | null | undefined {
   const match = /\/events\/([0-9a-f-]{36})(?:[/?#]|$)/iu.exec(typed);
   const id = IdSchema.safeParse(match?.[1]?.toLowerCase());
   return id.success ? id.data : null;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * TASK-248c (q1426, q1428): the week of the circuit's venue league a stop is
+ * played in (`PUT …/stops/:stopId/league-week`).
+ * ---------------------------------------------------------------------------
+ */
+
+/** The week form's box, and the submit button that clears the week. */
+export const LEAGUE_WEEK_FIELDS = { week: 'week', clear: 'clear' } as const;
+
+/**
+ * The `league_week_invalid` problems the API names (`details.problem`); one it
+ * does not name, or a newer one, is said generically (`other`), never in the
+ * API's English.
+ */
+export const LEAGUE_WEEK_PROBLEMS = [
+  'no_league',
+  'unavailable',
+  'league_invalid',
+  'no_week',
+  'not_booked',
+  'no_courts',
+  'not_a_week',
+] as const;
+export type LeagueWeekProblem = (typeof LEAGUE_WEEK_PROBLEMS)[number] | 'other';
+
+/** The failure code a league-week refusal travels as (`league-week:<problem>`). */
+export const LEAGUE_WEEK_CODE_PREFIX = 'league-week:';
+
+/** A refusal's problem, from the API's `details.problem`. */
+export function leagueWeekProblemOf(problem: unknown): LeagueWeekProblem {
+  return typeof problem === 'string' &&
+    (LEAGUE_WEEK_PROBLEMS as readonly string[]).includes(problem)
+    ? (problem as LeagueWeekProblem)
+    : 'other';
+}
+
+/** The problem a failure code names, or `undefined` when it is not a league-week refusal. */
+export function leagueWeekProblemOfCode(code: string | undefined): LeagueWeekProblem | undefined {
+  if (code === undefined || !code.startsWith(LEAGUE_WEEK_CODE_PREFIX)) return undefined;
+  const problem = code.slice(LEAGUE_WEEK_CODE_PREFIX.length);
+  return problem === 'other' ? 'other' : leagueWeekProblemOf(problem);
+}
+
+export type LeagueWeekFormRead =
+  { readonly ok: true; readonly week: number | null } | { readonly ok: false };
+
+/**
+ * The week the form names: the clear button sends `null`; otherwise the box,
+ * a whole number the contracts schema the API applies accepts
+ * (`TournamentCircuitStopWeekInputSchema`), else not a week.
+ */
+export function leagueWeekFormOf(form: FormData): LeagueWeekFormRead {
+  if (form.get(LEAGUE_WEEK_FIELDS.clear) !== null) return { ok: true, week: null };
+  const typed = text(form, LEAGUE_WEEK_FIELDS.week);
+  if (typed.length === 0) return { ok: false };
+  const parsed = TournamentCircuitStopWeekInputSchema.safeParse({ week: whole(typed) });
+  return parsed.success && parsed.data.week !== null
+    ? { ok: true, week: parsed.data.week }
+    : { ok: false };
 }

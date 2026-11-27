@@ -6,6 +6,10 @@
  * organizer's own tournaments that is not cancelled, offered from
  * `GET /me/tournaments`.
  *
+ * TASK-248c (q1426, q1429): when the circuit names a venue league, each stop
+ * names the league week it is played in, and shows that week's courts and
+ * window from `GET …/stops/:stopId/league-week` in its tournament's time zone.
+ *
  * The circuit is read from the public route (the only read of one circuit) and
  * is the organizer's when `GET /me/tournament-circuits` lists it; anybody else
  * is told so and offered no form — the API refuses their writes anyway.
@@ -24,6 +28,7 @@ import {
 import { glassPanel } from '@/lib/glass';
 import { csrfToken } from '@/lib/server/csrf';
 import {
+  circuitStopLeagueWeek,
   myOrganizedTournaments,
   myTournamentCircuits,
   tournamentCircuit,
@@ -53,6 +58,19 @@ export default async function ManageCircuitPage({ params }: PageProps): Promise<
   ]);
   if (circuit === null) notFound();
   const yours = mine.items.some((item) => item.id === circuit.id);
+  // TASK-248c: each stop's week, read only for the organizer of a circuit in a league.
+  const weekReads =
+    yours && circuit.venueLeagueId !== null
+      ? await Promise.all(
+          circuit.stops.map(
+            async (stop) => [stop.id, await circuitStopLeagueWeek(circuit.id, stop.id)] as const,
+          ),
+        )
+      : [];
+  const weeks = Object.fromEntries(weekReads);
+  const timezones = Object.fromEntries(
+    organized.items.map((tournament) => [tournament.id, tournament.timezone] as const),
+  );
   const linked = new Set(circuit.stops.map((stop) => stop.divisionId));
   const choices: StopChoice[] = organized.items
     .filter((tournament) => !CLOSED.has(tournament.status))
@@ -98,7 +116,13 @@ export default async function ManageCircuitPage({ params }: PageProps): Promise<
             <h2 id="circuit-stops-heading" className="type-h3">
               {t('stopsHeading')}
             </h2>
-            <CircuitStops csrf={csrf} circuit={circuit} choices={choices} />
+            <CircuitStops
+              csrf={csrf}
+              circuit={circuit}
+              choices={choices}
+              weeks={weeks}
+              timezones={timezones}
+            />
           </section>
         </>
       ) : (

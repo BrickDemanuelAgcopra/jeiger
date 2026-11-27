@@ -6570,7 +6570,28 @@
       "chooseStop": "División de uno de tus torneos",
       "noChoices": "Ninguno de tus torneos tiene una división que añadir.",
       "add": "Añadirla",
-      "notYours": "Este circuito no es tuyo."
+      "notYours": "Este circuito no es tuyo.",
+      "leagueWeek": {
+        "noLeague": "Indica arriba la liga de un local del circuito para jugar una parada en una de sus semanas.",
+        "form": "Semana de liga de {stop}",
+        "week": "Semana de liga",
+        "name": "Indicar la semana",
+        "clear": "Sin semana de liga",
+        "none": "No se juega en una semana de liga.",
+        "booked": "Semana {week}: {courts} · {start} – {end} ({zone})",
+        "notBookedNow": "La semana {week} no está reservada en el local ahora, así que los partidos de esta parada no se pueden programar.",
+        "unreadable": "No se pudieron leer ahora las pistas y los horarios de la semana {week}.",
+        "problem": {
+          "no_league": "Indica la liga de un local del circuito antes de una de sus semanas.",
+          "unavailable": "Ahora no se pueden leer las ligas de locales, así que no se puede indicar ninguna semana. Inténtalo más tarde.",
+          "league_invalid": "La liga de un local del circuito ya no es tuya o se canceló. Vuelve a indicar la liga.",
+          "no_week": "La liga no tiene esa semana.",
+          "not_booked": "El local no ha reservado esa semana, así que sus pistas y horarios no se conocen.",
+          "no_courts": "La reserva de esa semana no incluye ninguna pista.",
+          "not_a_week": "Escribe un número de semana, 1 o más.",
+          "other": "No se pudo guardar la semana de liga."
+        }
+      }
     },
     "offlineConflicts": {
       "heading": "Resultados introducidos sin conexión que necesitan una decisión",

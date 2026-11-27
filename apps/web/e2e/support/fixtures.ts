@@ -5459,6 +5459,110 @@ export async function removeVenueLeague(planted: PlantedVenueLeague): Promise<vo
   }
 }
 
+/**
+ * TASK-248c: a planted league's week, booked and accepted by a venue on two
+ * courts — the rows the restaurant module's `VenueLeagueStore.bookedWeek` reads
+ * (`venue_league_weeks` → `venue_bookings` `accepted` → `venue_booking_units` →
+ * `venue_units`' labels), planted as the API integration suite's TASK-248b
+ * league-week case plants them. The venue is a `draft` listing nobody finds,
+ * its hall and courts ("Court 1", "Court 2"); the week is the planted league
+ * event's (week 1), booked from the series' first occurrence for three hours.
+ * Nothing is charged and no hold is taken: what booking and charging a week
+ * does is the restaurant suites' subject.
+ */
+export interface PlantedLeagueWeekBooking {
+  readonly businessId: string;
+  readonly bookingId: string;
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+}
+
+export async function plantLeagueWeekBooking(
+  planted: PlantedVenueLeague,
+  label: string,
+): Promise<PlantedLeagueWeekBooking> {
+  const client = await connect();
+  try {
+    const series = await client.query<{ first_starts_at: Date }>(
+      `SELECT first_starts_at FROM event_series WHERE id = $1`,
+      [planted.seriesId],
+    );
+    const startsAt = series.rows[0]?.first_starts_at;
+    if (startsAt === undefined) throw new Error('the league series was not found');
+    const endsAt = new Date(startsAt.getTime() + 3 * 3_600_000);
+    const unique = crypto.randomUUID().slice(0, 8);
+    const business = await client.query<{ id: string }>(
+      `INSERT INTO businesses (slug, name, status) VALUES ($1, $2, 'draft') RETURNING id`,
+      [`${label.toLowerCase().replaceAll(/[^a-z0-9]+/gu, '-')}-${unique}`, `${label} ${unique}`],
+    );
+    const businessId = business.rows[0]?.id;
+    if (businessId === undefined) throw new Error('the venue was not planted');
+    const space = await client.query<{ id: string }>(
+      `INSERT INTO venue_spaces (business_id, name, cells, position)
+       VALUES ($1, 'Hall', 2, 0) RETURNING id`,
+      [businessId],
+    );
+    const venueType = crypto.randomUUID();
+    const units: string[] = [];
+    for (const court of [1, 2]) {
+      const unit = await client.query<{ id: string }>(
+        `INSERT INTO venue_units (business_id, venue_type_id, space_id, label, cells, position)
+         VALUES ($1, $2, $3, $4, ARRAY[$5]::smallint[], $5) RETURNING id`,
+        [businessId, venueType, space.rows[0]?.id, `Court ${String(court)}`, court],
+      );
+      units.push(unit.rows[0]?.id ?? '');
+    }
+    const booking = await client.query<{ id: string }>(
+      `INSERT INTO venue_bookings (event_id, business_id, slot_start, slot_end, party_size, status,
+                                   capacity_blocked, decided_at)
+       VALUES ($1, $2, $3, $4, 8, 'accepted', true, now()) RETURNING id`,
+      [planted.eventId, businessId, startsAt, endsAt],
+    );
+    const bookingId = booking.rows[0]?.id;
+    if (bookingId === undefined) throw new Error('the week’s booking was not planted');
+    await client.query(
+      `INSERT INTO venue_booking_units (booking_id, unit_id) VALUES ($1, $2), ($1, $3)`,
+      [bookingId, units[1], units[0]],
+    );
+    await client.query(
+      `INSERT INTO venue_league_weeks (league_id, week_no, event_id, starts_at, booking_id, charge_at)
+       VALUES ($1, 1, $2, $3, $4, $3)`,
+      [planted.leagueId, planted.eventId, startsAt, bookingId],
+    );
+    return { businessId, bookingId, startsAt, endsAt };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove what `plantLeagueWeekBooking` wrote (its week goes with the league). */
+export async function removeLeagueWeekBooking(planted: PlantedLeagueWeekBooking): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM venue_league_weeks WHERE booking_id = $1`, [planted.bookingId]);
+    await client.query(`DELETE FROM venue_bookings WHERE id = $1`, [planted.bookingId]);
+    await client.query(`DELETE FROM venue_units WHERE business_id = $1`, [planted.businessId]);
+    await client.query(`DELETE FROM venue_spaces WHERE business_id = $1`, [planted.businessId]);
+    await client.query(`DELETE FROM businesses WHERE id = $1`, [planted.businessId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A circuit stop's league week as stored (`tournament_circuit_stops.league_week`). */
+export async function circuitStopLeagueWeek(stopId: string): Promise<number | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ league_week: number | null }>(
+      `SELECT league_week FROM tournament_circuit_stops WHERE id = $1`,
+      [stopId],
+    );
+    return rows[0]?.league_week ?? null;
+  } finally {
+    await client.end();
+  }
+}
+
 /** A circuit as stored: its name, points schedule, league and linked divisions. */
 export async function tournamentCircuitRow(circuitId: string): Promise<
   | {
