@@ -328,14 +328,18 @@ describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
   );
 
   it('every suite shard appears once per engine on the full run', () => {
-    // jeiger-ci (the default): fewer, longer shards (TASK-148).
+    // jeiger-ci (the default): seven runners on two boxes (owner, 2026-11-27).
     expect(shards(event('schedule').outputs)).toEqual([
-      'web 1/2',
-      'web 2/2',
-      'business 1/2',
-      'business 2/2',
-      'admin 1/2',
-      'admin 2/2',
+      'web 1/4',
+      'web 2/4',
+      'web 3/4',
+      'web 4/4',
+      'business 1/3',
+      'business 2/3',
+      'business 3/3',
+      'admin 1/3',
+      'admin 2/3',
+      'admin 3/3',
     ]);
     // CI_RUNNER=hosted, the fallback: the counts hosted runners were tuned to.
     expect(shards(event('schedule', { RUNNER: 'hosted' }).outputs)).toEqual([
