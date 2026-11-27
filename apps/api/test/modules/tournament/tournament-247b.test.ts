@@ -165,11 +165,11 @@ describe('the golf match card (q1408, q1409)', () => {
 
 describe('the window a start list asks for (q1412)', () => {
   it('runs tee times from the first to the last plus the gap between groups', () => {
-    // 13:00, 13:10, 13:20 (two players at 13:20): the groups' gap is 10 (the ruleset's
-    // 8 applies only to a lone tee time) → 13:00–13:30.
+    // 13:00, 13:10, 13:20 (two players at 13:20): the groups' gap is 10 and the
+    // ruleset's interval 8 — the shorter, 8, closes it → 13:00–13:28.
     expect(startListWindow([at(0), at(10), at(20), at(20)], false, 8, 270)).toEqual({
       startsAt: at(0),
-      endsAt: at(30),
+      endsAt: at(28),
     });
   });
 
@@ -267,6 +267,7 @@ function tournamentHarness(options: {
         startsAt,
         startHole: 1,
         group: index + 1,
+        lane: null,
       })),
   };
   const gate = {

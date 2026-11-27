@@ -62,9 +62,10 @@ export function roundOfHoldKey(key: string): number | null {
 
 /**
  * The window a round's start list asks the sheet for (q1412): tee times from the
- * first to the last plus the gap between groups (the smallest gap between two
- * distinct starts, or `intervalMinutes` when every group starts at once or only
- * one group plays); a shotgun from its start for `roundMinutes`.
+ * first to the last plus the gap between groups — the shorter of the smallest
+ * gap between two distinct starts and `intervalMinutes` (a golf tee interval, a
+ * bowling series), so a long break between squads never stretches the last
+ * one's hold; a shotgun from its start for `roundMinutes`.
  */
 export function startListWindow(
   starts: readonly Date[],
@@ -79,7 +80,7 @@ export function startListWindow(
   if (shotgun) {
     return { startsAt: new Date(first), endsAt: new Date(first + roundMinutes * MS_PER_MINUTE) };
   }
-  let gap = times.length > 1 ? Number.POSITIVE_INFINITY : intervalMinutes * MS_PER_MINUTE;
+  let gap = intervalMinutes * MS_PER_MINUTE;
   for (let index = 1; index < times.length; index += 1) {
     gap = Math.min(gap, (times[index] ?? 0) - (times[index - 1] ?? 0));
   }
