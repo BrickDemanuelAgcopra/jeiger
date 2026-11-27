@@ -355,7 +355,9 @@ describe('<StepladderPanel>', () => {
     const form = screen.getByRole('form', { name: 'Seed the stepladder of Open' });
     fireEvent.click(within(form).getByRole('button', { name: 'Seed the stepladder' }));
     await waitFor(() => expect(actions.seedStepladder).toHaveBeenCalledTimes(1));
-    fireEvent.click(within(form).getByRole('button', { name: 'Seed the stepladder' }));
+    // The refusal settles before the button leaves its pending state ("Loading…"); click
+    // only once it is named again, or the query races the transition (CI 45937788931).
+    fireEvent.click(await within(form).findByRole('button', { name: 'Seed the stepladder' }));
     await waitFor(() => expect(actions.seedStepladder).toHaveBeenCalledTimes(2));
     const first = (actions.seedStepladder.mock.calls[0]?.[1] as FormData).get('idempotencyKey');
     const second = (actions.seedStepladder.mock.calls[1]?.[1] as FormData).get('idempotencyKey');
