@@ -135,6 +135,17 @@ async function signInThroughForm(page: Page, email: string, password: string): P
   await expect(page).toHaveURL(`${new URL(page.url()).origin}/`, { timeout: 60_000 });
 }
 
+/**
+ * Open a page, retrying while an earlier test's Server Action redirect is still
+ * landing: WebKit lets that late navigation interrupt the next `goto` (run 45977064984).
+ */
+async function open(page: Page, path: string): Promise<void> {
+  await expect(async () => {
+    await page.goto(path);
+    expect(new URL(page.url()).pathname).toBe(path);
+  }).toPass({ timeout: 60_000 });
+}
+
 /** Fill a box until it holds the value — WebKit can leave an input empty (P88d). */
 async function fill(scope: Locator, label: string, value: string): Promise<void> {
   const box = scope.getByLabel(label, { exact: true });
@@ -413,7 +424,7 @@ test.describe('TRN-3 / TRN-6 / TRN-7 — the organizer’s R5 screens (TASK-248b
     const matchRow = async (matchId: string) =>
       (await tournamentMatchesOf(tournamentId)).find((row) => row.id === matchId);
 
-    await organizer.goto(`/tournaments/${tournamentId}/manage`);
+    await open(organizer, `/tournaments/${tournamentId}/manage`);
     const panel = organizer.getByTestId('manage-offline-conflicts').filter({ visible: true });
     await expect(panel.getByTestId('offline-conflict')).toHaveCount(2, { timeout: 30_000 });
     await hydrated(organizer, '[data-testid="offline-conflict"] button[type="submit"]');
@@ -489,7 +500,7 @@ test.describe('TRN-3 / TRN-6 / TRN-7 — the organizer’s R5 screens (TASK-248b
       };
     expect((await rotating()).roundsPaired).toBe(0);
 
-    await organizer.goto(`/tournaments/${tournamentId}`);
+    await open(organizer, `/tournaments/${tournamentId}`);
     const panel = organizer.getByTestId('tournament-rotating').filter({ visible: true });
     await expect(panel.getByTestId('rotating-rounds')).toHaveText('Round 0 of 2 generated', {
       timeout: 30_000,
