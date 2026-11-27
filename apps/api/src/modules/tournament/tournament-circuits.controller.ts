@@ -8,6 +8,8 @@
  * | `PUT /tournament-circuits/:circuitId` | its organizer |
  * | `POST /tournament-circuits/:circuitId/stops` | its organizer: a division of their own tournament |
  * | `DELETE /tournament-circuits/:circuitId/stops/:stopId` | its organizer |
+ * | `PUT /tournament-circuits/:circuitId/stops/:stopId/league-week` | its organizer: the league week it is played in (TASK-248b) |
+ * | `GET /tournament-circuits/:circuitId/stops/:stopId/league-week` | its organizer: that week's courts and window (TASK-248b) |
  * | `GET /tournament-circuits/:circuitId` | anybody (`TournamentCircuitsPublicController`) |
  * | `GET /me/tournament-circuits` | the organizer's own (`MeTournamentCircuitsController`) |
  *
@@ -39,7 +41,9 @@ import {
 } from '@nestjs/swagger';
 import {
   TournamentCircuitInputSchema,
+  TournamentCircuitStopWeekInputSchema,
   type TournamentCircuitInput,
+  type TournamentCircuitLeagueWeekView,
   type TournamentCircuitSummary,
   type TournamentCircuitView,
 } from '@jeiger/contracts';
@@ -54,6 +58,7 @@ import {
   TournamentCircuitParamDto,
   TournamentCircuitStopDto,
   TournamentCircuitStopParamDto,
+  TournamentCircuitStopWeekDto,
 } from './dto/tournament-r5.dto.js';
 import { TournamentRejectedError, translateTournamentError } from './tournament.errors.js';
 import { actorOf, type TournamentRequest } from './tournament-actor.js';
@@ -150,6 +155,60 @@ export class TournamentCircuitsController {
       this.circuits.removeStop(actorOf(principal, request), params.circuitId, params.stopId),
     );
   }
+
+  @Put(':circuitId/stops/:stopId/league-week')
+  @Requires('tournament.create')
+  @ApiOperation({
+    summary:
+      'Name the week of the circuit’s venue league a stop is played in (its courts and times).',
+  })
+  @ApiOkResponse({ description: '`TournamentCircuitView`.' })
+  @ApiNotFoundResponse({ description: 'Not your circuit, or no such stop.' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      '`league_week_invalid`: no league, not yours, no such week, not booked, no courts.',
+  })
+  async setStopWeek(
+    @CurrentUser() principal: Principal,
+    @Req() request: TournamentRequest,
+    @Param() params: TournamentCircuitStopParamDto,
+    @Body() body: TournamentCircuitStopWeekDto,
+  ): Promise<TournamentCircuitView> {
+    return translateTournamentError(async () =>
+      this.circuits.setStopWeek(
+        actorOf(principal, request),
+        params.circuitId,
+        params.stopId,
+        stopWeekOf(body),
+      ),
+    );
+  }
+
+  /** A read: no `@Requires()`. */
+  @Get(':circuitId/stops/:stopId/league-week')
+  @ApiOperation({ summary: 'The league week a stop names, with its booked courts and window.' })
+  @ApiOkResponse({ description: '`TournamentCircuitLeagueWeekView`.' })
+  @ApiNotFoundResponse({ description: 'Not your circuit, or no such stop.' })
+  async stopWeek(
+    @CurrentUser() principal: Principal,
+    @Req() request: TournamentRequest,
+    @Param() params: TournamentCircuitStopParamDto,
+  ): Promise<TournamentCircuitLeagueWeekView> {
+    return translateTournamentError(async () =>
+      this.circuits.stopWeek(actorOf(principal, request), params.circuitId, params.stopId),
+    );
+  }
+}
+
+/** TASK-248b (q1426): the week as the rules read it, parsed strictly from the field sent. */
+function stopWeekOf(body: TournamentCircuitStopWeekDto): number | null {
+  const parsed = TournamentCircuitStopWeekInputSchema.safeParse({ week: body.week });
+  if (!parsed.success) {
+    throw new TournamentRejectedError('league_week_invalid', 'Name a week number, or none.', {
+      problem: 'not_a_week',
+    });
+  }
+  return parsed.data.week;
 }
 
 /** A circuit's public page (the public pages' rule): no account, no `@Requires()`. */

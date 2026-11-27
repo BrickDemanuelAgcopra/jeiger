@@ -65,6 +65,13 @@
  * at version 1 by the public ruleset read, each equal to its contracts preset.
  * TASK-247a (`TRN-2`, `TRN-10`, q1403): the four R4 golf and bowling presets are
  * listed the same way, parse with the strict union and name only `aggregate`.
+ * TASK-248b (`TRN-3`, `RST-6`, q1420, q1426): a rotating game's partners are told
+ * its schedule and asked to confirm, and the schedule refuses a partner on two
+ * courts at once; a circuit stop names a week of its venue league, read through
+ * the restaurant module's real port (`weekOf`: the accepted booking's units in
+ * layout order and its slot), its matches are held to those courts and that
+ * window, a cancelled booking refuses rather than guessing, and no venue row is
+ * written.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -130,6 +137,8 @@ import {
 import { TeeSheetsService } from '../../src/modules/business/venue/tee-sheets.service.js';
 import { VenueUnitsService } from '../../src/modules/business/venue/venue-units.service.js';
 import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
+import { VenueLeagueFactsProvider } from '../../src/modules/restaurant/venue-league-facts.provider.js';
+import { VenueLeagueStore } from '../../src/modules/restaurant/venue-league.store.js';
 import { VenueTeeService } from '../../src/modules/restaurant/venue-tee.service.js';
 import { VenueTeeStore } from '../../src/modules/restaurant/venue-tee.store.js';
 import { VenueTournamentHoldService } from '../../src/modules/restaurant/venue-tournament-hold.service.js';
@@ -2294,6 +2303,294 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       [circuit.id],
     )) as { organizer_user_id: string | null }[];
     expect(kept?.organizer_user_id).toBe(organizerId);
+  });
+
+  /*
+   * ------------------------------------------------------------- TASK-248b
+   */
+
+  it('TASK-248b: a rotating game’s partners are its players for the schedule and its notices (q1420)', async () => {
+    const [rulesetRow] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ('pickleball', $1, 1, 'Pickleball rotating (248b)', $2::jsonb, 'published', now())
+       RETURNING id`,
+      [
+        `pickleball_rotating_248b_${randomUUID().slice(0, 8)}`,
+        JSON.stringify({
+          ...PICKLEBALL_USAP_2026_PRESET,
+          formats: [...PICKLEBALL_USAP_2026_PRESET.formats, 'rotating_partners'],
+        }),
+      ],
+    )) as { id: string }[];
+    const created = await organizer.create(actor, {
+      sport: 'pickleball',
+      title: `Mixer and pool ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T22:00:00.000Z'),
+      rulesetId: rulesetRow?.id ?? '',
+    });
+    const base = { pools: null, qualifiersPerPool: null, thirdPlace: false };
+    await organizer.addDivision(actor, created.id, {
+      name: 'Mixer',
+      entryKind: 'singles',
+      format: 'rotating_partners',
+      formatSettings: { ...base, rotating: { rounds: 1, courts: null } },
+      capacity: 8,
+      entryFeeMinor: 0,
+    });
+    const view = await organizer.addDivision(actor, created.id, {
+      name: 'Pool',
+      entryKind: 'singles',
+      format: 'round_robin',
+      formatSettings: base,
+      capacity: 8,
+      entryFeeMinor: 0,
+    });
+    const mixerId = view.divisions.find((d) => d.name === 'Mixer')?.id ?? '';
+    const poolId = view.divisions.find((d) => d.name === 'Pool')?.id ?? '';
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    const players = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    for (const divisionId of [mixerId, poolId]) {
+      for (const player of players) {
+        // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+        await registration.register(entrant(player), created.id, divisionId, {}, NOW);
+      }
+    }
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    const captainOf = async (entryId: string | null | undefined) =>
+      (await store.entryById(store.pool, entryId ?? ''))?.captainUserId ?? '';
+
+    const round = await rotating.generateRound(actor, created.id, mixerId);
+    const [game] = round.schedule[0]?.games ?? [];
+    if (game === undefined) throw new Error('four players make one game');
+    const sideA = [await captainOf(game.teamA[0].entryId), await captainOf(game.teamA[1].entryId)];
+    const sideB = [await captainOf(game.teamB[0].entryId), await captainOf(game.teamB[1].entryId)];
+    const [partnerA, partnerB] = [sideA[1] ?? '', sideB[1] ?? ''];
+
+    // Scheduled: all four players are told, keyed on the match and its schedule version.
+    await scoring.schedule(actor, created.id, [
+      { matchId: game.matchId, courtLabel: 'Court 1', scheduledAt: minutesPast15(0) },
+    ]);
+    const scheduled = triggers.find(
+      (trigger) =>
+        trigger.templateKey === 'events.tournament_match_scheduled' &&
+        trigger.idempotencyKey === `tournament-match-scheduled:${game.matchId}:1`,
+    );
+    expect(
+      ((scheduled?.recipients ?? []) as { userId: string }[]).map((row) => row.userId).toSorted(),
+    ).toEqual([...sideA, ...sideB].toSorted());
+
+    // The pool match of the two partners alone clashes with the game they play in.
+    const pool = await matchStore.matchesOfDivision(matchStore.pool, poolId);
+    let partnersOnly: (typeof pool)[number] | undefined;
+    for (const row of pool) {
+      // oxlint-disable-next-line no-await-in-loop -- six matches
+      const users = new Set([await captainOf(row.entryA), await captainOf(row.entryB)]);
+      if (users.has(partnerA) && users.has(partnerB)) partnersOnly = row;
+    }
+    if (partnersOnly === undefined) throw new Error('a round robin of four plays every pair');
+    await expect(
+      scoring.schedule(actor, created.id, [
+        { matchId: partnersOnly.id, courtLabel: 'Court 2', scheduledAt: minutesPast15(10) },
+      ]),
+    ).rejects.toMatchObject({ reason: 'schedule_conflict' });
+    const [stored] = (await dataSource.query(
+      `SELECT status, scheduled_at FROM tournament_matches WHERE id = $1`,
+      [partnersOnly.id],
+    )) as { status: string; scheduled_at: Date | null }[];
+    expect(stored).toEqual({ status: 'unassigned', scheduled_at: null });
+
+    // Side B's second player reports; both of side A are asked to confirm.
+    await scoring.report(playerActor(partnerB), created.id, game.matchId, twoNil('b'), NOW);
+    const toConfirm = triggers.find(
+      (trigger) =>
+        trigger.templateKey === 'events.tournament_result_to_confirm' &&
+        (trigger.variables?.['matchLabel'] as string | undefined)?.includes(' & ') === true &&
+        (trigger.recipients as { userId: string }[]).some((row) => sideA.includes(row.userId)),
+    );
+    expect(
+      ((toConfirm?.recipients ?? []) as { userId: string }[]).map((row) => row.userId).toSorted(),
+    ).toEqual(sideA.toSorted());
+  });
+
+  it('TASK-248b: holds a circuit stop’s matches to the courts and window its league week booked (q1424, q1426)', async () => {
+    const business = randomUUID();
+    const country = randomUUID();
+    const courtType = randomUUID();
+    // A user-assigned ISO code (QM–QZ), never a real country's.
+    await dataSource.query(
+      `INSERT INTO locations (id, kind, name, slug, code)
+       VALUES ($1, 'country', 'League Week Land', $2, 'QW')`,
+      [country, `league-week-${country.slice(0, 8)}`],
+    );
+    await dataSource.query(
+      `INSERT INTO businesses (id, slug, name, status, location_id)
+       VALUES ($1, $2, 'Courts 248b', 'published', $3)`,
+      [business, `courts-248b-${business.slice(0, 8)}`, country],
+    );
+    const [space] = (await dataSource.query(
+      `INSERT INTO venue_spaces (business_id, name, cells, position)
+       VALUES ($1, 'Hall', 3, 0) RETURNING id`,
+      [business],
+    )) as { id: string }[];
+    const units: string[] = [];
+    for (let court = 1; court <= 3; court += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- three courts, in order
+      const [unit] = (await dataSource.query(
+        `INSERT INTO venue_units (business_id, venue_type_id, space_id, label, cells, position)
+         VALUES ($1, $2, $3, $4, ARRAY[$5]::smallint[], $5) RETURNING id`,
+        [business, courtType, space?.id, `Court ${String(court)}`, court],
+      )) as { id: string }[];
+      units.push(unit?.id ?? '');
+    }
+    // The league and its week 2, booked and accepted on courts 2 and 1 (written in that
+    // order; the port answers them in the venue's layout order), 15:00–18:00.
+    const [league] = (await dataSource.query(
+      `INSERT INTO venue_leagues (series_id, business_id, organizer_user_id, venue_type_id, weeks,
+                                  charge_lead_hours)
+       VALUES ($1, $2, $3, $4, 4, 48) RETURNING id`,
+      [randomUUID(), business, organizerId, courtType],
+    )) as { id: string }[];
+    const leagueId = league?.id ?? '';
+    const eventId = randomUUID();
+    const [booking] = (await dataSource.query(
+      `INSERT INTO venue_bookings (event_id, business_id, slot_start, slot_end, party_size, status,
+                                   capacity_blocked, decided_at)
+       VALUES ($1, $2, $3, $4, 8, 'accepted', true, now()) RETURNING id`,
+      [eventId, business, minutesPast15(0), minutesPast15(180)],
+    )) as { id: string }[];
+    await dataSource.query(
+      `INSERT INTO venue_booking_units (booking_id, unit_id) VALUES ($1, $2), ($1, $3)`,
+      [booking?.id, units[1], units[0]],
+    );
+    await dataSource.query(
+      `INSERT INTO venue_league_weeks (league_id, week_no, event_id, starts_at, booking_id, charge_at)
+       VALUES ($1, 2, $2, $3, $4, $3)`,
+      [leagueId, eventId, minutesPast15(0), booking?.id],
+    );
+    const counts = async () =>
+      (await dataSource.query(
+        `SELECT (SELECT count(*)::int FROM venue_bookings WHERE business_id = $1) AS bookings,
+                (SELECT count(*)::int FROM venue_booking_units WHERE booking_id = $2) AS units`,
+        [business, booking?.id],
+      )) as { bookings: number; units: number }[];
+    const before = await counts();
+
+    // The restaurant module's port, over its own store.
+    const port = new VenueLeagueFactsProvider(new VenueLeagueStore(dataSource));
+    expect(await port.weekOf(leagueId, 2)).toEqual({
+      leagueId,
+      week: 2,
+      units: ['Court 1', 'Court 2'],
+      startsAt: minutesPast15(0),
+      endsAt: minutesPast15(180),
+    });
+    expect(await port.weekOf(leagueId, 1)).toBeNull();
+
+    const gate = new TournamentGate(
+      { can: async () => ({ allowed: true }) } as never,
+      {
+        isOn: async (key: FlagKey) => ['tournaments', 'tournaments_circuits'].includes(key),
+      } as never,
+    );
+    const circuitStore = new TournamentCircuitStore(dataSource);
+    const weekCircuits = new TournamentCircuitService(
+      circuitStore,
+      store,
+      matchStore,
+      gate,
+      rotating,
+      scorecards,
+      port,
+    );
+    const weekScoring = new TournamentMatchService(
+      store,
+      matchStore,
+      gate,
+      { get: async (key: string) => configKey(key as ConfigKey)?.default } as never,
+      { send: async () => undefined } as never,
+      null,
+      circuitStore,
+      port,
+    );
+    const circuit = await weekCircuits.create(actor, {
+      name: `League ladder ${randomUUID().slice(0, 8)}`,
+      description: null,
+      points: TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
+      venueLeagueId: leagueId,
+    });
+    const t = await drawnSingles('round_robin', [[randomUUID(), randomUUID(), randomUUID()]]);
+    const linked = await weekCircuits.addStop(actor, circuit.id, {
+      tournamentId: t.id,
+      divisionId: t.divisionIds[0] ?? '',
+    });
+    const stopId = linked.stops[0]?.id ?? '';
+    await expect(weekCircuits.setStopWeek(actor, circuit.id, stopId, 1)).rejects.toMatchObject({
+      reason: 'league_week_invalid',
+      details: { problem: 'not_booked' },
+    });
+    const named = await weekCircuits.setStopWeek(actor, circuit.id, stopId, 2);
+    expect(named.stops[0]?.leagueWeek).toBe(2);
+    const [column] = (await dataSource.query(
+      `SELECT league_week FROM tournament_circuit_stops WHERE id = $1`,
+      [stopId],
+    )) as { league_week: number }[];
+    expect(column?.league_week).toBe(2);
+    expect(await weekCircuits.stopWeek(actor, circuit.id, stopId)).toMatchObject({
+      week: 2,
+      booking: { courts: ['Court 1', 'Court 2'] },
+    });
+
+    const [first, second] = await matchStore.matchesOfDivision(
+      matchStore.pool,
+      t.divisionIds[0] ?? '',
+    );
+    await expect(
+      weekScoring.schedule(actor, t.id, [
+        { matchId: first?.id ?? '', courtLabel: 'Court 3', scheduledAt: minutesPast15(0) },
+      ]),
+    ).rejects.toMatchObject({
+      reason: 'league_week_conflict',
+      details: { problems: [{ kind: 'league_week_court', matchId: first?.id, week: 2 }] },
+    });
+    await expect(
+      weekScoring.schedule(actor, t.id, [
+        { matchId: first?.id ?? '', courtLabel: 'Court 1', scheduledAt: minutesPast15(170) },
+      ]),
+    ).rejects.toMatchObject({ reason: 'league_week_conflict' });
+    const [placed] = await weekScoring.schedule(actor, t.id, [
+      { matchId: first?.id ?? '', courtLabel: 'Court 1', scheduledAt: minutesPast15(0) },
+    ]);
+    expect(placed).toMatchObject({ status: 'scheduled', courtLabel: 'Court 1' });
+
+    // The venue cancels the week's booking: its courts are unknown, so nothing is guessed.
+    await dataSource.query(
+      `UPDATE venue_bookings SET status = 'cancelled', capacity_blocked = false WHERE id = $1`,
+      [booking?.id],
+    );
+    await expect(
+      weekScoring.schedule(actor, t.id, [
+        { matchId: second?.id ?? '', courtLabel: 'Court 2', scheduledAt: minutesPast15(90) },
+      ]),
+    ).rejects.toMatchObject({ reason: 'league_week_unavailable' });
+    // Nothing the tournament module did booked or changed a venue row.
+    expect(await counts()).toEqual(before);
+    // The column's CHECK: a week is 1 or more.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(`UPDATE tournament_circuit_stops SET league_week = 0 WHERE id = $1`, [
+          stopId,
+        ]),
+      ),
+    ).toBe('23514');
+    // Clearing the week releases the stop from it.
+    const cleared = await weekCircuits.setStopWeek(actor, circuit.id, stopId, null);
+    expect(cleared.stops[0]).not.toHaveProperty('leagueWeek');
   });
 
   /*

@@ -5382,3 +5382,169 @@ export async function tournamentMatchCount(tournamentId: string): Promise<number
     await client.end();
   }
 }
+
+/* ------------------------------------ TASK-248b · the R5 organizer consoles */
+
+/**
+ * A venue league the organizer runs, as `POST /events/:id/venue-league` leaves
+ * one (TASK-248b, q1401): a weekly series of four, one published occurrence the
+ * organizer can name by its address, and an `active` league over the series.
+ *
+ * Planted rather than started through the route, because starting one books
+ * and charges the venue's weeks on a saved card (`venue_leagues`,
+ * `venue_facility_payment`, an instant-book offer, Stripe) — the restaurant
+ * suites' subject. The circuit console only needs a league that
+ * `GET /events/:id/venue-league` answers for its organizer and that
+ * `VENUE_LEAGUE_FACTS.leagueFor` finds theirs and not cancelled; a league that
+ * exists answers before the route asks any flag. `venue_leagues.business_id`
+ * and `venue_type_id` carry no foreign key, so they are made-up ids.
+ */
+export interface PlantedVenueLeague {
+  readonly seriesId: string;
+  readonly eventId: string;
+  readonly leagueId: string;
+}
+
+export async function plantVenueLeague(
+  organizerUserId: string,
+  title: string,
+): Promise<PlantedVenueLeague> {
+  const client = await connect();
+  try {
+    const series = await client.query<{ id: string; first_starts_at: Date }>(
+      `INSERT INTO event_series (organizer_user_id, rrule, timezone, first_starts_at,
+                                 max_occurrences, status, created_by)
+       VALUES ($1, 'FREQ=WEEKLY;COUNT=4', 'UTC', date_trunc('hour', now()) + interval '10 days',
+               4, 'active', $1)
+       RETURNING id, first_starts_at`,
+      [organizerUserId],
+    );
+    const seriesRow = series.rows[0];
+    if (seriesRow === undefined) throw new Error('the event series was not planted');
+    const event = await client.query<{ id: string }>(
+      `INSERT INTO events (type, status, organizer_user_id, title, description, starts_at,
+                           duration_min, timezone, format, is_paid, currency, published_at,
+                           series_id, occurrence_starts_at)
+       VALUES ('community', 'published', $1, $2, 'A weekly league night.', $3, 120, 'UTC',
+               'in_person', false, 'USD', now(), $4, $3)
+       RETURNING id`,
+      [organizerUserId, title, seriesRow.first_starts_at, seriesRow.id],
+    );
+    const eventId = event.rows[0]?.id;
+    if (eventId === undefined) throw new Error('the league event was not planted');
+    const league = await client.query<{ id: string }>(
+      `INSERT INTO venue_leagues (series_id, business_id, organizer_user_id, venue_type_id,
+                                  weeks, status, charge_lead_hours)
+       VALUES ($1, gen_random_uuid(), $2, gen_random_uuid(), 4, 'active', 48)
+       RETURNING id`,
+      [seriesRow.id, organizerUserId],
+    );
+    const leagueId = league.rows[0]?.id;
+    if (leagueId === undefined) throw new Error('the venue league was not planted');
+    return { seriesId: seriesRow.id, eventId, leagueId };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove what `plantVenueLeague` wrote: the league, its event and its series. */
+export async function removeVenueLeague(planted: PlantedVenueLeague): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM venue_leagues WHERE id = $1`, [planted.leagueId]);
+    await client.query(`DELETE FROM events WHERE id = $1`, [planted.eventId]);
+    await client.query(`DELETE FROM event_series WHERE id = $1`, [planted.seriesId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A circuit as stored: its name, points schedule, league and linked divisions. */
+export async function tournamentCircuitRow(circuitId: string): Promise<
+  | {
+      readonly name: string;
+      readonly points: { places: number[]; participation: number; bestOf: number | null };
+      readonly venueLeagueId: string | null;
+      readonly stopDivisionIds: readonly string[];
+    }
+  | undefined
+> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      name: string;
+      points: { places: number[]; participation: number; bestOf: number | null };
+      venue_league_id: string | null;
+      stops: string[] | null;
+    }>(
+      `SELECT c.name, c.points, c.venue_league_id,
+              (SELECT array_agg(s.division_id::text ORDER BY s.created_at)
+                 FROM tournament_circuit_stops s WHERE s.circuit_id = c.id) AS stops
+         FROM tournament_circuits c WHERE c.id = $1`,
+      [circuitId],
+    );
+    const row = rows[0];
+    if (row === undefined) return undefined;
+    return {
+      name: row.name,
+      points: row.points,
+      venueLeagueId: row.venue_league_id,
+      stopDivisionIds: row.stops ?? [],
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a run's circuits by name prefix; their stops go with them (`ON DELETE CASCADE`). */
+export async function cleanUpTournamentCircuits(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM tournament_circuits WHERE name LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A published pickleball ruleset that offers `rotating_partners` (TASK-248b,
+ * q1420): the seeded USA Pickleball 2026 settings with the format added, under
+ * a run-unique key — what an administrator publishing a version naming the
+ * format leaves. Planted as the API integration suite plants it; retired by
+ * `retireRulesets` so the run's key is never the sport's newest published
+ * ruleset for longer than the spec (the TASK-244f rule).
+ */
+export async function publishRotatingRuleset(key: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       SELECT 'pickleball', $1, 1, 'Pickleball rotating partners (e2e)',
+              jsonb_set(settings, '{formats}', (settings -> 'formats') || '["rotating_partners"]'::jsonb),
+              'published', now()
+         FROM tournament_rulesets WHERE key = 'pickleball_usap_2026' AND version = 1
+       RETURNING id`,
+      [key],
+    );
+    const id = rows[0]?.id;
+    if (id === undefined) throw new Error('the seeded pickleball_usap_2026 ruleset is missing');
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Retire every published ruleset under a key prefix (the trigger allows only this move). */
+export async function retireRulesets(keyPrefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE tournament_rulesets
+          SET status = 'retired', retired_at = now(), updated_at = now()
+        WHERE key LIKE $1 AND status = 'published'`,
+      [`${keyPrefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+}

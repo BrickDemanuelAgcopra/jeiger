@@ -54,6 +54,12 @@
  * use at once, and **work teams** — a match may name the entry that works
  * (referees) it, which then never plays or works another match at that time.
  * Rest is the snapshot's `minRestMinutes`, or `tournament.min_rest_minutes`.
+ * TASK-248b (q1420, q1426): a rotating-partner game's partners count as its
+ * players (overlap, rest, commitments); and a match of a circuit stop that
+ * names a week of its circuit's venue league is held to the courts and window
+ * that week's accepted booking holds (`VENUE_LEAGUE_FACTS.weekOf`,
+ * `leagueWeekProblems`) — refused `league_week_conflict` off them, and
+ * `league_week_unavailable` while the week is not booked or the port is absent.
  *
  * Notices are decided inside the transaction and sent after the commit
  * (`TournamentNotifier`); a refusal raised after something was recorded is
@@ -71,6 +77,7 @@ import {
   entriesOfMatches,
   feederMatchIds,
   isFinalMatch,
+  leagueWeekProblems,
   planSeats,
   poolResultsOf,
   rankPool,
@@ -83,6 +90,8 @@ import {
   validateMatchReport,
   type FlagContext,
   type GameScore,
+  type LeagueWeekBooking,
+  type LeagueWeekProblem,
   type MatchOutcome,
   type MatchReport,
   type MatchSide,
@@ -99,6 +108,11 @@ import {
 
 import { QueueService } from '../../infra/queue/queue.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import {
+  VENUE_LEAGUE_FACTS,
+  type VenueLeagueFactsPort,
+  type VenueLeagueWeekFact,
+} from '../restaurant/venue-league-facts.port.js';
 import { TournamentRejectedError } from './tournament.errors.js';
 import {
   TournamentStore,
@@ -108,6 +122,7 @@ import {
   type MemberRow,
   type TournamentRow,
 } from './tournament.store.js';
+import { TournamentCircuitStore } from './tournament-circuit.store.js';
 import { TournamentGate, type TournamentActor } from './tournament-gate.service.js';
 import {
   TournamentMatchStore,
@@ -364,6 +379,11 @@ export class TournamentMatchService {
     private readonly config: ConfigStore,
     private readonly notifier: TournamentNotifier,
     @Optional() @Inject(QueueService) private readonly queues: QueueService | null = null,
+    // TASK-248b (q1426): a circuit stop's league week, read through the restaurant module's port.
+    @Optional() private readonly circuits: TournamentCircuitStore | null = null,
+    @Optional()
+    @Inject(VENUE_LEAGUE_FACTS)
+    private readonly leagues: VenueLeagueFactsPort | null = null,
   ) {}
 
   /* ------------------------------------------------------------- scoring */
@@ -925,8 +945,16 @@ export class TournamentMatchService {
         }
       }
 
+      // TASK-248b (q1420): a rotating-partner game's partners play it too, so the
+      // overlap, rest and commitment checks count them like the match's entries.
+      const partners = await this.matches.partnersOf(
+        db,
+        all.map((row) => row.id),
+      );
+      const partnersOf = (row: ScoredMatchRow): string[] =>
+        partners.filter((partner) => partner.matchId === row.id).map((partner) => partner.entryId);
       const entryIds = [
-        ...new Set(all.flatMap((row) => [row.entryA, row.entryB, row.workEntryId])),
+        ...new Set([...playingEntryIds(all, partners), ...all.map((row) => row.workEntryId)]),
       ].filter((id): id is string => id !== null);
       const members = await this.store.membersOf(db, entryIds);
       const accepted = (entryId: string | null, coaches: boolean): string[] =>
@@ -959,9 +987,15 @@ export class TournamentMatchService {
         startMs: at.getTime(),
         minutes,
         court,
-        players: [...new Set([...accepted(row.entryA, false), ...accepted(row.entryB, false)])],
+        players: [
+          ...new Set(
+            [row.entryA, row.entryB, ...partnersOf(row)].flatMap((id) => accepted(id, false)),
+          ),
+        ],
         dependsOn: feederMatchIds(row, byDivision.get(row.divisionId) ?? []),
-        entries: [row.entryA, row.entryB].filter((id): id is string => id !== null),
+        entries: [row.entryA, row.entryB, ...partnersOf(row)].filter(
+          (id): id is string => id !== null,
+        ),
         coaches: [...new Set([...accepted(row.entryA, true), ...accepted(row.entryB, true)])],
         workEntryId,
       });
@@ -975,6 +1009,10 @@ export class TournamentMatchService {
         row.scheduledAt === null || row.status === 'void' || seen.has(row.id)
           ? []
           : [slotOf(row, row.scheduledAt, row.courtLabel, row.workEntryId)],
+      );
+      await this.assertLeagueWeeks(
+        db,
+        candidates.map((slot) => ({ slot, divisionId: byId.get(slot.matchId)?.divisionId ?? '' })),
       );
       const problems = scheduleProblems(candidates, others, rest, {
         courtGroups,
@@ -1049,6 +1087,73 @@ export class TournamentMatchService {
       }
       return { value: await this.details(db, tournament, updated, actor.userId, staff), notices };
     });
+  }
+
+  /**
+   * TASK-248b (q1426): every candidate of a division that is a circuit stop
+   * naming a league week must sit on a court that week booked and inside its
+   * window. The week is read, never booked, through `VENUE_LEAGUE_FACTS`; a week
+   * that is not booked (or a process without the port) refuses the whole call
+   * rather than guessing the stop's courts.
+   */
+  private async assertLeagueWeeks(
+    db: Db,
+    candidates: readonly { readonly slot: ScheduleSlot; readonly divisionId: string }[],
+  ): Promise<void> {
+    if (this.circuits === null || candidates.length === 0) return;
+    const weeks = await this.circuits.leagueWeeksOf(db, [
+      ...new Set(candidates.map((candidate) => candidate.divisionId)),
+    ]);
+    if (weeks.length === 0) return;
+    const bookings = new Map<string, LeagueWeekBooking | null>();
+    for (const row of weeks) {
+      const key = `${row.venueLeagueId ?? ''}:${String(row.leagueWeek)}`;
+      if (bookings.has(key)) continue;
+      let fact: VenueLeagueWeekFact | null = null;
+      if (row.venueLeagueId !== null && this.leagues !== null) {
+        // oxlint-disable-next-line no-await-in-loop -- one read per distinct week, usually one
+        fact = await this.leagues.weekOf(row.venueLeagueId, row.leagueWeek);
+      }
+      bookings.set(
+        key,
+        fact === null
+          ? null
+          : {
+              week: row.leagueWeek,
+              courts: fact.units,
+              startMs: fact.startsAt.getTime(),
+              endMs: fact.endsAt.getTime(),
+            },
+      );
+    }
+    const problems: LeagueWeekProblem[] = [];
+    const unavailable: { stopId: string; circuitId: string; week: number }[] = [];
+    for (const row of weeks) {
+      const slots = candidates
+        .filter((candidate) => candidate.divisionId === row.divisionId)
+        .map((candidate) => candidate.slot);
+      if (slots.length === 0) continue;
+      const booking = bookings.get(`${row.venueLeagueId ?? ''}:${String(row.leagueWeek)}`) ?? null;
+      if (booking === null) {
+        unavailable.push({ stopId: row.stopId, circuitId: row.circuitId, week: row.leagueWeek });
+        continue;
+      }
+      problems.push(...leagueWeekProblems(slots, booking));
+    }
+    if (unavailable.length > 0) {
+      throw new TournamentRejectedError(
+        'league_week_unavailable',
+        'The league week this stop is played in is not booked, so its courts are unknown.',
+        { stops: unavailable },
+      );
+    }
+    if (problems.length > 0) {
+      throw new TournamentRejectedError(
+        'league_week_conflict',
+        'A match is off the courts or outside the time its league week booked.',
+        { problems },
+      );
+    }
   }
 
   /**

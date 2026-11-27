@@ -220,3 +220,15 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   dropped on read for a release, and only the integration suite (a real row) can see it; assert the read-back
   there. A circuit places a format by a **pure placer over the rows it already reads** (`doubleEliminationPlaces`,
   `aggregatePlaces`), `null` until the format is finished, so an unfinished stop says `scored: false` for free.
+- **Another module's booking taken as the schedule's bounds, and the extra players counted everywhere (TASK-248b,
+  q1426, q1427).** When a tournament act must use what another module **already booked** (a league week's courts
+  and slot), the owner's read-only port answers exactly that, and **only while the booking stands** (`weekOf`:
+  `accepted`, league not cancelled, units' labels in layout order) — the tournament side stores a **number** that
+  names it (`league_week`), never the courts or a copy of the slot, so a cancelled booking refuses the next act
+  (`league_week_unavailable`) instead of scheduling on courts nobody holds. The check is a pure contracts function
+  (`leagueWeekProblems`, courts by `courtKey`, half-open window) asked inside `schedule` beside `scheduleProblems`,
+  with the port and the circuit store injected `@Optional()` (old constructions keep compiling). A number that
+  indexes another row's list is **cleared when that row changes** (a circuit's league). And once a side table adds
+  players to a match (`tournament_match_partners`), every reader keyed on the match's entries must load it too —
+  the notifier (a side is its entry plus its partner) and the schedule's slot (`players` and `entries`) — or a
+  partner is silently missed; the unit test that proves it schedules a match of **only** partners against their game.

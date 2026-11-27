@@ -1,8 +1,15 @@
-/** `VENUE_LEAGUE_FACTS` over `VenueLeagueStore.findLeague` (TASK-248, q1401). */
+/**
+ * `VENUE_LEAGUE_FACTS` over `VenueLeagueStore.findLeague` (TASK-248, q1401) and
+ * `VenueLeagueStore.bookedWeek` (TASK-248b, q1426).
+ */
 
 import { Injectable } from '@nestjs/common';
 
-import type { VenueLeagueFact, VenueLeagueFactsPort } from './venue-league-facts.port.js';
+import type {
+  VenueLeagueFact,
+  VenueLeagueFactsPort,
+  VenueLeagueWeekFact,
+} from './venue-league-facts.port.js';
 import { VenueLeagueStore } from './venue-league.store.js';
 
 @Injectable()
@@ -19,6 +26,18 @@ export class VenueLeagueFactsProvider implements VenueLeagueFactsPort {
       organizerUserId: row.organizerUserId,
       status: row.status,
       weeks: row.weeks,
+    };
+  }
+
+  async weekOf(leagueId: string, week: number): Promise<VenueLeagueWeekFact | null> {
+    const row = await this.store.bookedWeek(leagueId, week);
+    if (row === null) return null;
+    return {
+      leagueId,
+      week,
+      units: row.unitLabels,
+      startsAt: row.slotStart,
+      endsAt: row.slotEnd,
     };
   }
 }

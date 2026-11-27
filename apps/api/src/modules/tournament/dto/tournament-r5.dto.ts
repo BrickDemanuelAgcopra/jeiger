@@ -11,15 +11,20 @@ import {
   ArrayMinSize,
   IsArray,
   IsIn,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
   Length,
+  Max,
   MaxLength,
+  Min,
+  ValidateIf,
 } from 'class-validator';
 import {
   TOURNAMENT_CIRCUIT_DESCRIPTION_MAX,
+  TOURNAMENT_CIRCUIT_LEAGUE_WEEK_MAX,
   TOURNAMENT_CIRCUIT_NAME_MAX,
   TOURNAMENT_OFFLINE_BATCH_MAX,
   TOURNAMENT_OFFLINE_RESOLUTIONS,
@@ -82,6 +87,22 @@ export class TournamentCircuitStopDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID('4')
   divisionId!: string;
+}
+
+/** TASK-248b (q1426): the week of the circuit's venue league a stop is played in. */
+export class TournamentCircuitStopWeekDto {
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    maximum: TOURNAMENT_CIRCUIT_LEAGUE_WEEK_MAX,
+    nullable: true,
+    description: 'A week of the circuit’s venue league, or `null` to name none.',
+  })
+  @ValidateIf((body: TournamentCircuitStopWeekDto) => body.week !== null)
+  @IsInt()
+  @Min(1)
+  @Max(TOURNAMENT_CIRCUIT_LEAGUE_WEEK_MAX)
+  week!: number | null;
 }
 
 /* ------------------------------------------------------------ offline scores */

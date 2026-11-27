@@ -4661,3 +4661,148 @@ export async function categoryIdBySlug(rootSlug: string, slug: string): Promise<
     await client.end();
   }
 }
+
+/* --------------------------------- TASK-248b · a course answers a tournament */
+
+/** The organizer cells a tournament needs, each the shape of its kind (the web suite's list). */
+const TOURNAMENT_ORGANIZER_CELLS: readonly (readonly [string, unknown])[] = [
+  ['tournament.create', true],
+  ['tournament.max_entrants', { limit: 64 }],
+  ['tournament.divisions_max', { limit: 4 }],
+  ['tournaments.per_month', { limit: null, period: 'monthly' }],
+];
+
+/**
+ * An account that may run a tournament on a fresh database (the web suite's
+ * `allowTournaments`, TASK-244e): `user_type = 'organizer'` — set **before the
+ * first sign-in**, the audience is a token claim — the four cells on
+ * `organizer_starter` and an admin-store subscription to it. Answers the cells
+ * as found, for `restoreTournamentOrganizer`.
+ */
+export async function allowTournamentOrganizer(
+  userId: string,
+): Promise<Readonly<Record<string, unknown>>> {
+  const cells: Record<string, unknown> = {};
+  for (const [featureKey, value] of TOURNAMENT_ORGANIZER_CELLS) {
+    // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+    cells[featureKey] = await organizerPlanCell(featureKey);
+    // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+    await setOrganizerPlanCell(featureKey, value, [userId]);
+  }
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'organizer' WHERE id = $1`, [userId]);
+    await client.query(
+      `INSERT INTO user_subscriptions (user_id, plan_id, status, store)
+       SELECT $1, id, 'active', 'admin' FROM plans WHERE slug = 'organizer_starter'`,
+      [userId],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`entitlement:v1:${userId}`, `rbac:v1:${userId}`]);
+  return cells;
+}
+
+/** The cells back as `allowTournamentOrganizer` found them; the account's subscriptions gone. */
+export async function restoreTournamentOrganizer(
+  cells: Readonly<Record<string, unknown>>,
+  userId: string,
+): Promise<void> {
+  for (const [featureKey, value] of Object.entries(cells)) {
+    // oxlint-disable-next-line no-await-in-loop -- four cells, in order
+    await setOrganizerPlanCell(featureKey, value, [userId]);
+  }
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM user_subscriptions WHERE user_id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The profile row registration does not write (q678) — a tournament entry is
+ * named from it. The web suite's `seedProfileRow`.
+ */
+export async function seedProfileRow(userId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO profiles (user_id, display_name)
+       SELECT id, display_name FROM users WHERE id = $1
+       ON CONFLICT (user_id) DO UPDATE
+          SET display_name = COALESCE(profiles.display_name, EXCLUDED.display_name)`,
+      [userId],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The listing offers the seeded golf venue type (`golf-course`, sold by player
+ * place, migration 1789013080000) — by SQL like `makeVenue`, because the venue
+ * type write carries `@Requires('venue.book')` and this spec's subject is the
+ * answer to a tournament, not the offer. Answers the type's id; the tee sheet
+ * itself goes through the owner's route.
+ */
+export async function offerGolfCourse(businessId: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM venue_types WHERE key = 'golf-course'`,
+    );
+    const typeId = rows[0]?.id;
+    if (typeId === undefined) throw new Error('the golf-course venue type is not seeded');
+    await client.query(
+      `INSERT INTO business_venue_types (business_id, venue_type_id, units) VALUES ($1, $2, 1)
+       ON CONFLICT (business_id, venue_type_id) DO NOTHING`,
+      [businessId, typeId],
+    );
+    return typeId;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The tee-sheet blocks a booking closed (`tournament` when a course accepted a hold). */
+export async function teeBlocksOfBooking(bookingId: string): Promise<{ reason: string }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ reason: string }>(
+      `SELECT reason FROM venue_tee_blocks WHERE booking_id = $1 ORDER BY starts_at`,
+      [bookingId],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove a course's tournament requests, their inbox threads, its tee blocks and
+ * sheets, before `cleanUp` deletes the listing (`venue_bookings.business_id`
+ * carries no foreign key, so nothing would cascade). The tournament itself stays:
+ * `tournament_audit` is append-only.
+ */
+export async function cleanUpTournamentHolds(businessId: string): Promise<void> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM venue_bookings WHERE business_id = $1`,
+      [businessId],
+    );
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      await client
+        .query(`DELETE FROM conversations WHERE subject_id = ANY($1::uuid[])`, [ids])
+        .catch(() => undefined);
+    }
+    await client.query(`DELETE FROM venue_tee_blocks WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM venue_tee_sheets WHERE business_id = $1`, [businessId]);
+    await client.query(`DELETE FROM venue_bookings WHERE business_id = $1`, [businessId]);
+  } finally {
+    await client.end();
+  }
+}

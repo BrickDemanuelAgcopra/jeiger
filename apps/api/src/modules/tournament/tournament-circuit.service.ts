@@ -26,6 +26,16 @@
  * nothing in the restaurant module changes. The port is optional: a process
  * without the restaurant module refuses a league link rather than guessing.
  *
+ * **A stop played in a league week (TASK-248b, q1424, q1426).** The organizer
+ * may name the week of the circuit's league a stop is played in
+ * (`tournament_circuit_stops.league_week`); the week must be one the league
+ * counts and one whose booking the venue accepted, with courts, read through
+ * `VENUE_LEAGUE_FACTS.weekOf`. The match scheduler then holds that stop's
+ * matches to the week's courts and window. Nothing is booked or written in the
+ * restaurant module; a process without the port refuses to name a week.
+ * Changing the circuit's league clears every stop's week (its numbers named
+ * the old league's weeks).
+ *
  * Creating and editing carry `@Requires('tournament.create')` on the route
  * (making something new is the premium act); reading a circuit is public and
  * the flag `tournaments_circuits` decides whether it exists for the visitor.
@@ -48,7 +58,9 @@ import {
   type CircuitFinish,
   type FlagContext,
   type TournamentCircuitInput,
+  type TournamentCircuitLeagueWeekView,
   type TournamentCircuitStopInput,
+  type TournamentCircuitStopView,
   type TournamentCircuitSummary,
   type TournamentCircuitView,
 } from '@jeiger/contracts';
@@ -113,7 +125,14 @@ export class TournamentCircuitService {
     if (input.venueLeagueId !== current.venueLeagueId) {
       await this.assertLeague(actor, input.venueLeagueId);
     }
-    const row = await this.circuits.updateCircuit(this.circuits.pool, circuitId, input);
+    const row = await this.circuits.transaction(async (db) => {
+      const updated = await this.circuits.updateCircuit(db, circuitId, input);
+      // TASK-248b (q1426): a stop's week numbered the old league's weeks.
+      if (updated !== null && input.venueLeagueId !== current.venueLeagueId) {
+        await this.circuits.clearStopWeeks(db, circuitId);
+      }
+      return updated;
+    });
     if (row === null) throw notFound();
     return this.viewOf(this.circuits.pool, row);
   }
@@ -183,6 +202,66 @@ export class TournamentCircuitService {
     return this.viewOf(this.circuits.pool, circuit);
   }
 
+  /**
+   * TASK-248b (q1426): names (or, with `null`, clears) the week of the
+   * circuit's venue league a stop is played in. The week must be one the
+   * league counts, booked and accepted by the venue with at least one court —
+   * read, never booked, through `VENUE_LEAGUE_FACTS.weekOf`.
+   */
+  async setStopWeek(
+    actor: TournamentActor,
+    circuitId: string,
+    stopId: string,
+    week: number | null,
+  ): Promise<TournamentCircuitView> {
+    await this.gate.assertFeatureOn(actor, 'tournaments_circuits');
+    const circuit = await this.own(this.circuits.pool, actor, circuitId);
+    const stops = await this.circuits.stopsOf(this.circuits.pool, circuit.id);
+    if (!stops.some((stop) => stop.id === stopId)) {
+      throw new TournamentRejectedError('not_found', 'No such stop.');
+    }
+    if (week !== null) await this.assertWeek(actor, circuit, week);
+    if (!(await this.circuits.setStopWeek(this.circuits.pool, circuit.id, stopId, week))) {
+      throw new TournamentRejectedError('not_found', 'No such stop.');
+    }
+    return this.viewOf(this.circuits.pool, circuit);
+  }
+
+  /**
+   * TASK-248b (q1426): the week a stop names and what its booking holds (the
+   * courts and the window), for the organizer; `booking: null` when no week is
+   * named, or the week is not booked or cannot be read here.
+   */
+  async stopWeek(
+    actor: TournamentActor,
+    circuitId: string,
+    stopId: string,
+  ): Promise<TournamentCircuitLeagueWeekView> {
+    await this.gate.assertFeatureOn(actor, 'tournaments_circuits');
+    const circuit = await this.own(this.circuits.pool, actor, circuitId);
+    const stop = (await this.circuits.stopsOf(this.circuits.pool, circuit.id)).find(
+      (row) => row.id === stopId,
+    );
+    if (stop === undefined) throw new TournamentRejectedError('not_found', 'No such stop.');
+    const fact =
+      stop.leagueWeek === null || circuit.venueLeagueId === null || this.leagues === null
+        ? null
+        : await this.leagues.weekOf(circuit.venueLeagueId, stop.leagueWeek);
+    return {
+      stopId: stop.id,
+      venueLeagueId: circuit.venueLeagueId,
+      week: stop.leagueWeek,
+      booking:
+        fact === null
+          ? null
+          : {
+              courts: [...fact.units],
+              startsAt: fact.startsAt.toISOString(),
+              endsAt: fact.endsAt.toISOString(),
+            },
+    };
+  }
+
   /** `GET /me/tournament-circuits`: the organizer's own circuits. */
   async mine(actor: TournamentActor): Promise<TournamentCircuitSummary[]> {
     if (!(await this.gate.featureIsOn('tournaments_circuits', actor.flags))) return [];
@@ -229,6 +308,40 @@ export class TournamentCircuitService {
     }
   }
 
+  /** TASK-248b (q1426): the week a stop may name, refused with what is missing. */
+  private async assertWeek(
+    actor: TournamentActor,
+    circuit: CircuitRow,
+    week: number,
+  ): Promise<void> {
+    const refuse = (problem: string, message: string): TournamentRejectedError =>
+      new TournamentRejectedError('league_week_invalid', message, {
+        problem,
+        venueLeagueId: circuit.venueLeagueId,
+        week,
+      });
+    if (circuit.venueLeagueId === null) {
+      throw refuse('no_league', 'Name the circuit’s venue league before a week of it.');
+    }
+    if (this.leagues === null) {
+      throw refuse('unavailable', 'Venue leagues cannot be read here, so no week can be named.');
+    }
+    const league = await this.leagues.leagueFor(circuit.venueLeagueId);
+    if (league?.organizerUserId !== actor.userId || league.status === 'cancelled') {
+      throw refuse('league_invalid', 'The circuit’s venue league is not one you run any more.');
+    }
+    if (week > league.weeks) {
+      throw refuse('no_week', 'The league does not have that many weeks.');
+    }
+    const booked = await this.leagues.weekOf(circuit.venueLeagueId, week);
+    if (booked === null) {
+      throw refuse('not_booked', 'That week’s courts are not booked and accepted by the venue.');
+    }
+    if (booked.units.length === 0) {
+      throw refuse('no_courts', 'That week’s booking holds no courts to play the stop on.');
+    }
+  }
+
   private async viewOf(db: Db, circuit: CircuitRow): Promise<TournamentCircuitView> {
     const stops = await this.circuits.stopsOf(db, circuit.id);
     const finishes = await Promise.all(stops.map(async (stop) => this.finishesOf(db, stop)));
@@ -242,17 +355,22 @@ export class TournamentCircuitService {
       description: circuit.description,
       points: circuit.points,
       venueLeagueId: circuit.venueLeagueId,
-      stops: stops.map((stop, index) => ({
-        id: stop.id,
-        tournamentId: stop.tournamentId,
-        divisionId: stop.divisionId,
-        tournamentTitle: stop.tournamentTitle,
-        divisionName: stop.divisionName,
-        format: stop.format,
-        startsAt: stop.startsAt.toISOString(),
-        tournamentStatus: stop.tournamentStatus,
-        scored: finishes[index] !== null,
-      })),
+      stops: stops.map((stop, index) => {
+        const view: TournamentCircuitStopView = {
+          id: stop.id,
+          tournamentId: stop.tournamentId,
+          divisionId: stop.divisionId,
+          tournamentTitle: stop.tournamentTitle,
+          divisionName: stop.divisionName,
+          format: stop.format,
+          startsAt: stop.startsAt.toISOString(),
+          tournamentStatus: stop.tournamentStatus,
+          scored: finishes[index] !== null,
+        };
+        // TASK-248b (q1426): omitted while the stop names no week.
+        if (stop.leagueWeek !== null) view.leagueWeek = stop.leagueWeek;
+        return view;
+      }),
       table: table.map((row) => ({
         rank: row.rank,
         displayName: row.displayName,

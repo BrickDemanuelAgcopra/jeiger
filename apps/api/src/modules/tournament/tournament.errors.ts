@@ -128,7 +128,13 @@ export type TournamentRefusal =
   /** TASK-248a (q1420): the act is a rotating-partner division's and this one is not. */
   | 'not_rotating'
   /** TASK-248a (q1420): a round is generated only once the one before is final, and only so many. */
-  | 'rotating_round_not_ready';
+  | 'rotating_round_not_ready'
+  /** TASK-248b (q1426): a league week a stop cannot name (`details.problem`). */
+  | 'league_week_invalid'
+  /** TASK-248b (q1426): a stop's match off its league week's courts or window (`details.problems`). */
+  | 'league_week_conflict'
+  /** TASK-248b (q1426): the league week a stop names is not booked, or cannot be read here. */
+  | 'league_week_unavailable';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -152,6 +158,8 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'offline_score_closed',
   'venue_hold_exists',
   'rotating_round_not_ready',
+  'league_week_conflict',
+  'league_week_unavailable',
 ]);
 
 export class TournamentRejectedError extends Error {

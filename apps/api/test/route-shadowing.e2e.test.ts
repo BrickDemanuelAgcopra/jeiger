@@ -151,6 +151,9 @@ describe('the shipped router', () => {
     // TASK-248a: rotating-partner rounds beside the Swiss ones.
     expect(owners('GET tournaments/:p/divisions/:p/rotating')).toEqual(['view']);
     expect(owners('POST tournaments/:p/divisions/:p/rotating/rounds')).toEqual(['generate']);
+    // TASK-248b: the league week a circuit stop is played in.
+    expect(owners('PUT tournament-circuits/:p/stops/:p/league-week')).toEqual(['setStopWeek']);
+    expect(owners('GET tournament-circuits/:p/stops/:p/league-week')).toEqual(['stopWeek']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

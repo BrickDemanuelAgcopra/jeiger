@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import type { MatchSide } from './tournament-rulesets.js';
 import { TournamentFormatSchema } from './tournament-rulesets.js';
+import { courtKey } from './tournament-scoring.js';
 import { TournamentStatusSchema } from './tournament-states.js';
 
 /** The most stops one circuit links, and the longest points schedule. */
@@ -327,6 +328,99 @@ export const TournamentCircuitStopInputSchema = z
   .strict();
 export type TournamentCircuitStopInput = z.infer<typeof TournamentCircuitStopInputSchema>;
 
+/*
+ * ---------------------------------------------------------------------------
+ * A stop played in a venue-league week (TASK-248b, PRD §12 q1424, q1426)
+ * ---------------------------------------------------------------------------
+ */
+
+/** The highest week number a stop may name (the `smallint` column's bound). */
+export const TOURNAMENT_CIRCUIT_LEAGUE_WEEK_MAX = 32_767;
+
+/**
+ * `PUT /tournament-circuits/:id/stops/:stopId/league-week`: the week of the
+ * circuit's venue league the stop is played in, or `null` for none.
+ */
+export const TournamentCircuitStopWeekInputSchema = z
+  .object({ week: z.int().min(1).max(TOURNAMENT_CIRCUIT_LEAGUE_WEEK_MAX).nullable() })
+  .strict();
+export type TournamentCircuitStopWeekInput = z.infer<typeof TournamentCircuitStopWeekInputSchema>;
+
+/**
+ * `GET /tournament-circuits/:id/stops/:stopId/league-week`: the courts and the
+ * window the venue booked for that week, as the restaurant module answers them
+ * (`VENUE_LEAGUE_FACTS.weekOf`); `booking` is `null` when the week is not
+ * booked (or cannot be read here), and then the stop's matches cannot be
+ * scheduled.
+ */
+export const TournamentCircuitLeagueWeekViewSchema = z
+  .object({
+    stopId: IdSchema,
+    venueLeagueId: IdSchema.nullable(),
+    week: z.int().min(1).max(TOURNAMENT_CIRCUIT_LEAGUE_WEEK_MAX).nullable(),
+    booking: z
+      .object({
+        courts: z.array(z.string()),
+        startsAt: IsoDateTimeSchema,
+        endsAt: IsoDateTimeSchema,
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type TournamentCircuitLeagueWeekView = z.infer<typeof TournamentCircuitLeagueWeekViewSchema>;
+
+/** A league week's booked courts and window, as the scheduler reads them. */
+export interface LeagueWeekBooking {
+  readonly week: number;
+  /** The booked units' labels, compared to a match's court by `courtKey`. */
+  readonly courts: readonly string[];
+  /** Epoch milliseconds, half-open: a match ends at or before `endMs`. */
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+/** A scheduled match as the league-week check reads it. */
+export interface LeagueWeekSlot {
+  readonly matchId: string;
+  readonly startMs: number;
+  readonly minutes: number;
+  readonly court: string | null;
+}
+
+export const LEAGUE_WEEK_PROBLEM_KINDS = ['league_week_court', 'league_week_window'] as const;
+export type LeagueWeekProblemKind = (typeof LEAGUE_WEEK_PROBLEM_KINDS)[number];
+
+export interface LeagueWeekProblem {
+  readonly kind: LeagueWeekProblemKind;
+  readonly matchId: string;
+  readonly week: number;
+}
+
+/**
+ * TASK-248b (q1426): what keeps these matches of a stop out of its league
+ * week — a court the week did not book (`league_week_court`), or a match that
+ * starts before the booked window or ends after it (`league_week_window`). A
+ * match with no court yet is checked for its time only. Empty: they fit.
+ */
+export function leagueWeekProblems(
+  slots: readonly LeagueWeekSlot[],
+  booking: LeagueWeekBooking,
+): LeagueWeekProblem[] {
+  const courts = new Set(booking.courts.map(courtKey));
+  return slots.flatMap((slot): LeagueWeekProblem[] => {
+    const problems: LeagueWeekProblem[] = [];
+    if (slot.court !== null && !courts.has(courtKey(slot.court))) {
+      problems.push({ kind: 'league_week_court', matchId: slot.matchId, week: booking.week });
+    }
+    const end = slot.startMs + slot.minutes * 60_000;
+    if (slot.startMs < booking.startMs || end > booking.endMs) {
+      problems.push({ kind: 'league_week_window', matchId: slot.matchId, week: booking.week });
+    }
+    return problems;
+  });
+}
+
 export const TournamentCircuitStopViewSchema = z
   .object({
     id: IdSchema,
@@ -339,6 +433,11 @@ export const TournamentCircuitStopViewSchema = z
     tournamentStatus: TournamentStatusSchema,
     /** The division is finished and its places score. */
     scored: z.boolean(),
+    /**
+     * TASK-248b (q1426): the circuit's venue-league week this stop is played in;
+     * omitted when it names none, so an app built before it still parses the stop.
+     */
+    leagueWeek: z.int().min(1).max(TOURNAMENT_CIRCUIT_LEAGUE_WEEK_MAX).optional(),
   })
   .strict();
 export type TournamentCircuitStopView = z.infer<typeof TournamentCircuitStopViewSchema>;

@@ -28417,6 +28417,43 @@
       }
     }
   },
+  "/api/v1/tournament-circuits/{circuitId}/stops/{stopId}/league-week": {
+    "get": {
+      "operationId": "TournamentCircuitsController_stopWeek_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:circuitId!:string",
+        "path:stopId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "TournamentCircuitsController_setStopWeek_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:circuitId!:string",
+        "path:stopId!:string"
+      ],
+      "requestBody": "application/json:TournamentCircuitStopWeekDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/tournament-rulesets": {
     "get": {
       "operationId": "TournamentRulesetsPublicController_list_v1",

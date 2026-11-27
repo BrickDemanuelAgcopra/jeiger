@@ -25,7 +25,11 @@ import { ConfigStore } from '../config/config-store.service.js';
 import { NotificationsService } from '../notification/notifications.service.js';
 import { PROFILE_NAMES, type ProfileNameLookup } from '../profile/directory/profile-names.port.js';
 import { TournamentStore, type MemberRow, type TournamentRow } from './tournament.store.js';
-import { TournamentMatchStore, type ScoredMatchRow } from './tournament-match.store.js';
+import {
+  TournamentMatchStore,
+  type MatchPartnerRow,
+  type ScoredMatchRow,
+} from './tournament-match.store.js';
 
 /** TASK-244d: how a result became final. */
 export type FinalHow = 'confirmed' | 'auto_confirmed' | 'ruled' | 'corrected';
@@ -384,14 +388,23 @@ export class TournamentNotifier {
     if (match === null) return;
     const division = await this.store.divisionById(db, tournament.id, match.divisionId);
     if (division === null) return;
-    const entryIds = [match.entryA, match.entryB].filter((id): id is string => id !== null);
+    // TASK-248b (q1420): a rotating-partner game's second player on each side
+    // (`tournament_match_partners`) hears its notices like the side's first.
+    const partners = await this.matches.partnersOf(db, [match.id]);
+    const sideEntries = (side: 'a' | 'b'): string[] =>
+      [
+        side === 'a' ? match.entryA : match.entryB,
+        ...partners.filter((partner) => partner.side === side).map((partner) => partner.entryId),
+      ].filter((id): id is string => id !== null);
     const [members, names] = await Promise.all([
-      this.store.membersOf(db, entryIds),
-      this.entryNames(match),
+      this.store.membersOf(db, [...sideEntries('a'), ...sideEntries('b')]),
+      this.entryNames(match, partners),
     ]);
-    const sideUsers = (entryId: string | null): string[] =>
-      entryId === null ? [] : acceptedUsers(members.filter((member) => member.entryId === entryId));
-    const players = [...new Set([...sideUsers(match.entryA), ...sideUsers(match.entryB)])];
+    const sideUsers = (side: 'a' | 'b'): string[] => {
+      const entries = new Set(sideEntries(side));
+      return [...new Set(acceptedUsers(members.filter((member) => entries.has(member.entryId))))];
+    };
+    const players = [...new Set([...sideUsers('a'), ...sideUsers('b')])];
     const matchLabel = `${names.a} vs ${names.b}`;
     const variables = {
       tournamentId: tournament.id,
@@ -405,8 +418,8 @@ export class TournamentNotifier {
       case 'result_to_confirm': {
         if (match.status !== 'awaiting_confirmation' || match.confirmDueAt === null) return;
         let recipients = players;
-        if (match.reportedBySide === 'a') recipients = sideUsers(match.entryB);
-        if (match.reportedBySide === 'b') recipients = sideUsers(match.entryA);
+        if (match.reportedBySide === 'a') recipients = sideUsers('b');
+        if (match.reportedBySide === 'b') recipients = sideUsers('a');
         if (recipients.length === 0) return;
         await this.notifications.trigger({
           templateKey: 'events.tournament_result_to_confirm',
@@ -497,13 +510,23 @@ export class TournamentNotifier {
     }
   }
 
-  private async entryNames(match: ScoredMatchRow): Promise<{ a: string; b: string }> {
+  /** Each side's name; a rotating-partner side names both its players ("Ana & Bo"). */
+  private async entryNames(
+    match: ScoredMatchRow,
+    partners: readonly MatchPartnerRow[] = [],
+  ): Promise<{ a: string; b: string }> {
     const db = this.store.pool;
-    const [a, b] = await Promise.all([
-      match.entryA === null ? null : this.store.entryById(db, match.entryA),
-      match.entryB === null ? null : this.store.entryById(db, match.entryB),
-    ]);
-    return { a: a?.displayName ?? 'To be decided', b: b?.displayName ?? 'To be decided' };
+    const nameOf = async (entryId: string | null): Promise<string | null> =>
+      entryId === null ? null : ((await this.store.entryById(db, entryId))?.displayName ?? null);
+    const sideName = async (side: 'a' | 'b'): Promise<string> => {
+      const first = await nameOf(side === 'a' ? match.entryA : match.entryB);
+      if (first === null) return 'To be decided';
+      const partner = partners.find((row) => row.side === side);
+      const second = partner === undefined ? null : await nameOf(partner.entryId);
+      return second === null ? first : `${first} & ${second}`;
+    };
+    const [a, b] = await Promise.all([sideName('a'), sideName('b')]);
+    return { a, b };
   }
 
   /** Accounts on a standing entry of the tournament, each once. */

@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import {
   PICKLEBALL_USAP_2026_PRESET,
   TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
+  TournamentCircuitLeagueWeekViewSchema,
   TournamentCircuitViewSchema,
   TournamentOfflineReplayViewSchema,
   TournamentRotatingViewSchema,
@@ -47,6 +48,7 @@ import type {
   CircuitInput,
   CircuitRow,
   CircuitStopRow,
+  StopLeagueWeekRow,
   TournamentCircuitStore,
 } from '../../../src/modules/tournament/tournament-circuit.store.js';
 import { TournamentFeeBillService } from '../../../src/modules/tournament/tournament-fee-bill.service.js';
@@ -55,6 +57,7 @@ import {
   type TournamentActor,
 } from '../../../src/modules/tournament/tournament-gate.service.js';
 import { TournamentMatchService } from '../../../src/modules/tournament/tournament-match.service.js';
+import { TournamentNotifier } from '../../../src/modules/tournament/tournament-notifier.service.js';
 import { matchesLockKey } from '../../../src/modules/tournament/tournament-match.store.js';
 import { TournamentOfflineScoreService } from '../../../src/modules/tournament/tournament-offline.service.js';
 import type {
@@ -146,8 +149,13 @@ class FakeOfflineStore {
 
 class FakeCircuitStore {
   readonly circuits = new Map<string, CircuitRow>();
-  readonly stops: { id: string; circuitId: string; tournamentId: string; divisionId: string }[] =
-    [];
+  readonly stops: {
+    id: string;
+    circuitId: string;
+    tournamentId: string;
+    divisionId: string;
+    leagueWeek: number | null;
+  }[] = [];
 
   constructor(private readonly base: FakeTournamentStore) {}
 
@@ -211,8 +219,40 @@ class FakeCircuitStore {
       return null;
     }
     const id = randomUUID();
-    this.stops.push({ id, circuitId, tournamentId, divisionId });
+    this.stops.push({ id, circuitId, tournamentId, divisionId, leagueWeek: null });
     return id;
+  }
+
+  async setStopWeek(
+    _db: Db,
+    circuitId: string,
+    stopId: string,
+    week: number | null,
+  ): Promise<boolean> {
+    const stop = this.stops.find((s) => s.id === stopId && s.circuitId === circuitId);
+    if (stop === undefined) return false;
+    stop.leagueWeek = week;
+    return true;
+  }
+
+  async clearStopWeeks(_db: Db, circuitId: string): Promise<void> {
+    for (const stop of this.stops) if (stop.circuitId === circuitId) stop.leagueWeek = null;
+  }
+
+  async leagueWeeksOf(_db: Db, divisionIds: readonly string[]): Promise<StopLeagueWeekRow[]> {
+    return this.stops.flatMap((stop) =>
+      stop.leagueWeek === null || !divisionIds.includes(stop.divisionId)
+        ? []
+        : [
+            {
+              stopId: stop.id,
+              circuitId: stop.circuitId,
+              divisionId: stop.divisionId,
+              venueLeagueId: this.circuits.get(stop.circuitId)?.venueLeagueId ?? null,
+              leagueWeek: stop.leagueWeek,
+            },
+          ],
+    );
   }
 
   async deleteStop(_db: Db, circuitId: string, stopId: string): Promise<boolean> {
@@ -235,7 +275,23 @@ class ScriptedResolver {
   }
 }
 
+/** TASK-248b: a league week's accepted booking, as the restaurant module's port answers it. */
+interface BookedWeek {
+  readonly units: readonly string[];
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+}
+
 interface Harness {
+  readonly weeks: Map<string, BookedWeek>;
+  readonly notifications: {
+    templateKey: string;
+    recipients: { userId: string }[];
+    variables?: Record<string, unknown>;
+  }[];
+  /** The notices the services decided (the match service's notifier). */
+  readonly decided: FakeNotifier;
+  readonly notifier: TournamentNotifier;
   readonly store: FakeTournamentStore;
   readonly matchStore: FakeMatchStore;
   readonly offlineStore: FakeOfflineStore;
@@ -251,7 +307,10 @@ interface Harness {
   readonly rotating: TournamentRotatingService;
 }
 
-function harness(): Harness {
+/** `<leagueId>:<week>` — the key of `Harness.weeks`. */
+const weekKey = (leagueId: string, week: number): string => `${leagueId}:${String(week)}`;
+
+function harness(options: { readonly leaguePort?: boolean } = {}): Harness {
   const store = new FakeTournamentStore();
   store.seedRuleset({
     sport: 'pickleball',
@@ -325,6 +384,31 @@ function harness(): Harness {
     notifier.asNotifier(),
   );
   const matchStore = new FakeMatchStore(store);
+  const circuitStore = new FakeCircuitStore(store);
+  // League id → its organizer, and `<league>:<week>` → that week's booking, as the
+  // restaurant module's port answers them.
+  const leagues = new Map<string, string>();
+  const weeks = new Map<string, BookedWeek>();
+  const leaguePort = {
+    leagueFor: async (leagueId: string) => {
+      const organizerUserId = leagues.get(leagueId);
+      return organizerUserId === undefined
+        ? null
+        : {
+            leagueId,
+            seriesId: randomUUID(),
+            businessId: randomUUID(),
+            organizerUserId,
+            status: 'active' as const,
+            weeks: 8,
+          };
+    },
+    weekOf: async (leagueId: string, week: number) => {
+      const booked = weeks.get(weekKey(leagueId, week));
+      return booked === undefined ? null : { leagueId, week, ...booked };
+    },
+  };
+  const port = options.leaguePort === false ? null : leaguePort;
   const matches = new TournamentMatchService(
     store.asStore(),
     matchStore.asStore(),
@@ -332,6 +416,22 @@ function harness(): Harness {
     config as never,
     notifier.asNotifier(),
     null,
+    circuitStore.asStore(),
+    port,
+  );
+  // TASK-248b: the real notifier over the fakes, recording what it enqueues.
+  const notifications: Harness['notifications'] = [];
+  const realNotifier = new TournamentNotifier(
+    store.asStore(),
+    {
+      trigger: async (trigger: Harness['notifications'][number]) => {
+        notifications.push(trigger);
+        return { notificationId: randomUUID(), enqueued: 1 };
+      },
+    } as never,
+    config as never,
+    names as never,
+    matchStore.asStore(),
   );
   const swiss = new TournamentSwissService(store.asStore(), matchStore.asStore(), gate);
   const offlineStore = new FakeOfflineStore();
@@ -342,9 +442,6 @@ function harness(): Harness {
     matches,
     gate,
   );
-  const circuitStore = new FakeCircuitStore(store);
-  // League id → its organizer, as the restaurant module's port answers it.
-  const leagues = new Map<string, string>();
   const rotating = new TournamentRotatingService(store.asStore(), matchStore.asStore(), gate);
   const circuits = new TournamentCircuitService(
     circuitStore.asStore(),
@@ -354,23 +451,13 @@ function harness(): Harness {
     rotating,
     // TASK-248a: no aggregate stop is linked in this suite.
     { aggregatePlacesOf: async () => null } as never,
-    {
-      leagueFor: async (leagueId: string) => {
-        const organizerUserId = leagues.get(leagueId);
-        return organizerUserId === undefined
-          ? null
-          : {
-              leagueId,
-              seriesId: randomUUID(),
-              businessId: randomUUID(),
-              organizerUserId,
-              status: 'active' as const,
-              weeks: 8,
-            };
-      },
-    },
+    port,
   );
   return {
+    weeks,
+    notifications,
+    decided: notifier,
+    notifier: realNotifier,
     store,
     matchStore,
     offlineStore,
@@ -979,5 +1066,309 @@ describe('season circuits (TRN-3, q1400, q1401)', () => {
     h.flags.delete('tournaments_circuits');
     expect((await rejection(async () => h.circuits.view(circuit.id, {}))).reason).toBe('not_found');
     expect(await h.circuits.mine(actor(ORGANIZER))).toEqual([]);
+  });
+});
+
+/* ------------------------------------------------- TASK-248b (q1420, q1426) */
+
+/** TASK-248b: an instant `minutes` after 15:00 UTC on the tournament day. */
+const AT = (minutes: number): Date =>
+  new Date(Date.parse('2027-02-06T15:00:00.000Z') + minutes * 60_000);
+
+/**
+ * TASK-248b: one tournament with a rotating-partner division and a round robin,
+ * the same four players entered in both, drawn.
+ */
+async function mixerAndPool(
+  h: Harness,
+): Promise<{ id: string; rotatingId: string; poolId: string }> {
+  const players = PLAYERS.slice(0, 4);
+  const created = await h.organizer.create(actor(ORGANIZER), {
+    sport: 'pickleball',
+    title: 'Mixer and pool',
+    region: 'US',
+    currency: 'USD',
+    timezone: 'America/New_York',
+    startsAt: new Date('2027-02-06T14:00:00.000Z'),
+    endsAt: new Date('2027-02-06T23:00:00.000Z'),
+    rulesetId: [...h.store.rulesets.values()][0]?.id ?? '',
+  });
+  await h.organizer.addDivision(actor(ORGANIZER), created.id, {
+    entryKind: 'singles',
+    capacity: 16,
+    entryFeeMinor: 0,
+    name: 'Mixer',
+    format: 'rotating_partners',
+    formatSettings: ROTATING(1),
+  });
+  const view = await h.organizer.addDivision(actor(ORGANIZER), created.id, {
+    entryKind: 'singles',
+    capacity: 16,
+    entryFeeMinor: 0,
+    name: 'Pool',
+    format: 'round_robin',
+    formatSettings: NO_POOLS,
+  });
+  const rotatingId = view.divisions.find((d) => d.name === 'Mixer')?.id ?? '';
+  const poolId = view.divisions.find((d) => d.name === 'Pool')?.id ?? '';
+  await h.organizer.publish(actor(ORGANIZER), created.id, new Date('2026-12-01T12:00:00.000Z'));
+  await h.organizer.openRegistration(actor(ORGANIZER), created.id);
+  for (const divisionId of [rotatingId, poolId]) {
+    for (const player of players) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      await h.registration.register(
+        { userId: player, flags: { userId: player } },
+        created.id,
+        divisionId,
+        {},
+        new Date('2026-12-02T12:00:00.000Z'),
+      );
+    }
+  }
+  await h.organizer.closeRegistration(actor(ORGANIZER), created.id);
+  await h.organizer.lockDraw(actor(ORGANIZER), created.id, new Date('2026-12-03T12:00:00.000Z'));
+  return { id: created.id, rotatingId, poolId };
+}
+
+describe('a rotating game’s partners in its notices and the schedule (TASK-248b, q1420)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  it('never puts a partner on two courts at once', async () => {
+    const t = await mixerAndPool(h);
+    const round = await h.rotating.generateRound(actor(ORGANIZER), t.id, t.rotatingId);
+    const [game] = round.schedule[0]?.games ?? [];
+    if (game === undefined) throw new Error('four players make one game');
+    const partnerA = playerOf(h, game.teamA[1].entryId);
+    const partnerB = playerOf(h, game.teamB[1].entryId);
+    await h.matches.schedule(actor(ORGANIZER), t.id, [
+      { matchId: game.matchId, courtLabel: 'Court 1', scheduledAt: AT(0) },
+    ]);
+    // The pool match between the two partners alone: neither is an entry of the game.
+    const pool = await h.matchStore.matchesOfDivision(DB, t.poolId);
+    const partnersOnly = pool.find((row) => {
+      const users = new Set([playerOf(h, row.entryA), playerOf(h, row.entryB)]);
+      return users.has(partnerA) && users.has(partnerB);
+    });
+    if (partnersOnly === undefined) throw new Error('a round robin of four plays every pair');
+    const refused = await rejection(async () =>
+      h.matches.schedule(actor(ORGANIZER), t.id, [
+        { matchId: partnersOnly.id, courtLabel: 'Court 2', scheduledAt: AT(10) },
+      ]),
+    );
+    expect(refused.reason).toBe('schedule_conflict');
+    const problems = refused.details['problems'] as { kind: string; userId?: string }[];
+    expect(
+      problems
+        .filter((problem) => problem.kind === 'player_overlap')
+        .map((problem) => problem.userId)
+        .toSorted(),
+    ).toEqual([partnerA, partnerB].toSorted());
+    // Later, past the rest, the same match fits.
+    const [placed] = await h.matches.schedule(actor(ORGANIZER), t.id, [
+      { matchId: partnersOnly.id, courtLabel: 'Court 2', scheduledAt: AT(120) },
+    ]);
+    expect(placed?.status).toBe('scheduled');
+  });
+
+  it('tells all four players a game is scheduled and final, and the other side’s pair to confirm', async () => {
+    const t = await mixerAndPool(h);
+    const round = await h.rotating.generateRound(actor(ORGANIZER), t.id, t.rotatingId);
+    const [game] = round.schedule[0]?.games ?? [];
+    if (game === undefined) throw new Error('four players make one game');
+    const sideA = [game.teamA[0], game.teamA[1]].map((p) => playerOf(h, p.entryId));
+    const sideB = [game.teamB[0], game.teamB[1]].map((p) => playerOf(h, p.entryId));
+    const recipientsOf = (templateKey: string): string[] =>
+      (h.notifications.find((row) => row.templateKey === templateKey)?.recipients ?? [])
+        .map((recipient) => recipient.userId)
+        .toSorted();
+
+    await h.matches.schedule(actor(ORGANIZER), t.id, [
+      { matchId: game.matchId, courtLabel: 'Court 1', scheduledAt: AT(0) },
+    ]);
+    await h.notifier.send(h.decided.sent.filter((notice) => notice.kind === 'match_scheduled'));
+    expect(recipientsOf('events.tournament_match_scheduled')).toEqual(
+      [...sideA, ...sideB].toSorted(),
+    );
+    // Each side is named by both its players.
+    expect(String(h.notifications[0]?.variables?.['matchLabel'])).toMatch(/ & .* vs .* & /u);
+
+    // Side B's second player reports: both of side A are asked to confirm.
+    await h.matches.report(actor(sideB[1] ?? ''), t.id, game.matchId, winBy('b'), NOW);
+    await h.notifier.send(h.decided.sent.filter((notice) => notice.kind === 'result_to_confirm'));
+    expect(recipientsOf('events.tournament_result_to_confirm')).toEqual(sideA.toSorted());
+
+    await h.matches.confirm(actor(sideA[1] ?? ''), t.id, game.matchId, NOW);
+    await h.notifier.send(h.decided.sent.filter((notice) => notice.kind === 'result_final'));
+    expect(recipientsOf('events.tournament_result_final')).toEqual([...sideA, ...sideB].toSorted());
+  });
+});
+
+describe('a circuit stop played in a venue-league week (TASK-248b, q1424, q1426)', () => {
+  let h: Harness;
+  let league: string;
+  const BOOKED: BookedWeek = {
+    units: ['Court 1', 'Court 2'],
+    startsAt: AT(0),
+    endsAt: AT(180),
+  };
+  beforeEach(() => {
+    h = harness();
+    league = randomUUID();
+    h.leagues.set(league, ORGANIZER);
+  });
+
+  /** A circuit on `league` with one round-robin stop of three players. */
+  async function stopOnLeague(): Promise<{
+    circuitId: string;
+    stopId: string;
+    t: { id: string; divisionId: string };
+  }> {
+    const circuit = await h.circuits.create(actor(ORGANIZER), input(league));
+    const t = await drawn(h, 'round_robin', NO_POOLS, PLAYERS.slice(0, 3));
+    const view = await h.circuits.addStop(actor(ORGANIZER), circuit.id, {
+      tournamentId: t.id,
+      divisionId: t.divisionId,
+    });
+    return { circuitId: circuit.id, stopId: view.stops[0]?.id ?? '', t };
+  }
+
+  it('names a week the venue booked with courts, and refuses one it cannot', async () => {
+    const { circuitId, stopId } = await stopOnLeague();
+    const problemOf = async (week: number): Promise<unknown> => {
+      const refused = await rejection(async () =>
+        h.circuits.setStopWeek(actor(ORGANIZER), circuitId, stopId, week),
+      );
+      expect(refused.reason).toBe('league_week_invalid');
+      return refused.details['problem'];
+    };
+    expect(await problemOf(9)).toBe('no_week');
+    expect(await problemOf(2)).toBe('not_booked');
+    h.weeks.set(weekKey(league, 2), { ...BOOKED, units: [] });
+    expect(await problemOf(2)).toBe('no_courts');
+    h.weeks.set(weekKey(league, 2), BOOKED);
+
+    const named = TournamentCircuitViewSchema.parse(
+      await h.circuits.setStopWeek(actor(ORGANIZER), circuitId, stopId, 2),
+    );
+    expect(named.stops[0]?.leagueWeek).toBe(2);
+    expect(
+      TournamentCircuitLeagueWeekViewSchema.parse(
+        await h.circuits.stopWeek(actor(ORGANIZER), circuitId, stopId),
+      ),
+    ).toEqual({
+      stopId,
+      venueLeagueId: league,
+      week: 2,
+      booking: {
+        courts: ['Court 1', 'Court 2'],
+        startsAt: AT(0).toISOString(),
+        endsAt: AT(180).toISOString(),
+      },
+    });
+    // Only the organizer: anybody else gets the missing circuit's 404.
+    const elsewhere = await rejection(async () =>
+      h.circuits.stopWeek(actor(OUTSIDER), circuitId, stopId),
+    );
+    expect(elsewhere.reason).toBe('not_found');
+
+    // Moving the circuit to another league clears the week it numbered.
+    const other = randomUUID();
+    h.leagues.set(other, ORGANIZER);
+    const moved = await h.circuits.update(actor(ORGANIZER), circuitId, input(other));
+    expect(moved.stops[0]).not.toHaveProperty('leagueWeek');
+
+    // A circuit with no league names no week.
+    const bare = await h.circuits.create(actor(ORGANIZER), input());
+    const t = await drawn(h, 'round_robin', NO_POOLS, PLAYERS.slice(0, 2));
+    const linked = await h.circuits.addStop(actor(ORGANIZER), bare.id, {
+      tournamentId: t.id,
+      divisionId: t.divisionId,
+    });
+    const noLeague = await rejection(async () =>
+      h.circuits.setStopWeek(actor(ORGANIZER), bare.id, linked.stops[0]?.id ?? '', 1),
+    );
+    expect(noLeague.details).toMatchObject({ problem: 'no_league' });
+  });
+
+  it('clears a week with null, and the stop reads as before', async () => {
+    const { circuitId, stopId } = await stopOnLeague();
+    h.weeks.set(weekKey(league, 2), BOOKED);
+    await h.circuits.setStopWeek(actor(ORGANIZER), circuitId, stopId, 2);
+    const cleared = await h.circuits.setStopWeek(actor(ORGANIZER), circuitId, stopId, null);
+    expect(cleared.stops[0]).not.toHaveProperty('leagueWeek');
+    expect((await h.circuits.stopWeek(actor(ORGANIZER), circuitId, stopId)).booking).toBeNull();
+  });
+
+  it('holds the stop’s matches to the week’s courts and window', async () => {
+    const { circuitId, stopId, t } = await stopOnLeague();
+    h.weeks.set(weekKey(league, 2), BOOKED);
+    await h.circuits.setStopWeek(actor(ORGANIZER), circuitId, stopId, 2);
+    const [first, second] = await h.matchStore.matchesOfDivision(DB, t.divisionId);
+    if (first === undefined || second === undefined) {
+      throw new Error('three players, three matches');
+    }
+
+    const offCourt = await rejection(async () =>
+      h.matches.schedule(actor(ORGANIZER), t.id, [
+        { matchId: first.id, courtLabel: 'Court 3', scheduledAt: AT(0) },
+      ]),
+    );
+    expect(offCourt.reason).toBe('league_week_conflict');
+    expect(offCourt.details['problems']).toEqual([
+      { kind: 'league_week_court', matchId: first.id, week: 2 },
+    ]);
+    const early = await rejection(async () =>
+      h.matches.schedule(actor(ORGANIZER), t.id, [
+        { matchId: first.id, courtLabel: 'court 1', scheduledAt: AT(-30) },
+      ]),
+    );
+    expect(early.details['problems']).toEqual([
+      { kind: 'league_week_window', matchId: first.id, week: 2 },
+    ]);
+    const [placed] = await h.matches.schedule(actor(ORGANIZER), t.id, [
+      { matchId: first.id, courtLabel: 'court 1', scheduledAt: AT(0) },
+    ]);
+    expect(placed).toMatchObject({ status: 'scheduled', courtLabel: 'court 1' });
+
+    // The venue's booking no longer stands: the stop's courts are unknown, so nothing is guessed.
+    h.weeks.delete(weekKey(league, 2));
+    const unbooked = await rejection(async () =>
+      h.matches.schedule(actor(ORGANIZER), t.id, [
+        { matchId: second.id, courtLabel: 'Court 2', scheduledAt: AT(60) },
+      ]),
+    );
+    expect(unbooked.reason).toBe('league_week_unavailable');
+    expect(unbooked.details['stops']).toEqual([{ stopId, circuitId, week: 2 }]);
+  });
+
+  it('refuses to name or use a week where the league port is absent', async () => {
+    h = harness({ leaguePort: false });
+    const circuit = await h.circuits.create(actor(ORGANIZER), input());
+    const t = await drawn(h, 'round_robin', NO_POOLS, PLAYERS.slice(0, 3));
+    const view = await h.circuits.addStop(actor(ORGANIZER), circuit.id, {
+      tournamentId: t.id,
+      divisionId: t.divisionId,
+    });
+    const stopId = view.stops[0]?.id ?? '';
+    // A league link written while the port was there (the row as a rollback might leave it).
+    const row = h.circuitStore.circuits.get(circuit.id);
+    if (row === undefined) throw new Error('the circuit was stored');
+    h.circuitStore.circuits.set(circuit.id, { ...row, venueLeagueId: league });
+    const named = await rejection(async () =>
+      h.circuits.setStopWeek(actor(ORGANIZER), circuit.id, stopId, 2),
+    );
+    expect(named.details).toMatchObject({ problem: 'unavailable' });
+
+    await h.circuitStore.setStopWeek(DB, circuit.id, stopId, 2);
+    const [match] = await h.matchStore.matchesOfDivision(DB, t.divisionId);
+    const refused = await rejection(async () =>
+      h.matches.schedule(actor(ORGANIZER), t.id, [
+        { matchId: match?.id ?? '', courtLabel: 'Court 1', scheduledAt: AT(0) },
+      ]),
+    );
+    expect(refused.reason).toBe('league_week_unavailable');
   });
 });

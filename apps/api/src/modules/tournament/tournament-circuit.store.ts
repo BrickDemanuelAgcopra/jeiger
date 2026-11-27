@@ -38,6 +38,17 @@ export interface CircuitStopRow {
   readonly format: TournamentFormat;
   readonly startsAt: Date;
   readonly tournamentStatus: TournamentStatus;
+  /** TASK-248b (q1426): the circuit's venue-league week the stop is played in, or `null`. */
+  readonly leagueWeek: number | null;
+}
+
+/** TASK-248b (q1426): a stop that names a league week, as the scheduler reads it. */
+export interface StopLeagueWeekRow {
+  readonly stopId: string;
+  readonly circuitId: string;
+  readonly divisionId: string;
+  readonly venueLeagueId: string | null;
+  readonly leagueWeek: number;
 }
 
 export interface CircuitInput {
@@ -77,6 +88,10 @@ function stopOf(raw: Raw): CircuitStopRow {
     format: TournamentFormatSchema.parse(raw['format']),
     startsAt: new Date(raw['starts_at'] as string | Date),
     tournamentStatus: TournamentStatusSchema.parse(raw['status']),
+    leagueWeek:
+      raw['league_week'] === null || raw['league_week'] === undefined
+        ? null
+        : Number(raw['league_week']),
   };
 }
 
@@ -159,7 +174,7 @@ export class TournamentCircuitStore {
   async stopsOf(db: Db, circuitId: string): Promise<CircuitStopRow[]> {
     const rows = (await db.query(
       `SELECT s.id, s.circuit_id, s.tournament_id, s.division_id, t.title, d.name AS division_name,
-              d.format, t.starts_at, t.status
+              d.format, t.starts_at, t.status, s.league_week
          FROM tournament_circuit_stops s
          JOIN tournaments t ON t.id = s.tournament_id
          JOIN tournament_divisions d ON d.id = s.division_id
@@ -196,5 +211,58 @@ export class TournamentCircuitStore {
       [stopId, circuitId],
     )) as Raw[];
     return Number(rows[0]?.['n'] ?? 0) > 0;
+  }
+
+  /**
+   * TASK-248b (q1426): names (or, with `null`, clears) the league week a stop
+   * is played in; `false` when the circuit has no such stop.
+   */
+  async setStopWeek(
+    db: Db,
+    circuitId: string,
+    stopId: string,
+    week: number | null,
+  ): Promise<boolean> {
+    const rows = (await db.query(
+      `WITH changed AS (
+         UPDATE tournament_circuit_stops SET league_week = $3
+          WHERE id = $1 AND circuit_id = $2
+          RETURNING 1)
+       SELECT count(*)::int AS n FROM changed`,
+      [stopId, circuitId, week],
+    )) as Raw[];
+    return Number(rows[0]?.['n'] ?? 0) > 0;
+  }
+
+  /** TASK-248b (q1426): a circuit's league changed, so no stop names a week of it. */
+  async clearStopWeeks(db: Db, circuitId: string): Promise<void> {
+    await db.query(
+      `UPDATE tournament_circuit_stops SET league_week = NULL
+        WHERE circuit_id = $1 AND league_week IS NOT NULL`,
+      [circuitId],
+    );
+  }
+
+  /**
+   * TASK-248b (q1426): every stop of these divisions that names a league week,
+   * with its circuit's league — what the scheduler holds a stop's matches to.
+   */
+  async leagueWeeksOf(db: Db, divisionIds: readonly string[]): Promise<StopLeagueWeekRow[]> {
+    if (divisionIds.length === 0) return [];
+    const rows = (await db.query(
+      `SELECT s.id, s.circuit_id, s.division_id, c.venue_league_id, s.league_week
+         FROM tournament_circuit_stops s
+         JOIN tournament_circuits c ON c.id = s.circuit_id
+        WHERE s.division_id = ANY($1::uuid[]) AND s.league_week IS NOT NULL
+        ORDER BY s.division_id, s.id`,
+      [[...divisionIds]],
+    )) as Raw[];
+    return rows.map((raw) => ({
+      stopId: String(raw['id']),
+      circuitId: String(raw['circuit_id']),
+      divisionId: String(raw['division_id']),
+      venueLeagueId: strOrNull(raw['venue_league_id']),
+      leagueWeek: Number(raw['league_week']),
+    }));
   }
 }

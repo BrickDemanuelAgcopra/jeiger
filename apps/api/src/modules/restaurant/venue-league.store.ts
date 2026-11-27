@@ -48,6 +48,13 @@ export interface VenueLeagueWeekRow {
   readonly currency: string | null;
 }
 
+/** TASK-248b (q1426): a league week's accepted booking — its slot and its units' labels. */
+export interface VenueLeagueBookedWeek {
+  readonly slotStart: Date;
+  readonly slotEnd: Date;
+  readonly unitLabels: string[];
+}
+
 export interface NewVenueLeague {
   readonly seriesId: string;
   readonly businessId: string;
@@ -264,6 +271,38 @@ export class VenueLeagueStore {
       [leagueId],
     );
     return rows.map(weekOf);
+  }
+
+  /**
+   * TASK-248b (q1426): week `weekNo` of a league that is not cancelled, when its
+   * booking stands `accepted` — the slot and the booked units' labels in layout
+   * order (`position`, then label); `null` otherwise. Read for the tournament
+   * module through `VENUE_LEAGUE_FACTS.weekOf`; nothing here is written.
+   */
+  async bookedWeek(leagueId: string, weekNo: number): Promise<VenueLeagueBookedWeek | null> {
+    const rows = await this.dataSource.manager.query<
+      { slot_start: Date; slot_end: Date; labels: string[] | null }[]
+    >(
+      `SELECT b.slot_start, b.slot_end,
+              array_agg(u.label ORDER BY u.position, u.label) FILTER (WHERE u.id IS NOT NULL)
+                AS labels
+         FROM venue_league_weeks w
+         JOIN venue_leagues l ON l.id = w.league_id
+         JOIN venue_bookings b ON b.id = w.booking_id
+         LEFT JOIN venue_booking_units bu ON bu.booking_id = b.id
+         LEFT JOIN venue_units u ON u.id = bu.unit_id
+        WHERE w.league_id = $1 AND w.week_no = $2
+          AND l.status <> 'cancelled' AND b.status = 'accepted'
+        GROUP BY b.id, b.slot_start, b.slot_end`,
+      [leagueId, weekNo],
+    );
+    const row = rows[0];
+    if (row === undefined) return null;
+    return {
+      slotStart: new Date(row.slot_start),
+      slotEnd: new Date(row.slot_end),
+      unitLabels: row.labels ?? [],
+    };
   }
 
   /**
