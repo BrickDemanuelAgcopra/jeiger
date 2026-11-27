@@ -78,7 +78,7 @@ export function startListWindow(
   if (shotgun) {
     return { startsAt: new Date(first), endsAt: new Date(first + roundMinutes * MS_PER_MINUTE) };
   }
-  let gap = intervalMinutes * MS_PER_MINUTE;
+  let gap = times.length > 1 ? Number.POSITIVE_INFINITY : intervalMinutes * MS_PER_MINUTE;
   for (let index = 1; index < times.length; index += 1) {
     gap = Math.min(gap, (times[index] ?? 0) - (times[index - 1] ?? 0));
   }

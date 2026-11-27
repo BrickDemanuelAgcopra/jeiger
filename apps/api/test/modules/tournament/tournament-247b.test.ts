@@ -137,7 +137,7 @@ describe('the golf match card (q1408, q1409)', () => {
     // Indexes 10 and 15 on the neutral course: Course Handicaps 10 and 15; singles 100 %
     // of the difference → 0 and 5. Side b receives a stroke on SI 1–5 (holes 1–5).
     // Holes 1–5: a 4, b 5 net 4 → halved. Holes 6–8: a 4, b 5 (no stroke) → a.
-    // Holes 9–18 halved: a 3 up after 18 → "3 up", 18 holes, no extra.
+    // Holes 9–16 halved: a 3 up with two to play after the 16th → "3&2", no extra.
     const b = [5, 5, 5, 5, 5, 5, 5, 5, ...fours(10)];
     const state = golfMatchCardState(
       NEUTRAL,
@@ -149,7 +149,7 @@ describe('the golf match card (q1408, q1409)', () => {
     );
     expect(state.strokesA).toEqual([0]);
     expect(state.strokesB).toEqual([5]);
-    expect(state.decision.round.result).toBe('3 up');
+    expect(state.decision.round.result).toBe('3&2');
     expect(state.decision.holesWon).toEqual({ a: 3, b: 0 });
     expect(state.decision.winner).toBe('a');
   });
@@ -165,7 +165,8 @@ describe('the golf match card (q1408, q1409)', () => {
 
 describe('the window a start list asks for (q1412)', () => {
   it('runs tee times from the first to the last plus the gap between groups', () => {
-    // 13:00, 13:10, 13:20 (two players at 13:20): gap 10 → 13:00–13:30.
+    // 13:00, 13:10, 13:20 (two players at 13:20): the groups' gap is 10 (the ruleset's
+    // 8 applies only to a lone tee time) → 13:00–13:30.
     expect(startListWindow([at(0), at(10), at(20), at(20)], false, 8, 270)).toEqual({
       startsAt: at(0),
       endsAt: at(30),
