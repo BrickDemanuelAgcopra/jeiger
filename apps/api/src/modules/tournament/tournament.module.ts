@@ -30,6 +30,11 @@
  * (`TournamentOfflineScoreService`) and season circuits
  * (`TournamentCircuitService`, which reads a venue league through the
  * restaurant module's `@Global()` `VENUE_LEAGUE_FACTS` port, optionally).
+ *
+ * TASK-247b: golf match-play cards (`TournamentGolfMatchService`, through the
+ * match service's write lock) and a round's tee sheet held at the course
+ * (`TournamentVenueHoldService`, through the restaurant module's `@Global()`
+ * `VENUE_TOURNAMENT_HOLDS` port, optionally — absent, the act is refused).
  */
 
 import { Module } from '@nestjs/common';
@@ -73,6 +78,10 @@ import {
   TournamentScorecardsController,
 } from './tournament-scorecards.controller.js';
 import { TournamentsController } from './tournaments.controller.js';
+import { TournamentGolfMatchController } from './tournament-golf-match.controller.js';
+import { TournamentGolfMatchService } from './tournament-golf-match.service.js';
+import { TournamentGolfMatchStore } from './tournament-golf-match.store.js';
+import { TournamentVenueHoldService } from './tournament-venue-hold.service.js';
 import {
   MeTournamentCircuitsController,
   TournamentCircuitsController,
@@ -105,6 +114,8 @@ import { TournamentSwissService } from './tournament-swiss.service.js';
     // TASK-247: golf and bowling — courses, start lists, cards, the stepladder, leaderboards.
     TournamentScorecardsController,
     TournamentLeaderboardPublicController,
+    // TASK-247b: golf match-play cards and a round's tee sheet held at the course.
+    TournamentGolfMatchController,
     // TASK-248: Swiss rounds, offline score replay and season circuits.
     TournamentSwissController,
     TournamentSwissPublicController,
@@ -136,6 +147,10 @@ import { TournamentSwissService } from './tournament-swiss.service.js';
     // TASK-247: aggregate divisions (golf, bowling).
     TournamentScorecardStore,
     TournamentScorecardService,
+    // TASK-247b (q1408-q1413): golf match play, and the restaurant's tee-sheet port (optional).
+    TournamentGolfMatchStore,
+    TournamentGolfMatchService,
+    TournamentVenueHoldService,
     // TASK-248 (q1396-q1402): Swiss pairing, offline replay and circuits.
     TournamentSwissService,
     TournamentOfflineStore,

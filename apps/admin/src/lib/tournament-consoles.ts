@@ -282,6 +282,9 @@ export const SETTINGS_LABELS: Readonly<Record<string, string>> = {
   perPair: 'Bowlers on a pair of lanes',
   movePairsEachGame: 'Pairs moved right after each game',
   stepladderFinalists: 'Stepladder finalists',
+  // TASK-247b (q1408, q1411): optional, left out when empty.
+  matchPlay: 'Match play (JSON; empty for none)',
+  teamFormat: 'Team format (none = Baker)',
 };
 
 export type ChoiceValue = string | number;
@@ -293,6 +296,8 @@ export type SettingsField =
       readonly name: string;
       readonly options: readonly ChoiceValue[];
       readonly nullable: boolean;
+      /** TASK-247b (q1378): an optional field — "None" leaves it out of the settings. */
+      readonly optional?: true;
     }
   | {
       readonly kind: 'number';
@@ -309,7 +314,12 @@ export type SettingsField =
       readonly minItems: number;
     }
   | { readonly kind: 'boolean'; readonly name: string }
-  | { readonly kind: 'json'; readonly name: string };
+  | {
+      readonly kind: 'json';
+      readonly name: string;
+      /** TASK-247b (q1378): an optional field — an empty box leaves it out of the settings. */
+      readonly optional?: true;
+    };
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -354,9 +364,17 @@ function numberOrUndefined(value: unknown): number | undefined {
   return typeof value === 'number' && Math.abs(value) < Number.MAX_SAFE_INTEGER ? value : undefined;
 }
 
-function fieldOf(name: string, property: Json): SettingsField {
+function fieldOf(name: string, property: Json, required: boolean): SettingsField {
   const { node, nullable } = withoutNull(property);
   const literals = literalsOf(node);
+  // TASK-247b (q1378): an optional field (golf's `matchPlay`, bowling's `teamFormat`) is
+  // omitted when it has its old meaning, so its control may be left empty — never fixed,
+  // and never sent as `null`, which the strict schema refuses.
+  if (!required) {
+    return literals === undefined
+      ? { kind: 'json', name, optional: true }
+      : { kind: 'choice', name, options: literals, nullable: true, optional: true };
+  }
   if (literals !== undefined) {
     return literals.length === 1 && !nullable && isChoice(node['const'])
       ? { kind: 'fixed', name, value: literals[0] as ChoiceValue }
@@ -404,8 +422,9 @@ export function settingsFieldsOf(schema: z.ZodType): readonly SettingsField[] {
   const exported = z.toJSONSchema(schema) as Json;
   const properties = exported['properties'];
   if (!isObject(properties)) return [];
+  const required = Array.isArray(exported['required']) ? exported['required'] : [];
   return Object.entries(properties).map(([name, property]) =>
-    fieldOf(name, isObject(property) ? property : {}),
+    fieldOf(name, isObject(property) ? property : {}, required.includes(name)),
   );
 }
 
@@ -542,6 +561,10 @@ export function settingsFromForm(
         }
         break;
       }
+    }
+    // TASK-247b (q1378): an optional field left empty is left out, never sent as `null`.
+    if ('optional' in field && field.optional === true && settings[field.name] === null) {
+      delete settings[field.name];
     }
   }
   return settings;

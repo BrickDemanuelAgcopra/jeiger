@@ -17,8 +17,16 @@ export class VenueBookingRow {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ name: 'event_id', type: 'uuid' })
-  eventId!: string;
+  /**
+   * The event the booking is for. TASK-247b (q1412): `null` for a tournament's
+   * booking — exactly one of `eventId`, `tournamentId` is set (CHECK).
+   */
+  @Column({ name: 'event_id', type: 'uuid', nullable: true })
+  eventId!: string | null;
+
+  /** TASK-247b (q1412): the tournament a booking holds a round's tee times for; no foreign key. */
+  @Column({ name: 'tournament_id', type: 'uuid', nullable: true })
+  tournamentId!: string | null;
 
   @Column({ name: 'business_id', type: 'uuid' })
   businessId!: string;

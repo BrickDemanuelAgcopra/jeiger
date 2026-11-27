@@ -67,13 +67,64 @@ export const BowlingRulesetSchema = z
     entryKinds: z.array(z.enum(['singles', 'team'])).min(1),
     /** Minutes one round's series takes (the workload estimate). */
     matchMinutes: z.int().min(10).max(480),
+    /**
+     * TASK-247b (q1406, q1411): how a team bowls — `summed`, every member a
+     * full series and the team's score their games added (`bowlingTeamSeries`);
+     * **absent for Baker** (the only team format before it), so the release
+     * before parses every Baker ruleset unchanged. With `summed`,
+     * `bakerPlayers` is the members on a team.
+     */
+    teamFormat: z.literal('summed').optional(),
   })
   .strict()
   .refine((rules) => rules.entryKinds.includes('team') === (rules.bakerPlayers !== null), {
     message: 'a team division is a Baker team of bakerPlayers',
     path: ['bakerPlayers'],
+  })
+  .refine((rules) => rules.teamFormat === undefined || rules.entryKinds.includes('team'), {
+    message: 'a summed team format needs a team division',
+    path: ['teamFormat'],
   });
 export type BowlingRuleset = z.infer<typeof BowlingRulesetSchema>;
+
+/** TASK-247b (q1411): the team formats; `baker` is never stored (the field is omitted). */
+export const BOWLING_TEAM_FORMATS = ['baker', 'summed'] as const;
+export type BowlingTeamFormat = (typeof BOWLING_TEAM_FORMATS)[number];
+
+/** How a bowling ruleset's teams bowl: `summed` when it says so, Baker otherwise. */
+export function bowlingTeamFormatOf(rules: Pick<BowlingRuleset, 'teamFormat'>): BowlingTeamFormat {
+  return rules.teamFormat ?? 'baker';
+}
+
+/**
+ * Scores on one card (q1411): a summed team's card holds every member's games,
+ * member by member (`gamesPerRound` each); every other card one series.
+ */
+export function bowlingCardSlots(
+  rules: Pick<BowlingRuleset, 'gamesPerRound' | 'teamFormat'>,
+  players: number,
+): number {
+  return bowlingTeamFormatOf(rules) === 'summed' && players > 1
+    ? rules.gamesPerRound * players
+    : rules.gamesPerRound;
+}
+
+/** A summed team's card split per member: `players` series of `gamesPerRound` games. */
+export function bowlingMemberGames(
+  games: readonly (number | null)[],
+  gamesPerRound: number,
+  players: number,
+): (number | null)[][] {
+  const members: (number | null)[][] = [];
+  for (let member = 0; member < players; member += 1) {
+    const series: (number | null)[] = [];
+    for (let game = 0; game < gamesPerRound; game += 1) {
+      series.push(games[member * gamesPerRound + game] ?? null);
+    }
+    members.push(series);
+  }
+  return members;
+}
 
 /**
  * A USBC-style handicap tournament (q1391): one round of three games, 90 % of
@@ -180,13 +231,16 @@ export function bowlingCardHandicap(
 
 export type BowlingCardProblem = 'games_mismatch' | 'game_range' | 'averages_mismatch';
 
-/** Whether a card fits its rules: `gamesPerRound` slots, each 0–300 or not entered yet. */
+/**
+ * Whether a card fits its rules: `gamesPerRound` slots (TASK-247b: every
+ * member's, for a summed team — `bowlingCardSlots`), each 0–300 or not entered yet.
+ */
 export function bowlingCardProblem(
-  rules: Pick<BowlingRuleset, 'gamesPerRound'>,
+  rules: Pick<BowlingRuleset, 'gamesPerRound' | 'teamFormat'>,
   card: { readonly games: readonly (number | null)[]; readonly averages: readonly unknown[] },
   players: number,
 ): BowlingCardProblem | null {
-  if (card.games.length !== rules.gamesPerRound) return 'games_mismatch';
+  if (card.games.length !== bowlingCardSlots(rules, players)) return 'games_mismatch';
   for (const game of card.games) {
     if (game === null) continue;
     if (!Number.isInteger(game) || game < 0 || game > BOWLING_GAME_MAX) return 'game_range';
@@ -232,6 +286,7 @@ export function bowlingLeaderboard(input: {
 }): BowlingLeaderboardRow[] {
   const { rules } = input;
   const needed = rules.rounds * rules.gamesPerRound;
+  const summed = bowlingTeamFormatOf(rules) === 'summed';
   const lines = input.entryIds.map((entryId) => {
     let scratch = 0;
     let handicap = 0;
@@ -239,6 +294,22 @@ export function bowlingLeaderboard(input: {
     let perGame = 0;
     for (const card of input.cards) {
       if (card.entryId !== entryId) continue;
+      // TASK-247b (q1411): a summed team's card is every member's series.
+      if (summed && card.averages.length > 1) {
+        const members = bowlingMemberGames(card.games, rules.gamesPerRound, card.averages.length);
+        const series = bowlingTeamSeries(
+          rules,
+          members.map((games, index) => ({
+            games,
+            average: card.averages[index] ?? { average: null, games: 0 },
+          })),
+        );
+        if (card.round === 1) perGame = series.handicapPerGame;
+        scratch += series.scratch;
+        handicap += series.handicap;
+        bowled += series.gamesComplete;
+        continue;
+      }
       const each = bowlingCardHandicap(rules, card.averages);
       if (card.round === 1) perGame = each;
       for (const game of card.games) {

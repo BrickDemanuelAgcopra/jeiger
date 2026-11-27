@@ -32,6 +32,7 @@ import { VenueBookingQuotes1789013140000 } from '../../src/migrations/1789013140
 import { VenueQuoteShotgun1789013220000 } from '../../src/migrations/1789013220000-VenueQuoteShotgun.js';
 import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000-VenueRainChecks.js';
 import { VenueLeagues1789013230000 } from '../../src/migrations/1789013230000-VenueLeagues.js';
+import { VenueTournamentBookings1789015110000 } from '../../src/migrations/1789015110000-VenueTournamentBookings.js';
 import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
@@ -110,6 +111,8 @@ describe('venue bookings', () => {
       await new VenueRainChecks1789013150000().up(runner);
       // TASK-243m: league weeks name their booking; the payment sweep skips them.
       await new VenueLeagues1789013230000().up(runner);
+      // TASK-247b: a booking's subject is an event or a tournament.
+      await new VenueTournamentBookings1789015110000().up(runner);
     } finally {
       await runner.release();
     }
@@ -416,7 +419,7 @@ describe('venue bookings', () => {
       return booking;
     }
 
-    async function duePayment(booking: { id: string; eventId: string }, dueAt: Date) {
+    async function duePayment(booking: { id: string; eventId: string | null }, dueAt: Date) {
       await dataSource.query(
         `INSERT INTO venue_booking_payments
            (booking_id, event_id, business_id, payer_user_id, units, duration_min,
@@ -928,6 +931,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueTournamentBookings1789015110000().down(runner);
         await new VenueLeagues1789013230000().down(runner);
         await new VenueRainChecks1789013150000().down(runner);
         await new VenueQuoteShotgun1789013220000().down(runner);
@@ -954,6 +958,7 @@ describe('venue bookings', () => {
         await new VenueQuoteShotgun1789013220000().up(runner);
         await new VenueRainChecks1789013150000().up(runner);
         await new VenueLeagues1789013230000().up(runner);
+        await new VenueTournamentBookings1789015110000().up(runner);
       } finally {
         await runner.release();
       }

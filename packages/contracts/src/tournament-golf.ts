@@ -84,6 +84,50 @@ export const GOLF_HOLE_STROKES_MAX = 20;
 
 const PercentSchema = z.int().min(0).max(100);
 
+/**
+ * TASK-247b (q1408): the match-play competitions a golf ruleset may name —
+ * singles (one player a side) and four-ball (two partners a side, the better
+ * ball counting, Rule 23).
+ */
+export const GOLF_MATCH_PLAY_COMPETITIONS = ['singles', 'four_ball'] as const;
+export const GolfMatchPlayCompetitionSchema = z.enum(GOLF_MATCH_PLAY_COMPETITIONS);
+export type GolfMatchPlayCompetition = z.infer<typeof GolfMatchPlayCompetitionSchema>;
+
+/**
+ * How a knockout match all square after the last hole is decided (q1409):
+ * `extra_holes` — Rule 3.2a(4), the match goes on hole by hole (from the 1st,
+ * handicap strokes as in the round) until a side wins a hole; `higher_seed` —
+ * the side drawn with the better seed goes through, as a committee may decide.
+ */
+export const GOLF_HALVED_MATCH_RULES = ['extra_holes', 'higher_seed'] as const;
+export const GolfHalvedMatchSchema = z.enum(GOLF_HALVED_MATCH_RULES);
+export type GolfHalvedMatch = z.infer<typeof GolfHalvedMatchSchema>;
+
+/** The formats a golf division may be drawn in: the cards' leaderboard, or a match-play knockout. */
+export const GOLF_FORMATS = ['aggregate', 'single_elimination'] as const;
+export type GolfFormat = (typeof GOLF_FORMATS)[number];
+
+/**
+ * TASK-247b (q1408): a golf ruleset's match play — the competitions it offers,
+ * their Appendix C allowances (singles 100 %, four-ball 90 %, of the difference
+ * from the lowest handicap) and the halved-match rule. **Optional, and absent
+ * from every ruleset that offers no match play**, so a release that predates it
+ * still parses every ruleset that does not use it (q1378's rule).
+ */
+export const GolfMatchPlaySchema = z
+  .object({
+    competitions: z.array(GolfMatchPlayCompetitionSchema).min(1).max(2),
+    singlesAllowancePercent: PercentSchema,
+    fourBallAllowancePercent: PercentSchema,
+    halvedMatch: GolfHalvedMatchSchema,
+  })
+  .strict()
+  .refine((play) => new Set(play.competitions).size === play.competitions.length, {
+    message: 'each competition appears once',
+    path: ['competitions'],
+  });
+export type GolfMatchPlay = z.infer<typeof GolfMatchPlaySchema>;
+
 export const GolfRulesetSchema = z
   .object({
     sport: z.literal('golf'),
@@ -91,7 +135,11 @@ export const GolfRulesetSchema = z
     holes: z.union([z.literal(9), z.literal(18)]),
     /** Rounds every entry plays (their totals are summed). */
     rounds: z.int().min(1).max(4),
-    competitions: z.array(GolfCompetitionSchema).min(1),
+    /**
+     * The competitions an aggregate division's cards feed. TASK-247b: may be
+     * empty only for a ruleset that offers match play alone (no `aggregate`).
+     */
+    competitions: z.array(GolfCompetitionSchema),
     /** Appendix C: individual stroke play 95 %. */
     strokeNetAllowancePercent: PercentSchema,
     /** Appendix C: individual Stableford 95 %. */
@@ -108,10 +156,14 @@ export const GolfRulesetSchema = z
     /** Players in one group off the tee. */
     groupSize: z.int().min(1).max(5),
     teeIntervalMinutes: z.int().min(4).max(30),
-    formats: z.array(z.literal('aggregate')).min(1),
-    entryKinds: z.array(z.enum(['singles', 'team'])).min(1),
+    /** TASK-247b (q1408): `single_elimination` only with `matchPlay`. */
+    formats: z.array(z.enum(GOLF_FORMATS)).min(1),
+    /** TASK-247b (q1408): `doubles` is a four-ball side, only with four-ball match play. */
+    entryKinds: z.array(z.enum(['singles', 'doubles', 'team'])).min(1),
     /** Minutes one round takes (the workload estimate). */
     matchMinutes: z.int().min(30).max(480),
+    /** TASK-247b (q1408): match play — absent when none is offered. */
+    matchPlay: GolfMatchPlaySchema.optional(),
   })
   .strict()
   .refine((rules) => new Set(rules.competitions).size === rules.competitions.length, {
@@ -138,13 +190,83 @@ export const GolfRulesetSchema = z
   )
   .refine(
     (rules) =>
-      (!rules.entryKinds.includes('singles') ||
+      !rules.formats.includes('aggregate') ||
+      ((!rules.entryKinds.includes('singles') ||
         rules.competitions.some((c) => GOLF_INDIVIDUAL_COMPETITIONS.includes(c))) &&
-      (!rules.entryKinds.includes('team') ||
-        rules.competitions.some((c) => GOLF_TEAM_COMPETITIONS.includes(c))),
+        (!rules.entryKinds.includes('team') ||
+          rules.competitions.some((c) => GOLF_TEAM_COMPETITIONS.includes(c)))),
     { message: 'every entry kind has a competition to feed', path: ['competitions'] },
-  );
+  )
+  .refine((rules) => new Set(rules.formats).size === rules.formats.length, {
+    message: 'each format appears once',
+    path: ['formats'],
+  })
+  .refine((rules) => golfMatchPlayProblem(rules) === null, {
+    message: 'match play is offered by a knockout format, with entry kinds to play it',
+    path: ['matchPlay'],
+  });
 export type GolfRuleset = z.infer<typeof GolfRulesetSchema>;
+
+/**
+ * Why a golf ruleset's match play, formats and entry kinds disagree (q1408), or
+ * `null`: a knockout needs `matchPlay` and `matchPlay` a knockout; `doubles` is
+ * a four-ball side (four-ball named) and four-ball needs `doubles`; singles
+ * match play needs singles entries; an aggregate format needs a competition.
+ */
+export function golfMatchPlayProblem(rules: {
+  readonly formats: readonly GolfFormat[];
+  readonly entryKinds: readonly ('singles' | 'doubles' | 'team')[];
+  readonly competitions: readonly GolfCompetition[];
+  readonly matchPlay?: GolfMatchPlay | undefined;
+}): string | null {
+  const play = rules.matchPlay;
+  if (rules.formats.includes('single_elimination') !== (play !== undefined)) {
+    return 'knockout_without_match_play';
+  }
+  if (rules.formats.includes('aggregate') && rules.competitions.length === 0) {
+    return 'aggregate_without_competition';
+  }
+  const fourBall = play?.competitions.includes('four_ball') === true;
+  if (rules.entryKinds.includes('doubles') !== fourBall) return 'doubles_is_four_ball';
+  if (play?.competitions.includes('singles') === true && !rules.entryKinds.includes('singles')) {
+    return 'singles_without_entries';
+  }
+  return null;
+}
+
+/**
+ * Whether a division of `format` and `entryKind` can be played under golf
+ * `rules` (q1408): stroke play (`aggregate`) for singles and scramble teams,
+ * match play (`single_elimination`) for singles and four-ball sides (`doubles`).
+ */
+export function golfDivisionFits(
+  rules: Pick<GolfRuleset, 'formats' | 'entryKinds' | 'matchPlay'>,
+  format: string,
+  entryKind: string,
+): boolean {
+  const kinds: readonly string[] = rules.entryKinds;
+  const formats: readonly string[] = rules.formats;
+  if (!kinds.includes(entryKind) || !formats.includes(format)) return false;
+  if (format === 'aggregate') return entryKind === 'singles' || entryKind === 'team';
+  const play = rules.matchPlay;
+  if (play === undefined) return false;
+  if (entryKind === 'singles') return play.competitions.includes('singles');
+  if (entryKind === 'doubles') return play.competitions.includes('four_ball');
+  return false;
+}
+
+/** The match-play competition a golf knockout division of `entryKind` plays (`doubles` → four-ball). */
+export function golfMatchCompetitionOf(entryKind: string): GolfMatchPlayCompetition {
+  return entryKind === 'doubles' ? 'four_ball' : 'singles';
+}
+
+/** The allowance a match-play competition applies (Appendix C, on the difference). */
+export function golfMatchAllowanceOf(
+  play: GolfMatchPlay,
+  competition: GolfMatchPlayCompetition,
+): number {
+  return competition === 'four_ball' ? play.fourBallAllowancePercent : play.singlesAllowancePercent;
+}
 
 /**
  * The WHS 2024 defaults (q1387): 18 holes, gross, net and Stableford at
@@ -849,4 +971,119 @@ export function golfMatchPlay(
     winner: null,
     result: finished && up === 0 ? 'AS' : null,
   };
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * A match-play knockout match decided (TASK-247b, q1408–q1410)
+ * ---------------------------------------------------------------------------
+ */
+
+/** How a decided match was decided: on the holes, on extra holes, or by the seed rule. */
+export type GolfMatchDecidedBy = 'holes' | 'extra_holes' | 'seed';
+
+export interface GolfMatchDecision {
+  /** The stipulated round, as `golfMatchPlay` walks it. */
+  readonly round: GolfMatchState;
+  /** Extra holes played after an all-square round (Rule 3.2a(4)); 0 when none. */
+  readonly extraHoles: number;
+  /** Holes each side won, extra holes included — the result row a bracket stores. */
+  readonly holesWon: { readonly a: number; readonly b: number };
+  readonly winner: 'a' | 'b' | null;
+  readonly decidedBy: GolfMatchDecidedBy | null;
+}
+
+/**
+ * A knockout match-play match (q1409): the stipulated round (`golfMatchPlay`),
+ * then, when it ends all square, the ruleset's halved-match rule —
+ * `extra_holes` walks the players' entries past the last hole (extra hole `k`
+ * is played as course hole `k mod holes`, strokes received as in the round,
+ * Appendix C) until a side wins a hole; `higher_seed` hands the match to
+ * `betterSeed`. `winner` is `null` while the match is not decided.
+ */
+export function golfMatchDecision(
+  course: Pick<GolfCourse, 'holes'>,
+  a: readonly GolfMatchPlayer[],
+  b: readonly GolfMatchPlayer[],
+  halved: GolfHalvedMatch,
+  betterSeed: 'a' | 'b',
+): GolfMatchDecision {
+  const round = golfMatchPlay(course, a, b);
+  const won = { a: 0, b: 0 };
+  for (const hole of round.holes) {
+    if (hole === 'a') won.a += 1;
+    if (hole === 'b') won.b += 1;
+  }
+  if (round.winner !== null) {
+    return { round, extraHoles: 0, holesWon: won, winner: round.winner, decidedBy: 'holes' };
+  }
+  if (round.result !== 'AS') {
+    return { round, extraHoles: 0, holesWon: won, winner: null, decidedBy: null };
+  }
+  if (halved === 'higher_seed') {
+    return { round, extraHoles: 0, holesWon: won, winner: betterSeed, decidedBy: 'seed' };
+  }
+  const count = course.holes.length;
+  let extra = 0;
+  for (;;) {
+    const hole = course.holes[extra % count];
+    if (hole === undefined) break;
+    const index = count + extra;
+    const netA = sideNet(a, index, hole, count);
+    const netB = sideNet(b, index, hole, count);
+    if (netA === null || netB === null) break;
+    extra += 1;
+    const outcome = holeOutcome(netA, netB);
+    if (outcome === 'halved') continue;
+    won[outcome] += 1;
+    return { round, extraHoles: extra, holesWon: won, winner: outcome, decidedBy: 'extra_holes' };
+  }
+  return { round, extraHoles: extra, holesWon: won, winner: null, decidedBy: null };
+}
+
+export type GolfMatchReportProblem =
+  | 'games_after_decided'
+  | 'game_over_target'
+  | 'winner_required'
+  | 'too_few_games'
+  | 'game_tied'
+  | 'winner_mismatch';
+
+/**
+ * Whether a reported golf match-play result is possible (q1410): at most one
+ * row, the holes each side won (extra holes included). A played match goes to
+ * the side that won more holes; a level row is a match the seed rule decided
+ * (`higher_seed`) and must name its winner — under `extra_holes` a played match
+ * never ends level. A walkover, forfeit or retirement names its winner and may
+ * carry the holes it stopped at.
+ */
+export function golfMatchReportVerdict(
+  rules: Pick<GolfRuleset, 'holes'> & { readonly matchPlay: GolfMatchPlay },
+  report: {
+    readonly outcome: string;
+    readonly games: readonly { readonly a: number; readonly b: number }[];
+    readonly winner: 'a' | 'b' | null;
+  },
+):
+  | { readonly ok: true; readonly winner: 'a' | 'b' }
+  | { readonly ok: false; readonly problem: GolfMatchReportProblem } {
+  if (report.games.length > 1) return { ok: false, problem: 'games_after_decided' };
+  const row = report.games[0];
+  if (row !== undefined && row.a + row.b > 2 * rules.holes) {
+    return { ok: false, problem: 'game_over_target' };
+  }
+  if (report.outcome !== 'played' || (row !== undefined && row.a === row.b)) {
+    if (report.outcome === 'played' && rules.matchPlay.halvedMatch === 'extra_holes') {
+      return { ok: false, problem: 'game_tied' };
+    }
+    return report.winner === null
+      ? { ok: false, problem: 'winner_required' }
+      : { ok: true, winner: report.winner };
+  }
+  if (row === undefined) return { ok: false, problem: 'too_few_games' };
+  const winner = row.a > row.b ? 'a' : 'b';
+  if (report.winner !== null && report.winner !== winner) {
+    return { ok: false, problem: 'winner_mismatch' };
+  }
+  return { ok: true, winner };
 }

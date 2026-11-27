@@ -360,6 +360,7 @@ export function bookingRow(overrides: Partial<VenueBookingRow> = {}): VenueBooki
   return {
     id: nextId(),
     eventId: EVENT,
+    tournamentId: null,
     businessId: VENUE,
     slotStart: STARTS_AT,
     slotEnd: new Date(STARTS_AT.getTime() + 120 * 60_000),

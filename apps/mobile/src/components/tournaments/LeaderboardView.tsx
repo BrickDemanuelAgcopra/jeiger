@@ -201,7 +201,11 @@ function CardEntry({
   readonly onSaved: () => void;
 }): React.JSX.Element {
   const theme = useTheme();
-  const [boxes, setBoxes] = useState<CardBoxes>(() => boxesOf(card, view.slots, view.players));
+  // TASK-247b (q1411): a summed team's card holds every member's series, member by member.
+  const summed = view.teamFormat === 'summed';
+  const [boxes, setBoxes] = useState<CardBoxes>(() =>
+    boxesOf(card, summed ? view.slots * view.players : view.slots, view.players),
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const golf = view.sport === 'golf';
@@ -254,7 +258,14 @@ function CardEntry({
         {slotsOf(boxes.scores).map(({ key, index, value: score }) => (
           <View key={key} style={{ width: 72 }}>
             <Input
-              label={fill(golf ? copy.cardHole : copy.cardGame, { n: index + 1 })}
+              label={
+                summed
+                  ? fill(copy.cardMemberGame, {
+                      member: Math.floor(index / view.slots) + 1,
+                      n: (index % view.slots) + 1,
+                    })
+                  : fill(golf ? copy.cardHole : copy.cardGame, { n: index + 1 })
+              }
               value={score}
               onChangeText={(value) => setScore(index, value)}
               keyboardType="number-pad"

@@ -73,7 +73,7 @@ import {
   VenueBookingsParamDto,
   VenueCalendarQueryDto,
 } from './dto/venue-booking.dto.js';
-import { translateVenueBookingError } from './venue-booking-errors.js';
+import { VenueBookingRejectedError, translateVenueBookingError } from './venue-booking-errors.js';
 import {
   VenueBookingService,
   type BookingWithEvent,
@@ -262,6 +262,11 @@ export class VenueBookingsController {
 /** A booking as the API renders it. `decided_by` never leaves: who on a team answered is internal. */
 export function toVenueBookingResponse(booking: BookingWithEvent): VenueBookingResponse {
   const { row } = booking;
+  // TASK-247b (q1412): every read feeding this excludes a tournament's booking; one
+  // reaching here anyway is the 404 it would be, never a row without its event.
+  if (row.eventId === null) {
+    throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
+  }
   return {
     id: row.id,
     eventId: row.eventId,

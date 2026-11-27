@@ -123,6 +123,15 @@ import {
   TournamentRegistrationService,
   inviteTokenHash,
 } from '../../src/modules/tournament/tournament-registration.service.js';
+import { TeeSheetsService } from '../../src/modules/business/venue/tee-sheets.service.js';
+import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
+import { VenueTeeService } from '../../src/modules/restaurant/venue-tee.service.js';
+import { VenueTeeStore } from '../../src/modules/restaurant/venue-tee.store.js';
+import { VenueTournamentHoldService } from '../../src/modules/restaurant/venue-tournament-hold.service.js';
+import { VenueTournamentHoldStore } from '../../src/modules/restaurant/venue-tournament-hold.store.js';
+import { TournamentGolfMatchService } from '../../src/modules/tournament/tournament-golf-match.service.js';
+import { TournamentGolfMatchStore } from '../../src/modules/tournament/tournament-golf-match.store.js';
+import { TournamentVenueHoldService } from '../../src/modules/tournament/tournament-venue-hold.service.js';
 import { FakeVault } from '../modules/tournament/fake-notifier.js';
 import { FakeMoney } from '../modules/tournament/fake-payment-ports.js';
 import { applyFullSchema } from './support/full-schema.js';
@@ -205,6 +214,17 @@ const integrationBowlingCard = (games: number[], average: number) => ({
   version: 0,
 });
 
+/** TASK-247b: count holes of 4. */
+const fours = (count: number): number[] => Array.from({ length: count }, () => 4);
+
+/** TASK-247b: one player's side of a golf match card, index 10 as entered. */
+const matchCardPlayer = (holes: number[]) => ({
+  handicapIndex: 10,
+  source: 'GHIN',
+  date: '2027-03-01',
+  holes,
+});
+
 /** The SQLSTATE a statement failed with, or undefined when it succeeded. */
 async function sqlstate(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
@@ -278,6 +298,8 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       'tournaments_swiss',
       'tournaments_offline_scoring',
       'tournaments_circuits',
+      // TASK-247b: a round's tee sheet held at the course.
+      'tournament_venue_holds',
     ]);
     const gate = new TournamentGate(
       { can: async () => ({ allowed: true }) } as never,
@@ -2082,6 +2104,383 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       [circuit.id],
     )) as { organizer_user_id: string | null }[];
     expect(kept?.organizer_user_id).toBe(organizerId);
+  });
+
+  /*
+   * ------------------------------------------------------------- TASK-247b
+   */
+
+  /** TASK-247b: a published ruleset row from `settings`, as an administrator would write it. */
+  async function publishedRuleset(sport: 'golf' | 'bowling', settings: unknown): Promise<string> {
+    const [row] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ($1, $2, 1, 'TASK-247b (test)', $3::jsonb, 'published', now())
+       RETURNING id`,
+      [sport, `${sport}_247b_${randomUUID().slice(0, 8)}`, JSON.stringify(settings)],
+    )) as { id: string }[];
+    return row?.id ?? '';
+  }
+
+  it('TASK-247b: stores a golf match-play card and reports its 3&2 into the bracket (q1408–q1410)', async () => {
+    const rulesetId = await publishedRuleset('golf', {
+      ...GOLF_WHS_2024_PRESET,
+      competitions: [],
+      formats: ['single_elimination'],
+      entryKinds: ['singles'],
+      matchPlay: {
+        competitions: ['singles'],
+        singlesAllowancePercent: 100,
+        fourBallAllowancePercent: 90,
+        halvedMatch: 'extra_holes',
+      },
+    });
+    const created = await organizer.create(actor, {
+      sport: 'golf',
+      title: `Match play ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-03-06T13:00:00.000Z'),
+      endsAt: new Date('2027-03-06T23:00:00.000Z'),
+      rulesetId,
+    });
+    // The ruleset pairs the knockout with singles; the stroke-play format is not offered.
+    await expect(
+      organizer.addDivision(actor, created.id, {
+        name: 'Stroke',
+        entryKind: 'singles',
+        format: 'aggregate',
+        formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+        capacity: 4,
+        entryFeeMinor: 0,
+      }),
+    ).rejects.toMatchObject({ reason: 'ruleset_mismatch' });
+    const view = await organizer.addDivision(actor, created.id, {
+      name: 'Match play',
+      entryKind: 'singles',
+      format: 'single_elimination',
+      formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+      capacity: 4,
+      entryFeeMinor: 0,
+    });
+    const divisionId = view.divisions[0]?.id ?? '';
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    for (const player of [randomUUID(), randomUUID()]) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      await registration.register(entrant(player), created.id, divisionId, {}, NOW);
+    }
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    // A match-play division sets its course too (the strokes are the course's).
+    await scorecards.setCourse(actor, created.id, divisionId, {
+      name: 'Fixture Links',
+      tee: 'Blue',
+      courseRating: 72,
+      slopeRating: 113,
+      holes: Array.from({ length: 18 }, (_, index) => ({ par: 4, strokeIndex: index + 1 })),
+    });
+    const [match] = await matchStore.matchesOfDivision(matchStore.pool, divisionId);
+    expect(match).toBeDefined();
+    const captainOf = async (entryId: string | null | undefined) =>
+      (await store.entryById(store.pool, entryId ?? ''))?.captainUserId ?? '';
+    const [sideA, sideB] = [await captainOf(match?.entryA), await captainOf(match?.entryB)];
+    const golf = new TournamentGolfMatchService(
+      store,
+      scoring,
+      new TournamentScorecardStore(dataSource),
+      new TournamentGolfMatchStore(),
+    );
+    // Seven holes in: a leads 3 up, nothing reported yet.
+    const partial = await golf.record(playerActor(sideA), created.id, match?.id ?? '', {
+      a: [matchCardPlayer(fours(7))],
+      b: [matchCardPlayer([5, 5, 5, 4, 4, 4, 4])],
+      version: 0,
+    });
+    expect(partial).toMatchObject({ up: 3, thru: 7, result: null, winner: null, version: 1 });
+    // Equal indexes: nobody receives a stroke. Holes 1–3 to a, the rest halved: 3&2 after 16.
+    const decided = await golf.record(playerActor(sideA), created.id, match?.id ?? '', {
+      a: [matchCardPlayer(fours(16))],
+      b: [matchCardPlayer([5, 5, 5, ...fours(13)])],
+      version: 1,
+    });
+    expect(decided).toMatchObject({
+      result: '3&2',
+      winner: 'a',
+      holesWon: { a: 3, b: 0 },
+      decidedBy: 'holes',
+      canRecord: false,
+      version: 2,
+    });
+    const [card] = (await dataSource.query(
+      `SELECT version, sides FROM tournament_golf_match_cards WHERE match_id = $1`,
+      [match?.id],
+    )) as { version: number; sides: { a: unknown[]; b: unknown[] } }[];
+    expect(card?.version).toBe(2);
+    expect(card?.sides.a).toHaveLength(1);
+    // The card's result is the bracket's: reported, then confirmed by the other side.
+    const reported = await matchStore.matchById(matchStore.pool, created.id, match?.id ?? '');
+    expect(reported).toMatchObject({
+      status: 'awaiting_confirmation',
+      winnerSide: 'a',
+      games: [{ a: 3, b: 0 }],
+    });
+    // A card is not rewritten once its result is reported.
+    await expect(
+      golf.record(playerActor(sideA), created.id, match?.id ?? '', {
+        a: [matchCardPlayer(fours(16))],
+        b: [matchCardPlayer(fours(16))],
+        version: 2,
+      }),
+    ).rejects.toMatchObject({ reason: 'transition' });
+    await scoring.confirm(playerActor(sideB), created.id, match?.id ?? '', NOW);
+    const final = await matchStore.matchById(matchStore.pool, created.id, match?.id ?? '');
+    expect(final).toMatchObject({ status: 'final', winnerEntry: match?.entryA });
+    const actions = (await dataSource.query(
+      `SELECT action FROM tournament_audit WHERE tournament_id = $1`,
+      [created.id],
+    )) as { action: string }[];
+    expect(actions.map((row) => row.action)).toContain('golf_match_card_recorded');
+  });
+
+  it('TASK-247b: stores a summed bowling team’s card of games per member (q1411)', async () => {
+    const rulesetId = await publishedRuleset('bowling', {
+      ...BOWLING_USBC_2026_PRESET,
+      bakerPlayers: 2,
+      entryKinds: ['team'],
+      stepladderFinalists: null,
+      teamFormat: 'summed',
+    });
+    const created = await organizer.create(actor, {
+      sport: 'bowling',
+      title: `Summed ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-03-06T13:00:00.000Z'),
+      endsAt: new Date('2027-03-06T23:00:00.000Z'),
+      rulesetId,
+    });
+    const view = await organizer.addDivision(actor, created.id, {
+      name: 'Teams',
+      entryKind: 'team',
+      format: 'aggregate',
+      formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+      capacity: 4,
+      entryFeeMinor: 0,
+    });
+    const divisionId = view.divisions[0]?.id ?? '';
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    const entry = await registration.register(
+      entrant(randomUUID()),
+      created.id,
+      divisionId,
+      { teamName: 'Pin Pals' },
+      NOW,
+    );
+    await registration.register(
+      entrant(randomUUID()),
+      created.id,
+      divisionId,
+      { teamName: 'Gutter Guards' },
+      NOW,
+    );
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    const before = await scorecards.scorecards(actor, created.id, divisionId);
+    expect(before).toMatchObject({ slots: 3, players: 2, teamFormat: 'summed' });
+    // Six scores, member by member — more than a Baker card holds, under the widened CHECK.
+    const card = await scorecards.record(actor, created.id, divisionId, entry.id, 1, {
+      sport: 'bowling',
+      scores: [200, 210, 190, 150, 160, 170],
+      players: [
+        { average: 180, averageGames: 30 },
+        { average: 150, averageGames: 30 },
+      ],
+      version: 0,
+    });
+    expect(card).toMatchObject({ version: 1, scores: [200, 210, 190, 150, 160, 170] });
+    // A Baker-shaped card of one series is refused for a summed team.
+    await expect(
+      scorecards.record(actor, created.id, divisionId, entry.id, 1, {
+        sport: 'bowling',
+        scores: [200, 210, 190],
+        players: [
+          { average: 180, averageGames: 30 },
+          { average: 150, averageGames: 30 },
+        ],
+        version: 1,
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_scorecard' });
+    // 1080 pins; handicap (36 + 63) × 3 = 297; 1377. The other team has bowled nothing.
+    const board = await scorecards.leaderboard(created.id, divisionId, {});
+    expect(board.bowling?.teamFormat).toBe('summed');
+    expect(board.bowling?.rows[0]).toMatchObject({
+      entryId: entry.id,
+      position: 1,
+      scratch: 1080,
+      handicap: 297,
+      total: 1377,
+      handicapPerGame: 99,
+    });
+    // Up to 60 scores are stored; 61 are refused by the CHECK whatever the service says.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE tournament_scorecards SET scores = array_fill(100, ARRAY[61])::smallint[]
+            WHERE entry_id = $1`,
+          [entry.id],
+        ),
+      ),
+    ).toBe('23514');
+  });
+
+  it('TASK-247b: holds a tournament’s tee time on the course’s sheet once the course accepts (q1412)', async () => {
+    const business = randomUUID();
+    const country = randomUUID();
+    const golfType = randomUUID();
+    // A user-assigned ISO code (QM–QZ), never a real country's.
+    await dataSource.query(
+      `INSERT INTO locations (id, kind, name, slug, code)
+       VALUES ($1, 'country', 'Tee Hold Land', $2, 'QY')`,
+      [country, `tee-hold-${country.slice(0, 8)}`],
+    );
+    await dataSource.query(
+      `INSERT INTO businesses (id, slug, name, status, location_id)
+       VALUES ($1, $2, 'Fairway 247b', 'published', $3)`,
+      [business, `fairway-247b-${business.slice(0, 8)}`, country],
+    );
+    await dataSource.query(
+      `INSERT INTO business_venue_types (business_id, venue_type_id, units) VALUES ($1, $2, 1)`,
+      [business, golfType],
+    );
+    // The business module's sheet service, its reads of the listing stubbed as in the tee-sheet suite.
+    const sheets = new TeeSheetsService(
+      dataSource,
+      { findById: async () => ({ id: business, venuePricing: { currency: 'USD' } }) } as never,
+      { get: async () => ({ name: 'Golf course', bookingModel: 'places' }) } as never,
+      { timezoneOf: async () => 'UTC' } as never,
+      { isOn: async () => true } as never,
+    );
+    await sheets.put(
+      business,
+      golfType,
+      {
+        firstTee: '07:00',
+        lastTee: '16:00',
+        intervalMin: 10,
+        days: [1, 2, 3, 4, 5],
+        playersPerTeeTime: 4,
+        minPlayers: 1,
+        pairing: 'open',
+        products: [{ holes: 18, pricePerPlayerMinor: 6000 }],
+      },
+      actor.userId,
+    );
+    const tee = new VenueTeeService(sheets, new VenueTeeStore(dataSource));
+    const course = new VenueTournamentHoldService(
+      dataSource,
+      new VenueTournamentHoldStore(dataSource),
+      new VenueBookingStore(dataSource),
+      { updated: async () => undefined } as never,
+      tee,
+    );
+    const gate = new TournamentGate(
+      { can: async () => ({ allowed: true }) } as never,
+      {
+        isOn: async (key: FlagKey) =>
+          ['tournaments', 'tournaments_golf', 'tournament_venue_holds'].includes(key),
+      } as never,
+    );
+    const holds = new TournamentVenueHoldService(
+      store,
+      new TournamentScorecardStore(dataSource),
+      gate,
+      course,
+    );
+    const t = await aggregateTournament('golf', [randomUUID(), randomUUID(), randomUUID()]);
+    // Tuesday 2 March 2027, three players in one group off the 1st at 08:00.
+    await scorecards.setStartList(actor, t.id, t.divisionId, 1, {
+      start: 'tee_times',
+      firstTeeAt: '2027-03-02T08:00:00.000Z',
+      tees: [1],
+    });
+    const asked = await holds.request(actor, t.id, t.divisionId, 1, {
+      businessId: business,
+      venueTypeId: golfType,
+    });
+    expect(asked).toMatchObject({
+      round: 1,
+      start: 'tee_times',
+      startsAt: '2027-03-02T08:00:00.000Z',
+      endsAt: '2027-03-02T08:10:00.000Z',
+      players: 3,
+      status: 'requested',
+      held: false,
+    });
+    const [row] = (await dataSource.query(
+      `SELECT event_id, tournament_id, status FROM venue_bookings WHERE id = $1`,
+      [asked.bookingId],
+    )) as { event_id: string | null; tournament_id: string | null; status: string }[];
+    expect(row).toEqual({ event_id: null, tournament_id: t.id, status: 'requested' });
+    // A booking names exactly one subject.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(`UPDATE venue_bookings SET tournament_id = NULL WHERE id = $1`, [
+          asked.bookingId,
+        ]),
+      ),
+    ).toBe('23514');
+    // Asked again for the same round: the standing request answers.
+    await expect(
+      holds.request(actor, t.id, t.divisionId, 1, { businessId: business, venueTypeId: golfType }),
+    ).rejects.toMatchObject({ reason: 'venue_hold_exists' });
+
+    const offer = await sheets.sheetFor(business, golfType);
+    if (offer === undefined) throw new Error('the sheet was not saved');
+    const tuesday = async () =>
+      (
+        await tee.teeTimesOn(
+          business,
+          golfType,
+          offer,
+          '2027-03-02',
+          new Date('2027-03-01T12:00:00.000Z'),
+        )
+      ).map((time) => time.at);
+    // Before the course answers, 08:00 is still sold.
+    expect(await tuesday()).toContain('2027-03-02T08:00:00.000Z');
+
+    const accepted = await course.decide(business, asked.bookingId, 'accept', null, actor.userId);
+    expect(accepted).toMatchObject({ status: 'accepted', held: true });
+    const blocks = (await dataSource.query(
+      `SELECT reason, starts_at, ends_at FROM venue_tee_blocks WHERE booking_id = $1`,
+      [asked.bookingId],
+    )) as { reason: string; starts_at: Date; ends_at: Date }[];
+    expect(blocks.map((block) => [block.reason, new Date(block.starts_at).toISOString()])).toEqual([
+      ['tournament', '2027-03-02T08:00:00.000Z'],
+    ]);
+    // The tee time is held: the sheet no longer sells 08:00, and 08:10 is still free.
+    const after = await tuesday();
+    expect(after).not.toContain('2027-03-02T08:00:00.000Z');
+    expect(after).toContain('2027-03-02T08:10:00.000Z');
+    expect((await holds.list(actor, t.id))[0]).toMatchObject({ status: 'accepted', held: true });
+
+    // Withdrawn, the sheet reopens.
+    await holds.withdraw(actor, t.id, asked.bookingId);
+    expect(await tuesday()).toContain('2027-03-02T08:00:00.000Z');
+    const actions = (await dataSource.query(
+      `SELECT action FROM tournament_audit WHERE tournament_id = $1`,
+      [t.id],
+    )) as { action: string }[];
+    expect(actions.map((entry) => entry.action)).toEqual(
+      expect.arrayContaining(['venue_hold_requested', 'venue_hold_withdrawn']),
+    );
+    await dataSource.query(`DELETE FROM venue_bookings WHERE business_id = $1`, [business]);
+    await dataSource.query(`DELETE FROM venue_tee_blocks WHERE business_id = $1`, [business]);
+    await dataSource.query(`DELETE FROM businesses WHERE id = $1`, [business]);
+    await dataSource.query(`DELETE FROM locations WHERE id = $1`, [country]);
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

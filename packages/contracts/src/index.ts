@@ -93,6 +93,7 @@ export * from './tournament-rosters.js';
 export * from './tournament-golf.js';
 export * from './tournament-bowling.js';
 export * from './tournament-scorecards.js';
+export * from './tournament-golf-match.js';
 export * from './tournament-matching.js';
 export * from './tournament-swiss.js';
 export * from './tournament-rotating.js';

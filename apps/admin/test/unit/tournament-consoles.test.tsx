@@ -164,6 +164,39 @@ describe('the fields a sport’s schema draws', () => {
     );
   });
 
+  it('leaves an optional field out when empty, and keeps it when chosen (TASK-247b, q1378)', () => {
+    const golf = lib.settingsFieldsFor('golf');
+    expect(golf.find((field) => field.name === 'matchPlay')).toEqual({
+      kind: 'json',
+      name: 'matchPlay',
+      optional: true,
+    });
+    const bowling = lib.settingsFieldsFor('bowling');
+    expect(bowling.find((field) => field.name === 'teamFormat')).toEqual({
+      kind: 'choice',
+      name: 'teamFormat',
+      options: ['summed'],
+      nullable: true,
+      optional: true,
+    });
+    const boxes = new Map<string, string>([
+      ['settings.matchPlay', ''],
+      ['settings.teamFormat', ''],
+    ]);
+    const reader = { get: (name: string) => boxes.get(name) ?? null };
+    expect('matchPlay' in lib.settingsFromForm(golf, reader)).toBe(false);
+    expect('teamFormat' in lib.settingsFromForm(bowling, reader)).toBe(false);
+    boxes.set('settings.teamFormat', 'summed');
+    boxes.set(
+      'settings.matchPlay',
+      '{"competitions":["singles"],"singlesAllowancePercent":100,"fourBallAllowancePercent":90,"halvedMatch":"extra_holes"}',
+    );
+    expect(lib.settingsFromForm(bowling, reader)['teamFormat']).toBe('summed');
+    expect(lib.settingsFromForm(golf, reader)['matchPlay']).toMatchObject({
+      competitions: ['singles'],
+    });
+  });
+
   it('words every field of the team sports (TASK-246)', () => {
     for (const sport of ['volleyball', 'basketball'] as const) {
       const fields = lib.settingsFieldsFor(sport);

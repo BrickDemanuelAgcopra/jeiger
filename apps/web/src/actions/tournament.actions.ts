@@ -80,6 +80,7 @@ import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/serve
 import { COURT_GROUP_FIELD, courtGroupsFromBoxes } from '@/lib/tournament-court-groups';
 import { scoreReportOf, scoringDetailsOf } from '@/lib/tournament-scoring';
 import { scorecardInputOf } from '@/lib/tournament-scorecards';
+import { golfMatchCardInputOf } from '@/lib/tournament-golf-match';
 import {
   courseFromForm,
   startListFromForm,
@@ -1239,6 +1240,37 @@ export async function recordScorecard(
       guarded.token,
       'PUT',
       `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/scorecards/${encodeURIComponent(entryId)}/rounds/${String(round.data)}`,
+      read.input,
+    );
+  } catch (error) {
+    return scoringFromApi(error, 'The card could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/**
+ * TASK-247b (`TRN-10`, q1408–q1410): `PUT /tournaments/:id/matches/:matchId/golf-card`
+ * — a golf match-play card: each side's players with the index as entered and
+ * strokes per hole, from the version the page read. A card that decides the
+ * match reports its result with it (the other side confirms it as any score).
+ */
+export async function recordGolfMatchCard(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const matchId = idOf(form, 'matchId');
+  if (tournamentId === null || matchId === null) return failure('That match could not be found.');
+  const read = golfMatchCardInputOf(form);
+  if (!read.ok) return invalid(read.paths, 'Check the highlighted boxes.');
+  try {
+    await call(
+      guarded.token,
+      'PUT',
+      `${tournamentPath(tournamentId)}/matches/${encodeURIComponent(matchId)}/golf-card`,
       read.input,
     );
   } catch (error) {

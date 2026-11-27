@@ -260,7 +260,8 @@ export class VenueQuoteService {
     booking: VenueBookingRow,
     shotgun: VenueQuoteShotgun,
   ): Promise<ShotgunWindow> {
-    const facts = await this.events.factsFor(booking.eventId);
+    const facts =
+      booking.eventId === null ? undefined : await this.events.factsFor(booking.eventId);
     const venueTypeId = facts?.venueSetupTypeId ?? null;
     const window =
       venueTypeId === null || this.tee === undefined
@@ -297,6 +298,7 @@ export class VenueQuoteService {
   /** The organizer hears a quote arrived; a failure to tell is logged, never the quote's. */
   private async tellOrganizer(booking: VenueBookingRow, quote: VenueQuoteRow): Promise<void> {
     try {
+      if (booking.eventId === null) return;
       const facts = await this.events.factsFor(booking.eventId);
       if (facts?.organizerUserId == null) return;
       await this.notifications.trigger({

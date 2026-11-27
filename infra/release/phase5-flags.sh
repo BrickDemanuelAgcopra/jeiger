@@ -69,8 +69,9 @@
 #     `tournaments_table_tennis` — TASK-245, and `tournaments_volleyball`,
 #     `tournaments_basketball` — TASK-246, and `tournaments_golf`, `tournaments_bowling` —
 #     TASK-247, and `tournaments_swiss`, `tournaments_circuits`,
-#     `tournaments_offline_scoring` — TASK-248, the same way (PRD TRN-1, TRN-10, §12
-#     q1355, q1361): each sport goes on in production only after its tests pass.
+#     `tournaments_offline_scoring` — TASK-248, and `tournament_venue_holds` — TASK-247b,
+#     the same way (PRD TRN-1, TRN-10, §12 q1355, q1361, q1413): each goes on in production
+#     only after its tests pass.
 #   · `menu_vision`, `bee_pilot` — model-backed: no model vendor is configured
 #     in staging, so on proves only that a disabled path answers.
 #   · `enterprise_data_feeds`, `ads_syndication`, `email_ads` — each sends to
@@ -119,6 +120,7 @@ readonly HELD=(
   tournaments tournaments_pickleball tournaments_tennis tournaments_table_tennis
   tournaments_volleyball tournaments_basketball tournaments_golf tournaments_bowling
   tournaments_swiss tournaments_circuits tournaments_offline_scoring
+  tournament_venue_holds
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

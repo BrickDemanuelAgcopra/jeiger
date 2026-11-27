@@ -256,6 +256,21 @@ export interface TournamentCopy {
   readonly cardSave: string;
   readonly cardSaved: string;
   readonly cardInvalid: string;
+  /* TASK-247b (q1408–q1411): a summed team's card, and a golf match-play match's card. */
+  readonly cardMemberGame: string;
+  readonly golfMatchHeading: string;
+  readonly golfMatchPlayer: string;
+  readonly golfMatchHoles: string;
+  readonly golfMatchNotStarted: string;
+  readonly golfMatchUp: string;
+  readonly golfMatchAllSquare: string;
+  readonly golfMatchWon: string;
+  readonly golfMatchWonExtra: string;
+  readonly golfMatchWonSeed: string;
+  readonly golfMatchHalved: string;
+  readonly golfMatchSideA: string;
+  readonly golfMatchSideB: string;
+  readonly golfMatchOnWeb: string;
   /* TASK-248 (q1402): scores entered on the phone, queued until they reach the API. */
   readonly offlineHeading: string;
   readonly offlineScoresNote: string;
@@ -532,6 +547,20 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     cardSave: 'Save card',
     cardSaved: 'Card saved.',
     cardInvalid: 'Check the boxes: whole numbers only, games from 0 to 300.',
+    cardMemberGame: 'Member {member}, game {n}',
+    golfMatchHeading: 'Match card',
+    golfMatchPlayer: '{name} {n} (gets {strokes})',
+    golfMatchHoles: 'Holes: {holes}',
+    golfMatchNotStarted: 'No hole has been entered yet.',
+    golfMatchUp: '{name} is {up} up through {thru}.',
+    golfMatchAllSquare: 'All square through {thru}.',
+    golfMatchWon: '{name} won {result}.',
+    golfMatchWonExtra: '{name} won at the {hole}th hole.',
+    golfMatchWonSeed: 'All square after the round: {name} goes through as the better seed.',
+    golfMatchHalved: 'All square after the round; the match goes on to extra holes.',
+    golfMatchSideA: 'Side A',
+    golfMatchSideB: 'Side B',
+    golfMatchOnWeb: 'The card is kept on the web.',
     offlineHeading: 'Your scores',
     offlineScoresNote:
       'A score you save is kept on this phone until it reaches the tournament, so you can enter it without a signal.',
@@ -808,6 +837,20 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     cardSave: 'Guardar tarjeta',
     cardSaved: 'Tarjeta guardada.',
     cardInvalid: 'Revisa las casillas: solo números enteros, partidas de 0 a 300.',
+    cardMemberGame: 'Miembro {member}, partida {n}',
+    golfMatchHeading: 'Tarjeta del partido',
+    golfMatchPlayer: '{name} {n} (recibe {strokes})',
+    golfMatchHoles: 'Hoyos: {holes}',
+    golfMatchNotStarted: 'Todavía no se ha anotado ningún hoyo.',
+    golfMatchUp: '{name} va {up} arriba tras {thru}.',
+    golfMatchAllSquare: 'Empatados tras {thru}.',
+    golfMatchWon: '{name} ganó {result}.',
+    golfMatchWonExtra: '{name} ganó en el hoyo {hole}.',
+    golfMatchWonSeed: 'Empatados al final de la vuelta: {name} pasa como mejor cabeza de serie.',
+    golfMatchHalved: 'Empatados al final de la vuelta; el partido sigue en hoyos extra.',
+    golfMatchSideA: 'Lado A',
+    golfMatchSideB: 'Lado B',
+    golfMatchOnWeb: 'La tarjeta se lleva en la web.',
     offlineHeading: 'Tus resultados',
     offlineScoresNote:
       'Un resultado que guardas se queda en este teléfono hasta que llega al torneo, así que puedes introducirlo sin cobertura.',

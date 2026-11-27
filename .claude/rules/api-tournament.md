@@ -174,3 +174,21 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   accept** (a venue's tee sheet) is never written straight through a port: it is a booking subject the
   owner's acceptance path already decides, so until that subject exists the allocation stays pure and the
   integration is a task (TASK-247b).
+- **A sport's own card behind a bracket match, a second subject on another module's row, and an optional field
+  an admin form must leave out (TASK-247b, q1408–q1413).** When a sport needs more than the `{a, b}` wire can
+  carry about a match (golf's hole-by-hole card), keep the match an **ordinary bracket match** and give the
+  detail **its own row keyed by the match** (`tournament_golf_match_cards`), written under the match's own write
+  lock through a match-service seam that takes a callback (`writeMatchCard`, the `reportOffline` shape): the
+  callback stores the card and answers the result it decided, which is reported **in the same transaction
+  through the normal path** — so confirmation, advancement, rulings and corrections need no second path, and the
+  bracket stores a summary row the strict wire already parses (holes won). A field that changes what a ruleset
+  offers is **optional and omitted with its old meaning** (`matchPlay`, `teamFormat`), and every reader of the
+  sport's JSON schema must know it: the admin form derives controls from `z.toJSONSchema`, so an optional
+  property is read from `required` and left **out** of the settings when empty (`settingsFromForm`), never sent
+  as `null` or fixed to its only literal. When another module's row gains **a second subject** (a venue booking
+  for a tournament), make it a nullable id beside the first with a `num_nonnulls(…) = 1` CHECK, keep what only
+  the new subject needs in a **side table** the owner keys by the row, **exclude the new subject from every
+  read whose strict wire names the old one** (and refuse it at the old wire's mapper), and give the new subject
+  its own route and wire. A migration that touches two modules' tables is **split per owner**
+  (`1789015100000`/`1789015110000`), because suites that hand-list one module's migrations cannot apply the
+  other's. A write on another connection inside a transaction (the tee block) must be undone in the `catch`.

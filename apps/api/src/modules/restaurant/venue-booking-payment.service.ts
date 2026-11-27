@@ -153,6 +153,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     dueAt: Date,
   ): Promise<VenueBookingPaymentRow | null> {
     if (!(await this.flags.isOn('venue_facility_payment'))) return null;
+    // TASK-247b (q1412): a tournament's booking prices no court through an event.
+    if (booking.eventId === null) return null;
     const typeId = facts.venueSetupTypeId ?? null;
     if (typeId === null || facts.organizerUserId === null) return null;
     // TASK-243m: a league's week is charged by the league, at its own instant.
@@ -277,7 +279,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
     },
   ): Promise<VenueBookingPaymentRow | null> {
     const { amount } = priced;
-    if (amount <= 0) return null;
+    if (amount <= 0 || booking.eventId === null) return null;
     const fee = await this.feeOf(amount, priced.currency);
 
     const repository = this.dataSource.getRepository(VenueBookingPaymentRow);
@@ -309,7 +311,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
 
   /** The request path: a priced booking the venue accepted owes its court within the window. */
   async onAccepted(booking: VenueBookingRow, now: Date = new Date()): Promise<void> {
-    if (booking.instant) return;
+    // TASK-247b (q1412): a tournament's booking owes no court payment through an event.
+    if (booking.instant || booking.eventId === null) return;
     const facts = await this.events.factsFor(booking.eventId);
     if (facts === undefined) return;
     const hours = await this.config.get('venue.payment_due_hours');
@@ -456,7 +459,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
     }
     if (outcome.paidNow) {
       const booking = await this.bookingsStore.findById(outcome.row.bookingId);
-      if (booking?.status === 'held') {
+      if (booking?.status === 'held' && booking.eventId !== null) {
         const facts = await this.events.factsFor(booking.eventId);
         if (facts !== undefined) {
           const confirmed = await this.bookings.confirmHold(booking, facts, now);
@@ -556,7 +559,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
     for (const row of overdue) {
       // oxlint-disable-next-line no-await-in-loop -- one booking per overdue payment
       const booking = await this.bookingsStore.findById(row.bookingId);
-      if (booking?.status === 'accepted') {
+      if (booking?.status === 'accepted' && booking.eventId !== null) {
         // oxlint-disable-next-line no-await-in-loop -- as above
         await this.bookings.cancelForEvent(booking.eventId, 'the courts were not paid for', null);
       }

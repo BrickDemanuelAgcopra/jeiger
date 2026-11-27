@@ -424,7 +424,9 @@ export class VenueBookingService {
     now: Date = new Date(),
   ): Promise<VenueBookingRow> {
     const booking = await this.store.findById(bookingId);
-    if (booking === null || booking.businessId !== businessId) {
+    // TASK-247b (q1412): a tournament's booking is decided through
+    // `VenueTournamentHoldService`, whose answer the venue reads without an event.
+    if (booking === null || booking.businessId !== businessId || booking.eventId === null) {
       throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
     }
     const target = VENUE_BOOKING_DECISION_STATUS[decision];
@@ -522,9 +524,14 @@ export class VenueBookingService {
       );
     }
 
+    const eventId = booking.eventId;
+    if (eventId === null) {
+      await this.bookingEvents.updated(booking, actorId);
+      return;
+    }
     try {
       const [facts, venue] = await Promise.all([
-        this.events.factsFor(booking.eventId),
+        this.events.factsFor(eventId),
         this.venues.bookingProfile(booking.businessId),
       ]);
       if (facts?.organizerUserId !== null && facts?.organizerUserId !== undefined) {
@@ -539,7 +546,7 @@ export class VenueBookingService {
               [proposal === null ? null : `Proposed time: ${proposal}.`, booking.notes]
                 .filter((part): part is string => part !== null)
                 .join(' ') || 'No note was added.',
-            eventUrl: `/events/${booking.eventId}`,
+            eventUrl: `/events/${eventId}`,
           },
           idempotencyKey: `venue-decision:${booking.id}:${booking.status}:${booking.decidedAt?.getTime() ?? 0}`,
         });
@@ -663,7 +670,7 @@ export class VenueBookingService {
       const row = await this.store.findForUpdate(hold.id, manager);
       if (row?.status !== 'held') return null;
       if (row.holdExpiresAt === null || row.holdExpiresAt.getTime() <= now.getTime()) {
-        await this.store.expireLapsedHolds(row.eventId, now, manager);
+        if (row.eventId !== null) await this.store.expireLapsedHolds(row.eventId, now, manager);
         return null;
       }
       if (capacity !== null) await this.assertRoom(row, capacity, now, manager);
@@ -705,7 +712,7 @@ export class VenueBookingService {
     booking: VenueBookingRow,
     input: VenueBookingDecisionInput,
   ): Promise<{ units: VenueUnitFacts[]; count: number; rules: VenueLaneRules } | null> {
-    if (!(await this.flags.isOn('venue_units'))) return null;
+    if (!(await this.flags.isOn('venue_units')) || booking.eventId === null) return null;
     const facts = await this.events.factsFor(booking.eventId);
     const typeId = facts?.venueSetupTypeId ?? null;
     if (typeId === null) return null;
@@ -745,7 +752,7 @@ export class VenueBookingService {
   private async teePlanFor(
     booking: VenueBookingRow,
   ): Promise<{ plan: VenueTeePlan; ask: VenueTeeAsk } | null> {
-    if (this.tee === undefined) return null;
+    if (this.tee === undefined || booking.eventId === null) return null;
     const facts = await this.events.factsFor(booking.eventId);
     const typeId = facts?.venueSetupTypeId ?? null;
     if (typeId === null) return null;
@@ -884,7 +891,8 @@ export class VenueBookingService {
 
   async forBusiness(businessId: string, bookingId: string): Promise<BookingWithEvent> {
     const booking = await this.store.findById(bookingId);
-    if (booking === null || booking.businessId !== businessId) {
+    // TASK-247b (q1412): this wire names an event; a tournament's booking has none.
+    if (booking === null || booking.businessId !== businessId || booking.eventId === null) {
       throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
     }
     return (await this.withEventTitles([booking]))[0] as BookingWithEvent;
@@ -901,7 +909,7 @@ export class VenueBookingService {
    */
   async anyById(bookingId: string): Promise<BookingWithEvent> {
     const booking = await this.store.findById(bookingId);
-    if (booking === null) {
+    if (booking === null || booking.eventId === null) {
       throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
     }
     return (await this.withEventTitles([booking]))[0] as BookingWithEvent;
@@ -944,7 +952,9 @@ export class VenueBookingService {
     if (rows.length === 0) return [];
     let titles: ReadonlyMap<string, string | null> = new Map();
     try {
-      titles = await this.events.titlesFor(rows.map((row) => row.eventId));
+      titles = await this.events.titlesFor(
+        rows.flatMap((row) => (row.eventId === null ? [] : [row.eventId])),
+      );
     } catch (error) {
       this.logger.warn(
         `could not resolve event titles for ${rows.length} bookings: ` +
@@ -954,7 +964,7 @@ export class VenueBookingService {
     const units = await this.store.unitIdsFor(rows.map((row) => row.id));
     return rows.map((row) => ({
       row,
-      eventTitle: titles.get(row.eventId) ?? null,
+      eventTitle: row.eventId === null ? null : (titles.get(row.eventId) ?? null),
       unitIds: units.get(row.id) ?? [],
     }));
   }

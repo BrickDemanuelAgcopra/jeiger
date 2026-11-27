@@ -132,6 +132,10 @@ import { VenueBookingsController } from './venue-bookings.controller.js';
 import { VenueOccupancyProvider } from './venue-occupancy.provider.js';
 import { VENUE_BOOKING_FACTS } from './venue-booking-facts.port.js';
 import { VENUE_LEAGUE_FACTS } from './venue-league-facts.port.js';
+import { VenueTournamentHoldService } from './venue-tournament-hold.service.js';
+import { VenueTournamentHoldStore } from './venue-tournament-hold.store.js';
+import { VENUE_TOURNAMENT_HOLDS } from './venue-tournament-holds.port.js';
+import { VenueTournamentHoldsController } from './venue-tournament-holds.controller.js';
 import { VenueLeagueFactsProvider } from './venue-league-facts.provider.js';
 import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
 import { RestaurantAnalyticsSource } from './analytics/restaurant-analytics.source.js';
@@ -184,6 +188,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     EventVenueLeagueController,
     // TASK-243c · `RST-7`: a golf course's tee times, public.
     VenueTeeTimesController,
+    // TASK-247b · `TRN-6`, `RST-7`: a course answers a tournament's request for its tee sheet.
+    VenueTournamentHoldsController,
     BusinessVenueQuoteController,
     EventVenueQuoteController,
     BusinessVenueRainChecksController,
@@ -298,6 +304,10 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     // TASK-248 (q1401): who organizes a league, for a tournament circuit that names it.
     VenueLeagueFactsProvider,
     { provide: VENUE_LEAGUE_FACTS, useExisting: VenueLeagueFactsProvider },
+    // TASK-247b (q1412): a tournament's round held on a course's tee sheet.
+    VenueTournamentHoldStore,
+    VenueTournamentHoldService,
+    { provide: VENUE_TOURNAMENT_HOLDS, useExisting: VenueTournamentHoldService },
     // Registered into `DataRightsRegistry` in its own `onModuleInit`. Injected by nothing.
     RestaurantDataRightsContributor,
   ],
@@ -305,6 +315,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VENUE_OCCUPANCY,
     VENUE_BOOKING_FACTS,
     VENUE_LEAGUE_FACTS,
+    VENUE_TOURNAMENT_HOLDS,
     // For `RestaurantJobsModule` alone (see the header).
     ReservationService,
     WaitlistService,

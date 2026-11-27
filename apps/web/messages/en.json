@@ -6364,7 +6364,8 @@
       "perGame": "{pins} a game",
       "stepladder": "Stepladder",
       "stepladderGame": "Match {step}: {a} {aPins} – {b} {bPins}, {winner} wins",
-      "champion": "Champion: {name}"
+      "champion": "Champion: {name}",
+      "summedNote": "Team scores are the members’ games added, with their handicaps added once per team game."
     },
     "scorecard": {
       "heading": "Cards",
@@ -6385,7 +6386,9 @@
       "averageGames": "Games in it",
       "enteredIndexNote": "Enter the index as your handicap authority shows it; JEIGER never issues one. A plus index is negative (+1.5 is -1.5).",
       "enteredAverageNote": "Enter the average as your book shows it; leave it empty if you have none.",
-      "save": "Save card"
+      "save": "Save card",
+      "memberGame": "Member {member}, game {n}",
+      "summedHint": "Each member bowls their own series; the team scores their games added."
     },
     "swiss": {
       "heading": "Swiss standings",
@@ -6436,6 +6439,50 @@
       "schedule": "Points by place: {places}; taking part: {participation}.",
       "bestOf": "Each player’s best {count} stops count.",
       "league": "Played in a venue league."
+    },
+    "golfMatch": {
+      "heading": "Match card",
+      "tableCaption": "Strokes per hole, and who won each hole",
+      "player": "Player",
+      "playerRow": "{side} {n} (gets {strokes})",
+      "playerLegend": "{side}, player {n}",
+      "holeWinner": "Hole won by",
+      "hole": {
+        "a": "A",
+        "b": "B",
+        "halved": "½"
+      },
+      "side": {
+        "a": "Side A",
+        "b": "Side B"
+      },
+      "state": {
+        "notStarted": "No hole has been entered yet.",
+        "up": "{name} is {up} up through {thru}.",
+        "allSquare": "All square through {thru}.",
+        "won": "{name} won {result}.",
+        "wonExtra": "{name} won at the {hole}th hole.",
+        "wonSeed": "All square after the round: {name} goes through as the better seed.",
+        "halved": "All square after the round; the match goes on to extra holes."
+      },
+      "competition": {
+        "singles": "Singles match play",
+        "four_ball": "Four-ball match play"
+      },
+      "allowance": "{competition}: {percent}% of the difference in handicaps.",
+      "halved": {
+        "extra_holes": "A halved match goes on to extra holes.",
+        "higher_seed": "A halved match goes to the better seed."
+      },
+      "noCourse": "The course is not set yet, so no card can be kept.",
+      "formLabel": "Enter the match card",
+      "holesHint": "Leave a hole empty until it is played; 0 means no score (the hole goes to the other side).",
+      "handicapIndex": "Handicap Index",
+      "source": "Issued by",
+      "date": "As of",
+      "holeBox": "Hole {n}",
+      "enteredIndexNote": "Enter the index as your handicap authority shows it; JEIGER never issues one. A plus index is negative (+1.5 is -1.5).",
+      "save": "Save card"
     }
   }
 }

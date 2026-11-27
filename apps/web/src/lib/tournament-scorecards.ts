@@ -12,6 +12,7 @@
  */
 
 import {
+  BOWLING_CARD_SLOTS_MAX,
   TournamentScorecardInputSchema,
   type TournamentScorecardInput,
   type TournamentScorecardView,
@@ -45,7 +46,8 @@ export type ScorecardRead =
 /** The card a form describes, or the boxes that are wrong. */
 export function scorecardInputOf(form: FormData): ScorecardRead {
   const sport = text(form, 'sport');
-  const slots = bounded(form, 'slots', 18);
+  // TASK-247b (q1411): a summed bowling team's card holds every member's series.
+  const slots = bounded(form, 'slots', BOWLING_CARD_SLOTS_MAX);
   const players = bounded(form, 'players', 5);
   const scores = Array.from({ length: slots }, (_, index) => count(form, `score-${String(index)}`));
   const bad = scores.flatMap((score, index) =>

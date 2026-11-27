@@ -133,6 +133,11 @@ export function AggregateLeaderboard({
           <p className="text-xs text-foreground-muted">
             {t(`bowlingScoring.${leaderboard.bowling.scoring}`)}
           </p>
+          {leaderboard.bowling.teamFormat === 'summed' ? (
+            <p className="text-xs text-foreground-muted" data-testid="bowling-summed-note">
+              {t('summedNote')}
+            </p>
+          ) : null}
           {leaderboard.bowling.rows.length === 0 ? (
             <p className="text-sm text-foreground-muted">{t('none')}</p>
           ) : (

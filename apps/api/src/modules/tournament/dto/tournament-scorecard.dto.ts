@@ -127,6 +127,53 @@ export class TournamentStartListDto {
   pairs?: number;
 }
 
+/** TASK-247b (q1408): a golf match-play card — each side's players; parsed by its strict schema. */
+export class TournamentGolfMatchCardDto {
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+    description: 'Side A’s players: an entered Handicap Index (source, date) and strokes per hole.',
+  })
+  @IsArray()
+  @IsObject({ each: true })
+  a!: Record<string, unknown>[];
+
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+    description: 'Side B’s players, the same way.',
+  })
+  @IsArray()
+  @IsObject({ each: true })
+  b!: Record<string, unknown>[];
+
+  @ApiProperty({ minimum: 0, description: 'The card’s version as read (0 = not recorded yet).' })
+  @IsInt()
+  @Min(0)
+  version!: number;
+}
+
+/** TASK-247b (q1412): the course and its golf offer a round's tee sheet is asked of. */
+export class TournamentVenueHoldDto {
+  @ApiProperty({ format: 'uuid', description: 'The golf course (a business).' })
+  @IsUUID()
+  businessId!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'The course’s golf venue type (its tee sheet).' })
+  @IsUUID()
+  venueTypeId!: string;
+}
+
+export class TournamentVenueHoldParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  tournamentId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  bookingId!: string;
+}
+
 export class TournamentStepladderGameDto {
   @ApiProperty({ minimum: 0, maximum: BOWLING_GAME_MAX })
   @IsInt()

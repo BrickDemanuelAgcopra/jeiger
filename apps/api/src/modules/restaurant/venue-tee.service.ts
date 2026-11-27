@@ -302,13 +302,36 @@ export class VenueTeeService {
     readonly endsAt: Date;
     readonly note: string;
     readonly actorId: string;
+    /** TASK-247b (q1412): a tournament's accepted round closes the sheet as `tournament`. */
+    readonly reason?: 'shotgun' | 'tournament';
   }): Promise<void> {
     return this.sheets.addShotgunBlock(input);
   }
 
   /** TASK-243l: reopen what `blockShotgun` closed. */
-  releaseShotgun(bookingId: string): Promise<void> {
-    return this.sheets.removeShotgunBlock(bookingId);
+  releaseShotgun(bookingId: string, reason: 'shotgun' | 'tournament' = 'shotgun'): Promise<void> {
+    return this.sheets.removeShotgunBlock(bookingId, reason);
+  }
+
+  /**
+   * TASK-247b (q1412): what already stands on the sheet over `[from, to)` — the
+   * places other bookings hold and the blocks already written — so a
+   * tournament's window is accepted only onto an empty stretch of the sheet.
+   */
+  async occupiedBetween(
+    businessId: string,
+    venueTypeId: string,
+    from: Date,
+    to: Date,
+    now: Date,
+    exclude: string,
+    manager?: EntityManager,
+  ): Promise<{ readonly places: number; readonly blocks: number }> {
+    const [held, blocks] = await Promise.all([
+      this.store.heldBetween(businessId, venueTypeId, from, to, now, exclude, manager),
+      this.sheets.blocksBetween(businessId, venueTypeId, from, to),
+    ]);
+    return { places: held.length, blocks: blocks.length };
   }
 
   /** Whether a booking is priced per player (it holds tee-time places). */

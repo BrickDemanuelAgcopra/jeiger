@@ -140,6 +140,11 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
   // TASK-248 (q1396, q1402): a Swiss round paired, a queued offline score applied or dismissed.
   'swiss_round_paired',
   'offline_score_resolved',
+  // TASK-247b (q1408, q1412): a golf match-play card recorded; a round's venue hold asked
+  // of the course, or withdrawn.
+  'golf_match_card_recorded',
+  'venue_hold_requested',
+  'venue_hold_withdrawn',
 ] as const;
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;

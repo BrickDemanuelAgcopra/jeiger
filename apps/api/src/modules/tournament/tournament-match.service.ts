@@ -147,6 +147,40 @@ interface MatchContext {
   readonly access: Access;
 }
 
+/** TASK-247b: what a golf match card's writer and reader know of the match. */
+export interface MatchCardScope {
+  readonly tournament: TournamentRow;
+  readonly division: DivisionRow;
+  readonly match: ScoredMatchRow;
+  readonly staff: TournamentStaffKind | null;
+  readonly side: MatchSide | null;
+  /** Whether a card may be written now: running, both sides known, not yet reported. */
+  readonly writable: boolean;
+}
+
+/** What a card write decided: its answer, and the result to report when the card decided one. */
+export interface MatchCardWrite<T> {
+  readonly value: T;
+  readonly report: MatchReport | null;
+}
+
+function cardScopeOf(context: MatchContext): MatchCardScope {
+  const { tournament, division, match, access } = context;
+  return {
+    tournament,
+    division,
+    match,
+    staff: access.staff,
+    side: access.side,
+    writable:
+      RUNNING.has(tournament.status) &&
+      match.entryA !== null &&
+      match.entryB !== null &&
+      (access.staff !== null || access.side !== null) &&
+      canTransition(TOURNAMENT_MATCH_TRANSITIONS, match.status, 'awaiting_confirmation'),
+  };
+}
+
 /** What a transaction decided: its answer, and what happens after the commit. */
 interface Outcome<T> {
   readonly value: T;
@@ -351,6 +385,46 @@ export class TournamentMatchService {
       }
       return this.reportIn(db, actor, context, report, now);
     });
+  }
+
+  /**
+   * TASK-247b (q1408): a golf match-play card is written under the match's write
+   * lock (the division's `matchesLockKey`, then the match `FOR UPDATE`), and when
+   * `write` answers the result the card decided, it is reported through the
+   * normal path in the same transaction — so a card and a report never
+   * interleave, and the other side confirms a card's result as any other.
+   */
+  async writeMatchCard<T>(
+    actor: TournamentActor,
+    tournamentId: string,
+    matchId: string,
+    write: (db: Db, scope: MatchCardScope) => Promise<MatchCardWrite<T>>,
+    now = new Date(),
+  ): Promise<T> {
+    return this.commit(async (db) => {
+      const context = await this.scope(db, actor, tournamentId, matchId, true);
+      assertRunning(context.tournament);
+      this.assertReady(context.match);
+      if (
+        !canTransition(TOURNAMENT_MATCH_TRANSITIONS, context.match.status, 'awaiting_confirmation')
+      ) {
+        throw transitionRefusal(context.match.status, context.match.id);
+      }
+      const written = await write(db, cardScopeOf(context));
+      if (written.report === null) return { value: written.value, notices: [] };
+      const reported = await this.reportIn(db, actor, context, written.report, now);
+      return { ...reported, value: written.value };
+    });
+  }
+
+  /** TASK-247b: the match and who the actor is to it, for reading its golf card. */
+  async readMatchCard(
+    actor: TournamentActor,
+    tournamentId: string,
+    matchId: string,
+  ): Promise<MatchCardScope> {
+    const db = this.store.pool;
+    return cardScopeOf(await this.scope(db, actor, tournamentId, matchId, false));
   }
 
   /** The report's body, inside the caller's transaction and under its locks. */

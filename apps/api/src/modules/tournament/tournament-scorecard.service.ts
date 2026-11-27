@@ -42,6 +42,7 @@ import {
   bowlingCardProblem,
   bowlingLaneList,
   bowlingLeaderboard,
+  bowlingTeamFormatOf,
   golfCardProblem,
   golfCompetitionsFor,
   golfCoursePar,
@@ -176,7 +177,10 @@ export class TournamentScorecardService {
     }
     const course = parsed.data;
     return this.store.transaction(async (db) => {
-      const { tournament, division, rules } = await this.scope(db, tournamentId, divisionId);
+      // TASK-247b (q1408): a match-play knockout plays a course too (its matches' strokes).
+      const { tournament, division, rules } = await this.scope(db, tournamentId, divisionId, {
+        matchPlay: true,
+      });
       if (rules.sport !== 'golf') {
         throw new TournamentRejectedError('not_aggregate', 'Only a golf division plays a course.');
       }
@@ -521,12 +525,18 @@ export class TournamentScorecardService {
    * the division's scorecards lock, not the tournament row (the `live` move is
    * a conditional update, so a racing second is a no-op).
    */
-  private async scope(db: Db, tournamentId: string, divisionId: string): Promise<Scope> {
+  private async scope(
+    db: Db,
+    tournamentId: string,
+    divisionId: string,
+    options: { readonly matchPlay?: boolean } = {},
+  ): Promise<Scope> {
     const tournament = await this.store.tournamentById(db, tournamentId);
     if (tournament === null || !isAggregateSport(tournament.sport)) throw notFound();
     const division = await this.store.divisionById(db, tournamentId, divisionId);
     if (division === null || division.status === 'cancelled') throw notFound();
-    if (division.format !== 'aggregate') {
+    const matchPlay = tournament.sport === 'golf' && division.format === 'single_elimination';
+    if (division.format !== 'aggregate' && !(options.matchPlay === true && matchPlay)) {
       throw new TournamentRejectedError('not_aggregate', 'This division plays matches.');
     }
     const rules = await this.rulesOf(db, tournament);
@@ -614,6 +624,8 @@ export class TournamentScorecardService {
       slots: rules.sport === 'golf' ? rules.holes : rules.gamesPerRound,
       players: playersPerCard(rules, division),
       cards,
+      // TASK-247b (q1411): omitted unless the team's members bowl their own series.
+      ...(summedTeam(rules, division) ? { teamFormat: 'summed' as const } : {}),
     };
   }
 
@@ -667,9 +679,19 @@ export class TournamentScorecardService {
           Object.assign({ displayName: nameOf(row.entryId) }, row),
         ),
         stepladder: ladder === null ? null : stepladderView(ladder, nameOf),
+        ...(summedTeam(rules, division) ? { teamFormat: 'summed' as const } : {}),
       },
     };
   }
+}
+
+/** TASK-247b (q1411): a bowling team division whose members each bowl a series, summed. */
+function summedTeam(rules: GolfRuleset | BowlingRuleset, division: DivisionRow): boolean {
+  return (
+    rules.sport === 'bowling' &&
+    division.entryKind === 'team' &&
+    bowlingTeamFormatOf(rules) === 'summed'
+  );
 }
 
 /* ------------------------------------------------------------- pure helpers */

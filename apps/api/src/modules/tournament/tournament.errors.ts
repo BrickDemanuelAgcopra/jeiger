@@ -118,7 +118,13 @@ export type TournamentRefusal =
   /** TASK-248 (q1402): a replay batch or a resolution that is not well formed. */
   | 'invalid_offline_score'
   /** TASK-248 (q1402): a queued score already resolved, or not a conflict. */
-  | 'offline_score_closed';
+  | 'offline_score_closed'
+  /** TASK-247b (q1408): the act is a golf match-play match's and this one is not. */
+  | 'not_match_play'
+  /** TASK-247b (q1412): the course cannot be asked (no tee sheet, no start list, the switch off). */
+  | 'venue_hold_invalid'
+  /** TASK-247b (q1412): this round already has a request the course has not refused. */
+  | 'venue_hold_exists';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -140,6 +146,7 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'stepladder_not_ready',
   'swiss_round_not_ready',
   'offline_score_closed',
+  'venue_hold_exists',
 ]);
 
 export class TournamentRejectedError extends Error {

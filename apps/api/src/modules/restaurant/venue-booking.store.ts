@@ -208,6 +208,9 @@ export class VenueBookingStore {
     page: { limit: number; offset: number },
   ): Promise<{ items: VenueBookingRow[]; total: number }> {
     const query = this.manager().getRepository(VenueBookingRow).createQueryBuilder('booking');
+    // TASK-247b (q1412): an event's bookings only — a tournament's are read through
+    // `VenueTournamentHoldService`, because this list's wire names the event.
+    query.where('booking.event_id IS NOT NULL');
     if (filter.businessId !== undefined) {
       query.andWhere('booking.business_id = :businessId', { businessId: filter.businessId });
     }

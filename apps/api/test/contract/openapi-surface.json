@@ -29537,5 +29537,163 @@
         "400": "application/json:ErrorResponseDto"
       }
     }
+  },
+  "/api/v1/tournaments/{tournamentId}/matches/{matchId}/golf-card": {
+    "get": {
+      "operationId": "TournamentGolfMatchController_card_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:matchId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "TournamentGolfMatchController_record_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:matchId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentGolfMatchCardDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/venue-holds": {
+    "get": {
+      "operationId": "TournamentGolfMatchController_venueHolds_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/divisions/{divisionId}/rounds/{round}/venue-hold": {
+    "post": {
+      "operationId": "TournamentGolfMatchController_requestHold_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:divisionId!:string",
+        "path:round!:number",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": "application/json:TournamentVenueHoldDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/venue-holds/{bookingId}": {
+    "delete": {
+      "operationId": "TournamentGolfMatchController_withdrawHold_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/tournament-holds": {
+    "get": {
+      "operationId": "VenueTournamentHoldsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/tournament-holds/{bookingId}/accept": {
+    "post": {
+      "operationId": "VenueTournamentHoldsController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenueBookingNoteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/tournament-holds/{bookingId}/decline": {
+    "post": {
+      "operationId": "VenueTournamentHoldsController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenueBookingNoteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
   }
 }

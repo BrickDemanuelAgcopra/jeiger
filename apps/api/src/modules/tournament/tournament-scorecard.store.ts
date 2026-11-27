@@ -277,8 +277,13 @@ export class TournamentScorecardStore {
       `WITH cards AS (
          UPDATE tournament_scorecards SET recorded_by = NULL WHERE recorded_by = $1 RETURNING 1),
        ladders AS (
-         UPDATE tournament_stepladders SET created_by = NULL WHERE created_by = $1 RETURNING 1)
-       SELECT (SELECT count(*) FROM cards) + (SELECT count(*) FROM ladders) AS n`,
+         UPDATE tournament_stepladders SET created_by = NULL WHERE created_by = $1 RETURNING 1),
+       match_cards AS (
+         -- TASK-247b (q1408): a golf match card stands, without who recorded it.
+         UPDATE tournament_golf_match_cards SET recorded_by = NULL
+          WHERE recorded_by = $1 RETURNING 1)
+       SELECT (SELECT count(*) FROM cards) + (SELECT count(*) FROM ladders)
+            + (SELECT count(*) FROM match_cards) AS n`,
       [userId],
     )) as Raw[];
     return Number(rows[0]?.['n'] ?? 0);

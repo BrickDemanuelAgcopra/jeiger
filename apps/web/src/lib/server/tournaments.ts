@@ -29,6 +29,7 @@ import {
   TournamentCircuitViewSchema,
   TournamentSwissViewSchema,
   TournamentScorecardsViewSchema,
+  TournamentGolfMatchCardViewSchema,
   TournamentMatchDetailViewSchema,
   TournamentPublicEntryViewSchema,
   TournamentRulesetSummarySchema,
@@ -43,6 +44,7 @@ import {
   type TournamentCircuitView,
   type TournamentSwissView,
   type TournamentScorecardsView,
+  type TournamentGolfMatchCardView,
   type TournamentManageView,
   type TournamentMatchDetailView,
   type TournamentPublicEntryView,
@@ -270,6 +272,25 @@ export async function divisionLeaderboard(
     return await readPublic(
       `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/leaderboard`,
       TournamentLeaderboardViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-247b (q1408): a golf match-play match's card as the signed-in viewer may
+ * see it (staff, or a player of either side); `null` for anybody else, for a
+ * match that is not golf match play, or when unreadable.
+ */
+export async function golfMatchCard(
+  tournamentId: string,
+  matchId: string,
+): Promise<TournamentGolfMatchCardView | null> {
+  try {
+    return await readMine(
+      `${tournamentPath(tournamentId)}/matches/${encodeURIComponent(matchId)}/golf-card`,
+      TournamentGolfMatchCardViewSchema,
     );
   } catch {
     return null;

@@ -63,6 +63,7 @@ import {
 } from '@/lib/tournament-copy';
 
 import { DrawView } from './DrawView';
+import { GolfMatchCards } from './GolfMatchCards';
 import { LeaderboardView } from './LeaderboardView';
 import { PartnerPicker } from './PartnerPicker';
 import { RosterSection } from './RosterSection';
@@ -163,6 +164,13 @@ export function DivisionCard({
           />
         ) : division.status === 'drawn' ? (
           <DrawView tournamentId={tournament.id} divisionId={division.id} copy={copy} />
+        ) : null}
+        {/* TASK-247b (q1408): a golf knockout's own matches each keep a hole-by-hole card. */}
+        {division.status === 'drawn' &&
+        tournament.sport === 'golf' &&
+        division.format === 'single_elimination' &&
+        viewerUserId !== null ? (
+          <GolfMatchCards tournamentId={tournament.id} divisionId={division.id} copy={copy} />
         ) : null}
       </View>
     </GlassSurface>

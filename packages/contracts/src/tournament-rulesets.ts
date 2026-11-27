@@ -25,7 +25,7 @@
 import { z } from 'zod';
 
 import { BowlingRulesetSchema, type BowlingRuleset } from './tournament-bowling.js';
-import { GolfRulesetSchema, type GolfRuleset } from './tournament-golf.js';
+import { GolfRulesetSchema, golfMatchReportVerdict, type GolfRuleset } from './tournament-golf.js';
 
 /** Every sport the architecture carries; each is enabled by its own flag (q1361). */
 export const TOURNAMENT_SPORTS = [
@@ -1004,10 +1004,29 @@ export function validateMatchReport(
       return validateVolleyballMatch(rules, report, options);
     case 'basketball':
       return validateBasketballMatch(rules, report);
+    // TASK-247b (q1410): a golf knockout reports the holes each side won, one row.
     case 'golf':
+      return validateGolfMatch(rules, report);
     case 'bowling':
       return { ok: false, problem: 'not_a_match_sport' };
   }
+}
+
+/** A golf match-play report (q1410); a ruleset without match play reports no match. */
+function validateGolfMatch(rules: GolfRuleset, report: MatchReport): MatchVerdict {
+  const play = rules.matchPlay;
+  if (play === undefined) return { ok: false, problem: 'not_a_match_sport' };
+  const verdict = golfMatchReportVerdict({ holes: rules.holes, matchPlay: play }, report);
+  if (!verdict.ok) return { ok: false, problem: verdict.problem };
+  const row = report.games[0];
+  const gamesWon = verdict.winner === 'a' ? { a: 1, b: 0 } : { a: 0, b: 1 };
+  return {
+    ok: true,
+    winner: verdict.winner,
+    outcome: report.outcome,
+    gamesWon,
+    points: { a: row?.a ?? 0, b: row?.b ?? 0 },
+  };
 }
 
 /** The most rows one match of these rules can report (games; sets in tennis), a final's included. */
@@ -1021,7 +1040,9 @@ export function maxMatchRows(rules: TournamentRulesetSettings): number {
       return Math.max(rules.setsPerMatch, rules.finalSetsPerMatch ?? 0);
     case 'basketball':
       return 1;
+    // TASK-247b (q1410): a golf knockout match is one row, the holes each side won.
     case 'golf':
+      return rules.matchPlay === undefined ? 0 : 1;
     case 'bowling':
       return 0;
   }

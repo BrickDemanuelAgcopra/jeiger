@@ -584,6 +584,14 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'TournamentScorecardsController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-247b · `TRN-6`, `TRN-10`, `RST-7` (q1408, q1412). A golf match-play card is scoring
+   * (staff, or a player of either side — no tier's capability, q543), and asking a course to
+   * keep a round's tee sheet is running a published tournament (the organizer on the
+   * completion grant, `assertMayRun` in `TournamentVenueHoldService`, or a director); the
+   * `tournament_venue_holds` flag is asked in the service. The matches controller's reasoning.
+   */
+  { controller: 'TournamentGolfMatchController', handlers: 'all', reason: 'universal' },
+  /*
    * TASK-248 · `TRN-3`, `TRN-6`, `TRN-7` (q1396, q1402). Pairing a Swiss round is running a
    * published tournament (the organizer on the completion grant through `assertMayRun` in
    * `assertTournamentDirector`, or a director on their staff row), and replaying or

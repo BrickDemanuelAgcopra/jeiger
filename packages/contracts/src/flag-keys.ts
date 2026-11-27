@@ -883,6 +883,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournament_venue_holds',
+    description:
+      'Tournament tee-sheet holds (TASK-247b): an organizer asks a golf course to keep a round’s ' +
+      'tee times or shotgun for the tournament — a venue booking whose subject is the ' +
+      'tournament, decided by the course; once accepted the window is closed on the tee sheet. ' +
+      'Off: no hold is asked (the routes refuse) and the course is booked directly, as before.',
+    source:
+      'PRD TRN-6, RST-7; PRD §12 q1412, q1413; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_rain_checks',
     description:
       'Rain checks and lost-time credits (TASK-243f): venue staff issue a credit (money, places or ' +

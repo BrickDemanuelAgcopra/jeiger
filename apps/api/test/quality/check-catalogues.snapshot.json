@@ -494,7 +494,10 @@
     "stepladder_seeded",
     "stepladder_game_recorded",
     "swiss_round_paired",
-    "offline_score_resolved"
+    "offline_score_resolved",
+    "golf_match_card_recorded",
+    "venue_hold_requested",
+    "venue_hold_withdrawn"
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],
@@ -525,6 +528,7 @@
   "TOURNAMENT_OFFLINE_CONFLICTS": ["stale_version", "already_final", "match_changed"],
   "TOURNAMENT_OFFLINE_SCORE_STATUSES": ["applied", "matched", "conflict", "resolved", "dismissed"],
   "TOURNAMENT_ORGANIZER_STANDINGS": ["good", "past_due"],
+  "TOURNAMENT_VENUE_HOLD_STARTS": ["tee_times", "shotgun"],
   "TOURNAMENT_PAYMENT_RAILS": ["card", "offline", "comp"],
   "TOURNAMENT_PAYMENT_STATES": [
     "not_required",

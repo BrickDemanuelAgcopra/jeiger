@@ -50,6 +50,7 @@ import { MatchPanel } from '@/components/tournaments/match-controls';
 import { RosterPanel } from '@/components/tournaments/roster-controls';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { ScorecardPanel } from '@/components/tournaments/scorecard-controls';
+import { GolfMatchCard } from '@/components/tournaments/golf-match-card';
 import { SwissStandings } from '@/components/tournaments/swiss-standings';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { TournamentStandings } from '@/components/tournaments/tournament-standings';
@@ -73,6 +74,7 @@ import {
   divisionEntries,
   divisionLeaderboard,
   divisionScorecards,
+  golfMatchCard,
   divisionStandings,
   divisionSwiss,
   manageTournament,
@@ -207,6 +209,18 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
   const signInHref = `/login?next=${encodeURIComponent(tournamentHref(tournament.id))}` as Route;
   const publishableKey = stripePublishableKey();
   const myMatches = matchesIPlay(matches.items);
+  // TASK-247b (q1408): a golf knockout's matches each keep a hole-by-hole card.
+  const golfCards = new Map(
+    tournament.sport === 'golf' && rules?.sport === 'golf' && rules.matchPlay !== undefined
+      ? (
+          await Promise.all(
+            myMatches.map(
+              async (match) => [match.id, await golfMatchCard(tournament.id, match.id)] as const,
+            ),
+          )
+        ).flatMap(([id, card]) => (card === null ? [] : [[id, card] as const]))
+      : [],
+  );
   const matchNames = matchNamesOf(matches.items, (key, values) => tName(key, values));
   const matchDetails = Object.fromEntries(matches.items.map((match) => [match.id, match]));
 
@@ -269,6 +283,11 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                   timezone={tournament.timezone}
                   gameBoxes={gameBoxesFor(rules)}
                   matchNames={matchNames}
+                />
+                <GolfMatchCard
+                  csrf={csrf}
+                  tournamentId={tournament.id}
+                  card={golfCards.get(match.id)}
                 />
               </li>
             ))}

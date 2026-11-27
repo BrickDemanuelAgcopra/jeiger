@@ -42,6 +42,7 @@ import {
   TournamentRulesetSettingsSchema,
   canTransition,
   formatSettingsProblem,
+  golfDivisionFits,
   seedingOf,
   teamRulesOf,
   teamSizeOf,
@@ -775,7 +776,13 @@ export class TournamentOrganizerService {
     const entryKinds: readonly TournamentEntryKind[] = settings.entryKinds;
     // TASK-247: golf and bowling offer `aggregate` only; every other sport the match formats.
     const formats: readonly TournamentFormat[] = settings.formats;
-    if (!entryKinds.includes(division.entryKind) || !formats.includes(division.format)) {
+    // TASK-247b (q1408): golf pairs each format with its entry kinds — stroke play for
+    // singles and scramble teams, a match-play knockout for singles and four-ball sides.
+    const fits =
+      settings.sport === 'golf'
+        ? golfDivisionFits(settings, division.format, division.entryKind)
+        : entryKinds.includes(division.entryKind) && formats.includes(division.format);
+    if (!fits) {
       throw new TournamentRejectedError(
         'ruleset_mismatch',
         'This ruleset does not offer that entry kind or format.',

@@ -6364,7 +6364,8 @@
       "perGame": "{pins} por partida",
       "stepladder": "Escalera",
       "stepladderGame": "Partido {step}: {a} {aPins} – {b} {bPins}, gana {winner}",
-      "champion": "Campeón: {name}"
+      "champion": "Campeón: {name}",
+      "summedNote": "La puntuación del equipo suma las partidas de sus miembros, con sus hándicaps sumados una vez por partida de equipo."
     },
     "scorecard": {
       "heading": "Tarjetas",
@@ -6385,7 +6386,9 @@
       "averageGames": "Partidas",
       "enteredIndexNote": "Introduce el hándicap tal como lo muestra tu federación; JEIGER nunca emite uno. Un hándicap «plus» es negativo (+1,5 es -1,5).",
       "enteredAverageNote": "Introduce el promedio tal como lo muestra tu libro; déjalo vacío si no tienes.",
-      "save": "Guardar tarjeta"
+      "save": "Guardar tarjeta",
+      "memberGame": "Miembro {member}, partida {n}",
+      "summedHint": "Cada miembro juega su propia serie; el equipo suma sus partidas."
     },
     "swiss": {
       "heading": "Clasificación del sistema suizo",
@@ -6436,6 +6439,50 @@
       "schedule": "Puntos por puesto: {places}; por participar: {participation}.",
       "bestOf": "Cuentan las {count} mejores paradas de cada jugador.",
       "league": "Se juega en una liga de un local."
+    },
+    "golfMatch": {
+      "heading": "Tarjeta del partido",
+      "tableCaption": "Golpes por hoyo y quién ganó cada hoyo",
+      "player": "Jugador",
+      "playerRow": "{side} {n} (recibe {strokes})",
+      "playerLegend": "{side}, jugador {n}",
+      "holeWinner": "Hoyo ganado por",
+      "hole": {
+        "a": "A",
+        "b": "B",
+        "halved": "½"
+      },
+      "side": {
+        "a": "Lado A",
+        "b": "Lado B"
+      },
+      "state": {
+        "notStarted": "Todavía no se ha anotado ningún hoyo.",
+        "up": "{name} va {up} arriba tras {thru}.",
+        "allSquare": "Empatados tras {thru}.",
+        "won": "{name} ganó {result}.",
+        "wonExtra": "{name} ganó en el hoyo {hole}.",
+        "wonSeed": "Empatados al final de la vuelta: {name} pasa como mejor cabeza de serie.",
+        "halved": "Empatados al final de la vuelta; el partido sigue en hoyos extra."
+      },
+      "competition": {
+        "singles": "Match play individual",
+        "four_ball": "Match play four-ball"
+      },
+      "allowance": "{competition}: {percent}% de la diferencia de hándicap.",
+      "halved": {
+        "extra_holes": "Un partido empatado sigue en hoyos extra.",
+        "higher_seed": "Un partido empatado lo gana la mejor cabeza de serie."
+      },
+      "noCourse": "El campo aún no está definido, así que no se puede llevar tarjeta.",
+      "formLabel": "Anotar la tarjeta del partido",
+      "holesHint": "Deja un hoyo vacío hasta jugarlo; 0 significa sin resultado (el hoyo es para el otro lado).",
+      "handicapIndex": "Índice de hándicap",
+      "source": "Emitido por",
+      "date": "A fecha de",
+      "holeBox": "Hoyo {n}",
+      "enteredIndexNote": "Introduce el hándicap tal como lo muestra tu federación; JEIGER nunca emite uno. Un hándicap «plus» es negativo (+1,5 es -1,5).",
+      "save": "Guardar tarjeta"
     }
   }
 }

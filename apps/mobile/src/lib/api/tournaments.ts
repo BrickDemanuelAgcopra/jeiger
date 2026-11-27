@@ -19,6 +19,7 @@ import {
   MyTournamentEntryViewSchema,
   TournamentBrowsePageSchema,
   TournamentEntryViewSchema,
+  TournamentGolfMatchCardViewSchema,
   TournamentLeaderboardViewSchema,
   TournamentMatchDetailViewSchema,
   TournamentOfflineReplayViewSchema,
@@ -30,6 +31,7 @@ import {
   type MyTournamentEntryView,
   type TournamentBrowsePage,
   type TournamentEntryView,
+  type TournamentGolfMatchCardView,
   type TournamentLeaderboardView,
   type TournamentMatchDetailView,
   type TournamentOfflineReplayView,
@@ -348,6 +350,20 @@ export async function recordScorecard(
       body: input,
     },
     TournamentScorecardViewSchema,
+  );
+}
+
+/**
+ * TASK-247b (q1408): `GET /tournaments/:id/matches/:matchId/golf-card` — a golf
+ * match-play match's card, for staff and either side's players.
+ */
+export async function golfMatchCard(
+  tournamentId: string,
+  matchId: string,
+): Promise<Read<TournamentGolfMatchCardView>> {
+  return read(
+    `${base(tournamentId)}/matches/${encodeURIComponent(matchId)}/golf-card`,
+    TournamentGolfMatchCardViewSchema,
   );
 }
 

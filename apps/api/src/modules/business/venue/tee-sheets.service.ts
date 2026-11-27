@@ -173,11 +173,13 @@ export class TeeSheetsService {
     readonly endsAt: Date;
     readonly note: string;
     readonly actorId: string;
+    /** TASK-247b (q1412): `tournament` for a tournament's accepted round; `shotgun` otherwise. */
+    readonly reason?: 'shotgun' | 'tournament';
   }): Promise<void> {
     await this.dataSource.query(
       `INSERT INTO venue_tee_blocks
          (business_id, venue_type_id, starts_at, ends_at, reason, note, created_by, booking_id)
-       VALUES ($1, $2, $3, $4, 'shotgun', $5, $6, $7)
+       VALUES ($1, $2, $3, $4, $8, $5, $6, $7)
        ON CONFLICT (booking_id) WHERE booking_id IS NOT NULL DO NOTHING`,
       [
         input.businessId,
@@ -187,15 +189,19 @@ export class TeeSheetsService {
         input.note,
         input.actorId,
         input.bookingId,
+        input.reason ?? 'shotgun',
       ],
     );
   }
 
   /** TASK-243l: reopen the tee times a shotgun outing's acceptance closed. */
-  async removeShotgunBlock(bookingId: string): Promise<void> {
+  async removeShotgunBlock(
+    bookingId: string,
+    reason: 'shotgun' | 'tournament' = 'shotgun',
+  ): Promise<void> {
     await this.dataSource.query(
-      `DELETE FROM venue_tee_blocks WHERE booking_id = $1 AND reason = 'shotgun'`,
-      [bookingId],
+      `DELETE FROM venue_tee_blocks WHERE booking_id = $1 AND reason = $2`,
+      [bookingId, reason],
     );
   }
 

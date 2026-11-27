@@ -72,7 +72,8 @@ import { OrderingStore } from './ordering/ordering.store.js';
 /** One decision the person took on a venue's behalf. */
 export interface VenueDecisionExport {
   readonly bookingId: string;
-  readonly eventId: string;
+  /** TASK-247b (q1412): `null` for a tournament's booking. */
+  readonly eventId: string | null;
   readonly businessId: string;
   readonly status: string;
   readonly decidedAt: string | null;

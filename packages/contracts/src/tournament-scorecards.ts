@@ -33,6 +33,9 @@ export function isAggregateSport(sport: string): sport is AggregateSport {
   return (AGGREGATE_SPORTS as readonly string[]).includes(sport);
 }
 
+/** The most scores one bowling card holds: a summed team of 5 members × 12 games (q1411). */
+export const BOWLING_CARD_SLOTS_MAX = 60;
+
 const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'a date YYYY-MM-DD');
 
 /** One golfer's entered handicap (q1356): the index, where it came from and its date. */
@@ -74,7 +77,8 @@ export const TournamentScorecardInputSchema = z.discriminatedUnion('sport', [
   z
     .object({
       sport: z.literal('bowling'),
-      scores: z.array(z.int().min(0).max(BOWLING_GAME_MAX).nullable()).max(12),
+      // TASK-247b (q1411): a summed team's card is every member's series (5 × 12 at most).
+      scores: z.array(z.int().min(0).max(BOWLING_GAME_MAX).nullable()).max(BOWLING_CARD_SLOTS_MAX),
       players: z.array(BowlingAverageEntrySchema).min(1).max(5),
       version: z.int().min(0),
     })
@@ -123,6 +127,12 @@ export const TournamentScorecardsViewSchema = z
     /** Players on one card (1, or the scramble / Baker team size). */
     players: z.int().min(1),
     cards: z.array(TournamentScorecardViewSchema),
+    /**
+     * TASK-247b (q1411): `summed` when each member bowls a series of `slots`
+     * games, so a card holds `slots × players` scores, member by member.
+     * Omitted otherwise, so an app built before it still parses the view.
+     */
+    teamFormat: z.literal('summed').optional(),
   })
   .strict();
 export type TournamentScorecardsView = z.infer<typeof TournamentScorecardsViewSchema>;
@@ -268,6 +278,8 @@ export const TournamentLeaderboardViewSchema = z
         scoring: BowlingScoringSchema,
         rows: z.array(BowlingLeaderboardRowViewSchema),
         stepladder: StepladderViewSchema.nullable(),
+        /** TASK-247b (q1411): `summed` for a summed team division; omitted otherwise. */
+        teamFormat: z.literal('summed').optional(),
       })
       .strict()
       .nullable(),
