@@ -39,6 +39,7 @@ import { Injectable } from '@nestjs/common';
 import {
   GolfCourseSchema,
   TournamentRulesetSettingsSchema,
+  aggregatePlaces,
   bowlingCardProblem,
   bowlingLaneList,
   bowlingLeaderboard,
@@ -393,6 +394,45 @@ export class TournamentScorecardService {
     if (tournament.status === 'draft') throw notFound();
     if (!(await this.gate.sportIsOn(tournament.sport, flags))) throw notFound();
     return this.leaderboardOf(db, division, rules);
+  }
+
+  /**
+   * TASK-248a (q1421): an aggregate division's finishing places by entry, for a
+   * circuit — the leaderboard's positions once every line has one (golf: the
+   * division's first competition in the ruleset's order; bowling: the
+   * stepladder's placings over its finalists once bowled, and nothing while a
+   * ruleset's stepladder is not yet seeded). `null` while unfinished.
+   */
+  async aggregatePlacesOf(
+    db: Db,
+    tournament: TournamentRow,
+    division: DivisionRow,
+  ): Promise<ReadonlyMap<string, number> | null> {
+    if (tournament.rulesetSnapshot === null) return null;
+    const rules = TournamentRulesetSettingsSchema.parse(tournament.rulesetSnapshot);
+    if (rules.sport !== 'golf' && rules.sport !== 'bowling') return null;
+    const board = await this.leaderboardOf(db, division, rules);
+    if (board.golf !== null) {
+      const first = board.golf.competitions[0];
+      return first === undefined ? null : aggregatePlaces({ rows: first.rows, stepladder: null });
+    }
+    if (board.bowling === null || rules.sport !== 'bowling') return null;
+    const ladder = await this.cards.stepladderOf(db, division.id);
+    if (rules.stepladderFinalists !== null && ladder === null) return null;
+    const state =
+      ladder === null
+        ? null
+        : stepladderState(
+            ladder.finalists.length,
+            ladder.games.map((game) => game.winner),
+          );
+    return aggregatePlaces({
+      rows: board.bowling.rows,
+      stepladder:
+        ladder === null || state === null
+          ? null
+          : { finalists: ladder.finalists, placings: state.placings, done: state.next === null },
+    });
   }
 
   /* ----------------------------------------------------------- stepladder */

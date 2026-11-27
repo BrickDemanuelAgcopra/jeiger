@@ -497,7 +497,8 @@
     "offline_score_resolved",
     "golf_match_card_recorded",
     "venue_hold_requested",
-    "venue_hold_withdrawn"
+    "venue_hold_withdrawn",
+    "rotating_round_paired"
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],
@@ -510,7 +511,8 @@
     "pools_knockout",
     "double_elimination",
     "aggregate",
-    "swiss"
+    "swiss",
+    "rotating_partners"
   ],
   "TOURNAMENT_MATCH_BRACKETS": ["winners", "losers", "grand_final"],
   "TOURNAMENT_MATCH_STATUSES": [
@@ -554,7 +556,8 @@
     "pools",
     "single_elimination",
     "double_elimination",
-    "swiss"
+    "swiss",
+    "rotating_partners"
   ],
   "TOURNAMENT_STAGE_STATUSES": ["pending", "generated", "complete"],
   "TOURNAMENT_STATUSES": [

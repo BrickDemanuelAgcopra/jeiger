@@ -224,6 +224,8 @@ const TASK244_FLAG_KEYS = [
   'tournaments_offline_scoring',
   // TASK-247b · `TRN-6`, `RST-7`: a round's tee sheet held for a tournament (q1412).
   'tournament_venue_holds',
+  // TASK-248a · `TRN-3`: rotating-partner divisions stored and scored (q1420).
+  'tournaments_rotating',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

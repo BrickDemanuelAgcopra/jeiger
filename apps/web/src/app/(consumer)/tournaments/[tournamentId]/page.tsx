@@ -52,6 +52,7 @@ import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { ScorecardPanel } from '@/components/tournaments/scorecard-controls';
 import { GolfMatchCard } from '@/components/tournaments/golf-match-card';
 import { SwissStandings } from '@/components/tournaments/swiss-standings';
+import { RotatingStandings } from '@/components/tournaments/rotating-standings';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { TournamentStandings } from '@/components/tournaments/tournament-standings';
 import { glassPanel } from '@/lib/glass';
@@ -77,6 +78,7 @@ import {
   golfMatchCard,
   divisionStandings,
   divisionSwiss,
+  divisionRotating,
   manageTournament,
   myTournamentEntries,
   publicTournament,
@@ -179,8 +181,14 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
             division.format !== 'single_elimination' &&
             division.format !== 'double_elimination' &&
             division.format !== 'aggregate' &&
-            division.format !== 'swiss'
+            division.format !== 'swiss' &&
+            division.format !== 'rotating_partners'
               ? await divisionStandings(tournament.id, division.id)
+              : undefined,
+          // TASK-248a: a rotating-partner division's games of four and individual standings.
+          rotating:
+            drawn && division.format === 'rotating_partners'
+              ? await divisionRotating(tournament.id, division.id)
               : undefined,
           // TASK-248: a Swiss division's standings carry its tie-breaks.
           swiss:
@@ -305,7 +313,7 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
           </p>
         ) : null}
         {divisions.map(
-          ({ division, entries, stages, standings, swiss, leaderboard, scorecards }) => {
+          ({ division, entries, stages, standings, swiss, rotating, leaderboard, scorecards }) => {
             const myEntry = standingEntryIn(myEntries, division.id);
             const full = division.placesTaken >= division.capacity;
             return (
@@ -424,6 +432,17 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                   />
                 )}
 
+                {rotating === undefined ? null : (
+                  <RotatingStandings
+                    csrf={csrf}
+                    tournamentId={tournament.id}
+                    divisionId={division.id}
+                    divisionName={division.name}
+                    rotating={rotating}
+                    canGenerate={isOrganizer}
+                  />
+                )}
+
                 {leaderboard === undefined ? null : (
                   <AggregateLeaderboard divisionName={division.name} leaderboard={leaderboard} />
                 )}
@@ -437,7 +456,10 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                   />
                 )}
 
-                {drawn && division.format !== 'aggregate' ? (
+                {/* TASK-248a: a rotating division's games of four are drawn by its own panel. */}
+                {drawn &&
+                division.format !== 'aggregate' &&
+                division.format !== 'rotating_partners' ? (
                   <TournamentDraw
                     divisionName={division.name}
                     stages={stages}

@@ -15,6 +15,9 @@ import { useTranslations } from 'next-intl';
 import { Button, Checkbox, Input, Select } from '@jeiger/ui';
 import {
   GRAND_FINAL_RESETS,
+  ROTATING_COURTS_MAX,
+  ROTATING_ROUNDS_MAX,
+  ROTATING_SETTINGS_DEFAULT,
   SWISS_ROUNDS_MAX,
   SWISS_SETTINGS_DEFAULT,
   SWISS_TIEBREAKS,
@@ -473,7 +476,44 @@ export function DivisionForm(props: DivisionFormProps): React.JSX.Element {
           ))}
         </fieldset>
       ) : null}
-      {format === 'round_robin' || format === 'double_elimination' || format === 'swiss' ? null : (
+      {format === 'rotating_partners' ? (
+        <fieldset className="flex flex-col gap-2" data-testid="rotating-settings">
+          <legend className="text-sm font-semibold">{t('rotating')}</legend>
+          <p className="text-xs text-foreground-muted">{t('rotatingHint')}</p>
+          <Input
+            name="rotatingRounds"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={ROTATING_ROUNDS_MAX}
+            label={t('rotatingRounds')}
+            defaultValue={String(
+              division?.formatSettings.rotating?.rounds ?? ROTATING_SETTINGS_DEFAULT.rounds,
+            )}
+            error={errorFor('rotatingRounds')}
+          />
+          <Input
+            name="rotatingCourts"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={ROTATING_COURTS_MAX}
+            label={t('rotatingCourts')}
+            hint={t('rotatingCourtsHint')}
+            defaultValue={
+              division?.formatSettings.rotating?.courts === undefined ||
+              division.formatSettings.rotating.courts === null
+                ? ''
+                : String(division.formatSettings.rotating.courts)
+            }
+            error={errorFor('rotatingCourts')}
+          />
+        </fieldset>
+      ) : null}
+      {format === 'round_robin' ||
+      format === 'double_elimination' ||
+      format === 'swiss' ||
+      format === 'rotating_partners' ? null : (
         <Checkbox
           name="thirdPlace"
           defaultChecked={division?.formatSettings.thirdPlace ?? false}

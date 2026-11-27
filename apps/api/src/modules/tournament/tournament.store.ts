@@ -20,6 +20,8 @@ import {
   TournamentFormatSettingsSchema,
   GrandFinalResetSchema,
   TournamentDivisionSeedingSchema,
+  RotatingSettingsSchema,
+  SwissSettingsSchema,
   TournamentMatchBracketSchema,
   TournamentMatchStatusSchema,
   TournamentMemberRoleSchema,
@@ -413,12 +415,18 @@ function formatSettingsOf(value: unknown): TournamentFormatSettings {
   const raw = (typeof value === 'object' && value !== null ? value : {}) as Raw;
   const reset = GrandFinalResetSchema.safeParse(raw['grandFinalReset']);
   const seeding = TournamentDivisionSeedingSchema.safeParse(raw['seeding']);
+  // TASK-248a: Swiss and rotating-partner settings were written but never read back, so a
+  // division drawn from the stored row had none (q1422).
+  const swiss = SwissSettingsSchema.safeParse(raw['swiss']);
+  const rotating = RotatingSettingsSchema.safeParse(raw['rotating']);
   return TournamentFormatSettingsSchema.parse({
     pools: raw['pools'] ?? null,
     qualifiersPerPool: raw['qualifiersPerPool'] ?? null,
     thirdPlace: raw['thirdPlace'] === true,
     ...(reset.success ? { grandFinalReset: reset.data } : {}),
     ...(seeding.success ? { seeding: seeding.data } : {}),
+    ...(swiss.success ? { swiss: swiss.data } : {}),
+    ...(rotating.success ? { rotating: rotating.data } : {}),
   });
 }
 

@@ -170,8 +170,12 @@ export default function TournamentScreen() {
             />
           ))
         )}
-        {/* TASK-248 (q1402): a player's scores, queued on the phone until they reach the API. */}
-        {viewerUserId !== null && (view.status === 'draw_locked' || view.status === 'live') ? (
+        {/* TASK-248 (q1402): a player's scores, queued on the phone until they reach the API.
+            TASK-248a (q1423): an entrant's are on each division card; this panel stays for a
+            signed-in viewer with no entry here (staff scoring from the phone). */}
+        {viewerUserId !== null &&
+        mine.length === 0 &&
+        (view.status === 'draw_locked' || view.status === 'live') ? (
           <GlassSurface testID="tournament-offline-scores">
             <OfflineScores tournamentId={view.id} copy={copy} now={() => new Date()} />
           </GlassSurface>

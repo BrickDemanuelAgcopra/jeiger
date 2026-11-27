@@ -32,6 +32,7 @@ import {
   browseHref,
   entryControlsFor,
   NEW_TOURNAMENT_PATH,
+  CIRCUITS_PATH,
   TOURNAMENTS_PATH,
   tournamentHref,
   tournamentManageHref,
@@ -277,6 +278,12 @@ async function AccountSections(): Promise<React.JSX.Element> {
           <h2 id="organized-heading" className="type-h3">
             {t('organizing')}
           </h2>
+          {/* TASK-248a: the organizer's season circuits (the API answers none while circuits are off). */}
+          <p className="text-sm">
+            <Link href={CIRCUITS_PATH} prefetch={false}>
+              {t('circuits')}
+            </Link>
+          </p>
           {!organized.ok ? (
             <p className="text-sm text-foreground-muted">{t('couldNotRead')}</p>
           ) : organized.items.length === 0 ? (

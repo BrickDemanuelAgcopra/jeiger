@@ -65,6 +65,8 @@ import {
 import { DrawView } from './DrawView';
 import { GolfMatchCards } from './GolfMatchCards';
 import { LeaderboardView } from './LeaderboardView';
+import { OfflineScores } from './OfflineScores';
+import { PairedRoundsView } from './PairedRoundsView';
 import { PartnerPicker } from './PartnerPicker';
 import { RosterSection } from './RosterSection';
 
@@ -162,8 +164,37 @@ export function DivisionCard({
             signedIn={viewerUserId !== null}
             copy={copy}
           />
+        ) : division.status === 'drawn' && division.format === 'rotating_partners' ? (
+          // TASK-248a (q1420): games of four and individual standings, not a bracket of entries.
+          <PairedRoundsView
+            tournamentId={tournament.id}
+            divisionId={division.id}
+            format="rotating_partners"
+            copy={copy}
+          />
         ) : division.status === 'drawn' ? (
           <DrawView tournamentId={tournament.id} divisionId={division.id} copy={copy} />
+        ) : null}
+        {/* TASK-248a (q1423): a Swiss division's standings with its tie-breaks, below its rounds. */}
+        {division.status === 'drawn' && division.format === 'swiss' ? (
+          <PairedRoundsView
+            tournamentId={tournament.id}
+            divisionId={division.id}
+            format="swiss"
+            copy={copy}
+          />
+        ) : null}
+        {/* TASK-248a (q1423): the viewer's own matches here waiting for a score, queued on the phone. */}
+        {division.status === 'drawn' &&
+        division.format !== 'aggregate' &&
+        mine !== undefined &&
+        (tournament.status === 'draw_locked' || tournament.status === 'live') ? (
+          <OfflineScores
+            tournamentId={tournament.id}
+            divisionId={division.id}
+            copy={copy}
+            now={() => new Date()}
+          />
         ) : null}
         {/* TASK-247b (q1408): a golf knockout's own matches each keep a hole-by-hole card. */}
         {division.status === 'drawn' &&

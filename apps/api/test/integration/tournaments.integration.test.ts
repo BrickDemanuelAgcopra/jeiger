@@ -103,6 +103,7 @@ import { TournamentCircuitStore } from '../../src/modules/tournament/tournament-
 import { TournamentOfflineScoreService } from '../../src/modules/tournament/tournament-offline.service.js';
 import { TournamentOfflineStore } from '../../src/modules/tournament/tournament-offline.store.js';
 import { TournamentSwissService } from '../../src/modules/tournament/tournament-swiss.service.js';
+import { TournamentRotatingService } from '../../src/modules/tournament/tournament-rotating.service.js';
 import { TournamentFeeBillService } from '../../src/modules/tournament/tournament-fee-bill.service.js';
 import { TournamentFeeBillStore } from '../../src/modules/tournament/tournament-fee-bill.store.js';
 import {
@@ -257,6 +258,8 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
   let scorecards: TournamentScorecardService;
   // TASK-248.
   let swiss: TournamentSwissService;
+  // TASK-248a.
+  let rotating: TournamentRotatingService;
   let offline: TournamentOfflineScoreService;
   let circuits: TournamentCircuitService;
   /** TASK-244i: every trigger the real notifier enqueued, as the engine received it. */
@@ -304,6 +307,8 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       'tournaments_circuits',
       // TASK-247b: a round's tee sheet held at the course.
       'tournament_venue_holds',
+      // TASK-248a: rotating-partner divisions.
+      'tournaments_rotating',
     ]);
     const gate = new TournamentGate(
       { can: async () => ({ allowed: true }) } as never,
@@ -381,6 +386,7 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       gate,
     );
     swiss = new TournamentSwissService(store, matchStore, gate);
+    rotating = new TournamentRotatingService(store, matchStore, gate);
     offline = new TournamentOfflineScoreService(
       store,
       matchStore,
@@ -393,6 +399,8 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       store,
       matchStore,
       gate,
+      rotating,
+      scorecards,
       null,
     );
     contributor = new TournamentDataRightsContributor(
@@ -2046,6 +2054,140 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     expect(view.rows.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5]);
     await expect(swiss.pairRound(actor, created.id, divisionId)).rejects.toMatchObject({
       reason: 'swiss_round_not_ready',
+    });
+  });
+
+  it('TASK-248a: stores rounds of four-person games with no avoidable repeat partnership (acceptance)', async () => {
+    const [rulesetRow] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ('pickleball', $1, 1, 'Pickleball rotating', $2::jsonb, 'published', now())
+       RETURNING id`,
+      [
+        `pickleball_rotating_${randomUUID().slice(0, 8)}`,
+        JSON.stringify({
+          ...PICKLEBALL_USAP_2026_PRESET,
+          formats: [...PICKLEBALL_USAP_2026_PRESET.formats, 'rotating_partners'],
+        }),
+      ],
+    )) as { id: string }[];
+    const created = await organizer.create(actor, {
+      sport: 'pickleball',
+      title: `Mixer ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-01-16T14:00:00.000Z'),
+      endsAt: new Date('2027-01-16T22:00:00.000Z'),
+      rulesetId: rulesetRow?.id ?? '',
+    });
+    const base = { pools: null, qualifiersPerPool: null, thirdPlace: false };
+    // Doubles is refused: rotating partners registers individuals.
+    await expect(
+      organizer.addDivision(actor, created.id, {
+        name: 'Mixer pairs',
+        entryKind: 'doubles',
+        format: 'rotating_partners',
+        formatSettings: { ...base, rotating: { rounds: 3, courts: null } },
+        capacity: 12,
+        entryFeeMinor: 0,
+      }),
+    ).rejects.toMatchObject({ reason: 'ruleset_mismatch' });
+    const withDivision = await organizer.addDivision(actor, created.id, {
+      name: 'Mixer',
+      entryKind: 'singles',
+      format: 'rotating_partners',
+      formatSettings: { ...base, rotating: { rounds: 3, courts: null } },
+      capacity: 12,
+      entryFeeMinor: 0,
+    });
+    const divisionId = withDivision.divisions[0]?.id ?? '';
+    // The stored settings are read back (q1422): the lock draws from them.
+    expect((await store.divisionById(store.pool, created.id, divisionId))?.formatSettings).toEqual({
+      ...base,
+      rotating: { rounds: 3, courts: null },
+    });
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    for (let count = 0; count < 9; count += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      await registration.register(entrant(randomUUID()), created.id, divisionId, {}, NOW);
+    }
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    const [stage] = await store.stagesOf(store.pool, divisionId);
+    expect(stage).toMatchObject({ kind: 'rotating_partners', status: 'generated' });
+    const captainOf = async (entryId: string | null | undefined) =>
+      (await store.entryById(store.pool, entryId ?? ''))?.captainUserId ?? '';
+
+    const partnerships = new Set<string>();
+    for (let round = 1; round <= 3; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- rounds in order
+      await rotating.generateRound(actor, created.id, divisionId);
+      // oxlint-disable-next-line no-await-in-loop -- rounds in order
+      const rows = (await matchStore.matchesOfDivision(matchStore.pool, divisionId)).filter(
+        (row) => row.round === round,
+      );
+      // Nine players: two games of four, one sitting out.
+      expect(rows).toHaveLength(2);
+      // oxlint-disable-next-line no-await-in-loop -- rounds in order
+      const partners = await matchStore.partnersOf(
+        matchStore.pool,
+        rows.map((row) => row.id),
+      );
+      expect(partners).toHaveLength(4);
+      const seated = new Set<string>();
+      for (const row of rows) {
+        const a = partners.find((p) => p.matchId === row.id && p.side === 'a')?.entryId ?? '';
+        const b = partners.find((p) => p.matchId === row.id && p.side === 'b')?.entryId ?? '';
+        for (const id of [row.entryA ?? '', a, row.entryB ?? '', b]) seated.add(id);
+        for (const key of [pairKey(row.entryA ?? '', a), pairKey(row.entryB ?? '', b)]) {
+          // Eight seated of nine, three rounds: a fresh partnership always exists.
+          expect(partnerships.has(key)).toBe(false);
+          partnerships.add(key);
+        }
+        // Side A's second player reports; side B's first player confirms.
+        // oxlint-disable-next-line no-await-in-loop -- one game at a time
+        await scoring.report(playerActor(await captainOf(a)), created.id, row.id, twoNil('a'), NOW);
+        // oxlint-disable-next-line no-await-in-loop -- one game at a time
+        await scoring.confirm(playerActor(await captainOf(row.entryB)), created.id, row.id, NOW);
+      }
+      expect(seated.size).toBe(8);
+    }
+    const [stored] = (await dataSource.query(
+      `SELECT settings, status FROM tournament_stages WHERE id = $1`,
+      [stage?.id],
+    )) as {
+      settings: { roundsPaired: number; sitOuts: { entryIds: string[] }[] };
+      status: string;
+    }[];
+    expect(stored?.settings.roundsPaired).toBe(3);
+    // Sit-outs never differ by more than one: three different players sat out.
+    expect(new Set(stored?.settings.sitOuts.flatMap((row) => row.entryIds)).size).toBe(3);
+    expect(stored?.status).toBe('complete');
+    const audited = (await dataSource.query(
+      `SELECT count(*)::int AS n FROM tournament_audit
+        WHERE tournament_id = $1 AND action = 'rotating_round_paired'`,
+      [created.id],
+    )) as { n: number }[];
+    expect(audited[0]?.n).toBe(3);
+    const view = await rotating.view(created.id, divisionId, {});
+    expect(view).toMatchObject({ complete: true, nextRoundReady: false, roundsPaired: 3 });
+    expect(view.schedule.map((round) => round.games.length)).toEqual([2, 2, 2]);
+    expect(view.rows.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(view.rows.reduce((total, row) => total + row.played, 0)).toBe(24);
+    expect(view.rows.reduce((total, row) => total + row.sitOuts, 0)).toBe(3);
+    // A partner sees the game as theirs, with both partners named.
+    const [game] = view.schedule[0]?.games ?? [];
+    const mine = await scoring.myMatches(
+      playerActor(await captainOf(game?.teamA[1].entryId)),
+      created.id,
+      NOW,
+    );
+    const shown = mine.find((match) => match.id === game?.matchId);
+    expect(shown?.partners?.a.id).toBe(game?.teamA[1].entryId);
+    expect(shown?.partners?.b.id).toBe(game?.teamB[1].entryId);
+    await expect(rotating.generateRound(actor, created.id, divisionId)).rejects.toMatchObject({
+      reason: 'rotating_round_not_ready',
     });
   });
 

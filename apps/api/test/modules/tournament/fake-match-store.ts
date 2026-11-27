@@ -18,6 +18,7 @@ import type {
 
 import type { Db, MatchRow } from '../../../src/modules/tournament/tournament.store.js';
 import type {
+  MatchPartnerRow,
   MatchPatch,
   NewResult,
   ResultRow,
@@ -227,5 +228,33 @@ export class FakeMatchStore {
 
   async setStageSettings(_db: Db, stageId: string, settings: unknown): Promise<void> {
     this.base.stageSettings.set(stageId, structuredClone(settings));
+  }
+
+  /** TASK-248a: a rotating-partner game's second players, by match and side. */
+  readonly partners: MatchPartnerRow[] = [];
+
+  async partnersOf(_db: Db, matchIds: readonly string[]): Promise<MatchPartnerRow[]> {
+    const wanted = new Set(matchIds);
+    return this.partners.filter((row) => wanted.has(row.matchId));
+  }
+
+  async insertPartners(
+    _db: Db,
+    stageId: string,
+    round: number,
+    partners: readonly {
+      readonly slot: number;
+      readonly side: MatchSide;
+      readonly entryId: string;
+    }[],
+  ): Promise<void> {
+    for (const partner of partners) {
+      const match = this.base.matches.find(
+        (row) => row.stageId === stageId && row.round === round && row.slot === partner.slot,
+      );
+      if (match !== undefined) {
+        this.partners.push({ matchId: match.id, side: partner.side, entryId: partner.entryId });
+      }
+    }
   }
 }

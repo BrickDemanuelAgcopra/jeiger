@@ -71,6 +71,16 @@ export interface ScoredMatchRow {
   readonly version: number;
 }
 
+/**
+ * TASK-248a (q1420): the second player of one side of a rotating-partner game;
+ * the side's first player is the match's own `entryA`/`entryB`.
+ */
+export interface MatchPartnerRow {
+  readonly matchId: string;
+  readonly side: MatchSide;
+  readonly entryId: string;
+}
+
 /** One row of the append-only result log. */
 export interface ResultRow {
   readonly id: string;
@@ -399,6 +409,56 @@ export class TournamentMatchStore {
       stageId,
     ])) as Raw[];
     return rows[0]?.['settings'] ?? null;
+  }
+
+  /**
+   * TASK-248a (q1420): the partners of these matches — the second player of a
+   * side of a rotating-partner game (`tournament_match_partners`); none for any
+   * other match.
+   */
+  async partnersOf(db: Db, matchIds: readonly string[]): Promise<MatchPartnerRow[]> {
+    if (matchIds.length === 0) return [];
+    const rows = (await db.query(
+      `SELECT match_id, side, entry_id FROM tournament_match_partners
+        WHERE match_id = ANY($1::uuid[]) ORDER BY match_id, side`,
+      [matchIds],
+    )) as Raw[];
+    return rows.map((raw) => ({
+      matchId: String(raw['match_id']),
+      side: raw['side'] === 'b' ? 'b' : 'a',
+      entryId: String(raw['entry_id']),
+    }));
+  }
+
+  /**
+   * TASK-248a: writes one round's partners onto the matches the same transaction
+   * just inserted, found by their stage, round and slot.
+   */
+  async insertPartners(
+    db: Db,
+    stageId: string,
+    round: number,
+    partners: readonly {
+      readonly slot: number;
+      readonly side: MatchSide;
+      readonly entryId: string;
+    }[],
+  ): Promise<void> {
+    if (partners.length === 0) return;
+    await db.query(
+      `INSERT INTO tournament_match_partners (match_id, side, entry_id)
+       SELECT m.id, p.side, p.entry_id
+         FROM jsonb_to_recordset($3::jsonb) AS p(slot int, side text, entry_id uuid)
+         JOIN tournament_matches m ON m.stage_id = $1 AND m.round = $2 AND m.slot = p.slot
+                                  AND m.pool IS NULL`,
+      [
+        stageId,
+        round,
+        JSON.stringify(
+          partners.map((row) => ({ slot: row.slot, side: row.side, entry_id: row.entryId })),
+        ),
+      ],
+    );
   }
 
   /** TASK-248: replaces a stage's `settings` (a Swiss stage after a round is paired). */

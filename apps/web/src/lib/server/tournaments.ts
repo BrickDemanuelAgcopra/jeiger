@@ -27,6 +27,9 @@ import {
   TournamentManageViewSchema,
   TournamentLeaderboardViewSchema,
   TournamentCircuitViewSchema,
+  TournamentCircuitSummarySchema,
+  TournamentOfflineScoreViewSchema,
+  TournamentRotatingViewSchema,
   TournamentSwissViewSchema,
   TournamentScorecardsViewSchema,
   TournamentGolfMatchCardViewSchema,
@@ -45,6 +48,9 @@ import {
   type TournamentCourtGroups,
   type TournamentLeaderboardView,
   type TournamentCircuitView,
+  type TournamentCircuitSummary,
+  type TournamentOfflineScoreView,
+  type TournamentRotatingView,
   type TournamentSwissView,
   type TournamentScorecardsView,
   type TournamentGolfMatchCardView,
@@ -332,6 +338,55 @@ export async function divisionSwiss(
     return await readPublic(
       `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/swiss`,
       TournamentSwissViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-248a (q1420): a rotating-partner division's rounds, games of four and
+ * individual standings (public); `null` when they could not be read.
+ */
+export async function divisionRotating(
+  tournamentId: string,
+  divisionId: string,
+): Promise<TournamentRotatingView | null> {
+  try {
+    return await readPublic(
+      `${tournamentPath(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/rotating`,
+      TournamentRotatingViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** TASK-248a · `GET /me/tournament-circuits` — the circuits this account organizes, newest first. */
+export async function myTournamentCircuits(): Promise<ListRead<TournamentCircuitSummary>> {
+  try {
+    const items = await readMine(
+      '/me/tournament-circuits',
+      z.array(TournamentCircuitSummarySchema),
+    );
+    return items === null ? { ok: false, items: [] } : { ok: true, items };
+  } catch {
+    return { ok: false, items: [] };
+  }
+}
+
+/**
+ * TASK-248a (q1402) · `GET /tournaments/:id/offline-scores` — the queued scores
+ * kept as conflicts, for the organizer or a director; `null` when the read is
+ * refused (not theirs, or offline scoring off) or failed.
+ */
+export async function offlineScoreConflicts(
+  tournamentId: string,
+): Promise<readonly TournamentOfflineScoreView[] | null> {
+  try {
+    return await readMine(
+      `${tournamentPath(tournamentId)}/offline-scores?status=conflict`,
+      z.array(TournamentOfflineScoreViewSchema),
     );
   } catch {
     return null;

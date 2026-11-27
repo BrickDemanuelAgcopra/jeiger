@@ -124,7 +124,11 @@ export type TournamentRefusal =
   /** TASK-247b (q1412): the course cannot be asked (no tee sheet, no start list, the switch off). */
   | 'venue_hold_invalid'
   /** TASK-247b (q1412): this round already has a request the course has not refused. */
-  | 'venue_hold_exists';
+  | 'venue_hold_exists'
+  /** TASK-248a (q1420): the act is a rotating-partner division's and this one is not. */
+  | 'not_rotating'
+  /** TASK-248a (q1420): a round is generated only once the one before is final, and only so many. */
+  | 'rotating_round_not_ready';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -147,6 +151,7 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'swiss_round_not_ready',
   'offline_score_closed',
   'venue_hold_exists',
+  'rotating_round_not_ready',
 ]);
 
 export class TournamentRejectedError extends Error {

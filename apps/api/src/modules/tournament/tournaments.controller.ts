@@ -82,7 +82,13 @@ import {
 function formatSettingsOf(
   body: Pick<
     UpdateTournamentDivisionDto,
-    'pools' | 'qualifiersPerPool' | 'thirdPlace' | 'grandFinalReset' | 'seeding' | 'swiss'
+    | 'pools'
+    | 'qualifiersPerPool'
+    | 'thirdPlace'
+    | 'grandFinalReset'
+    | 'seeding'
+    | 'swiss'
+    | 'rotating'
   >,
 ): Partial<TournamentFormatSettings> {
   return {
@@ -92,6 +98,9 @@ function formatSettingsOf(
     ...(body.grandFinalReset === undefined ? {} : { grandFinalReset: body.grandFinalReset }),
     ...(body.seeding === undefined ? {} : { seeding: body.seeding }),
     ...(body.swiss === undefined ? {} : { swiss: swissOf(body.swiss) }),
+    ...(body.rotating === undefined
+      ? {}
+      : { rotating: { rounds: body.rotating.rounds, courts: body.rotating.courts ?? null } }),
   };
 }
 

@@ -140,10 +140,13 @@ describe('the fields a sport’s schema draws', () => {
         'pools_knockout',
         'double_elimination',
         'swiss',
+        // TASK-248a (q1420): and rotating partners.
+        'rotating_partners',
       ],
     });
     expect(lib.choiceLabel('double_elimination')).toBe('double elimination');
     expect(lib.choiceLabel('swiss')).toBe('swiss');
+    expect(lib.choiceLabel('rotating_partners')).toBe('rotating partners');
     expect(fields.find((field) => field.name === 'finalGamesPerMatch')).toMatchObject({
       options: [1, 3, 5],
       nullable: true,

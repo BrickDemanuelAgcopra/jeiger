@@ -40,6 +40,15 @@ export const tournamentHref = (tournamentId: string): `/tournaments/${string}` =
 export const tournamentManageHref = (tournamentId: string): `/tournaments/${string}/manage` =>
   `/tournaments/${encodeURIComponent(tournamentId)}/manage`;
 
+/** TASK-248a: the organizer's circuits, one circuit's public page, and its console. */
+export const CIRCUITS_PATH = '/tournaments/circuits';
+
+export const circuitHref = (circuitId: string): `/tournaments/circuits/${string}` =>
+  `/tournaments/circuits/${encodeURIComponent(circuitId)}`;
+
+export const circuitManageHref = (circuitId: string): `/tournaments/circuits/${string}/manage` =>
+  `/tournaments/circuits/${encodeURIComponent(circuitId)}/manage`;
+
 /** TASK-244i: where an emailed partner invitation lands (the token stays in the query). */
 export const tournamentJoinHref = (tournamentId: string): `/tournaments/${string}/join` =>
   `/tournaments/${encodeURIComponent(tournamentId)}/join`;

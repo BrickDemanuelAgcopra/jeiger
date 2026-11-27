@@ -21,6 +21,7 @@ import {
   TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
   TournamentCircuitViewSchema,
   TournamentOfflineReplayViewSchema,
+  TournamentRotatingViewSchema,
   TournamentSwissViewSchema,
   allow,
   configKey,
@@ -64,6 +65,7 @@ import type {
 import { TournamentOrganizerService } from '../../../src/modules/tournament/tournament-organizer.service.js';
 import { TournamentPaymentService } from '../../../src/modules/tournament/tournament-payment.service.js';
 import { TournamentRegistrationService } from '../../../src/modules/tournament/tournament-registration.service.js';
+import { TournamentRotatingService } from '../../../src/modules/tournament/tournament-rotating.service.js';
 import { TournamentSwissService } from '../../../src/modules/tournament/tournament-swiss.service.js';
 import { FakeFeeBillStore } from './fake-fee-bill-store.js';
 import { FakeMatchStore } from './fake-match-store.js';
@@ -246,6 +248,7 @@ interface Harness {
   readonly offline: TournamentOfflineScoreService;
   readonly circuits: TournamentCircuitService;
   readonly leagues: Map<string, string>;
+  readonly rotating: TournamentRotatingService;
 }
 
 function harness(): Harness {
@@ -257,7 +260,8 @@ function harness(): Harness {
     name: 'USA Pickleball 2026 with Swiss',
     settings: {
       ...PICKLEBALL_USAP_2026_PRESET,
-      formats: ['round_robin', 'single_elimination', 'swiss'],
+      // TASK-248a: rotating partners too.
+      formats: ['round_robin', 'single_elimination', 'swiss', 'rotating_partners'],
     },
     status: 'published',
     createdBy: null,
@@ -269,6 +273,7 @@ function harness(): Harness {
     'tournaments_swiss',
     'tournaments_offline_scoring',
     'tournaments_circuits',
+    'tournaments_rotating',
   ]);
   const gate = new TournamentGate(
     new ScriptedResolver() as never,
@@ -340,11 +345,15 @@ function harness(): Harness {
   const circuitStore = new FakeCircuitStore(store);
   // League id → its organizer, as the restaurant module's port answers it.
   const leagues = new Map<string, string>();
+  const rotating = new TournamentRotatingService(store.asStore(), matchStore.asStore(), gate);
   const circuits = new TournamentCircuitService(
     circuitStore.asStore(),
     store.asStore(),
     matchStore.asStore(),
     gate,
+    rotating,
+    // TASK-248a: no aggregate stop is linked in this suite.
+    { aggregatePlacesOf: async () => null } as never,
     {
       leagueFor: async (leagueId: string) => {
         const organizerUserId = leagues.get(leagueId);
@@ -374,6 +383,7 @@ function harness(): Harness {
     offline,
     circuits,
     leagues,
+    rotating,
   };
 }
 
@@ -487,6 +497,143 @@ async function playOpen(h: Harness, tournamentId: string): Promise<void> {
     await play(h, tournamentId, match.id, winBy(side));
   }
 }
+
+/* ------------------------------------------------- rotating partners (248a) */
+
+const ROTATING = (rounds: number): TournamentFormatSettings => ({
+  ...NO_POOLS,
+  rotating: { rounds, courts: null },
+});
+
+describe('rotating-partner divisions (TRN-3, q1420)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = harness();
+  });
+
+  it('generates games of four round by round, lets a partner report, and ranks individuals', async () => {
+    const t = await drawn(h, 'rotating_partners', ROTATING(3), PLAYERS);
+    const before = TournamentRotatingViewSchema.parse(
+      await h.rotating.view(t.id, t.divisionId, {}),
+    );
+    expect(before).toMatchObject({ rounds: 3, roundsPaired: 0, nextRoundReady: true });
+
+    const partnered = new Set<string>();
+    for (let round = 1; round <= 3; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- rounds in order
+      const view = await h.rotating.generateRound(actor(ORGANIZER), t.id, t.divisionId);
+      expect(view.roundsPaired).toBe(round);
+      expect(view.nextRoundReady).toBe(false);
+      // oxlint-disable-next-line no-await-in-loop -- rounds in order
+      const refused = await rejection(async () =>
+        h.rotating.generateRound(actor(ORGANIZER), t.id, t.divisionId),
+      );
+      expect(refused.reason).toBe('rotating_round_not_ready');
+      const games = view.schedule[round - 1]?.games ?? [];
+      // Eight players, no court limit: two games, nobody sitting out.
+      expect(games).toHaveLength(2);
+      expect(view.schedule[round - 1]?.sitOut).toEqual([]);
+      for (const game of games) {
+        for (const team of [game.teamA, game.teamB]) {
+          const key = pairKey(team[0].entryId, team[1].entryId);
+          // Eight players, three rounds: a fresh partner always exists, so none repeats.
+          expect(partnered.has(key)).toBe(false);
+          partnered.add(key);
+        }
+        // Side B's second player reports a win for side B; side A's first player confirms.
+        // oxlint-disable-next-line no-await-in-loop -- one game at a time
+        await h.matches.report(
+          actor(playerOf(h, game.teamB[1].entryId)),
+          t.id,
+          game.matchId,
+          winBy('b'),
+          NOW,
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one game at a time
+        await h.matches.confirm(actor(playerOf(h, game.teamA[0].entryId)), t.id, game.matchId, NOW);
+      }
+    }
+    const done = TournamentRotatingViewSchema.parse(await h.rotating.view(t.id, t.divisionId, {}));
+    expect(done).toMatchObject({ complete: true, nextRoundReady: false, roundsPaired: 3 });
+    expect(done.rows.map((row) => row.played)).toEqual([3, 3, 3, 3, 3, 3, 3, 3]);
+    // Six games, two winners each: twelve wins between the eight.
+    expect(done.rows.reduce((total, row) => total + row.won, 0)).toBe(12);
+    expect(done.schedule.flatMap((round) => round.games).every((g) => g.winnerSide === 'b')).toBe(
+      true,
+    );
+    // A partner's match view names both partners.
+    const [first] = done.schedule[0]?.games ?? [];
+    const seen = await h.matches.matchView(
+      actor(playerOf(h, first?.teamA[1].entryId)),
+      t.id,
+      first?.matchId ?? '',
+      NOW,
+    );
+    expect(seen.partners?.a.id).toBe(first?.teamA[1].entryId);
+    expect(seen.viewer.side).toBe('a');
+  });
+
+  it('refuses doubles entries, and a round while its flag is off', async () => {
+    const created = await h.organizer.create(actor(ORGANIZER), {
+      sport: 'pickleball',
+      title: 'Mixer',
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-02-06T14:00:00.000Z'),
+      endsAt: new Date('2027-02-06T23:00:00.000Z'),
+      rulesetId: [...h.store.rulesets.values()][0]?.id ?? '',
+    });
+    const doubles = await rejection(async () =>
+      h.organizer.addDivision(actor(ORGANIZER), created.id, {
+        entryKind: 'doubles',
+        capacity: 16,
+        entryFeeMinor: 0,
+        name: 'Pairs',
+        format: 'rotating_partners',
+        formatSettings: ROTATING(3),
+      }),
+    );
+    expect(doubles.reason).toBe('ruleset_mismatch');
+    expect(doubles.details).toMatchObject({ problem: 'individuals_required' });
+
+    const t = await drawn(h, 'rotating_partners', ROTATING(2), PLAYERS.slice(0, 5));
+    h.flags.delete('tournaments_rotating');
+    const off = await rejection(async () =>
+      h.rotating.generateRound(actor(ORGANIZER), t.id, t.divisionId),
+    );
+    expect(off.reason).toBe('capability');
+  });
+
+  it('places a finished rotating stop on a circuit', async () => {
+    const circuit = await h.circuits.create(actor(ORGANIZER), input());
+    const t = await drawn(h, 'rotating_partners', ROTATING(1), PLAYERS.slice(0, 4));
+    const view = await h.rotating.generateRound(actor(ORGANIZER), t.id, t.divisionId);
+    const [game] = view.schedule[0]?.games ?? [];
+    await h.matches.report(
+      actor(playerOf(h, game?.teamA[0].entryId)),
+      t.id,
+      game?.matchId ?? '',
+      winBy('a'),
+      NOW,
+    );
+    await h.matches.confirm(
+      actor(playerOf(h, game?.teamB[0].entryId)),
+      t.id,
+      game?.matchId ?? '',
+      NOW,
+    );
+    const table = TournamentCircuitViewSchema.parse(
+      await h.circuits.addStop(actor(ORGANIZER), circuit.id, {
+        tournamentId: t.id,
+        divisionId: t.divisionId,
+      }),
+    );
+    expect(table.stops.map((stop) => stop.scored)).toEqual([true]);
+    // The two winners rank 1 and 2 (100, 70), the two losers 3 and 4 (50, 50).
+    expect(table.table.map((row) => row.points)).toEqual([100, 70, 50, 50]);
+  });
+});
 
 /* ------------------------------------------------------------------ Swiss */
 

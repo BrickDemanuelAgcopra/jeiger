@@ -21,6 +21,10 @@ import {
   TournamentEntryViewSchema,
   TournamentGolfMatchCardViewSchema,
   TournamentLeaderboardViewSchema,
+  TournamentRotatingViewSchema,
+  TournamentSwissViewSchema,
+  type TournamentRotatingView,
+  type TournamentSwissView,
   TournamentMatchDetailViewSchema,
   TournamentOfflineReplayViewSchema,
   TournamentPublicEntryViewSchema,
@@ -387,6 +391,24 @@ export async function recordGolfMatchCard(
     },
     TournamentGolfMatchCardViewSchema,
   );
+}
+
+/* ----------------------------------- Swiss and rotating partners (TASK-248a) */
+
+/** `GET …/divisions/:divisionId/swiss` — a Swiss division's standings with tie-breaks (public). */
+export async function divisionSwiss(
+  tournamentId: string,
+  divisionId: string,
+): Promise<Read<TournamentSwissView>> {
+  return read(`${divisionPath(tournamentId, divisionId)}/swiss`, TournamentSwissViewSchema);
+}
+
+/** `GET …/divisions/:divisionId/rotating` — rounds of four and individual standings (public). */
+export async function divisionRotating(
+  tournamentId: string,
+  divisionId: string,
+): Promise<Read<TournamentRotatingView>> {
+  return read(`${divisionPath(tournamentId, divisionId)}/rotating`, TournamentRotatingViewSchema);
 }
 
 /* ------------------------------------------------- offline scores (TASK-248) */

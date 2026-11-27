@@ -41,6 +41,7 @@ import {
   TOURNAMENT_TRANSITIONS,
   TournamentRulesetSettingsSchema,
   canTransition,
+  formatEntryKindProblem,
   formatSettingsProblem,
   golfDivisionFits,
   seedingOf,
@@ -125,7 +126,7 @@ export function mergeFormatSettings(
   patch: DivisionPatchInput,
 ): TournamentFormatSettings {
   const format = patch.format ?? current.format;
-  const { grandFinalReset, seeding, swiss, ...kept } = current.formatSettings;
+  const { grandFinalReset, seeding, swiss, rotating, ...kept } = current.formatSettings;
   const base: TournamentFormatSettings = {
     ...(format === 'pools_knockout' ? kept : { ...kept, pools: null, qualifiersPerPool: null }),
     ...(format === 'double_elimination' && grandFinalReset !== undefined
@@ -134,6 +135,8 @@ export function mergeFormatSettings(
     ...(format === 'single_elimination' && seeding !== undefined ? { seeding } : {}),
     // TASK-248: leaving `swiss` drops its rounds and tie-breaks.
     ...(format === 'swiss' && swiss !== undefined ? { swiss } : {}),
+    // TASK-248a: leaving `rotating_partners` drops its rounds and courts.
+    ...(format === 'rotating_partners' && rotating !== undefined ? { rotating } : {}),
   };
   return storedFormatSettings({ ...base, ...patch.formatSettings });
 }
@@ -791,6 +794,18 @@ export class TournamentOrganizerService {
     }
     // TASK-248 (q1396): Swiss ships behind its own flag, asked beside the sport's.
     if (division.format === 'swiss') await this.gate.assertFeatureOn(actor, 'tournaments_swiss');
+    // TASK-248a (q1420): rotating partners too, and only over individuals.
+    if (division.format === 'rotating_partners') {
+      await this.gate.assertFeatureOn(actor, 'tournaments_rotating');
+    }
+    const kindProblem = formatEntryKindProblem(division.format, division.entryKind);
+    if (kindProblem !== null) {
+      throw new TournamentRejectedError(
+        'ruleset_mismatch',
+        'Rotating partners registers individuals: choose singles entries.',
+        { entryKind: division.entryKind, format: division.format, problem: kindProblem },
+      );
+    }
     const problem = formatSettingsProblem(
       division.format,
       division.formatSettings,

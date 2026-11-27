@@ -39,6 +39,11 @@ const GAME_ROWS = ['game-1', 'game-2', 'game-3'] as const;
 
 interface OfflineScoresProps {
   readonly tournamentId: string;
+  /**
+   * TASK-248a (q1423): drawn on a division card, only that division's matches
+   * take a score here; the queue stays the tournament's (one per phone).
+   */
+  readonly divisionId?: string;
   readonly copy: TournamentCopy;
   /** The instant a score is stamped with (the screen's clock). */
   readonly now: () => Date;
@@ -53,7 +58,12 @@ function sentenceOf(result: TournamentOfflineScoreResult, copy: TournamentCopy):
   return copy.offlineResult[result.status];
 }
 
-export function OfflineScores({ tournamentId, copy, now }: OfflineScoresProps): React.JSX.Element {
+export function OfflineScores({
+  tournamentId,
+  divisionId,
+  copy,
+  now,
+}: OfflineScoresProps): React.JSX.Element {
   const theme = useTheme();
   const [matches, setMatches] = useState<readonly TournamentMatchDetailView[]>([]);
   const [queue, setQueue] = useState<readonly TournamentOfflineScoreItem[]>([]);
@@ -64,7 +74,8 @@ export function OfflineScores({ tournamentId, copy, now }: OfflineScoresProps): 
     let live = true;
     void (async () => {
       const [read, stored] = await Promise.all([
-        myMatches(tournamentId).catch(() => null),
+        // Wrapped, so a read that throws before it is a promise is still "nothing to show".
+        (async () => myMatches(tournamentId))().catch(() => null),
         loadQueue(tournamentId),
       ]);
       if (!live) return;
@@ -83,7 +94,8 @@ export function OfflineScores({ tournamentId, copy, now }: OfflineScoresProps): 
       setBusy(true);
       try {
         const answer = await replayOfflineScores(tournamentId, pending);
-        const left = afterReplay(pending, answer);
+        // TASK-248a: re-read the stored queue — another division card may have queued meanwhile.
+        const left = afterReplay(await loadQueue(tournamentId), answer);
         await saveQueue(tournamentId, left);
         setQueue(left);
         setSaid(answer.results.map((result) => sentenceOf(result, copy)).join(' '));
@@ -119,7 +131,8 @@ export function OfflineScores({ tournamentId, copy, now }: OfflineScoresProps): 
         setSaid(copy.offlineInvalid);
         return;
       }
-      const next = enqueue(queue, item);
+      // TASK-248a: onto the queue as stored, which another division card may have changed.
+      const next = enqueue(await loadQueue(tournamentId), item);
       if (next === null) {
         setSaid(copy.offlineFull);
         return;
@@ -128,13 +141,19 @@ export function OfflineScores({ tournamentId, copy, now }: OfflineScoresProps): 
       setQueue(next);
       await send(next);
     },
-    [queue, tournamentId, copy, now, send],
+    [tournamentId, copy, now, send],
   );
 
   const caption = { ...theme.type.caption, color: theme.colors.foregroundMuted };
-  const waiting = matches.filter((match) => match.viewer.canReport);
+  const waiting = matches.filter(
+    (match) =>
+      match.viewer.canReport && (divisionId === undefined || match.divisionId === divisionId),
+  );
   return (
-    <View style={{ gap: theme.space[2] }} testID="offline-scores">
+    <View
+      style={{ gap: theme.space[2] }}
+      testID={divisionId === undefined ? 'offline-scores' : `offline-scores-${divisionId}`}
+    >
       <Text
         accessibilityRole="header"
         style={{ ...theme.type.label, color: theme.colors.foreground }}
@@ -175,6 +194,13 @@ export function OfflineScores({ tournamentId, copy, now }: OfflineScoresProps): 
   );
 }
 
+/** A side's name: its entry, and (TASK-248a, q1420) a rotating-partner game's partner too. */
+function sideLabel(match: TournamentMatchDetailView, side: 'a' | 'b'): string {
+  const first = (side === 'a' ? match.entryA : match.entryB)?.displayName ?? '–';
+  const partner = match.partners?.[side].displayName;
+  return partner === undefined ? first : `${first} & ${partner}`;
+}
+
 function ScoreForm({
   match,
   copy,
@@ -200,7 +226,7 @@ function ScoreForm({
   return (
     <View style={{ gap: theme.space[1] }} testID={testID}>
       <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
-        {`${match.entryA?.displayName ?? '–'} · ${match.entryB?.displayName ?? '–'}`}
+        {`${sideLabel(match, 'a')} · ${sideLabel(match, 'b')}`}
       </Text>
       {GAME_ROWS.map((row, index) => {
         const box = boxes[index] ?? { a: '', b: '' };

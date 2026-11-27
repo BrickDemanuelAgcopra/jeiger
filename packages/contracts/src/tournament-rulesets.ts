@@ -57,6 +57,9 @@ export const TOURNAMENT_FORMATS = [
   // TASK-248 (q1396): a set number of rounds, each paired by score once the one before is
   // final, never a rematch while another pairing exists (`tournament-swiss.ts`).
   'swiss',
+  // TASK-248a (q1420): individuals, a new partner and new opponents each round, games of
+  // four generated a round at a time by the organizer (`tournament-rotating.ts`).
+  'rotating_partners',
 ] as const;
 export const TournamentFormatSchema = z.enum(TOURNAMENT_FORMATS);
 export type TournamentFormat = z.infer<typeof TournamentFormatSchema>;
@@ -68,6 +71,7 @@ export const TOURNAMENT_MATCH_FORMATS = [
   'pools_knockout',
   'double_elimination',
   'swiss',
+  'rotating_partners',
 ] as const satisfies readonly TournamentFormat[];
 const MatchFormatSchema = z.enum(TOURNAMENT_MATCH_FORMATS);
 

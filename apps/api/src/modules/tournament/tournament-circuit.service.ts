@@ -13,9 +13,13 @@
  * snapshot's tie-break order, as `GET …/standings` ranks it). Swiss: the Swiss
  * standings. Single elimination: `eliminationPlaces` (1, 2, shared 3, …; a
  * third-place match splits 3 and 4). Pools → knockout: the knockout's places;
- * an entry that did not qualify scores participation. Double elimination and
- * the aggregate formats (golf, bowling) are **not placed yet** (TASK-248a): a
- * stop of theirs scores nothing and says so (`scored: false`).
+ * an entry that did not qualify scores participation. TASK-248a (q1421):
+ * double elimination by `doubleEliminationPlaces` (the grand final, then the
+ * losers' bracket round by round); golf and bowling by the leaderboard's
+ * positions once every line has one (golf: the division's first competition;
+ * bowling: the stepladder's placings over the finalists once it is bowled),
+ * `aggregatePlaces`; rotating partners by its individual standings. A stop not
+ * finished scores nothing and says so (`scored: false`).
  *
  * **The venue league (q1401)** is read through the restaurant module's
  * `VENUE_LEAGUE_FACTS` port — it must exist and be the organizer's own — and
@@ -32,6 +36,7 @@ import {
   TOURNAMENT_CIRCUIT_STOPS_MAX,
   TournamentRulesetSettingsSchema,
   circuitTable,
+  doubleEliminationPlaces,
   eliminationPlaces,
   entriesOfMatches,
   poolResultsOf,
@@ -61,6 +66,8 @@ import {
 } from './tournament-circuit.store.js';
 import { TournamentGate, type TournamentActor } from './tournament-gate.service.js';
 import { TournamentMatchStore, type ScoredMatchRow } from './tournament-match.store.js';
+import { TournamentRotatingService } from './tournament-rotating.service.js';
+import { TournamentScorecardService } from './tournament-scorecard.service.js';
 import { swissHistoryOf, swissPlayersOf } from './tournament-swiss.service.js';
 
 const notFound = (): TournamentRejectedError =>
@@ -78,6 +85,9 @@ export class TournamentCircuitService {
     private readonly store: TournamentStore,
     private readonly matches: TournamentMatchStore,
     private readonly gate: TournamentGate,
+    // TASK-248a (q1421): a rotating-partner stop's standings and an aggregate stop's leaderboard.
+    private readonly rotating: TournamentRotatingService,
+    private readonly scorecards: TournamentScorecardService,
     @Optional()
     @Inject(VENUE_LEAGUE_FACTS)
     private readonly leagues: VenueLeagueFactsPort | null = null,
@@ -323,10 +333,19 @@ export class TournamentCircuitService {
         });
         return new Map(standings.map((row) => [row.id, row.rank] as const));
       }
+      // TASK-248a (q1421): the losers' bracket and the grand final place a double elimination.
       case 'double_elimination':
-      case 'aggregate':
-        // Not placed yet (TASK-248a): the stop scores nothing and says so.
-        return null;
+        return doubleEliminationPlaces(rows);
+      // TASK-248a (q1421): golf and bowling by the leaderboard once every line is complete.
+      case 'aggregate': {
+        const division = await this.store.divisionById(db, tournament.id, stop.divisionId);
+        return division === null
+          ? null
+          : this.scorecards.aggregatePlacesOf(db, tournament, division);
+      }
+      // TASK-248a (q1420): individuals by their rotating-partner standings.
+      case 'rotating_partners':
+        return this.rotating.placesOf(db, stop.divisionId);
     }
   }
 }

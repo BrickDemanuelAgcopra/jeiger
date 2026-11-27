@@ -43,6 +43,10 @@
  * course or bowling centre (`GET …/venue-holds`) with Withdraw where it still
  * stands, and asks a venue picked from the public venue search (`?venueQ=`, a
  * GET form) for a division's round (`VenueHoldPanel`).
+ *
+ * TASK-248a (q1402): once drawn, with `tournaments_offline_scoring` on for the
+ * viewer, an **Offline scores** panel lists the queued scores kept as conflicts
+ * (`GET …/offline-scores`) with Apply (a reason) and Dismiss (`OfflineConflicts`).
  */
 
 import type { Metadata, Route } from 'next';
@@ -78,6 +82,7 @@ import {
   StepladderPanel,
 } from '@/components/tournaments/aggregate-console';
 import { MatchPanel } from '@/components/tournaments/match-controls';
+import { OfflineConflicts } from '@/components/tournaments/offline-conflicts';
 import { FeeBillsList, OfflineShareForm } from '@/components/tournaments/organizer-money';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
@@ -108,6 +113,7 @@ import {
   divisionLeaderboard,
   manageTournament,
   myTournamentFeeBills,
+  offlineScoreConflicts,
   tournamentCourtGroups,
   tournamentMatches,
   tournamentRulesets,
@@ -162,6 +168,14 @@ export default async function ManageTournamentPage({
     aggregateRules !== null &&
     (await myFlagsOf(['tournament_venue_holds'])).tournament_venue_holds;
   const venueQuery = venueHoldsOn ? venueSearchOf(query[VENUE_SEARCH_PARAM]) : undefined;
+  // TASK-248a (q1402): once drawn, with offline scoring on for the viewer (the flag the
+  // service asks), the queued scores kept as conflicts — `undefined`: no panel.
+  const offlineOn =
+    drawn && (await myFlagsOf(['tournaments_offline_scoring'])).tournaments_offline_scoring;
+  const [offlineConflicts, tOffline] = await Promise.all([
+    offlineOn ? offlineScoreConflicts(tournament.id) : Promise.resolve(undefined),
+    getTranslations('tournaments.offlineConflicts'),
+  ]);
   const [
     t,
     tStatus,
@@ -617,6 +631,25 @@ export default async function ManageTournamentPage({
           />
         </section>
       ) : null}
+
+      {offlineConflicts === undefined ? null : (
+        <section
+          aria-labelledby="offline-conflicts-heading"
+          className={glassPanel('flex flex-col gap-4 p-5 sm:p-6')}
+          data-testid="manage-offline-conflicts"
+        >
+          <h2 id="offline-conflicts-heading" className="type-h3">
+            {tOffline('heading')}
+          </h2>
+          <OfflineConflicts
+            csrf={csrf}
+            tournamentId={tournament.id}
+            timezone={tournament.timezone}
+            conflicts={offlineConflicts}
+            matchNames={matchNames}
+          />
+        </section>
+      )}
 
       {draft ? null : (
         <section

@@ -20,6 +20,7 @@ import {
 } from './primitives.js';
 import { DrawSourceSchema, TournamentMatchBracketSchema } from './tournament-draws.js';
 import { GrandFinalResetSchema, type GrandFinalReset } from './tournament-elimination.js';
+import { ROTATING_PLAYERS_MIN, RotatingSettingsSchema } from './tournament-rotating.js';
 import { SwissSettingsSchema } from './tournament-swiss.js';
 import {
   RulesetStatusSchema,
@@ -59,6 +60,8 @@ export const TOURNAMENT_STAGE_KINDS = [
   'double_elimination',
   // TASK-248 (q1396): one stage whose matches are written a round at a time by the organizer.
   'swiss',
+  // TASK-248a (q1420): the same, each match a game of four (its partners on their own rows).
+  'rotating_partners',
 ] as const;
 export const TournamentStageKindSchema = z.enum(TOURNAMENT_STAGE_KINDS);
 export type TournamentStageKind = z.infer<typeof TournamentStageKindSchema>;
@@ -145,6 +148,8 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
   'golf_match_card_recorded',
   'venue_hold_requested',
   'venue_hold_withdrawn',
+  // TASK-248a (q1420): a rotating-partner round generated.
+  'rotating_round_paired',
 ] as const;
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;
@@ -237,6 +242,11 @@ export const TournamentFormatSettingsSchema = z
     seeding: TournamentDivisionSeedingSchema.optional(),
     /** TASK-248 (q1396): a `swiss` division's rounds, bye score and tie-breaks; required there. */
     swiss: SwissSettingsSchema.optional(),
+    /**
+     * TASK-248a (q1420): a `rotating_partners` division's rounds and courts; required there,
+     * refused elsewhere, and omitted from every other division so older apps still parse them.
+     */
+    rotating: RotatingSettingsSchema.optional(),
   })
   .strict();
 export type TournamentFormatSettings = z.infer<typeof TournamentFormatSettingsSchema>;
@@ -249,6 +259,17 @@ export function grandFinalResetOf(settings: TournamentFormatSettings): GrandFina
 /** How a division seeds its bracket (q1374): `standard` unless set. */
 export function seedingOf(settings: TournamentFormatSettings): TournamentDivisionSeeding {
   return settings.seeding ?? 'standard';
+}
+
+/**
+ * TASK-248a (q1420): a format that registers individuals and makes its own teams
+ * (rotating partners) takes `singles` entries only; `null` when the pair fits.
+ */
+export function formatEntryKindProblem(
+  format: z.infer<typeof TournamentFormatSchema>,
+  entryKind: z.infer<typeof TournamentEntryKindSchema>,
+): 'individuals_required' | null {
+  return format === 'rotating_partners' && entryKind !== 'singles' ? 'individuals_required' : null;
 }
 
 /** Why a division's format settings cannot draw, or `null` when they can. */
@@ -266,7 +287,17 @@ export function formatSettingsProblem(
   | 'swiss_required'
   | 'swiss_not_allowed'
   | 'swiss_rounds_over_capacity'
+  | 'rotating_required'
+  | 'rotating_not_allowed'
+  | 'rotating_capacity_below_four'
   | null {
+  // TASK-248a (q1420): a rotating-partner division names its rounds and holds one game of four.
+  if (format === 'rotating_partners') {
+    if (settings.rotating === undefined) return 'rotating_required';
+    if (capacity < ROTATING_PLAYERS_MIN) return 'rotating_capacity_below_four';
+  } else if (settings.rotating !== undefined) {
+    return 'rotating_not_allowed';
+  }
   if (format === 'swiss') {
     if (settings.swiss === undefined) return 'swiss_required';
     // Every round pairs two different entries, so a full field meets at most capacity − 1 others.
@@ -284,7 +315,10 @@ export function formatSettingsProblem(
   // aggregate division (TASK-247) plays no match at all.
   if (
     settings.thirdPlace &&
-    (format === 'double_elimination' || format === 'aggregate' || format === 'swiss')
+    (format === 'double_elimination' ||
+      format === 'aggregate' ||
+      format === 'swiss' ||
+      format === 'rotating_partners')
   ) {
     return 'third_place_not_allowed';
   }

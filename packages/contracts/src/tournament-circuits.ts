@@ -100,6 +100,106 @@ export function eliminationPlaces(matches: readonly PlacedMatch[]): Map<string, 
   return places;
 }
 
+/** A final match of a double-elimination stage (TASK-248a): its bracket too. */
+export interface PlacedBracketMatch extends PlacedMatch {
+  readonly bracket: 'winners' | 'losers' | 'grand_final' | null;
+}
+
+/**
+ * TASK-248a (q1421): finishing places of a double elimination. The last grand
+ * final played (the reset when it was played, else the first) gives 1 and 2;
+ * with no grand final (`grandFinalReset: none`) the winners' bracket champion
+ * is 1 and the losers' bracket champion 2. An entry knocked out in losers'
+ * round `r` shares place `3 + (entries knocked out in later losers' rounds)` —
+ * so an eight-entry draw places 1, 2, 3, 4, 5, 5, 7, 7. Without a losers'
+ * bracket (two entrants) the winners' final's loser is 2. `null` until every
+ * match is final or void.
+ */
+export function doubleEliminationPlaces(
+  matches: readonly PlacedBracketMatch[],
+): Map<string, number> | null {
+  if (matches.length === 0) return null;
+  if (!matches.every((match) => match.status === 'final' || match.status === 'void')) return null;
+  const places = new Map<string, number>();
+  const losers = matches.filter((match) => match.bracket === 'losers');
+  const lastLosers = Math.max(0, ...losers.map((match) => match.round));
+  let knockedOutLater = 0;
+  for (let round = lastLosers; round >= 1; round -= 1) {
+    const out = losers
+      .filter((match) => match.round === round)
+      .flatMap((match) => {
+        const { loser } = sides(match);
+        return loser === null ? [] : [loser];
+      });
+    for (const entry of out) places.set(entry, 3 + knockedOutLater);
+    knockedOutLater += out.length;
+  }
+  const grandFinals = matches
+    .filter((match) => match.bracket === 'grand_final' && match.status === 'final')
+    .toSorted((x, y) => y.round - x.round);
+  const decider = grandFinals[0];
+  if (decider !== undefined) {
+    const { winner, loser } = sides(decider);
+    if (winner !== null) places.set(winner, 1);
+    if (loser !== null) places.set(loser, 2);
+    return places;
+  }
+  const winners = matches.filter((match) => match.bracket === 'winners');
+  const lastWinners = Math.max(0, ...winners.map((match) => match.round));
+  const winnersFinal = winners.find((match) => match.round === lastWinners);
+  const losersFinal = losers.find((match) => match.round === lastLosers);
+  if (winnersFinal !== undefined) {
+    const { winner, loser } = sides(winnersFinal);
+    if (winner !== null) places.set(winner, 1);
+    if (losersFinal === undefined && loser !== null) places.set(loser, 2);
+  }
+  if (losersFinal !== undefined) {
+    const { winner } = sides(losersFinal);
+    if (winner !== null) places.set(winner, 2);
+  }
+  return places;
+}
+
+/** A leaderboard line as the placer reads it (TASK-248a): the engine's shared position. */
+export interface PlacedLeaderboardRow {
+  readonly entryId: string;
+  /** 1-based, ties sharing; `null` while the entry has rounds to play. */
+  readonly position: number | null;
+}
+
+/**
+ * TASK-248a (q1421): finishing places of an aggregate (golf, bowling) division:
+ * the leaderboard's own positions (ties share), once **every** line has one —
+ * `null` while anybody has a round left or the board is empty. A bowling
+ * stepladder, when the division plays one (`stepladder` given), must be
+ * finished, and its placings replace the finalists' qualifying positions
+ * (`placings[i]` is the seed placed `i + 1`, `finalists[seed − 1]` its entry).
+ */
+export function aggregatePlaces(input: {
+  readonly rows: readonly PlacedLeaderboardRow[];
+  readonly stepladder: {
+    readonly finalists: readonly string[];
+    readonly placings: readonly (number | null)[];
+    readonly done: boolean;
+  } | null;
+}): Map<string, number> | null {
+  if (input.rows.length === 0) return null;
+  const places = new Map<string, number>();
+  for (const row of input.rows) {
+    if (row.position === null) return null;
+    places.set(row.entryId, row.position);
+  }
+  const ladder = input.stepladder;
+  if (ladder !== null) {
+    if (!ladder.done) return null;
+    ladder.placings.forEach((seed, index) => {
+      const entry = seed === null ? undefined : ladder.finalists[seed - 1];
+      if (entry !== undefined) places.set(entry, index + 1);
+    });
+  }
+  return places;
+}
+
 /** One person's finish at one stop. */
 export interface CircuitFinish {
   /** The account the points belong to (never shown on a public table). */

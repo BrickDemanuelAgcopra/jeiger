@@ -719,6 +719,14 @@ export const TournamentMatchDetailViewSchema = z
      * **omitted** when none, so an app built before it still parses every match.
      */
     workEntry: TournamentMatchEntryRefSchema.optional(),
+    /**
+     * TASK-248a (q1420): a rotating-partner game's second player on each side
+     * (`entryA`/`entryB` are the first); **omitted** for every other match.
+     */
+    partners: z
+      .object({ a: TournamentMatchEntryRefSchema, b: TournamentMatchEntryRefSchema })
+      .strict()
+      .optional(),
     scheduleVersion: z.int().min(0),
     /** While `awaiting_confirmation`: when the reported result confirms itself. */
     confirmDueAt: IsoDateTimeSchema.nullable(),

@@ -206,3 +206,17 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   A competition a pair plays as one entry (four-ball stroke play) is a card of **every partner's holes, partner
   by partner**, an engine that answers the side's per-hole net (`fourBallStrokeRound`) and feeds the countback
   those nets with no handicap left, and an optional wire marker (`fourBall`) the clients draw two rows from.
+- **A match of more people than a match row holds, a jsonb field the reader must name, and a place for every
+  format (TASK-248a, q1420–q1425).** When a format plays more people per match than the row's two entries
+  (rotating partners: games of four), keep the match an **ordinary row** whose entries are each side's first
+  player and put the rest on a **side table keyed by match and side** (`tournament_match_partners`) — never
+  invent pair entries, which would count against capacity and appear in every entry list. Then teach the one
+  question every path asks (`sideOf(match, members, userId, partners)`) about the extra people and load them
+  wherever members are loaded (`playingEntryIds`), so report, confirm, rulings and offline replay need no
+  second path; the detail view gains an **optional** field (`partners`). A paired-later format's history is
+  **rebuilt from the stored rows** by a pure function (`rotatingHistoryOf`) and the promise is property-tested
+  over **random stored histories**, not only the engine's own. A lenient reader of a jsonb column
+  (`formatSettingsOf`) must name **every** optional field it should keep — `swiss` was written and silently
+  dropped on read for a release, and only the integration suite (a real row) can see it; assert the read-back
+  there. A circuit places a format by a **pure placer over the rows it already reads** (`doubleEliminationPlaces`,
+  `aggregatePlaces`), `null` until the format is finished, so an unfinished stop says `scored: false` for free.

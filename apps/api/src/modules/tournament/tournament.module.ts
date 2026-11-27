@@ -31,6 +31,9 @@
  * (`TournamentCircuitService`, which reads a venue league through the
  * restaurant module's `@Global()` `VENUE_LEAGUE_FACTS` port, optionally).
  *
+ * TASK-248a: rotating-partner rounds (`TournamentRotatingService`): games of four
+ * stored as matches whose partners are `tournament_match_partners` rows (q1420).
+ *
  * TASK-247b: golf match-play cards (`TournamentGolfMatchService`, through the
  * match service's write lock) and a round's tee sheet held at the course
  * (`TournamentVenueHoldService`, through the restaurant module's `@Global()`
@@ -97,6 +100,11 @@ import {
   TournamentSwissPublicController,
 } from './tournament-swiss.controller.js';
 import { TournamentSwissService } from './tournament-swiss.service.js';
+import {
+  TournamentRotatingController,
+  TournamentRotatingPublicController,
+} from './tournament-rotating.controller.js';
+import { TournamentRotatingService } from './tournament-rotating.service.js';
 
 @Module({
   controllers: [
@@ -123,6 +131,9 @@ import { TournamentSwissService } from './tournament-swiss.service.js';
     TournamentCircuitsController,
     TournamentCircuitsPublicController,
     MeTournamentCircuitsController,
+    // TASK-248a: rotating-partner rounds and their table.
+    TournamentRotatingController,
+    TournamentRotatingPublicController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
     AdminTournamentsController,
@@ -157,6 +168,8 @@ import { TournamentSwissService } from './tournament-swiss.service.js';
     TournamentOfflineScoreService,
     TournamentCircuitStore,
     TournamentCircuitService,
+    // TASK-248a (q1420): rotating-partner divisions.
+    TournamentRotatingService,
     TournamentDataRightsContributor,
   ],
   exports: [TournamentPaymentService, TournamentFeeBillService, TournamentMatchService],

@@ -35,6 +35,7 @@ import {
   type DrawSource,
   type EliminationMatch,
   type RoundRobinRound,
+  type RotatingStageSettings,
   type SwissStageSettings,
   type TournamentFormat,
   type TournamentFormatSettings,
@@ -235,6 +236,28 @@ export function planDivisionDraw(
         byes: [],
       };
       return [{ ordinal: 1, kind: 'swiss', status: 'generated', settings: stage, matches: [] }];
+    }
+    // TASK-248a (q1420): a rotating-partner stage is written empty too — the organizer generates
+    // each round once the one before is final (`TournamentRotatingService.generateRound`).
+    case 'rotating_partners': {
+      if (settings.rotating === undefined) {
+        throw new RangeError('a rotating-partner division names its rounds');
+      }
+      const stage: RotatingStageSettings = {
+        rounds: settings.rotating.rounds,
+        courts: settings.rotating.courts,
+        roundsPaired: 0,
+        sitOuts: [],
+      };
+      return [
+        {
+          ordinal: 1,
+          kind: 'rotating_partners',
+          status: 'generated',
+          settings: stage,
+          matches: [],
+        },
+      ];
     }
     case 'pools_knockout': {
       if (settings.pools === null || settings.qualifiersPerPool === null) {

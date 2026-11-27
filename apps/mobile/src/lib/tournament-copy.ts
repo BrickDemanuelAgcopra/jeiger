@@ -296,6 +296,21 @@ export interface TournamentCopy {
     readonly refused: string;
     readonly offline: string;
   };
+  /* TASK-248a (q1420, q1423): Swiss standings and rotating-partner rounds on the division card. */
+  readonly pairedLoading: string;
+  readonly pairedFailed: string;
+  readonly swissHeading: string;
+  readonly swissRounds: string;
+  readonly roundsComplete: string;
+  readonly swissRow: string;
+  readonly rotatingHeading: string;
+  readonly rotatingRounds: string;
+  readonly rotatingRound: string;
+  readonly rotatingGame: string;
+  readonly rotatingScore: string;
+  readonly rotatingSitOut: string;
+  readonly rotatingRow: string;
+  readonly standingWithdrawn: string;
 }
 
 export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy>> = {
@@ -417,6 +432,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       double_elimination: 'Double elimination',
       aggregate: 'Leaderboard',
       swiss: 'Swiss',
+      rotating_partners: 'Rotating partners',
     },
     refusal: {
       not_found: 'This tournament or entry is not available to you.',
@@ -595,6 +611,20 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       refused: 'Not accepted: {reason}',
       offline: 'No connection. Your score is kept and will be sent later.',
     },
+    pairedLoading: 'Reading the standings…',
+    pairedFailed: 'The standings could not be read just now.',
+    swissHeading: 'Swiss standings',
+    swissRounds: 'Round {paired} of {rounds} paired',
+    roundsComplete: 'Every round is played.',
+    swissRow: '{rank}. {name} · {score} points · Buchholz {buchholz}',
+    rotatingHeading: 'Rotating partners',
+    rotatingRounds: 'Round {paired} of {rounds} generated',
+    rotatingRound: 'Round {n}',
+    rotatingGame: '{a} and {b} v {c} and {d}',
+    rotatingScore: '{a}–{b}',
+    rotatingSitOut: 'Sitting out: {list}',
+    rotatingRow: '{rank}. {name} · won {won} of {played} · {difference}',
+    standingWithdrawn: 'withdrawn',
   },
   es: {
     listTitle: 'Torneos',
@@ -715,6 +745,7 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       double_elimination: 'Doble eliminación',
       aggregate: 'Clasificación',
       swiss: 'Suizo',
+      rotating_partners: 'Parejas rotativas',
     },
     refusal: {
       not_found: 'Este torneo o esta inscripción no está disponible para ti.',
@@ -895,6 +926,20 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       refused: 'No aceptado: {reason}',
       offline: 'Sin conexión. Tu resultado se guarda y se enviará más tarde.',
     },
+    pairedLoading: 'Leyendo la clasificación…',
+    pairedFailed: 'No se ha podido leer la clasificación ahora mismo.',
+    swissHeading: 'Clasificación del sistema suizo',
+    swissRounds: 'Ronda {paired} de {rounds} emparejada',
+    roundsComplete: 'Se han jugado todas las rondas.',
+    swissRow: '{rank}. {name} · {score} puntos · Buchholz {buchholz}',
+    rotatingHeading: 'Parejas rotativas',
+    rotatingRounds: 'Ronda {paired} de {rounds} generada',
+    rotatingRound: 'Ronda {n}',
+    rotatingGame: '{a} y {b} contra {c} y {d}',
+    rotatingScore: '{a}–{b}',
+    rotatingSitOut: 'Descansan: {list}',
+    rotatingRow: '{rank}. {name} · {won} ganados de {played} · {difference}',
+    standingWithdrawn: 'retirado',
   },
 };
 

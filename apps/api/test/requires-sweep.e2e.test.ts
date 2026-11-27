@@ -604,6 +604,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'TournamentSwissController', handlers: 'all', reason: 'universal' },
   { controller: 'TournamentOfflineScoresController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-248a · `TRN-3` (q1420). Generating a rotating-partner round is running a published
+   * tournament, the Swiss pairing's reasoning above; `tournaments_rotating` is asked in the
+   * service. The table is on `TournamentRotatingPublicController`, `@Public()` and read-only.
+   */
+  { controller: 'TournamentRotatingController', handlers: 'all', reason: 'universal' },
+  /*
    * TASK-244h · `TRN-5` (q1363). An organizer paying their own offline-fee bill
    * on their saved card is billing: a lapsed plan or a switched-off flag must
    * never keep anybody past due, so it is gated on nothing but the session.

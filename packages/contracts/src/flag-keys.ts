@@ -864,6 +864,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournaments_rotating',
+    description:
+      'Rotating-partner divisions (TASK-248a, R5): individuals register, the organizer ' +
+      'generates each round of games of four — a new partner and new opponents, never a ' +
+      'partnership a round could avoid repeating — and standings are individual. Asked when a ' +
+      'rotating-partner division is made and when a round is generated. Off: none is created ' +
+      'or generated.',
+    source: 'PRD TRN-3; PRD §12 q1399, q1420; PDD §8.14',
+    gates: [],
+  }),
+  define({
     key: 'tournaments_circuits',
     description:
       'Season circuits (TASK-248, R5): an organizer links divisions of their tournaments into one ' +

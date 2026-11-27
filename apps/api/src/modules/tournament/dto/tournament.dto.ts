@@ -35,6 +35,8 @@ import {
   GRAND_FINAL_RESETS,
   MATCH_OUTCOMES,
   RULESET_STATUSES,
+  ROTATING_COURTS_MAX,
+  ROTATING_ROUNDS_MAX,
   SWISS_ROUNDS_MAX,
   SWISS_TIEBREAKS,
   TOURNAMENT_DIVISION_SEEDINGS,
@@ -356,6 +358,25 @@ export class TournamentSwissSettingsDto {
   tiebreaks!: SwissTiebreak[];
 }
 
+/**
+ * TASK-248a (q1420): a `rotating_partners` division's rounds and courts
+ * (`RotatingSettingsSchema`); `courts: null` plays as many games as fit.
+ */
+export class TournamentRotatingSettingsDto {
+  @ApiProperty({ minimum: 1, maximum: ROTATING_ROUNDS_MAX })
+  @IsInt()
+  @Min(1)
+  @Max(ROTATING_ROUNDS_MAX)
+  rounds!: number;
+
+  @ApiProperty({ minimum: 1, maximum: ROTATING_COURTS_MAX, nullable: true, type: Number })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(ROTATING_COURTS_MAX)
+  courts!: number | null;
+}
+
 export class TournamentDivisionDto {
   @ApiProperty({ minLength: 1, maxLength: 80 })
   @IsString()
@@ -413,6 +434,15 @@ export class TournamentDivisionDto {
   @ValidateNested()
   @Type(() => TournamentSwissSettingsDto)
   swiss?: TournamentSwissSettingsDto;
+
+  @ApiPropertyOptional({
+    type: TournamentRotatingSettingsDto,
+    description: '`rotating_partners` only, and required there (TASK-248a, q1420).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TournamentRotatingSettingsDto)
+  rotating?: TournamentRotatingSettingsDto;
 
   @ApiProperty({ minimum: 2, maximum: 1024 })
   @IsInt()
@@ -488,6 +518,15 @@ export class UpdateTournamentDivisionDto {
   @ValidateNested()
   @Type(() => TournamentSwissSettingsDto)
   swiss?: TournamentSwissSettingsDto;
+
+  @ApiPropertyOptional({
+    type: TournamentRotatingSettingsDto,
+    description: '`rotating_partners` only, and required there (TASK-248a, q1420).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TournamentRotatingSettingsDto)
+  rotating?: TournamentRotatingSettingsDto;
 
   @ApiPropertyOptional({ minimum: 2, maximum: 1024 })
   @IsOptional()

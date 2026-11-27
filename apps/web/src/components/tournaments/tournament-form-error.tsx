@@ -70,6 +70,12 @@ export const TOURNAMENT_REFUSALS = [
   'stepladder_exists',
   'stepladder_not_ready',
   'invalid_stepladder_game',
+  // TASK-248a: rotating-partner rounds, the circuit console and offline-score conflicts.
+  'rotating_round_not_ready',
+  'invalid_circuit',
+  'venue_league_invalid',
+  'invalid_offline_score',
+  'offline_score_closed',
 ] as const;
 type TournamentRefusal = (typeof TOURNAMENT_REFUSALS)[number];
 

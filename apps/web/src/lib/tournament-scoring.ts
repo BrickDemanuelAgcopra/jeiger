@@ -201,6 +201,8 @@ const STAGE_ORDER = {
   double_elimination: 1,
   // TASK-248: a Swiss division has one stage, its rounds in order.
   swiss: 0,
+  // TASK-248a: a rotating-partner division likewise.
+  rotating_partners: 0,
 } as const;
 
 /** TASK-245a: a double elimination's brackets in play order; every other stage has none. */
@@ -236,7 +238,10 @@ export function matchesIPlay(
 
 /** The name on a side, or `null` while the draw has not filled it. */
 export function sideName(match: TournamentMatchDetailView, side: MatchSide): string | null {
-  return (side === 'a' ? match.entryA : match.entryB)?.displayName ?? null;
+  const first = (side === 'a' ? match.entryA : match.entryB)?.displayName ?? null;
+  // TASK-248a (q1420): a rotating-partner game's side is two players.
+  const partner = match.partners?.[side].displayName;
+  return first === null || partner === undefined ? first : `${first} & ${partner}`;
 }
 
 /** The side the viewer does not play on, for "against …". */

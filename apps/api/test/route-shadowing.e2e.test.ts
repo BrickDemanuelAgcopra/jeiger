@@ -148,6 +148,9 @@ describe('the shipped router', () => {
     expect(owners('POST tournament-circuits/:p/stops')).toEqual(['addStop']);
     expect(owners('DELETE tournament-circuits/:p/stops/:p')).toEqual(['removeStop']);
     expect(owners('GET me/tournament-circuits')).toEqual(['mine']);
+    // TASK-248a: rotating-partner rounds beside the Swiss ones.
+    expect(owners('GET tournaments/:p/divisions/:p/rotating')).toEqual(['view']);
+    expect(owners('POST tournaments/:p/divisions/:p/rotating/rounds')).toEqual(['generate']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

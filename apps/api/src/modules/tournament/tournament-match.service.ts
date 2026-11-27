@@ -62,6 +62,7 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  RotatingStageSettingsSchema,
   SwissStageSettingsSchema,
   TOURNAMENT_MATCH_TRANSITIONS,
   TOURNAMENT_MATCH_UNSTARTED,
@@ -112,6 +113,7 @@ import {
   TournamentMatchStore,
   matchesLockKey,
   scheduleLockKey,
+  type MatchPartnerRow,
   type ResultRow,
   type ScoredMatchRow,
 } from './tournament-match.store.js';
@@ -271,6 +273,7 @@ export function sideOf(
   match: Pick<ScoredMatchRow, 'entryA' | 'entryB'>,
   members: readonly MemberRow[],
   userId: string,
+  partners: readonly Pick<MatchPartnerRow, 'side' | 'entryId'>[] = [],
 ): MatchSide | null {
   const on = (entryId: string | null): boolean =>
     entryId !== null &&
@@ -281,9 +284,25 @@ export function sideOf(
         member.status === 'accepted' &&
         member.role !== 'coach',
     );
-  if (on(match.entryA)) return 'a';
-  if (on(match.entryB)) return 'b';
+  // TASK-248a (q1420): a rotating-partner game's second player plays on the side too.
+  const partnerOn = (side: MatchSide): boolean =>
+    partners.some((partner) => partner.side === side && on(partner.entryId));
+  if (on(match.entryA) || partnerOn('a')) return 'a';
+  if (on(match.entryB) || partnerOn('b')) return 'b';
   return null;
+}
+
+/** TASK-248a: every entry that plays a match — its two entries and any partners. */
+function playingEntryIds(
+  rows: readonly Pick<ScoredMatchRow, 'entryA' | 'entryB'>[],
+  partners: readonly MatchPartnerRow[],
+): string[] {
+  return [
+    ...new Set([
+      ...rows.flatMap((row) => [row.entryA, row.entryB]),
+      ...partners.map((partner) => partner.entryId),
+    ]),
+  ].filter((id): id is string => id !== null);
 }
 
 /** What the viewer may do with a match now (drawn by the clients, enforced by the service). */
@@ -1132,11 +1151,20 @@ export class TournamentMatchService {
     }
     const staff = await this.staffOf(db, actor, tournament, false);
     if (staff !== null) return this.details(db, tournament, all, actor.userId, staff);
-    const entryIds = [...new Set(all.flatMap((row) => [row.entryA, row.entryB]))].filter(
-      (id): id is string => id !== null,
+    const partners = await this.matches.partnersOf(
+      db,
+      all.map((row) => row.id),
     );
-    const members = await this.store.membersOf(db, entryIds);
-    const mine = all.filter((row) => sideOf(row, members, actor.userId) !== null);
+    const members = await this.store.membersOf(db, playingEntryIds(all, partners));
+    const mine = all.filter(
+      (row) =>
+        sideOf(
+          row,
+          members,
+          actor.userId,
+          partners.filter((partner) => partner.matchId === row.id),
+        ) !== null,
+    );
     return this.details(db, tournament, mine, actor.userId, null);
   }
 
@@ -1256,8 +1284,13 @@ export class TournamentMatchService {
     const staff = await this.staffOf(db, actor, tournament, write);
     let side: MatchSide | null = null;
     if (await this.gate.sportIsOn(tournament.sport, actor.flags)) {
-      const entryIds = [match.entryA, match.entryB].filter((id): id is string => id !== null);
-      side = sideOf(match, await this.store.membersOf(db, entryIds), actor.userId);
+      const partners = await this.matches.partnersOf(db, [match.id]);
+      side = sideOf(
+        match,
+        await this.store.membersOf(db, playingEntryIds([match], partners)),
+        actor.userId,
+        partners,
+      );
     }
     if (staff === null && side === null) throw notFound();
     return { tournament, division, match, access: { staff, side } };
@@ -1480,9 +1513,13 @@ export class TournamentMatchService {
     }
     for (const stage of await this.store.stagesOf(db, division.id)) {
       const inStage = [...after.values()].filter((row) => row.stageId === stage.id);
-      // TASK-248 (q1396): a Swiss stage is finished only once its last round is paired too.
-      // oxlint-disable-next-line no-await-in-loop -- a stage or two
-      const swissLeft = stage.kind === 'swiss' ? await this.swissRoundsLeft(db, stage.id) : 0;
+      // TASK-248 (q1396): a Swiss stage is finished only once its last round is paired too;
+      // TASK-248a (q1420): a rotating-partner stage likewise, once its last round is generated.
+      const swissLeft =
+        stage.kind === 'swiss' || stage.kind === 'rotating_partners'
+          ? // oxlint-disable-next-line no-await-in-loop -- a stage or two
+            await this.pairedRoundsLeft(db, stage.id, stage.kind)
+          : 0;
       const done =
         swissLeft === 0 &&
         inStage.length > 0 &&
@@ -1582,10 +1619,17 @@ export class TournamentMatchService {
   }
 
   /** TASK-248: the rounds of a Swiss stage not paired yet. */
-  private async swissRoundsLeft(db: Db, stageId: string): Promise<number> {
-    const settings = SwissStageSettingsSchema.safeParse(
-      await this.matches.stageSettings(db, stageId),
-    );
+  /** Rounds a paired-later stage (Swiss, rotating partners) has still to write. */
+  private async pairedRoundsLeft(
+    db: Db,
+    stageId: string,
+    kind: 'swiss' | 'rotating_partners',
+  ): Promise<number> {
+    const stored = await this.matches.stageSettings(db, stageId);
+    const settings =
+      kind === 'swiss'
+        ? SwissStageSettingsSchema.safeParse(stored)
+        : RotatingStageSettingsSchema.safeParse(stored);
     return settings.success ? settings.data.rounds - settings.data.roundsPaired : 0;
   }
 
@@ -1623,9 +1667,11 @@ export class TournamentMatchService {
     knownSide: MatchSide | null = null,
   ): Promise<TournamentMatchDetailView[]> {
     if (rows.length === 0) return [];
-    const entryIds = [...new Set(rows.flatMap((row) => [row.entryA, row.entryB]))].filter(
-      (id): id is string => id !== null,
+    const partners = await this.matches.partnersOf(
+      db,
+      rows.map((row) => row.id),
     );
+    const entryIds = playingEntryIds(rows, partners);
     const namedIds = [
       ...new Set([
         ...entryIds,
@@ -1655,7 +1701,10 @@ export class TournamentMatchService {
     const running = RUNNING.has(tournament.status);
     return rows.map((row) => {
       const latest = results.findLast((result) => result.matchId === row.id);
-      const side = viewerId === null ? knownSide : sideOf(row, members, viewerId);
+      const own = partners.filter((partner) => partner.matchId === row.id);
+      const side = viewerId === null ? knownSide : sideOf(row, members, viewerId, own);
+      const partnerA = own.find((partner) => partner.side === 'a');
+      const partnerB = own.find((partner) => partner.side === 'b');
       return {
         id: row.id,
         tournamentId: tournament.id,
@@ -1683,6 +1732,21 @@ export class TournamentMatchService {
               workEntry: {
                 id: row.workEntryId,
                 displayName: names.get(row.workEntryId) ?? 'Former player',
+              },
+            }),
+        // TASK-248a (q1420): a rotating-partner game's partners; omitted for every other match.
+        ...(partnerA === undefined || partnerB === undefined
+          ? {}
+          : {
+              partners: {
+                a: {
+                  id: partnerA.entryId,
+                  displayName: names.get(partnerA.entryId) ?? 'Former player',
+                },
+                b: {
+                  id: partnerB.entryId,
+                  displayName: names.get(partnerB.entryId) ?? 'Former player',
+                },
               },
             }),
         scheduleVersion: row.scheduleVersion,

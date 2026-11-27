@@ -34,6 +34,10 @@
  * | `recordStepladderGame` | `POST …/divisions/:divisionId/stepladder/games` | staff; `Idempotency-Key` (TASK-247a) |
  * | `requestVenueHold` | `POST …/divisions/:divisionId/rounds/:round/venue-hold` | the organizer or a director; flag `tournament_venue_holds` asked in the service (TASK-247c) |
  * | `withdrawVenueHold` | `DELETE …/venue-holds/:bookingId` | the organizer or a director (TASK-247c) |
+ * | `generateRotatingRound` | `POST …/divisions/:divisionId/rotating/rounds` | the organizer or a director; flag `tournaments_rotating` in the service (TASK-248a) |
+ * | `createCircuit`, `saveCircuit` | `POST /tournament-circuits`, `PUT /tournament-circuits/:id` | `@Requires('tournament.create')`; flag `tournaments_circuits` (TASK-248a) |
+ * | `addCircuitStop`, `removeCircuitStop` | `POST …/:id/stops`, `DELETE …/:id/stops/:stopId` | `@Requires('tournament.create')`; the circuit's organizer (TASK-248a) |
+ * | `resolveOfflineScore` | `POST …/offline-scores/:scoreId/resolve` | the organizer or a director; `Idempotency-Key` (TASK-248a) |
  *
  * Every write is CSRF-checked, same-origin and session-bound (`guard`), the
  * arrangement `event.actions.ts` has. A refusal comes back named: a `can()`
@@ -50,9 +54,13 @@ import {
   TOURNAMENT_PARTNER_EMAIL_MAX,
   TOURNAMENT_TEAM_NAME_MAX,
   TournamentCheckoutViewSchema,
+  TournamentCircuitViewSchema,
   TournamentRosterRoleSchema,
   TournamentInvitationClaimSchema,
   GRAND_FINAL_RESETS,
+  ROTATING_COURTS_MAX,
+  ROTATING_ROUNDS_MAX,
+  ROTATING_SETTINGS_DEFAULT,
   SWISS_ROUNDS_MAX,
   SWISS_SETTINGS_DEFAULT,
   SWISS_TIEBREAKS,
@@ -72,10 +80,15 @@ import {
 import { failure, success, type ActionFailure, type ActionResult } from '@/actions/action-result';
 import {
   accountIdIn,
+  CIRCUITS_PATH,
+  circuitHref,
+  circuitManageHref,
   tournamentHref,
   tournamentManageHref,
   TOURNAMENTS_PATH,
 } from '@/lib/tournament-view';
+import { CIRCUIT_FIELDS, circuitFormOf, leagueEventIdOf } from '@/lib/tournament-circuits';
+import { eventVenueLeague } from '@/lib/server/events';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
@@ -334,6 +347,9 @@ const DivisionInputSchema = z.object({
   // TASK-248 (q1396): a Swiss division's rounds and what a bye scores.
   swissRounds: z.coerce.number().int().min(1).max(SWISS_ROUNDS_MAX).optional(),
   swissByeScore: z.enum(['0', '1']).optional(),
+  // TASK-248a (q1420): a rotating-partner division's rounds and courts (empty: as many as fit).
+  rotatingRounds: z.coerce.number().int().min(1).max(ROTATING_ROUNDS_MAX).optional(),
+  rotatingCourts: z.coerce.number().int().min(1).max(ROTATING_COURTS_MAX).optional(),
 });
 
 /**
@@ -369,6 +385,8 @@ export async function saveDivision(
     seeding: field(form, 'seeding'),
     swissRounds: field(form, 'swissRounds'),
     swissByeScore: field(form, 'swissByeScore'),
+    rotatingRounds: field(form, 'rotatingRounds'),
+    rotatingCourts: field(form, 'rotatingCourts'),
   });
   if (!parsed.success) {
     const paths = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
@@ -377,6 +395,10 @@ export async function saveDivision(
   const swiss = parsed.data.format === 'swiss';
   if (swiss && parsed.data.swissRounds === undefined) {
     return invalid(['swissRounds'], 'A Swiss division needs its number of rounds.');
+  }
+  const rotating = parsed.data.format === 'rotating_partners';
+  if (rotating && parsed.data.rotatingRounds === undefined) {
+    return invalid(['rotatingRounds'], 'A rotating-partner division needs its number of rounds.');
   }
   const pooled = parsed.data.format === 'pools_knockout';
   if (pooled && (parsed.data.pools === undefined || parsed.data.qualifiersPerPool === undefined)) {
@@ -407,7 +429,8 @@ export async function saveDivision(
       form.get('thirdPlace') === 'on' &&
       parsed.data.format !== 'round_robin' &&
       parsed.data.format !== 'double_elimination' &&
-      parsed.data.format !== 'swiss',
+      parsed.data.format !== 'swiss' &&
+      !rotating,
     // Each only where its format uses it; the API refuses it anywhere else.
     ...(parsed.data.format === 'double_elimination'
       ? { grandFinalReset: parsed.data.grandFinalReset ?? 'double' }
@@ -424,6 +447,15 @@ export async function saveDivision(
             tiebreaks: SWISS_TIEBREAKS.filter(
               (tiebreak) => form.get(`tiebreak_${tiebreak}`) === 'on',
             ),
+          },
+        }
+      : {}),
+    // TASK-248a: an empty courts box plays as many games as four-somes fit.
+    ...(rotating
+      ? {
+          rotating: {
+            rounds: parsed.data.rotatingRounds ?? ROTATING_SETTINGS_DEFAULT.rounds,
+            courts: parsed.data.rotatingCourts ?? null,
           },
         }
       : {}),
@@ -1533,6 +1565,222 @@ export async function withdrawVenueHold(
     );
   } catch (error) {
     return venueHoldFromApi(error, 'The request could not be withdrawn just now.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ------------------------------------------- TASK-248a: rotating partners */
+
+/**
+ * TASK-248a (`TRN-3`, q1420): the organizer or a director generates the next
+ * rotating-partner round. The API refuses (`rotating_round_not_ready`) while a
+ * game of the round before is open or when every round is generated; a second
+ * press answers the same refusal, so nothing is generated twice.
+ */
+export async function generateRotatingRound(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const divisionId = idOf(form, 'divisionId');
+  if (tournamentId === null || divisionId === null) {
+    return failure('That division could not be found.');
+  }
+  try {
+    await call(guarded.token, 'POST', `${divisionPath(tournamentId, divisionId)}/rotating/rounds`);
+  } catch (error) {
+    return fromApi(error, 'The round could not be generated. Try again.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/* ------------------------------------------- TASK-248a: the circuit console */
+
+/** A circuit box the form words (`tournaments.circuitConsole.errors.<box>`). */
+function circuitInvalid(fields: readonly string[]): ActionFailure {
+  return invalid(fields, 'Check the highlighted boxes.');
+}
+
+/**
+ * The league the form names (q1401, q1423): ticked "not in a league" → `null`;
+ * an event named → that event's series league, read as the organizer (so only
+ * their own is found); nothing typed → the league the circuit names now.
+ */
+async function circuitLeagueOf(form: FormData): Promise<string | null | ActionFailure> {
+  if (form.get(CIRCUIT_FIELDS.noLeague) === 'on') return null;
+  const named = leagueEventIdOf(field(form, CIRCUIT_FIELDS.leagueEvent) ?? '');
+  if (named === null) return circuitInvalid(['leagueEvent']);
+  if (named === undefined) return idOf(form, CIRCUIT_FIELDS.venueLeagueId);
+  const read = await eventVenueLeague(named);
+  return read?.league?.id ?? circuitInvalid(['leagueEvent']);
+}
+
+/**
+ * TASK-248a: `POST /tournament-circuits` — a new circuit; on success the
+ * organizer lands on its console.
+ */
+export async function createCircuit(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const read = circuitFormOf(form);
+  if (!read.ok) return circuitInvalid(read.fields);
+  const league = await circuitLeagueOf(form);
+  if (league !== null && typeof league === 'object') return league;
+  let created: unknown;
+  try {
+    created = await call(guarded.token, 'POST', '/tournament-circuits', {
+      name: read.name,
+      description: read.description,
+      points: read.points,
+      venueLeagueId: league,
+    });
+  } catch (error) {
+    return fromApi(error, 'The circuit could not be created.');
+  }
+  const view = TournamentCircuitViewSchema.safeParse(created);
+  revalidatePath(CIRCUITS_PATH);
+  if (!view.success) return success(null);
+  redirect(circuitManageHref(view.data.id));
+}
+
+/** TASK-248a: `PUT /tournament-circuits/:id` — the name, the points schedule and the league. */
+export async function saveCircuit(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const circuitId = idOf(form, 'circuitId');
+  if (circuitId === null) return failure('That circuit could not be found.');
+  const read = circuitFormOf(form);
+  if (!read.ok) return circuitInvalid(read.fields);
+  const league = await circuitLeagueOf(form);
+  if (league !== null && typeof league === 'object') return league;
+  try {
+    await call(guarded.token, 'PUT', `/tournament-circuits/${encodeURIComponent(circuitId)}`, {
+      name: read.name,
+      description: read.description,
+      points: read.points,
+      venueLeagueId: league,
+    });
+  } catch (error) {
+    return fromApi(error, 'The circuit could not be saved.');
+  }
+  revalidateCircuit(circuitId);
+  return success(null);
+}
+
+/**
+ * TASK-248a: `POST /tournament-circuits/:id/stops` — link a division of one of
+ * the organizer's tournaments (the choice carries `tournamentId:divisionId`).
+ */
+export async function addCircuitStop(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const circuitId = idOf(form, 'circuitId');
+  if (circuitId === null) return failure('That circuit could not be found.');
+  const [tournamentText = '', divisionText = ''] = (field(form, 'stop') ?? '').split(':');
+  const tournamentId = IdSchema.safeParse(tournamentText);
+  const divisionId = IdSchema.safeParse(divisionText);
+  if (!tournamentId.success || !divisionId.success) {
+    return invalid(['stop'], 'Choose a division.');
+  }
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `/tournament-circuits/${encodeURIComponent(circuitId)}/stops`,
+      { tournamentId: tournamentId.data, divisionId: divisionId.data },
+    );
+  } catch (error) {
+    return fromApi(error, 'The division could not be linked.');
+  }
+  revalidateCircuit(circuitId);
+  return success(null);
+}
+
+/** TASK-248a: `DELETE /tournament-circuits/:id/stops/:stopId` — unlink a stop. */
+export async function removeCircuitStop(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const circuitId = idOf(form, 'circuitId');
+  const stopId = idOf(form, 'stopId');
+  if (circuitId === null || stopId === null) return failure('That stop could not be found.');
+  try {
+    await call(
+      guarded.token,
+      'DELETE',
+      `/tournament-circuits/${encodeURIComponent(circuitId)}/stops/${encodeURIComponent(stopId)}`,
+    );
+  } catch (error) {
+    return fromApi(error, 'The stop could not be unlinked.');
+  }
+  revalidateCircuit(circuitId);
+  return success(null);
+}
+
+function revalidateCircuit(circuitId: string): void {
+  revalidatePath(CIRCUITS_PATH);
+  revalidatePath(circuitHref(circuitId));
+  revalidatePath(circuitManageHref(circuitId));
+}
+
+/* ------------------------------------- TASK-248a: offline-score conflicts */
+
+const OfflineResolutionInputSchema = z.object({
+  action: z.enum(['apply', 'dismiss']),
+  reason: z.string().trim().max(500).optional(),
+});
+
+/**
+ * TASK-248a (q1402): `POST /tournaments/:id/offline-scores/:scoreId/resolve` —
+ * apply a queued score with a reason (a report, ruling or correction, as the
+ * match's state takes it) or dismiss it. The pressed button is the action; the
+ * Idempotency-Key is the score and the decision, so a retried press is the
+ * same decision.
+ */
+export async function resolveOfflineScore(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const scoreId = idOf(form, 'scoreId');
+  if (tournamentId === null || scoreId === null) {
+    return failure('That queued score could not be found.');
+  }
+  const parsed = OfflineResolutionInputSchema.safeParse({
+    action: field(form, 'decision'),
+    reason: field(form, 'reason'),
+  });
+  if (!parsed.success) return invalid(['reason'], 'Check the highlighted boxes.');
+  if (parsed.data.action === 'apply' && parsed.data.reason === undefined) {
+    return invalid(['reason'], 'Say why this score replaces the match’s result.');
+  }
+  try {
+    await call(
+      guarded.token,
+      'POST',
+      `${tournamentPath(tournamentId)}/offline-scores/${encodeURIComponent(scoreId)}/resolve`,
+      { action: parsed.data.action, reason: parsed.data.reason ?? null },
+      `offline-resolve:${scoreId}:${parsed.data.action}`,
+    );
+  } catch (error) {
+    return fromApi(error, 'The queued score could not be settled just now.');
   }
   revalidateTournament(tournamentId);
   return success(null);
