@@ -214,6 +214,10 @@ export class TournamentsController {
           ...(body.grandFinalReset === undefined ? {} : { grandFinalReset: body.grandFinalReset }),
           ...(body.seeding === undefined ? {} : { seeding: body.seeding }),
           ...(body.swiss === undefined ? {} : { swiss: swissOf(body.swiss) }),
+          // TASK-248b: the create path dropped `rotating`, so every rotating division was refused.
+          ...(body.rotating === undefined
+            ? {}
+            : { rotating: { rounds: body.rotating.rounds, courts: body.rotating.courts ?? null } }),
         },
         capacity: body.capacity,
         entryFeeMinor: body.entryFeeMinor ?? 0,

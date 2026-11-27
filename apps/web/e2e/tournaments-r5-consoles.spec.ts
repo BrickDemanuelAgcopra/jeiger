@@ -485,12 +485,7 @@ test.describe('TRN-3 / TRN-6 / TRN-7 — the organizer’s R5 screens (TASK-248b
         name: 'Mixer',
         entryKind: 'singles',
         format: 'rotating_partners',
-        formatSettings: {
-          pools: null,
-          qualifiersPerPool: null,
-          thirdPlace: false,
-          rotating: { rounds: 2, courts: null },
-        },
+        rotating: { rounds: 2, courts: null },
         capacity: 8,
       },
       players,
