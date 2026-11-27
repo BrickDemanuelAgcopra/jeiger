@@ -75,6 +75,7 @@ import {
   BOWLING_BAKER_2026_PRESET,
   BOWLING_SUMMED_TEAM_2026_PRESET,
   BOWLING_USBC_2026_PRESET,
+  GOLF_FOUR_BALL_STROKE_WHS_2024_PRESET,
   GOLF_MATCH_PLAY_WHS_2024_PRESET,
   GOLF_SCRAMBLE_WHS_2024_PRESET,
   GOLF_WHS_2024_PRESET,
@@ -1369,6 +1370,20 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       ['bowling_summed_team_2026', 'published', null],
       ['golf_match_play_whs_2024', 'published', null],
     ]);
+  });
+
+  /* ------------------------------------------------------- TASK-247d */
+
+  it('lists the four-ball stroke play ruleset published at version 1 (TASK-247d, q1415)', async () => {
+    const seeded = (await reads.publishedRulesets('golf'))
+      .filter((row) => row.version === 1 && row.key === 'golf_four_ball_stroke_whs_2024')
+      .map((row) => TournamentRulesetSettingsSchema.parse(row.settings));
+    expect(seeded).toEqual([GOLF_FOUR_BALL_STROKE_WHS_2024_PRESET]);
+    const rows = (await dataSource.query(
+      `SELECT status, created_by FROM tournament_rulesets
+        WHERE key = 'golf_four_ball_stroke_whs_2024' AND version = 1`,
+    )) as { status: string; created_by: string | null }[];
+    expect(rows).toEqual([{ status: 'published', created_by: null }]);
   });
 
   /** A tennis ruleset offering double elimination, published as an administrator would. */

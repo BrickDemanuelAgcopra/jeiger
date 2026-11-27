@@ -348,6 +348,24 @@ export const GOLF_MATCH_PLAY_WHS_2024_PRESET: GolfRuleset = {
   },
 };
 
+/**
+ * TASK-247d (q1415, q1419): four-ball stroke play over the WHS 2024 handicaps —
+ * two partners per side, each at Appendix C's 85 % of their Course Handicap, the
+ * side's better net score on each hole counting — as an aggregate division of
+ * `doubles` entries. It names TASK-247c's fields (`four_ball_stroke`,
+ * `fourBallStrokeAllowancePercent`), so it is seeded one release after that
+ * schema (q1377).
+ */
+export const GOLF_FOUR_BALL_STROKE_WHS_2024_PRESET: GolfRuleset = {
+  ...GOLF_WHS_2024_PRESET,
+  competitions: ['four_ball_stroke'],
+  fourBallStrokeAllowancePercent: 85,
+  formats: ['aggregate'],
+  entryKinds: ['doubles'],
+  scrambleTeamSize: null,
+  scrambleAllowancePercents: [],
+};
+
 /** A four-player scramble outing (Appendix C: 25/20/15/10 %), shotgun first. */
 export const GOLF_SCRAMBLE_WHS_2024_PRESET: GolfRuleset = {
   ...GOLF_WHS_2024_PRESET,
