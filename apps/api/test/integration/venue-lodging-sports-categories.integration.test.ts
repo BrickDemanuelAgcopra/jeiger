@@ -37,7 +37,20 @@ describe('VenueLodgingSportsCategories', () => {
     }
   }
 
-  /** `root/child` (or `root`) for every active business category under the three roots. */
+  /** Every path `up()` writes: the three roots and their kinds. */
+  const NAMED: ReadonlySet<string> = new Set(
+    VENUE_LODGING_SPORTS_CATEGORIES.flatMap((root): string[] => [
+      root.slug,
+      ...root.children.map((child) => `${root.slug}/${child.slug}`),
+    ]),
+  );
+
+  /**
+   * `root/child` (or `root`) for every active business category this migration
+   * names. A later migration may file its own kinds under these roots
+   * (TASK-243a's Golf Courses and Bowling Alleys under the sports root), so the
+   * paths are read back by name rather than as everything beneath a root.
+   */
   async function tree(): Promise<string[]> {
     const rows = (await dataSource.query(
       `SELECT CASE WHEN parent.id IS NULL THEN c.slug ELSE parent.slug || '/' || c.slug END AS path,
@@ -47,9 +60,30 @@ describe('VenueLodgingSportsCategories', () => {
         WHERE c.kind = 'business'
           AND coalesce(parent.slug, c.slug) IN ('hotels-lodging', 'events-venues', 'sports-recreation')`,
     )) as { path: string; name: string; status: string }[];
-    expect(rows.every((row) => row.status === 'active')).toBe(true);
+    const ours = rows.filter((row) => NAMED.has(row.path));
+    expect(ours.every((row) => row.status === 'active')).toBe(true);
     // Sorted here: a database collation may ignore the `-` and `/` in the paths.
-    return rows.map((row) => `${row.path}=${row.name}`).toSorted();
+    return ours.map((row) => `${row.path}=${row.name}`).toSorted();
+  }
+
+  /**
+   * A root `down()` keeps because a later migration's kind still sits under it
+   * (`categories_parent_fkey` is `ON DELETE RESTRICT`, and `down()` deletes a
+   * root only when nothing is left beneath it).
+   */
+  async function rootsStillParenting(): Promise<string[]> {
+    const rows = (await dataSource.query(
+      `SELECT DISTINCT parent.slug
+         FROM categories c
+         JOIN categories parent ON parent.id = c.parent_id
+        WHERE c.kind = 'business' AND parent.parent_id IS NULL
+          AND parent.slug = ANY($1::text[])`,
+      [VENUE_LODGING_SPORTS_CATEGORIES.map((root) => root.slug)],
+    )) as { slug: string }[];
+    const slugs = new Set(rows.map((row) => row.slug));
+    return VENUE_LODGING_SPORTS_CATEGORIES.filter((root) => slugs.has(root.slug))
+      .map((root) => `${root.slug}=${root.name}`)
+      .toSorted();
   }
 
   const EXPECTED = VENUE_LODGING_SPORTS_CATEGORIES.flatMap((root) =>
@@ -119,11 +153,15 @@ describe('VenueLodgingSportsCategories', () => {
 
     await dataSource.query(`DELETE FROM business_submissions WHERE id = $1`, [submission.id]);
     await run('down');
-    expect(await tree()).toEqual([]);
-    const kept = (await dataSource.query(`SELECT 1 FROM categories WHERE id = $1`, [
+    // Only a root a later migration's kind still needs remains: the sports root,
+    // which TASK-243a's golf and bowling categories sit under.
+    const kept = await rootsStillParenting();
+    expect(kept.map((entry) => entry.split('=')[0])).toEqual(['sports-recreation']);
+    expect(await tree()).toEqual(kept);
+    const untouched = (await dataSource.query(`SELECT 1 FROM categories WHERE id = $1`, [
       other.id,
     ])) as unknown[];
-    expect(kept).toHaveLength(1);
+    expect(untouched).toHaveLength(1);
 
     await run('up');
     expect(await tree()).toEqual(EXPECTED);
