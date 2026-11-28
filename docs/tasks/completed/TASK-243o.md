@@ -1,0 +1,3 @@
+- [x] TASK-243o · 2026-11-28 · RST-6 · **Session extensions** — an organizer or the venue extends a lane booking only when the same lanes are free for the extra time plus turnaround; the `venue_cell_holds` exclusion constraint stays the judge, a priced court owes the extra time. Commits 4c079f2a, a349930a (league-week claim CTE), ca52b24a (league charge lease test). Flag `venue_session_extensions` (off). **Released:** v0.7.77 (33d9c30f), deploy run 46113508880 green, smoke passed. **Verification:** dispatched full CI run 46185747044 on b03f24a4 — API unit 1/2, 2/2, app boots and API integration 1/4–4/4 all success (extension integration tests: 6 pass; unit: 14 pass).
+
+Part: Part G

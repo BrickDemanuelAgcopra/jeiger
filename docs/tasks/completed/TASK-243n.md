@@ -1,0 +1,3 @@
+- [x] TASK-243n · 2026-11-28 · RST-6 · **Bowling waitlist** — an organizer joins a waitlist for a full lane slot; a freed lane (cancellation, expired hold) is offered to the head of the line for a claim window, an unclaimed offer passes on, a still-held lane is never offered. Commits 93c0cfe6, b03f24a4 (waitlist fixture cancellation clears `capacityBlocked`). Flag `venue_waitlist` — **on in prod** (owner, 2026-11-28; admin console, verified true on `/api/v1/flags/evaluate`). **Released:** v0.7.79 (b03f24a4), deploy run 46185617536 green, smoke passed. **Verification:** dispatched full CI run 46185747044 on b03f24a4 — API unit and API integration 1/4–4/4 all success.
+
+Part: Part G

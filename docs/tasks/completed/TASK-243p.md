@@ -1,0 +1,3 @@
+- [x] TASK-243p · 2026-11-28 · RST-6, RST-7, MON-3 · **Dynamic venue pricing** — owner answer (2026-11-27): "dynamic" means **both** day/time (peak, off-peak, twilight) rates **and** demand-based prices. One pure contracts price rule read by the hold, request, facility payment and calendar; the price is copied onto the booking at hold time; an offer with no rates charges its single price as before. Commits b762e89e, 1129aca8 (flag-off test passes no terms). Flag `venue_dynamic_pricing` — **on in prod** (owner, 2026-11-28; verified true on `/api/v1/flags/evaluate`). **Released:** v0.7.78 (1129aca8), deploy run 46155509695 green, smoke passed. **Verification:** dispatched full CI run 46185747044 on b03f24a4 — API unit and API integration 1/4–4/4 all success.
+
+Part: Part G
