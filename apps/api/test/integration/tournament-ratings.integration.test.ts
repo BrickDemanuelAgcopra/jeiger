@@ -343,7 +343,8 @@ describe('rating-body files and the JEIGER rating (TASK-248d)', () => {
     expect(recorded).toHaveLength(1);
     expect(Number(recorded[0]?.period)).toBe(ratingPeriodOf(NOW, 24));
     // The final's announcement was "lost": the sweep records it.
-    await ratings.sweep(NEXT_DAY, 500);
+    // A batch large enough for every final match the other suites left in this database.
+    await ratings.sweep(NEXT_DAY, 100_000);
     const rows = (await dataSource.query(
       `SELECT match_id, rated_at, excluded FROM tournament_rating_matches
         WHERE match_id = ANY($1::uuid[]) ORDER BY match_id`,
