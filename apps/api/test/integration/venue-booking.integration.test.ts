@@ -133,7 +133,9 @@ describe('venue bookings', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE venue_booking_extensions, venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
+      // CASCADE: every later venue table (tee places, extras, quotes, rain checks, tournament holds)
+      // references venue_bookings, and TRUNCATE refuses one left out of the list.
+      'TRUNCATE venue_booking_extensions, venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices CASCADE',
     );
     store = new VenueBookingStore(dataSource);
   });
