@@ -22,6 +22,7 @@ import {
   SWISS_SETTINGS_DEFAULT,
   SWISS_TIEBREAKS,
   TOURNAMENT_DIVISION_SEEDINGS,
+  TEAM_TIE_SYSTEM_KEYS,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FORMATS,
   TOURNAMENT_STAFF_ROLES,
@@ -262,6 +263,11 @@ export interface DivisionFormProps {
   /** Formats and entry kinds the ruleset offers; every catalogue value when unknown. */
   readonly formats?: readonly (typeof TOURNAMENT_FORMATS)[number][];
   readonly entryKinds?: readonly (typeof TOURNAMENT_ENTRY_KINDS)[number][];
+  /**
+   * TASK-245b (q1440): a table tennis tournament, whose team divisions play ties —
+   * the form offers team entries and the tie system (sent for a team division only).
+   */
+  readonly teamTies?: boolean;
   /**
    * TASK-244i: `limited` after publishing — the name and a capacity no lower
    * than the places held, nothing else (the API's division lock decides).
@@ -520,6 +526,29 @@ export function DivisionForm(props: DivisionFormProps): React.JSX.Element {
           label={t('thirdPlace')}
         />
       )}
+      {props.teamTies === true ? (
+        <fieldset className="flex flex-col gap-2" data-testid="team-tie-settings">
+          <legend className="text-sm font-semibold">{t('teamTie')}</legend>
+          <p className="text-xs text-foreground-muted">{t('teamTieHint')}</p>
+          <Select
+            name="teamTieSystem"
+            label={t('teamTieSystem')}
+            defaultValue={division?.formatSettings.teamTie?.system ?? 'swaythling'}
+            options={TEAM_TIE_SYSTEM_KEYS.map((value) => ({
+              value,
+              label: t(`teamTieSystems.${value}`),
+            }))}
+          />
+          {errorFor('teamTieSystem') === undefined ? null : (
+            <p className="text-sm text-danger">{errorFor('teamTieSystem')}</p>
+          )}
+          <Checkbox
+            name="teamTiePlayAll"
+            defaultChecked={division?.formatSettings.teamTie?.stopOnClinch === false}
+            label={t('teamTiePlayAll')}
+          />
+        </fieldset>
+      ) : null}
       <TournamentFormError result={form.result} />
       <Saved result={form.result} />
       <div>

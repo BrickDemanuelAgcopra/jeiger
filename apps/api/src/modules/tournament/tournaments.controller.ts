@@ -47,6 +47,7 @@ import {
 } from '@nestjs/swagger';
 import type {
   SwissSettings,
+  TeamTieSettings,
   TournamentEntryView,
   TournamentFormatSettings,
   TournamentStaffView,
@@ -67,6 +68,7 @@ import {
   TournamentStaffDto,
   TournamentStaffParamDto,
   TournamentSwissSettingsDto,
+  TournamentTeamTieSettingsDto,
   UpdateTournamentDivisionDto,
   UpdateTournamentDto,
 } from './dto/tournament.dto.js';
@@ -89,6 +91,7 @@ function formatSettingsOf(
     | 'seeding'
     | 'swiss'
     | 'rotating'
+    | 'teamTie'
   >,
 ): Partial<TournamentFormatSettings> {
   return {
@@ -101,7 +104,13 @@ function formatSettingsOf(
     ...(body.rotating === undefined
       ? {}
       : { rotating: { rounds: body.rotating.rounds, courts: body.rotating.courts ?? null } }),
+    ...(body.teamTie === undefined ? {} : { teamTie: teamTieOf(body.teamTie) }),
   };
+}
+
+/** TASK-245b: the tie settings as a plain object; a tie stops on the clinch unless told not to. */
+function teamTieOf(dto: TournamentTeamTieSettingsDto): TeamTieSettings {
+  return { system: dto.system, stopOnClinch: dto.stopOnClinch ?? true };
 }
 
 /** TASK-248: the Swiss settings as a plain object (never the DTO instance, `asSubmitted`'s rule). */
@@ -218,6 +227,7 @@ export class TournamentsController {
           ...(body.rotating === undefined
             ? {}
             : { rotating: { rounds: body.rotating.rounds, courts: body.rotating.courts ?? null } }),
+          ...(body.teamTie === undefined ? {} : { teamTie: teamTieOf(body.teamTie) }),
         },
         capacity: body.capacity,
         entryFeeMinor: body.entryFeeMinor ?? 0,

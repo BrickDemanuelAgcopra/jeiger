@@ -47,6 +47,7 @@ import {
   seedingOf,
   teamRulesOf,
   teamSizeOf,
+  teamTieSettingsProblem,
   type TournamentEntryKind,
   type TournamentEntryView,
   type TournamentFeePayer,
@@ -126,7 +127,9 @@ export function mergeFormatSettings(
   patch: DivisionPatchInput,
 ): TournamentFormatSettings {
   const format = patch.format ?? current.format;
-  const { grandFinalReset, seeding, swiss, rotating, ...kept } = current.formatSettings;
+  const { grandFinalReset, seeding, swiss, rotating, teamTie, ...kept } = current.formatSettings;
+  // TASK-245b (q1440): a division that stops being a team division stops playing ties.
+  const kind = patch.entryKind;
   const base: TournamentFormatSettings = {
     ...(format === 'pools_knockout' ? kept : { ...kept, pools: null, qualifiersPerPool: null }),
     ...(format === 'double_elimination' && grandFinalReset !== undefined
@@ -137,6 +140,7 @@ export function mergeFormatSettings(
     ...(format === 'swiss' && swiss !== undefined ? { swiss } : {}),
     // TASK-248a: leaving `rotating_partners` drops its rounds and courts.
     ...(format === 'rotating_partners' && rotating !== undefined ? { rotating } : {}),
+    ...(teamTie !== undefined && (kind === undefined || kind === 'team') ? { teamTie } : {}),
   };
   return storedFormatSettings({ ...base, ...patch.formatSettings });
 }
@@ -819,6 +823,22 @@ export class TournamentOrganizerService {
           problem,
         },
       );
+    }
+    // TASK-245b (q1440): a table tennis team division names its tie system, behind its flag.
+    const tieProblem = teamTieSettingsProblem({
+      sport: settings.sport,
+      entryKind: division.entryKind,
+      teamTie: division.formatSettings.teamTie,
+    });
+    if (tieProblem !== null) {
+      throw new TournamentRejectedError(
+        'invalid_format_settings',
+        'These draw settings do not fit.',
+        { problem: tieProblem },
+      );
+    }
+    if (division.formatSettings.teamTie !== undefined) {
+      await this.gate.assertFeatureOn(actor, 'tournaments_team_ties');
     }
     const ceiling = await this.gate.limitOf(actor, 'tournament.max_entrants');
     if (ceiling !== null && division.capacity > ceiling) {

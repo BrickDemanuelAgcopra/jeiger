@@ -76,6 +76,9 @@ export const TOURNAMENT_REFUSALS = [
   'venue_league_invalid',
   'invalid_offline_score',
   'offline_score_closed',
+  // TASK-245b: table tennis team ties.
+  'not_team_tie',
+  'tie_rubber_refused',
 ] as const;
 type TournamentRefusal = (typeof TOURNAMENT_REFUSALS)[number];
 
@@ -172,6 +175,8 @@ const WORDED_FIELDS = new Set([
   // TASK-246: a team's name and a roster invitation.
   'teamName',
   'memberAccount',
+  // TASK-245b: a team division's tie system.
+  'teamTieSystem',
 ]);
 
 /** The sentence for one box, or `undefined` when the result names nothing there. */

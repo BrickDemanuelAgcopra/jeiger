@@ -105,6 +105,9 @@ import {
   TournamentRotatingPublicController,
 } from './tournament-rotating.controller.js';
 import { TournamentRotatingService } from './tournament-rotating.service.js';
+import { TournamentTieController } from './tournament-tie.controller.js';
+import { TournamentTieService } from './tournament-tie.service.js';
+import { TournamentTieStore } from './tournament-tie.store.js';
 
 @Module({
   controllers: [
@@ -134,6 +137,8 @@ import { TournamentRotatingService } from './tournament-rotating.service.js';
     // TASK-248a: rotating-partner rounds and their table.
     TournamentRotatingController,
     TournamentRotatingPublicController,
+    // TASK-245b: table tennis team ties, rubber by rubber.
+    TournamentTieController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
     AdminTournamentsController,
@@ -170,6 +175,9 @@ import { TournamentRotatingService } from './tournament-rotating.service.js';
     TournamentCircuitService,
     // TASK-248a (q1420): rotating-partner divisions.
     TournamentRotatingService,
+    // TASK-245b (q1440-q1443): table tennis team ties.
+    TournamentTieStore,
+    TournamentTieService,
     TournamentDataRightsContributor,
   ],
   exports: [TournamentPaymentService, TournamentFeeBillService, TournamentMatchService],

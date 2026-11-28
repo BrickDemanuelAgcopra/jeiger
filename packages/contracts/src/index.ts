@@ -90,6 +90,7 @@ export * from './tournament-participant.js';
 export * from './tournament-scoring.js';
 export * from './tournament-elimination.js';
 export * from './tournament-team-ties.js';
+export * from './tournament-team-tie-views.js';
 export * from './tournament-rosters.js';
 export * from './tournament-golf.js';
 export * from './tournament-bowling.js';

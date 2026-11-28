@@ -34,6 +34,7 @@ import {
   TournamentSwissViewSchema,
   TournamentScorecardsViewSchema,
   TournamentGolfMatchCardViewSchema,
+  TournamentTieViewSchema,
   TournamentMatchDetailViewSchema,
   TournamentPublicEntryViewSchema,
   TournamentRulesetSummarySchema,
@@ -56,6 +57,7 @@ import {
   type TournamentSwissView,
   type TournamentScorecardsView,
   type TournamentGolfMatchCardView,
+  type TournamentTieView,
   type TournamentManageView,
   type TournamentMatchDetailView,
   type TournamentPublicEntryView,
@@ -304,6 +306,25 @@ export async function golfMatchCard(
     return await readMine(
       `${tournamentPath(tournamentId)}/matches/${encodeURIComponent(matchId)}/golf-card`,
       TournamentGolfMatchCardViewSchema,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-245b (q1441): a table tennis team tie as the signed-in viewer may see it
+ * (staff, or a player of either team); `null` for anybody else, for a match that
+ * is not a tie, or when unreadable.
+ */
+export async function teamTie(
+  tournamentId: string,
+  matchId: string,
+): Promise<TournamentTieView | null> {
+  try {
+    return await readMine(
+      `${tournamentPath(tournamentId)}/matches/${encodeURIComponent(matchId)}/tie`,
+      TournamentTieViewSchema,
     );
   } catch {
     return null;

@@ -886,6 +886,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournaments_team_ties',
+    description:
+      'Table tennis team ties (TASK-245b): a team division whose every match is a tie of ' +
+      'rubbers in the order of an ITTF team system (Swaythling, Corbillon, doubles first, best ' +
+      'of seven or nine), each rubber recorded on its own, the tie ending once a team holds a ' +
+      'majority. Asked when such a division is made and when a rubber is recorded. Off: none is ' +
+      'created and no rubber is recorded.',
+    source: 'PRD TRN-3, TRN-10; PRD §12 q1376, q1440–q1443; PDD §8.14',
+    gates: [],
+  }),
+  define({
     key: 'tournaments_circuits',
     description:
       'Season circuits (TASK-248, R5): an organizer links divisions of their tournaments into one ' +

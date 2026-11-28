@@ -5662,7 +5662,9 @@
       "invalid_circuit": "The circuit cannot take that: check the points and the stop.",
       "venue_league_invalid": "Name a venue league you run that is not cancelled.",
       "invalid_offline_score": "That queued score cannot be settled like this. Applying it needs a reason.",
-      "offline_score_closed": "That queued score is already settled, or its match no longer takes it."
+      "offline_score_closed": "That queued score is already settled, or its match no longer takes it.",
+      "not_team_tie": "That match is not a team tie.",
+      "tie_rubber_refused": "That rubber cannot be recorded now: the tie is already won, the rubber is recorded, or another one comes first."
     },
     "fieldErrors": {
       "summary": "Check the highlighted boxes.",
@@ -5697,7 +5699,8 @@
       "date": "Enter a date and a time.",
       "time": "Enter a date and a time.",
       "teamName": "Name the team (up to 80 characters).",
-      "memberAccount": "Paste their profile link."
+      "memberAccount": "Paste their profile link.",
+      "teamTieSystem": "Choose the team system the ties follow."
     },
     "register": {
       "formLabel": "Register for {division}",
@@ -5881,7 +5884,18 @@
         "buchholz": "Break ties on Buchholz (the opponents’ scores)",
         "median_buchholz": "Break ties on Median-Buchholz (without the best and worst opponent)",
         "sonneborn_berger": "Break ties on Sonneborn-Berger (the scores of opponents beaten)"
-      }
+      },
+      "teamTie": "Team ties",
+      "teamTieHint": "A team division plays each match as a tie of individual matches (rubbers), in the order of an ITTF team system.",
+      "teamTieSystem": "Team system",
+      "teamTieSystems": {
+        "swaythling": "Swaythling: best of 5 singles (3 players)",
+        "corbillon": "Corbillon: best of 5, the doubles third (2–4 players)",
+        "doubles_first": "Doubles first: best of 5, the doubles first (3 players)",
+        "best_of_seven": "Best of 7: six singles and a doubles (3–5 players)",
+        "best_of_nine": "Best of 9 singles (3 players)"
+      },
+      "teamTiePlayAll": "Play every rubber even after a team has won the tie"
     },
     "manage": {
       "heading": "Organizer console",
@@ -6676,6 +6690,39 @@
       "holeBox": "Hole {n}",
       "enteredIndexNote": "Enter the index as your handicap authority shows it; JEIGER never issues one. A plus index is negative (+1.5 is -1.5).",
       "save": "Save card"
+    },
+    "teamTie": {
+      "heading": "Team tie",
+      "formLabel": "Record rubber {n}",
+      "rubberLegend": "Rubber {n}: {a} v {b}",
+      "save": "Save rubber {n}",
+      "side": {
+        "a": "Home team",
+        "b": "Away team"
+      },
+      "system": {
+        "swaythling": "Swaythling system",
+        "corbillon": "Corbillon system",
+        "doubles_first": "Doubles-first system",
+        "best_of_seven": "Best of 7",
+        "best_of_nine": "Best of 9"
+      },
+      "stopsOnClinch": "The first team to win {needed} rubbers wins; the rest are not played.",
+      "playsAll": "Every rubber is played.",
+      "standing": "{a} {wonA} – {wonB} {b}",
+      "won": "{name} won the tie {wonA}–{wonB}.",
+      "rubber": "{n}. {a} v {b}",
+      "kind": {
+        "singles": "Singles",
+        "doubles": "Doubles"
+      },
+      "rubberWon": "Won by {name} ({score})",
+      "status": {
+        "played": "Played",
+        "next": "Next to play",
+        "pending": "To play",
+        "not_played": "Not played: the tie was already won"
+      }
     }
   }
 }

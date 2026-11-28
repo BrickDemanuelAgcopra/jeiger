@@ -131,6 +131,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('heading'), robots: { index: false, follow: false } };
 }
 
+/** TASK-245b (q1440): a table tennis tournament may hold team divisions, which play ties. */
+const TABLE_TENNIS_ENTRY_KINDS = ['singles', 'doubles', 'team'] as const;
+
 const STANDING = new Set([
   'pending_partner',
   'pending_payment',
@@ -383,6 +386,9 @@ export default async function ManageTournamentPage({
                   division={division}
                   currency={tournament.currency}
                   mode={editMode}
+                  {...(tournament.sport === 'table_tennis'
+                    ? { teamTies: true, entryKinds: TABLE_TENNIS_ENTRY_KINDS }
+                    : {})}
                   feeText={
                     division.entryFeeMinor === 0
                       ? ''
@@ -535,6 +541,9 @@ export default async function ManageTournamentPage({
               tournamentId={tournament.id}
               currency={tournament.currency}
               feeText=""
+              {...(tournament.sport === 'table_tennis'
+                ? { teamTies: true, entryKinds: TABLE_TENNIS_ENTRY_KINDS }
+                : {})}
             />
           </section>
         ) : null}

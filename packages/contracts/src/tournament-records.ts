@@ -22,6 +22,7 @@ import { DrawSourceSchema, TournamentMatchBracketSchema } from './tournament-dra
 import { GrandFinalResetSchema, type GrandFinalReset } from './tournament-elimination.js';
 import { ROTATING_PLAYERS_MIN, RotatingSettingsSchema } from './tournament-rotating.js';
 import { SwissSettingsSchema } from './tournament-swiss.js';
+import { TeamTieSettingsSchema } from './tournament-team-ties.js';
 import {
   RulesetStatusSchema,
   TournamentEntryKindSchema,
@@ -150,6 +151,8 @@ export const TOURNAMENT_AUDIT_ACTIONS = [
   'venue_hold_withdrawn',
   // TASK-248a (q1420): a rotating-partner round generated.
   'rotating_round_paired',
+  // TASK-245b (q1441): a rubber of a table tennis team tie recorded.
+  'tie_rubber_recorded',
 ] as const;
 export const TournamentAuditActionSchema = z.enum(TOURNAMENT_AUDIT_ACTIONS);
 export type TournamentAuditAction = z.infer<typeof TournamentAuditActionSchema>;
@@ -247,6 +250,11 @@ export const TournamentFormatSettingsSchema = z
      * refused elsewhere, and omitted from every other division so older apps still parse them.
      */
     rotating: RotatingSettingsSchema.optional(),
+    /**
+     * TASK-245b (q1440): a table tennis team division's tie system; required there,
+     * refused elsewhere (`teamTieSettingsProblem`), omitted from every other division.
+     */
+    teamTie: TeamTieSettingsSchema.optional(),
   })
   .strict();
 export type TournamentFormatSettings = z.infer<typeof TournamentFormatSettingsSchema>;

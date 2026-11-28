@@ -87,6 +87,7 @@ import {
   GOLF_SCRAMBLE_WHS_2024_PRESET,
   GOLF_WHS_2024_PRESET,
   PICKLEBALL_USAP_2026_PRESET,
+  TABLE_TENNIS_ITTF_2026_PRESET,
   TOURNAMENT_CIRCUIT_POINTS_DEFAULT,
   pairKey,
   TENNIS_USTA_FAC_2025_PRESET,
@@ -146,6 +147,8 @@ import { VenueTournamentHoldStore } from '../../src/modules/restaurant/venue-tou
 import { TournamentGolfMatchService } from '../../src/modules/tournament/tournament-golf-match.service.js';
 import { TournamentGolfMatchStore } from '../../src/modules/tournament/tournament-golf-match.store.js';
 import { TournamentVenueHoldService } from '../../src/modules/tournament/tournament-venue-hold.service.js';
+import { TournamentTieService } from '../../src/modules/tournament/tournament-tie.service.js';
+import { TournamentTieStore } from '../../src/modules/tournament/tournament-tie.store.js';
 import { FakeVault } from '../modules/tournament/fake-notifier.js';
 import { FakeMoney } from '../modules/tournament/fake-payment-ports.js';
 import { applyFullSchema } from './support/full-schema.js';
@@ -240,6 +243,26 @@ const matchCardPlayer = (holes: number[]) => ({
 });
 
 /** The SQLSTATE a statement failed with, or undefined when it succeeded. */
+/** TASK-245b: one rubber of a tie, won by `side` in four or three games. */
+const tieRubber = (index: number, side: 'a' | 'b') => ({
+  rubber: index,
+  outcome: 'played' as const,
+  games:
+    side === 'a'
+      ? [
+          { a: 11, b: 6 },
+          { a: 9, b: 11 },
+          { a: 11, b: 8 },
+          { a: 12, b: 10 },
+        ]
+      : [
+          { a: 4, b: 11 },
+          { a: 8, b: 11 },
+          { a: 13, b: 15 },
+        ],
+  winner: null,
+});
+
 async function sqlstate(run: () => Promise<unknown>): Promise<string | undefined> {
   try {
     await run();
@@ -318,6 +341,9 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
       'tournament_venue_holds',
       // TASK-248a: rotating-partner divisions.
       'tournaments_rotating',
+      // TASK-245b: table tennis team ties.
+      'tournaments_table_tennis',
+      'tournaments_team_ties',
     ]);
     const gate = new TournamentGate(
       { can: async () => ({ allowed: true }) } as never,
@@ -3162,6 +3188,187 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     await dataSource.query(`DELETE FROM venue_spaces WHERE business_id = $1`, [business]);
     await dataSource.query(`DELETE FROM businesses WHERE id = $1`, [business]);
     await dataSource.query(`DELETE FROM locations WHERE id = $1`, [country]);
+  });
+
+  it('TASK-245b: plays a table tennis team tie rubber by rubber to a clinch and advances its winner (acceptance, q1440–q1443)', async () => {
+    const [rulesetRow] = (await dataSource.query(
+      `INSERT INTO tournament_rulesets (sport, key, version, name, settings, status, published_at)
+       VALUES ('table_tennis', $1, 1, 'Table tennis teams (test)', $2::jsonb, 'published', now())
+       RETURNING id`,
+      [
+        `table_tennis_teams_${randomUUID().slice(0, 8)}`,
+        JSON.stringify({
+          ...TABLE_TENNIS_ITTF_2026_PRESET,
+          formats: ['single_elimination'],
+          entryKinds: ['team'],
+          team: { rosterMin: 3, rosterMax: 5, coachesMax: 1 },
+        }),
+      ],
+    )) as { id: string }[];
+    const created = await organizer.create(actor, {
+      sport: 'table_tennis',
+      title: `Team Cup ${randomUUID().slice(0, 8)}`,
+      region: 'US',
+      currency: 'USD',
+      timezone: 'America/New_York',
+      startsAt: new Date('2027-03-13T14:00:00.000Z'),
+      endsAt: new Date('2027-03-13T23:00:00.000Z'),
+      rulesetId: rulesetRow?.id ?? '',
+    });
+    // A team division under this ruleset must name its tie system.
+    await expect(
+      organizer.addDivision(actor, created.id, {
+        name: 'Teams',
+        entryKind: 'team',
+        format: 'single_elimination',
+        formatSettings: { pools: null, qualifiersPerPool: null, thirdPlace: false },
+        capacity: 4,
+        entryFeeMinor: 0,
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_format_settings' });
+    const view = await organizer.addDivision(actor, created.id, {
+      name: 'Teams',
+      entryKind: 'team',
+      format: 'single_elimination',
+      formatSettings: {
+        pools: null,
+        qualifiersPerPool: null,
+        thirdPlace: false,
+        teamTie: { system: 'swaythling', stopOnClinch: true },
+      },
+      capacity: 4,
+      entryFeeMinor: 0,
+    });
+    const divisionId = view.divisions[0]?.id ?? '';
+    // The stored format settings read the tie back (q1422's lesson: assert the read-back).
+    const division = await store.divisionById(store.pool, created.id, divisionId);
+    expect(division?.formatSettings.teamTie).toEqual({ system: 'swaythling', stopOnClinch: true });
+    expect(division?.teamSize).toBe(3);
+    await organizer.publish(actor, created.id, NOW);
+    await organizer.openRegistration(actor, created.id);
+    const captainOf = new Map<string, string>();
+    for (const captain of Array.from({ length: 4 }, () => randomUUID())) {
+      // oxlint-disable-next-line no-await-in-loop -- registration order is the seed order
+      const entry = await registration.register(
+        entrant(captain),
+        created.id,
+        divisionId,
+        { teamName: `Team ${captain.slice(0, 4)}` },
+        NOW,
+      );
+      captainOf.set(entry.id, captain);
+    }
+    await organizer.closeRegistration(actor, created.id);
+    await organizer.lockDraw(actor, created.id, NOW);
+    const drawn = await matchStore.matchesOfDivision(matchStore.pool, divisionId);
+    const semi = drawn.find((match) => match.round === 1 && match.entryA !== null);
+    expect(semi).toBeDefined();
+    const matchId = semi?.id ?? '';
+    const captainA = captainOf.get(semi?.entryA ?? '') ?? '';
+    const captainB = captainOf.get(semi?.entryB ?? '') ?? '';
+    const ties = new TournamentTieService(
+      store,
+      scoring,
+      new TournamentTieStore(),
+      new TournamentGate(
+        { can: async () => ({ allowed: true }) } as never,
+        { isOn: async () => true } as never,
+      ),
+    );
+
+    // Rubber by rubber, in the system's order: A–X to a, B–Y to b, C–Z and A–Y to a.
+    await ties.record(playerActor(captainA), created.id, matchId, tieRubber(0, 'a'), NOW);
+    await ties.record(playerActor(captainB), created.id, matchId, tieRubber(1, 'b'), NOW);
+    const third = await ties.record(
+      playerActor(captainA),
+      created.id,
+      matchId,
+      tieRubber(2, 'a'),
+      NOW,
+    );
+    expect(third).toMatchObject({ won: { a: 2, b: 1 }, winner: null, canRecord: true });
+    expect((await matchStore.matchById(matchStore.pool, created.id, matchId))?.status).not.toBe(
+      'awaiting_confirmation',
+    );
+    const clinched = await ties.record(
+      playerActor(captainA),
+      created.id,
+      matchId,
+      tieRubber(3, 'a'),
+      NOW,
+    );
+    expect(clinched).toMatchObject({
+      won: { a: 3, b: 1 },
+      winner: 'a',
+      complete: true,
+      canRecord: false,
+    });
+    // The rest is not played.
+    expect(clinched.rubbers.map((each) => each.status)).toEqual([
+      'played',
+      'played',
+      'played',
+      'played',
+      'not_played',
+    ]);
+    // A result after the clinch is refused, and nothing is stored for it.
+    await expect(
+      ties.record(playerActor(captainB), created.id, matchId, tieRubber(4, 'b'), NOW),
+    ).rejects.toMatchObject({
+      reason: 'tie_rubber_refused',
+      details: { problem: 'rubber_after_clinch' },
+    });
+    const rows = (await dataSource.query(
+      `SELECT rubber, winner_side, jsonb_array_length(games) AS games
+         FROM tournament_tie_rubbers WHERE match_id = $1 ORDER BY rubber`,
+      [matchId],
+    )) as { rubber: number; winner_side: string; games: number }[];
+    expect(rows.map((row) => [row.rubber, row.winner_side, row.games])).toEqual([
+      [0, 'a', 4],
+      [1, 'b', 3],
+      [2, 'a', 4],
+      [3, 'a', 4],
+    ]);
+    // The clinch reported the tie through the normal path: the rubbers won, one row.
+    expect(await matchStore.matchById(matchStore.pool, created.id, matchId)).toMatchObject({
+      status: 'awaiting_confirmation',
+      winnerSide: 'a',
+      games: [{ a: 3, b: 1 }],
+    });
+
+    // The rubbers are append-only: erasure may forget who recorded one, nothing else.
+    expect(
+      await sqlstate(() =>
+        dataSource.query(
+          `UPDATE tournament_tie_rubbers SET winner_side = 'b' WHERE match_id = $1 AND rubber = 0`,
+          [matchId],
+        ),
+      ),
+    ).toBe('0A000');
+    expect(
+      await sqlstate(() =>
+        dataSource.query(`DELETE FROM tournament_tie_rubbers WHERE match_id = $1`, [matchId]),
+      ),
+    ).toBe('0A000');
+    await dataSource.query(
+      `UPDATE tournament_tie_rubbers SET actor_user_id = NULL WHERE match_id = $1 AND rubber = 1`,
+      [matchId],
+    );
+
+    // The other team confirms: the tie is final and its winner is seated in the final.
+    await scoring.confirm(playerActor(captainB), created.id, matchId, NOW);
+    const after = await matchStore.matchesOfDivision(matchStore.pool, divisionId);
+    expect(after.find((match) => match.id === matchId)).toMatchObject({
+      status: 'final',
+      winnerEntry: semi?.entryA,
+    });
+    const final = after.find((match) => match.round === 2);
+    expect([final?.entryA, final?.entryB]).toContain(semi?.entryA);
+    const actions = (await dataSource.query(
+      `SELECT action FROM tournament_audit WHERE tournament_id = $1 AND action = 'tie_rubber_recorded'`,
+      [created.id],
+    )) as { action: string }[];
+    expect(actions).toHaveLength(4);
   });
 
   it('cancels and detaches the tournaments an erased organizer ran', async () => {

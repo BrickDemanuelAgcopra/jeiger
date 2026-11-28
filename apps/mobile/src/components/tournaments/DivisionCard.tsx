@@ -61,9 +61,11 @@ import {
   type TournamentCopy,
   type TournamentLanguage,
 } from '@/lib/tournament-copy';
+import { tieGameBoxes } from '@/lib/tournament-tie';
 
 import { DrawView } from './DrawView';
 import { GolfMatchCards } from './GolfMatchCards';
+import { TeamTies } from './TeamTies';
 import { LeaderboardView } from './LeaderboardView';
 import { OfflineScores } from './OfflineScores';
 import { PairedRoundsView } from './PairedRoundsView';
@@ -202,6 +204,17 @@ export function DivisionCard({
         division.format === 'single_elimination' &&
         viewerUserId !== null ? (
           <GolfMatchCards tournamentId={tournament.id} divisionId={division.id} copy={copy} />
+        ) : null}
+        {/* TASK-245b (q1441): a table tennis team division's matches are ties of rubbers. */}
+        {division.status === 'drawn' &&
+        division.formatSettings.teamTie !== undefined &&
+        viewerUserId !== null ? (
+          <TeamTies
+            tournamentId={tournament.id}
+            divisionId={division.id}
+            gameBoxes={tieGameBoxes(tournament.rulesetSnapshot)}
+            copy={copy}
+          />
         ) : null}
       </View>
     </GlassSurface>

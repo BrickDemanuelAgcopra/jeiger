@@ -498,7 +498,8 @@
     "golf_match_card_recorded",
     "venue_hold_requested",
     "venue_hold_withdrawn",
-    "rotating_round_paired"
+    "rotating_round_paired",
+    "tie_rubber_recorded"
   ],
   "TOURNAMENT_DIVISION_STATUSES": ["active", "drawn", "cancelled"],
   "TOURNAMENT_ENTRY_KINDS": ["singles", "doubles", "team"],

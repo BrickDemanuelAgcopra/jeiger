@@ -23,6 +23,9 @@ import {
   TournamentLeaderboardViewSchema,
   TournamentRotatingViewSchema,
   TournamentSwissViewSchema,
+  TournamentTieViewSchema,
+  type TournamentTieRubberInput,
+  type TournamentTieView,
   type TournamentRotatingView,
   type TournamentSwissView,
   TournamentMatchDetailViewSchema,
@@ -390,6 +393,39 @@ export async function recordGolfMatchCard(
       body: input,
     },
     TournamentGolfMatchCardViewSchema,
+  );
+}
+
+/**
+ * TASK-245b (q1441): `GET /tournaments/:id/matches/:matchId/tie` — a table
+ * tennis team tie, its rubbers in order and how it stands (staff and both teams).
+ */
+export async function teamTie(
+  tournamentId: string,
+  matchId: string,
+): Promise<Read<TournamentTieView>> {
+  return read(
+    `${base(tournamentId)}/matches/${encodeURIComponent(matchId)}/tie`,
+    TournamentTieViewSchema,
+  );
+}
+
+/**
+ * TASK-245b (q1441): `POST …/matches/:matchId/tie/rubbers` — the next rubber;
+ * the one that decides the tie reports its result (the other team confirms it).
+ */
+export async function recordTieRubber(
+  tournamentId: string,
+  matchId: string,
+  input: TournamentTieRubberInput,
+): Promise<TournamentTieView> {
+  return api(
+    {
+      method: 'POST',
+      path: `${base(tournamentId)}/matches/${encodeURIComponent(matchId)}/tie/rubbers`,
+      body: input,
+    },
+    TournamentTieViewSchema,
   );
 }
 

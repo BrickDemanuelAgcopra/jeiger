@@ -268,6 +268,14 @@ export class TournamentDataRightsContributor implements OnModuleInit {
          SELECT count(*)::int AS n FROM changed`,
         [userId],
       );
+      // TASK-245b: the tie rubbers this account recorded stand, without its id.
+      const rubbers = await countOf(
+        db,
+        `WITH changed AS (
+           UPDATE tournament_tie_rubbers SET actor_user_id = NULL WHERE actor_user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM changed`,
+        [userId],
+      );
       // TASK-247: the cards and stepladders this account recorded stand, without its id.
       const cards = await this.scorecards.detachRecorder(db, userId);
       // TASK-248: circuits stand without their organizer; queued scores without their sender.
@@ -306,6 +314,7 @@ export class TournamentDataRightsContributor implements OnModuleInit {
           tournament_rulesets: rulesets,
           tournament_audit: audit,
           tournament_results: results,
+          tournament_tie_rubbers: rubbers,
           tournament_fee_bills: bills,
           tournament_scorecards: cards,
           tournament_circuits: circuits,

@@ -5662,7 +5662,9 @@
       "invalid_circuit": "El circuito no admite eso: revisa los puntos y la parada.",
       "venue_league_invalid": "Indica una liga de un local que organices y que no esté cancelada.",
       "invalid_offline_score": "Ese resultado en cola no se puede resolver así. Para aplicarlo hace falta un motivo.",
-      "offline_score_closed": "Ese resultado en cola ya está resuelto, o su partido ya no lo admite."
+      "offline_score_closed": "Ese resultado en cola ya está resuelto, o su partido ya no lo admite.",
+      "not_team_tie": "Ese partido no es una eliminatoria por equipos.",
+      "tie_rubber_refused": "Ese partido individual no se puede registrar ahora: la eliminatoria ya está ganada, ya está registrado o va otro antes."
     },
     "fieldErrors": {
       "summary": "Revisa las casillas marcadas.",
@@ -5697,7 +5699,8 @@
       "date": "Escribe una fecha y una hora.",
       "time": "Escribe una fecha y una hora.",
       "teamName": "Ponle nombre al equipo (hasta 80 caracteres).",
-      "memberAccount": "Pega su enlace de perfil."
+      "memberAccount": "Pega su enlace de perfil.",
+      "teamTieSystem": "Elige el sistema por equipos que siguen las eliminatorias."
     },
     "register": {
       "formLabel": "Inscribirse en {division}",
@@ -5881,7 +5884,18 @@
         "buchholz": "Desempatar por Buchholz (los puntos de los rivales)",
         "median_buchholz": "Desempatar por Buchholz mediano (sin el mejor ni el peor rival)",
         "sonneborn_berger": "Desempatar por Sonneborn-Berger (los puntos de los rivales vencidos)"
-      }
+      },
+      "teamTie": "Eliminatorias por equipos",
+      "teamTieHint": "Una división por equipos juega cada partido como una eliminatoria de partidos individuales, en el orden de un sistema por equipos de la ITTF.",
+      "teamTieSystem": "Sistema por equipos",
+      "teamTieSystems": {
+        "swaythling": "Swaythling: al mejor de 5 individuales (3 jugadores)",
+        "corbillon": "Corbillon: al mejor de 5, el dobles tercero (2–4 jugadores)",
+        "doubles_first": "Dobles primero: al mejor de 5, el dobles primero (3 jugadores)",
+        "best_of_seven": "Al mejor de 7: seis individuales y un dobles (3–5 jugadores)",
+        "best_of_nine": "Al mejor de 9 individuales (3 jugadores)"
+      },
+      "teamTiePlayAll": "Jugar todos los partidos aunque un equipo ya haya ganado la eliminatoria"
     },
     "manage": {
       "heading": "Consola del organizador",
@@ -6676,6 +6690,39 @@
       "holeBox": "Hoyo {n}",
       "enteredIndexNote": "Introduce el hándicap tal como lo muestra tu federación; JEIGER nunca emite uno. Un hándicap «plus» es negativo (+1,5 es -1,5).",
       "save": "Guardar tarjeta"
+    },
+    "teamTie": {
+      "heading": "Eliminatoria por equipos",
+      "formLabel": "Registrar el partido {n}",
+      "rubberLegend": "Partido {n}: {a} contra {b}",
+      "save": "Guardar el partido {n}",
+      "side": {
+        "a": "Equipo local",
+        "b": "Equipo visitante"
+      },
+      "system": {
+        "swaythling": "Sistema Swaythling",
+        "corbillon": "Sistema Corbillon",
+        "doubles_first": "Sistema de dobles primero",
+        "best_of_seven": "Al mejor de 7",
+        "best_of_nine": "Al mejor de 9"
+      },
+      "stopsOnClinch": "Gana el primer equipo que gane {needed} partidos; el resto no se juega.",
+      "playsAll": "Se juegan todos los partidos.",
+      "standing": "{a} {wonA} – {wonB} {b}",
+      "won": "{name} ganó la eliminatoria {wonA}–{wonB}.",
+      "rubber": "{n}. {a} contra {b}",
+      "kind": {
+        "singles": "Individual",
+        "doubles": "Dobles"
+      },
+      "rubberWon": "Ganado por {name} ({score})",
+      "status": {
+        "played": "Jugado",
+        "next": "Se juega ahora",
+        "pending": "Por jugar",
+        "not_played": "No se juega: la eliminatoria ya estaba ganada"
+      }
     }
   }
 }

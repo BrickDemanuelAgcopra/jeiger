@@ -154,6 +154,9 @@ describe('the shipped router', () => {
     // TASK-248b: the league week a circuit stop is played in.
     expect(owners('PUT tournament-circuits/:p/stops/:p/league-week')).toEqual(['setStopWeek']);
     expect(owners('GET tournament-circuits/:p/stops/:p/league-week')).toEqual(['stopWeek']);
+    // TASK-245b: a table tennis team tie and its rubbers, beside the match's own routes.
+    expect(owners('GET tournaments/:p/matches/:p/tie')).toEqual(['tie']);
+    expect(owners('POST tournaments/:p/matches/:p/tie/rubbers')).toEqual(['record']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

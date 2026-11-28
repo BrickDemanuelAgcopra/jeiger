@@ -65,6 +65,8 @@ import {
   SWISS_ROUNDS_MAX,
   SWISS_SETTINGS_DEFAULT,
   SWISS_TIEBREAKS,
+  TEAM_TIE_RUBBERS_MAX,
+  TEAM_TIE_SYSTEM_KEYS,
   TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_ENTRY_KINDS,
   TOURNAMENT_FORMATS,
@@ -358,6 +360,8 @@ const DivisionInputSchema = z.object({
   // TASK-248a (q1420): a rotating-partner division's rounds and courts (empty: as many as fit).
   rotatingRounds: z.coerce.number().int().min(1).max(ROTATING_ROUNDS_MAX).optional(),
   rotatingCourts: z.coerce.number().int().min(1).max(ROTATING_COURTS_MAX).optional(),
+  // TASK-245b (q1440): a table tennis team division's tie system.
+  teamTieSystem: z.enum(TEAM_TIE_SYSTEM_KEYS).optional(),
 });
 
 /**
@@ -395,6 +399,7 @@ export async function saveDivision(
     swissByeScore: field(form, 'swissByeScore'),
     rotatingRounds: field(form, 'rotatingRounds'),
     rotatingCourts: field(form, 'rotatingCourts'),
+    teamTieSystem: field(form, 'teamTieSystem'),
   });
   if (!parsed.success) {
     const paths = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
@@ -407,6 +412,11 @@ export async function saveDivision(
   const rotating = parsed.data.format === 'rotating_partners';
   if (rotating && parsed.data.rotatingRounds === undefined) {
     return invalid(['rotatingRounds'], 'A rotating-partner division needs its number of rounds.');
+  }
+  // TASK-245b (q1440): a table tennis team division plays ties, and names their system.
+  const ties = manage.tournament.sport === 'table_tennis' && parsed.data.entryKind === 'team';
+  if (ties && parsed.data.teamTieSystem === undefined) {
+    return invalid(['teamTieSystem'], 'A team division plays ties: choose the team system.');
   }
   const pooled = parsed.data.format === 'pools_knockout';
   if (pooled && (parsed.data.pools === undefined || parsed.data.qualifiersPerPool === undefined)) {
@@ -464,6 +474,15 @@ export async function saveDivision(
           rotating: {
             rounds: parsed.data.rotatingRounds ?? ROTATING_SETTINGS_DEFAULT.rounds,
             courts: parsed.data.rotatingCourts ?? null,
+          },
+        }
+      : {}),
+    // TASK-245b: the tie stops once a team clinches it unless the box says play every rubber.
+    ...(ties && parsed.data.teamTieSystem !== undefined
+      ? {
+          teamTie: {
+            system: parsed.data.teamTieSystem,
+            stopOnClinch: form.get('teamTiePlayAll') !== 'on',
           },
         }
       : {}),
@@ -1322,6 +1341,39 @@ export async function recordGolfMatchCard(
     );
   } catch (error) {
     return scoringFromApi(error, 'The card could not be saved.');
+  }
+  revalidateTournament(tournamentId);
+  return success(null);
+}
+
+/**
+ * TASK-245b (`TRN-7`, `TRN-10`, q1441): `POST /tournaments/:id/matches/:matchId/tie/rubbers`
+ * — the next rubber of a table tennis team tie, its games read like a match's
+ * (`scoreReportOf`). The rubber that decides the tie reports its result, which
+ * the other team confirms as any score.
+ */
+export async function recordTieRubber(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const tournamentId = idOf(form, 'tournamentId');
+  const matchId = idOf(form, 'matchId');
+  if (tournamentId === null || matchId === null) return failure('That match could not be found.');
+  const rubber = Number(field(form, 'rubber'));
+  if (!Number.isInteger(rubber) || rubber < 0 || rubber >= TEAM_TIE_RUBBERS_MAX) {
+    return failure('Reload the page and try again.');
+  }
+  const read = scoreReportOf(form);
+  if (!read.ok) return invalid(read.paths, 'Check the highlighted boxes.');
+  try {
+    await call(guarded.token, 'POST', `${matchPath(tournamentId, matchId)}/tie/rubbers`, {
+      rubber,
+      ...read.report,
+    });
+  } catch (error) {
+    return scoringFromApi(error, 'The rubber could not be saved.');
   }
   revalidateTournament(tournamentId);
   return success(null);

@@ -51,6 +51,7 @@ import { RosterPanel } from '@/components/tournaments/roster-controls';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
 import { ScorecardPanel } from '@/components/tournaments/scorecard-controls';
 import { GolfMatchCard } from '@/components/tournaments/golf-match-card';
+import { TeamTieCard } from '@/components/tournaments/team-tie-card';
 import { SwissStandings } from '@/components/tournaments/swiss-standings';
 import { RotatingStandings } from '@/components/tournaments/rotating-standings';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
@@ -76,6 +77,7 @@ import {
   divisionLeaderboard,
   divisionScorecards,
   golfMatchCard,
+  teamTie,
   divisionStandings,
   divisionSwiss,
   divisionRotating,
@@ -229,6 +231,21 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
         ).flatMap(([id, card]) => (card === null ? [] : [[id, card] as const]))
       : [],
   );
+  // TASK-245b (q1441): a table tennis team division's matches are ties of rubbers.
+  const tieDivisions = new Set(
+    tournament.divisions
+      .filter((division) => division.formatSettings.teamTie !== undefined)
+      .map((division) => division.id),
+  );
+  const ties = new Map(
+    (
+      await Promise.all(
+        myMatches
+          .filter((match) => tieDivisions.has(match.divisionId))
+          .map(async (match) => [match.id, await teamTie(tournament.id, match.id)] as const),
+      )
+    ).flatMap(([id, tie]) => (tie === null ? [] : [[id, tie] as const])),
+  );
   const matchNames = matchNamesOf(matches.items, (key, values) => tName(key, values));
   const matchDetails = Object.fromEntries(matches.items.map((match) => [match.id, match]));
 
@@ -296,6 +313,12 @@ export default async function TournamentPage({ params }: PageProps): Promise<Rea
                   csrf={csrf}
                   tournamentId={tournament.id}
                   card={golfCards.get(match.id)}
+                />
+                <TeamTieCard
+                  csrf={csrf}
+                  tournamentId={tournament.id}
+                  tie={ties.get(match.id)}
+                  gameBoxes={gameBoxesFor(rules)}
                 />
               </li>
             ))}

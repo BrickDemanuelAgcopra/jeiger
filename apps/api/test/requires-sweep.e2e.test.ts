@@ -610,6 +610,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'TournamentRotatingController', handlers: 'all', reason: 'universal' },
   /*
+   * TASK-245b · `TRN-3`, `TRN-10` (q1441). Recording a rubber of a table tennis team tie is
+   * scoring (staff, or a player of either team — no tier's capability, q543), the golf
+   * match card's reasoning above; `tournaments_team_ties` is asked in the service.
+   */
+  { controller: 'TournamentTieController', handlers: 'all', reason: 'universal' },
+  /*
    * TASK-244h · `TRN-5` (q1363). An organizer paying their own offline-fee bill
    * on their saved card is billing: a lapsed plan or a switched-off flag must
    * never keep anybody past due, so it is gated on nothing but the session.

@@ -22,6 +22,7 @@ import {
   TournamentDivisionSeedingSchema,
   RotatingSettingsSchema,
   SwissSettingsSchema,
+  TeamTieSettingsSchema,
   TournamentMatchBracketSchema,
   TournamentMatchStatusSchema,
   TournamentMemberRoleSchema,
@@ -419,6 +420,8 @@ function formatSettingsOf(value: unknown): TournamentFormatSettings {
   // division drawn from the stored row had none (q1422).
   const swiss = SwissSettingsSchema.safeParse(raw['swiss']);
   const rotating = RotatingSettingsSchema.safeParse(raw['rotating']);
+  // TASK-245b (q1440): a table tennis team division's tie system.
+  const teamTie = TeamTieSettingsSchema.safeParse(raw['teamTie']);
   return TournamentFormatSettingsSchema.parse({
     pools: raw['pools'] ?? null,
     qualifiersPerPool: raw['qualifiersPerPool'] ?? null,
@@ -427,6 +430,7 @@ function formatSettingsOf(value: unknown): TournamentFormatSettings {
     ...(seeding.success ? { seeding: seeding.data } : {}),
     ...(swiss.success ? { swiss: swiss.data } : {}),
     ...(rotating.success ? { rotating: rotating.data } : {}),
+    ...(teamTie.success ? { teamTie: teamTie.data } : {}),
   });
 }
 

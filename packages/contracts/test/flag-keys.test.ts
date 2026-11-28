@@ -227,6 +227,8 @@ const TASK244_FLAG_KEYS = [
   'tournament_venue_holds',
   // TASK-248a · `TRN-3`: rotating-partner divisions stored and scored (q1420).
   'tournaments_rotating',
+  // TASK-245b · `TRN-3`, `TRN-10`: table tennis team ties (q1440).
+  'tournaments_team_ties',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

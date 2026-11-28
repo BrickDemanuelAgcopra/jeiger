@@ -134,7 +134,14 @@ export type TournamentRefusal =
   /** TASK-248b (q1426): a stop's match off its league week's courts or window (`details.problems`). */
   | 'league_week_conflict'
   /** TASK-248b (q1426): the league week a stop names is not booked, or cannot be read here. */
-  | 'league_week_unavailable';
+  | 'league_week_unavailable'
+  /** TASK-245b (q1441): the act is a table tennis team tie's and this match is not one. */
+  | 'not_team_tie'
+  /**
+   * TASK-245b (q1441, q1442): a rubber the tie cannot take now (`details.problem`:
+   * `rubber_after_clinch`, `rubber_out_of_order`, `rubber_recorded`).
+   */
+  | 'tie_rubber_refused';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
@@ -160,6 +167,7 @@ const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([
   'rotating_round_not_ready',
   'league_week_conflict',
   'league_week_unavailable',
+  'tie_rubber_refused',
 ]);
 
 export class TournamentRejectedError extends Error {

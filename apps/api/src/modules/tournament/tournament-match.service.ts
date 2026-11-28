@@ -86,6 +86,7 @@ import {
   seatChanges,
   standingExplanation,
   standingGamesFor,
+  teamTieRubbersOf,
   tiebreakOrderOf,
   validateMatchReport,
   type FlagContext,
@@ -164,7 +165,7 @@ interface MatchContext {
   readonly access: Access;
 }
 
-/** TASK-247b: what a golf match card's writer and reader know of the match. */
+/** TASK-247b: what a golf match card's (TASK-245b: a tie's) writer and reader know of the match. */
 export interface MatchCardScope {
   readonly tournament: TournamentRow;
   readonly division: DivisionRow;
@@ -1462,8 +1463,19 @@ export class TournamentMatchService {
     report: MatchReport,
   ): Promise<Scored> {
     const division = await this.matches.matchesOfDivision(db, match.divisionId);
+    // TASK-245b (q1441): a table tennis team division's match is a tie, reported as rubbers won.
+    const tie = (await this.store.divisionById(db, tournament.id, match.divisionId))?.formatSettings
+      .teamTie;
     const verdict = validateMatchReport(rulesOf(tournament), report, {
       final: isFinalMatch(match, division),
+      ...(tie === undefined
+        ? {}
+        : {
+            teamTie: {
+              rubbers: teamTieRubbersOf(tie.system).length,
+              stopOnClinch: tie.stopOnClinch,
+            },
+          }),
     });
     if (!verdict.ok) {
       throw new TournamentRejectedError(

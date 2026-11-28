@@ -7,11 +7,18 @@
  * §3.7.6 are presets of the order; the tie's state is a pure function of the
  * rubbers' winners in order, so it is recomputed, never incremented.
  *
- * **Engine only in TASK-245**: team entries (rosters, letters drawn by lot,
- * late doubles nomination) are R3's, so no division plays a tie yet (TASK-245a).
+ * **Engine only in TASK-245**; TASK-245b (PRD §12 q1440–q1443) wires it: a
+ * table tennis team division names its system in its format settings
+ * (`TeamTieSettingsSchema`), each of its matches is a tie whose rubbers are
+ * recorded one by one (`tournament_tie_rubbers`, append-only), and the tie's
+ * result — the rubbers each team won, one `{a, b}` row — is reported through the
+ * normal match path (`validateTeamTieReport`). Letters drawn by lot and the late
+ * doubles nomination are TASK-245c's.
  */
 
-import type { MatchSide } from './tournament-rulesets.js';
+import { z } from 'zod';
+
+import type { MatchReport, MatchSide, MatchVerdict } from './tournament-rulesets.js';
 
 /** One rubber: a singles between two letters, or a doubles between two pairs. */
 export interface TeamRubber {
@@ -76,6 +83,85 @@ export const TEAM_TIE_SYSTEMS = {
 } as const satisfies Readonly<Record<string, readonly TeamRubber[]>>;
 export type TeamTieSystem = keyof typeof TEAM_TIE_SYSTEMS;
 
+/** The systems' keys in a fixed order (the division form's choices). */
+export const TEAM_TIE_SYSTEM_KEYS = [
+  'swaythling',
+  'corbillon',
+  'doubles_first',
+  'best_of_seven',
+  'best_of_nine',
+] as const satisfies readonly TeamTieSystem[];
+export const TeamTieSystemSchema = z.enum(TEAM_TIE_SYSTEM_KEYS);
+
+/** The most rubbers any system plays (best of nine). */
+export const TEAM_TIE_RUBBERS_MAX = 9;
+
+/**
+ * TASK-245b (q1440): a table tennis team division's tie — the system its rubbers
+ * follow, and whether the tie stops once a team has clinched it (§3.7.7.5, the
+ * default). Stored in the division's `format_settings` (`teamTie`), required for
+ * a table tennis team division and refused for every other.
+ */
+export const TeamTieSettingsSchema = z
+  .object({ system: TeamTieSystemSchema, stopOnClinch: z.boolean() })
+  .strict();
+export type TeamTieSettings = z.infer<typeof TeamTieSettingsSchema>;
+
+/** The rubbers a tie of this system plays, in order. */
+export function teamTieRubbersOf(system: TeamTieSystem): readonly TeamRubber[] {
+  return TEAM_TIE_SYSTEMS[system];
+}
+
+/** Why a division cannot carry (or must carry) a team tie, or `null` (q1440). */
+export function teamTieSettingsProblem(input: {
+  readonly sport: string;
+  readonly entryKind: 'singles' | 'doubles' | 'team';
+  readonly teamTie: TeamTieSettings | undefined;
+}): 'team_tie_required' | 'team_tie_not_allowed' | null {
+  const plays = input.sport === 'table_tennis' && input.entryKind === 'team';
+  if (plays && input.teamTie === undefined) return 'team_tie_required';
+  if (!plays && input.teamTie !== undefined) return 'team_tie_not_allowed';
+  return null;
+}
+
+/**
+ * Validates a tie's result as the match reports it (q1441): one row, the rubbers
+ * each team won. Played: the winner holds exactly the majority when the tie
+ * stops on the clinch, or every rubber was played when it does not. Not played to
+ * its end (a walkover, a team that could not field its players): the winner is
+ * named and the row, when sent, is the rubbers won before it stopped.
+ */
+export function validateTeamTieReport(
+  tie: { readonly rubbers: number; readonly stopOnClinch: boolean },
+  report: MatchReport,
+): MatchVerdict {
+  if (report.games.length > 1) return { ok: false, problem: 'games_after_decided', game: 1 };
+  const row = report.games[0];
+  const won = { a: row?.a ?? 0, b: row?.b ?? 0 };
+  const needed = Math.floor(tie.rubbers / 2) + 1;
+  if (won.a + won.b > tie.rubbers) return { ok: false, problem: 'game_over_target', game: 0 };
+  if (report.outcome !== 'played') {
+    if (report.winner === null) return { ok: false, problem: 'winner_required' };
+    if (won.a >= needed || won.b >= needed) {
+      return { ok: false, problem: 'game_over_target', game: 0 };
+    }
+    return { ok: true, winner: report.winner, outcome: report.outcome, gamesWon: won, points: won };
+  }
+  if (row === undefined) return { ok: false, problem: 'too_few_games' };
+  const high = Math.max(won.a, won.b);
+  if (won.a === won.b) return { ok: false, problem: 'game_tied', game: 0 };
+  if (high < needed) return { ok: false, problem: 'game_not_finished', game: 0 };
+  if (tie.stopOnClinch && high > needed) return { ok: false, problem: 'game_over_target', game: 0 };
+  if (!tie.stopOnClinch && won.a + won.b < tie.rubbers) {
+    return { ok: false, problem: 'game_not_finished', game: 0 };
+  }
+  const winner: MatchSide = won.a > won.b ? 'a' : 'b';
+  if (report.winner !== null && report.winner !== winner) {
+    return { ok: false, problem: 'winner_mismatch' };
+  }
+  return { ok: true, winner, outcome: 'played', gamesWon: won, points: won };
+}
+
 export type TeamTieState =
   | {
       readonly ok: true;
@@ -137,4 +223,28 @@ export function teamTieState(input: {
   const unplayed = Array.from({ length: rubbers - stoppedAt }, (_, i) => stoppedAt + i);
   const complete = played >= stoppedAt;
   return { ok: true, won, needed, winner, complete, next: complete ? null : played, unplayed };
+}
+
+/** Where one rubber stands (q1442): played, the one to play now, later, or not played at all. */
+export const TEAM_RUBBER_STATUSES = ['played', 'next', 'pending', 'not_played'] as const;
+export type TeamRubberStatus = (typeof TEAM_RUBBER_STATUSES)[number];
+
+/**
+ * Each rubber's status from the tie's state: `played` up to the results,
+ * `next` for the one to play, `not_played` for those the clinch made
+ * unnecessary, `pending` for the rest. A refused state (out of order) marks
+ * the played ones only.
+ */
+export function teamRubberStatuses(
+  rubbers: number,
+  results: readonly (MatchSide | null)[],
+  state: TeamTieState,
+): readonly TeamRubberStatus[] {
+  const unplayed = new Set(state.ok ? state.unplayed : []);
+  const next = state.ok ? state.next : null;
+  return Array.from({ length: rubbers }, (_, index): TeamRubberStatus => {
+    if ((results[index] ?? null) !== null) return 'played';
+    if (unplayed.has(index)) return 'not_played';
+    return index === next ? 'next' : 'pending';
+  });
 }

@@ -39,6 +39,8 @@ import {
   ROTATING_ROUNDS_MAX,
   SWISS_ROUNDS_MAX,
   SWISS_TIEBREAKS,
+  TEAM_TIE_RUBBERS_MAX,
+  TEAM_TIE_SYSTEM_KEYS,
   TOURNAMENT_DIVISION_SEEDINGS,
   TOURNAMENT_COURT_LABEL_MAX,
   TOURNAMENT_SCHEDULE_BATCH_MAX,
@@ -59,6 +61,7 @@ import {
   type MatchSide,
   type RulesetStatus,
   type SwissTiebreak,
+  type TeamTieSystem,
   type TournamentDivisionSeeding,
   type TournamentEntryKind,
   type TournamentFeePayer,
@@ -377,6 +380,24 @@ export class TournamentRotatingSettingsDto {
   courts!: number | null;
 }
 
+/**
+ * TASK-245b (q1440): a table tennis team division's tie — the ITTF system its
+ * rubbers follow and whether it stops once a team clinches it (the default).
+ */
+export class TournamentTeamTieSettingsDto {
+  @ApiProperty({ enum: TEAM_TIE_SYSTEM_KEYS })
+  @IsIn(TEAM_TIE_SYSTEM_KEYS)
+  system!: TeamTieSystem;
+
+  @ApiPropertyOptional({
+    default: true,
+    description: 'ITTF §3.7.7.5: stop once a team holds a majority of the rubbers.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  stopOnClinch?: boolean;
+}
+
 export class TournamentDivisionDto {
   @ApiProperty({ minLength: 1, maxLength: 80 })
   @IsString()
@@ -443,6 +464,15 @@ export class TournamentDivisionDto {
   @ValidateNested()
   @Type(() => TournamentRotatingSettingsDto)
   rotating?: TournamentRotatingSettingsDto;
+
+  @ApiPropertyOptional({
+    type: TournamentTeamTieSettingsDto,
+    description: 'A table tennis team division only, and required there (TASK-245b, q1440).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TournamentTeamTieSettingsDto)
+  teamTie?: TournamentTeamTieSettingsDto;
 
   @ApiProperty({ minimum: 2, maximum: 1024 })
   @IsInt()
@@ -527,6 +557,15 @@ export class UpdateTournamentDivisionDto {
   @ValidateNested()
   @Type(() => TournamentRotatingSettingsDto)
   rotating?: TournamentRotatingSettingsDto;
+
+  @ApiPropertyOptional({
+    type: TournamentTeamTieSettingsDto,
+    description: 'A table tennis team division only, and required there (TASK-245b, q1440).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TournamentTeamTieSettingsDto)
+  teamTie?: TournamentTeamTieSettingsDto;
 
   @ApiPropertyOptional({ minimum: 2, maximum: 1024 })
   @IsOptional()
@@ -767,6 +806,18 @@ export class TournamentMatchReportDto {
   @IsOptional()
   @IsIn(['a', 'b'])
   winner?: MatchSide | null;
+}
+
+/**
+ * TASK-245b (q1441): one rubber of a table tennis team tie — its index in the
+ * division's system (the next one to play) and its score, read like a match.
+ */
+export class TournamentTieRubberDto extends TournamentMatchReportDto {
+  @ApiProperty({ minimum: 0, maximum: TEAM_TIE_RUBBERS_MAX - 1 })
+  @IsInt()
+  @Min(0)
+  @Max(TEAM_TIE_RUBBERS_MAX - 1)
+  rubber!: number;
 }
 
 /** TASK-244d: a director's ruling or correction — a score and the reason for it. */

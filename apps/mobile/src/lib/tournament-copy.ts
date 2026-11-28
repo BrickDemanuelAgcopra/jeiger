@@ -23,6 +23,8 @@
  */
 
 import type {
+  TeamTieSystem,
+  TeamRubberStatus,
   AdmissionState,
   GolfCompetition,
   BasketballVariant,
@@ -64,6 +66,8 @@ export const TOURNAMENT_PLAYER_REFUSALS = [
   'course_required',
   'invalid_scorecard',
   'scorecard_stale',
+  // TASK-245b: a rubber of a table tennis team tie.
+  'tie_rubber_refused',
   'flag',
   'geo',
   'mode',
@@ -311,6 +315,23 @@ export interface TournamentCopy {
   readonly rotatingSitOut: string;
   readonly rotatingRow: string;
   readonly standingWithdrawn: string;
+  /* TASK-245b (q1440–q1442): a table tennis team tie, rubber by rubber. */
+  readonly tieHeading: string;
+  readonly tieSystem: Readonly<Record<TeamTieSystem, string>>;
+  readonly tieStopsOnClinch: string;
+  readonly tiePlaysAll: string;
+  readonly tieStanding: string;
+  readonly tieWon: string;
+  readonly tieRubber: string;
+  readonly tieKind: { readonly singles: string; readonly doubles: string };
+  readonly tieRubberWon: string;
+  readonly tieStatus: Readonly<Record<TeamRubberStatus, string>>;
+  readonly tieSideA: string;
+  readonly tieSideB: string;
+  readonly tieRecord: string;
+  readonly tieGame: string;
+  readonly tieInvalid: string;
+  readonly tieSave: string;
 }
 
 export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy>> = {
@@ -455,6 +476,8 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       invalid_scorecard: 'The card does not fit the rules: check every box.',
       scorecard_stale:
         'Somebody saved this card since you opened it. Open the tournament again to see it.',
+      tie_rubber_refused:
+        'That rubber cannot be recorded now: the tie is already won, the rubber is recorded, or another one comes first.',
       flag: 'Tournaments are not open here yet.',
       geo: 'Tournaments are not available in your region yet.',
       mode: 'Tournaments are not available in this mode.',
@@ -625,6 +648,33 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     rotatingSitOut: 'Sitting out: {list}',
     rotatingRow: '{rank}. {name} · won {won} of {played} · {difference}',
     standingWithdrawn: 'withdrawn',
+    tieHeading: 'Team tie',
+    tieSystem: {
+      swaythling: 'Swaythling system',
+      corbillon: 'Corbillon system',
+      doubles_first: 'Doubles-first system',
+      best_of_seven: 'Best of 7',
+      best_of_nine: 'Best of 9',
+    },
+    tieStopsOnClinch: 'The first team to win {needed} rubbers wins; the rest are not played.',
+    tiePlaysAll: 'Every rubber is played.',
+    tieStanding: '{a} {wonA} – {wonB} {b}',
+    tieWon: '{name} won the tie {wonA}–{wonB}.',
+    tieRubber: '{n}. {a} v {b}',
+    tieKind: { singles: 'Singles', doubles: 'Doubles' },
+    tieRubberWon: 'Won by {name} ({score})',
+    tieStatus: {
+      played: 'Played',
+      next: 'Next to play',
+      pending: 'To play',
+      not_played: 'Not played: the tie was already won',
+    },
+    tieSideA: 'Home team',
+    tieSideB: 'Away team',
+    tieRecord: 'Rubber {n}: {a} v {b}',
+    tieGame: 'Game {n}',
+    tieInvalid: 'Enter each game played as two whole numbers.',
+    tieSave: 'Save rubber {n}',
   },
   es: {
     listTitle: 'Torneos',
@@ -768,6 +818,8 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
       invalid_scorecard: 'La tarjeta no cumple las reglas: revisa cada casilla.',
       scorecard_stale:
         'Alguien guardó esta tarjeta después de que la abrieras. Vuelve a abrir el torneo para verla.',
+      tie_rubber_refused:
+        'Ese partido no se puede registrar ahora: la eliminatoria ya está ganada, ya está registrado o va otro antes.',
       flag: 'Los torneos todavía no están disponibles aquí.',
       geo: 'Los torneos todavía no están disponibles en tu región.',
       mode: 'Los torneos no están disponibles en este modo.',
@@ -940,6 +992,33 @@ export const TOURNAMENT_COPY: Readonly<Record<TournamentLanguage, TournamentCopy
     rotatingSitOut: 'Descansan: {list}',
     rotatingRow: '{rank}. {name} · {won} ganados de {played} · {difference}',
     standingWithdrawn: 'retirado',
+    tieHeading: 'Eliminatoria por equipos',
+    tieSystem: {
+      swaythling: 'Sistema Swaythling',
+      corbillon: 'Sistema Corbillon',
+      doubles_first: 'Sistema de dobles primero',
+      best_of_seven: 'Al mejor de 7',
+      best_of_nine: 'Al mejor de 9',
+    },
+    tieStopsOnClinch: 'Gana el primer equipo que gane {needed} partidos; el resto no se juega.',
+    tiePlaysAll: 'Se juegan todos los partidos.',
+    tieStanding: '{a} {wonA} – {wonB} {b}',
+    tieWon: '{name} ganó la eliminatoria {wonA}–{wonB}.',
+    tieRubber: '{n}. {a} contra {b}',
+    tieKind: { singles: 'Individual', doubles: 'Dobles' },
+    tieRubberWon: 'Ganado por {name} ({score})',
+    tieStatus: {
+      played: 'Jugado',
+      next: 'Se juega ahora',
+      pending: 'Por jugar',
+      not_played: 'No se juega: la eliminatoria ya estaba ganada',
+    },
+    tieSideA: 'Equipo local',
+    tieSideB: 'Equipo visitante',
+    tieRecord: 'Partido {n}: {a} contra {b}',
+    tieGame: 'Juego {n}',
+    tieInvalid: 'Introduce cada juego disputado como dos números enteros.',
+    tieSave: 'Guardar el partido {n}',
   },
 };
 

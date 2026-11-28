@@ -26,6 +26,7 @@ import { z } from 'zod';
 
 import { BowlingRulesetSchema, type BowlingRuleset } from './tournament-bowling.js';
 import { GolfRulesetSchema, golfMatchReportVerdict, type GolfRuleset } from './tournament-golf.js';
+import { validateTeamTieReport } from './tournament-team-ties.js';
 
 /** Every sport the architecture carries; each is enabled by its own flag (q1361). */
 export const TOURNAMENT_SPORTS = [
@@ -199,6 +200,23 @@ export type TennisRuleset = z.infer<typeof TennisRulesetSchema>;
  * match points and then only among the tied players (`match_points`,
  * `head_to_head_*`).
  */
+/**
+ * TASK-245b (q1440): a table tennis team's roster — `rosterMin` players to field a
+ * tie (three in Swaythling, two in Corbillon), at most `rosterMax`, and its coaches.
+ */
+export const TableTennisTeamSchema = z
+  .object({
+    rosterMin: z.int().min(1).max(10),
+    rosterMax: z.int().min(1).max(10),
+    coachesMax: z.int().min(0).max(5),
+  })
+  .strict()
+  .refine((team) => team.rosterMin <= team.rosterMax, {
+    message: 'the roster minimum is within the maximum',
+    path: ['rosterMin'],
+  });
+export type TableTennisTeam = z.infer<typeof TableTennisTeamSchema>;
+
 export const TableTennisRulesetSchema = z
   .object({
     sport: z.literal('table_tennis'),
@@ -206,11 +224,22 @@ export const TableTennisRulesetSchema = z
     finalGamesPerMatch: z.union([z.literal(3), z.literal(5), z.literal(7)]).nullable(),
     pointsToWin: z.int().min(5).max(21),
     formats: z.array(MatchFormatSchema).min(1),
-    entryKinds: z.array(z.enum(['singles', 'doubles'])).min(1),
+    /** TASK-245b (q1440): `team` offers a team division, whose matches are ties of rubbers. */
+    entryKinds: z.array(z.enum(['singles', 'doubles', 'team'])).min(1),
+    /**
+     * TASK-245b (q1440): a team's roster bounds, present exactly when `team` is an entry
+     * kind and **omitted** otherwise, so the release before still parses every ruleset
+     * that offers no team division (q1378).
+     */
+    team: TableTennisTeamSchema.optional(),
     tiebreakOrder: TiebreakOrderSchema,
     matchMinutes: z.int().min(5).max(240),
   })
-  .strict();
+  .strict()
+  .refine((rules) => rules.entryKinds.includes('team') === (rules.team !== undefined), {
+    message: 'roster bounds are named exactly when a team division is offered',
+    path: ['team'],
+  });
 export type TableTennisRuleset = z.infer<typeof TableTennisRulesetSchema>;
 
 /*
@@ -376,9 +405,11 @@ export function teamRulesOf(rules: TournamentRulesetSettings): TeamRules | null 
       return rules.bakerPlayers === null
         ? null
         : { rosterMin: rules.bakerPlayers, rosterMax: rules.bakerPlayers, coachesMax: 0 };
+    // TASK-245b (q1440): a table tennis ruleset that offers team ties names its roster.
+    case 'table_tennis':
+      return rules.team ?? null;
     case 'pickleball':
     case 'tennis':
-    case 'table_tennis':
       return null;
   }
 }
@@ -995,7 +1026,11 @@ export function cappedBasketballRow(cap: number | null, row: GameScore): GameSco
 export function validateMatchReport(
   rules: TournamentRulesetSettings,
   report: MatchReport,
-  options: { readonly final?: boolean } = {},
+  options: {
+    readonly final?: boolean;
+    /** TASK-245b (q1441): the match is a table tennis team tie of this many rubbers. */
+    readonly teamTie?: { readonly rubbers: number; readonly stopOnClinch: boolean };
+  } = {},
 ): MatchVerdict {
   switch (rules.sport) {
     case 'pickleball':
@@ -1003,7 +1038,10 @@ export function validateMatchReport(
     case 'tennis':
       return validateTennisMatch(rules, report, options);
     case 'table_tennis':
-      return validateTableTennisMatch(rules, report, options);
+      // TASK-245b (q1441): a team division's match is a tie, reported as the rubbers won.
+      return options.teamTie === undefined
+        ? validateTableTennisMatch(rules, report, options)
+        : validateTeamTieReport(options.teamTie, report);
     case 'volleyball':
       return validateVolleyballMatch(rules, report, options);
     case 'basketball':
