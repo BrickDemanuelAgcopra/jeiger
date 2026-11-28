@@ -523,8 +523,10 @@ describe('venue bookings', () => {
         amountMinor: 8000,
         currency: 'USD',
       });
-      expect(await leagues.claimToCharge(week!.id, lease, chargeAt)).toBe(true);
-      expect(await leagues.claimToCharge(week!.id, lease, chargeAt)).toBe(false);
+      // A charge lease runs from the claim's own instant, as the sweep takes one.
+      const chargeLease = new Date(chargeAt.getTime() + 15 * 60_000);
+      expect(await leagues.claimToCharge(week!.id, chargeLease, chargeAt)).toBe(true);
+      expect(await leagues.claimToCharge(week!.id, chargeLease, chargeAt)).toBe(false);
 
       await leagues.setFailed(week!.id, 'card_declined', 3, null, chargeAt);
       expect(await leagues.weeksToCharge(new Date(START.getTime() + 30 * DAY), 10)).toEqual([]);
