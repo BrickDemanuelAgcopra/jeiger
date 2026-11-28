@@ -61,6 +61,7 @@ import {
 } from '@/lib/venue-form';
 import { parseTeeBlockForm, parseTeeSheetForm } from '@/lib/tee-sheet-form';
 import { parseVenueExtrasForm } from '@/lib/venue-extras-form';
+import { parseVenuePricingForm } from '@/lib/venue-pricing-form';
 
 const EDIT = 'permission.business.edit';
 
@@ -433,4 +434,40 @@ export async function setVenueExtrasAction(
   }
   revalidatePath(businessPath(businessId, 'venue'));
   redirect(`${businessPath(businessId, 'venue')}?done=extras` as Route);
+}
+
+/*
+ * ------------------------------------- dynamic venue pricing (TASK-243p, RST-6/7)
+ */
+
+/** Save an offer's rates and demand tiers; prices are read in the currency re-read from the API. */
+export async function setVenuePricingAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const venueTypeId = String(form.get('venueTypeId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  try {
+    const currency = await venueCurrencyOf(businessId, allowed.auth.token);
+    const read = parseVenuePricingForm(form, currency);
+    if (!read.ok) {
+      return failure('Some of the rates need attention.', {
+        fieldErrors: read.fieldErrors,
+        code: 'validation_failed',
+      });
+    }
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-pricing/${encodeURIComponent(venueTypeId)}`,
+      body: read.write,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=pricing` as Route);
 }

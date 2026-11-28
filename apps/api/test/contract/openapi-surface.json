@@ -15624,6 +15624,41 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-pricing/{venueTypeId}": {
+    "get": {
+      "operationId": "BusinessVenuePricingController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessVenuePricingController_set_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:venueTypeId!:string"
+      ],
+      "requestBody": "application/json:SetVenuePricingDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-rain-checks": {
     "get": {
       "operationId": "BusinessVenueRainChecksController_list_v1",

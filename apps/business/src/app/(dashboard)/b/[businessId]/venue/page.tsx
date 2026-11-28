@@ -42,10 +42,12 @@ import { VenueModeForm } from '@/components/venue/venue-mode-form';
 import { can } from '@/lib/membership';
 import { TeeSheetForm } from '@/components/venue/tee-sheet-form';
 import { VenueExtrasForm } from '@/components/venue/venue-extras-form';
+import { VenuePricingForm } from '@/components/venue/venue-pricing-form';
 import {
   businessDetail,
   teeSheet,
   venueExtras,
+  venuePricing,
   venueLayout,
   venueMode,
   venueOffers,
@@ -71,6 +73,7 @@ export default async function VenuePage({
   const layoutSaved = query['done'] === 'layout';
   const teeBlockSaved = query['done'] === 'teeBlock';
   const extrasSaved = query['done'] === 'extras';
+  const pricingSaved = query['done'] === 'pricing';
   const [mine, t] = await Promise.all([membership(businessId), getTranslations('venue')]);
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
@@ -87,6 +90,7 @@ export default async function VenuePage({
       'venue_tee_sheets',
       'venue_extras',
       'venue_external_booking',
+      'venue_dynamic_pricing',
     ]),
   ]);
   /*
@@ -117,6 +121,14 @@ export default async function VenuePage({
   const extrasReads = flags.venue_extras
     ? await Promise.all(
         offeredTypes.map(async (type) => ({ type, read: await venueExtras(businessId, type.id) })),
+      )
+    : [];
+  // TASK-243p: an hourly offer (courts, lanes, rooms) may price by day, time and demand.
+  const pricingReads = flags.venue_dynamic_pricing
+    ? await Promise.all(
+        offeredTypes
+          .filter((type) => venueBookingModelOf(type) === 'exclusive')
+          .map(async (type) => ({ type, read: await venuePricing(businessId, type.id) })),
       )
     : [];
   const currency =
@@ -240,6 +252,29 @@ export default async function VenuePage({
           {read.ok ? (
             <VenueExtrasForm
               key={read.data.extras.map((extra) => extra.id).join(',')}
+              businessId={businessId}
+              view={read.data}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={read.reason} />
+          )}
+        </Panel>
+      ))}
+      {pricingReads.map(({ type, read }) => (
+        <Panel
+          key={`pricing-${type.id}`}
+          title={t('dynamicPricing.title', { name: type.name })}
+          description={t('dynamicPricing.explainer')}
+        >
+          {pricingSaved ? (
+            <output className="mb-3 block text-sm" data-testid="venue-pricing-saved">
+              {t('dynamicPricing.saved')}
+            </output>
+          ) : null}
+          {read.ok ? (
+            <VenuePricingForm
+              key={JSON.stringify([read.data.rates, read.data.demand])}
               businessId={businessId}
               view={read.data}
               csrfField={<CsrfField />}

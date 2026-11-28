@@ -902,6 +902,19 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   `GET|POST /events/:id/venue-booking/extensions` (organizer), `GET|POST
   /businesses/:id/venue-bookings/:bookingId/extensions` (`permission.reservation.manage`). `reconcile` keeps a
   booking whose end is past its event's by no more than its extended minutes. Flag `venue_session_extensions`.
+- **Dynamic pricing (243p, q1465–q1469).** `venue_offer_pricing` (PK business + type; `rates` jsonb of
+  `VenueRateSchema` — ISO days, local `from`/`to`, `priceMinor` per unit-hour; `demand_tiers` jsonb or NULL),
+  `venue_booking_prices` (PK booking, cascade; units, `duration_min`, `base_price_minor`, `amount_minor`,
+  `multiplier_bp`, `occupancy_bp`, `demand`, `segments`, currency). One rule, `venueSlotPrice` (contracts:
+  per-minute rate in the listing's zone, offset re-read each UTC quarter-hour, Σ × units × bp ÷ 600 000 rounded
+  half up in BigInt). `VenuePricingService` (business; `termsFor` = flag + offer price + currency + zone + rates +
+  tiers + config clamp `venue.demand_multiplier_floor_bp`/`_max_bp`) → `VenueBookingPriceService` (restaurant:
+  `price` reads occupancy = active units − `freeVenueUnits` over the live cell holds, `copy` ON CONFLICT DO
+  NOTHING). The hold copies inside its transaction after `pickVenueUnits`, before `holdUnits`; `decide` copies
+  after `assignUnits`; the facility payment's `basePrice` reads the copy (or copies now with no demand) and the
+  view says `basis: dynamic` + `price`; `GET …/venue-hold` carries `price` (quote, or the copy `locked`), the
+  calendar entries their copy. Routes `GET|PUT /businesses/:id/venue-pricing/:venueTypeId`
+  (`permission.business.edit`, flag asked in the service). Flag `venue_dynamic_pricing`.
 - **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
   `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
   `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's

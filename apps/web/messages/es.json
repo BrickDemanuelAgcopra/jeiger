@@ -2526,7 +2526,15 @@
       "line": "{quantity} × {name} a {price}: {amount}",
       "linePerPerson": "{quantity, plural, one {# persona} other {# personas}} × {name} a {price}: {amount}",
       "owedQuote": "{amount} ahora: el depósito del presupuesto de {total} del lugar.",
-      "owedPlayers": "{amount} por el recorrido: {units, plural, one {# jugador} other {# jugadores}} × {price} cada uno."
+      "owedPlayers": "{amount} por el recorrido: {units, plural, one {# jugador} other {# jugadores}} × {price} cada uno.",
+      "owedDynamic": "{amount} por las pistas: {units, plural, one {# pista} other {# pistas}} × {hours} h, con el precio de esta franja y de la demanda cuando las reservaste."
+    },
+    "venuePrice": {
+      "quote": "{amount} por {units, plural, one {# unidad} other {# unidades}} × {hours} h en esta franja.",
+      "locked": "{amount} por {units, plural, one {# unidad} other {# unidades}} × {hours} h: el precio queda fijado ahora que están reservadas.",
+      "segment": "{from}–{to}: {price} la hora",
+      "demand": "× {multiplier} por demanda: esta franja se está llenando.",
+      "mayChange": "Este local cobra según la demanda, así que el precio puede cambiar hasta que reserves."
     }
   },
   "messages": {

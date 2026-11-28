@@ -36,6 +36,10 @@ import { VenueLeagues1789013230000 } from '../../src/migrations/1789013230000-Ve
 import { VenueTournamentBookings1789015110000 } from '../../src/migrations/1789015110000-VenueTournamentBookings.js';
 import { VenueTournamentLanes1789015210000 } from '../../src/migrations/1789015210000-VenueTournamentLanes.js';
 import { VenueBookingExtensions1789015600000 } from '../../src/migrations/1789015600000-VenueBookingExtensions.js';
+import { VenueDynamicPricing1789016300000 } from '../../src/migrations/1789016300000-VenueDynamicPricing.js';
+import type { VenuePricingTerms } from '../../src/modules/business/venue/venue-pricing.service.js';
+import { VenueBookingPriceService } from '../../src/modules/restaurant/venue-booking-price.service.js';
+import { VenueHoldService } from '../../src/modules/restaurant/venue-hold.service.js';
 import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
@@ -122,6 +126,8 @@ describe('venue bookings', () => {
       await new VenueTournamentLanes1789015210000().up(runner);
       // TASK-243o: a booking's session extensions.
       await new VenueBookingExtensions1789015600000().up(runner);
+      // TASK-243p: an offer's rates and tiers, and the price copied onto a booking.
+      await new VenueDynamicPricing1789016300000().up(runner);
     } finally {
       await runner.release();
     }
@@ -135,7 +141,7 @@ describe('venue bookings', () => {
     await dataSource.query(
       // CASCADE: every later venue table (tee places, extras, quotes, rain checks, tournament holds)
       // references venue_bookings, and TRUNCATE refuses one left out of the list.
-      'TRUNCATE venue_booking_extensions, venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices CASCADE',
+      'TRUNCATE venue_booking_prices, venue_offer_pricing, venue_booking_extensions, venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices CASCADE',
     );
     store = new VenueBookingStore(dataSource);
   });
@@ -1142,6 +1148,210 @@ describe('venue bookings', () => {
     });
   });
 
+  /*
+   * TASK-243p (`RST-6`, `RST-7`, `MON-3`; PRD §12 q1465–q1469): the real hold
+   * prices the slot by the one rule under the venue lock, copies the price onto
+   * the booking (`venue_booking_prices`), and the facility payment it opens
+   * charges that copy.
+   */
+  describe('dynamic pricing', () => {
+    const ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a001';
+    const LANES = '11111111-0000-4000-8000-000000000002';
+    const HALL = '22222222-0000-4000-8000-000000000002';
+    /** Friday 7 June 2030, 19:00 in London (18:00 UTC); Wednesday 5 June, 19:00. */
+    const FRIDAY_19 = new Date('2030-06-07T18:00:00.000Z');
+    const WEDNESDAY_19 = new Date('2030-06-05T18:00:00.000Z');
+    const LANE_UNITS = [1, 2, 3, 4].map((cell) => ({
+      id: `33333333-0000-4000-8000-00000000020${cell}`,
+      venueTypeId: LANES,
+      spaceId: HALL,
+      cellBase: 9,
+      label: `Lane ${cell}`,
+      cells: [cell],
+      status: 'active' as const,
+      position: cell,
+    }));
+    const TERMS: VenuePricingTerms = {
+      baseMinor: 2000,
+      currency: 'GBP',
+      cancelCutoffHours: 24,
+      timeZone: 'Europe/London',
+      rates: [{ days: [5], from: '18:00', to: '22:00', priceMinor: 3000 }],
+      demandTiers: null,
+      floorBp: 5_000,
+      maxBp: 20_000,
+    };
+
+    function holdsWith(startsAt: Date, terms: VenuePricingTerms) {
+      const facts = {
+        eventId: EVENTS[0],
+        type: 'meetup',
+        status: 'published',
+        state: 'Draft',
+        title: 'League night',
+        organizerUserId: ORGANIZER,
+        venueBusinessId: VENUE,
+        startsAt,
+        durationMin: 120,
+        timezone: 'Europe/London',
+        partySize: 8,
+        themeProductIds: [],
+        venueSetupTypeId: LANES,
+        unitsRequested: 2,
+      };
+      const events = {
+        factsFor: async (eventId: string) => (eventId === EVENTS[0] ? facts : undefined),
+        titlesFor: async () => new Map(),
+      };
+      const offers = {
+        externalBookingUrl: async () => null,
+        instantOffer: async () => ({ instantBook: true, minNoticeHours: 0, tier: 'verified' }),
+        courtPrice: async () => ({
+          unitPriceMinor: terms.baseMinor,
+          currency: 'GBP',
+          cancelCutoffHours: 24,
+        }),
+      };
+      const flags = { isOn: async () => true };
+      const settings: Record<string, unknown> = {
+        'venue.hold_minutes': 10,
+        'venue.instant_book_min_tier': 'verified',
+      };
+      const config = { get: async (key: string) => settings[key] ?? 24 };
+      const prices = new VenueBookingPriceService(dataSource, {
+        termsFor: async () => terms,
+      } as never);
+      const payments = new VenueBookingPaymentService(
+        dataSource,
+        store,
+        { confirmHold: vi.fn(), cancelForEvent: vi.fn() } as never,
+        events as never,
+        offers as never,
+        flags as never,
+        config as never,
+        { checkout: vi.fn(), refund: vi.fn() } as never,
+        { findById: async () => null } as never,
+        { resolveFee: async () => ({ feeAmount: 0, row: null }) } as never,
+        { payableAccount: async () => null } as never,
+        { createTransfer: vi.fn() } as never,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        prices,
+      );
+      const holds = new VenueHoldService(
+        dataSource,
+        store,
+        events as never,
+        offers as never,
+        {
+          unitsOf: async () => LANE_UNITS,
+          laneRules: async () => ({
+            turnaroundMinutes: 0,
+            maxPerUnit: null,
+            adjacency: 'none',
+            bookingModel: 'exclusive',
+          }),
+        } as never,
+        flags as never,
+        config as never,
+        new VenueBookingEvents({ publish: async () => ({}) } as never),
+        payments,
+        undefined,
+        undefined,
+        prices,
+      );
+      return { holds, payments };
+    }
+
+    const charged = async () =>
+      dataSource.query<{ amount_minor: string; units: number; unit_price_minor: string }[]>(
+        `SELECT amount_minor, units, unit_price_minor FROM venue_booking_payments`,
+      );
+    const copied = async () =>
+      dataSource.query<
+        { amount_minor: string; multiplier_bp: number; occupancy_bp: number | null }[]
+      >(`SELECT amount_minor, multiplier_bp, occupancy_bp FROM venue_booking_prices`);
+
+    it('a Friday 19:00 hold charges the higher Friday-evening rate: 2 lanes × 2 h × 30.00', async () => {
+      const { holds } = holdsWith(FRIDAY_19, TERMS);
+      const options = await holds.hold(ORGANIZER, EVENTS[0], {}, new Date());
+      expect(options.price).toMatchObject({ amountMinor: 12_000, locked: true, currency: 'GBP' });
+      expect((await copied()).map((row) => Number(row.amount_minor))).toEqual([12_000]);
+      const [payment] = await charged();
+      expect(Number(payment?.amount_minor)).toBe(12_000);
+      expect(payment?.units).toBe(2);
+      // The average per unit-hour an extension is priced at (q1468).
+      expect(Number(payment?.unit_price_minor)).toBe(3000);
+    });
+
+    it('the same hold on a Wednesday charges the weekday price: 2 × 2 × 20.00', async () => {
+      const { holds } = holdsWith(WEDNESDAY_19, TERMS);
+      await holds.hold(ORGANIZER, EVENTS[0], {}, new Date());
+      expect(Number((await charged())[0]?.amount_minor)).toBe(8_000);
+    });
+
+    it('an offer with no rates charges its single price as today', async () => {
+      const { holds } = holdsWith(FRIDAY_19, { ...TERMS, rates: [] });
+      await holds.hold(ORGANIZER, EVENTS[0], {}, new Date());
+      expect(Number((await charged())[0]?.amount_minor)).toBe(8_000);
+    });
+
+    it('demand: half the lanes already held prices the hold at ×1.5, locked on the booking', async () => {
+      // Another event's accepted booking holds lanes 1 and 2 over the slot.
+      const other = await request(EVENTS[1], { start: FRIDAY_19 });
+      await dataSource.transaction(async (manager) =>
+        store.holdUnits(
+          other,
+          LANE_UNITS.slice(0, 2),
+          { start: FRIDAY_19, end: new Date(FRIDAY_19.getTime() + 2 * HOUR) },
+          null,
+          manager,
+        ),
+      );
+      const terms: VenuePricingTerms = {
+        ...TERMS,
+        rates: [],
+        demandTiers: [{ fromOccupancyPct: 50, multiplierBp: 15_000 }],
+      };
+      const { holds } = holdsWith(FRIDAY_19, terms);
+
+      const quoted = await holds.options(ORGANIZER, EVENTS[0], new Date());
+      expect(quoted.price).toMatchObject({
+        amountMinor: 12_000,
+        multiplierBp: 15_000,
+        demand: true,
+        locked: false,
+      });
+
+      await holds.hold(ORGANIZER, EVENTS[0], {}, new Date());
+      expect(
+        (await copied()).map((row) => [
+          Number(row.amount_minor),
+          Number(row.multiplier_bp),
+          Number(row.occupancy_bp),
+        ]),
+      ).toEqual([[12_000, 15_000, 5_000]]);
+      expect(Number((await charged())[0]?.amount_minor)).toBe(12_000);
+    });
+
+    it('the copy is the price: a later change of rates never reprices the booking', async () => {
+      const { holds } = holdsWith(FRIDAY_19, TERMS);
+      await holds.hold(ORGANIZER, EVENTS[0], {}, new Date());
+      const [booking] = await dataSource.query<{ id: string }[]>(
+        `SELECT id FROM venue_bookings WHERE event_id = $1`,
+        [EVENTS[0]],
+      );
+      const cheaper = new VenueBookingPriceService(dataSource, {
+        termsFor: async () => ({ ...TERMS, rates: [] }),
+      } as never);
+      expect((await cheaper.copyOf(booking!.id))?.quote.amountMinor).toBe(12_000);
+    });
+  });
+
   describe('the migration’s invariants', () => {
     it('allows one active booking per event, and a new one once the first is closed', async () => {
       const first = await request(EVENTS[0]);
@@ -1230,6 +1440,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueDynamicPricing1789016300000().down(runner);
         await new VenueBookingExtensions1789015600000().down(runner);
         await new VenueTournamentLanes1789015210000().down(runner);
         await new VenueTournamentBookings1789015110000().down(runner);
@@ -1262,6 +1473,7 @@ describe('venue bookings', () => {
         await new VenueTournamentBookings1789015110000().up(runner);
         await new VenueTournamentLanes1789015210000().up(runner);
         await new VenueBookingExtensions1789015600000().up(runner);
+        await new VenueDynamicPricing1789016300000().up(runner);
       } finally {
         await runner.release();
       }

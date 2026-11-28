@@ -121,6 +121,7 @@ import {
 } from './venue-booking-extensions.controller.js';
 import { VenueBookingExtensionService } from './venue-booking-extension.service.js';
 import { VenueBookingExtensionStore } from './venue-booking-extension.store.js';
+import { VenueBookingPriceService } from './venue-booking-price.service.js';
 import { VenueLeagueService } from './venue-league.service.js';
 import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
@@ -304,6 +305,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueLeagueService,
     VenueBookingExtensionStore,
     VenueBookingExtensionService,
+    VenueBookingPriceService,
     // TASK-241g · `REV-4`: who verifiably booked a venue, for review labels.
     VenueReviewVerificationSource,
     VenueBookingTriggerListener,

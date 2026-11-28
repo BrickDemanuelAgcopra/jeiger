@@ -65,6 +65,8 @@ import {
   type VenueUnitChoices,
   type VenuePreorderItem,
   type VenueRouting,
+  type VenueCellHold,
+  type VenueSlotQuote,
 } from '@jeiger/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -95,6 +97,7 @@ import { RestaurantStore } from './restaurant.store.js';
 import { ThemeNoticeService } from './theme-notice.service.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingEvents } from './venue-booking.events.js';
+import { VenueBookingPriceService } from './venue-booking-price.service.js';
 import { VenueBookingStore, type VenueBookingFilter } from './venue-booking.store.js';
 import { VenueTeeService, type VenueTeeAsk, type VenueTeePlan } from './venue-tee.service.js';
 
@@ -176,6 +179,8 @@ export class VenueBookingService {
     @Optional() private readonly tee?: VenueTeeService,
     /** TASK-243g: external booking links. Absent in hand-built services: none. */
     @Optional() private readonly offers?: VenueOffersService,
+    /** TASK-243p: an acceptance copies the price onto the booking. Absent: priced at payment. */
+    @Optional() private readonly prices?: VenueBookingPriceService,
   ) {}
 
   /*
@@ -466,6 +471,11 @@ export class VenueBookingService {
     }
     const unitPlan = decision === 'accept' ? await this.unitPlanFor(booking, input) : null;
     const teePlan = decision === 'accept' ? await this.teePlanFor(booking) : null;
+    // TASK-243p: the offer's terms, read before the lock; the price is made under it.
+    const terms =
+      unitPlan === null || this.prices === undefined
+        ? undefined
+        : await this.prices.termsFor(booking.businessId, unitPlan.typeId);
 
     const decided = await this.dataSource.transaction(async (manager) => {
       // The venue lock first, then the row: every acceptance takes them in this
@@ -486,7 +496,22 @@ export class VenueBookingService {
       // see the clock), then the free units under the lock, then the insert the
       // exclusion constraint has the last word on.
       if (unitPlan !== null) {
-        await this.assignUnits(row, unitPlan, input.unitIds, now, manager);
+        const taken = await this.assignUnits(row, unitPlan, input.unitIds, now, manager);
+        // TASK-243p: priced by the occupancy before these units, copied onto the booking.
+        if (terms !== undefined && this.prices !== undefined) {
+          const { quote, occupancyBp } = this.prices.price(
+            terms,
+            {
+              slot: { start: row.slotStart, end: row.slotEnd },
+              cellSlot: taken.slot,
+              units: unitPlan.units,
+              chosenIds: taken.chosenIds,
+              holds: taken.holds,
+            },
+            true,
+          );
+          await this.prices.copy(row, terms, quote, occupancyBp, manager);
+        }
       }
       // TASK-243c: a golf request at a tee time takes its places, or is refused when full.
       if (teePlan !== null && this.tee !== undefined) {
@@ -722,7 +747,12 @@ export class VenueBookingService {
   private async unitPlanFor(
     booking: VenueBookingRow,
     input: VenueBookingDecisionInput,
-  ): Promise<{ units: VenueUnitFacts[]; count: number; rules: VenueLaneRules } | null> {
+  ): Promise<{
+    units: VenueUnitFacts[];
+    count: number;
+    rules: VenueLaneRules;
+    typeId: string;
+  } | null> {
     if (!(await this.flags.isOn('venue_units')) || booking.eventId === null) return null;
     const facts = await this.events.factsFor(booking.eventId);
     const typeId = facts?.venueSetupTypeId ?? null;
@@ -750,7 +780,7 @@ export class VenueBookingService {
         { requested: count, units: units.length },
       );
     }
-    return { units, count, rules };
+    return { units, count, rules, typeId };
   }
 
   /**
@@ -828,7 +858,11 @@ export class VenueBookingService {
     preferred: readonly string[] | undefined,
     now: Date,
     manager: EntityManager,
-  ): Promise<void> {
+  ): Promise<{
+    readonly chosenIds: string[];
+    readonly holds: VenueCellHold[];
+    readonly slot: { readonly start: Date; readonly end: Date };
+  }> {
     // TASK-243b: the cells stay taken through the offer's turnaround.
     const slot = venueHoldSlot(
       { start: row.slotStart, end: row.slotEnd },
@@ -860,6 +894,7 @@ export class VenueBookingService {
       }
       throw error;
     }
+    return { chosenIds: chosen.map((unit) => unit.id), holds, slot };
   }
 
   /*
@@ -886,17 +921,24 @@ export class VenueBookingService {
     const now = new Date();
     const rows = page.items.filter((row) => isActiveVenueBooking(venueBookingStatusAt(row, now)));
     const items = await this.withEventTitles(rows);
+    // TASK-243p: each booking's copied price, by the one rule, where it has one.
+    const prices = await this.prices?.copiesOf(items.map((item) => item.row.id));
     return {
       layout,
-      entries: items.map((item) => ({
-        bookingId: item.row.id,
-        eventTitle: item.eventTitle,
-        status: venueBookingStatusAt(item.row, now),
-        slotStart: item.row.slotStart.toISOString(),
-        slotEnd: item.row.slotEnd.toISOString(),
-        partySize: item.row.partySize,
-        unitIds: [...(item.unitIds ?? [])],
-      })),
+      entries: items.map((item) =>
+        Object.assign(
+          {
+            bookingId: item.row.id,
+            eventTitle: item.eventTitle,
+            status: venueBookingStatusAt(item.row, now),
+            slotStart: item.row.slotStart.toISOString(),
+            slotEnd: item.row.slotEnd.toISOString(),
+            partySize: item.row.partySize,
+            unitIds: [...(item.unitIds ?? [])],
+          },
+          withPrice(prices?.get(item.row.id)?.quote),
+        ),
+      ),
     };
   }
 
@@ -1169,4 +1211,9 @@ function decisionLine(
         ? 'The venue declined this request.'
         : `The venue proposed ${proposal ?? 'another time'} instead.`;
   return notes === null ? head : `${head}\n${notes}`;
+}
+
+/** TASK-243p: a calendar entry's copied price, present only when there is one. */
+function withPrice(price: VenueSlotQuote | undefined): { price?: VenueSlotQuote } {
+  return price === undefined ? {} : { price };
 }

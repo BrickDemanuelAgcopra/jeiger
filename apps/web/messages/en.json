@@ -2526,7 +2526,15 @@
       "line": "{quantity} × {name} at {price}: {amount}",
       "linePerPerson": "{quantity, plural, one {# person} other {# people}} × {name} at {price}: {amount}",
       "owedQuote": "{amount} now: the deposit on the venue's quote of {total}.",
-      "owedPlayers": "{amount} for the round: {units, plural, one {# player} other {# players}} × {price} each."
+      "owedPlayers": "{amount} for the round: {units, plural, one {# player} other {# players}} × {price} each.",
+      "owedDynamic": "{amount} for the courts: {units, plural, one {# court} other {# courts}} × {hours} h, priced for this time of day and demand when you held them."
+    },
+    "venuePrice": {
+      "quote": "{amount} for {units, plural, one {# unit} other {# units}} × {hours} h at this time.",
+      "locked": "{amount} for {units, plural, one {# unit} other {# units}} × {hours} h — the price is fixed now that they are held.",
+      "segment": "{from}–{to}: {price} an hour",
+      "demand": "× {multiplier} for demand: this slot is filling up.",
+      "mayChange": "This venue prices by demand, so the price may change until you hold it."
     }
   },
   "messages": {

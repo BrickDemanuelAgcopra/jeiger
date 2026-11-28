@@ -41,6 +41,7 @@ import {
   VenueTeeHolesSchema,
   VenueTeeNineSchema,
 } from './venue-tee-sheets.js';
+import { VenueSlotQuoteSchema } from './venue-pricing.js';
 import { VenueBookingUrlSchema } from './venue-types.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
@@ -487,6 +488,8 @@ export const VenueCalendarEntrySchema = z
     partySize: z.int().min(1),
     /** The units it holds; empty for a booking accepted before units existed. */
     unitIds: z.array(IdSchema),
+    /** TASK-243p: the price copied onto the booking when it was held or accepted, if one was. */
+    price: VenueSlotQuoteSchema.optional(),
   })
   .strict();
 export type VenueCalendarEntry = z.infer<typeof VenueCalendarEntrySchema>;
@@ -602,6 +605,13 @@ export const VenueHoldOptionsSchema = z
     extras: VenueExtraHoldOptionsSchema.optional(),
     /** TASK-243g: the venue's own booking page, present only with the `external` refusal. */
     externalBookingUrl: VenueBookingUrlSchema.optional(),
+    /**
+     * TASK-243p: what the courts or lanes cost for the event's slot, by the one
+     * price rule (`venueSlotPrice`) — the held booking's copy once held
+     * (`locked`), else a quote. Present only while `venue_dynamic_pricing` is on
+     * and the offer is priced.
+     */
+    price: VenueSlotQuoteSchema.optional(),
   })
   .strict();
 export type VenueHoldOptions = z.infer<typeof VenueHoldOptionsSchema>;
@@ -693,9 +703,13 @@ export const VenueFacilityPaymentSchema = z
     /**
      * TASK-243c: `player` when priced per player (a tee time: `units` places ×
      * `unitPriceMinor`, no hours); TASK-243e: `quote` when it is what an
-     * accepted quote asks; absent for units × hours.
+     * accepted quote asks; TASK-243p: `dynamic` when the courts were priced by
+     * time of day or demand (`price` says how; `unitPriceMinor` is then the
+     * average per unit-hour); absent for units × hours.
      */
-    basis: z.enum(['player', 'quote']).optional(),
+    basis: z.enum(['player', 'quote', 'dynamic']).optional(),
+    /** TASK-243p: with `basis: dynamic`, the price copied onto the booking when it was held. */
+    price: VenueSlotQuoteSchema.optional(),
     /** TASK-243e: with `basis: quote`, what the accepted quote comes to (the amount is its deposit or whole). */
     quoteTotalMinor: z.int().min(0).optional(),
     /**

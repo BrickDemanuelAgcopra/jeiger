@@ -763,6 +763,19 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_dynamic_pricing',
+    description:
+      'Dynamic venue pricing (TASK-243p): a venue prices an offer by day and time (peak and ' +
+      'off-peak rates in its own zone) and, opted in per offer, by demand (a multiplier from how ' +
+      'many of its units are already held for the slot, clamped by config). One contracts rule ' +
+      'prices the hold, the accepted request, the facility payment and the quote, and the price ' +
+      'is copied onto the booking when held. Off: the pricing routes are refused and every ' +
+      'booking is priced at the single unit price, as before.',
+    source:
+      'PRD RST-6, RST-7, MON-3; PRD §12 q1465–q1469; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_session_extensions',
     description:
       'Session extensions (TASK-243o): the organizer or the venue extends an accepted lane or ' +

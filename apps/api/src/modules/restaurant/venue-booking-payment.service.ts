@@ -45,6 +45,7 @@ import {
   type VenueExtensionPayment,
   type VenueFacilityPayment,
   type VenuePaymentLine,
+  type VenueSlotQuote,
 } from '@jeiger/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -74,6 +75,7 @@ import type { VenueBookingRow } from './entities/venue-booking.entity.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
+import { VenueBookingPriceService, venuePriceIsDynamic } from './venue-booking-price.service.js';
 import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueQuoteStore } from './venue-quote.store.js';
 import { VenueBookingService } from './venue-booking.service.js';
@@ -121,6 +123,11 @@ export class VenueBookingPaymentService implements OnModuleInit {
     @Optional() private readonly quotes?: VenueQuoteStore,
     /** TASK-243m: a league week is due at its charge instant. */
     @Optional() private readonly leagues?: VenueLeagueStore,
+    /**
+     * TASK-243p: the price copied onto the booking when it was held, or copied
+     * now by the same rule. Absent in hand-built services: units × hours × price.
+     */
+    @Optional() private readonly prices?: VenueBookingPriceService,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -251,6 +258,11 @@ export class VenueBookingPaymentService implements OnModuleInit {
           : venuePricedUnits(unitIds, layout),
     );
     const durationMin = minutesOf(booking);
+    // TASK-243p: the booking's copied price is what it costs — never priced again.
+    const dynamic = await this.dynamicPrice(booking, typeId, units);
+    if (dynamic !== undefined) {
+      return { ...dynamic, cancelCutoffHours: price.cancelCutoffHours };
+    }
     const amount = venueFacilityAmount({
       unitPriceMinor: price.unitPriceMinor,
       units,
@@ -264,6 +276,64 @@ export class VenueBookingPaymentService implements OnModuleInit {
       currency: price.currency,
       cancelCutoffHours: price.cancelCutoffHours,
     };
+  }
+
+  /**
+   * TASK-243p: the booking's price by the one rule — its copy when it has one
+   * (made at the hold or the acceptance), else copied now with no demand (a
+   * booking taken before the flag, or by a venue without units). `undefined`
+   * while `venue_dynamic_pricing` is off and nothing was copied.
+   */
+  private async dynamicPrice(
+    booking: VenueBookingRow,
+    typeId: string,
+    units: number,
+  ): Promise<
+    | {
+        readonly units: number;
+        readonly durationMin: number;
+        readonly unitPriceMinor: number;
+        readonly amount: number;
+        readonly currency: string;
+      }
+    | undefined
+  > {
+    if (this.prices === undefined) return undefined;
+    let copied = await this.prices.copyOf(booking.id);
+    if (copied === null) {
+      const terms = await this.prices.termsFor(booking.businessId, typeId);
+      if (terms === undefined) return undefined;
+      const quote = this.prices.quote(
+        terms,
+        { start: booking.slotStart, end: booking.slotEnd },
+        units,
+        null,
+        true,
+      );
+      await this.prices.copy(booking, terms, quote, null);
+      copied = (await this.prices.copyOf(booking.id)) ?? {
+        quote,
+        baseMinor: terms.baseMinor,
+        cancelCutoffHours: terms.cancelCutoffHours,
+      };
+    }
+    const { quote } = copied;
+    return {
+      units: quote.units,
+      durationMin: quote.durationMin,
+      // The average per unit-hour where the price moved (an extension is priced at it, q1468).
+      unitPriceMinor: venuePriceIsDynamic(copied)
+        ? Math.round((quote.amountMinor * 60) / (quote.units * quote.durationMin))
+        : copied.baseMinor,
+      amount: quote.amountMinor,
+      currency: quote.currency,
+    };
+  }
+
+  /** TASK-243p: the copied price a payment's view explains, when it moved with time or demand. */
+  private async dynamicOf(bookingId: string): Promise<VenueSlotQuote | null> {
+    const copied = await this.prices?.copyOf(bookingId);
+    return copied != null && venuePriceIsDynamic(copied) ? copied.quote : null;
   }
 
   /** Write the booking's due payment once (a redelivery finds the row it wrote). */
@@ -405,6 +475,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
       await this.perPlayer(row.bookingId),
       await this.linesOf(row.bookingId),
       await this.quoteTotalOf(row.bookingId),
+      await this.dynamicOf(row.bookingId),
     );
   }
 
@@ -460,6 +531,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
         await this.perPlayer(row.bookingId),
         await this.linesOf(row.bookingId),
         await this.quoteTotalOf(row.bookingId),
+        await this.dynamicOf(row.bookingId),
       );
     } catch (error) {
       if (error instanceof VenueBookingBillingRejectedError) {
@@ -846,9 +918,13 @@ function view(
   perPlayer = false,
   lines: readonly VenuePaymentLine[] = [],
   quoteTotalMinor: number | null = null,
+  dynamic: VenueSlotQuote | null = null,
 ): VenueFacilityPayment {
   return {
     ...(perPlayer ? { basis: 'player' as const } : {}),
+    ...(dynamic === null || perPlayer || quoteTotalMinor !== null
+      ? {}
+      : { basis: 'dynamic' as const, price: dynamic }),
     ...(quoteTotalMinor === null ? {} : { basis: 'quote' as const, quoteTotalMinor }),
     ...(lines.length === 0 ? {} : { lines: [...lines] }),
     id: row.id,

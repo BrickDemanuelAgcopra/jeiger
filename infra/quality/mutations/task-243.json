@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a–o mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a–p mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -432,6 +432,42 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-booking-extension.test.ts"
+    },
+    {
+      "id": "pricing-demand-clamp",
+      "file": "packages/contracts/src/venue-pricing.ts",
+      "find": "  return Math.min(maxBp, Math.max(floorBp, raw));",
+      "replace": "  return raw;",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-pricing.test.ts"
+    },
+    {
+      "id": "pricing-offset-per-quarter",
+      "file": "packages/contracts/src/venue-pricing.ts",
+      "find": "    if (index === 0 || (instant / MINUTE_MS) % QUARTER_MINUTES === 0) {",
+      "replace": "    if (index === 0) {",
+      "package": "@jeiger/contracts",
+      "runner": "vitest",
+      "test": "test/venue-pricing.test.ts"
+    },
+    {
+      "id": "pricing-hold-copies-price",
+      "file": "apps/api/src/modules/restaurant/venue-hold.service.ts",
+      "find": "          await this.prices.copy(row, terms, quote, occupancyBp, manager);",
+      "replace": "          void [quote, occupancyBp];",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-dynamic-pricing.test.ts"
+    },
+    {
+      "id": "pricing-occupancy-counts-held",
+      "file": "apps/api/src/modules/restaurant/venue-booking-price.service.ts",
+      "find": "            input.units.length - freeVenueUnits(input.units, input.holds, input.cellSlot).length,",
+      "replace": "            0,",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-dynamic-pricing.test.ts"
     }
   ]
 }

@@ -18,6 +18,7 @@ import {
   VenueModeSchema,
   VenueOffersViewSchema,
   VenueExtrasViewSchema,
+  VenueOfferPricingSchema,
   VenueTeeSheetViewSchema,
   type BusinessSchedule,
   type CustomCta,
@@ -29,6 +30,7 @@ import {
   type VenueMode,
   type VenueOffersView,
   type VenueExtrasView,
+  type VenueOfferPricing,
   type VenueTeeSheetView,
 } from '@jeiger/contracts';
 
@@ -194,6 +196,17 @@ export interface SubmissionView {
 /** Everything this account has submitted — `/start`'s "My submissions". */
 export async function mySubmissions(): Promise<ReadResult<{ items: SubmissionView[] }>> {
   return readApi<{ items: SubmissionView[] }>('/businesses/submissions/mine');
+}
+
+/** TASK-243p: an offer's day-and-time rates and demand tiers. */
+export async function venuePricing(
+  businessId: string,
+  venueTypeId: string,
+): Promise<ReadResult<VenueOfferPricing>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-pricing/${encodeURIComponent(venueTypeId)}`,
+    VenueOfferPricingSchema,
+  );
 }
 
 /** TASK-243d: an offer's priced extras. */

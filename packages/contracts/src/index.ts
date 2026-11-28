@@ -81,6 +81,7 @@ export * from './venue-booking.js';
 export * from './venue-extensions.js';
 export * from './venue-extras.js';
 export * from './venue-leagues.js';
+export * from './venue-pricing.js';
 export * from './tournament-rulesets.js';
 export * from './tournament-draws.js';
 export * from './tournament-standings.js';

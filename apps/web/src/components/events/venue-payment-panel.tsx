@@ -79,12 +79,18 @@ export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Elem
                 units: payment.units,
                 price: money(payment.unitPriceMinor),
               })
-            : t('owed', {
-                amount: money(payment.amountMinor),
-                units: payment.units,
-                hours,
-                price: money(payment.unitPriceMinor),
-              })}
+            : payment.basis === 'dynamic'
+              ? t('owedDynamic', {
+                  amount: money(payment.amountMinor),
+                  units: payment.units,
+                  hours,
+                })
+              : t('owed', {
+                  amount: money(payment.amountMinor),
+                  units: payment.units,
+                  hours,
+                  price: money(payment.unitPriceMinor),
+                })}
       </p>
       {payment.lines === undefined || payment.lines.length === 0 ? null : (
         <ul className="flex flex-col gap-1 text-sm" data-testid="venue-payment-lines">

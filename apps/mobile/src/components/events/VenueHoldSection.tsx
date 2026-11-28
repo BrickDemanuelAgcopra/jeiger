@@ -13,23 +13,42 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, type TextStyle } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { useFocusEffect } from 'expo-router';
-import type { VenueFacilityPayment, VenueHoldOptions } from '@jeiger/contracts';
+import type { VenueFacilityPayment, VenueHoldOptions, VenueSlotQuote } from '@jeiger/contracts';
 import { Button, formatMoney, Tag, useTheme } from '@jeiger/ui-native';
 
 import { ApiError } from '@/lib/api/client';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
 import { siteBaseUrl } from '@/lib/env';
-import { holdTimeLeft, VENUE_HOLD_REFUSAL_TEXT } from '@/lib/venue-details';
+import { holdTimeLeft, VENUE_HOLD_REFUSAL_TEXT, venueSlotPriceLines } from '@/lib/venue-details';
 
 interface Read {
   readonly hold: VenueHoldOptions | null;
   readonly payment: VenueFacilityPayment | null;
   /** The instant the section read the API, for the time left. */
   readonly at: number;
+}
+
+/** TASK-243p: the slot's price as the API priced it — one line per fact. */
+function SlotPrice({
+  price,
+  style,
+}: {
+  readonly price: VenueSlotQuote;
+  readonly style: TextStyle;
+}): React.JSX.Element {
+  return (
+    <View testID="venue-slot-price">
+      {venueSlotPriceLines(price, (minor) => formatMoney(minor, price.currency)).map((line) => (
+        <Text key={line} style={style}>
+          {line}
+        </Text>
+      ))}
+    </View>
+  );
 }
 
 /** The web page that takes the card for the courts. */
@@ -152,6 +171,7 @@ export function VenueHoldSection({
                     : `${String(hold.tee.held.places)} place${hold.tee.held.places === 1 ? '' : 's'} at the tee time${hold.tee.held.exclusive ? ', the whole tee time' : ''}`
                 }. ${holdTimeLeft(hold.hold.expiresAt, at)} left when you opened this.`}
               </Text>
+              {hold.price === undefined ? null : <SlotPrice price={hold.price} style={muted} />}
               <Text style={muted}>
                 Send the invitations before the hold runs out to confirm it. If it runs out, the
                 venue is asked as usual.
@@ -192,6 +212,7 @@ export function VenueHoldSection({
                   </Tag>
                 ))}
               </View>
+              {hold.price === undefined ? null : <SlotPrice price={hold.price} style={muted} />}
               <Text style={muted}>Tick none to take the first free ones.</Text>
               {locked ? null : (
                 <Button
@@ -251,7 +272,9 @@ export function VenueHoldSection({
                   ? `${formatMoney(payment.amountMinor, payment.currency)} now: the deposit on the venue’s quote of ${formatMoney(payment.quoteTotalMinor ?? payment.amountMinor, payment.currency)}.`
                   : payment.basis === 'player'
                     ? `${formatMoney(payment.amountMinor, payment.currency)} for the round: ${String(payment.units)} player${payment.units === 1 ? '' : 's'} × ${formatMoney(payment.unitPriceMinor, payment.currency)} each.`
-                    : `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
+                    : payment.basis === 'dynamic'
+                      ? `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h, priced for this time of day and demand when you held them.`
+                      : `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
               </Text>
               {(payment.lines ?? []).map((line) => (
                 <Text key={line.name} style={muted} testID="venue-payment-line">

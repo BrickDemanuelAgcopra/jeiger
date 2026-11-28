@@ -33,9 +33,11 @@ import {
   venueHoldSlot,
   venueTierAtLeast,
   venueUnitsNeeded,
+  type VenueCellHold,
   type VenueHoldOptions,
   type VenueHoldRefusal,
   type VenueHoldWrite,
+  type VenueSlotQuote,
 } from '@jeiger/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -60,6 +62,7 @@ import {
 } from './venue-booking-extras.service.js';
 import { VenueBookingEvents } from './venue-booking.events.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
+import { VenueBookingPriceService } from './venue-booking-price.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
 import { VenueTeeService, type VenueTeePlan } from './venue-tee.service.js';
 
@@ -107,6 +110,11 @@ export class VenueHoldService {
     @Optional() private readonly tee?: VenueTeeService,
     /** TASK-243d: priced extras taken with a hold. Absent in hand-built services: none are. */
     @Optional() private readonly extras?: VenueBookingExtrasService,
+    /**
+     * TASK-243p: the one price rule — the quote the panel shows, and the price
+     * copied onto the hold. Absent in hand-built services: priced as before.
+     */
+    @Optional() private readonly prices?: VenueBookingPriceService,
   ) {}
 
   /** May this event hold its venue now, what is free for its slot, and the hold it has. */
@@ -217,10 +225,24 @@ export class VenueHoldService {
     const free = freeVenueUnits(planned.units, foreign, planned.cellSlot);
     const blocked = active !== null && live === null && active.status !== 'held';
     // TASK-243b: enough free units, and neighbouring ones when the offer requires it.
-    const fits =
-      pickVenueUnits(planned.units, foreign, planned.cellSlot, planned.count, undefined, {
+    const picked = pickVenueUnits(
+      planned.units,
+      foreign,
+      planned.cellSlot,
+      planned.count,
+      undefined,
+      {
         adjacency: planned.rules.adjacency,
-      }) !== null;
+      },
+    );
+    const fits = picked !== null;
+    // TASK-243p: the held booking's copied price, else a quote by the same rule.
+    const price =
+      live !== null
+        ? ((await this.prices?.copyOf(live.id))?.quote ?? undefined)
+        : picked === null
+          ? undefined
+          : await this.quoteFor(planned, picked, foreign);
     const refusal: VenueHoldRefusal | null = blocked
       ? 'already_booked'
       : !fits
@@ -233,7 +255,31 @@ export class VenueHoldService {
       unitsRequested: planned.count,
       freeUnits: free.map((unit) => ({ id: unit.id, label: unit.label })),
       hold: live === null ? null : await this.holdView(live),
+      ...(price === undefined ? {} : { price }),
     };
+  }
+
+  /** TASK-243p: what the picked units would cost now — a quote, never a promise. */
+  private async quoteFor(
+    planned: Plan,
+    picked: readonly VenueUnitFacts[],
+    holds: readonly VenueCellHold[],
+  ): Promise<VenueSlotQuote | undefined> {
+    const typeId = planned.facts.venueSetupTypeId ?? null;
+    if (this.prices === undefined || typeId === null) return undefined;
+    const terms = await this.prices.termsFor(planned.venueId, typeId);
+    if (terms === undefined) return undefined;
+    return this.prices.price(
+      terms,
+      {
+        slot: planned.slot,
+        cellSlot: planned.cellSlot,
+        units: planned.units,
+        chosenIds: picked.map((unit) => unit.id),
+        holds,
+      },
+      false,
+    ).quote;
   }
 
   /** Hold the units (the venue's first free ones, or `unitIds`) for the hold window. */
@@ -259,6 +305,12 @@ export class VenueHoldService {
           ? input.unitIds.length
           : Math.max(input.unitIds.length, planned.count);
     const expiresAt = new Date(now.getTime() + holdMinutes * MS_PER_MINUTE);
+    // TASK-243p: the offer's terms, read before the lock; the price is made under it.
+    const typeId = facts.venueSetupTypeId ?? null;
+    const terms =
+      this.prices === undefined || typeId === null
+        ? undefined
+        : await this.prices.termsFor(planned.venueId, typeId);
 
     let held: VenueBookingRow;
     try {
@@ -294,6 +346,22 @@ export class VenueHoldService {
           expiresAt,
           manager,
         );
+        // TASK-243p: priced by the occupancy read under the lock, before these
+        // units are taken, and copied onto the hold: what it is charged.
+        if (terms !== undefined && this.prices !== undefined) {
+          const { quote, occupancyBp } = this.prices.price(
+            terms,
+            {
+              slot: planned.slot,
+              cellSlot: planned.cellSlot,
+              units: planned.units,
+              chosenIds: chosen.map((unit) => unit.id),
+              holds,
+            },
+            true,
+          );
+          await this.prices.copy(row, terms, quote, occupancyBp, manager);
+        }
         await this.store.holdUnits(row, chosen, planned.cellSlot, expiresAt, manager);
         await this.takeExtras(row, facts, input, now, manager);
         return row;

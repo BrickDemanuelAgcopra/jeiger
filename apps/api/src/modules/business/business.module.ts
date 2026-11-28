@@ -190,6 +190,8 @@ import { BusinessTeeSheetsController } from './venue/tee-sheets.controller.js';
 import { TeeSheetsService } from './venue/tee-sheets.service.js';
 import { BusinessVenueExtrasController } from './venue/venue-extras.controller.js';
 import { VenueExtrasService } from './venue/venue-extras.service.js';
+import { BusinessVenuePricingController } from './venue/venue-pricing.controller.js';
+import { VenuePricingService } from './venue/venue-pricing.service.js';
 import { VenueSpaceRow, VenueUnitRow } from './venue/venue-unit.entity.js';
 import { VenueUnitsService } from './venue/venue-units.service.js';
 import {
@@ -343,6 +345,7 @@ export class BusinessModule {
         // TASK-243c · `RST-7`: a golf offer's tee sheet and blocks.
         BusinessTeeSheetsController,
         BusinessVenueExtrasController,
+        BusinessVenuePricingController,
       ],
       providers: [
         // P89 · `ANA-1`: this module's daily figures, registered with `AnalyticsSourceRegistry`.
@@ -368,6 +371,7 @@ export class BusinessModule {
         VenueUnitsService,
         TeeSheetsService,
         VenueExtrasService,
+        VenuePricingService,
         BusinessActivityService,
         ProductStore,
         ProductLikeStore,
@@ -538,6 +542,7 @@ export class BusinessModule {
         VenueUnitsService,
         TeeSheetsService,
         VenueExtrasService,
+        VenuePricingService,
         HoursService,
         ProductService,
         PRODUCT_FEED,

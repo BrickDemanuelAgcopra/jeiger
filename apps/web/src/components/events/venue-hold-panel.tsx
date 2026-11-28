@@ -37,6 +37,7 @@ import type {
 import { holdEventVenue, releaseEventVenueHold } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { EventFormError } from '@/components/events/event-form-error';
+import { VenueSlotPrice } from '@/components/events/venue-slot-price';
 import { useKeptForm } from '@/components/forms/kept-form';
 
 export interface VenueHoldPanelProps {
@@ -125,6 +126,9 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
             })}
           </p>
           {tee?.held == null ? null : <TeeHeldRoute held={tee.held} timeOf={timeOf} />}
+          {options.price === undefined ? null : (
+            <VenueSlotPrice price={options.price} timezone={timezone} />
+          )}
           {options.extras === undefined || options.extras.held.length === 0 ? null : (
             <p className="text-sm" data-testid="venue-hold-extras-held">
               {t('extras.held', {
@@ -201,6 +205,9 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
           <p className="text-sm text-foreground-muted">
             {t('available', { count: options.unitsRequested, minutes: options.holdMinutes })}
           </p>
+          {options.price === undefined ? null : (
+            <VenueSlotPrice price={options.price} timezone={timezone} />
+          )}
           <fieldset className="flex flex-wrap gap-3" disabled={locked}>
             <legend className="sr-only">{t('choose', { count: options.unitsRequested })}</legend>
             {options.freeUnits.map((unit) => (

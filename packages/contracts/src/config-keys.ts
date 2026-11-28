@@ -449,6 +449,28 @@ const eventKeys = [
       'How long an instant booking holds the courts before Send (or the facility payment) confirms it.',
   }),
   define({
+    key: 'venue.demand_multiplier_max_bp',
+    schema: z.int().min(10_000).max(100_000),
+    // ×2: a full slot never costs more than twice its rate.
+    default: 20_000,
+    scope: 'global',
+    source:
+      'PRD RST-7, MON-3, §12 q1467 — working default (TASK-243p, owner 2026-11-27: clamped by a platform max)',
+    description:
+      'The highest demand multiplier any venue may charge, in basis points (10000 = ×1). A venue tier above it is charged at it.',
+  }),
+  define({
+    key: 'venue.demand_multiplier_floor_bp',
+    schema: z.int().min(1).max(10_000),
+    // ×0.5: an empty slot may be discounted to half its rate, no further.
+    default: 5_000,
+    scope: 'global',
+    source:
+      'PRD RST-7, MON-3, §12 q1467 — working default (TASK-243p, owner 2026-11-27: clamped by a platform floor)',
+    description:
+      'The lowest demand multiplier any venue may charge, in basis points (10000 = ×1). A venue tier below it is charged at it.',
+  }),
+  define({
     key: 'venue.payment_due_hours',
     schema: z.int().min(1).max(168),
     default: 24,

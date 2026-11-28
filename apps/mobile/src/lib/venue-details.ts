@@ -16,6 +16,7 @@ import type {
   VenueFieldDef,
   VenueHoldRefusal,
   VenueResult,
+  VenueSlotQuote,
   VenueTier,
   VenueTypeSummary,
 } from '@jeiger/contracts';
@@ -162,4 +163,35 @@ export const VENUE_HOLD_REFUSAL_TEXT = {
 export function holdTimeLeft(expiresAt: string, now: number): string {
   const left = Math.max(0, Math.floor((Date.parse(expiresAt) - now) / 1000));
   return `${String(Math.floor(left / 60))}:${String(left % 60).padStart(2, '0')}`;
+}
+
+/**
+ * TASK-243p (`RST-6`, `RST-7`, `MON-3`): the lines the hold section shows for
+ * the slot's price, which the API priced by the one contracts rule — the
+ * amount, each run of minutes at one price in the venue's own time, any demand
+ * multiplier, and whether it may still change. Nothing here computes a price.
+ */
+export function venueSlotPriceLines(
+  price: VenueSlotQuote,
+  money: (minor: number) => string,
+): string[] {
+  const units = `${String(price.units)} unit${price.units === 1 ? '' : 's'}`;
+  const hours = String(Math.round((price.durationMin / 60) * 100) / 100);
+  const lines = [
+    price.locked
+      ? `${money(price.amountMinor)} for ${units} × ${hours} h — the price is fixed now that they are held.`
+      : `${money(price.amountMinor)} for ${units} × ${hours} h at this time.`,
+  ];
+  if (price.segments.length > 1 || price.multiplierBp !== 10_000) {
+    for (const segment of price.segments) {
+      lines.push(`${String(segment.minutes)} min at ${money(segment.priceMinor)} an hour`);
+    }
+  }
+  if (price.multiplierBp !== 10_000) {
+    lines.push(`× ${String(price.multiplierBp / 10_000)} for demand: this slot is filling up.`);
+  }
+  if (price.demand && !price.locked) {
+    lines.push('This venue prices by demand, so the price may change until you hold it.');
+  }
+  return lines;
 }
