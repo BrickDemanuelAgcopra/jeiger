@@ -649,14 +649,20 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
   }
 
   it('leaves exactly one of six racing players holding the last paid place (TASK-244c)', async () => {
-    const t = await openDivision({ entryKind: 'singles', capacity: 1, entryFeeMinor: 2500 });
+    // A division holds at least two (`tournament_divisions_capacity_check`, the
+    // contract's `capacity: min(2)`), so one place is taken before the race.
+    const t = await openDivision({ entryKind: 'singles', capacity: 2, entryFeeMinor: 2500 });
+    const early = await registration.register(entrant(randomUUID()), t.id, t.divisionId, {}, NOW);
+    expect(early.admission).toBe('pending_payment');
     const answers = await Promise.allSettled(
       Array.from({ length: 6 }, async () =>
         registration.register(entrant(randomUUID()), t.id, t.divisionId, {}, NOW),
       ),
     );
     expect(answers.every((answer) => answer.status === 'fulfilled')).toBe(true);
-    const entries = await store.entriesOfDivision(store.pool, t.divisionId);
+    const entries = (await store.entriesOfDivision(store.pool, t.divisionId)).filter(
+      (entry) => entry.id !== early.id,
+    );
     const holding = entries.filter((entry) => entry.admission === 'pending_payment');
     expect(holding).toHaveLength(1);
     expect(entries.filter((entry) => entry.admission === 'waitlisted')).toHaveLength(5);
@@ -664,8 +670,11 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
   });
 
   it('refunds a card payment that lands after its hold lapsed, never overfilling (TASK-244c)', async () => {
-    const t = await openDivision({ entryKind: 'singles', capacity: 1, entryFeeMinor: 2500 });
-    const [ana, ben] = [randomUUID(), randomUUID()];
+    // Capacity two (the CHECK's floor), the other place confirmed by a paid entry.
+    const t = await openDivision({ entryKind: 'singles', capacity: 2, entryFeeMinor: 2500 });
+    const [ana, ben, cal] = [randomUUID(), randomUUID(), randomUUID()];
+    const paid = await registration.register(entrant(cal), t.id, t.divisionId, {}, NOW);
+    await payByCard(cal, t.id, paid.id, NOW);
     const first = await registration.register(entrant(ana), t.id, t.divisionId, {}, NOW);
     const checkout = await payments.checkout(entrant(ana), t.id, first.id, NOW);
     const charge = (await store.paymentById(store.pool, checkout.paymentId))?.transactionId ?? '';
@@ -682,7 +691,8 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     const entries = await store.entriesOfDivision(store.pool, t.divisionId);
     expect(
       entries.filter((entry) => ['pending_payment', 'confirmed'].includes(entry.admission)),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
+    expect(entries.find((entry) => entry.id === first.id)?.admission).not.toBe('confirmed');
   });
 
   it('confirms a paid doubles entry only when both shares are paid (TASK-244c)', async () => {
@@ -3145,9 +3155,11 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     });
     // The database itself refuses another booking on lane 4 inside the window.
     const [other] = (await dataSource.query(
+      // An accepted booking blocks capacity (`venue_bookings_capacity_check`).
       `INSERT INTO venue_bookings (event_id, tournament_id, business_id, slot_start, slot_end,
-                                   party_size, status)
-       VALUES (NULL, $1, $2, '2027-03-02T19:00:00Z', '2027-03-02T20:00:00Z', 2, 'accepted')
+                                   party_size, status, capacity_blocked, decided_at)
+       VALUES (NULL, $1, $2, '2027-03-02T19:00:00Z', '2027-03-02T20:00:00Z', 2, 'accepted',
+               true, now())
        RETURNING id`,
       [randomUUID(), business],
     )) as { id: string }[];
