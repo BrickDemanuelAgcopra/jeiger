@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-243a–m mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
+  "$comment": "TASK-243a–o mutation checks (golf and bowling, ADR-181). Each entry breaks one guard; the named test must then FAIL. Run by .github/workflows/mutation.yml through infra/quality/mutation-check.mjs — never on the owner's PC (tests run on CI only, owner 2026-10-25).",
   "mutations": [
     {
       "id": "contiguous-run-span",
@@ -405,6 +405,33 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-league.test.ts"
+    },
+    {
+      "id": "extension-ended-refused",
+      "file": "apps/api/src/modules/restaurant/venue-booking-extension.service.ts",
+      "find": "        if (row.slotEnd.getTime() <= now.getTime()) throw new VenueExtensionRefusedError('ended');",
+      "replace": "        if (row.slotEnd.getTime() < 0) throw new VenueExtensionRefusedError('ended');",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-booking-extension.test.ts"
+    },
+    {
+      "id": "extension-matches-bounded",
+      "file": "apps/api/src/modules/restaurant/venue-booking.service.ts",
+      "find": "  return eventEnd <= bookingEnd && eventEnd >= bookingEnd - extendedMin * MS_PER_MINUTE;",
+      "replace": "  return eventEnd <= bookingEnd;",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-booking-extension.test.ts"
+    },
+    {
+      "id": "extension-in-flight-owed",
+      "file": "apps/api/src/modules/restaurant/venue-booking-payment.service.ts",
+      "find": "    if (row.status === 'due' && row.transactionId === null) {",
+      "replace": "    if (row.status === 'due') {",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-booking-extension.test.ts"
     }
   ]
 }

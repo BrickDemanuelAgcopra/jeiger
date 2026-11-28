@@ -350,6 +350,49 @@ export class FakeVenueBookingStore {
   async keepCells(bookingId: string): Promise<void> {
     for (const cell of this.cells) if (cell.bookingId === bookingId) cell.expiresAt = null;
   }
+
+  /* TASK-243o: session extensions. */
+
+  /** Minutes each booking was extended by, as `venue_booking_extensions` sums them. */
+  readonly extended = new Map<string, number>();
+  /** Bookings holding tee-time places. */
+  readonly teePlaces = new Set<string>();
+
+  /** The constraint's judgement, row by row: another booking's hold on the cell refuses (23P01). */
+  async extendCells(bookingId: string, minutes: number): Promise<number> {
+    const own = this.cells.filter((hold) => hold.bookingId === bookingId);
+    for (const hold of own) {
+      const end = new Date(hold.end.getTime() + minutes * 60_000);
+      if (
+        this.cells.some(
+          (other) =>
+            other.bookingId !== bookingId &&
+            other.key === hold.key &&
+            other.start < end &&
+            other.end > hold.start,
+        )
+      ) {
+        throw Object.assign(new Error('conflicting key value violates exclusion constraint'), {
+          code: '23P01',
+        });
+      }
+    }
+    for (const hold of own) hold.end = new Date(hold.end.getTime() + minutes * 60_000);
+    return own.length;
+  }
+
+  async extendSlot(bookingId: string, slotEnd: Date): Promise<void> {
+    const row = this.rows.get(bookingId);
+    if (row !== undefined) row.slotEnd = slotEnd;
+  }
+
+  async holdsTeePlaces(bookingId: string): Promise<boolean> {
+    return this.teePlaces.has(bookingId);
+  }
+
+  async extendedMinutes(bookingId: string): Promise<number> {
+    return this.extended.get(bookingId) ?? 0;
+  }
 }
 
 function isActive(status: VenueBookingStatus): boolean {

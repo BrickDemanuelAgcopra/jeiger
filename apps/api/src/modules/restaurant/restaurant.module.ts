@@ -115,6 +115,12 @@ import {
 import { VenueHoldService } from './venue-hold.service.js';
 import { EventVenuePaymentController } from './event-venue-payment.controller.js';
 import { EventVenueLeagueController } from './event-venue-league.controller.js';
+import {
+  BusinessVenueExtensionsController,
+  EventVenueExtensionsController,
+} from './venue-booking-extensions.controller.js';
+import { VenueBookingExtensionService } from './venue-booking-extension.service.js';
+import { VenueBookingExtensionStore } from './venue-booking-extension.store.js';
 import { VenueLeagueService } from './venue-league.service.js';
 import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
@@ -186,6 +192,9 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     EventVenuePaymentController,
     // TASK-243m · `RST-6`: a weekly series booked and charged as a league.
     EventVenueLeagueController,
+    // TASK-243o · `RST-6`: an accepted lane or court booking extended in place.
+    EventVenueExtensionsController,
+    BusinessVenueExtensionsController,
     // TASK-243c · `RST-7`: a golf course's tee times, public.
     VenueTeeTimesController,
     // TASK-247b · `TRN-6`, `RST-7`: a course answers a tournament's request for its tee sheet.
@@ -293,6 +302,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueBookingPaymentListener,
     VenueLeagueStore,
     VenueLeagueService,
+    VenueBookingExtensionStore,
+    VenueBookingExtensionService,
     // TASK-241g · `REV-4`: who verifiably booked a venue, for review labels.
     VenueReviewVerificationSource,
     VenueBookingTriggerListener,

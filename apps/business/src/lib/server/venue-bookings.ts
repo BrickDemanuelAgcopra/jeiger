@@ -36,12 +36,14 @@ import 'server-only';
  */
 
 import {
+  VenueBookingExtensionListSchema,
   VenueCalendarSchema,
   VenueQuoteSchema,
   VenueRainCheckSchema,
   VenueTournamentHoldSchema,
   VenueUnitChoicesSchema,
   type VenueBooking,
+  type VenueBookingExtension,
   type VenueBookingStatus,
   type VenueCalendar,
   type VenueRouting,
@@ -179,5 +181,16 @@ export async function venueRainChecks(
   return readApi(
     `/businesses/${encodeURIComponent(businessId)}/venue-rain-checks?bookingId=${encodeURIComponent(bookingId)}`,
     VenueRainCheckSchema.array(),
+  );
+}
+
+/** TASK-243o: a booking's session extensions, oldest first. */
+export async function venueBookingExtensions(
+  businessId: string,
+  bookingId: string,
+): Promise<ReadResult<VenueBookingExtension[]>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-bookings/${encodeURIComponent(bookingId)}/extensions`,
+    VenueBookingExtensionListSchema,
   );
 }

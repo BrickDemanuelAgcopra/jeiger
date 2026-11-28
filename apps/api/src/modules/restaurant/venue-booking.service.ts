@@ -240,7 +240,7 @@ export class VenueBookingService {
     }
 
     const active = await this.store.findActiveForEvent(eventId);
-    if (active !== null && !matches(active, facts)) {
+    if (active !== null && !(await this.stillMatches(active, facts))) {
       await this.cancelForEvent(eventId, 'the event’s venue or time changed', actorId);
     }
 
@@ -250,6 +250,17 @@ export class VenueBookingService {
     const booking = await this.requestFor(facts);
     await this.notices.notify(facts);
     return booking;
+  }
+
+  /**
+   * TASK-243o: the booking still describes its event — read the minutes it was
+   * extended by only when it runs past the event's end, so every other booking
+   * is judged with no read at all.
+   */
+  private async stillMatches(booking: VenueBookingRow, facts: EventBookingFacts): Promise<boolean> {
+    if (matches(booking, facts)) return true;
+    if (!runsPastEvent(booking, facts)) return false;
+    return matches(booking, facts, await this.store.extendedMinutes(booking.id));
   }
 
   /** The request itself. Idempotent; see the header. */
@@ -1068,13 +1079,32 @@ function parseProposal(input: VenueBookingDecisionInput, now: Date): { start: Da
   return { start, end };
 }
 
-/** Does the standing booking still describe this event's venue and slot? */
-function matches(booking: VenueBookingRow, facts: EventBookingFacts): boolean {
+/**
+ * Does the standing booking still describe this event's venue and slot? The
+ * same venue and start, and an end the booking reaches: exactly the event's,
+ * or — TASK-243o — up to `extendedMin` minutes later, the session having been
+ * extended past the event's own end.
+ */
+export function matches(
+  booking: VenueBookingRow,
+  facts: EventBookingFacts,
+  extendedMin = 0,
+): boolean {
   if (facts.venueBusinessId !== booking.businessId) return false;
   if (facts.startsAt === null || facts.durationMin === null) return false;
+  if (facts.startsAt.getTime() !== booking.slotStart.getTime()) return false;
+  const eventEnd = facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE;
+  const bookingEnd = booking.slotEnd.getTime();
+  return eventEnd <= bookingEnd && eventEnd >= bookingEnd - extendedMin * MS_PER_MINUTE;
+}
+
+/** Only a booking that runs past its event's end can have been extended. */
+function runsPastEvent(booking: VenueBookingRow, facts: EventBookingFacts): boolean {
+  if (facts.startsAt === null || facts.durationMin === null) return false;
   return (
+    facts.venueBusinessId === booking.businessId &&
     facts.startsAt.getTime() === booking.slotStart.getTime() &&
-    facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE === booking.slotEnd.getTime()
+    facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE < booking.slotEnd.getTime()
   );
 }
 

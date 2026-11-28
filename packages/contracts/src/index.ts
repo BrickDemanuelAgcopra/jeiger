@@ -78,6 +78,7 @@ export * from './business.js';
 export * from './business-actions.js';
 export * from './business-page.js';
 export * from './venue-booking.js';
+export * from './venue-extensions.js';
 export * from './venue-extras.js';
 export * from './venue-leagues.js';
 export * from './tournament-rulesets.js';

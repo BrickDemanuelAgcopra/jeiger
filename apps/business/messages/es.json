@@ -1130,6 +1130,35 @@
         "expired": "El presupuesto ({total}) caducó sin respuesta."
       }
     },
+    "extensions": {
+      "title": "Ampliar la sesión",
+      "explainer": "Da más tiempo a una reserva aceptada de pistas o canchas. Solo se amplía si las mismas pistas o canchas están libres durante el tiempo extra, incluido el tiempo de preparación; ninguna otra reserva se mueve.",
+      "none": "Esta reserva no se ha ampliado.",
+      "line": "{minutes} minutos más, por {by}: ahora termina a las {end}.",
+      "by": {
+        "organizer": "el organizador",
+        "venue": "el local"
+      },
+      "payment": {
+        "added": "{amount} añadidos al pago de la pista aún pendiente.",
+        "owed": "{amount} adeudados por el tiempo extra: la pista ya estaba pagada, así que cóbralo en el local.",
+        "none": "No se debe nada más."
+      },
+      "hint": "El organizador ve la nueva hora de fin. Una pista con precio debe el tiempo extra.",
+      "minutes": "Minutos extra",
+      "minutesHint": "De {min} a {max} minutos, en pasos de {step}.",
+      "extend": "Ampliar",
+      "extended": "Ampliada.",
+      "closed": "Solo se puede ampliar una reserva aceptada que no haya terminado.",
+      "refusal": {
+        "off": "La ampliación de sesiones aún no está disponible.",
+        "not_extendable": "Esta reserva no se puede ampliar: solo una reserva aceptada de pistas o canchas, no una salida de golf.",
+        "ended": "Esta reserva ya terminó.",
+        "no_units": "Esta reserva no ocupa pistas ni canchas, así que no hay nada que ampliar.",
+        "unit_taken": "Otra reserva necesita una de estas pistas o canchas dentro del tiempo extra (incluida la preparación). Prueba con menos minutos.",
+        "extra_unavailable": "Un extra tomado con esta reserva (zapatos, un carrito) no está libre durante el tiempo extra."
+      }
+    },
     "rainChecks": {
       "title": "Vales por lluvia y tiempo perdido",
       "explainer": "Un crédito que el lugar da por una ronda interrumpida, un cierre o tiempo de pista perdido por una avería. Lo tiene el organizador y se usa en una reserva posterior aquí; nunca es un reembolso en efectivo.",

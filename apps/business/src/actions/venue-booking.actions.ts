@@ -41,13 +41,16 @@
 
 import { refresh, revalidatePath } from 'next/cache';
 import {
+  VENUE_EXTENSION_REFUSALS,
   VenueBookingAcceptSchema,
+  VenueBookingExtendWriteSchema,
   VenueBookingNoteSchema,
   VenueBookingProposeTimeSchema,
   VenueRainCheckClosureResultSchema,
   VenueRainCheckSchema,
   instantOfZoned,
   type VenueBooking,
+  type VenueExtensionRefusal,
   type VenueRainCheckClosureResult,
 } from '@jeiger/contracts';
 
@@ -497,4 +500,64 @@ export async function closureRainChecksAction(
   }
   revalidatePath(businessPath(businessId, 'bookings'));
   return success(result);
+}
+
+/*
+ * ------------------------------------------ session extensions (TASK-243o, RST-6)
+ */
+
+/**
+ * Extend an accepted lane or court booking by the minutes typed. The API
+ * decides whether the same units are free for the extra time, turnaround
+ * included; each refusal comes back as its `reason` code for the panel to
+ * word (`extension.refusal.*`), never the API's English.
+ */
+export async function extendBookingAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const bookingId = String(form.get('bookingId') ?? '');
+  const allowed = await authorise(form, businessId, DECIDE);
+  if (!allowed.ok) return allowed;
+
+  const raw = String(form.get('minutes') ?? '').trim();
+  const parsed = VenueBookingExtendWriteSchema.safeParse({
+    minutes: raw.length === 0 ? Number.NaN : Number(raw),
+  });
+  if (!parsed.success) {
+    return failure('How many minutes? Five to 240, in steps of five.', {
+      fieldErrors: [
+        { path: 'minutes', code: 'invalid', message: 'Five to 240 minutes, in steps of five.' },
+      ],
+      code: 'validation_failed',
+    });
+  }
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path:
+        `/businesses/${encodeURIComponent(businessId)}` +
+        `/venue-bookings/${encodeURIComponent(bookingId)}/extensions`,
+      body: parsed.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const reason = error.envelope.details?.['reason'];
+      if (typeof reason === 'string' && isExtensionRefusal(reason)) {
+        return failure(error.envelope.message, { code: reason });
+      }
+    }
+    return bookingFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'bookings'));
+  revalidatePath(businessPath(businessId, `bookings/${bookingId}`));
+  refresh();
+  return success(null);
+}
+
+function isExtensionRefusal(reason: string): reason is VenueExtensionRefusal {
+  return (VENUE_EXTENSION_REFUSALS as readonly string[]).includes(reason);
 }

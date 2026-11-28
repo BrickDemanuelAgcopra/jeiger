@@ -144,6 +144,44 @@ export class VenueBookingExtrasService {
     await this.store.insert(lines, manager);
   }
 
+  /**
+   * TASK-243o: may `booking`'s extras be kept `[slotEnd, newEnd)` longer? Under
+   * the venue lock the extension already holds. Throws
+   * `VenueExtraUnavailableError` for the first one other bookings leave too few
+   * of; an extra the offer no longer sells (or whose stock is unlimited) is not
+   * counted.
+   */
+  async fitsLonger(
+    booking: { readonly id: string; readonly businessId: string; readonly slotEnd: Date },
+    venueTypeId: string | null,
+    newEnd: Date,
+    now: Date,
+    manager: EntityManager,
+  ): Promise<void> {
+    if (venueTypeId === null) return;
+    const lines = await this.store.forBooking(booking.id);
+    if (lines.length === 0) return;
+    const offer = await this.owner?.extrasFor(booking.businessId, venueTypeId);
+    const stockOf = new Map((offer?.extras ?? []).map((extra) => [extra.id, extra.stock]));
+    const window = { start: booking.slotEnd, end: newEnd };
+    const uses = await this.store.usesOf(
+      booking.businessId,
+      lines.map((line) => line.extraId),
+      window,
+      now,
+      booking.id,
+      manager,
+    );
+    for (const line of lines) {
+      const free = venueExtraFree(
+        stockOf.get(line.extraId) ?? null,
+        uses.get(line.extraId) ?? [],
+        window,
+      );
+      if (free !== null && line.items > free) throw new VenueExtraUnavailableError(line.name);
+    }
+  }
+
   /** The venue's pricing currency for an offer that sells extras, else `null`. */
   async currencyFor(businessId: string, venueTypeId: string): Promise<string | null> {
     return (await this.owner?.extrasFor(businessId, venueTypeId))?.currency ?? null;

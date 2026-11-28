@@ -17,6 +17,7 @@
  * 4. The migration goes back down.
  */
 
+import { venueExtensionClashes } from '@jeiger/contracts';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,9 +35,12 @@ import { VenueRainChecks1789013150000 } from '../../src/migrations/1789013150000
 import { VenueLeagues1789013230000 } from '../../src/migrations/1789013230000-VenueLeagues.js';
 import { VenueTournamentBookings1789015110000 } from '../../src/migrations/1789015110000-VenueTournamentBookings.js';
 import { VenueTournamentLanes1789015210000 } from '../../src/migrations/1789015210000-VenueTournamentLanes.js';
+import { VenueBookingExtensions1789015600000 } from '../../src/migrations/1789015600000-VenueBookingExtensions.js';
 import { VenueBookingPaymentService } from '../../src/modules/restaurant/venue-booking-payment.service.js';
 import { VenueBookingRejectedError } from '../../src/modules/restaurant/venue-booking-errors.js';
 import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
+import { VenueBookingExtensionService } from '../../src/modules/restaurant/venue-booking-extension.service.js';
+import { VenueBookingExtensionStore } from '../../src/modules/restaurant/venue-booking-extension.store.js';
 import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
 import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
 import { VenueLeagueStore } from '../../src/modules/restaurant/venue-league.store.js';
@@ -116,6 +120,8 @@ describe('venue bookings', () => {
       await new VenueTournamentBookings1789015110000().up(runner);
       // TASK-247c: a tournament's hold may name lanes and who asked.
       await new VenueTournamentLanes1789015210000().up(runner);
+      // TASK-243o: a booking's session extensions.
+      await new VenueBookingExtensions1789015600000().up(runner);
     } finally {
       await runner.release();
     }
@@ -127,7 +133,7 @@ describe('venue bookings', () => {
 
   beforeEach(async () => {
     await dataSource.query(
-      'TRUNCATE venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
+      'TRUNCATE venue_booking_extensions, venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices',
     );
     store = new VenueBookingStore(dataSource);
   });
@@ -846,6 +852,294 @@ describe('venue bookings', () => {
     });
   });
 
+  /**
+   * TASK-243o (`RST-6`): a session extension against the real exclusion
+   * constraint — the booking's own cell holds lengthened in place, 23P01 the
+   * judge, nothing else moved, and a priced court owing the extra time.
+   */
+  describe('session extensions', () => {
+    const ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a001';
+    const TYPE = '11111111-0000-4000-8000-000000000001';
+    const LANES = '22222222-0000-4000-8000-000000000003';
+    const LANE_3 = {
+      id: '33333333-0000-4000-8000-0000000000c3',
+      spaceId: LANES,
+      cellBase: 7,
+      cells: [3],
+    };
+    const LANE_4 = {
+      id: '33333333-0000-4000-8000-0000000000c4',
+      spaceId: LANES,
+      cellBase: 7,
+      cells: [4],
+    };
+    const TURNAROUND_MS = 15 * 60_000;
+    const MINUTE = 60_000;
+
+    const eventFacts = async (eventId: string) => ({
+      eventId,
+      organizerUserId: ORGANIZER,
+      venueSetupTypeId: TYPE,
+      unitsRequested: 2,
+    });
+
+    function paymentService(): VenueBookingPaymentService {
+      return new VenueBookingPaymentService(
+        dataSource,
+        store,
+        { confirmHold: vi.fn(), cancelForEvent: vi.fn() } as never,
+        { factsFor: eventFacts, titlesFor: async () => new Map() } as never,
+        {
+          courtPrice: async () => ({
+            unitPriceMinor: 2000,
+            currency: 'GBP',
+            cancelCutoffHours: 24,
+          }),
+        } as never,
+        { isOn: async () => true } as never,
+        { get: async () => 24 } as never,
+        { checkout: vi.fn(), refund: vi.fn() } as never,
+        { findById: async () => null } as never,
+        { resolveFee: async () => ({ feeAmount: 300, row: null }) } as never,
+        { payableAccount: async () => null } as never,
+        { createTransfer: vi.fn() } as never,
+      );
+    }
+
+    function extensionsWith(payments?: VenueBookingPaymentService): VenueBookingExtensionService {
+      return new VenueBookingExtensionService(
+        dataSource,
+        store,
+        new VenueBookingExtensionStore(dataSource),
+        { factsFor: eventFacts, titlesFor: async () => new Map() } as never,
+        { isOn: async () => true } as never,
+        new VenueBookingEvents({ publish: async () => ({}) } as never),
+        payments,
+      );
+    }
+
+    /** An accepted lane booking whose lanes are held to its end plus the turnaround. */
+    async function acceptedOn(
+      eventId: string,
+      units: (typeof LANE_3)[],
+      start: Date = START,
+      hours = 2,
+    ) {
+      const booking = await request(eventId, { start, hours });
+      await store.update(booking.id, { status: 'accepted', capacityBlocked: true });
+      await dataSource.transaction(async (manager) =>
+        store.holdUnits(
+          booking,
+          units,
+          { start, end: new Date(booking.slotEnd.getTime() + TURNAROUND_MS) },
+          null,
+          manager,
+        ),
+      );
+      return (await store.findById(booking.id))!;
+    }
+
+    const heldEnds = async (bookingId: string): Promise<number[]> =>
+      (
+        await dataSource.query<{ upper: Date }[]>(
+          `SELECT upper(slot) AS upper FROM venue_cell_holds WHERE booking_id = $1 ORDER BY cell`,
+          [bookingId],
+        )
+      ).map((row) => new Date(row.upper).getTime());
+
+    it('extends a 2-hour booking by 30 minutes when the next one starts after the new end plus turnaround', async () => {
+      const booking = await acceptedOn(EVENTS[0], [LANE_3, LANE_4]);
+      // 19:00–21:00, held to 21:15. The next booking starts at 22:00.
+      const next = await acceptedOn(
+        EVENTS[1],
+        [LANE_3, LANE_4],
+        new Date(START.getTime() + 3 * HOUR),
+      );
+      const nextEnds = await heldEnds(next.id);
+
+      const extension = await extensionsWith().extendForVenue(
+        VENUE,
+        booking.id,
+        30,
+        MANAGER,
+        new Date(),
+      );
+
+      expect(extension).toMatchObject({ minutes: 30, by: 'venue', payment: 'none' });
+      const newEnd = START.getTime() + 2.5 * HOUR;
+      expect((await store.findById(booking.id))?.slotEnd.getTime()).toBe(newEnd);
+      expect(await heldEnds(booking.id)).toEqual([newEnd + TURNAROUND_MS, newEnd + TURNAROUND_MS]);
+      // No other booking moved.
+      expect(await heldEnds(next.id)).toEqual(nextEnds);
+      expect((await store.findById(next.id))?.slotEnd).toEqual(next.slotEnd);
+      expect(await store.extendedMinutes(booking.id)).toBe(30);
+    });
+
+    it('is refused unit_taken by the constraint when the next one starts inside it, and nothing moves', async () => {
+      const booking = await acceptedOn(EVENTS[0], [LANE_3, LANE_4]);
+      // The next booking on lane 4 starts at 21:30: inside 21:15–21:45.
+      await acceptedOn(EVENTS[1], [LANE_4], new Date(START.getTime() + 2.5 * HOUR));
+      const before = await heldEnds(booking.id);
+
+      const refused = await extensionsWith()
+        .extendForVenue(VENUE, booking.id, 30, MANAGER, new Date())
+        .catch((error: unknown) => error);
+
+      expect((refused as { refusal?: string }).refusal).toBe('unit_taken');
+      expect((await store.findById(booking.id))?.slotEnd).toEqual(booking.slotEnd);
+      expect(await heldEnds(booking.id)).toEqual(before);
+      expect(
+        await dataSource.query(`SELECT 1 FROM venue_booking_extensions WHERE booking_id = $1`, [
+          booking.id,
+        ]),
+      ).toEqual([]);
+    });
+
+    it('agrees with the contracts predicate wherever the next booking starts', async () => {
+      for (const offset of [0, 5, 15, 29, 30, 31, 45, 90]) {
+        // oxlint-disable-next-line no-await-in-loop -- one database state per case
+        await dataSource.query(
+          'TRUNCATE venue_booking_extensions, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings CASCADE',
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one database state per case
+        const booking = await acceptedOn(EVENTS[0], [LANE_3]);
+        const cellEnd = new Date(booking.slotEnd.getTime() + TURNAROUND_MS);
+        // The next booking's lane is held from `offset` minutes after this one's held end.
+        // oxlint-disable-next-line no-await-in-loop -- one database state per case
+        const next = await request(EVENTS[1], {
+          start: new Date(cellEnd.getTime() + offset * MINUTE),
+          hours: 1,
+        });
+        // oxlint-disable-next-line no-await-in-loop -- one database state per case
+        await dataSource.transaction(async (manager) =>
+          store.holdUnits(
+            next,
+            [LANE_3],
+            { start: next.slotStart, end: next.slotEnd },
+            null,
+            manager,
+          ),
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one database state per case
+        const holds = await store.cellHolds(
+          VENUE,
+          cellEnd,
+          new Date(cellEnd.getTime() + 30 * MINUTE),
+          new Date(),
+        );
+        const predicted = venueExtensionClashes(
+          [{ spaceId: LANES, cell: 3 }],
+          holds.filter((hold) => hold.start.getTime() >= cellEnd.getTime()),
+          cellEnd,
+          30,
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one database state per case
+        const outcome = await extensionsWith()
+          .extendForVenue(VENUE, booking.id, 30, MANAGER, new Date())
+          .then(
+            () => 'extended',
+            (error: unknown) => (error as { refusal?: string }).refusal,
+          );
+        expect(outcome, `next booking ${offset} min after the held end`).toBe(
+          predicted ? 'unit_taken' : 'extended',
+        );
+        expect(predicted).toBe(offset < 30);
+      }
+    });
+
+    it('a lapsed hold on the lane does not refuse it', async () => {
+      const booking = await acceptedOn(EVENTS[0], [LANE_3]);
+      const lapsed = await request(EVENTS[1], { start: new Date(START.getTime() + 2.5 * HOUR) });
+      await dataSource.transaction(async (manager) =>
+        store.holdUnits(
+          lapsed,
+          [LANE_3],
+          { start: lapsed.slotStart, end: lapsed.slotEnd },
+          new Date(Date.now() - 60_000),
+          manager,
+        ),
+      );
+      await expect(
+        extensionsWith().extendForVenue(VENUE, booking.id, 30, MANAGER, new Date()),
+      ).resolves.toMatchObject({ minutes: 30 });
+    });
+
+    it('a priced court owes more: added to a due payment, owed beside a paid one', async () => {
+      const payments = paymentService();
+      const booking = await acceptedOn(EVENTS[0], [LANE_3, LANE_4]);
+      const opened = await payments.openFor(
+        booking,
+        (await eventFacts(EVENTS[0])) as never,
+        new Date(Date.now() + 3_600_000),
+      );
+      // 2 lanes × 2 h × 20.00 = 80.00.
+      expect(Number(opened?.amountMinor)).toBe(8000);
+
+      const added = await extensionsWith(payments).extendForOrganizer(
+        ORGANIZER,
+        EVENTS[0],
+        30,
+        new Date(),
+      );
+      expect(added).toMatchObject({
+        by: 'organizer',
+        payment: 'added',
+        amountMinor: 2000,
+        currency: 'GBP',
+      });
+      const [due] = await dataSource.query<
+        { amount_minor: string; duration_min: number; slot_end: Date }[]
+      >(`SELECT amount_minor, duration_min, slot_end FROM venue_booking_payments WHERE id = $1`, [
+        opened!.id,
+      ]);
+      expect(Number(due!.amount_minor)).toBe(10_000);
+      expect(Number(due!.duration_min)).toBe(150);
+      expect(new Date(due!.slot_end).getTime()).toBe(START.getTime() + 2.5 * HOUR);
+
+      await dataSource.query(
+        `UPDATE venue_booking_payments SET status = 'paid', paid_at = now() WHERE id = $1`,
+        [opened!.id],
+      );
+      const owed = await extensionsWith(payments).extendForOrganizer(
+        ORGANIZER,
+        EVENTS[0],
+        15,
+        new Date(),
+      );
+      expect(owed).toMatchObject({ payment: 'owed', amountMinor: 1000, currency: 'GBP' });
+      const [paid] = await dataSource.query<{ amount_minor: string; slot_end: Date }[]>(
+        `SELECT amount_minor, slot_end FROM venue_booking_payments WHERE id = $1`,
+        [opened!.id],
+      );
+      expect(Number(paid!.amount_minor)).toBe(10_000);
+      expect(new Date(paid!.slot_end).getTime()).toBe(START.getTime() + 2.75 * HOUR);
+    });
+
+    it('refuses an extension row whose end does not follow from its minutes, or money without an amount', async () => {
+      const booking = await acceptedOn(EVENTS[0], [LANE_3]);
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `INSERT INTO venue_booking_extensions
+               (booking_id, business_id, minutes, previous_end, new_end, by_party, payment)
+             VALUES ($1, $2, 30, $3, $3, 'venue', 'none')`,
+            [booking.id, VENUE, booking.slotEnd],
+          ),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `INSERT INTO venue_booking_extensions
+               (booking_id, business_id, minutes, previous_end, new_end, by_party, payment)
+             VALUES ($1, $2, 30, $3, $3::timestamptz + interval '30 minutes', 'venue', 'added')`,
+            [booking.id, VENUE, booking.slotEnd],
+          ),
+        ),
+      ).toBe('23514');
+    });
+  });
+
   describe('the migration’s invariants', () => {
     it('allows one active booking per event, and a new one once the first is closed', async () => {
       const first = await request(EVENTS[0]);
@@ -934,6 +1228,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueBookingExtensions1789015600000().down(runner);
         await new VenueTournamentLanes1789015210000().down(runner);
         await new VenueTournamentBookings1789015110000().down(runner);
         await new VenueLeagues1789013230000().down(runner);
@@ -964,6 +1259,7 @@ describe('venue bookings', () => {
         await new VenueLeagues1789013230000().up(runner);
         await new VenueTournamentBookings1789015110000().up(runner);
         await new VenueTournamentLanes1789015210000().up(runner);
+        await new VenueBookingExtensions1789015600000().up(runner);
       } finally {
         await runner.release();
       }

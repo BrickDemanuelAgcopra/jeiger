@@ -33,6 +33,7 @@
 import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
+  venueExtensionAmount,
   venueFacilityAmount,
   venuePricedUnits,
   venueFacilityRefundable,
@@ -41,6 +42,7 @@ import {
   venueQuoteRefundPercent,
   type CurrencyCode,
   type VenueBookingPaymentStatus,
+  type VenueExtensionPayment,
   type VenueFacilityPayment,
   type VenuePaymentLine,
 } from '@jeiger/contracts';
@@ -307,6 +309,61 @@ export class VenueBookingPaymentService implements OnModuleInit {
       .orIgnore()
       .execute();
     return repository.findOne({ where: { bookingId: booking.id } });
+  }
+
+  /**
+   * TASK-243o (`RST-6`; PRD §12 q1431): the booking was extended from
+   * `fromMinutes` to `toMinutes`, now ending `newEnd` — inside the extension's
+   * transaction, under the venue lock and the booking's row lock. The payment's
+   * slot follows (so the venue is paid out after the real end); the extra time
+   * is priced at the payment's fixed terms, added to a payment still due with no
+   * card step in flight, and otherwise answered as owed beside it. A quote set
+   * its own price, so an extension adds nothing to one.
+   */
+  async extendIn(
+    booking: VenueBookingRow,
+    fromMinutes: number,
+    toMinutes: number,
+    newEnd: Date,
+    manager: EntityManager,
+  ): Promise<{
+    readonly payment: VenueExtensionPayment;
+    readonly amountMinor: number | null;
+    readonly currency: string | null;
+  }> {
+    const none = { payment: 'none' as const, amountMinor: null, currency: null };
+    const repository = manager.getRepository(VenueBookingPaymentRow);
+    const row = await repository
+      .createQueryBuilder('payment')
+      .setLock('pessimistic_write')
+      .where('payment.booking_id = :bookingId', { bookingId: booking.id })
+      .getOne();
+    if (row === null) return none;
+    if (row.paidOutAt === null) await repository.update({ id: row.id }, { slotEnd: newEnd });
+    if (row.status !== 'due' && row.status !== 'paid') return none;
+    if ((await this.quotes?.acceptedFor(booking.id)) != null) return none;
+    const amount = venueExtensionAmount({
+      unitPriceMinor: Number(row.unitPriceMinor),
+      units: row.units,
+      fromMinutes,
+      toMinutes,
+    });
+    if (amount <= 0) return none;
+    if (row.status === 'due' && row.transactionId === null) {
+      const total = Number(row.amountMinor) + amount;
+      const fee = await this.feeOf(total, row.currency);
+      await repository.update(
+        { id: row.id },
+        {
+          amountMinor: total,
+          durationMin: toMinutes,
+          feeMinor: Math.min(fee.amount, total),
+          feeScheduleId: fee.scheduleId,
+        },
+      );
+      return { payment: 'added', amountMinor: amount, currency: row.currency };
+    }
+    return { payment: 'owed', amountMinor: amount, currency: row.currency };
   }
 
   /** The request path: a priced booking the venue accepted owes its court within the window. */

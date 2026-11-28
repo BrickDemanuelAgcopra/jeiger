@@ -113,6 +113,7 @@ readonly HELD=(
   venue_quotes
   venue_rain_checks
   venue_leagues
+  venue_session_extensions
   venue_external_booking
   reviews_verified_booking
   reviews_sport_criteria

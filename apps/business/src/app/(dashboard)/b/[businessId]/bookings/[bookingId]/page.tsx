@@ -24,6 +24,7 @@ import { getTranslations } from 'next-intl/server';
 import { BookingActions } from '@/components/bookings/booking-actions';
 import { BookingCard } from '@/components/bookings/booking-card';
 import { CsrfField } from '@/components/csrf-field';
+import { VenueExtensionsPanel } from '@/components/bookings/venue-extensions';
 import { VenueQuotePanel } from '@/components/bookings/venue-quote-form';
 import { VenueRainChecksPanel } from '@/components/bookings/venue-rain-checks';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -36,6 +37,7 @@ import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
 import {
   venueBooking,
+  venueBookingExtensions,
   venueBookingUnits,
   venueBookings,
   venueQuote,
@@ -89,12 +91,19 @@ export default async function BookingPage({
   });
   const page = overlapping.ok ? overlapping.data.items : [booking];
   // TASK-243e: an outing or a party is answered with a quote.
-  const flags = await myFlagsOf(['venue_quotes', 'venue_rain_checks']);
+  const flags = await myFlagsOf(['venue_quotes', 'venue_rain_checks', 'venue_session_extensions']);
   const quote = flags.venue_quotes ? await venueQuote(businessId, booking.id) : undefined;
   // TASK-243f: rain checks and lost time, issued for this booking or spent on it.
   const rainChecks = flags.venue_rain_checks
     ? await venueRainChecks(businessId, booking.id)
     : undefined;
+
+  // TASK-243o: a session extension, while the booking is accepted and has not ended.
+  const extensions = flags.venue_session_extensions
+    ? await venueBookingExtensions(businessId, booking.id)
+    : undefined;
+  const extendable =
+    booking.status === 'accepted' && Date.parse(booking.slotEnd) > new Date().getTime();
 
   return (
     <>
@@ -134,6 +143,23 @@ export default async function BookingPage({
             />
           ) : (
             <ReadNotice reason={quote.reason} />
+          )}
+        </Panel>
+      )}
+
+      {extensions === undefined ? null : (
+        <Panel title={t('extensions.title')} description={t('extensions.explainer')}>
+          {extensions.ok ? (
+            <VenueExtensionsPanel
+              businessId={businessId}
+              bookingId={booking.id}
+              extensions={extensions.data}
+              open={extendable}
+              timezone={timezone ?? 'UTC'}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={extensions.reason} />
           )}
         </Panel>
       )}

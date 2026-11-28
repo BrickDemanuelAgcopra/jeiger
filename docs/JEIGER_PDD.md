@@ -891,6 +891,17 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   not yet started; the payment listener voids what was due and refunds a paid week only before the cut-off.
   Materialising a series copies the source's `event_venue_setups` row to each new occurrence (after commit,
   never fatal). Flag `venue_leagues`.
+- **Session extensions (243o, q1430, q1431).** `venue_booking_extensions` (booking, `minutes` 1–240,
+  `previous_end`, `new_end` = previous + minutes by CHECK, `by_party` organizer | venue, `payment` added | owed |
+  none with `amount_minor`/`currency` exactly when not none). `VenueBookingExtensionService.extend`: venue lock →
+  booking `FOR UPDATE` (accepted, of an event, not ended, no tee places) → `deleteLapsedHolds` →
+  `extendCells` (`UPDATE venue_cell_holds SET slot = tstzrange(lower, upper + N min)`, 23P01 → `unit_taken`;
+  zero rows → `no_units`) → extras `fitsLonger` over `[end, end + N)` → `slot_end` → the facility payment
+  `extendIn` (row `FOR UPDATE`; `slot_end` follows until paid out; due with no transaction: amount, length and
+  fee recomputed; paid or in flight: owed) → the extension row, then `venue.booking.updated`. Routes:
+  `GET|POST /events/:id/venue-booking/extensions` (organizer), `GET|POST
+  /businesses/:id/venue-bookings/:bookingId/extensions` (`permission.reservation.manage`). `reconcile` keeps a
+  booking whose end is past its event's by no more than its extended minutes. Flag `venue_session_extensions`.
 - **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
   `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
   `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's

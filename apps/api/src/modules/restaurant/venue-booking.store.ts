@@ -353,6 +353,57 @@ export class VenueBookingStore {
     await manager.query(`DELETE FROM venue_tee_places WHERE booking_id = $1`, [bookingId]);
   }
 
+  /*
+   * ----------------------------------------- session extensions (TASK-243o)
+   */
+
+  /**
+   * Lengthen every cell hold of a booking by `minutes`, in place: the same
+   * cells, the same start, the end later. `venue_cell_holds_no_overlap` judges
+   * each row as it is updated, so a cell another booking holds inside the extra
+   * time (its turnaround included, since the held end already carries it) is
+   * refused with 23P01 and nothing moves. Answers how many rows were lengthened.
+   */
+  async extendCells(bookingId: string, minutes: number, manager: EntityManager): Promise<number> {
+    const rows = await manager.query<{ booking_id: string }[]>(
+      `WITH extended AS (
+         UPDATE venue_cell_holds
+            SET slot = tstzrange(lower(slot), upper(slot) + make_interval(mins => $2::int), '[)')
+          WHERE booking_id = $1
+         RETURNING booking_id
+       )
+       SELECT booking_id FROM extended`,
+      [bookingId, minutes],
+    );
+    return rows.length;
+  }
+
+  /** Move an extended booking's end (its start, units and status are unchanged). */
+  async extendSlot(bookingId: string, slotEnd: Date, manager: EntityManager): Promise<void> {
+    await manager.getRepository(VenueBookingRow).update({ id: bookingId }, { slotEnd });
+  }
+
+  /** Does the booking hold tee-time places (a golf booking, never extended)? */
+  async holdsTeePlaces(bookingId: string, manager?: EntityManager): Promise<boolean> {
+    const rows = await this.manager(manager).query<{ held: boolean }[]>(
+      `SELECT EXISTS (SELECT 1 FROM venue_tee_places WHERE booking_id = $1) AS held`,
+      [bookingId],
+    );
+    return rows[0]?.held === true;
+  }
+
+  /**
+   * TASK-243o: the minutes a booking was extended by, in all — how much later
+   * than its event it may end and still be the event's booking.
+   */
+  async extendedMinutes(bookingId: string): Promise<number> {
+    const rows = await this.manager().query<{ minutes: string | number | null }[]>(
+      `SELECT COALESCE(SUM(minutes), 0) AS minutes FROM venue_booking_extensions WHERE booking_id = $1`,
+      [bookingId],
+    );
+    return Number(rows[0]?.minutes ?? 0);
+  }
+
   /** Serialise every acceptance for one venue for the rest of this transaction. */
   async lockVenue(businessId: string, manager: EntityManager): Promise<void> {
     await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [businessId]);

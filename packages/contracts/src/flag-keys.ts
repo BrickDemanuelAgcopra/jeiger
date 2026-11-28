@@ -763,6 +763,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_session_extensions',
+    description:
+      'Session extensions (TASK-243o): the organizer or the venue extends an accepted lane or ' +
+      'court booking by a number of minutes when the same units are free for the extra time, ' +
+      'turnaround included — the cell-hold exclusion constraint judges, and no other booking ' +
+      'moves. A priced court owes the extra time. Off: the extend routes are refused.',
+    source:
+      'PRD RST-6; PRD §12 q1430, q1431; ADR-181 §5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'tournaments',
     description:
       'Tournaments for premium organizers (TASK-244b): an organizer drafts and publishes a ' +

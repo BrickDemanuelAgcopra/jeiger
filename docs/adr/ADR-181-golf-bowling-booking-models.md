@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (working defaults, owner research 2026-11-24; the owner may change them)
 - **Date:** 2026-11-24
-- **Tasks:** TASK-243a–m
+- **Tasks:** TASK-243a–m, TASK-243o
 - **Refs:** PRD `RST-6`, `RST-7`, §12 q1350 · PDD §8.5c · ADR-179, ADR-180, ADR-052
 
 ## Context
@@ -143,3 +143,9 @@ event, and RSVPs never touch venue inventory.
   unpaid). Two tables keyed by the series and the booking, so nothing is added to `events` or
   `venue_bookings`. After a rollback the weeks already booked stand as instant bookings and the older release
   withdraws any left unpaid at its due instant; nothing more is booked or charged.
+- Session extensions (TASK-243o, q1430, q1431) lengthen a booking in place rather than re-booking it: the
+  booking's own cell holds take the extra minutes under the venue lock, so the existing exclusion constraint
+  decides with no pre-check to race, the same units are kept, and no other booking can move. The extra time is
+  priced at the facility payment's fixed terms; a payment already paid is not reopened (one payment per
+  booking) and the amount is recorded as owed at the venue. After a rollback an extended booking keeps its
+  longer slot, and the older release withdraws it as a moved slot the next time its event is edited.
