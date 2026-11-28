@@ -150,7 +150,9 @@ describe('the periods a licence owes for', () => {
       }),
       { numRuns: 2_000 },
     );
-  });
+    // 2 000 runs over multi-year terms outlast the 5 s default on a loaded CI runner
+    // (run 46073763870); the property, not the budget, is what this test is about.
+  }, 30_000);
 
   it('every instant of the term so far lies in a period owed (1 000 runs)', () => {
     fc.assert(
