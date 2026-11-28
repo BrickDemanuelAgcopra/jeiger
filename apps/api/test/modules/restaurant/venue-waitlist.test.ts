@@ -220,7 +220,8 @@ async function fullSlot(bookings: FakeVenueBookingStore) {
 
 /** The venue cancels a booking: its status and its cells go, as the real cancel does. */
 async function cancel(bookings: FakeVenueBookingStore, bookingId: string) {
-  await bookings.update(bookingId, { status: 'cancelled' });
+  // A cancelled booking blocks no capacity (`venue_bookings_capacity_check`).
+  await bookings.update(bookingId, { status: 'cancelled', capacityBlocked: false });
   await bookings.releaseCells(bookingId);
 }
 
