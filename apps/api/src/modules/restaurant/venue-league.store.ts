@@ -356,10 +356,15 @@ export class VenueLeagueStore {
    */
   async claimToBook(weekId: string, leaseUntil: Date, now: Date): Promise<boolean> {
     const rows = await this.dataSource.manager.query<{ id: string }[]>(
-      `UPDATE venue_league_weeks SET next_attempt_at = $2, updated_at = $3
-        WHERE id = $1 AND booking_id IS NULL AND booking_refusal IS NULL
-          AND (next_attempt_at IS NULL OR next_attempt_at <= $3)
-        RETURNING id`,
+      // A CTE: a bare UPDATE … RETURNING through `query()` answers [rows, count],
+      // whose length is always 2, so every claim read as won.
+      `WITH claimed AS (
+         UPDATE venue_league_weeks SET next_attempt_at = $2, updated_at = $3
+          WHERE id = $1 AND booking_id IS NULL AND booking_refusal IS NULL
+            AND (next_attempt_at IS NULL OR next_attempt_at <= $3)
+         RETURNING id
+       )
+       SELECT id FROM claimed`,
       [weekId, leaseUntil, now],
     );
     return rows.length > 0;
@@ -372,10 +377,13 @@ export class VenueLeagueStore {
    */
   async claimToCharge(weekId: string, leaseUntil: Date, now: Date): Promise<boolean> {
     const rows = await this.dataSource.manager.query<{ id: string }[]>(
-      `UPDATE venue_league_weeks SET next_attempt_at = $2, updated_at = $3
-        WHERE id = $1 AND booking_id IS NOT NULL AND attempt_transaction_id IS NULL
-          AND next_attempt_at IS NOT NULL AND next_attempt_at <= $3
-        RETURNING id`,
+      `WITH claimed AS (
+         UPDATE venue_league_weeks SET next_attempt_at = $2, updated_at = $3
+          WHERE id = $1 AND booking_id IS NOT NULL AND attempt_transaction_id IS NULL
+            AND next_attempt_at IS NOT NULL AND next_attempt_at <= $3
+         RETURNING id
+       )
+       SELECT id FROM claimed`,
       [weekId, leaseUntil, now],
     );
     return rows.length > 0;
