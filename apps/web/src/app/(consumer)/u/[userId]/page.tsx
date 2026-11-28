@@ -20,9 +20,11 @@ import { Badge, Button, CompletionMeter, cardVariants, cn } from '@jeiger/ui';
 
 import { GiftIdeas } from '@/components/gifts/gift-ideas';
 import { RecommendPanel } from '@/components/profile/recommend-panel';
+import { JeigerRating } from '@/components/tournaments/jeiger-rating';
 import { csrfToken } from '@/lib/server/csrf';
 import { profile } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
+import { tournamentRatingsOf } from '@/lib/server/tournament-ratings';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('profile.public');
@@ -44,7 +46,12 @@ export default async function PublicProfilePage({
     redirect(`/login?next=${encodeURIComponent(`/u/${userId}`)}`);
   }
 
-  const [view, csrf] = await Promise.all([profile(userId), csrfToken()]);
+  const [view, csrf, ratings] = await Promise.all([
+    profile(userId),
+    csrfToken(),
+    // TASK-248d (q1453): JEIGER's own rating; `null` hides the section.
+    tournamentRatingsOf(userId),
+  ]);
   // A blocked, deleted, privacy-restricted or non-existent account are all the
   // same 404 from the API, deliberately — telling them apart would confirm the
   // account exists.
@@ -87,6 +94,8 @@ export default async function PublicProfilePage({
 
         <CompletionMeter value={view.completionPct} label={t('completion')} size="sm" />
       </div>
+
+      <JeigerRating ratings={ratings} />
 
       {/*
         §33's gift suggestions (P84a's route, P84e's surface). Here rather than

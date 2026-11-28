@@ -101,6 +101,8 @@ export * from './tournament-swiss.js';
 export * from './tournament-rotating.js';
 export * from './tournament-circuits.js';
 export * from './tournament-offline.js';
+export * from './tournament-ratings.js';
+export * from './tournament-exports.js';
 export * from './venue-quotes.js';
 export * from './venue-rain-checks.js';
 export * from './venue-tee-sheets.js';

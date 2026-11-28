@@ -93,6 +93,15 @@ export interface TournamentExport {
     readonly reason: string | null;
     readonly createdAt: string;
   }[];
+  /** TASK-248d (q1453): their JEIGER ratings, as stored (JEIGER's own, per sport). */
+  readonly ratings: readonly {
+    readonly sport: string;
+    readonly rating: number;
+    readonly rd: number;
+    readonly volatility: number;
+    readonly matches: number;
+    readonly ratedAt: string;
+  }[];
   /** TASK-248: the circuits they organize. */
   readonly circuits: readonly {
     readonly id: string;
@@ -297,8 +306,16 @@ export class TournamentDataRightsContributor implements OnModuleInit {
          SELECT count(*)::int AS n FROM changed`,
         [userId],
       );
+      // TASK-248d (q1453): the JEIGER rating is about the person alone, so it goes.
+      const ratings = await countOf(
+        db,
+        `WITH gone AS (DELETE FROM tournament_ratings WHERE user_id = $1 RETURNING 1)
+         SELECT count(*)::int AS n FROM gone`,
+        [userId],
+      );
       return {
         removed: {
+          tournament_ratings: ratings,
           tournament_staff: staff,
           tournament_organizer_standings: standings,
           tournament_email_invitations_forgotten: emailInvites,
@@ -353,7 +370,20 @@ export class TournamentDataRightsContributor implements OnModuleInit {
         WHERE user_id = $1 ORDER BY created_at, id`,
       [userId],
     )) as Raw[];
+    const ratings = (await db.query(
+      `SELECT sport, rating, rd, volatility, matches, rated_at FROM tournament_ratings
+        WHERE user_id = $1 ORDER BY sport`,
+      [userId],
+    )) as Raw[];
     return {
+      ratings: ratings.map((row) => ({
+        sport: String(row['sport']),
+        rating: Number(row['rating']),
+        rd: Number(row['rd']),
+        volatility: Number(row['volatility']),
+        matches: Number(row['matches']),
+        ratedAt: new Date(row['rated_at'] as string | Date).toISOString(),
+      })),
       circuits: circuits.map((row) => ({
         id: String(row['id']),
         name: String(row['name']),

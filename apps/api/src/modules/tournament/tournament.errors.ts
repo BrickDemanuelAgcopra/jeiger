@@ -141,7 +141,9 @@ export type TournamentRefusal =
    * TASK-245b (q1441, q1442): a rubber the tie cannot take now (`details.problem`:
    * `rubber_after_clinch`, `rubber_out_of_order`, `rubber_recorded`).
    */
-  | 'tie_rubber_refused';
+  | 'tie_rubber_refused'
+  /** TASK-248d (q1451, q1452): a rating body's file asked of a sport it is not for. */
+  | 'export_unavailable';
 
 const NOT_FOUND: ReadonlySet<TournamentRefusal> = new Set(['not_found']);
 const CONFLICT: ReadonlySet<TournamentRefusal> = new Set([

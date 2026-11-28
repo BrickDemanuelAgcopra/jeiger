@@ -38,6 +38,13 @@
  * match service's write lock) and a round's tee sheet held at the course
  * (`TournamentVenueHoldService`, through the restaurant module's `@Global()`
  * `VENUE_TOURNAMENT_HOLDS` port, optionally — absent, the act is refused).
+ *
+ * TASK-248d: a tournament's results as DUPR's and USATT's import files
+ * (`TournamentExportService`) and the JEIGER rating (`TournamentRatingService`):
+ * the match service announces `tournament.match.final`, `TournamentRatingListener`
+ * enqueues one record job per match, and the worker rates each ended period —
+ * exported for `TournamentJobsModule`. Blocks come through social's `@Global()`
+ * `SOCIAL_GRAPH`.
  */
 
 import { Module } from '@nestjs/common';
@@ -108,6 +115,15 @@ import { TournamentRotatingService } from './tournament-rotating.service.js';
 import { TournamentTieController } from './tournament-tie.controller.js';
 import { TournamentTieService } from './tournament-tie.service.js';
 import { TournamentTieStore } from './tournament-tie.store.js';
+import {
+  MeTournamentRatingsController,
+  TournamentExportsController,
+  TournamentRatingsController,
+} from './tournament-ratings.controller.js';
+import { TournamentExportService } from './tournament-export.service.js';
+import { TournamentRatingListener } from './tournament-rating.listener.js';
+import { TournamentRatingService } from './tournament-rating.service.js';
+import { TournamentRatingStore } from './tournament-rating.store.js';
 
 @Module({
   controllers: [
@@ -139,6 +155,10 @@ import { TournamentTieStore } from './tournament-tie.store.js';
     TournamentRotatingPublicController,
     // TASK-245b: table tennis team ties, rubber by rubber.
     TournamentTieController,
+    // TASK-248d: DUPR / USATT files and the JEIGER rating.
+    TournamentExportsController,
+    MeTournamentRatingsController,
+    TournamentRatingsController,
     MeTournamentsController,
     AdminTournamentRulesetsController,
     AdminTournamentsController,
@@ -178,8 +198,18 @@ import { TournamentTieStore } from './tournament-tie.store.js';
     // TASK-245b (q1440-q1443): table tennis team ties.
     TournamentTieStore,
     TournamentTieService,
+    // TASK-248d (q1450-q1453): rating-body files and the JEIGER rating.
+    TournamentExportService,
+    TournamentRatingStore,
+    TournamentRatingService,
+    TournamentRatingListener,
     TournamentDataRightsContributor,
   ],
-  exports: [TournamentPaymentService, TournamentFeeBillService, TournamentMatchService],
+  exports: [
+    TournamentPaymentService,
+    TournamentFeeBillService,
+    TournamentMatchService,
+    TournamentRatingService,
+  ],
 })
 export class TournamentModule {}

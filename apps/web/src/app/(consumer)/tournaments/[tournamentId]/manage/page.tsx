@@ -85,6 +85,7 @@ import { MatchPanel } from '@/components/tournaments/match-controls';
 import { OfflineConflicts } from '@/components/tournaments/offline-conflicts';
 import { FeeBillsList, OfflineShareForm } from '@/components/tournaments/organizer-money';
 import { RulesetSummary } from '@/components/tournaments/ruleset-summary';
+import { RatingExports } from '@/components/tournaments/rating-exports';
 import { TournamentDraw } from '@/components/tournaments/tournament-draw';
 import { glassPanel } from '@/lib/glass';
 import { startsFor } from '@/lib/tournament-aggregate-console';
@@ -694,6 +695,9 @@ export default async function ManageTournamentPage({
           )}
         </section>
       )}
+
+      {/* TASK-248d (q1451, q1452): DUPR / USATT files for the organizer to hand on. */}
+      <RatingExports tournamentId={tournament.id} sport={tournament.sport} draft={draft} />
 
       <section
         aria-labelledby="staff-heading"

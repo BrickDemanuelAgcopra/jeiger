@@ -232,3 +232,16 @@ Patterns from TASK-244b (PDD §8.14, ADR-182). Loaded only for the paths above.
   players to a match (`tournament_match_partners`), every reader keyed on the match's entries must load it too —
   the notifier (a side is its entry plus its partner) and the schedule's slot (`players` and `entries`) — or a
   partner is silently missed; the unit test that proves it schedules a match of **only** partners against their game.
+- **A governing body's file, and a rating recorded once and rated by period (TASK-248d, q1450–q1454).** A file
+  another body imports is a **pure builder in contracts over plain rows** (`duprMatchesCsv`, `usattResultsCsv`):
+  its header is the body's template column for column, read from the body's own file where one can be fetched and
+  otherwise cited with what is unconfirmed (a PRD question, never a format presented as official); it keeps only
+  what the rules allow (final, played; never a bye, a forfeit, a walkover or a retirement), each match once in
+  match-id order, and answers what it left out and why; cells go through `toCsv`, and a cell that must start with a
+  digit is written so (`11-5`, never `-5`). A number derived from results across tournaments (the JEIGER rating)
+  is **recorded once per match** — the post-commit domain event (`tournament.match.final`) enqueues a job whose
+  idempotency key is the match id, and the record row's key is the match id too, so a redelivery records nothing —
+  then **rated by fixed period** under one advisory lock from the rows as they stand then, with the sweep as the
+  backstop for a lost event. The algorithm is a pure function held to its paper's worked example **to the printed
+  digits** (a paper that rounds intermediates is matched within one unit of its last digit, never `toBeCloseTo` on
+  a number it never printed unrounded) and every constant it takes is a config row.

@@ -551,6 +551,17 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'tournament.entry.payment.updated',
   /*
+   * TASK-248d · `TRN-12` (q1453). A tournament match's result became final
+   * (confirmed, ruled, auto-confirmed, corrected) — `tournament`'s
+   * `TournamentMatchService`, after its commit, for every `result_final`
+   * notice. Subject `tournament_match`; payload `{ tournamentId, matchId,
+   * resultId }`, ids only. Its first consumer is the JEIGER rating, which
+   * enqueues one job per match (the match id is the idempotency key, so a
+   * redelivered envelope records the match once). Best-effort: the tournament
+   * sweep records final matches the event missed.
+   */
+  'tournament.match.final',
+  /*
    * P90 · `CMS-1`. A CMS document went live, was republished, was taken down
    * or was deleted (`action`: `published | unpublished | deleted`). Subject
    * `cms_document`; payload `{ type, key, action, version, tags }` — `tags`

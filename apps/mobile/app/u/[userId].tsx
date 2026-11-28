@@ -23,14 +23,16 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { ProfilePreview } from '@jeiger/contracts';
+import type { ProfilePreview, TournamentRatingsResponse } from '@jeiger/contracts';
 import { Avatar, Badge, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { GiftIdeas } from '@/components/gifts/GiftIdeas';
 import { RecommendPanel } from '@/components/profile/RecommendPanel';
+import { JeigerRating } from '@/components/tournaments/JeigerRating';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { publicProfile } from '@/lib/api/profile';
+import { tournamentRatings } from '@/lib/api/tournament-ratings';
 
 const NO_NAME = 'This person has not set a name';
 
@@ -39,13 +41,17 @@ export default function PublicProfileScreen() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
 
   const [profile, setProfile] = useState<ProfilePreview | null>(null);
+  // TASK-248d (q1453): JEIGER's own rating; `null` leaves the section out.
+  const [ratings, setRatings] = useState<TournamentRatingsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   const read = useCallback(async (): Promise<void> => {
     if (userId === undefined) return;
     try {
-      setProfile(await publicProfile(userId));
+      const [seen, rated] = await Promise.all([publicProfile(userId), tournamentRatings(userId)]);
+      setProfile(seen);
+      setRatings(rated);
       setError(null);
     } catch (caught) {
       setError(describeError(caught));
@@ -153,6 +159,8 @@ export default function PublicProfileScreen() {
             </Text>
           </View>
         ))}
+
+        <JeigerRating ratings={ratings} />
 
         {/*
           §33's gift ideas (P84a's route, P84f's surface). Not on your own

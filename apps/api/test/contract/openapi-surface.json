@@ -24692,6 +24692,21 @@
       }
     }
   },
+  "/api/v1/me/tournament-ratings": {
+    "get": {
+      "operationId": "MeTournamentRatingsController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/tournaments": {
     "get": {
       "operationId": "MeTournamentsController_organized_v1",
@@ -28527,6 +28542,23 @@
       }
     }
   },
+  "/api/v1/tournament-ratings/{userId}": {
+    "get": {
+      "operationId": "TournamentRatingsController_ofUser_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/tournament-rulesets": {
     "get": {
       "operationId": "TournamentRulesetsPublicController_list_v1",
@@ -29290,6 +29322,44 @@
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/exports/dupr": {
+    "get": {
+      "operationId": "TournamentExportsController_dupr_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/tournaments/{tournamentId}/exports/usatt": {
+    "get": {
+      "operationId": "TournamentExportsController_usatt_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:tournamentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
       }
     }
   },

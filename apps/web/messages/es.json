@@ -2857,6 +2857,12 @@
         "member_since": "Miembro desde",
         "review_count": "Reseñas",
         "rsvp_count": "Eventos asistidos"
+      },
+      "jeigerRating": {
+        "title": "Rating JEIGER",
+        "note": "El rating propio de JEIGER, calculado con los partidos jugados en torneos de JEIGER. No es un rating de DUPR, UTR ni USATT.",
+        "value": "{rating} ± {spread}",
+        "matches": "{count, plural, one {# partido} other {# partidos}}"
       }
     },
     "recommend": {
@@ -5898,6 +5904,18 @@
       "teamTiePlayAll": "Jugar todos los partidos aunque un equipo ya haya ganado la eliminatoria"
     },
     "manage": {
+      "ratingExports": {
+        "heading": "Archivos de rating",
+        "rules": "El archivo solo lleva resultados finales de partidos jugados, cada partido una vez: quedan fuera los byes, las incomparecencias, los walkovers y los retiros. JEIGER no guarda IDs de DUPR ni números de socio de USATT, así que esas columnas van en blanco para que las completes. No se envía nada a DUPR ni a USATT.",
+        "dupr": {
+          "about": "Un CSV con las columnas de la plantilla “Import Matches via CSV” de clubes de DUPR, para que un director de club de DUPR lo importe.",
+          "download": "Descargar el archivo DUPR"
+        },
+        "usatt": {
+          "about": "Las filas de la plantilla de resultados de USATT (hoja Match Results) con los individuales de este torneo; USATT no clasifica dobles.",
+          "download": "Descargar el archivo de resultados USATT"
+        }
+      },
       "heading": "Consola del organizador",
       "saved": "Guardado.",
       "lifecycleLabel": "Estado del torneo",

@@ -109,3 +109,12 @@ admin consoles follow.
   matches or, when a started one would change, is held for a ruling (409 `ruling_required`,
   then uphold or reject); seats recomputed by `planSeats`; courts and times checked across every
   division (`scheduleProblems`); standings at `GET …/divisions/:divisionId/standings`.
+- **Rating files and the JEIGER rating (TASK-248d, `TRN-12`, q1450–q1454).**
+  `GET /tournaments/:id/exports/{dupr,usatt}` (`TournamentExportService`): the organizer or a
+  director, `tournament_rating_exports` and the sport's flags in their context, the sport's own
+  format (else 422 `export_unavailable`); rows from the pure `duprMatchesCsv` / `usattResultsCsv`.
+  `GET /me/tournament-ratings`, `GET /tournament-ratings/:userId` (`TournamentRatingService`,
+  `tournament_ratings`, 404 across a block). The match service publishes `tournament.match.final`
+  after a result becomes final; `TournamentRatingListener` enqueues `tournament-rating-record` keyed
+  on the match id; the worker records it once (`tournament_rating_matches`) and rates each ended
+  period as one Glicko-2 batch (`tournament-rating-close` + the sweep).

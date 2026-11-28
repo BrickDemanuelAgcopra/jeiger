@@ -9343,6 +9343,64 @@ const tournamentKeys = [
     source: 'PDD §21; PRD TRN-5, §12 q1359 — working default (ADR-182, TASK-244)',
     description: 'Whether the platform fee is returned with a refund.',
   }),
+  /*
+   * TASK-248d (`TRN-12`, q1453): the JEIGER rating's Glicko-2 numbers. The
+   * defaults are Glickman's own ("Example of the Glicko-2 system", 2013): an
+   * unrated player is 1500 with RD 350 and volatility 0.06, τ in 0.3–1.2 (0.5
+   * here, mid-range). The RD floor and the period's length are working
+   * defaults the owner may change.
+   */
+  define({
+    key: 'tournament.rating_initial',
+    schema: z.int().min(100).max(3000),
+    default: 1500,
+    scope: 'global',
+    source: 'PRD TRN-12, §12 q1453 — Glickman 2013 (TASK-248d)',
+    description: 'The JEIGER rating an account starts a sport at.',
+  }),
+  define({
+    key: 'tournament.rating_rd_initial',
+    schema: z.int().min(50).max(500),
+    default: 350,
+    scope: 'global',
+    source: 'PRD TRN-12, §12 q1453 — Glickman 2013 (TASK-248d)',
+    description:
+      'The rating deviation an unrated account starts at; no RD ever grows past it, however long a player sits out.',
+  }),
+  define({
+    key: 'tournament.rating_rd_min',
+    schema: z.int().min(1).max(200),
+    default: 30,
+    scope: 'global',
+    source: 'PRD TRN-12, §12 q1453 — working default (TASK-248d)',
+    description:
+      'The rating deviation a JEIGER rating never falls below, so a long record still moves.',
+  }),
+  define({
+    key: 'tournament.rating_volatility_initial',
+    schema: z.number().min(0.01).max(0.2),
+    default: 0.06,
+    scope: 'global',
+    source: 'PRD TRN-12, §12 q1453 — Glickman 2013 (TASK-248d)',
+    description: 'The Glicko-2 volatility an unrated account starts at.',
+  }),
+  define({
+    key: 'tournament.rating_tau',
+    schema: z.number().min(0.2).max(1.2),
+    default: 0.5,
+    scope: 'global',
+    source: 'PRD TRN-12, §12 q1453 — Glickman 2013 suggests 0.3–1.2 (TASK-248d)',
+    description: 'Glicko-2’s system constant τ: how far volatility may move in one rating period.',
+  }),
+  define({
+    key: 'tournament.rating_period_hours',
+    schema: z.int().min(1).max(720),
+    default: 24,
+    scope: 'global',
+    source: 'PRD TRN-12, §12 q1453 — working default (TASK-248d)',
+    description:
+      'The length of a JEIGER rating period (fixed UTC windows): every match recorded in one period is rated together when it ends.',
+  }),
   define({
     key: 'tournament.prize_mode',
     schema: z.enum(TOURNAMENT_PRIZE_MODES),

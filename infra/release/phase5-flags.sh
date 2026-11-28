@@ -70,8 +70,9 @@
 #     `tournaments_basketball` — TASK-246, and `tournaments_golf`, `tournaments_bowling` —
 #     TASK-247, and `tournaments_swiss`, `tournaments_circuits`,
 #     `tournaments_offline_scoring` — TASK-248, and `tournament_venue_holds` — TASK-247b,
-#     and `tournaments_rotating` — TASK-248a, and `tournaments_team_ties` — TASK-245b, the same way
-#     (PRD TRN-1, TRN-10, §12 q1355, q1361, q1413, q1440): each goes on in production
+#     and `tournaments_rotating` — TASK-248a, and `tournaments_team_ties` — TASK-245b, and
+#     `tournament_rating_exports`, `tournament_ratings` — TASK-248d, the same way
+#     (PRD TRN-1, TRN-10, TRN-12, §12 q1355, q1361, q1413, q1440, q1450): each goes on in production
 #     only after its tests pass.
 #   · `menu_vision`, `bee_pilot` — model-backed: no model vendor is configured
 #     in staging, so on proves only that a disabled path answers.
@@ -123,6 +124,7 @@ readonly HELD=(
   tournaments_volleyball tournaments_basketball tournaments_golf tournaments_bowling
   tournaments_swiss tournaments_circuits tournaments_offline_scoring
   tournament_venue_holds tournaments_rotating tournaments_team_ties
+  tournament_rating_exports tournament_ratings
 )
 # Decided by an earlier phase's step, pilot or flag script (phase4-flags.sh,
 # pilot-date-events.sh, PDD §19 step 1). Listed so the catalogue test can tell

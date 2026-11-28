@@ -36,11 +36,15 @@ import { TournamentMatchService } from './tournament-match.service.js';
 import { TournamentPaymentService } from './tournament-payment.service.js';
 import {
   TOURNAMENT_QUEUE,
+  TOURNAMENT_RATING_CLOSE_JOB,
+  TOURNAMENT_RATING_RECORD_JOB,
   TOURNAMENT_SCORE_CONFIRM_JOB,
   TOURNAMENT_SWEEP_JOB,
   TOURNAMENT_SWEEP_SCHEDULER_ID,
+  type TournamentRatingRecordJob,
   type TournamentScoreConfirmJob,
 } from './tournament-queue.js';
+import { TournamentRatingService } from './tournament-rating.service.js';
 
 export {
   TOURNAMENT_QUEUE,
@@ -52,7 +56,8 @@ export {
 /** Rows of each kind one sweep moves before it stops; the next run takes the rest. */
 const SWEEP_BATCH = 200;
 
-type TournamentJobData = TournamentScoreConfirmJob | undefined;
+type TournamentJobData =
+  TournamentScoreConfirmJob | TournamentRatingRecordJob | { readonly period: number } | undefined;
 
 @Injectable()
 @Processor(TOURNAMENT_QUEUE)
@@ -65,6 +70,8 @@ export class TournamentProcessor extends JeigerWorkerHost<TournamentJobData> {
     private readonly payments: TournamentPaymentService,
     private readonly feeBills: TournamentFeeBillService,
     private readonly matches: TournamentMatchService,
+    // TASK-248d (q1453): the JEIGER rating's record and period-close jobs.
+    private readonly ratings: TournamentRatingService,
   ) {
     super(queues);
   }
@@ -75,16 +82,37 @@ export class TournamentProcessor extends JeigerWorkerHost<TournamentJobData> {
       const moved = await this.payments.sweep(now, SWEEP_BATCH);
       const billed = await this.feeBills.sweep(now, SWEEP_BATCH);
       const confirmed = await this.matches.sweep(now, SWEEP_BATCH);
+      // TASK-248d: after the confirmations, so a match they made final is recorded now.
+      const rated = await this.ratings.sweep(now, SWEEP_BATCH);
       this.log.log(
         `tournament sweep: ${String(moved)} share(s) or hold(s) moved, ` +
           `${String(billed)} fee bill(s) written or tried, ` +
-          `${String(confirmed)} reported score(s) confirmed`,
+          `${String(confirmed)} reported score(s) confirmed, ` +
+          `${String(rated)} rating period(s) rated`,
       );
       return;
     }
-    if (job.name === TOURNAMENT_SCORE_CONFIRM_JOB && job.data !== undefined) {
+    if (
+      job.name === TOURNAMENT_SCORE_CONFIRM_JOB &&
+      job.data !== undefined &&
+      'resultId' in job.data
+    ) {
       // A job for a result that moved on (confirmed, disputed, ruled) finds nothing to do.
       await this.matches.autoConfirm(job.data.tournamentId, job.data.matchId, new Date());
+      return;
+    }
+    if (
+      job.name === TOURNAMENT_RATING_RECORD_JOB &&
+      job.data !== undefined &&
+      'matchId' in job.data
+    ) {
+      // A second delivery finds the match recorded and records nothing.
+      await this.ratings.record(job.data.matchId, new Date());
+      return;
+    }
+    if (job.name === TOURNAMENT_RATING_CLOSE_JOB) {
+      // Closes every period that has ended, not only the one the job was keyed on.
+      await this.ratings.closeDue(new Date(), SWEEP_BATCH);
       return;
     }
     throw new Error(`${TOURNAMENT_QUEUE} received an unknown job name: ${job.name}`);

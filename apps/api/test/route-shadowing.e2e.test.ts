@@ -157,6 +157,11 @@ describe('the shipped router', () => {
     // TASK-245b: a table tennis team tie and its rubbers, beside the match's own routes.
     expect(owners('GET tournaments/:p/matches/:p/tie')).toEqual(['tie']);
     expect(owners('POST tournaments/:p/matches/:p/tie/rubbers')).toEqual(['record']);
+    // TASK-248d: rating-body files beside the tournament page, and the JEIGER rating.
+    expect(owners('GET tournaments/:p/exports/dupr')).toEqual(['dupr']);
+    expect(owners('GET tournaments/:p/exports/usatt')).toEqual(['usatt']);
+    expect(owners('GET me/tournament-ratings')).toEqual(['mine']);
+    expect(owners('GET tournament-ratings/:p')).toEqual(['ofUser']);
   });
 
   it('keeps every deliberate pair deliberate', () => {

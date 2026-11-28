@@ -906,6 +906,28 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'tournament_rating_exports',
+    description:
+      'Rating-body exports (TASK-248d): a tournament’s organizer or director downloads its ' +
+      'results as DUPR’s match-import CSV (pickleball) or USATT’s Results Template rows (table ' +
+      'tennis singles) — final, played results only, each match once, never a bye or a forfeit. ' +
+      'Nothing is sent to DUPR or USATT. Off: the export routes answer 403 at `flag`.',
+    source:
+      'PRD TRN-12; PRD §12 q1360, q1450–q1452; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
+    key: 'tournament_ratings',
+    description:
+      'The JEIGER rating (TASK-248d): JEIGER’s own Glicko-2 rating per sport, computed from final ' +
+      'played singles and doubles matches (never byes or forfeits) a rating period at a time and ' +
+      'shown on profiles, labelled as JEIGER’s and not DUPR, UTR or USATT. Off: no match is ' +
+      'recorded or rated, and the rating routes answer 404.',
+    source:
+      'PRD TRN-12; PRD §12 q1450, q1453; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'tournaments_offline_scoring',
     description:
       'Offline score replay (TASK-248, R5): scores a phone queued without a connection are ' +

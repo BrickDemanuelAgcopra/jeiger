@@ -107,6 +107,7 @@ import {
   type TournamentStandingsView,
 } from '@jeiger/contracts';
 
+import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 import { QueueService } from '../../infra/queue/queue.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import {
@@ -385,6 +386,8 @@ export class TournamentMatchService {
     @Optional()
     @Inject(VENUE_LEAGUE_FACTS)
     private readonly leagues: VenueLeagueFactsPort | null = null,
+    // TASK-248d (q1453): `tournament.match.final`, announced after the commit.
+    @Optional() private readonly events: EventBusPublisher | null = null,
   ) {}
 
   /* ------------------------------------------------------------- scoring */
@@ -1343,8 +1346,39 @@ export class TournamentMatchService {
     const outcome = await this.store.transaction(work);
     if (outcome.confirmJob !== undefined) await this.enqueueConfirm(outcome.confirmJob);
     await this.notifier.send(outcome.notices);
+    await this.announceFinal(outcome.notices);
     if (outcome.refusal !== undefined) throw outcome.refusal;
     return outcome.value;
+  }
+
+  /**
+   * TASK-248d (`TRN-12`, q1453): `tournament.match.final` for each result the
+   * transaction made final. Best-effort and never thrown: the tournament sweep
+   * hands the JEIGER rating any final match whose announcement was lost.
+   */
+  private async announceFinal(notices: readonly TournamentNotice[]): Promise<void> {
+    if (this.events === null) return;
+    for (const notice of notices) {
+      if (notice.kind !== 'result_final') continue;
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one or two per commit, in the order decided
+        await this.events.publish({
+          name: 'tournament.match.final',
+          actor: { type: 'system' },
+          subject: { type: 'tournament_match', id: notice.matchId },
+          payload: {
+            tournamentId: notice.tournamentId,
+            matchId: notice.matchId,
+            resultId: notice.resultId,
+          },
+        });
+      } catch (error) {
+        this.logger.warn(
+          `tournament.match.final for ${notice.matchId} was not published: ` +
+            (error instanceof Error ? error.message : 'unknown error'),
+        );
+      }
+    }
   }
 
   private async enqueueConfirm(job: TournamentScoreConfirmJob & { at: Date }): Promise<void> {

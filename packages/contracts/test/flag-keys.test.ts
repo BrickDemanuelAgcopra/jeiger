@@ -229,6 +229,9 @@ const TASK244_FLAG_KEYS = [
   'tournaments_rotating',
   // TASK-245b · `TRN-3`, `TRN-10`: table tennis team ties (q1440).
   'tournaments_team_ties',
+  // TASK-248d · `TRN-12`: rating-body exports and the JEIGER rating (q1450).
+  'tournament_rating_exports',
+  'tournament_ratings',
 ];
 const TASK174_FLAG_KEYS = [
   'meetup_guest_import',

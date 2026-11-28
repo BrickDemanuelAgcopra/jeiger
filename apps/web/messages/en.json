@@ -2857,6 +2857,12 @@
         "member_since": "Member since",
         "review_count": "Reviews",
         "rsvp_count": "Events attended"
+      },
+      "jeigerRating": {
+        "title": "JEIGER rating",
+        "note": "JEIGER’s own rating, worked out from matches played in tournaments on JEIGER. It is not a DUPR, UTR or USATT rating.",
+        "value": "{rating} ± {spread}",
+        "matches": "{count, plural, one {# match} other {# matches}}"
       }
     },
     "recommend": {
@@ -5898,6 +5904,18 @@
       "teamTiePlayAll": "Play every rubber even after a team has won the tie"
     },
     "manage": {
+      "ratingExports": {
+        "heading": "Rating files",
+        "rules": "Only final, played results are in the file, each match once: byes, forfeits, walkovers and retirements are left out. JEIGER stores no DUPR ID or USATT membership number, so those columns are blank for you to fill in. Nothing is sent to DUPR or USATT.",
+        "dupr": {
+          "about": "A CSV in the columns of DUPR’s club “Import Matches via CSV” template, for a DUPR club director to import.",
+          "download": "Download the DUPR file"
+        },
+        "usatt": {
+          "about": "The rows of USATT’s Results Template (Match Results sheet) for this tournament’s singles; USATT rates no doubles.",
+          "download": "Download the USATT results file"
+        }
+      },
       "heading": "Organizer console",
       "saved": "Saved.",
       "lifecycleLabel": "Tournament status",
