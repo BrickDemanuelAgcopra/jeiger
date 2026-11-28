@@ -297,7 +297,11 @@ describe('extending a lane booking (TASK-243o)', () => {
       refusal: 'no_units',
     });
 
-    const tee = await accepted(store, { eventId: 'eeeeeeee-0000-4000-8000-00000000e012' });
+    // Holding places, not lanes: no cell holds of its own.
+    const tee = await accepted(store, {
+      eventId: 'eeeeeeee-0000-4000-8000-00000000e012',
+      units: [],
+    });
     store.teePlaces.add(tee.id);
     await expect(service.extendForVenue(VENUE, tee.id, 30, MANAGER, NOW)).rejects.toMatchObject({
       refusal: 'not_extendable',
