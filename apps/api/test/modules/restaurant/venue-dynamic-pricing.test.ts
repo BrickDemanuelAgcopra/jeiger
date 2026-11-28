@@ -83,7 +83,7 @@ class MemoryPrices extends VenueBookingPriceService {
   }
 }
 
-function setup(startsAt: Date, terms: VenuePricingTerms | undefined = TERMS) {
+function setup(startsAt: Date, terms: VenuePricingTerms | null = TERMS) {
   const h = harness({ units: UNITS, unitsOn: true });
   h.facts.set(
     EVENT,
@@ -93,7 +93,7 @@ function setup(startsAt: Date, terms: VenuePricingTerms | undefined = TERMS) {
     'venue.hold_minutes': 10,
     'venue.instant_book_min_tier': 'verified',
   };
-  const prices = new MemoryPrices(terms);
+  const prices = new MemoryPrices(terms ?? undefined);
   const holds = new VenueHoldService(
     { transaction: async <T>(run: (manager: unknown) => Promise<T>) => run({}) } as never,
     h.store as never,
@@ -190,7 +190,7 @@ describe('dynamic venue pricing on the hold (TASK-243p)', () => {
   });
 
   it('prices nothing while the flag is off (no terms): the panel carries no price', async () => {
-    const { holds, prices } = setup(FRIDAY_19, undefined);
+    const { holds, prices } = setup(FRIDAY_19, null);
     const options = await holds.options(ORGANIZER, EVENT, NOW);
     expect(options.price).toBeUndefined();
     await holds.hold(ORGANIZER, EVENT, {}, NOW);
