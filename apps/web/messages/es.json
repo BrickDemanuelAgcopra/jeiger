@@ -2448,6 +2448,25 @@
         "already_league": "Esta serie ya es una liga."
       }
     },
+    "venueWaitlist": {
+      "heading": "Lista de espera de pistas",
+      "offer": "No hay pistas libres en ese horario. Espera una: cuando se liberen, se reservan para el primero de la lista durante {minutes} minutos.",
+      "join": "Unirse a la lista de espera",
+      "waiting": "Tu evento es el número {position} de la lista para {slot}. Cuando se liberen pistas, se reservan para ti durante {minutes} minutos y se te avisa.",
+      "leave": "Salir de la lista de espera",
+      "offered": "Se han liberado pistas para {slot} y están reservadas para ti hasta las {until}. Reclámalas para quedártelas; si no, pasan al siguiente de la lista.",
+      "claim": "Reclamar las pistas",
+      "letGo": "Dejarlas pasar",
+      "claimed": "Has reclamado las pistas: ahora son la reserva temporal de tu evento. Envía el evento (y paga las pistas, si tienen precio) antes de que caduque.",
+      "lapsed": "Se ofrecieron pistas a tu evento pero no se reclamaron a tiempo, así que pasaron al siguiente de la lista.",
+      "refusal": {
+        "off": "La lista de espera aún no está disponible aquí.",
+        "available": "Ahora hay una pista libre en ese horario: resérvala arriba en lugar de esperar.",
+        "not_waitable": "No se puede esperar este horario: el local no reserva sus pistas al instante para este evento.",
+        "already_waiting": "Tu evento ya está en la lista para este horario.",
+        "no_offer": "No hay ninguna oferta que reclamar: se reclamó, se devolvió o pasó al siguiente de la lista."
+      }
+    },
     "venueHold": {
       "heading": "Reserva instantánea",
       "available": "Este local acepta reservas instantáneas. Retén {count, plural, one {una pista} other {# pistas}} durante {minutes} minutos; al enviar las invitaciones se confirman, sin esperar al local.",

@@ -787,6 +787,17 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_waitlist',
+    description:
+      'Lane waitlist (TASK-243n): when no lanes are free for an event’s slot its organizer may ' +
+      'wait for it; a lane that frees is held for the head of the line for ' +
+      'venue.waitlist_claim_minutes, and an unclaimed offer passes to the next. Off: nobody ' +
+      'joins and no offer is made.',
+    source:
+      'PRD RST-6; PRD §12 q1460, q1461; ADR-181 §5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'tournaments',
     description:
       'Tournaments for premium organizers (TASK-244b): an organizer drafts and publishes a ' +

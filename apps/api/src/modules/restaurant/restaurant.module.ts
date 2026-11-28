@@ -122,6 +122,10 @@ import {
 import { VenueBookingExtensionService } from './venue-booking-extension.service.js';
 import { VenueBookingExtensionStore } from './venue-booking-extension.store.js';
 import { VenueBookingPriceService } from './venue-booking-price.service.js';
+import { EventVenueWaitlistController } from './event-venue-waitlist.controller.js';
+import { VenueWaitlistListener } from './venue-waitlist.listener.js';
+import { VenueWaitlistService } from './venue-waitlist.service.js';
+import { VenueWaitlistStore } from './venue-waitlist.store.js';
 import { VenueLeagueService } from './venue-league.service.js';
 import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
@@ -196,6 +200,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     // TASK-243o · `RST-6`: an accepted lane or court booking extended in place.
     EventVenueExtensionsController,
     BusinessVenueExtensionsController,
+    // TASK-243n · `RST-6`: waiting for lanes at a full slot.
+    EventVenueWaitlistController,
     // TASK-243c · `RST-7`: a golf course's tee times, public.
     VenueTeeTimesController,
     // TASK-247b · `TRN-6`, `RST-7`: a course answers a tournament's request for its tee sheet.
@@ -306,6 +312,9 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueBookingExtensionStore,
     VenueBookingExtensionService,
     VenueBookingPriceService,
+    VenueWaitlistStore,
+    VenueWaitlistService,
+    VenueWaitlistListener,
     // TASK-241g · `REV-4`: who verifiably booked a venue, for review labels.
     VenueReviewVerificationSource,
     VenueBookingTriggerListener,
@@ -338,6 +347,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueBookingPaymentService,
     // TASK-243m: the league weeks the same sweep books and charges.
     VenueLeagueService,
+    // TASK-243n: the lane waitlist the same sweep and its offer jobs pass.
+    VenueWaitlistService,
     // P98a: where an ordering adapter registers (`register`), wherever it is written.
     OrderingRegistry,
   ],

@@ -60,6 +60,8 @@ import {
   THEME_QUANTITY_MAX,
   ThemeQuantitySchema,
   VenueHoldRefusalSchema,
+  VenueWaitlistClaimRefusalSchema,
+  VenueWaitlistJoinRefusalSchema,
   VenueHoldWriteSchema,
   VenueFacilityPaymentSchema,
   answerRefusalOf,
@@ -674,6 +676,52 @@ export async function changeVenueLeague(
       move === 'start'
         ? 'The league could not be started. Nothing was charged.'
         : 'The league could not be cancelled.',
+    );
+  }
+}
+
+/**
+ * TASK-243n (`RST-6`, PRD §12 q1460): join the venue's lane waitlist for the
+ * event's slot, leave it, or claim the lanes it offered. A refusal carries its
+ * reason (`VenueWaitlistJoinRefusal`, or `no_offer`) as `code: waitlist:<reason>`,
+ * which the card words.
+ */
+export async function changeVenueWaitlist(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const move = field(form, 'move');
+  if (move !== 'join' && move !== 'leave' && move !== 'claim') {
+    return failure('Choose Join, Leave or Claim.');
+  }
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: move === 'leave' ? 'DELETE' : 'POST',
+      path: `${eventPath(eventId)}/venue-waitlist${move === 'claim' ? '/claim' : ''}`,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
+      const raw = error.envelope.details?.['reason'];
+      const join = VenueWaitlistJoinRefusalSchema.safeParse(raw);
+      const claim = VenueWaitlistClaimRefusalSchema.safeParse(raw);
+      const reason = join.success ? join.data : claim.success ? claim.data : null;
+      if (reason !== null) return failure(error.envelope.message, { code: `waitlist:${reason}` });
+    }
+    return fromApi(
+      error,
+      move === 'join'
+        ? 'The event could not join the waitlist.'
+        : move === 'claim'
+          ? 'The lanes could not be claimed.'
+          : 'The event could not leave the waitlist.',
     );
   }
 }

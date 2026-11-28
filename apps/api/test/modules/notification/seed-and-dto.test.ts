@@ -51,6 +51,7 @@ import { COHOST_COPY } from '../../../src/modules/notification/seed/cohost-copy.
 import { MEETUP_INVITATION_COPY } from '../../../src/modules/notification/seed/meetup-invitation-copy.js';
 import { TOURNAMENT_COPY } from '../../../src/modules/notification/seed/tournament-copy.js';
 import { TOURNAMENT_HOLD_COPY } from '../../../src/modules/notification/seed/tournament-hold-copy.js';
+import { VENUE_WAITLIST_COPY } from '../../../src/modules/notification/seed/venue-waitlist-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
@@ -211,6 +212,8 @@ describe('the Account copy', () => {
       ...TOURNAMENT_COPY,
       // TASK-247c · a tournament's venue-hold request and the venue's answer.
       ...TOURNAMENT_HOLD_COPY,
+      // TASK-243n · lanes held for the head of a venue waitlist.
+      ...VENUE_WAITLIST_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
@@ -906,6 +909,46 @@ describe('the tournament venue-hold copy', () => {
         // oxlint-disable-next-line no-await-in-loop -- six renders, in order.
         const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
         expect(result.body, `${key}/${channel}`).not.toContain('{{');
+      }
+    }
+  });
+});
+
+/* TASK-243n · `RST-6` (q1462): lanes held for the head of a venue waitlist. */
+describe('the venue waitlist copy', () => {
+  const values = {
+    siteName: 'JEIGER',
+    subject: 'Subject',
+    deepLink: 'https://jeiger.com/x',
+    unsubscribeUrl: '',
+    eventId: '44444444-2222-4333-8444-555555555555',
+    eventTitle: 'Friday bowling',
+    venueName: 'Strike Hall',
+    slotStart: '2027-03-05T19:00:00.000Z',
+    claimMinutes: '15',
+    offerExpiresAt: '2027-03-04T12:15:00.000Z',
+  };
+
+  it('declares its key, links to the event page and renders every channel', async () => {
+    expect(Object.keys(VENUE_WAITLIST_COPY)).toEqual(['events.venue_waitlist_offer']);
+    for (const [key, channels] of Object.entries(VENUE_WAITLIST_COPY)) {
+      const declared = NOTIFICATION_TEMPLATES.find((definition) => definition.key === key);
+      expect(declared?.placeholder, key).toBe(false);
+      expect(Object.keys(channels).toSorted(), key).toEqual(
+        [...(declared?.channels ?? [])].toSorted(),
+      );
+      for (const [channel, copy] of Object.entries(channels)) {
+        // A path with the id as a variable, never a URL in a variable (q541).
+        expect(
+          DeepLinkTemplateSchema.safeParse(copy.deepLinkTpl).success,
+          `${key}/${channel}`,
+        ).toBe(true);
+        expect(copy.deepLinkTpl, `${key}/${channel}`).toBe('/events/{{eventId}}/edit');
+        expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+        // oxlint-disable-next-line no-await-in-loop -- three renders, in order.
+        const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
+        expect(result.body, `${key}/${channel}`).not.toContain('{{');
+        expect(result.body, `${key}/${channel}`).toContain('Friday bowling');
       }
     }
   });

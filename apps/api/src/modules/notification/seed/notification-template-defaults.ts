@@ -71,6 +71,7 @@ import { ORGANIZATION_COPY } from './organization-copy.js';
 import { CO_BRAND_COPY } from './co-brand-copy.js';
 import { TOURNAMENT_COPY } from './tournament-copy.js';
 import { TOURNAMENT_HOLD_COPY } from './tournament-hold-copy.js';
+import { VENUE_WAITLIST_COPY } from './venue-waitlist-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -144,6 +145,8 @@ const SEEDED_COPY = {
   ...TOURNAMENT_COPY,
   // TASK-247c · `TRN-6`, `RST-7`: a tournament's venue-hold request and the venue's answer.
   ...TOURNAMENT_HOLD_COPY,
+  // TASK-243n · `RST-6`: lanes held for the head of a venue waitlist.
+  ...VENUE_WAITLIST_COPY,
 };
 
 /**

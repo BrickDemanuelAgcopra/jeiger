@@ -81,6 +81,7 @@ import { AiDescription } from '@/components/events/AiDescription';
 import { AiPlanner } from '@/components/events/AiPlanner';
 import { VenueDetailFields } from '@/components/events/VenueDetailFields';
 import { VenueHoldSection } from '@/components/events/VenueHoldSection';
+import { VenueWaitlistSection } from '@/components/events/VenueWaitlistSection';
 import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
 import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -145,7 +146,11 @@ export default function EditEventScreen() {
    */
   const [types, setTypes] = useState<readonly VenueType[] | null>(null);
   /** TASK-241h: instant booking and the court payment, each behind its flag. */
-  const [courtFlags, setCourtFlags] = useState({ instant: false, payments: false });
+  const [courtFlags, setCourtFlags] = useState({
+    instant: false,
+    payments: false,
+    waitlist: false,
+  });
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   /*
@@ -189,6 +194,7 @@ export default function EditEventScreen() {
           'venue_instant_book',
           'venue_facility_payment',
           'venue_external_booking',
+          'venue_waitlist',
         ]),
       ]);
       const registry = flags.venue_types
@@ -204,6 +210,8 @@ export default function EditEventScreen() {
         // TASK-243g: the hold read also answers a venue that books on its own site.
         instant: flags.venue_instant_book || flags.venue_external_booking,
         payments: flags.venue_facility_payment,
+        // TASK-243n: the lane waitlist waits for lanes the venue holds instantly.
+        waitlist: flags.venue_waitlist && flags.venue_instant_book,
       });
       setFailure(first);
     } catch (caught) {
@@ -322,6 +330,13 @@ export default function EditEventScreen() {
             eventId={event.id}
             instantOn={courtFlags.instant}
             paymentsOn={courtFlags.payments}
+            locked={event.status !== 'draft' && event.status !== 'published'}
+          />
+        )}
+        {event.venueBusinessId === null || !courtFlags.waitlist ? null : (
+          <VenueWaitlistSection
+            key={`waitlist-${event.venueBusinessId}`}
+            eventId={event.id}
             locked={event.status !== 'draft' && event.status !== 'published'}
           />
         )}

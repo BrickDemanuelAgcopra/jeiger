@@ -251,6 +251,8 @@ describe('placeholder and transactional flags', () => {
       'events.organizer_broadcast',
       // P49's saved-event notice fires from `modules/event`.
       'events.saved_event_updated',
+      // TASK-243n · `RST-6`: lanes held for the head of a venue waitlist.
+      'events.venue_waitlist_offer',
       'events.venue_booking_decision',
       // P67's match, message and expiring-match notices fire from `modules/dating`
       // and `modules/social` (catalogue order: the dating family precedes `new.*`).

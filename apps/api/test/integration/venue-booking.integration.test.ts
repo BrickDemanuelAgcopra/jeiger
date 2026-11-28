@@ -37,6 +37,7 @@ import { VenueTournamentBookings1789015110000 } from '../../src/migrations/17890
 import { VenueTournamentLanes1789015210000 } from '../../src/migrations/1789015210000-VenueTournamentLanes.js';
 import { VenueBookingExtensions1789015600000 } from '../../src/migrations/1789015600000-VenueBookingExtensions.js';
 import { VenueDynamicPricing1789016300000 } from '../../src/migrations/1789016300000-VenueDynamicPricing.js';
+import { VenueWaitlist1789016200000 } from '../../src/migrations/1789016200000-VenueWaitlist.js';
 import type { VenuePricingTerms } from '../../src/modules/business/venue/venue-pricing.service.js';
 import { VenueBookingPriceService } from '../../src/modules/restaurant/venue-booking-price.service.js';
 import { VenueHoldService } from '../../src/modules/restaurant/venue-hold.service.js';
@@ -49,6 +50,8 @@ import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.
 import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
 import { VenueLeagueStore } from '../../src/modules/restaurant/venue-league.store.js';
 import { VenueTeeStore } from '../../src/modules/restaurant/venue-tee.store.js';
+import { VenueWaitlistService } from '../../src/modules/restaurant/venue-waitlist.service.js';
+import { VenueWaitlistStore } from '../../src/modules/restaurant/venue-waitlist.store.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -128,6 +131,8 @@ describe('venue bookings', () => {
       await new VenueBookingExtensions1789015600000().up(runner);
       // TASK-243p: an offer's rates and tiers, and the price copied onto a booking.
       await new VenueDynamicPricing1789016300000().up(runner);
+      // TASK-243n: the lane waitlist.
+      await new VenueWaitlist1789016200000().up(runner);
     } finally {
       await runner.release();
     }
@@ -141,7 +146,7 @@ describe('venue bookings', () => {
     await dataSource.query(
       // CASCADE: every later venue table (tee places, extras, quotes, rain checks, tournament holds)
       // references venue_bookings, and TRUNCATE refuses one left out of the list.
-      'TRUNCATE venue_booking_prices, venue_offer_pricing, venue_booking_extensions, venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices CASCADE',
+      'TRUNCATE venue_waitlist_entries, venue_booking_prices, venue_offer_pricing, venue_booking_extensions, venue_league_weeks, venue_leagues, venue_booking_payments, venue_cell_holds, venue_booking_units, venue_bookings, venue_theme_notices CASCADE',
     );
     store = new VenueBookingStore(dataSource);
   });
@@ -1352,6 +1357,272 @@ describe('venue bookings', () => {
     });
   });
 
+  /**
+   * TASK-243n (`RST-6`; PRD §12 q1460–q1464): the lane waitlist against the real
+   * tables — the venue lock, the live cell holds and the exclusion constraint.
+   * The acceptance: two organizers wait for a full 19:00 slot, a cancellation
+   * offers the lane to the first, an unclaimed offer passes to the second, and
+   * nobody is offered a lane that is still held.
+   */
+  describe('the lane waitlist', () => {
+    const FIRST_ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a011';
+    const SECOND_ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a012';
+    const WAITING = [
+      'eeeeeeee-0000-4000-8000-00000000e101',
+      'eeeeeeee-0000-4000-8000-00000000e102',
+    ] as const;
+    const HOLDER = 'eeeeeeee-0000-4000-8000-00000000e109';
+    const TYPE = '11111111-0000-4000-8000-000000000001';
+    const LANES = '22222222-0000-4000-8000-000000000003';
+    const lane = (n: number) => ({
+      id: `33333333-0000-4000-8000-0000000000c${n}`,
+      venueTypeId: TYPE,
+      spaceId: LANES,
+      cellBase: 7,
+      label: `Lane ${n}`,
+      cells: [n],
+      status: 'active' as const,
+    });
+    const LANE_3 = lane(3);
+    const LANE_4 = lane(4);
+    const TURNAROUND_MS = 15 * 60_000;
+    const CLAIM_MINUTES = 15;
+    const MINUTE = 60_000;
+    const T0 = new Date('2030-06-06T12:00:00.000Z');
+    const at = (minutes: number) => new Date(T0.getTime() + minutes * MINUTE);
+    const CELL_SLOT = { start: START, end: new Date(START.getTime() + 2 * HOUR + TURNAROUND_MS) };
+
+    function waitlist() {
+      const organizers: Record<string, string> = {
+        [WAITING[0]]: FIRST_ORGANIZER,
+        [WAITING[1]]: SECOND_ORGANIZER,
+      };
+      const notifications = { trigger: vi.fn(async () => ({})) };
+      const service = new VenueWaitlistService(
+        dataSource,
+        new VenueWaitlistStore(dataSource),
+        store,
+        {
+          factsFor: async (eventId: string) =>
+            organizers[eventId] === undefined
+              ? undefined
+              : {
+                  eventId,
+                  type: 'meetup',
+                  status: 'published',
+                  state: 'Confirmed',
+                  title: 'Friday bowling',
+                  organizerUserId: organizers[eventId],
+                  venueBusinessId: VENUE,
+                  startsAt: START,
+                  durationMin: 120,
+                  timezone: 'Europe/London',
+                  partySize: 4,
+                  themeProductIds: [],
+                  venueSetupTypeId: TYPE,
+                  unitsRequested: 1,
+                },
+          titlesFor: async () => new Map(),
+        } as never,
+        {
+          laneRules: async () => ({
+            turnaroundMinutes: 15,
+            maxPerUnit: null,
+            adjacency: 'none',
+            bookingModel: 'exclusive',
+          }),
+          unitsOf: async () => [LANE_3, LANE_4],
+        } as never,
+        { isOn: async (key: string) => key === 'venue_waitlist' } as never,
+        {
+          get: async (key: string) =>
+            ({ 'venue.waitlist_claim_minutes': CLAIM_MINUTES, 'venue.hold_minutes': 10 })[key],
+        } as never,
+        new VenueBookingEvents({ publish: async () => ({}) } as never),
+        notifications as never,
+        // The instant hold's own answer for a full slot.
+        { options: async () => ({ refusal: 'unit_taken' }) } as never,
+        undefined,
+        undefined,
+        { bookingProfile: async () => ({ name: 'Strike Hall' }) } as never,
+      );
+      return { service, notifications };
+    }
+
+    /** Both lanes taken 19:00–21:00 (held to 21:15) by two accepted bookings. */
+    async function fullSlot() {
+      const booked = [];
+      for (const [index, unit] of [LANE_3, LANE_4].entries()) {
+        // oxlint-disable-next-line no-await-in-loop -- two lanes, in order
+        const booking = await request(EVENTS[index]!, { start: START, hours: 2 });
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await store.update(booking.id, { status: 'accepted', capacityBlocked: true });
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await dataSource.transaction(async (manager) =>
+          store.holdUnits(booking, [unit], CELL_SLOT, null, manager),
+        );
+        booked.push(booking);
+      }
+      return booked;
+    }
+
+    /** The venue cancels a booking, as the real cancel does: its status, and its cells freed. */
+    async function cancel(bookingId: string) {
+      await dataSource.transaction(async (manager) => {
+        await store.update(bookingId, { status: 'cancelled', capacityBlocked: false }, manager);
+        await store.releaseCells(bookingId, manager);
+      });
+    }
+
+    const statusOf = async (eventId: string): Promise<string | undefined> =>
+      (
+        await dataSource.query<{ status: string }[]>(
+          `SELECT status FROM venue_waitlist_entries WHERE event_id = $1
+            ORDER BY joined_at DESC LIMIT 1`,
+          [eventId],
+        )
+      )[0]?.status;
+
+    /** The units held by the event's standing booking, through the real cell holds. */
+    const heldUnitsOf = async (eventId: string): Promise<string[]> => {
+      const booking = await store.findActiveForEvent(eventId);
+      if (booking === null) return [];
+      return (await store.unitIdsFor([booking.id])).get(booking.id) ?? [];
+    };
+
+    it('two organizers wait; a cancellation offers the lane to the first; unclaimed, it passes to the second', async () => {
+      const { service, notifications } = waitlist();
+      const [first] = await fullSlot();
+
+      expect((await service.join(FIRST_ORGANIZER, WAITING[0], at(0))).entry).toMatchObject({
+        status: 'waiting',
+        position: 1,
+      });
+      expect((await service.join(SECOND_ORGANIZER, WAITING[1], at(1))).entry).toMatchObject({
+        status: 'waiting',
+        position: 2,
+      });
+      expect((await service.pass(VENUE, at(2))).offered).toEqual([]);
+
+      await cancel(first!.id);
+      expect((await service.pass(VENUE, at(3))).offered).toHaveLength(1);
+      expect(await statusOf(WAITING[0])).toBe('offered');
+      expect(await statusOf(WAITING[1])).toBe('waiting');
+      expect(await heldUnitsOf(WAITING[0])).toEqual([LANE_3.id]);
+      const offer = await store.findActiveForEvent(WAITING[0]);
+      expect(offer).toMatchObject({ status: 'held' });
+      expect(offer?.holdExpiresAt?.getTime()).toBe(at(3 + CLAIM_MINUTES).getTime());
+      // The offered lane's cells expire with the offer.
+      const [cell] = await dataSource.query<{ expires_at: Date }[]>(
+        `SELECT expires_at FROM venue_cell_holds WHERE booking_id = $1`,
+        [offer!.id],
+      );
+      expect(new Date(cell!.expires_at).getTime()).toBe(at(3 + CLAIM_MINUTES).getTime());
+      expect(notifications.trigger).toHaveBeenCalledTimes(1);
+
+      // Inside the window nothing moves.
+      expect((await service.pass(VENUE, at(10))).offered).toEqual([]);
+
+      // Unclaimed: the first offer lapses and the lane passes to the second, in one pass.
+      const lapsed = await service.pass(VENUE, at(3 + CLAIM_MINUTES));
+      expect(lapsed.ended.map((end) => end.status)).toEqual(['lapsed']);
+      expect(lapsed.offered).toHaveLength(1);
+      expect(await statusOf(WAITING[0])).toBe('lapsed');
+      expect((await store.findById(offer!.id))?.status).toBe('expired');
+      expect(await statusOf(WAITING[1])).toBe('offered');
+      expect(await heldUnitsOf(WAITING[1])).toEqual([LANE_3.id]);
+      expect(notifications.trigger).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          templateKey: 'events.venue_waitlist_offer',
+          recipients: [{ userId: SECOND_ORGANIZER }],
+        }),
+      );
+    });
+
+    it('nobody is offered a lane that is still held', async () => {
+      const { service } = waitlist();
+      const [first] = await fullSlot();
+      await service.join(FIRST_ORGANIZER, WAITING[0], at(0));
+
+      // The cancelled lane is held at once by another event's hold, live until 20 minutes in.
+      await cancel(first!.id);
+      await dataSource.transaction(async (manager) => {
+        const hold = await store.insertHold(
+          {
+            eventId: HOLDER,
+            businessId: VENUE,
+            slotStart: START,
+            slotEnd: new Date(START.getTime() + 2 * HOUR),
+            partySize: 4,
+            preorder: [],
+          },
+          at(20),
+          manager,
+        );
+        await store.holdUnits(hold, [LANE_3], CELL_SLOT, at(20), manager);
+      });
+
+      expect((await service.pass(VENUE, at(5))).offered).toEqual([]);
+      expect(await statusOf(WAITING[0])).toBe('waiting');
+      expect(await heldUnitsOf(WAITING[0])).toEqual([]);
+
+      // Lapsed unconfirmed, the hold's lane is offered.
+      expect((await service.pass(VENUE, at(20))).offered).toHaveLength(1);
+      expect(await heldUnitsOf(WAITING[0])).toEqual([LANE_3.id]);
+    });
+
+    it('a claimed offer is the event’s hold for the hold window, and is not passed on', async () => {
+      const { service } = waitlist();
+      const [first] = await fullSlot();
+      await service.join(FIRST_ORGANIZER, WAITING[0], at(0));
+      await service.join(SECOND_ORGANIZER, WAITING[1], at(1));
+      await cancel(first!.id);
+      await service.pass(VENUE, at(2));
+
+      const claimed = await service.claim(FIRST_ORGANIZER, WAITING[0], at(3));
+      expect(claimed.entry?.status).toBe('claimed');
+      // max(the offer's deadline at 17, now + 10 minutes at 13).
+      const hold = await store.findActiveForEvent(WAITING[0]);
+      expect(hold?.holdExpiresAt?.getTime()).toBe(at(2 + CLAIM_MINUTES).getTime());
+
+      await service.pass(VENUE, at(16));
+      expect(await statusOf(WAITING[1])).toBe('waiting');
+      expect(await heldUnitsOf(WAITING[0])).toEqual([LANE_3.id]);
+    });
+
+    it('refuses a second live entry for an event, and an offer without its deadline', async () => {
+      const { service } = waitlist();
+      await fullSlot();
+      await service.join(FIRST_ORGANIZER, WAITING[0], at(0));
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `INSERT INTO venue_waitlist_entries
+               (event_id, business_id, venue_type_id, slot_start, slot_end, units_requested)
+             VALUES ($1, $2, $3, $4, $5, 1)`,
+            [WAITING[0], VENUE, TYPE, START, new Date(START.getTime() + 2 * HOUR)],
+          ),
+        ),
+      ).toBe('23505');
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `UPDATE venue_waitlist_entries SET status = 'offered' WHERE event_id = $1`,
+            [WAITING[0]],
+          ),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlstate(() =>
+          dataSource.query(
+            `UPDATE venue_waitlist_entries SET status = 'parked' WHERE event_id = $1`,
+            [WAITING[0]],
+          ),
+        ),
+      ).toBe('23514');
+    });
+  });
+
   describe('the migration’s invariants', () => {
     it('allows one active booking per event, and a new one once the first is closed', async () => {
       const first = await request(EVENTS[0]);
@@ -1440,6 +1711,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueWaitlist1789016200000().down(runner);
         await new VenueDynamicPricing1789016300000().down(runner);
         await new VenueBookingExtensions1789015600000().down(runner);
         await new VenueTournamentLanes1789015210000().down(runner);
@@ -1474,6 +1746,7 @@ describe('venue bookings', () => {
         await new VenueTournamentLanes1789015210000().up(runner);
         await new VenueBookingExtensions1789015600000().up(runner);
         await new VenueDynamicPricing1789016300000().up(runner);
+        await new VenueWaitlist1789016200000().up(runner);
       } finally {
         await runner.release();
       }

@@ -471,6 +471,15 @@ const eventKeys = [
       'The lowest demand multiplier any venue may charge, in basis points (10000 = ×1). A venue tier below it is charged at it.',
   }),
   define({
+    key: 'venue.waitlist_claim_minutes',
+    schema: z.int().min(1).max(120),
+    default: 15,
+    scope: 'global',
+    source: 'PRD RST-6, §12 q1460 — working default (ADR-181 §5)',
+    description:
+      'How long lanes offered to the head of a venue waitlist are held for that organizer before they pass to the next in line.',
+  }),
+  define({
     key: 'venue.payment_due_hours',
     schema: z.int().min(1).max(168),
     default: 24,

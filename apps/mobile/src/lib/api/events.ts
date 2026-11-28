@@ -36,6 +36,7 @@ import {
   EventViewSchema,
   VenueFacilityPaymentSchema,
   VenueHoldOptionsSchema,
+  VenueWaitlistViewSchema,
   VenueHoldWriteSchema,
   OrganizerEventSchema,
   RsvpSettingsViewSchema,
@@ -56,6 +57,7 @@ import {
   type OrganizerEvent,
   type VenueFacilityPayment,
   type VenueHoldOptions,
+  type VenueWaitlistView,
   type RsvpAnswer,
   type RsvpResponse,
   type RsvpSettingsView,
@@ -174,6 +176,33 @@ export async function holdVenue(
 /** Give the hold back. */
 export async function releaseVenueHold(eventId: string): Promise<void> {
   await apiVoid({ method: 'DELETE', path: `${eventPath(eventId)}/venue-hold` });
+}
+
+/**
+ * TASK-243n (`RST-6`): the event's place in the venue's lane waitlist, and
+ * whether it may join. `null` for anybody but the organizer.
+ */
+export async function venueWaitlist(eventId: string): Promise<VenueWaitlistView | null> {
+  return optional(async () =>
+    api({ path: `${eventPath(eventId)}/venue-waitlist` }, VenueWaitlistViewSchema),
+  );
+}
+
+/**
+ * Join the waitlist, leave it, or claim the lanes it offered. A refusal is a
+ * 409 (403 when off) whose `details.reason` names it.
+ */
+export async function changeVenueWaitlist(
+  eventId: string,
+  move: 'join' | 'leave' | 'claim',
+): Promise<VenueWaitlistView> {
+  return api(
+    {
+      method: move === 'leave' ? 'DELETE' : 'POST',
+      path: `${eventPath(eventId)}/venue-waitlist${move === 'claim' ? '/claim' : ''}`,
+    },
+    VenueWaitlistViewSchema,
+  );
 }
 
 /**

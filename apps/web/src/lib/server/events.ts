@@ -40,6 +40,7 @@ import {
   VenueQuoteSchema,
   VenueRainCheckSchema,
   VenueLeagueViewSchema,
+  VenueWaitlistViewSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -76,6 +77,7 @@ import {
   type VenueQuote,
   type VenueRainCheck,
   type VenueLeagueView,
+  type VenueWaitlistView,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -460,6 +462,15 @@ export async function eventVenueQuote(eventId: string): Promise<VenueQuote | nul
 export async function eventVenueLeague(eventId: string): Promise<VenueLeagueView | null> {
   try {
     return await readSignedIn(`${eventPath(eventId)}/venue-league`, VenueLeagueViewSchema);
+  } catch {
+    return null;
+  }
+}
+
+/** TASK-243n: the event's place in the venue's lane waitlist; `null` on any failure. */
+export async function eventVenueWaitlist(eventId: string): Promise<VenueWaitlistView | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/venue-waitlist`, VenueWaitlistViewSchema);
   } catch {
     return null;
   }

@@ -348,3 +348,16 @@ NULL`), never an unconditional UPDATE.
   that throws does not refuse. A new fact that would otherwise be a column on `businesses`, `events` or
   `reviews` (ten, twelve and two suites hand-list their migrations) goes in **its own table** keyed by the row
   (`business_venue_modes`, `venue_booking_payments`, `review_verified_bookings`).
+- **A line for a scarce thing that already has a hold (`modules/restaurant` lane waitlist, TASK-243n).** When
+  the thing a line waits for already has a **temporary claim** every reader counts (a `held` booking with
+  expiring cell holds), an offer **is** that claim made for the head of the line — not a second reservation
+  kind — so the calendar, the hold and the exclusion constraint keep the lane from a walk-up with no edit,
+  "never offer a lane still held" is just reading the live cell holds at the pass's `now`, and claiming or
+  lapsing is the hold's own lifecycle. Nothing that frees a lane calls the line: the pass is triggered by the
+  owner's **domain event** (`venue.booking.updated`: ended statuses now, a hold at its deadline via a delayed
+  job keyed on booking and deadline), an offer-expiry job, a leave and the sweep — and it reads the venue as it
+  is under the venue lock, so a stale trigger is harmless. Facts from other modules (the event, lane rules) are
+  read **before** the lock; inside it the pass settles offers first (from the booking's state through one pure
+  `venueWaitlistOfferOutcome`), then closes entries whose event moved, then offers down the pure order
+  (`venueWaitlistOffers`, which feeds each offer's cells to the next entry). The head is told once, keyed on the
+  entry.

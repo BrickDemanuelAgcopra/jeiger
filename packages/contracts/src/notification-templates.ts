@@ -1485,6 +1485,28 @@ const eventTemplates = [
     placeholder: false,
   }),
   /*
+   * TASK-243n (`RST-6`; PRD §12 q1462): lanes came free and are held for the
+   * organizer at the head of a venue waitlist for a short claim window; told
+   * once per offer. Fired by `modules/restaurant`; copy in `venue-waitlist-copy.ts`.
+   */
+  define({
+    key: 'events.venue_waitlist_offer',
+    category: 'events',
+    description: 'Lanes came free for your event and are held for you for a short while.',
+    source: 'PRD RST-6; PRD §12 q1460, q1462',
+    channels: ['email', 'push', 'inbox'],
+    variables: [
+      'eventId',
+      'eventTitle',
+      'venueName',
+      'slotStart',
+      'claimMinutes',
+      'offerExpiresAt',
+    ],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
    * P44 · PDD §8.5, "organizer notified on decision". Feature map §32's Events
    * row has "update"; this is the update whose author is the venue, and it is
    * its own key because the copy has to say *who* answered and what they

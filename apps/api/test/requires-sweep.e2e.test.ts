@@ -623,6 +623,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeTournamentsController', handlers: ['payFeeBill'], reason: 'acquisition' },
   // TASK-243o · `RST-6`. Lengthening the booking the venue already accepted for the event.
   { controller: 'EventVenueExtensionsController', handlers: ['extend'], reason: 'universal' },
+  // TASK-243n · `RST-6`. Waiting for, and claiming, lanes at the venue the event already chose.
+  {
+    controller: 'EventVenueWaitlistController',
+    handlers: ['join', 'leave', 'claim'],
+    reason: 'universal',
+  },
   // TASK-243e · `RST-4`. Answering the quote the venue sent on the organizer's own request.
   {
     controller: 'EventVenueQuoteController',

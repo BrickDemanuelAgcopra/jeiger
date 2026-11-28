@@ -65,6 +65,7 @@ import { VenuePaymentPanel } from '@/components/events/venue-payment-panel';
 import { VenueQuoteCard } from '@/components/events/venue-quote-card';
 import { VenueRainChecksCard } from '@/components/events/venue-rain-checks-card';
 import { VenueLeagueCard } from '@/components/events/venue-league-card';
+import { VenueWaitlistCard } from '@/components/events/venue-waitlist-card';
 import { stripePublishableKey } from '@/lib/server/env';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
@@ -80,6 +81,7 @@ import {
   eventView,
   eventVenueSetup,
   eventVenueHold,
+  eventVenueWaitlist,
   eventVenuePayment,
   eventVenueQuote,
   eventVenueRainChecks,
@@ -193,6 +195,7 @@ export default async function EditEventPage({
       'venue_rain_checks',
       'venue_external_booking',
       'venue_leagues',
+      'venue_waitlist',
     ]),
   ]);
   if (rules === null) notFound();
@@ -204,6 +207,11 @@ export default async function EditEventPage({
   const venueHold =
     (flags.venue_instant_book || flags.venue_external_booking) && event.venueBusinessId !== null
       ? await eventVenueHold(event.id)
+      : null;
+  // TASK-243n: the venue's lane waitlist, for an event whose lanes can be held instantly.
+  const venueWaitlist =
+    flags.venue_waitlist && flags.venue_instant_book && event.venueBusinessId !== null
+      ? await eventVenueWaitlist(event.id)
       : null;
   // TASK-241d: what the organizer owes the venue for the courts.
   const venuePayment =
@@ -435,6 +443,15 @@ export default async function EditEventPage({
             options={venueHold}
             timezone={event.timezone ?? defaultTimeZone}
             now={new Date().toISOString()}
+            locked={negotiating || !editable}
+          />
+        )}
+        {venueWaitlist === null ? null : (
+          <VenueWaitlistCard
+            csrf={csrf}
+            eventId={event.id}
+            view={venueWaitlist}
+            timezone={event.timezone ?? defaultTimeZone}
             locked={negotiating || !editable}
           />
         )}

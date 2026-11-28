@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (working defaults, owner research 2026-11-24; the owner may change them)
 - **Date:** 2026-11-24
-- **Tasks:** TASK-243a–m, TASK-243o
+- **Tasks:** TASK-243a–o
 - **Refs:** PRD `RST-6`, `RST-7`, §12 q1350 · PDD §8.5c · ADR-179, ADR-180, ADR-052
 
 ## Context
@@ -149,3 +149,9 @@ event, and RSVPs never touch venue inventory.
   priced at the facility payment's fixed terms; a payment already paid is not reopened (one payment per
   booking) and the amount is recorded as owed at the venue. After a rollback an extended booking keeps its
   longer slot, and the older release withdraws it as a moved slot the next time its event is edited.
+- The lane waitlist (TASK-243n, q1460–q1464) offers a freed lane as an ordinary `held` booking for the head of
+  the line, held for a short claim window, rather than as a reservation of its own: every reader of the venue's
+  book (the calendar, the hold, the exclusion constraint) already counts a hold, so an offered lane cannot be
+  taken by a walk-up and a lane another hold still has can never be offered. Claiming is an ordinary hold; an
+  unclaimed offer lapses as a hold does and the same pass offers the lanes on. Triggered by the booking's own
+  domain event, never by the paths that free lanes, so no booking write learns about the line.

@@ -915,6 +915,23 @@ printed on the venue request. Publishing a Meetup or Date Event (Send) refuses f
   view says `basis: dynamic` + `price`; `GET …/venue-hold` carries `price` (quote, or the copy `locked`), the
   calendar entries their copy. Routes `GET|PUT /businesses/:id/venue-pricing/:venueTypeId`
   (`permission.business.edit`, flag asked in the service). Flag `venue_dynamic_pricing`.
+- **The lane waitlist (243n, q1460–q1464).** `venue_waitlist_entries` (event, venue, venue type, slot,
+  `units_requested`, `status` waiting | offered | claimed | lapsed | left | closed, `joined_at`,
+  `offered_booking_id` → `venue_bookings` set null, `offered_at`, `offer_expires_at` exactly while offered,
+  `ended_at` exactly once out of the line; one live entry per event by partial unique index).
+  `VenueWaitlistService`: **join** (organizer; flag; the hold's own `options` refusal must be `unit_taken`;
+  under the venue lock a lane free now is `available`), **leave** (an offer's hold `cancelled`, cells freed,
+  then a pass), **claim** (venue lock → the offer's booking `FOR UPDATE`; still `held` and inside its window:
+  `hold_expires_at` and its cells' `expires_at` move to max(deadline, now + `venue.hold_minutes`), entry
+  `claimed`; then `venue.booking.updated` and the facility payment opens), and the **pass** (event facts and
+  lane rules read before the lock → venue lock → `deleteLapsedHolds` → each offer settled from its booking by
+  `venueWaitlistOfferOutcome` (lapsed: booking `expired`) → waiting entries no longer asking for their slot
+  `closed` → `venueWaitlistOffers` over the live cell holds → per offer `insertHold` + `holdUnits` for
+  `venue.waitlist_claim_minutes` + entry `offered`; after commit `venue.booking.updated`, the notice
+  `events.venue_waitlist_offer` and the `venue-waitlist-offer-expiry` job). `VenueWaitlistListener` on
+  `venue.booking.updated` enqueues `venue-waitlist-pass` (cancelled/declined/expired now, held at its
+  deadline); the restaurant sweep passes every venue with a line. Routes: `GET|POST|DELETE
+  /events/:id/venue-waitlist`, `POST /events/:id/venue-waitlist/claim`. Flag `venue_waitlist`.
 - **Priced extras (243d).** `venue_extras` per offer (name, charge `per_item` | `per_person` with
   `persons_per_item`, price in the venue's pricing currency, `stock` or null for uncounted, active, position);
   `PUT /businesses/:id/venue-extras/:venueTypeId` replaces the list (Venue ▸ Extras). An instant hold's

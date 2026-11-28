@@ -30,16 +30,21 @@ import {
   RESTAURANT_SWEEP_SCHEDULER_ID,
   SURVEY_ANALYSE_JOB,
   SURVEY_SEND_JOB,
+  VENUE_WAITLIST_OFFER_JOB,
+  VENUE_WAITLIST_PASS_JOB,
   WAITLIST_CLAIM_JOB,
   type ReservationReminderJob,
   type SurveyAnalyseJob,
   type SurveySendJob,
+  type VenueWaitlistOfferJob,
+  type VenueWaitlistPassJob,
   type WaitlistClaimJob,
 } from './restaurant.jobs.js';
 import { ReservationService } from './reservations/reservation.service.js';
 import { GuestManagerSettingsService } from './guest-manager/guest-manager-settings.service.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { VenueLeagueService } from './venue-league.service.js';
+import { VenueWaitlistService } from './venue-waitlist.service.js';
 import { SurveyService } from './surveys/survey.service.js';
 import { WaitlistService } from './waitlist/waitlist.service.js';
 
@@ -47,7 +52,13 @@ import { WaitlistService } from './waitlist/waitlist.service.js';
 const SWEEP_BATCH = 500;
 
 type RestaurantJob =
-  ReservationReminderJob | WaitlistClaimJob | SurveySendJob | SurveyAnalyseJob | undefined;
+  | ReservationReminderJob
+  | WaitlistClaimJob
+  | SurveySendJob
+  | SurveyAnalyseJob
+  | VenueWaitlistPassJob
+  | VenueWaitlistOfferJob
+  | undefined;
 
 @Injectable()
 @Processor(RESTAURANT_QUEUE)
@@ -65,6 +76,8 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
     @Optional() private readonly venuePayments?: VenueBookingPaymentService,
     /** TASK-243m: league weeks, booked and charged by the same run. */
     @Optional() private readonly leagues?: VenueLeagueService,
+    /** TASK-243n: the lane waitlist, passed by its jobs and the same run. */
+    @Optional() private readonly venueWaitlist?: VenueWaitlistService,
   ) {
     super(queues);
   }
@@ -90,6 +103,19 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
       this.log.debug(`guest survey analysis ${job.id ?? '?'}: ${outcome}`);
       return;
     }
+    if (job.name === VENUE_WAITLIST_PASS_JOB && job.data !== undefined) {
+      const { businessId } = job.data as VenueWaitlistPassJob;
+      const outcome = await this.venueWaitlist?.pass(businessId);
+      this.log.debug(
+        `venue waitlist pass ${job.id ?? '?'}: ${outcome?.offered.length ?? 0} offer(s) made`,
+      );
+      return;
+    }
+    if (job.name === VENUE_WAITLIST_OFFER_JOB && job.data !== undefined) {
+      const outcome = await this.venueWaitlist?.expireOffer(job.data as VenueWaitlistOfferJob);
+      this.log.debug(`venue waitlist offer ${job.id ?? '?'}: ${outcome ?? 'no waitlist'}`);
+      return;
+    }
     if (job.name === RESTAURANT_SWEEP_JOB) {
       const now = new Date();
       const expired = await this.reservations.expireLapsedHolds(now, SWEEP_BATCH);
@@ -103,10 +129,12 @@ export class RestaurantProcessor extends JeigerWorkerHost<RestaurantJob> {
       const courts = (await this.venuePayments?.sweep(now, SWEEP_BATCH)) ?? 0;
       // After the court payments: a league week paid by a webhook is settled first.
       const leagueWeeks = (await this.leagues?.sweep(now, SWEEP_BATCH)) ?? 0;
+      // TASK-243n: every venue with a line, so a lost offer or pass job costs minutes.
+      const waitlistOffers = (await this.venueWaitlist?.sweep(now, SWEEP_BATCH)) ?? 0;
       this.log.log(
         `restaurant sweep: ${expired} lapsed hold(s) and ${surveys} lapsed survey link(s) marked ` +
           `expired, ${noShows} no-show(s) auto-removed, ${courts} court payment(s) moved, ` +
-          `${leagueWeeks} league week(s) booked or charged`,
+          `${leagueWeeks} league week(s) booked or charged, ${waitlistOffers} waitlist offer(s) made`,
       );
       return;
     }

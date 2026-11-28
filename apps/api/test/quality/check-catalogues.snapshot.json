@@ -683,6 +683,7 @@
   "VENUE_TYPE_KINDS": ["sport", "hospitality"],
   "VENUE_UNIT_ADJACENCIES": ["none", "preferred", "required"],
   "VENUE_UNIT_STATUSES": ["active", "retired"],
+  "VENUE_WAITLIST_STATUSES": ["waiting", "offered", "claimed", "lapsed", "left", "closed"],
   "VERIFICATION_KINDS": ["business", "license", "organizer"],
   "VERIFICATION_STATUSES": ["pending", "approved", "rejected", "expired"],
   "VERIFICATION_SUBJECT_TYPES": ["business", "user"],

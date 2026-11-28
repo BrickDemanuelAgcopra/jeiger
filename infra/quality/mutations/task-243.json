@@ -468,6 +468,24 @@
       "package": "api",
       "runner": "vitest",
       "test": "test/modules/restaurant/venue-dynamic-pricing.test.ts"
+    },
+    {
+      "id": "waitlist-offers-held-lane",
+      "file": "apps/api/src/modules/restaurant/venue-waitlist.service.ts",
+      "find": "      for (const offer of venueWaitlistOffers(candidates, holds)) {",
+      "replace": "      for (const offer of venueWaitlistOffers(candidates, [])) {",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-waitlist.test.ts"
+    },
+    {
+      "id": "waitlist-lapsed-offer-kept",
+      "file": "apps/api/src/modules/restaurant/venue-waitlist.service.ts",
+      "find": "        if (outcome === 'offered') continue;",
+      "replace": "        if (outcome !== 'claimed') continue;",
+      "package": "api",
+      "runner": "vitest",
+      "test": "test/modules/restaurant/venue-waitlist.test.ts"
     }
   ]
 }

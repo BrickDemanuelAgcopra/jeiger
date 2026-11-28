@@ -2448,6 +2448,25 @@
         "already_league": "This series is already a league."
       }
     },
+    "venueWaitlist": {
+      "heading": "Lane waitlist",
+      "offer": "No lanes are free for this slot. Wait for one: when lanes free, they are held for the first in line for {minutes} minutes.",
+      "join": "Join the waitlist",
+      "waiting": "Your event is number {position} in line for {slot}. When lanes free, they are held for you for {minutes} minutes and you are told.",
+      "leave": "Leave the waitlist",
+      "offered": "Lanes came free for {slot} and are held for you until {until}. Claim them to keep them; otherwise they go to the next in line.",
+      "claim": "Claim the lanes",
+      "letGo": "Let them go",
+      "claimed": "You claimed the lanes: they are your event’s hold now. Send the event (and pay for the lanes, if they are priced) before the hold runs out.",
+      "lapsed": "Lanes were offered to your event but not claimed in time, so they went to the next in line.",
+      "refusal": {
+        "off": "The waitlist is not open here yet.",
+        "available": "A lane is free for this slot now: hold it above instead of waiting.",
+        "not_waitable": "This slot cannot be waited for: the venue does not hold its lanes instantly for this event.",
+        "already_waiting": "Your event is already in line for this slot.",
+        "no_offer": "There is no offer to claim: it was claimed, given back or passed to the next in line."
+      }
+    },
     "venueHold": {
       "heading": "Instant booking",
       "available": "This venue takes instant bookings. Hold {count, plural, one {a court} other {# courts}} for {minutes} minutes; sending the invitations confirms them, with no wait for the venue.",

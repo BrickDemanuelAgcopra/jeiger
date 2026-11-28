@@ -103,3 +103,44 @@ export function surveySendKey(job: SurveySendJob): string {
 export function surveyAnalyseKey(job: SurveyAnalyseJob): string {
   return `guest-survey-analyse:${job.surveyId}`;
 }
+
+/**
+ * TASK-243n (`RST-6`): pass the venue's waitlist — resolve its offers, and offer
+ * lanes that came free to the head of the line. Enqueued when a booking stops
+ * holding lanes (cancelled, declined, expired) and, delayed, at a hold's
+ * deadline; the pass reads the venue as it is when it runs, so a stale one
+ * offers nothing.
+ */
+export const VENUE_WAITLIST_PASS_JOB = 'venue-waitlist-pass';
+
+export interface VenueWaitlistPassJob {
+  readonly businessId: string;
+}
+
+/** A booking stopped holding lanes: one pass per booking and status it reached. */
+export function venueWaitlistFreedKey(bookingId: string, status: string): string {
+  return `venue-waitlist-freed:${bookingId}:${status}`;
+}
+
+/** A hold's deadline: one pass per booking and the deadline it was scheduled for. */
+export function venueWaitlistLapseKey(bookingId: string, expiresAt: string): string {
+  return `venue-waitlist-lapse:${bookingId}:${expiresAt}`;
+}
+
+/**
+ * TASK-243n: an offer's claim window closed (`venue.waitlist_claim_minutes`).
+ * Carries the instant it was scheduled for; the pass it runs acts only on an
+ * offer still standing past its own deadline, so a stale job offers nothing new.
+ */
+export const VENUE_WAITLIST_OFFER_JOB = 'venue-waitlist-offer-expiry';
+
+export interface VenueWaitlistOfferJob {
+  readonly businessId: string;
+  readonly entryId: string;
+  /** ISO 8601 — the `offer_expires_at` this window was opened with. */
+  readonly offerExpiresAt: string;
+}
+
+export function venueWaitlistOfferKey(job: VenueWaitlistOfferJob): string {
+  return `venue-waitlist-offer:${job.entryId}:${job.offerExpiresAt}`;
+}
