@@ -114,7 +114,7 @@ readonly EARLIER=(
   tournaments tournaments_pickleball tournaments_tennis tournaments_table_tennis
   tournaments_volleyball tournaments_basketball tournaments_golf tournaments_bowling
   tournaments_swiss tournaments_circuits tournaments_offline_scoring
-  tournament_venue_holds tournaments_rotating
+  tournament_venue_holds tournaments_rotating tournaments_team_ties
 )
 
 readonly HELD_WHY='PRD §12 q864'
