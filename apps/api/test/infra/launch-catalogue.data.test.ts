@@ -18,6 +18,7 @@ import {
   MERCHANT_PHOTOS,
   merchantPhotoPath,
   productPhotoPath,
+  launchMerchantsNamed,
 } from '../../src/infra/launch-catalogue/launch-catalogue.data.js';
 
 const DOC = fileURLToPath(
@@ -73,7 +74,7 @@ describe('the launch catalogue', () => {
     ]);
 
     expect(docRows().toSorted(byPath)).toEqual(expected.toSorted(byPath));
-    expect(expected).toHaveLength(48);
+    expect(expected).toHaveLength(75);
   });
 
   it('files every merchant under a subcategory that exists', () => {
@@ -100,6 +101,15 @@ describe('the launch catalogue', () => {
         expect(opening.opens < opening.closes).toBe(true);
       }
     }
+  });
+
+  it('narrows a run to the merchants --only names, and refuses a name it does not know', () => {
+    expect(launchMerchantsNamed(undefined)).toBe(LAUNCH_MERCHANTS);
+    expect(
+      launchMerchantsNamed(' dinkwell-pickleball , skyhollow-rooftop ').map((m) => m.slug),
+    ).toEqual(['skyhollow-rooftop', 'dinkwell-pickleball']);
+    expect(() => launchMerchantsNamed('dinkwell-pickleball,nowhere')).toThrow(/nowhere/);
+    expect(() => launchMerchantsNamed(',')).toThrow();
   });
 
   it('places every merchant inside New York City', () => {

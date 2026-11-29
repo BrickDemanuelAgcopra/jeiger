@@ -55,7 +55,11 @@ export async function SiteFooter({
 }: {
   readonly signedIn: boolean;
 }): Promise<React.JSX.Element> {
-  const [t, menu] = await Promise.all([getTranslations('cms'), cmsNavigation('footer', signedIn)]);
+  const [t, nav, menu] = await Promise.all([
+    getTranslations('cms'),
+    getTranslations('nav'),
+    cmsNavigation('footer', signedIn),
+  ]);
   const legal = menu === null ? await publishedLegalLinks() : [];
   return (
     <footer className="border-t border-border">
@@ -63,6 +67,42 @@ export async function SiteFooter({
         aria-label={t('footerLabel')}
         className="mx-auto flex w-full max-w-app flex-col gap-6 px-4 py-8 text-sm sm:px-8"
       >
+        {/*
+         * TASK-249 (owner 2026-11-28): the community features moved here from
+         * the header, whose sections are now the product catalogue. Drawn
+         * whatever the CMS footer holds, so none of them is ever unreachable.
+         * Events and Dating need an account — the proxy would bounce a visitor
+         * to sign-in — so, as in the header before, they are drawn only with one.
+         */}
+        <div className="flex flex-col gap-2" data-slot="footer-explore">
+          <h2 className="type-label text-foreground-muted">{nav('explore')}</h2>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2">
+            {signedIn ? (
+              <li>
+                <Link href="/events" className="underline-offset-4 hover:underline">
+                  {nav('events')}
+                </Link>
+              </li>
+            ) : null}
+            <li>
+              <Link href="/groups" className="underline-offset-4 hover:underline">
+                {nav('groups')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/talk" className="underline-offset-4 hover:underline">
+                {nav('talk')}
+              </Link>
+            </li>
+            {signedIn ? (
+              <li>
+                <Link href="/dating" className="underline-offset-4 hover:underline">
+                  {nav('dating')}
+                </Link>
+              </li>
+            ) : null}
+          </ul>
+        </div>
         {menu === null ? null : <CmsFooterNav items={menu.items} />}
         {menu !== null ? null : (
           <ul className="flex flex-wrap gap-x-6 gap-y-2" data-slot="footer-legal">

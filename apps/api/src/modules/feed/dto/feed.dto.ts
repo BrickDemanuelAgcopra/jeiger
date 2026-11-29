@@ -43,7 +43,11 @@ export class MasonryQueryDto {
   @Max(MAX_PAGE_SIZE)
   limit?: number;
 
-  @ApiProperty({ required: false, format: 'uuid', description: 'Narrow to one category.' })
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description: 'Narrow to one category and every category below it.',
+  })
   @IsOptional()
   @IsUUID('4')
   categoryId?: string;

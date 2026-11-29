@@ -3,7 +3,8 @@
  *
  * TASK-117a · `HOME-1`, `BIZ-1` · owner's decisions 2026-10-17/18.
  *
- * Eight fictional New York merchants and thirty-two products, written through
+ * Fourteen fictional New York merchants and forty-seven products (eight shops
+ * at TASK-117a; six venues and courts at TASK-249), written through
  * the modules' own services by `scripts/launch-catalogue.ts` and, at launch,
  * closed the way any business that stopped trading is closed: an approved
  * permanent closure, its products `discontinued`. Nothing is deleted, so no row
@@ -86,6 +87,29 @@ export const LAUNCH_CATEGORIES = {
   'fashion-accessories': {
     name: 'Fashion & Accessories',
     subcategories: { jewelry: 'Jewelry', 'vintage-clothing': 'Vintage clothing' },
+  },
+  /*
+   * TASK-249 (owner 2026-11-28): venues and courts on the home page, as
+   * products a person can build an event or a date around. The slugs are the
+   * business roots `VenueLodgingSportsCategories` made (TASK-195b), so a
+   * listing files itself under the root that already exists; the product tree
+   * gets roots of the same slugs under the names below.
+   */
+  'events-venues': {
+    name: 'Venues & Spaces',
+    subcategories: {
+      'function-rooms': 'Function rooms',
+      'banquet-halls': 'Banquet halls',
+      'rooftops-terraces': 'Rooftops & terraces',
+    },
+  },
+  'sports-recreation': {
+    name: 'Sports & Courts',
+    subcategories: {
+      'basketball-courts': 'Basketball courts',
+      'tennis-courts': 'Tennis courts',
+      'pickleball-courts': 'Pickleball courts',
+    },
   },
 } as const;
 export type LaunchCategoryKey = keyof typeof LAUNCH_CATEGORIES;
@@ -465,7 +489,229 @@ export const LAUNCH_MERCHANTS: readonly LaunchMerchant[] = [
       },
     ],
   },
+
+  /* ---------------------------------------- TASK-249: venues and courts */
+  {
+    slug: 'brasswick-hall',
+    name: 'Brasswick Hall',
+    description:
+      'Three private function rooms in a restored Flatiron loft building, for receptions, launches, dinners and workshops.',
+    category: 'events-venues',
+    subcategory: 'function-rooms',
+    neighbourhood: 'Flatiron',
+    borough: 'Manhattan',
+    point: { latitude: 40.7411, longitude: -73.9897 },
+    hours: [{ days: EVERY_DAY, opens: '09:00', closes: '23:00' }],
+    products: [
+      {
+        slug: 'lantern-room-evening',
+        name: 'Lantern Room — evening hire',
+        description:
+          'Up to 60 guests standing or 40 seated, 6–11 pm, with tables, sound, a screen and a private bar.',
+        priceMinor: 180000,
+        ratio: '4:3',
+      },
+      {
+        slug: 'gallery-loft-day',
+        name: 'Gallery Loft — day hire',
+        description:
+          'A bright white-walled loft for workshops, launches and pop-ups, 9 am–5 pm, up to 35 guests.',
+        priceMinor: 95000,
+        ratio: '4:5',
+      },
+      {
+        slug: 'private-dining-room',
+        name: 'Private dining room for 12',
+        description:
+          'One long table for twelve, three hours, set for a birthday dinner, a team night or a first big date.',
+        priceMinor: 60000,
+        ratio: '1:1',
+      },
+    ],
+  },
+  {
+    slug: 'calloway-banquet-house',
+    name: 'Calloway Banquet House',
+    description:
+      'A family-run banquet house with a grand ballroom and a garden hall, for weddings, anniversaries and milestone parties.',
+    category: 'events-venues',
+    subcategory: 'banquet-halls',
+    neighbourhood: 'Astoria',
+    borough: 'Queens',
+    point: { latitude: 40.7644, longitude: -73.9235 },
+    hours: [{ days: EVERY_DAY, opens: '10:00', closes: '23:00' }],
+    products: [
+      {
+        slug: 'grand-ballroom-wedding',
+        name: 'Grand ballroom — wedding package',
+        description:
+          'Up to 120 guests for five hours: round tables, dance floor, bridal suite and a coordinator on the day.',
+        priceMinor: 950000,
+        ratio: '3:2',
+      },
+      {
+        slug: 'garden-hall-celebration',
+        name: 'Garden Hall — party package',
+        description:
+          'Up to 50 guests for four hours, dressed in flowers and greenery, for a birthday or an anniversary.',
+        priceMinor: 280000,
+        ratio: '4:5',
+      },
+    ],
+  },
+  {
+    slug: 'skyhollow-rooftop',
+    name: 'Skyhollow Rooftop',
+    description:
+      'An open-air rooftop terrace with skyline views, cabanas and a seasonal bar, for sunset parties and small celebrations.',
+    category: 'events-venues',
+    subcategory: 'rooftops-terraces',
+    neighbourhood: 'Long Island City',
+    borough: 'Queens',
+    point: { latitude: 40.7447, longitude: -73.9485 },
+    hours: [{ days: [3, 4, 5, 6, 7], opens: '16:00', closes: '23:00' }],
+    products: [
+      {
+        slug: 'sunset-terrace-hire',
+        name: 'Sunset terrace — 3-hour hire',
+        description:
+          'The whole terrace for up to 40 guests at golden hour, with string lights and a bartender.',
+        priceMinor: 150000,
+        ratio: '4:5',
+      },
+      {
+        slug: 'rooftop-cabana-for-eight',
+        name: 'Rooftop cabana for eight',
+        description:
+          'A shaded cabana with lounge seating for eight, two hours, bottle service available.',
+        priceMinor: 40000,
+        ratio: '1:1',
+      },
+    ],
+  },
+  {
+    slug: 'ironpost-hoops',
+    name: 'Ironpost Hoops',
+    description:
+      'Two indoor hardwood basketball courts in a converted Bushwick warehouse, open early to late for pickup, leagues and private games.',
+    category: 'sports-recreation',
+    subcategory: 'basketball-courts',
+    neighbourhood: 'Bushwick',
+    borough: 'Brooklyn',
+    point: { latitude: 40.6944, longitude: -73.9213 },
+    hours: [{ days: EVERY_DAY, opens: '06:00', closes: '23:00' }],
+    products: [
+      {
+        slug: 'full-court-hour',
+        name: 'Full court — one hour',
+        description:
+          'A full hardwood court for up to ten players, with a ball rack and a scoreboard.',
+        priceMinor: 12000,
+        ratio: '3:2',
+      },
+      {
+        slug: 'half-court-hour',
+        name: 'Half court — one hour',
+        description: 'One hoop and half the floor for shooting practice or a two-on-two.',
+        priceMinor: 7000,
+        ratio: '4:5',
+      },
+      {
+        slug: 'three-on-three-night',
+        name: '3-on-3 night — team entry',
+        description:
+          'Thursday night three-on-three: a team of three, three games guaranteed, a referee on court.',
+        priceMinor: 4000,
+        ratio: '1:1',
+      },
+    ],
+  },
+  {
+    slug: 'netherby-tennis-club',
+    name: 'Netherby Tennis Club',
+    description:
+      'Four hard courts and a small clubhouse on the Upper West Side, with lessons for every level.',
+    category: 'sports-recreation',
+    subcategory: 'tennis-courts',
+    neighbourhood: 'Upper West Side',
+    borough: 'Manhattan',
+    point: { latitude: 40.787, longitude: -73.9754 },
+    hours: [{ days: EVERY_DAY, opens: '07:00', closes: '22:00' }],
+    products: [
+      {
+        slug: 'hard-court-hour',
+        name: 'Hard court — one hour',
+        description: 'A floodlit hard court for singles or doubles; balls included.',
+        priceMinor: 9000,
+        ratio: '4:3',
+      },
+      {
+        slug: 'private-lesson-for-two',
+        name: 'Private lesson for two',
+        description: 'An hour with a club coach for two players of any level, rackets provided.',
+        priceMinor: 16000,
+        ratio: '4:5',
+      },
+    ],
+  },
+  {
+    slug: 'dinkwell-pickleball',
+    name: 'Dinkwell Pickleball',
+    description:
+      'Six pickleball courts by the Williamsburg waterfront, with open play every evening and paddles to borrow.',
+    category: 'sports-recreation',
+    subcategory: 'pickleball-courts',
+    neighbourhood: 'Williamsburg',
+    borough: 'Brooklyn',
+    point: { latitude: 40.7081, longitude: -73.9571 },
+    hours: [{ days: EVERY_DAY, opens: '07:00', closes: '22:00' }],
+    products: [
+      {
+        slug: 'court-for-four-hour',
+        name: 'Court for four — one hour',
+        description: 'One court for a doubles game, nets and balls ready when you arrive.',
+        priceMinor: 6000,
+        ratio: '3:2',
+      },
+      {
+        slug: 'open-play-pass',
+        name: 'Open play — drop-in pass',
+        description: 'Two hours of rotating open play with other players at your level.',
+        priceMinor: 2000,
+        ratio: '1:1',
+      },
+      {
+        slug: 'paddle-date-for-two',
+        name: 'Paddles & court date for two',
+        description:
+          'An hour on court for two with paddles and balls included — an easy first date.',
+        priceMinor: 4500,
+        ratio: '4:5',
+      },
+    ],
+  },
 ];
+
+/**
+ * The merchants a run covers: every one, or those `--only` names (TASK-249).
+ *
+ * `--only` lets a later batch (the venues and courts) be seeded on a machine
+ * that holds only its photos; every step is still look-before-write, so the
+ * merchants left out are untouched. An unknown slug refuses the run rather
+ * than seeding fewer than somebody typed.
+ */
+export function launchMerchantsNamed(only: string | undefined): readonly LaunchMerchant[] {
+  if (only === undefined) return LAUNCH_MERCHANTS;
+  const slugs = only
+    .split(',')
+    .map((slug) => slug.trim())
+    .filter((slug) => slug !== '');
+  const unknown = slugs.filter((slug) => !LAUNCH_MERCHANTS.some((row) => row.slug === slug));
+  if (slugs.length === 0 || unknown.length > 0) {
+    throw new Error(`--only names no launch merchant: ${unknown.join(', ') || '(empty)'}`);
+  }
+  return LAUNCH_MERCHANTS.filter((row) => slugs.includes(row.slug));
+}
 
 /** A merchant photo's file, relative to the photos folder, without extension. */
 export function merchantPhotoPath(

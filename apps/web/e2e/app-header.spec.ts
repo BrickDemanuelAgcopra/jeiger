@@ -155,7 +155,11 @@ test.describe('the consumer header, signed in', () => {
       await openHomeIn(page, scheme);
       const header = page.locator('header[data-slot="app-header"]');
 
-      await expect(header.getByRole('link', { name: 'Events' })).toBeVisible();
+      // TASK-249: Events moved to the footer's Explore row; the header holds the catalogue.
+      await expect(header.getByRole('link', { name: 'Events' })).toHaveCount(0);
+      await expect(
+        page.locator('[data-slot="footer-explore"]').getByRole('link', { name: 'Events' }),
+      ).toHaveAttribute('href', '/events');
       await expect(header.getByRole('link', { name: 'Notifications' })).toHaveAttribute(
         'href',
         '/notifications',

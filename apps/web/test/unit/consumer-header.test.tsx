@@ -46,6 +46,34 @@ vi.mock('@/actions/auth.actions', () => ({ logoutAction: vi.fn() }));
 vi.mock('@/components/brand/brand-home-link', () => ({
   BrandHomeLink: () => <a href="/">JEIGER home</a>,
 }));
+// TASK-249: the header's sections are the product catalogue.
+const CATEGORY_TREE = [
+  {
+    id: 'c0000000-0000-4000-8000-000000000001',
+    slug: 'events-venues',
+    name: 'Venues & Spaces',
+    children: [
+      {
+        id: 'c0000000-0000-4000-8000-000000000011',
+        slug: 'function-rooms',
+        name: 'Function rooms',
+      },
+    ],
+  },
+  {
+    id: 'c0000000-0000-4000-8000-000000000002',
+    slug: 'sports-recreation',
+    name: 'Sports & Courts',
+    children: [],
+  },
+  {
+    id: 'c0000000-0000-4000-8000-000000000003',
+    slug: 'food-drink',
+    name: 'Food & Drink',
+    children: [],
+  },
+];
+vi.mock('@/lib/server/taxonomy', () => ({ productCategories: async () => CATEGORY_TREE }));
 vi.mock('@/components/cms/site-chrome', () => ({
   SiteHeaderNav: ({ builtIn }: { builtIn: React.ReactNode }) => builtIn,
 }));
@@ -116,14 +144,18 @@ afterEach(() => {
 });
 
 describe('ConsumerHeader, signed out', () => {
-  it('draws the public sections, the search form and Sign in — nothing that needs an account', async () => {
+  it('draws the catalogue sections, the search form and Sign in — nothing that needs an account', async () => {
     const header = await draw(false);
     const nav = within(header).getByRole('navigation', { name: 'Primary' });
     expect(
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Home', 'Groups', 'Talk']);
+    ).toEqual(['Home', 'Venues & Spaces', 'Sports & Courts', 'Food & Drink']);
+    expect(within(nav).getByRole('link', { name: 'Venues & Spaces' })).toHaveAttribute(
+      'href',
+      '/?category=events-venues',
+    );
 
     const field = within(header).getByRole('searchbox', { name: 'Search' });
     expect(field).toHaveAttribute('name', 'q');
@@ -157,7 +189,11 @@ describe('ConsumerHeader, signed in', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Home', 'Groups', 'Events', 'Talk', 'Dating']);
+    ).toEqual(['Home', 'Venues & Spaces', 'Sports & Courts', 'Food & Drink']);
+    // TASK-249: the community sections live in the footer now.
+    for (const moved of ['Groups', 'Events', 'Talk', 'Dating']) {
+      expect(within(nav).queryByRole('link', { name: moved })).toBeNull();
+    }
 
     expect(within(header).getByRole('link', { name: 'Notifications' })).toHaveAttribute(
       'href',
@@ -283,14 +319,32 @@ describe('ConsumerHeader, signed in', () => {
 });
 
 describe('the current section', () => {
-  it('marks the section somebody is in, and only that one', async () => {
-    state.pathname = '/groups/7d1c0b5e';
-    const header = await draw(false);
-    expect(within(header).getByRole('link', { name: 'Groups' })).toHaveAttribute(
+  it('marks Home on the home page, and only there', async () => {
+    state.pathname = '/';
+    const home = await draw(false);
+    expect(within(home).getByRole('link', { name: 'Home' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(within(header).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+    cleanup();
+    state.pathname = '/groups/7d1c0b5e';
+    const elsewhere = await draw(false);
+    expect(within(elsewhere).getByRole('link', { name: 'Home' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('opens a featured root on its kinds, "All …" first (TASK-249)', async () => {
+    const header = await draw(false);
+    const menu = within(header).getByTestId('category-menu-events-venues');
+    expect(
+      within(menu)
+        .getAllByRole('link', { hidden: true })
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['All Venues & Spaces', '/?category=events-venues'],
+      ['Function rooms', '/?category=events-venues&sub=function-rooms'],
+    ]);
   });
 
   it('treats Home as current on itself only, and a section on itself and below', () => {

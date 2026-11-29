@@ -82,6 +82,13 @@ import {
   WifiOff,
   X,
   type LucideProps,
+  BedDouble,
+  Coffee,
+  Flower2,
+  Palette,
+  PartyPopper,
+  Shirt,
+  Trophy,
 } from 'lucide-react';
 import { cn } from '../lib/cn.js';
 
@@ -101,6 +108,13 @@ import { cn } from '../lib/cn.js';
  * design file and a component agree on what to call things.
  */
 const ICONS = {
+  'bed-double': BedDouble,
+  coffee: Coffee,
+  'flower-2': Flower2,
+  palette: Palette,
+  'party-popper': PartyPopper,
+  shirt: Shirt,
+  trophy: Trophy,
   'arrow-left': ArrowLeft,
   'arrow-right': ArrowRight,
   bell: Bell,

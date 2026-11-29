@@ -75,6 +75,13 @@ export interface FeedCandidateQuery {
   readonly anchor: FeedAnchor | null;
   /** Narrow to one `TAX-1` category, for a filtered feed. */
   readonly categoryId?: string | undefined;
+  /**
+   * The filtered category **and every category below it** (TASK-249, `HOME-1`,
+   * `TAX-1`): the home page's "Venues & Spaces" must show a function room
+   * filed under "Function rooms". The taxonomy owns the tree, so the feed
+   * resolves it and hands the ids here; when absent, `categoryId` alone.
+   */
+  readonly categoryIds?: readonly string[] | undefined;
   /** `feed.max_ranked_items`. */
   readonly limit: number;
 }

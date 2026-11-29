@@ -20,8 +20,10 @@
  * disclosure is not an interactive element to hang handlers on.
  */
 
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Icon, cn, iconButtonVariants } from '@jeiger/ui';
+
+import { useDetailsDismiss } from './use-details-dismiss';
 
 export function AccountMenu({
   label,
@@ -32,37 +34,7 @@ export function AccountMenu({
 }): React.JSX.Element {
   const details = useRef<HTMLDetailsElement>(null);
 
-  useEffect(() => {
-    function close(): void {
-      details.current?.removeAttribute('open');
-    }
-    function onPointerDown(event: PointerEvent): void {
-      const element = details.current;
-      if (element?.open === true && !element.contains(event.target as Node)) close();
-    }
-    // A link inside it navigates without remounting the layout.
-    function onClick(event: MouseEvent): void {
-      const link = (event.target as Element | null)?.closest('a');
-      if (link != null && details.current?.contains(link) === true) close();
-    }
-    function onKeyDown(event: KeyboardEvent): void {
-      const element = details.current;
-      if (event.key === 'Escape' && element?.open === true) {
-        close();
-        element.querySelector('summary')?.focus();
-      }
-    }
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('click', onClick);
-    document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('popstate', close);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('click', onClick);
-      document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('popstate', close);
-    };
-  }, []);
+  useDetailsDismiss(details);
 
   return (
     <details ref={details} className="relative" data-testid="account-menu">

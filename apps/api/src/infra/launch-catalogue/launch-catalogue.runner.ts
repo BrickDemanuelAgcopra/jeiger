@@ -131,9 +131,13 @@ export class LaunchCatalogueRunner {
    *   products are left inactive, because the masonry drops a card without a
    *   public picture anyway.
    */
-  async seed(photos: readonly FoundPhoto[], actorEmail: string): Promise<string[]> {
+  async seed(
+    photos: readonly FoundPhoto[],
+    actorEmail: string,
+    merchants: readonly LaunchMerchant[] = LAUNCH_MERCHANTS,
+  ): Promise<string[]> {
     const byPath = new Map(photos.map((photo) => [photo.path, photo]));
-    for (const merchant of LAUNCH_MERCHANTS) {
+    for (const merchant of merchants) {
       for (const path of [
         ...MERCHANT_PHOTOS.map((photo) => merchantPhotoPath(merchant, photo)),
         ...merchant.products.map((product) => productPhotoPath(merchant, product)),
@@ -152,7 +156,7 @@ export class LaunchCatalogueRunner {
     };
 
     const unpublished: string[] = [];
-    for (const merchant of LAUNCH_MERCHANTS) {
+    for (const merchant of merchants) {
       const owner = await this.owner(merchant);
       const business = await this.listing(merchant, owner, cityId, categoryIds.business);
       await this.grantOwner(owner, business.id, actor);

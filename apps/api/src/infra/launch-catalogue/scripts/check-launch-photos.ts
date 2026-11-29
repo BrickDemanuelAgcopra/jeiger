@@ -10,6 +10,7 @@
  * same check first and refuses on any problem.
  */
 
+import { launchMerchantsNamed } from '../launch-catalogue.data.js';
 import { checkPhotos, expectedPhotos } from '../launch-catalogue.photos.js';
 
 const args = process.argv.slice(2);
@@ -20,9 +21,11 @@ if (folder === undefined) {
   process.exit(1);
 }
 
-const result = await checkPhotos(folder);
+const onlyAt = args.indexOf('--only');
+const merchants = launchMerchantsNamed(onlyAt === -1 ? undefined : args[onlyAt + 1]);
+const result = await checkPhotos(folder, merchants);
 console.log(
-  `launch:catalogue:check: ${String(result.found.length)} of ${String(expectedPhotos().length)} photos ready in ${folder}`,
+  `launch:catalogue:check: ${String(result.found.length)} of ${String(expectedPhotos(merchants).length)} photos ready in ${folder}`,
 );
 for (const note of result.notes) console.log(`  note: ${note}`);
 for (const problem of result.problems) console.error(`  PROBLEM: ${problem}`);

@@ -47,7 +47,7 @@ import { LocationService } from '../../../modules/geo/locations/location.service
 import { UserStore } from '../../../modules/identity/user-store.service.js';
 import { SuppressionService } from '../../../modules/notification/suppression.service.js';
 import { CategoryService } from '../../../modules/taxonomy/categories/category.service.js';
-import { LAUNCH_MERCHANTS } from '../launch-catalogue.data.js';
+import { launchMerchantsNamed } from '../launch-catalogue.data.js';
 import { checkPhotos, expectedPhotos } from '../launch-catalogue.photos.js';
 import { LaunchCatalogueRefusedError, LaunchCatalogueRunner } from '../launch-catalogue.runner.js';
 
@@ -69,10 +69,19 @@ function required(name: string): string {
 
 const CONFIRMED = rest.includes('--confirm');
 
+// TASK-249: `--only <slug,slug>` seeds a batch of merchants (see `launchMerchantsNamed`).
+let merchants: ReturnType<typeof launchMerchantsNamed>;
+try {
+  merchants = launchMerchantsNamed(option('only'));
+} catch (error) {
+  console.error(`launch:catalogue: ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+}
+
 async function check(folder: string): Promise<Awaited<ReturnType<typeof checkPhotos>>> {
-  const result = await checkPhotos(folder);
+  const result = await checkPhotos(folder, merchants);
   console.log(
-    `launch:catalogue: ${String(result.found.length)} of ${String(expectedPhotos().length)} photos ready in ${folder}`,
+    `launch:catalogue: ${String(result.found.length)} of ${String(expectedPhotos(merchants).length)} photos ready in ${folder}`,
   );
   for (const note of result.notes) console.log(`  note: ${note}`);
   for (const problem of result.problems) console.error(`  PROBLEM: ${problem}`);
@@ -95,7 +104,7 @@ const closesOn = command === 'close' ? required('on') : '';
 if (!CONFIRMED) {
   const verb = command === 'seed' ? 'create or complete' : `close from ${closesOn}`;
   console.log(
-    `launch:catalogue ${command}: would ${verb} ${String(LAUNCH_MERCHANTS.length)} merchants as ${actor}. ` +
+    `launch:catalogue ${command}: would ${verb} ${String(merchants.length)} merchants as ${actor}. ` +
       'Nothing was written; add --confirm to run it.',
   );
   process.exit(0);
@@ -125,7 +134,7 @@ try {
   );
 
   if (command === 'seed') {
-    const unpublished = await runner.seed(photos?.found ?? [], actor);
+    const unpublished = await runner.seed(photos?.found ?? [], actor, merchants);
     for (const path of unpublished) {
       console.error(`  NOT PUBLISHED by moderation (its product stays inactive): ${path}`);
     }

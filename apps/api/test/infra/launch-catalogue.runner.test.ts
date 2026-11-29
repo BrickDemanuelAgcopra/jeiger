@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LAUNCH_MERCHANTS,
   MERCHANT_PHOTOS,
+  launchMerchantsNamed,
   merchantPhotoPath,
   productPhotoPath,
 } from '../../src/infra/launch-catalogue/launch-catalogue.data.js';
@@ -230,28 +231,44 @@ function world(options: { held?: ReadonlySet<string>; strangerOwns?: string } = 
 }
 
 describe('seed', () => {
-  it('writes the city, both category trees, eight owners, listings, grants, 48 photos and 32 active products', async () => {
+  it('writes the city, both category trees, fourteen owners, listings, grants, 75 photos and 47 active products', async () => {
     const w = world();
 
     expect(await w.runner.seed(w.photos, ACTOR)).toEqual([]);
 
     expect(w.writes).toEqual({
       'locations.create': 2,
-      // 5 trees × (1 root + 2 or 3 children) = 16, once for listings and once for products.
-      'categories.create': 32,
-      'users.create': 8,
-      'businesses.create': 8,
-      'rbac.grant': 8,
-      'media.ingest': 48,
-      'products.create': 32,
-      'products.update.images': 32,
-      'products.setStatus': 32,
+      // 7 trees × (1 root + 2 or 3 children) = 24, once for listings and once for products.
+      'categories.create': 48,
+      'users.create': 14,
+      'businesses.create': 14,
+      'rbac.grant': 14,
+      'media.ingest': 75,
+      'products.create': 47,
+      'products.update.images': 47,
+      'products.setStatus': 47,
     });
     expect(
       w.products.every((product) => product.status === 'active' && product.currency === 'USD'),
     ).toBe(true);
     expect(w.businesses.every((business) => business.status === 'published')).toBe(true);
     expect(w.grants.every((grant) => grant.role === 'business.owner')).toBe(true);
+  });
+
+  // TASK-249: a later batch seeded on its own, with only its photos at hand.
+  it('seeds only the merchants it is given, and leaves the rest untouched', async () => {
+    const w = world();
+    const only = launchMerchantsNamed('ironpost-hoops,brasswick-hall');
+    const theirs = w.photos.filter((photo) =>
+      only.some((merchant) => photo.path.includes(`/${merchant.slug}--`)),
+    );
+
+    expect(await w.runner.seed(theirs, ACTOR, only)).toEqual([]);
+
+    expect(w.writes['users.create']).toBe(2);
+    expect(w.writes['businesses.create']).toBe(2);
+    expect(w.writes['media.ingest']).toBe(4 + 6);
+    expect(w.writes['products.create']).toBe(6);
   });
 
   it('writes nothing the second time', async () => {
@@ -298,12 +315,12 @@ describe('seed', () => {
     const w = world({ held: new Set([held]) });
 
     expect(await w.runner.seed(w.photos, ACTOR)).toEqual([held]);
-    expect(w.products.filter((row) => row.status === 'active')).toHaveLength(31);
+    expect(w.products.filter((row) => row.status === 'active')).toHaveLength(46);
 
     // A re-run finds the product's photo and asks its state again: still held,
     // so the product stays inactive (prod review of PR #93, nit 5).
     expect(await w.runner.seed(w.photos, ACTOR)).toEqual([held]);
-    expect(w.products.filter((row) => row.status === 'active')).toHaveLength(31);
+    expect(w.products.filter((row) => row.status === 'active')).toHaveLength(46);
   });
 
   it('creates owners with no credential, on the suppressed launch-catalogue domain', async () => {
@@ -326,7 +343,7 @@ describe('close', () => {
 
     expect(w.writes['hours.requestClosure']).toBe(8);
     expect(w.writes['hours.decideClosure']).toBe(8);
-    expect(w.writes['products.update.stockStatus']).toBe(32);
+    expect(w.writes['products.update.stockStatus']).toBe(47);
     expect(
       w.closures.every(
         (row) =>

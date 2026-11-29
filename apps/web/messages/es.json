@@ -32,7 +32,12 @@
     "themeToDark": "Cambiar al tema oscuro",
     "themeToLight": "Cambiar al tema claro",
     "cards": "Tarjetas",
-    "tournaments": "Torneos"
+    "tournaments": "Torneos",
+    "categories": "Categorías",
+    "allCategories": "Todas las categorías",
+    "allOf": "Todo en {category}",
+    "everything": "Todo en JEIGER",
+    "explore": "Explorar"
   },
   "home": {
     "title": "Encuentra el plan. Conviértelo en un evento.",
@@ -46,7 +51,17 @@
     "upgradeToCreateDateEvent": "Mejora tu plan para crear Date Events",
     "feedUnavailable": "El feed de productos aún no está activado.",
     "feedUnavailableDetail": "Mientras tanto, busca en el directorio.",
-    "browseInstead": "Explorar el directorio"
+    "browseInstead": "Explorar el directorio",
+    "categoriesLabel": "Categorías",
+    "allChip": "Todo",
+    "allOf": "Todo en {category}",
+    "browseByCategory": "Explorar por categoría",
+    "moreKinds": "+{count} más",
+    "everythingHeading": "Todo cerca de ti",
+    "categorySubtitle": "Todo en {category}: elige uno y conviértelo en un evento o una cita.",
+    "subcategorySubtitle": "{subcategory} en {category}: elige uno y conviértelo en un evento o una cita.",
+    "categoryEmpty": "Todavía no hay nada en {category}. Se añaden lugares nuevos todo el tiempo.",
+    "categoryEmptyBack": "Ver todo"
   },
   "auth": {
     "signIn": {

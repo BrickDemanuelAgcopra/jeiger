@@ -13,9 +13,11 @@
  * The old bar listed twelve links in one wrapping row. The design splits them
  * by what they are:
  *
- * - **Sections** stay in the primary nav — Home, Groups, Talk, and for a
- *   session Events and Dating. Search is the field itself (an icon link below
- *   `md`, where the header hides the field).
+ * - **Sections** are the product catalogue (TASK-249, owner 2026-11-28):
+ *   Home and the category menus `HeaderCategoryNav` draws. Groups, Talk,
+ *   Events and Dating are features built on the catalogue, and moved to the
+ *   footer's Explore row. Search is the field itself (an icon link below `md`,
+ *   where the header hides the field).
  * - **Inboxes** — Notifications and Messages — are the kit's two icon buttons.
  * - **Your own pages** — Profile, Friends, Collections, Settings — and Sign out
  *   are the account menu.
@@ -32,7 +34,7 @@
 
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { APP_HEADER_NAV_LIST_CLASS, Button, Icon, IconButton, SearchBar } from '@jeiger/ui';
+import { Button, Icon, IconButton, SearchBar } from '@jeiger/ui';
 
 import { readDatingMode } from '@/actions/mode.actions';
 import { BrandHomeLink } from '@/components/brand/brand-home-link';
@@ -40,10 +42,11 @@ import { SiteHeaderNav } from '@/components/cms/site-chrome';
 import { SignOutButton } from '@/components/session/sign-out-button';
 
 import { cachedPublicFlags } from '@/lib/server/cached';
+import { productCategories } from '@/lib/server/taxonomy';
 import { AccountMenu } from './account-menu';
 import { HeaderDateMode } from './header-date-mode';
+import { HeaderCategoryNav } from './header-category-nav';
 import { HeaderFrame } from './header-frame';
-import { HeaderNavLink } from './header-nav-link';
 
 const MENU_LINK =
   'block rounded-sm px-3 py-2 type-body-sm text-foreground hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -55,41 +58,31 @@ export async function ConsumerHeader({
   readonly signedIn: boolean;
   readonly csrf: string;
 }): Promise<React.JSX.Element> {
-  const [t, datingMode, flags] = await Promise.all([
+  const [t, datingMode, flags, tree] = await Promise.all([
     getTranslations('nav'),
     signedIn ? readDatingMode() : Promise.resolve(undefined),
     // TASK-176: the greeting cards entry, only while `greeting_cards` is on.
     signedIn ? cachedPublicFlags() : Promise.resolve<Readonly<Record<string, boolean>>>({}),
+    // TASK-249: the catalogue's roots and kinds, cached for hours.
+    productCategories(),
   ]);
 
   const navigation = (
     <SiteHeaderNav
       signedIn={signedIn}
+      // TASK-249: the catalogue's roots and kinds; Events, Groups, Talk and
+      // Dating moved to the footer's Explore row.
       builtIn={
-        <ul className={APP_HEADER_NAV_LIST_CLASS}>
-          <li>
-            <HeaderNavLink href="/">{t('home')}</HeaderNavLink>
-          </li>
-          <li>
-            <HeaderNavLink href="/groups">{t('groups')}</HeaderNavLink>
-          </li>
-          {/* Every one of these needs an account, so none is drawn without
-              one — `proxy.ts` would bounce a signed-out visitor to `/login`,
-              and a link that always redirects lies about where it goes. */}
-          {signedIn ? (
-            <li>
-              <HeaderNavLink href="/events">{t('events')}</HeaderNavLink>
-            </li>
-          ) : null}
-          <li>
-            <HeaderNavLink href="/talk">{t('talk')}</HeaderNavLink>
-          </li>
-          {signedIn ? (
-            <li>
-              <HeaderNavLink href="/dating">{t('dating')}</HeaderNavLink>
-            </li>
-          ) : null}
-        </ul>
+        <HeaderCategoryNav
+          tree={tree}
+          t={{
+            home: t('home'),
+            categories: t('categories'),
+            allCategories: t('allCategories'),
+            everything: t('everything'),
+            allOf: (category) => t('allOf', { category }),
+          }}
+        />
       }
     />
   );

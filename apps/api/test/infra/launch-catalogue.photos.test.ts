@@ -48,12 +48,12 @@ afterEach(async () => {
 });
 
 describe('checkPhotos', () => {
-  it('finds all 48 when every photo is there at its ratio', async () => {
+  it('finds all 75 when every photo is there at its ratio', async () => {
     const result = await checkPhotos(folder);
 
     expect(result.problems).toEqual([]);
     expect(result.notes).toEqual([]);
-    expect(result.found).toHaveLength(48);
+    expect(result.found).toHaveLength(75);
   });
 
   it('accepts a .jpg in place of a .png', async () => {
@@ -88,7 +88,7 @@ describe('checkPhotos', () => {
       `${tiny.path}: 600×400, the short side is under 640 px`,
       `${fake.path}: not a readable image`,
     ]);
-    expect(result.found).toHaveLength(44);
+    expect(result.found).toHaveLength(71);
   });
 
   it('notes, but accepts, a photo whose shape is not the prompt’s', async () => {
@@ -102,6 +102,6 @@ describe('checkPhotos', () => {
     expect(result.notes).toEqual([
       `${square.path}: 900×1600 is not 1:1; it will show at its own shape`,
     ]);
-    expect(result.found).toHaveLength(48);
+    expect(result.found).toHaveLength(75);
   });
 });

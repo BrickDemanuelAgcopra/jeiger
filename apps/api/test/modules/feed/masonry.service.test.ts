@@ -101,6 +101,7 @@ function harness(
     deniedKeys?: string[];
     ads?: SponsoredUnitsPort;
     payouts?: PayoutAccountsPort;
+    categories?: { list(filter: { parentId?: string | null }): Promise<{ id: string }[]> };
   } = {},
 ): Harness {
   const config = fakeConfig(overrides.config ?? {});
@@ -123,6 +124,7 @@ function harness(
     config,
     overrides.ads,
     overrides.payouts,
+    overrides.categories as never,
   );
 
   return { service, products, media, flags, entitlements, seedCache, orderRedis };
@@ -636,6 +638,38 @@ describe('MasonryService', () => {
 
       expect(subject.products.candidateCalls.at(-1)?.categoryId).toBe(category);
       expect(subject.orderRedis.store.size).toBe(2);
+    });
+
+    // TASK-249 · `HOME-1`, `TAX-1`: a root reaches the kinds filed beneath it.
+    it('asks for the category and every category below it', async () => {
+      const root = 'f0000000-0000-4000-8000-0000000000a0';
+      const tree: Record<string, string[]> = {
+        [root]: ['f0000000-0000-4000-8000-0000000000a1', 'f0000000-0000-4000-8000-0000000000a2'],
+        'f0000000-0000-4000-8000-0000000000a1': ['f0000000-0000-4000-8000-0000000000b1'],
+      };
+      const withTree = harness({
+        categories: {
+          list: ({ parentId }) =>
+            Promise.resolve((tree[parentId ?? ''] ?? []).map((id) => ({ id }))),
+        },
+      });
+      await withTree.service.page(request({ categoryId: root }));
+
+      const call = withTree.products.candidateCalls.at(-1);
+      expect(call?.categoryId).toBe(root);
+      expect([...(call?.categoryIds ?? [])].toSorted()).toEqual(
+        [root, ...(tree[root] ?? []), 'f0000000-0000-4000-8000-0000000000b1'].toSorted(),
+      );
+    });
+
+    it('narrows to the one category when the tree cannot be read', async () => {
+      const root = 'f0000000-0000-4000-8000-0000000000c0';
+      const broken = harness({
+        categories: { list: () => Promise.reject(new Error('down')) },
+      });
+      await broken.service.page(request({ categoryId: root }));
+
+      expect(broken.products.candidateCalls.at(-1)?.categoryIds).toEqual([root]);
     });
   });
 });

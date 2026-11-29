@@ -182,6 +182,13 @@ const PERMANENTLY_CLOSED = `EXISTS (
      AND bc.starts_on <= (now() AT TIME ZONE coalesce(b.timezone, 'UTC'))::date
 )`;
 
+/** The candidate query's category filter: the subtree when given, else the one id, else none. */
+export function categoryFilterOf(query: FeedCandidateQuery): string[] | null {
+  if (query.categoryIds !== undefined && query.categoryIds.length > 0)
+    return [...query.categoryIds];
+  return query.categoryId === undefined ? null : [query.categoryId];
+}
+
 @Injectable()
 export class ProductFeedSource implements ProductFeedPort {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -217,7 +224,7 @@ export class ProductFeedSource implements ProductFeedPort {
          AND array_length(p.images, 1) >= 1
          AND p.stock_status <> ALL($8::text[])
          AND NOT ${PERMANENTLY_CLOSED}
-         AND ($5::uuid IS NULL OR p.category_id = $5)
+         AND ($5::uuid[] IS NULL OR p.category_id = ANY($5::uuid[]))
          AND (
            centre.point IS NULL
            OR (b.geom IS NOT NULL AND ST_DWithin(b.geom::geography, centre.point, $6::double precision))
@@ -230,7 +237,7 @@ export class ProductFeedSource implements ProductFeedPort {
         query.anchor?.latitude ?? null,
         [...PUBLIC_PRODUCT_STATUSES],
         [...PUBLIC_BUSINESS_STATUSES],
-        query.categoryId ?? null,
+        categoryFilterOf(query),
         query.anchor === null ? null : query.anchor.radiusKm * METRES_PER_KM,
         query.limit,
         [...FEED_HIDDEN_STOCK_STATUSES],

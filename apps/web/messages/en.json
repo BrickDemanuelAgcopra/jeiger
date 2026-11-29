@@ -32,7 +32,12 @@
     "themeToDark": "Switch to dark theme",
     "themeToLight": "Switch to light theme",
     "cards": "Greeting cards",
-    "tournaments": "Tournaments"
+    "tournaments": "Tournaments",
+    "categories": "Categories",
+    "allCategories": "All categories",
+    "allOf": "All {category}",
+    "everything": "Everything on JEIGER",
+    "explore": "Explore"
   },
   "home": {
     "title": "Find the thing. Make it an event.",
@@ -46,7 +51,17 @@
     "upgradeToCreateDateEvent": "Upgrade to create Date Events",
     "feedUnavailable": "The product feed is not switched on yet.",
     "feedUnavailableDetail": "Search the directory in the meantime.",
-    "browseInstead": "Browse the directory"
+    "browseInstead": "Browse the directory",
+    "categoriesLabel": "Categories",
+    "allChip": "All",
+    "allOf": "All {category}",
+    "browseByCategory": "Browse by category",
+    "moreKinds": "+{count} more",
+    "everythingHeading": "Everything near you",
+    "categorySubtitle": "Everything in {category} — pick one and make it an event or a date.",
+    "subcategorySubtitle": "{subcategory} in {category} — pick one and make it an event or a date.",
+    "categoryEmpty": "Nothing in {category} yet. New places are added all the time.",
+    "categoryEmptyBack": "See everything"
   },
   "auth": {
     "signIn": {

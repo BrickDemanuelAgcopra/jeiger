@@ -119,6 +119,7 @@ import {
   type PayoutAccountsPort,
 } from '../commerce/connect/payout-accounts.port.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { CategoryService } from '../taxonomy/categories/category.service.js';
 import {
   drawableUnasked,
   MEDIA_CARDS,
@@ -200,7 +201,41 @@ export class MasonryService {
      * behaves as it did before (the checkout's worded 409).
      */
     @Optional() @Inject(PAYOUT_ACCOUNTS) private readonly payouts?: PayoutAccountsPort,
+    /*
+     * TASK-249 · `HOME-1`, `TAX-1`. The taxonomy is `@Global()`; `@Optional()`
+     * only so a hand-built service in a unit test needs no tree, and then a
+     * filter is the one category, as before.
+     */
+    @Optional()
+    @Inject(CategoryService)
+    private readonly categories?: Pick<CategoryService, 'list'>,
   ) {}
+
+  /**
+   * The category and everything filed below it, at most three levels down.
+   *
+   * The launch tree is two levels (`Venues & Spaces` → `Function rooms`), so a
+   * filter on a root must reach the products filed under its kinds. A failed
+   * read narrows to the one id rather than failing the home page.
+   */
+  private async categorySubtree(categoryId: string): Promise<string[]> {
+    const categories = this.categories;
+    if (categories === undefined) return [categoryId];
+    const ids = [categoryId];
+    let level = [categoryId];
+    try {
+      for (let depth = 0; depth < 3 && level.length > 0; depth += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- one level after another.
+        const children = await Promise.all(level.map((parentId) => categories.list({ parentId })));
+        level = children.flat().map((row) => row.id);
+        ids.push(...level);
+      }
+    } catch (error) {
+      this.logger.warn(`Category subtree of ${categoryId} unreadable: ${String(error)}`);
+      return [categoryId];
+    }
+    return ids;
+  }
 
   async page(request: MasonryRequest): Promise<MasonryPage> {
     // Step 0 — the whole v2 feed is behind one flag (PDD §19 rolls it 10% →
@@ -360,7 +395,12 @@ export class MasonryService {
 
     const candidates = await this.products.candidates({
       anchor: this.anchorFor(request.geo, rules),
-      ...(request.categoryId === undefined ? {} : { categoryId: request.categoryId }),
+      ...(request.categoryId === undefined
+        ? {}
+        : {
+            categoryId: request.categoryId,
+            categoryIds: await this.categorySubtree(request.categoryId),
+          }),
       limit: rules.maxRankedItems,
     });
 

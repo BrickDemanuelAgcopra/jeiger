@@ -27,6 +27,15 @@
  * draws the six that write something unmarked, each leading to sign-in (Create
  * Event's two children since q1254, TASK-200).
  *
+ * ## Filtered by the catalogue (TASK-249)
+ *
+ * `?category=<root>&sub=<kind>` narrows the masonry to one root (and every
+ * kind under it — the API resolves the subtree) or one kind. The chips above
+ * the grid are links to those addresses, and the unfiltered page opens with
+ * "Browse by category". An address naming no category is the whole feed.
+ * Every card is the same masonry card with the same menu — a basketball court
+ * leads to Create Event and Set Up a Date exactly as a bakery's loaf does.
+ *
  * ## No `<Suspense>` around the feed, deliberately
  *
  * P28 recorded why this app has no `app/loading.tsx`: Next 16.3.4 emits the
@@ -45,6 +54,7 @@ import { unpayableBusinessIds, type ReviewOfTheDay as ReviewOfTheDayPick } from 
 
 import { glassPanel } from '@/lib/glass';
 import { Gate } from '@/components/can/gate';
+import { CategoryRail, CategoryTiles } from '@/components/feed/category-rail';
 import { FeedSections } from '@/components/feed/feed-sections';
 import { MasonryFeed } from '@/components/feed/masonry-feed';
 import { ReviewOfTheDayBand } from '@/components/reviews/review-of-the-day';
@@ -61,6 +71,8 @@ import {
   SIGNED_OUT_AVAILABILITY,
 } from '@/lib/server/feed';
 import { hasSessionCookie } from '@/lib/server/session';
+import { productCategories } from '@/lib/server/taxonomy';
+import { selectedCategory } from '@/lib/product-categories';
 import { viewerStateFor } from '@/lib/server/viewer-state';
 
 /** The CMS's SEO entry for `/`, when an editor wrote one (P90b · §35 row 3). */
@@ -68,12 +80,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return cmsPathMetadata('/');
 }
 
-export default async function HomePage(): Promise<React.JSX.Element> {
+export default async function HomePage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const [params, tree] = await Promise.all([searchParams, productCategories()]);
+  const selection = selectedCategory(tree, params['category'], params['sub']);
+
   const [t, signedIn, csrf, page, dayReview] = await Promise.all([
     getTranslations('home'),
     hasSessionCookie(),
     csrfToken(),
-    masonryPage(),
+    masonryPage(selection === null ? {} : { categoryId: selection.categoryId }),
     /*
      * `REV-2`'s Review of the Day (P85c's route, P85f's surface).
      *
@@ -109,8 +128,19 @@ export default async function HomePage(): Promise<React.JSX.Element> {
        */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="flex flex-col gap-2">
-          <h1 className="type-h1 text-pretty">{t('title')}</h1>
-          <p className="text-foreground-muted">{t('subtitle')}</p>
+          <h1 className="type-h1 text-pretty">
+            {selection === null ? t('title') : (selection.child?.name ?? selection.root.name)}
+          </h1>
+          <p className="text-foreground-muted">
+            {selection === null
+              ? t('subtitle')
+              : selection.child === null
+                ? t('categorySubtitle', { category: selection.root.name })
+                : t('subcategorySubtitle', {
+                    category: selection.root.name,
+                    subcategory: selection.child.name,
+                  })}
+          </p>
           {signedIn ? null : (
             <p className="text-sm text-foreground-muted">
               {t('signedOutCta')}{' '}
@@ -129,12 +159,44 @@ export default async function HomePage(): Promise<React.JSX.Element> {
         </Button>
       </div>
 
-      {dayReview === null ? null : <ReviewOfTheDayBand pick={dayReview} />}
+      <CategoryRail
+        tree={tree}
+        selection={selection}
+        label={t('categoriesLabel')}
+        allLabel={t('allChip')}
+        allOfLabel={selection === null ? '' : t('allOf', { category: selection.root.name })}
+      />
 
-      {/* Position 0 is above the grid: the CMS's live bands (P90), drawn by kind (P90b, q735). */}
-      <FeedSections sections={page.sections} position={0} />
+      {selection === null ? (
+        <>
+          {dayReview === null ? null : <ReviewOfTheDayBand pick={dayReview} />}
+
+          {/* Position 0 is above the grid: the CMS's live bands (P90), drawn by kind (P90b, q735). */}
+          <FeedSections sections={page.sections} position={0} />
+
+          <CategoryTiles
+            tree={tree}
+            heading={t('browseByCategory')}
+            moreLabel={(count) => t('moreKinds', { count })}
+          />
+
+          <h2 className="type-h3">{t('everythingHeading')}</h2>
+        </>
+      ) : null}
+
+      {selection !== null && page.items.length === 0 ? (
+        <section className={glassPanel('flex flex-col items-start gap-3 p-6')}>
+          <p>{t('categoryEmpty', { category: selection.child?.name ?? selection.root.name })}</p>
+          <Button asChild variant="secondary">
+            <Link href="/">{t('categoryEmptyBack')}</Link>
+          </Button>
+        </section>
+      ) : null}
 
       <MasonryFeed
+        // A different filter is a different feed: a fresh cursor and fresh cards.
+        key={selection?.categoryId ?? 'all'}
+        {...(selection === null ? {} : { categoryId: selection.categoryId })}
         csrf={csrf}
         signedIn={signedIn}
         initialItems={page.items}

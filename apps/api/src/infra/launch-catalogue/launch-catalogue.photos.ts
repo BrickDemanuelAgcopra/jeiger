@@ -22,6 +22,7 @@ import {
   MERCHANT_PHOTOS,
   merchantPhotoPath,
   productPhotoPath,
+  type LaunchMerchant,
   type PhotoRatio,
 } from './launch-catalogue.data.js';
 
@@ -58,9 +59,11 @@ export interface PhotoCheck {
 }
 
 /** The 48 photos the catalogue needs, in the order the seed uploads them. */
-export function expectedPhotos(): ExpectedPhoto[] {
+export function expectedPhotos(
+  merchants: readonly LaunchMerchant[] = LAUNCH_MERCHANTS,
+): ExpectedPhoto[] {
   const photos: ExpectedPhoto[] = [];
-  for (const merchant of LAUNCH_MERCHANTS) {
+  for (const merchant of merchants) {
     for (const photo of MERCHANT_PHOTOS) {
       photos.push({
         path: merchantPhotoPath(merchant, photo),
@@ -88,12 +91,15 @@ async function sizeOf(file: string): Promise<number | null> {
   }
 }
 
-export async function checkPhotos(folder: string): Promise<PhotoCheck> {
+export async function checkPhotos(
+  folder: string,
+  merchants: readonly LaunchMerchant[] = LAUNCH_MERCHANTS,
+): Promise<PhotoCheck> {
   const found: FoundPhoto[] = [];
   const problems: string[] = [];
   const notes: string[] = [];
 
-  for (const photo of expectedPhotos()) {
+  for (const photo of expectedPhotos(merchants)) {
     let file: string | null = null;
     let bytes = 0;
     for (const extension of PHOTO_EXTENSIONS) {

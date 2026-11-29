@@ -23,6 +23,7 @@ import {
 } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
+import { productCategoryTree, type CategoryRoot } from '@/lib/product-categories';
 
 export const TAXONOMY_CACHE_TAG = 'taxonomy';
 
@@ -87,4 +88,13 @@ export async function venueTypes(): Promise<readonly VenueType[]> {
   } catch {
     return [];
   }
+}
+
+/**
+ * TASK-249 · `HOME-1`, `TAX-1`: the product roots and their kinds, featured
+ * first — the header's sections and the home page's chips. Built from the
+ * cached flat list, so it costs no request of its own.
+ */
+export async function productCategories(): Promise<CategoryRoot[]> {
+  return productCategoryTree(await categories('product'));
 }

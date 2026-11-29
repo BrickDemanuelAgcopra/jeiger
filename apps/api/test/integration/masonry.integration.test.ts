@@ -554,6 +554,22 @@ describe('the masonry feed', () => {
         await feedSource.candidates({ anchor: null, categoryId: OTHER_CATEGORY, limit: 100 }),
       ).toHaveLength(1);
     });
+
+    // TASK-249: a root's subtree, as the masonry service resolves it.
+    it('takes every category of a subtree when one is given', async () => {
+      const shop = await seedBusiness('tree-shop');
+      await seedProduct(shop, 'room-thing', { categoryId: CATEGORY });
+      await seedProduct(shop, 'court-thing', { categoryId: OTHER_CATEGORY });
+
+      expect(
+        await feedSource.candidates({
+          anchor: null,
+          categoryId: CATEGORY,
+          categoryIds: [CATEGORY, OTHER_CATEGORY],
+          limit: 100,
+        }),
+      ).toHaveLength(2);
+    });
   });
 
   describe('the radius, in real PostGIS', () => {

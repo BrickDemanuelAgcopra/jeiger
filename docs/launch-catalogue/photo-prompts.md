@@ -1,6 +1,7 @@
 # Launch catalogue — photo prompts (TASK-117a)
 
-New York City, prices in USD. Eight fictional merchants, 32 products, 48 photos.
+New York City, prices in USD. Fourteen fictional merchants, 47 products, 75 photos (eight
+shops at TASK-117a; six venues and courts at TASK-249).
 The seed command reads the photos by the **file names** below, so keep them exactly.
 
 ## How to generate
@@ -145,6 +146,48 @@ Ratios are mixed on purpose so the masonry reads like a Pinterest board.
 | `second-reel-vintage--silk-scarf.png`            | 1:1   | $38.00  | A folded vintage silk scarf with an abstract floral pattern in burnt orange and teal, on a wooden dresser. |
 | `second-reel-vintage--denim-chore-coat.png`      | 4:5   | $120.00 | A faded indigo denim chore coat laid flat on a light concrete floor, overhead, with worn brass buttons.    |
 | `second-reel-vintage--leather-crossbody-bag.png` | 3:4   | $85.00  | A cognac leather crossbody bag with a worn patina, hanging from a chair back in a sunlit room.             |
+
+## Business photos — venues and courts (12) — `businesses/`
+
+TASK-249 (owner 2026-11-28). These are **Pexels stock photos** (free to use, no attribution
+required), not generated ones; the description says what each must show, and
+`CREDITS.txt` in the photos folder names each source photo. The same rejection rule applies:
+no readable text, logo, brand, landmark in focus or recognisable face.
+
+| File                                     | Ratio | Prompt                                                              |
+| ---------------------------------------- | ----- | ------------------------------------------------------------------- |
+| `brasswick-hall--storefront.png`         | 3:2   | The entrance or façade of an elegant historic loft building.        |
+| `brasswick-hall--interior.png`           | 4:3   | A function room set up for an event.                                |
+| `calloway-banquet-house--storefront.png` | 3:2   | A banquet hall exterior or entrance.                                |
+| `calloway-banquet-house--interior.png`   | 4:3   | A banquet hall laid with round tables.                              |
+| `skyhollow-rooftop--storefront.png`      | 3:2   | A rooftop terrace against a generic city skyline.                   |
+| `skyhollow-rooftop--interior.png`        | 4:3   | Lounge seating on a rooftop terrace.                                |
+| `ironpost-hoops--storefront.png`         | 3:2   | A brick warehouse gym exterior, or an outdoor court behind a fence. |
+| `ironpost-hoops--interior.png`           | 4:3   | An indoor hardwood basketball court.                                |
+| `netherby-tennis-club--storefront.png`   | 3:2   | Tennis courts behind a fence, seen from outside.                    |
+| `netherby-tennis-club--interior.png`     | 4:3   | A tennis court seen from the baseline.                              |
+| `dinkwell-pickleball--storefront.png`    | 3:2   | Outdoor pickleball courts, seen from outside.                       |
+| `dinkwell-pickleball--interior.png`      | 4:3   | Pickleball courts with their nets up.                               |
+
+## Product photos — venues and courts (15) — `products/`
+
+| File                                                  | Ratio | Price    | Prompt                                                                  |
+| ----------------------------------------------------- | ----- | -------- | ----------------------------------------------------------------------- |
+| `brasswick-hall--lantern-room-evening.png`            | 4:3   | $1800.00 | A function room set for an evening reception, warm lights.              |
+| `brasswick-hall--gallery-loft-day.png`                | 4:5   | $950.00  | A bright white-walled loft set for a workshop or launch.                |
+| `brasswick-hall--private-dining-room.png`             | 1:1   | $600.00  | A private dining room, one long table set for twelve.                   |
+| `calloway-banquet-house--grand-ballroom-wedding.png`  | 3:2   | $9500.00 | A ballroom dressed for a wedding reception, chandeliers.                |
+| `calloway-banquet-house--garden-hall-celebration.png` | 4:5   | $2800.00 | A smaller hall with flowers and greenery, set for a party.              |
+| `skyhollow-rooftop--sunset-terrace-hire.png`          | 4:5   | $1500.00 | A rooftop terrace at sunset under string lights.                        |
+| `skyhollow-rooftop--rooftop-cabana-for-eight.png`     | 1:1   | $400.00  | A cabana with lounge seating on a rooftop.                              |
+| `ironpost-hoops--full-court-hour.png`                 | 3:2   | $120.00  | A full indoor basketball court, empty.                                  |
+| `ironpost-hoops--half-court-hour.png`                 | 4:5   | $70.00   | A basketball hoop over half a court.                                    |
+| `ironpost-hoops--three-on-three-night.png`            | 1:1   | $40.00   | A basketball game or a ball on court under lights, nobody recognisable. |
+| `netherby-tennis-club--hard-court-hour.png`           | 4:3   | $90.00   | An empty hard tennis court.                                             |
+| `netherby-tennis-club--private-lesson-for-two.png`    | 4:5   | $160.00  | Tennis rackets and balls, or a lesson with nobody recognisable.         |
+| `dinkwell-pickleball--court-for-four-hour.png`        | 3:2   | $60.00   | A pickleball court with its net.                                        |
+| `dinkwell-pickleball--open-play-pass.png`             | 1:1   | $20.00   | Pickleball paddles and a ball.                                          |
+| `dinkwell-pickleball--paddle-date-for-two.png`        | 4:5   | $45.00   | Two paddles and balls on court, or a doubles game from a distance.      |
 
 ## What is deliberately not in the catalogue
 

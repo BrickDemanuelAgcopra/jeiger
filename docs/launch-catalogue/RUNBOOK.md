@@ -1,6 +1,6 @@
 # Launch catalogue — runbook (TASK-117a)
 
-What jeiger.com shows before its first real merchants: eight fictional New York merchants and 32
+What jeiger.com shows before its first real merchants: fourteen fictional New York merchants and 47
 products (`apps/api/src/infra/launch-catalogue/launch-catalogue.data.ts`, photos from
 `photo-prompts.md`). At launch they are **closed, never deleted**: each gets an approved permanent
 closure and its products go `discontinued`, as for any business that stopped trading. The listing
@@ -70,6 +70,19 @@ kubectl -n prod exec <api-core-pod> -- rm -rf /tmp/launch-photos
   belongs to an account it did not create.
 - A photo the moderation pipeline holds is printed `NOT PUBLISHED`; its product stays inactive.
 - Then turn `masonry_home_v2` on (an admin flag write) and check `/` in a browser.
+
+## A later batch on its own: `--only` (TASK-249)
+
+The six venues and courts (Brasswick Hall, Calloway Banquet House, Skyhollow Rooftop, Ironpost
+Hoops, Netherby Tennis Club, Dinkwell Pickleball) were added after the first run. Their 27 photos
+are Pexels stock photos (credits in the photos folder's `CREDITS.txt`). Seed them with only their
+photos at hand — the other merchants are not touched, and the category trees are completed first:
+
+```sh
+ONLY=brasswick-hall,calloway-banquet-house,skyhollow-rooftop,ironpost-hoops,netherby-tennis-club,dinkwell-pickleball
+node dist/infra/launch-catalogue/scripts/check-launch-photos.js --photos <dir> --only $ONLY
+node dist/infra/launch-catalogue/scripts/launch-catalogue.js seed --photos <dir> --actor <email> --only $ONLY [--confirm]
+```
 
 ## Launch day: close them
 
