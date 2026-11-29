@@ -55,7 +55,11 @@ export async function categories(kind: CategoryKind): Promise<readonly Category[
  */
 async function categoriesOrThrow(kind: CategoryKind): Promise<readonly Category[]> {
   'use cache';
-  cacheLife('hours');
+  // TASK-250b: the product tree is the header and the home page's sections,
+  // and the launch catalogue is seeded straight into the database (no admin
+  // write to call `updateTag`) — an hour of a missing root after a seed is
+  // what prod showed. Minutes for it; the other kinds keep hours.
+  cacheLife(kind === 'product' ? 'minutes' : 'hours');
   cacheTag(TAXONOMY_CACHE_TAG);
 
   return apiFetch<Category[]>({ path: `/taxonomy/categories?kind=${kind}` });

@@ -121,6 +121,16 @@ export interface MasonryFeedProps {
    * signed out or when it could not be read. Later pages bring their own.
    */
   readonly initialViewer?: ProductViewerStatePage | null;
+  /**
+   * TASK-250b: the grid's accessible name, when the page draws several grids
+   * (one per category) and each must be told apart. Defaults to the feed's.
+   */
+  readonly gridLabel?: string | undefined;
+  /**
+   * TASK-250b: a category section's few cards, not a feed — no "that's
+   * everything" line under it (its heading's "See all" leads to the rest).
+   */
+  readonly bounded?: boolean | undefined;
 }
 
 /** The ids a viewer-state page says are liked, wished, and rated. */
@@ -182,6 +192,8 @@ export function MasonryFeed({
   initialUnpayable = NO_BUSINESSES,
   createDenials = NO_DENIALS,
   initialViewer = null,
+  gridLabel,
+  bounded = false,
 }: MasonryFeedProps): React.JSX.Element {
   const t = useTranslations('feed');
   const tAds = useTranslations('ads.slot');
@@ -577,7 +589,7 @@ export function MasonryFeed({
         columns={columns}
         colMin={`${columns.colMinPx}px`}
         gap={`${columns.gapPx}px`}
-        aria-label={t('gridLabel')}
+        aria-label={gridLabel ?? t('gridLabel')}
       >
         {cards.map(({ card, product }) => (
           <ProductCard
@@ -638,7 +650,7 @@ export function MasonryFeed({
             {loading ? t('loading') : t('loadMore')}
           </Button>
         </>
-      ) : items.length > 0 ? (
+      ) : items.length > 0 && !bounded ? (
         <p className="self-center text-sm text-foreground-muted">{t('endOfFeed')}</p>
       ) : null}
 

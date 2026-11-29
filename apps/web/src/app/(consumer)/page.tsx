@@ -50,7 +50,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
-import { unpayableBusinessIds, type ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
+import {
+  unpayableBusinessIds,
+  type MasonryPage,
+  type ReviewOfTheDay as ReviewOfTheDayPick,
+} from '@jeiger/contracts';
 
 import { glassPanel } from '@/lib/glass';
 import { Gate } from '@/components/can/gate';
@@ -72,7 +76,7 @@ import {
 } from '@/lib/server/feed';
 import { hasSessionCookie } from '@/lib/server/session';
 import { productCategories } from '@/lib/server/taxonomy';
-import { selectedCategory } from '@/lib/product-categories';
+import { sectionGroupsOf, selectedCategory } from '@/lib/product-categories';
 import { viewerStateFor } from '@/lib/server/viewer-state';
 
 /** The CMS's SEO entry for `/`, when an editor wrote one (P90b · §35 row 3). */
@@ -112,9 +116,51 @@ export default async function HomePage({
     return <PreMasonryHome signedIn={signedIn} dayReview={dayReview} />;
   }
 
+  /*
+   * TASK-250b (owner 2026-11-29: "categorized and placed where they belong …
+   * headings for each categories"): the whole home page is one section per
+   * root, and a chosen root is one section per kind — each its own heading and
+   * a few cards, read with that category's filter. A kind chosen, or a page
+   * whose catalogue answers no cards in any section (a database with no
+   * product roots), is the one feed as before.
+   */
+  const groups = sectionGroupsOf(tree, selection);
+  const sections = (
+    await Promise.all(
+      groups.map(async (group) => {
+        const read = await masonryPage({ categoryId: group.leaf.id, limit: SECTION_CARDS });
+        return read === FEED_DISABLED || read.items.length === 0
+          ? null
+          : { leaf: group.leaf, href: group.href, page: read };
+      }),
+    )
+  ).filter((section) => section !== null);
+
   // TASK-182 (q1292): the viewer's like, Wishlist and rating for this page, in
   // one call, so a liked card renders liked. Signed out it is not asked.
-  const viewer = signedIn ? await viewerStateFor(page.items.map((item) => item.productId)) : null;
+  const shownIds =
+    sections.length > 0
+      ? sections.flatMap((section) => section.page.items.map((item) => item.productId))
+      : page.items.map((item) => item.productId);
+  const viewer = signedIn ? await viewerStateFor(shownIds) : null;
+
+  const feedProps = (shown: MasonryPage) => ({
+    csrf,
+    signedIn,
+    columns: shown.columns,
+    /*
+     * A signed-out visitor's availability is decided here rather than
+     * fetched: `can()` resolves every gated key to denied for a caller with
+     * no identity, so asking would spend a round trip to learn what the
+     * absence of a cookie already says.
+     */
+    availability: signedIn ? cardAvailability(shown.actions) : SIGNED_OUT_AVAILABILITY,
+    quotaResets: signedIn ? cardQuotaResets(shown.actions) : {},
+    // q1254: signed out there is nobody to refuse, so nothing is disabled.
+    createDenials: signedIn ? cardCreateEventDenials(shown.actions) : {},
+    initialUnpayable: unpayableBusinessIds(shown),
+    initialViewer: viewer,
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -170,11 +216,46 @@ export default async function HomePage({
             moreLabel={(count) => t('moreKinds', { count })}
           />
 
-          <h2 className="type-h3">{t('everythingHeading')}</h2>
+          {sections.length === 0 ? <h2 className="type-h3">{t('everythingHeading')}</h2> : null}
         </>
       ) : null}
 
-      {selection !== null && page.items.length === 0 ? (
+      {sections.map((section) => {
+        const name = section.leaf.name;
+        const headingId = `category-section-${section.leaf.slug}`;
+        return (
+          <section
+            key={section.leaf.id}
+            aria-labelledby={headingId}
+            data-slot="category-section"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id={headingId} className="type-h3">
+                {name}
+              </h2>
+              <Link
+                href={section.href}
+                className="text-sm underline underline-offset-4"
+                aria-label={t('seeAllOf', { category: name })}
+              >
+                {t('seeAll')}
+              </Link>
+            </div>
+            <MasonryFeed
+              {...feedProps(section.page)}
+              categoryId={section.leaf.id}
+              initialItems={section.page.items}
+              initialCursor={null}
+              initialHasMore={false}
+              gridLabel={t('sectionGridLabel', { category: name })}
+              bounded
+            />
+          </section>
+        );
+      })}
+
+      {sections.length === 0 && selection !== null && page.items.length === 0 ? (
         <section className={glassPanel('flex flex-col items-start gap-3 p-6')}>
           <p>{t('categoryEmpty', { category: selection.child?.name ?? selection.root.name })}</p>
           <Button asChild variant="secondary">
@@ -183,32 +264,23 @@ export default async function HomePage({
         </section>
       ) : null}
 
-      <MasonryFeed
-        // A different filter is a different feed: a fresh cursor and fresh cards.
-        key={selection?.categoryId ?? 'all'}
-        {...(selection === null ? {} : { categoryId: selection.categoryId })}
-        csrf={csrf}
-        signedIn={signedIn}
-        initialItems={page.items}
-        initialCursor={page.nextCursor}
-        initialHasMore={page.hasMore}
-        columns={page.columns}
-        /*
-         * A signed-out visitor's availability is decided here rather than
-         * fetched: `can()` resolves every gated key to denied for a caller with
-         * no identity, so asking would spend a round trip to learn what the
-         * absence of a cookie already says.
-         */
-        availability={signedIn ? cardAvailability(page.actions) : SIGNED_OUT_AVAILABILITY}
-        quotaResets={signedIn ? cardQuotaResets(page.actions) : {}}
-        // q1254: signed out there is nobody to refuse, so nothing is disabled.
-        createDenials={signedIn ? cardCreateEventDenials(page.actions) : {}}
-        initialUnpayable={unpayableBusinessIds(page)}
-        initialViewer={viewer}
-      />
+      {sections.length === 0 ? (
+        <MasonryFeed
+          // A different filter is a different feed: a fresh cursor and fresh cards.
+          key={selection?.categoryId ?? 'all'}
+          {...feedProps(page)}
+          {...(selection === null ? {} : { categoryId: selection.categoryId })}
+          initialItems={page.items}
+          initialCursor={page.nextCursor}
+          initialHasMore={page.hasMore}
+        />
+      ) : null}
     </div>
   );
 }
+
+/** Cards a category section shows; its "See all" opens the whole filtered feed. */
+const SECTION_CARDS = 8;
 
 /**
  * The home page before the masonry — what `masonry_home_v2` being off looks

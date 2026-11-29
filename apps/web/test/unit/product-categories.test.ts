@@ -12,6 +12,7 @@ import {
   categoryHref,
   featuredRoots,
   productCategoryTree,
+  sectionGroupsOf,
   selectedCategory,
 } from '@/lib/product-categories';
 
@@ -118,5 +119,35 @@ describe('the filter address', () => {
     expect(selectedCategory(tree, ['events-venues', 'food-drink'], undefined)?.root.slug).toBe(
       'events-venues',
     );
+  });
+});
+
+describe('the home page sections (TASK-250b)', () => {
+  const tree = productCategoryTree(ROWS);
+  const names = (groups: ReturnType<typeof sectionGroupsOf>) =>
+    groups.map((group) => group.leaf.name);
+
+  it('heads the whole page with every root, venues and courts first', () => {
+    const groups = sectionGroupsOf(tree, null);
+    expect(names(groups)).toEqual([
+      'Venues & Spaces',
+      'Sports & Courts',
+      'Arts & Experiences',
+      'Food & Drink',
+    ]);
+    expect(groups[1]?.href).toBe('/?category=sports-recreation');
+  });
+
+  it('heads a chosen root with its kinds, each linking to its filtered feed', () => {
+    const groups = sectionGroupsOf(tree, selectedCategory(tree, 'sports-recreation', undefined));
+    expect(names(groups)).toEqual(['Basketball courts', 'Tennis courts']);
+    expect(groups[0]?.href).toBe('/?category=sports-recreation&sub=basketball-courts');
+  });
+
+  it('draws no sections for a chosen kind, or a root with one kind', () => {
+    expect(
+      sectionGroupsOf(tree, selectedCategory(tree, 'sports-recreation', 'tennis-courts')),
+    ).toEqual([]);
+    expect(sectionGroupsOf(tree, selectedCategory(tree, 'events-venues', undefined))).toEqual([]);
   });
 });
