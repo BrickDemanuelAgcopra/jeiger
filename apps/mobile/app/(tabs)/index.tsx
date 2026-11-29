@@ -38,6 +38,14 @@
  * includes every kind below it. An answer for an earlier choice is dropped
  * (`ticket`), so a quick second tap never draws the first one's cards.
  *
+ * ## In category sections (TASK-250b)
+ *
+ * With nothing chosen the screen is one section per root, and a chosen root
+ * with several kinds one per kind (`categorySectionsOf`, the rule the web home
+ * page asks): a heading, See all (which chooses that category), and a row of
+ * its first few cards, each read with that category's filter. A chosen kind,
+ * or a catalogue whose sections answer no cards, is the one feed below.
+ *
  * ## Pagination is cursor-based and append-only
  *
  * `MasonryCursor` carries the day's seed, so page two is ordered consistently
@@ -51,6 +59,7 @@ import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import {
+  categorySectionsOf,
   handoffUnitOf,
   TRAFFIC_SOURCE_PARAM,
   type FeedProduct,
@@ -58,6 +67,7 @@ import {
   type GateOutcome,
   type MasonryCard,
   type CategoryRoot,
+  type CategorySection,
   type MasonryColumnLadder,
   type ProductCardAction,
 } from '@jeiger/contracts';
@@ -66,6 +76,7 @@ import { Icon, IconButton, MasonryFeed, useTheme } from '@jeiger/ui-native';
 import { BrandMark, useStorefront } from '@/components/brand/Storefront';
 import { CardActionsSheet } from '@/components/CardActionsSheet';
 import { CategoryChips, categoryIdOf, type CategoryChoice } from '@/components/CategoryChips';
+import { CategorySections, SECTION_CARDS, type CategoryShelf } from '@/components/CategorySections';
 import { AnnouncementBanners } from '@/components/cms/AnnouncementBanners';
 import { FeedBands } from '@/components/cms/FeedBands';
 import { LegalConsent } from '@/components/cms/LegalConsent';
@@ -115,6 +126,12 @@ const INITIAL: FeedState = {
   phase: 'loading',
 };
 
+/** A category section and the cards its own read answered (TASK-250b). */
+interface ShelfCards {
+  readonly section: CategorySection;
+  readonly cards: readonly MasonryCard[];
+}
+
 /** `current` plus the ids a viewer-state page marks — a later page only adds. */
 function withIds(
   current: ReadonlySet<string>,
@@ -146,6 +163,10 @@ export default function HomeScreen() {
   const [choice, setChoice] = useState<CategoryChoice | null>(null);
   /** Bumped by every fresh read; a page answering an older one is dropped. */
   const ticket = useRef(0);
+  // TASK-250b: the category sections, `pending` until their reads answer; none
+  // means the one feed.
+  const [shelves, setShelves] = useState<readonly ShelfCards[] | 'pending'>('pending');
+  const shelfTicket = useRef(0);
 
   /**
    * Load a page.
@@ -195,6 +216,41 @@ export default function HomeScreen() {
     [adoptViewerState],
   );
 
+  /**
+   * Read the sections a choice is drawn in (TASK-250b): each one's first cards,
+   * in parallel. A section whose read fails or answers nothing is left out; an
+   * answer for an earlier choice is dropped.
+   */
+  const loadShelves = useCallback(
+    async (roots: readonly CategoryRoot[], next: CategoryChoice | null): Promise<void> => {
+      shelfTicket.current += 1;
+      const mine = shelfTicket.current;
+      const sections = categorySectionsOf(roots, next);
+      if (sections.length === 0) {
+        setShelves([]);
+        return;
+      }
+      setShelves('pending');
+      const read = await Promise.all(
+        sections.map(async (section): Promise<ShelfCards | null> => {
+          try {
+            const page = await masonryPage({ categoryId: section.leaf.id, limit: SECTION_CARDS });
+            return page === FEED_DISABLED || page.items.length === 0
+              ? null
+              : { section, cards: page.items };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (mine !== shelfTicket.current) return;
+      const kept = read.filter((shelf) => shelf !== null);
+      void adoptViewerState(kept.flatMap((shelf) => shelf.cards.map((card) => card.productId)));
+      setShelves(kept);
+    },
+    [adoptViewerState],
+  );
+
   /*
    * `set-state-in-effect` is disabled here, and for the same reason every time
    * it appears in this app: **this is the fetch-on-mount pattern**, and the
@@ -212,14 +268,18 @@ export default function HomeScreen() {
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- see above
     void load();
-    void productCategories().then(setTree);
-  }, [load]);
+    void productCategories().then((roots) => {
+      setTree(roots);
+      return loadShelves(roots, null);
+    });
+  }, [load, loadShelves]);
 
   /** A chip pressed: the feed from the start, narrowed to it (TASK-250). */
   const choose = (next: CategoryChoice | null): void => {
     setChoice(next);
     setFeed(INITIAL);
     void load(undefined, categoryIdOf(next));
+    void loadShelves(tree, next);
   };
   const chips = <CategoryChips tree={tree} choice={choice} onChoose={choose} />;
 
@@ -232,6 +292,28 @@ export default function HomeScreen() {
     () => cards.map((card) => toFeedProduct(card, columnWidth)),
     [cards, columnWidth],
   );
+  // TASK-250b: a section's card is about a third of the screen wide, so the
+  // next one peeks in and says the row scrolls.
+  const shelfCardWidth = Math.floor(Math.min(width * 0.42, 220));
+  const shelfProducts = useMemo<readonly CategoryShelf[]>(
+    () =>
+      shelves === 'pending'
+        ? []
+        : shelves.map((shelf) => ({
+            section: shelf.section,
+            products: shelf.cards.map((card) => toFeedProduct(card, shelfCardWidth)),
+          })),
+    [shelves, shelfCardWidth],
+  );
+  const drawnCards = useMemo(
+    () => [...cards, ...(shelves === 'pending' ? [] : shelves.flatMap((shelf) => shelf.cards))],
+    [cards, shelves],
+  );
+  const drawnProducts = useMemo(
+    () => [...products, ...shelfProducts.flatMap((shelf) => shelf.products)],
+    [products, shelfProducts],
+  );
+
   /*
    * TASK-101o · which card a product came from, by the object the feed drew:
    * the same product can be on the feed twice (a sponsored copy on each page,
@@ -239,7 +321,7 @@ export default function HomeScreen() {
    * another card's impression, or none at all for an organic first copy.
    */
   const cardOf = (product: FeedProduct): MasonryCard | undefined =>
-    cardForProduct(cards, products, product);
+    cardForProduct(drawnCards, drawnProducts, product);
 
   /**
    * An `upgrade` Like, Wishlist or Rate is answered before the API is called
@@ -377,6 +459,7 @@ export default function HomeScreen() {
           onPress={() => {
             setFeed(INITIAL);
             void load(undefined, categoryIdOf(choice));
+            void loadShelves(tree, choice);
           }}
           testID="feed-refresh"
         >
@@ -399,7 +482,7 @@ export default function HomeScreen() {
   );
   const notices = noticesInset(theme.space[4]);
 
-  if (phase === 'loading') {
+  if (phase === 'loading' || (phase === 'ready' && shelves === 'pending')) {
     return (
       <Screen testID="home-screen">
         {header}
@@ -454,7 +537,22 @@ export default function HomeScreen() {
         </Text>
       )}
 
-      {products.length === 0 ? (
+      {shelves !== 'pending' && shelves.length > 0 ? (
+        <CategorySections
+          shelves={shelfProducts}
+          cardWidth={shelfCardWidth}
+          header={
+            <View style={{ paddingHorizontal: theme.space[4] }}>
+              {noticesInset(0)}
+              <FeedBands sections={sections} />
+            </View>
+          }
+          onSeeAll={(section) => choose({ root: section.root, child: section.child })}
+          onAction={(action, product) => void act(action, product)}
+          onMore={setSheetFor}
+          keyOf={(product) => cardOf(product)?.ad?.impressionId ?? product.id}
+        />
+      ) : products.length === 0 ? (
         // Empty is not an error: an area with no products yet should say so and
         // offer the way forward, not a retry for something that did not fail.
         <ScrollView>

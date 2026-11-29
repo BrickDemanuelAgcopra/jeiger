@@ -101,3 +101,31 @@ export function selectedCategory(
   const child = root.children.find((row) => row.slug === childSlug) ?? null;
   return { root, child, categoryId: child?.id ?? root.id };
 }
+
+/** One heading and its cards on a home screen (TASK-250b): a root, or one of its kinds. */
+export interface CategorySection {
+  readonly root: CategoryRoot;
+  readonly child: CategoryLeaf | null;
+  /** What the section reads its cards with and is headed by: the kind, else the root. */
+  readonly leaf: CategoryLeaf;
+}
+
+/**
+ * The sections a home screen is drawn in (TASK-250b; owner 2026-11-29: cards
+ * "categorized and placed where they belong", a heading for each category).
+ * The web page and the phone's home screen both ask this.
+ *
+ * Nothing chosen: one section per root, in the tree's order (venues and courts
+ * first). A root chosen with two or more kinds: one section per kind. A kind
+ * chosen, or a root with a single kind: none — the screen is the one filtered
+ * feed, which is already that one category.
+ */
+export function categorySectionsOf(
+  tree: readonly CategoryRoot[],
+  chosen: { readonly root: CategoryRoot; readonly child: CategoryLeaf | null } | null,
+): CategorySection[] {
+  if (chosen === null) return tree.map((root) => ({ root, child: null, leaf: root }));
+  if (chosen.child !== null || chosen.root.children.length < 2) return [];
+  const { root } = chosen;
+  return root.children.map((child) => ({ root, child, leaf: child }));
+}

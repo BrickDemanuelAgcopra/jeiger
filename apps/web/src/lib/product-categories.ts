@@ -26,7 +26,12 @@
  */
 
 import type { Route } from 'next';
-import type { CategoryLeaf, CategoryRoot, CategorySelection } from '@jeiger/contracts';
+import {
+  categorySectionsOf,
+  type CategoryLeaf,
+  type CategoryRoot,
+  type CategorySelection,
+} from '@jeiger/contracts';
 import type { IconName } from '@jeiger/ui';
 
 // TASK-250: the tree, the featured order and the selection moved to contracts
@@ -73,22 +78,19 @@ export interface CategorySectionGroup {
 }
 
 /**
- * The sections a home page is drawn in (TASK-250b; owner 2026-11-29: cards
- * "categorized and placed where they belong", a heading for each category).
- *
- * The whole page is one section per root, in the tree's order (venues and
- * courts first). A chosen root with two or more kinds is one section per kind.
- * A chosen kind, or a root with a single kind, is no sections: the page is the
- * one filtered feed, which is already that one category.
+ * The sections a home page is drawn in (TASK-250b): `categorySectionsOf` from
+ * contracts — the rule the phone's home screen asks too — with each section's
+ * "See all" link.
  */
 export function sectionGroupsOf(
   tree: readonly CategoryRoot[],
   selection: CategorySelection | null,
 ): CategorySectionGroup[] {
-  if (selection === null) {
-    return tree.map((root) => ({ leaf: root, href: categoryHref(root) }));
-  }
-  if (selection.child !== null || selection.root.children.length < 2) return [];
-  const { root } = selection;
-  return root.children.map((child) => ({ leaf: child, href: categoryHref(root, child) }));
+  return categorySectionsOf(tree, selection).map((section) => ({
+    leaf: section.leaf,
+    href:
+      section.child === null
+        ? categoryHref(section.root)
+        : categoryHref(section.root, section.child),
+  }));
 }
