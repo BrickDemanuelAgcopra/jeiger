@@ -1681,6 +1681,297 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
+          class="lucide lucide-bed-double shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"
+          />
+          <path
+            d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"
+          />
+          <path
+            d="M12 4v6"
+          />
+          <path
+            d="M2 18h20"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          bed-double
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-coffee shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M10 2v2"
+          />
+          <path
+            d="M14 2v2"
+          />
+          <path
+            d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"
+          />
+          <path
+            d="M6 2v2"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          coffee
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-flower-2 shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1"
+          />
+          <circle
+            cx="12"
+            cy="8"
+            r="2"
+          />
+          <path
+            d="M12 10v12"
+          />
+          <path
+            d="M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5Z"
+          />
+          <path
+            d="M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5Z"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          flower-2
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-palette shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"
+          />
+          <circle
+            cx="13.5"
+            cy="6.5"
+            fill="currentColor"
+            r=".5"
+          />
+          <circle
+            cx="17.5"
+            cy="10.5"
+            fill="currentColor"
+            r=".5"
+          />
+          <circle
+            cx="6.5"
+            cy="12.5"
+            fill="currentColor"
+            r=".5"
+          />
+          <circle
+            cx="8.5"
+            cy="7.5"
+            fill="currentColor"
+            r=".5"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          palette
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-party-popper shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M5.8 11.3 2 22l10.7-3.79"
+          />
+          <path
+            d="M4 3h.01"
+          />
+          <path
+            d="M22 8h.01"
+          />
+          <path
+            d="M15 2h.01"
+          />
+          <path
+            d="M22 20h.01"
+          />
+          <path
+            d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"
+          />
+          <path
+            d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17"
+          />
+          <path
+            d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7"
+          />
+          <path
+            d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          party-popper
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-shirt shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          shirt
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
+          class="lucide lucide-trophy shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"
+          />
+          <path
+            d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"
+          />
+          <path
+            d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"
+          />
+          <path
+            d="M4 22h16"
+          />
+          <path
+            d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"
+          />
+          <path
+            d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          trophy
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
           class="lucide lucide-arrow-left shrink-0 size-5"
           data-slot="icon"
           fill="none"
