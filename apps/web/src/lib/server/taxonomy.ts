@@ -14,6 +14,7 @@ import 'server-only';
  */
 
 import { cacheLife, cacheTag } from 'next/cache';
+import { connection } from 'next/server';
 import {
   VenueTypeListSchema,
   type Category,
@@ -35,13 +36,8 @@ export const TAXONOMY_CACHE_TAG = 'taxonomy';
  * by default. A page that needs the hierarchy asks for it.
  */
 export async function categories(kind: CategoryKind): Promise<readonly Category[]> {
-  'use cache';
-  cacheLife('hours');
-  cacheTag(TAXONOMY_CACHE_TAG);
-
   try {
-    const result = await apiFetch<Category[]>({ path: `/taxonomy/categories?kind=${kind}` });
-    return result;
+    return await categoriesOrThrow(kind);
   } catch {
     // An unreachable taxonomy means a form with no category picker, which the
     // form renders as such. It is not worth an error page — the rest of a
@@ -49,6 +45,20 @@ export async function categories(kind: CategoryKind): Promise<readonly Category[
     // list is a state every installation starts in.
     return [];
   }
+}
+
+/**
+ * The cached read. It **throws** on a failure rather than answering `[]`, so a
+ * failure is never cached (TASK-249): an empty answer cached for `hours` —
+ * from a blip, or from a build with no API to ask — left the header with no
+ * categories on prod until the entry aged out.
+ */
+async function categoriesOrThrow(kind: CategoryKind): Promise<readonly Category[]> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(TAXONOMY_CACHE_TAG);
+
+  return apiFetch<Category[]>({ path: `/taxonomy/categories?kind=${kind}` });
 }
 
 /** Category labels by id, for rendering a listing's categories. */
@@ -96,5 +106,8 @@ export async function venueTypes(): Promise<readonly VenueType[]> {
  * cached flat list, so it costs no request of its own.
  */
 export async function productCategories(): Promise<CategoryRoot[]> {
+  // Per request, never at build: the header is in the layout's shell, and a
+  // build has no API to ask.
+  await connection();
   return productCategoryTree(await categories('product'));
 }
