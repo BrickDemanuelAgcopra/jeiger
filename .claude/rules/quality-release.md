@@ -105,3 +105,14 @@ Loaded only when Claude works with files matching the paths above.
   guard, runs its one test file, restores the file **from a copy, never from git**, and fails on a survivor —
   only through `.github/workflows/mutation.yml` (`gh workflow run mutation.yml`), because tests run on CI.
   A guard edited later breaks `--check` until its entry is updated.
+- **A long serial spec holds a browser only for the person on stage (TASK-244j).** Every live WebKit page is a
+  WPEWebProcess of 0.4–0.7 GB, and a jeiger-ci-b instance holds the whole stack in 10 GiB (`MemoryMax`, no swap):
+  `tournaments.spec.ts` kept the organizer, Ana and Bea open for the whole story beside Cy, Fay, Gus and a
+  stranger, and at the cap reclaim stalled everything — a frame took 57 s, a `fill` never landed, `waitForURL`
+  timed out, Postgres dropped its connections and went into recovery — only on box B, only late in the shard.
+  A person signs in once and between turns keeps **cookies, not a page**: `leave()` saves
+  `context.storageState()` and closes the context, `enter()` opens a new one from it (one context per person at
+  a time, so a rotated refresh token is never presented twice), and `afterAll` closes what a failed test left.
+  Before blaming a spec or WebKit for minute-long stalls, read the runner the job's log names (`Runner name:`):
+  `memory.events` of `/sys/fs/cgroup/ci.slice/ci-runner.slice/ci-runner-<n>.slice` (`max`, `oom_kill`),
+  `journalctl -k | grep -i oom` on that box, and "the database system is in recovery mode" in `api-core.log`.

@@ -37,12 +37,28 @@
  * and puts them back as found. The run's tournament stays behind under its
  * prefix: `tournament_audit` is append-only by trigger, so its rows cannot be
  * deleted (the TASK-106f rule for append-only children).
+ *
+ * TASK-244j: **a person holds a browser only for their own part.** The
+ * organizer, Ana and Bea sign in once; between turns they keep their cookies
+ * (`leave`) and no page, and come back from them (`enter`). Every live WebKit
+ * page is a WPEWebProcess of 0.4–0.7 GB, and a jeiger-ci-b instance holds the
+ * whole stack in 10 GiB: kept open for the whole story beside Cy, Fay, Gus
+ * and a stranger, up to six of them drove the instance to its cap, and the
+ * reclaim stalled everything — a frame took 57 s, a box never took its text,
+ * Postgres dropped its connections. At most two pages are live now.
  */
 
 /* oxlint-disable no-await-in-loop -- one tournament, driven in sequence. */
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 import {
   API_REQUIRED,
@@ -79,9 +95,6 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 let restore: TournamentsRestore | undefined;
 let organizerId = '';
-let organizer: Page;
-let ana: Page;
-let bea: Page;
 let beaId = '';
 let tournamentId = '';
 let organizerToken = '';
@@ -92,9 +105,35 @@ interface ApiAccount {
   readonly token: string;
 }
 
+type Person = 'organizer' | 'ana' | 'bea';
+
+/** The cookies each signed-in person left with: a session, not a browser. */
+const sessions = new Map<Person, Awaited<ReturnType<BrowserContext['storageState']>>>();
+/** Every page still open, so `afterAll` closes what a failed test left. */
+const live = new Set<Page>();
+
 async function newPerson(browser: Browser): Promise<Page> {
   const context = await browser.newContext();
-  return context.newPage();
+  const page = await context.newPage();
+  live.add(page);
+  return page;
+}
+
+/** Somebody signed in before comes back for their turn, from their cookies. */
+async function enter(browser: Browser, person: Person): Promise<Page> {
+  const storageState = sessions.get(person);
+  if (storageState === undefined) throw new Error(`${person} has not signed in yet`);
+  const context = await browser.newContext({ storageState });
+  const page = await context.newPage();
+  live.add(page);
+  return page;
+}
+
+/** Their turn is over: keep the cookies (a refreshed session included), close the page. */
+async function leave(person: Person, page: Page): Promise<void> {
+  sessions.set(person, await page.context().storageState());
+  live.delete(page);
+  await page.context().close();
 }
 
 async function signUp(page: Page, name: string): Promise<{ userId: string; displayName: string }> {
@@ -189,22 +228,30 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     organizerId = owner.userId;
     organizerToken = owner.token;
     restore = await allowTournaments(organizerId);
-    organizer = await newPerson(browser);
+    const organizer = await newPerson(browser);
     await signInThroughForm(organizer, owner.email, owner.password);
+    await leave('organizer', organizer);
 
-    ana = await newPerson(browser);
-    bea = await newPerson(browser);
+    const ana = await newPerson(browser);
     await signUp(ana, 'Ana');
+    await leave('ana', ana);
+    const bea = await newPerson(browser);
     beaId = (await signUp(bea, 'Bea')).userId;
+    await leave('bea', bea);
   });
 
   test.afterAll(async () => {
     if (restore !== undefined) await restoreTournaments(restore, organizerId);
-    for (const page of [organizer, ana, bea]) await page?.context().close();
+    for (const page of live) await page.context().close();
+    live.clear();
+    sessions.clear();
     await cleanUpAccounts(PREFIX);
   });
 
-  test('the organizer drafts a doubles tournament, publishes it and opens registration', async () => {
+  test('the organizer drafts a doubles tournament, publishes it and opens registration', async ({
+    browser,
+  }) => {
+    const organizer = await enter(browser, 'organizer');
     await organizer.goto('/tournaments/new');
     const draft = organizer.getByRole('form', { name: 'New tournament' });
     await hydrated(organizer, 'form[aria-label="New tournament"] button[type="submit"]');
@@ -242,6 +289,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     await lifecycle.getByRole('button', { name: 'Open registration' }).click();
     await statusIs('registration_open');
     await expectAccessible(organizer);
+    await leave('organizer', organizer);
   });
 
   test('a signed-out visitor reads the page and is asked to sign in to register', async ({
@@ -261,7 +309,8 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     }
   });
 
-  test('two players register free: Ana names Bea, and Bea accepts', async () => {
+  test('two players register free: Ana names Bea, and Bea accepts', async ({ browser }) => {
+    const ana = await enter(browser, 'ana');
     await ana.goto(`/tournaments/${tournamentId}`);
     const register = ana
       .getByRole('form', { name: `Register for ${DIVISION}` })
@@ -278,7 +327,9 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     await expect
       .poll(async () => (await tournamentEntriesOf(tournamentId)).map((entry) => entry.admission))
       .toEqual(['pending_partner']);
+    await leave('ana', ana);
 
+    const bea = await enter(browser, 'bea');
     await bea.goto(`/tournaments/${tournamentId}`);
     await hydrated(bea, '[data-testid="tournament-my-entry"] button[type="submit"]');
     const beaEntry = bea.getByTestId('tournament-my-entry').filter({ visible: true });
@@ -288,9 +339,12 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       .poll(async () => (await tournamentEntriesOf(tournamentId)).map((entry) => entry.admission))
       .toEqual(['confirmed']);
     await expectAccessible(bea);
+    await leave('bea', bea);
   });
 
-  test('the organizer closes registration, locks the draw, and the bracket is drawn', async () => {
+  test('the organizer closes registration, locks the draw, and the bracket is drawn', async ({
+    browser,
+  }) => {
     // A second confirmed team, through the API: a draw needs two per division.
     cy = await registerByApi('Cy');
     const dee = await registerByApi('Dee');
@@ -308,6 +362,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       .poll(async () => (await tournamentEntriesOf(tournamentId)).map((row) => row.admission))
       .toEqual(['confirmed', 'confirmed']);
 
+    const organizer = await enter(browser, 'organizer');
     await organizer.goto(`/tournaments/${tournamentId}/manage`);
     const lifecycle = organizer
       .getByRole('form', { name: 'Tournament status' })
@@ -324,7 +379,9 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     await expect.poll(async () => tournamentMatchCount(tournamentId)).toBe(1);
     const entries = await tournamentEntriesOf(tournamentId);
     expect(entries.map((row) => row.seed ?? 0).toSorted((a, b) => a - b)).toEqual([1, 2]);
+    await leave('organizer', organizer);
 
+    const ana = await enter(browser, 'ana');
     await ana.goto(`/tournaments/${tournamentId}`);
     const bracket = ana
       .getByRole('region', { name: `${DIVISION} bracket` })
@@ -339,6 +396,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       'draw_locked',
     );
     await expectAccessible(ana);
+    await leave('ana', ana);
   });
 
   test('TASK-244e: the organizer schedules the final, Ana enters the score and Cy confirms it', async ({
@@ -356,6 +414,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     > => (await tournamentMatchesOf(tournamentId))[0];
 
     // The organizer: a court and a time, then call and start.
+    const organizer = await enter(browser, 'organizer');
     await organizer.goto(`/tournaments/${tournamentId}/manage`);
     const panel = organizer
       .getByTestId('manage-matches')
@@ -388,8 +447,10 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       .toBe('in_progress');
     await statusIs('live');
     await expectAccessible(organizer);
+    await leave('organizer', organizer);
 
     // Ana: an impossible score is refused in plain words and the boxes keep it.
+    let ana = await enter(browser, 'ana');
     await ana.goto(`/tournaments/${tournamentId}`);
     const mine = ana.getByTestId('tournament-my-matches').filter({ visible: true });
     await expect(mine.getByTestId('tournament-match-panel')).toHaveCount(1);
@@ -413,6 +474,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       .toBe('awaiting_confirmation');
     await expect(mine.getByTestId('match-score')).toContainText('11–7, 11–5', { timeout: 30_000 });
     await expectAccessible(ana);
+    await leave('ana', ana);
 
     // Cy, on the other side, confirms: the result is final.
     const cyPage = await newPerson(browser);
@@ -447,6 +509,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     }
 
     // The bracket names the winner, with the court and the score.
+    ana = await enter(browser, 'ana');
     await ana.goto(`/tournaments/${tournamentId}`);
     const match = ana
       .getByRole('region', { name: `${DIVISION} bracket` })
@@ -458,9 +521,12 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     );
     await expect(match.getByTestId('match-extras')).toContainText('Court 1');
     await expect(match.getByTestId('match-extras')).toContainText('Score');
+    await leave('ana', ana);
   });
 
-  test('TASK-246a: the organizer saves a shared floor and sees it after a reload', async () => {
+  test('TASK-246a: the organizer saves a shared floor and sees it after a reload', async ({
+    browser,
+  }) => {
     test.skip(tournamentId === '', 'the draft test makes the tournament');
     const stored = async (): Promise<unknown> => {
       const response = await fetch(`${API}/tournaments/${tournamentId}/court-groups`, {
@@ -471,6 +537,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       return ((await response.json()) as { courtGroups: unknown }).courtGroups;
     };
 
+    const organizer = await enter(browser, 'organizer');
     await organizer.goto(`/tournaments/${tournamentId}/manage`);
     const panel = organizer.getByTestId('manage-court-groups').filter({ visible: true });
     await expect(panel.getByText('No shared floors yet', { exact: false })).toBeVisible();
@@ -496,6 +563,7 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       after.getByRole('form', { name: 'Shared floors' }).getByLabel('Floor 1', { exact: true }),
     ).toHaveValue('Court 1, Court 2');
     await expectAccessible(organizer);
+    await leave('organizer', organizer);
   });
 
   test('TASK-244i: an open tournament is listed for a visitor, and a partner invited by email claims the place', async ({
@@ -545,9 +613,8 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
     }
 
     // Fay names her partner by email; the entry waits on a member with no account.
-    const fay = await newPerson(browser);
     const gus = await registerByApi('Gus');
-    const gusPage = await newPerson(browser);
+    const fay = await newPerson(browser);
     try {
       await signUp(fay, 'Fay');
       await fay.goto(`/tournaments/${created.id}`);
@@ -574,23 +641,28 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
           ['captain', 'accepted', false],
           ['partner', 'invited', true],
         ]);
+    } finally {
+      await fay.context().close();
+    }
 
-      const token = await plantTournamentInvite(created.id);
-      const link = `/tournaments/${created.id}/join?t=${encodeURIComponent(token)}`;
+    const token = await plantTournamentInvite(created.id);
+    const link = `/tournaments/${created.id}/join?t=${encodeURIComponent(token)}`;
 
-      // Signed out, the link names the tournament and asks for a sign-in.
-      const stranger = await newPerson(browser);
-      try {
-        await stranger.goto(link);
-        const page = stranger.getByTestId('tournament-join-page');
-        await expect(page).toContainText(openTitle);
-        await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
-        await expect(stranger.getByTestId('tournament-join')).toHaveCount(0);
-      } finally {
-        await stranger.context().close();
-      }
+    // Signed out, the link names the tournament and asks for a sign-in.
+    const stranger = await newPerson(browser);
+    try {
+      await stranger.goto(link);
+      const page = stranger.getByTestId('tournament-join-page');
+      await expect(page).toContainText(openTitle);
+      await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+      await expect(stranger.getByTestId('tournament-join')).toHaveCount(0);
+    } finally {
+      await stranger.context().close();
+    }
 
-      // Gus, signed in, accepts: bound to the row, and the entry is confirmed.
+    // Gus, signed in, accepts: bound to the row, and the entry is confirmed.
+    const gusPage = await newPerson(browser);
+    try {
       await signInThroughForm(gusPage, gus.email, gus.password);
       await gusPage.goto(link);
       await hydrated(gusPage, '[data-testid="tournament-join"] button[type="submit"]');
@@ -627,7 +699,6 @@ test.describe('TRN-1 / TRN-9 — a tournament from console to bracket (TASK-244e
       );
       await expectAccessible(gusPage);
     } finally {
-      await fay.context().close();
       await gusPage.context().close();
     }
   });
