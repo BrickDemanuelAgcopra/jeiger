@@ -41,6 +41,7 @@ import {
   VenueRainCheckSchema,
   VenueLeagueViewSchema,
   VenueWaitlistViewSchema,
+  VenueBookingExtensionListSchema,
   EventParticipantListSchema,
   EventViewSchema,
   IntegrationConnectionSchema,
@@ -78,6 +79,7 @@ import {
   type VenueRainCheck,
   type VenueLeagueView,
   type VenueWaitlistView,
+  type VenueBookingExtension,
   type IntegrationConnection,
   type RegistrationFormRulesView,
   type RsvpSettingsView,
@@ -471,6 +473,24 @@ export async function eventVenueLeague(eventId: string): Promise<VenueLeagueView
 export async function eventVenueWaitlist(eventId: string): Promise<VenueWaitlistView | null> {
   try {
     return await readSignedIn(`${eventPath(eventId)}/venue-waitlist`, VenueWaitlistViewSchema);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-243r: the session extensions of the event's venue booking, oldest first
+ * (`GET …/venue-booking/extensions`, `RST-6`). `null` on any failure, so the
+ * panel is simply not drawn.
+ */
+export async function eventVenueExtensions(
+  eventId: string,
+): Promise<readonly VenueBookingExtension[] | null> {
+  try {
+    return await readSignedIn(
+      `${eventPath(eventId)}/venue-booking/extensions`,
+      VenueBookingExtensionListSchema,
+    );
   } catch {
     return null;
   }

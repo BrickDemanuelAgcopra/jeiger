@@ -66,6 +66,7 @@ import { VenueQuoteCard } from '@/components/events/venue-quote-card';
 import { VenueRainChecksCard } from '@/components/events/venue-rain-checks-card';
 import { VenueLeagueCard } from '@/components/events/venue-league-card';
 import { VenueWaitlistCard } from '@/components/events/venue-waitlist-card';
+import { VenueExtensionsCard } from '@/components/events/venue-extensions-card';
 import { stripePublishableKey } from '@/lib/server/env';
 import { eventHref, sendReadiness } from '@/lib/event-form';
 import { business } from '@/lib/server/business';
@@ -82,6 +83,8 @@ import {
   eventVenueSetup,
   eventVenueHold,
   eventVenueWaitlist,
+  eventVenueBooking,
+  eventVenueExtensions,
   eventVenuePayment,
   eventVenueQuote,
   eventVenueRainChecks,
@@ -196,6 +199,7 @@ export default async function EditEventPage({
       'venue_external_booking',
       'venue_leagues',
       'venue_waitlist',
+      'venue_session_extensions',
     ]),
   ]);
   if (rules === null) notFound();
@@ -213,6 +217,18 @@ export default async function EditEventPage({
     flags.venue_waitlist && flags.venue_instant_book && event.venueBusinessId !== null
       ? await eventVenueWaitlist(event.id)
       : null;
+  // TASK-243r: the booking's session extensions, and whether it may be extended now.
+  const [venueBooking, venueExtensions] =
+    flags.venue_session_extensions && event.venueBusinessId !== null
+      ? await Promise.all([
+          eventVenueBooking(event.id).catch(() => null),
+          eventVenueExtensions(event.id),
+        ])
+      : [null, null];
+  const extendable =
+    venueBooking !== null &&
+    venueBooking.status === 'accepted' &&
+    Date.parse(venueBooking.slotEnd) > new Date().getTime();
   // TASK-241d: what the organizer owes the venue for the courts.
   const venuePayment =
     flags.venue_facility_payment && event.venueBusinessId !== null
@@ -453,6 +469,15 @@ export default async function EditEventPage({
             view={venueWaitlist}
             timezone={event.timezone ?? defaultTimeZone}
             locked={negotiating || !editable}
+          />
+        )}
+        {venueExtensions === null ? null : (
+          <VenueExtensionsCard
+            csrf={csrf}
+            eventId={event.id}
+            extensions={venueExtensions}
+            open={extendable}
+            timezone={event.timezone ?? defaultTimeZone}
           />
         )}
         {venueQuote === null ? null : (

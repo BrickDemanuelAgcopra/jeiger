@@ -2448,6 +2448,35 @@
         "already_league": "Esta serie ya es una liga."
       }
     },
+    "venueExtensions": {
+      "heading": "Alargar la sesión",
+      "explainer": "Da más tiempo a tu reserva aceptada de pistas. Solo se alarga si las mismas pistas están libres durante el tiempo extra, con el margen entre reservas incluido; no se mueve ninguna otra reserva.",
+      "none": "Esta reserva no se ha alargado.",
+      "line": "{minutes} minutos más, por {by}: ahora termina a las {end}.",
+      "by": {
+        "organizer": "ti",
+        "venue": "el local"
+      },
+      "payment": {
+        "added": "{amount} añadidos al pago de la pista aún pendiente.",
+        "owed": "{amount} pendientes por el tiempo extra: la pista ya estaba pagada, así que págalo en el local.",
+        "none": "No se debe nada más."
+      },
+      "minutes": "Minutos extra",
+      "minutesHint": "De {min} a {max} minutos, de {step} en {step}. Una pista con precio cobra el tiempo extra.",
+      "minutesError": "Escribe de {min} a {max} minutos, de {step} en {step}.",
+      "extend": "Alargar",
+      "extended": "Alargada.",
+      "closed": "Solo se puede alargar una reserva aceptada que no haya terminado.",
+      "refusal": {
+        "off": "Alargar sesiones aún no está disponible.",
+        "not_extendable": "Esta reserva no se puede alargar: solo una reserva aceptada de pistas, no una salida de golf.",
+        "ended": "Esta reserva ya ha terminado.",
+        "no_units": "Esta reserva no tiene pistas, así que no hay nada que alargar.",
+        "unit_taken": "Otra reserva necesita una de estas pistas durante el tiempo extra (margen incluido). Prueba con menos minutos.",
+        "extra_unavailable": "Un extra de esta reserva (zapatos, un carrito) no está libre durante el tiempo extra."
+      }
+    },
     "venueWaitlist": {
       "heading": "Lista de espera de pistas",
       "offer": "No hay pistas libres en ese horario. Espera una: cuando se liberen, se reservan para el primero de la lista durante {minutes} minutos.",

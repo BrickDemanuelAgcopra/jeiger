@@ -62,6 +62,8 @@ import {
   VenueHoldRefusalSchema,
   VenueWaitlistClaimRefusalSchema,
   VenueWaitlistJoinRefusalSchema,
+  VenueBookingExtendWriteSchema,
+  VenueExtensionRefusalSchema,
   VenueHoldWriteSchema,
   VenueFacilityPaymentSchema,
   answerRefusalOf,
@@ -723,6 +725,54 @@ export async function changeVenueWaitlist(
           ? 'The lanes could not be claimed.'
           : 'The event could not leave the waitlist.',
     );
+  }
+}
+
+/**
+ * TASK-243r (`RST-6`): extend the event's accepted lane or court booking by the
+ * minutes typed (`POST …/venue-booking/extensions`). The API decides whether
+ * the same units are free for the extra time, turnaround included; a refusal
+ * carries its reason (`VenueExtensionRefusal`) as `code: extension:<reason>`,
+ * which the panel words — never the API's English.
+ */
+export async function extendEventVenueSession(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const raw = field(form, 'minutes');
+  const parsed = VenueBookingExtendWriteSchema.safeParse({
+    minutes: raw === undefined ? Number.NaN : Number(raw),
+  });
+  if (!parsed.success) {
+    return failure('How many minutes? Five to 240, in steps of five.', {
+      fieldErrors: [
+        { path: 'minutes', code: 'invalid', message: 'Five to 240 minutes, in steps of five.' },
+      ],
+      code: 'validation_failed',
+    });
+  }
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/venue-booking/extensions`,
+      body: parsed.data,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 409 || error.status === 403)) {
+      const reason = VenueExtensionRefusalSchema.safeParse(error.envelope.details?.['reason']);
+      if (reason.success) {
+        return failure(error.envelope.message, { code: `extension:${reason.data}` });
+      }
+    }
+    return fromApi(error, 'The session could not be extended.');
   }
 }
 

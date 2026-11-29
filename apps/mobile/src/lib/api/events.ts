@@ -37,6 +37,10 @@ import {
   VenueFacilityPaymentSchema,
   VenueHoldOptionsSchema,
   VenueWaitlistViewSchema,
+  VenueBookingExtendWriteSchema,
+  VenueBookingExtensionListSchema,
+  VenueBookingExtensionSchema,
+  VenueBookingSchema,
   VenueHoldWriteSchema,
   OrganizerEventSchema,
   RsvpSettingsViewSchema,
@@ -58,6 +62,8 @@ import {
   type VenueFacilityPayment,
   type VenueHoldOptions,
   type VenueWaitlistView,
+  type VenueBooking,
+  type VenueBookingExtension,
   type RsvpAnswer,
   type RsvpResponse,
   type RsvpSettingsView,
@@ -185,6 +191,44 @@ export async function releaseVenueHold(eventId: string): Promise<void> {
 export async function venueWaitlist(eventId: string): Promise<VenueWaitlistView | null> {
   return optional(async () =>
     api({ path: `${eventPath(eventId)}/venue-waitlist` }, VenueWaitlistViewSchema),
+  );
+}
+
+/**
+ * TASK-243r (`RST-6`): the venue booking the event produced (`EVT-4`). `null`
+ * when it has none, or for anybody but the organizer.
+ */
+export async function venueBooking(eventId: string): Promise<VenueBooking | null> {
+  return optional(async () =>
+    api({ path: `${eventPath(eventId)}/venue-booking` }, VenueBookingSchema),
+  );
+}
+
+/** TASK-243r: the booking's session extensions, oldest first (none without a booking). */
+export async function venueExtensions(
+  eventId: string,
+): Promise<readonly VenueBookingExtension[] | null> {
+  return optional(async () =>
+    api(
+      { path: `${eventPath(eventId)}/venue-booking/extensions` },
+      VenueBookingExtensionListSchema,
+    ),
+  );
+}
+
+/**
+ * Extend the booking by `minutes` when the same lanes or courts are free. A
+ * refusal is a 409 (403 when off) whose `details.reason` is a
+ * `VenueExtensionRefusal`.
+ */
+export async function extendVenueSession(
+  eventId: string,
+  minutes: number,
+): Promise<VenueBookingExtension> {
+  const body = VenueBookingExtendWriteSchema.parse({ minutes });
+  return api(
+    { method: 'POST', path: `${eventPath(eventId)}/venue-booking/extensions`, body },
+    VenueBookingExtensionSchema,
   );
 }
 

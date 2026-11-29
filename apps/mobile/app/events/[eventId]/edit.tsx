@@ -82,6 +82,7 @@ import { AiPlanner } from '@/components/events/AiPlanner';
 import { VenueDetailFields } from '@/components/events/VenueDetailFields';
 import { VenueHoldSection } from '@/components/events/VenueHoldSection';
 import { VenueWaitlistSection } from '@/components/events/VenueWaitlistSection';
+import { VenueExtensionsSection } from '@/components/events/VenueExtensionsSection';
 import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
 import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -150,6 +151,7 @@ export default function EditEventScreen() {
     instant: false,
     payments: false,
     waitlist: false,
+    extensions: false,
   });
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -195,6 +197,7 @@ export default function EditEventScreen() {
           'venue_facility_payment',
           'venue_external_booking',
           'venue_waitlist',
+          'venue_session_extensions',
         ]),
       ]);
       const registry = flags.venue_types
@@ -212,6 +215,8 @@ export default function EditEventScreen() {
         payments: flags.venue_facility_payment,
         // TASK-243n: the lane waitlist waits for lanes the venue holds instantly.
         waitlist: flags.venue_waitlist && flags.venue_instant_book,
+        // TASK-243r: extending the session of the event's accepted lane or court booking.
+        extensions: flags.venue_session_extensions,
       });
       setFailure(first);
     } catch (caught) {
@@ -339,6 +344,9 @@ export default function EditEventScreen() {
             eventId={event.id}
             locked={event.status !== 'draft' && event.status !== 'published'}
           />
+        )}
+        {event.venueBusinessId === null || !courtFlags.extensions ? null : (
+          <VenueExtensionsSection key={`extensions-${event.venueBusinessId}`} eventId={event.id} />
         )}
         <ThemesSection
           event={event}

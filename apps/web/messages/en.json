@@ -2448,6 +2448,35 @@
         "already_league": "This series is already a league."
       }
     },
+    "venueExtensions": {
+      "heading": "Extend the session",
+      "explainer": "Give your accepted lane or court booking more time. It is extended only when the same lanes or courts are free for the extra time, turnaround included; no other booking is moved.",
+      "none": "This booking has not been extended.",
+      "line": "{minutes} more minutes, by {by}: now ends {end}.",
+      "by": {
+        "organizer": "you",
+        "venue": "the venue"
+      },
+      "payment": {
+        "added": "{amount} added to the court payment still due.",
+        "owed": "{amount} owed for the extra time: the court was already paid, so pay it at the venue.",
+        "none": "Nothing more is owed."
+      },
+      "minutes": "Extra minutes",
+      "minutesHint": "{min} to {max} minutes, in steps of {step}. A priced court owes the extra time.",
+      "minutesError": "Write {min} to {max} minutes, in steps of {step}.",
+      "extend": "Extend",
+      "extended": "Extended.",
+      "closed": "Only an accepted booking that has not ended can be extended.",
+      "refusal": {
+        "off": "Session extensions are not available yet.",
+        "not_extendable": "This booking cannot be extended: only an accepted lane or court booking can, not a tee time.",
+        "ended": "This booking has already ended.",
+        "no_units": "This booking holds no lanes or courts, so there is nothing to extend.",
+        "unit_taken": "Another booking needs one of these lanes or courts within the extra time (turnaround included). Try fewer minutes.",
+        "extra_unavailable": "An extra taken with this booking (shoes, a cart) is not free for the extra time."
+      }
+    },
     "venueWaitlist": {
       "heading": "Lane waitlist",
       "offer": "No lanes are free for this slot. Wait for one: when lanes free, they are held for the first in line for {minutes} minutes.",
