@@ -9,15 +9,13 @@
  * an editor publishes a `web` menu.
  */
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatingModeResponse } from '@jeiger/contracts';
 
 import en from '../../messages/en.json';
 import es from '../../messages/es.json';
-
-import { CSRF_FIELD } from '@/lib/csrf-field';
 
 const state = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'es',
@@ -251,52 +249,19 @@ describe('ConsumerHeader, signed in', () => {
     flagState.flags = {};
   });
 
-  it('draws Date Mode as the server reads it, and posts the requested value', async () => {
-    state.datingMode = DATE_MODE_OFF;
-    setDatingModeAction.mockResolvedValue({ ok: true, data: { ...DATE_MODE_OFF, enabled: true } });
-    const header = await draw(true);
-    const toggle = within(header).getByRole('switch', { name: 'Date Mode' });
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-
-    fireEvent.click(toggle);
-    await waitFor(() => expect(setDatingModeAction).toHaveBeenCalledTimes(1));
-    const sent = setDatingModeAction.mock.calls[0]?.[1] as FormData;
-    expect(sent.get('enabled')).toBe('on');
-    expect(sent.get(CSRF_FIELD)).toBe('csrf-token');
-    // Flipped by the answer, not by the press.
-    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
-  });
-
-  it('leaves the switch where it was when the change is refused, and says why', async () => {
-    state.datingMode = DATE_MODE_OFF;
-    setDatingModeAction.mockResolvedValue({
-      ok: false,
-      message: 'Add and verify a phone number to turn on Date Mode.',
-    });
-    const header = await draw(true);
-    const toggle = within(header).getByRole('switch', { name: 'Date Mode' });
-
-    fireEvent.click(toggle);
-    expect(
-      await within(header).findByText('Add and verify a phone number to turn on Date Mode.'),
-    ).toBeInTheDocument();
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-  });
-
-  it('links to Settings instead of a dead switch when Date Mode cannot be turned on', async () => {
-    state.datingMode = { ...DATE_MODE_OFF, canEnable: false, blockedReason: 'phone_unverified' };
-    const header = await draw(true);
-    expect(within(header).queryByRole('switch')).toBeNull();
-    expect(within(header).getByRole('link', { name: 'Set up Date Mode' })).toHaveAttribute(
-      'href',
-      '/settings',
-    );
-  });
-
-  it('draws no Date Mode at all when its read failed', async () => {
-    const header = await draw(true);
-    expect(within(header).queryByRole('switch')).toBeNull();
-    expect(within(header).queryByTestId('header-date-mode-setup')).toBeNull();
+  it('draws no Date Mode switch and no Set up Date Mode link (TASK-250, q1477)', async () => {
+    for (const datingMode of [
+      DATE_MODE_OFF,
+      { ...DATE_MODE_OFF, canEnable: false, blockedReason: 'phone_unverified' as const },
+    ]) {
+      state.datingMode = datingMode;
+      // oxlint-disable-next-line no-await-in-loop -- one render at a time, cleaned up below
+      const header = await draw(true);
+      expect(within(header).queryByRole('switch')).toBeNull();
+      expect(within(header).queryByRole('link', { name: 'Set up Date Mode' })).toBeNull();
+      expect(within(header).queryByRole('link', { name: /Create event/iu })).toBeNull();
+      cleanup();
+    }
   });
 
   it('closes the account menu when one of its links is followed, and on Escape', async () => {

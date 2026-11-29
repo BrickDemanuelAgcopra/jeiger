@@ -1,0 +1,103 @@
+/**
+ * The product category tree as the consumer surfaces draw it (TASK-249/TASK-250 ·
+ * `HOME-1`, `TAX-1`; feature map §3, §6; owner 2026-11-28).
+ *
+ * JEIGER is products, goods and services first — events and dating are what a
+ * person does *with* them — so the web header and the phone's home screen show
+ * the catalogue's own roots and their kinds, and filter the masonry by them.
+ * Built once from `GET /taxonomy/categories?kind=product`.
+ *
+ * TASK-250 moved this here from the web (`apps/web/src/lib/product-categories.ts`
+ * re-exports it) before the phone's copy existed: two copies could order the
+ * roots, or resolve a selection, differently. Written without ES2023 copy
+ * methods (`toSorted`), which the phone's runtime may lack (q856).
+ *
+ * ## Venues and courts lead
+ *
+ * Venues (function rooms, banquet halls, rooftops) and courts are what a person
+ * builds a meetup or a date around, so those two roots come first
+ * (`FEATURED_CATEGORY_SLUGS`). Every other root follows in the taxonomy's own
+ * order (position, then name).
+ */
+
+import type { Category } from './taxonomy.js';
+
+export interface CategoryLeaf {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+}
+
+export interface CategoryRoot extends CategoryLeaf {
+  readonly children: readonly CategoryLeaf[];
+}
+
+/** The roots drawn first and as their own header menus, in this order (launch catalogue slugs). */
+export const FEATURED_CATEGORY_SLUGS = ['events-venues', 'sports-recreation'] as const;
+
+function bySiblingOrder(a: Category, b: Category): number {
+  return a.position - b.position || a.name.localeCompare(b.name);
+}
+
+function featuredRank(slug: string): number {
+  const index = (FEATURED_CATEGORY_SLUGS as readonly string[]).indexOf(slug);
+  return index === -1 ? FEATURED_CATEGORY_SLUGS.length : index;
+}
+
+function leafOf(row: Category): CategoryLeaf {
+  return { id: row.id, slug: row.slug, name: row.name };
+}
+
+/**
+ * Active product roots with their active kinds, featured roots first.
+ *
+ * Rows of another kind are ignored rather than trusted, and a kind whose root
+ * is inactive or missing is not drawn: a link to a filter nobody can reach
+ * from the header would be a page of nothing.
+ */
+export function productCategoryTree(rows: readonly Category[]): CategoryRoot[] {
+  const active = rows.filter((row) => row.kind === 'product' && row.status === 'active');
+  // In-place sorts of arrays `.filter()` just made, not `.toSorted()`: the phone
+  // runs this on Hermes, which has no ES2023 change-by-copy methods (q856).
+  const roots = active.filter((row) => row.parentId === null);
+  // oxlint-disable-next-line unicorn/no-array-sort -- a fresh array; Hermes (q856)
+  roots.sort((a, b) => featuredRank(a.slug) - featuredRank(b.slug) || bySiblingOrder(a, b));
+  return roots.map((root) => {
+    const children = active.filter((row) => row.parentId === root.id);
+    // oxlint-disable-next-line unicorn/no-array-sort -- a fresh array; Hermes (q856)
+    children.sort(bySiblingOrder);
+    return { id: root.id, slug: root.slug, name: root.name, children: children.map(leafOf) };
+  });
+}
+
+/** The featured roots that exist in this tree, in featured order. */
+export function featuredRoots(tree: readonly CategoryRoot[]): CategoryRoot[] {
+  return tree.filter((root) => featuredRank(root.slug) < FEATURED_CATEGORY_SLUGS.length);
+}
+
+export interface CategorySelection {
+  readonly root: CategoryRoot;
+  readonly child: CategoryLeaf | null;
+  /** What the feed filters on: the kind when one is chosen, else the root (and its subtree). */
+  readonly categoryId: string;
+}
+
+/**
+ * Read a root slug and a kind slug against the tree.
+ *
+ * An unknown root is no filter (the whole feed, not an empty page); an unknown
+ * kind under a known root is the root. A repeated parameter arrives as an
+ * array, and only its first value is read.
+ */
+export function selectedCategory(
+  tree: readonly CategoryRoot[],
+  category: string | readonly string[] | undefined,
+  sub: string | readonly string[] | undefined,
+): CategorySelection | null {
+  const rootSlug = typeof category === 'string' ? category : category?.[0];
+  const childSlug = typeof sub === 'string' ? sub : sub?.[0];
+  const root = tree.find((row) => row.slug === rootSlug);
+  if (root === undefined) return null;
+  const child = root.children.find((row) => row.slug === childSlug) ?? null;
+  return { root, child, categoryId: child?.id ?? root.id };
+}

@@ -145,7 +145,7 @@ test.describe('the consumer header, signed in', () => {
     await cleanUpAccounts(PREFIX);
   });
 
-  test('on / in both themes: inboxes, Date Mode, the account menu — and no axe violations', async ({
+  test('on / in both themes: inboxes, no Date Mode, the account menu — and no axe violations', async ({
     page,
   }) => {
     const account = { ...freshAccount(), displayName: `${PREFIX} ${Date.now().toString(36)}` };
@@ -168,11 +168,10 @@ test.describe('the consumer header, signed in', () => {
         'href',
         '/messages',
       );
-      // A fresh account has no verified phone, so Date Mode is a way to set it up.
-      await expect(header.getByRole('link', { name: 'Set up Date Mode' })).toHaveAttribute(
-        'href',
-        '/settings',
-      );
+      // TASK-250 (q1477): no Date Mode switch or set-up link, and no Create event.
+      await expect(header.getByRole('link', { name: 'Set up Date Mode' })).toHaveCount(0);
+      await expect(header.getByRole('switch', { name: 'Date Mode' })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Create event', exact: true })).toHaveCount(0);
       expect(await resolvedTheme(page)).toBe(scheme);
 
       await expectNoAxeViolations(page);

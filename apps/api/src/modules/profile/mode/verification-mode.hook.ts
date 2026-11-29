@@ -3,8 +3,9 @@
  * (`VER-1`; P70 · TASK-070).
  *
  * The fourth contributor to `ModeEligibilityRegistry`, after Date Mode,
- * category and restriction. It claims exactly the keys Date Mode claims
- * (`DATE_MODE_GATED_KEYS`), because the rule is a precondition *of* Date Mode:
+ * category and restriction. It claims the keys Date Mode claims plus the date
+ * capabilities that no longer need the switch (`DATE_VERIFICATION_GATED_KEYS`,
+ * TASK-250), because the rule is a precondition of dating at all:
  * where `photo_verification_required` is on, a dater without `photo_verified`
  * is refused every one of them with `deny('mode')` — and the registry names
  * this hook's mode, `verification`, so a client says "verify your photos"
@@ -24,12 +25,12 @@ import type {
   ModeEligibilityHook,
 } from '../../entitlement/mode/mode-eligibility.types.js';
 import { DateModeVerificationRule } from './date-mode-verification.rule.js';
-import { DATE_MODE_GATED_KEYS } from './dating-mode.hook.js';
+import { DATE_VERIFICATION_GATED_KEYS } from './dating-mode.hook.js';
 
 @Injectable()
 export class VerificationModeHook implements ModeEligibilityHook, OnModuleInit {
   readonly mode: UserMode = 'verification';
-  readonly gates = DATE_MODE_GATED_KEYS;
+  readonly gates = DATE_VERIFICATION_GATED_KEYS;
 
   constructor(
     private readonly registry: ModeEligibilityRegistry,

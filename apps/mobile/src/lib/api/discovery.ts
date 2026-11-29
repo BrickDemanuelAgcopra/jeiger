@@ -49,7 +49,9 @@ import {
   VenueTypeSchema,
   VoiceSearchResultSchema,
   dietaryMarksOf,
+  productCategoryTree,
   type Category,
+  type CategoryRoot,
   type DietaryMark,
   type Product,
   type SearchFilterPanel,
@@ -199,6 +201,23 @@ export async function searchFilters(entityType?: string): Promise<SearchFilterPa
  */
 export async function categories(): Promise<readonly Category[]> {
   return api({ path: '/taxonomy/categories' }, z.array(CategorySchema.loose()));
+}
+
+/**
+ * TASK-250 · `HOME-1`: the product catalogue's roots and kinds, venues and
+ * courts first (`productCategoryTree`, the rule the web header applies). A
+ * failure is an empty tree: the home feed draws no chips rather than an error.
+ */
+export async function productCategories(): Promise<readonly CategoryRoot[]> {
+  try {
+    const rows = await api(
+      { path: `/taxonomy/categories${query({ kind: 'product' })}` },
+      z.array(CategorySchema.loose()),
+    );
+    return productCategoryTree(rows);
+  } catch {
+    return [];
+  }
 }
 
 /** Only the two fields `declaredAttributeKeys` needs; the catalogue carries far more. */

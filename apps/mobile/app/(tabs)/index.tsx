@@ -30,6 +30,14 @@
  * carries over from the product — the venue, the theme, the currency — is the
  * server's decision.
  *
+ * ## Filtered by the catalogue (TASK-250)
+ *
+ * Category chips above the grid (`CategoryChips`): All, then each product root
+ * — Venues & Spaces and Sports & Courts first — and, under a chosen root, its
+ * kinds. A choice re-reads the feed from the start with `categoryId`; a root
+ * includes every kind below it. An answer for an earlier choice is dropped
+ * (`ticket`), so a quick second tap never draws the first one's cards.
+ *
  * ## Pagination is cursor-based and append-only
  *
  * `MasonryCursor` carries the day's seed, so page two is ordered consistently
@@ -37,7 +45,7 @@
  * would re-randomise; appending is what keeps a feed stable while it grows.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -49,6 +57,7 @@ import {
   type FeedSection,
   type GateOutcome,
   type MasonryCard,
+  type CategoryRoot,
   type MasonryColumnLadder,
   type ProductCardAction,
 } from '@jeiger/contracts';
@@ -56,6 +65,7 @@ import { Icon, IconButton, MasonryFeed, useTheme } from '@jeiger/ui-native';
 
 import { BrandMark, useStorefront } from '@/components/brand/Storefront';
 import { CardActionsSheet } from '@/components/CardActionsSheet';
+import { CategoryChips, categoryIdOf, type CategoryChoice } from '@/components/CategoryChips';
 import { AnnouncementBanners } from '@/components/cms/AnnouncementBanners';
 import { FeedBands } from '@/components/cms/FeedBands';
 import { LegalConsent } from '@/components/cms/LegalConsent';
@@ -63,6 +73,7 @@ import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/compone
 import { unitParams, visitUrlFor } from '@/lib/ad-handoff';
 import { reportAdClick } from '@/lib/api/ads';
 import { describeError } from '@/lib/api/describe';
+import { productCategories } from '@/lib/api/discovery';
 import { giftCheckoutUrl } from '@/lib/api/gifts';
 import {
   cardForProduct,
@@ -130,6 +141,11 @@ export default function HomeScreen() {
   // `viewer-state`, then by their own presses.
   const [liked, setLiked] = useState<ReadonlySet<string>>(new Set());
   const [wished, setWished] = useState<ReadonlySet<string>>(new Set());
+  // TASK-250: the catalogue's roots and kinds, and the chosen one.
+  const [tree, setTree] = useState<readonly CategoryRoot[]>([]);
+  const [choice, setChoice] = useState<CategoryChoice | null>(null);
+  /** Bumped by every fresh read; a page answering an older one is dropped. */
+  const ticket = useRef(0);
 
   /**
    * Load a page.
@@ -148,8 +164,14 @@ export default function HomeScreen() {
   }, []);
 
   const load = useCallback(
-    async (cursor?: string): Promise<void> => {
-      const page = await masonryPage(cursor === undefined ? {} : { cursor });
+    async (cursor?: string, categoryId?: string): Promise<void> => {
+      if (cursor === undefined) ticket.current += 1;
+      const mine = ticket.current;
+      const page = await masonryPage({
+        ...(cursor === undefined ? {} : { cursor }),
+        ...(categoryId === undefined ? {} : { categoryId }),
+      });
+      if (mine !== ticket.current) return;
 
       if (page === FEED_DISABLED) {
         setFeed((previous) => ({ ...previous, phase: 'disabled' }));
@@ -190,7 +212,16 @@ export default function HomeScreen() {
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- see above
     void load();
+    void productCategories().then(setTree);
   }, [load]);
+
+  /** A chip pressed: the feed from the start, narrowed to it (TASK-250). */
+  const choose = (next: CategoryChoice | null): void => {
+    setChoice(next);
+    setFeed(INITIAL);
+    void load(undefined, categoryIdOf(next));
+  };
+  const chips = <CategoryChips tree={tree} choice={choice} onChoose={choose} />;
 
   const { cards, sections, ladder, actions, createUnavailable, cursor, phase } = feed;
   const columns = ladder === null ? 2 : columnsFor(ladder, width);
@@ -345,7 +376,7 @@ export default function HomeScreen() {
           variant="ghost"
           onPress={() => {
             setFeed(INITIAL);
-            void load();
+            void load(undefined, categoryIdOf(choice));
           }}
           testID="feed-refresh"
         >
@@ -372,6 +403,7 @@ export default function HomeScreen() {
     return (
       <Screen testID="home-screen">
         {header}
+        {chips}
         <Loading testID="feed-loading" />
       </Screen>
     );
@@ -405,6 +437,7 @@ export default function HomeScreen() {
   return (
     <Screen testID="home-screen">
       {header}
+      {chips}
 
       {notice === null ? null : (
         <Text
@@ -432,7 +465,11 @@ export default function HomeScreen() {
           <EmptyState
             icon="package"
             title="Nothing here yet"
-            message="Businesses near you have not listed products yet."
+            message={
+              choice === null
+                ? 'Businesses near you have not listed products yet.'
+                : `Nothing in ${choice.child?.name ?? choice.root.name} yet. New places are added all the time.`
+            }
             testID="feed-empty"
           />
         </ScrollView>
@@ -454,7 +491,7 @@ export default function HomeScreen() {
             </View>
           }
           onEndReached={() => {
-            if (cursor !== null) void load(cursor);
+            if (cursor !== null) void load(cursor, categoryIdOf(choice));
           }}
           testID="masonry-feed"
         />

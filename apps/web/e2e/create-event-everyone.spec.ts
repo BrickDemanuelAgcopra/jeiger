@@ -8,8 +8,8 @@
  * to that product, which **creates nothing on arrival** — a draft spends a Free
  * plan's `events.per_month`, and a GET must not (prod operator, #171 review) —
  * but puts the person one press away: "Create a Meetup Event for <product>?
- * [Continue]". The press opens the draft. Set Up a Date, refused for `mode`
- * (Date Mode off), is drawn disabled with its reason, never hidden.
+ * [Continue]". The press opens the draft. Set Up a Date is offered with Date
+ * Mode off: since TASK-250 (q1477) the mode is automatic for a date.
  *
  * Flags: `masonry_home_v2`, `date_events` and `rps_challenge` are put back as
  * found (`allowEventCreation` turns the last two on). Needs api-core and a
@@ -119,7 +119,7 @@ test.describe('Create Event for everyone', () => {
     await form.getByRole('button', { name: 'Create account', exact: true }).click();
     await page.waitForURL(/\/verify-email\?next=/u, { timeout: 60_000 });
     // Meetup on the default plan (and a venue for the product's business);
-    // Date Mode stays off, so Set Up a Date is refused for `mode`.
+    // Date Mode stays off, and Set Up a Date is still offered (TASK-250).
     await allowEventCreation(await userIdByDisplayName(account.displayName), { dateMode: false });
 
     await page
@@ -133,12 +133,12 @@ test.describe('Create Event for everyone', () => {
     await expect(prompt).toContainText(listing.productName);
     await page.screenshot({ path: test.info().outputPath('create-event-resume.png') });
 
-    /* --- signed in and refused: drawn disabled, with its reason ----------- */
+    /* --- signed in, Date Mode off: Set Up a Date is offered (TASK-250) ---- */
     await hydrated(page, '[data-slot="create-resume"] button');
     await page.getByRole('button', { name: /^Create Event/u }).click();
-    const refused = page.getByRole('menuitem', { name: /^Set Up a Date/u });
-    await expect(refused).toBeVisible();
-    await expect(refused).toHaveAttribute('aria-disabled', 'true');
+    const dateEntry = page.getByRole('menuitem', { name: /^Set Up a Date/u });
+    await expect(dateEntry).toBeVisible();
+    await expect(dateEntry).not.toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
 
     /* --- the one press opens the draft ------------------------------------ */

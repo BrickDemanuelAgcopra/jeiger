@@ -49,7 +49,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Button, Icon } from '@jeiger/ui';
+import { Button } from '@jeiger/ui';
 import { unpayableBusinessIds, type ReviewOfTheDay as ReviewOfTheDayPick } from '@jeiger/contracts';
 
 import { glassPanel } from '@/lib/glass';
@@ -119,12 +119,9 @@ export default async function HomePage({
   return (
     <div className="flex flex-col gap-6">
       {/*
-       * The kit's hero (TASK-117s · `ui_kits/consumer-web`): the headline left,
-       * Create event right. The button is a link for everybody — `/events/new`
-       * is an account's own path, so the proxy carries a visitor through
-       * sign-in and back, and the page itself decides which kinds are open.
-       * The kit's "city · day" line and its filter chips are left out: nothing
-       * here knows the visitor's city, and no feed parameter backs a chip.
+       * The kit's hero (TASK-117s · `ui_kits/consumer-web`): the headline.
+       * TASK-250 (owner, 2026-11-29): no Create event button here — the home
+       * page is the catalogue, and an event starts from a card's menu.
        */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="flex flex-col gap-2">
@@ -150,13 +147,6 @@ export default async function HomePage({
             </p>
           )}
         </div>
-        {/* `asChild` drops the icon slots, so the icon goes inside the link. */}
-        <Button asChild size="lg">
-          <Link href="/events/new">
-            <Icon name="calendar-plus" />
-            {t('createEvent')}
-          </Link>
-        </Button>
       </div>
 
       <CategoryRail

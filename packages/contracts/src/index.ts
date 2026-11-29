@@ -73,6 +73,7 @@ export * from './admin-users.js';
 export * from './eligibility.js';
 export * from './geo.js';
 export * from './taxonomy.js';
+export * from './product-categories.js';
 export * from './business-hours.js';
 export * from './business.js';
 export * from './business-actions.js';

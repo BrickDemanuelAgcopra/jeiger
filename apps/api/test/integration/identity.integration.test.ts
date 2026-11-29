@@ -1563,7 +1563,7 @@ describe('identity', () => {
 
       // Nothing was written: no profile row, and the can() hook still denies.
       expect(await countOf(dataSource, 'profiles')).toBe(0);
-      expect(await wiring.modes.eligible('event.create.date', { userId: principal.id })).toEqual({
+      expect(await wiring.modes.eligible('dating.superswipe', { userId: principal.id })).toEqual({
         eligible: false,
         mode: 'dating',
       });
@@ -1594,7 +1594,7 @@ describe('identity', () => {
       );
       expect(mode).toMatchObject({ enabled: true, canEnable: true, blockedReason: null });
 
-      for (const key of ['event.create.date', 'rps.challenge', 'dating.superswipe'] as const) {
+      for (const key of ['dating.superswipe'] as const) {
         expect(await wiring.modes.eligible(key, { userId: principal.id }), key).toEqual({
           eligible: true,
         });
@@ -1602,9 +1602,9 @@ describe('identity', () => {
 
       // …and turning it off is never blocked, even by a lost verification.
       await wiring.datingMode.set({ userId: principal.id, phoneVerified: false }, false);
-      expect(await wiring.modes.eligible('rps.challenge', { userId: principal.id })).toMatchObject({
-        eligible: false,
-      });
+      expect(
+        await wiring.modes.eligible('dating.superswipe', { userId: principal.id }),
+      ).toMatchObject({ eligible: false });
     });
 
     it('creates exactly one profile row however many times the toggle moves', async () => {

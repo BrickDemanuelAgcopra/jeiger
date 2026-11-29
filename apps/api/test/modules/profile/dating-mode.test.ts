@@ -19,6 +19,7 @@ import { DatingModeService } from '../../../src/modules/profile/dating-mode.serv
 import { MeDatingModeController } from '../../../src/modules/profile/me-dating-mode.controller.js';
 import {
   DATE_MODE_GATED_KEYS,
+  DATE_VERIFICATION_GATED_KEYS,
   DatingModeHook,
 } from '../../../src/modules/profile/mode/dating-mode.hook.js';
 import { FakeConfig } from '../identity/support/fakes.js';
@@ -199,8 +200,12 @@ describe('the can() hook', () => {
   it('gates every dating capability, plus Date Events and RPS challenges', () => {
     // The P11 prompt, read literally. `dating.*` is derived by prefix so a
     // capability P65 or P68 catalogues is gated the day it exists.
-    expect(DATE_MODE_GATED_KEYS).toContain('event.create.date');
-    expect(DATE_MODE_GATED_KEYS).toContain('rps.challenge');
+    // TASK-250 (q1477): a date and its game no longer need the switch...
+    expect(DATE_MODE_GATED_KEYS).not.toContain('event.create.date');
+    expect(DATE_MODE_GATED_KEYS).not.toContain('rps.challenge');
+    // ...but the region's photo verification still gates them.
+    expect(DATE_VERIFICATION_GATED_KEYS).toContain('event.create.date');
+    expect(DATE_VERIFICATION_GATED_KEYS).toContain('rps.challenge');
     expect(DATE_MODE_GATED_KEYS).toContain('dating.superswipe');
     expect(DATE_MODE_GATED_KEYS.filter((key) => key.startsWith('dating.')).length).toBeGreaterThan(
       5,
@@ -212,7 +217,8 @@ describe('the can() hook', () => {
   it('registers itself into the pipeline at boot', () => {
     const registry = new ModeEligibilityRegistry();
     new DatingModeHook(registry, {} as never).onModuleInit();
-    expect(registry.modesGating('event.create.date')).toEqual(['dating']);
+    expect(registry.modesGating('dating.superswipe')).toEqual(['dating']);
+    expect(registry.modesGating('event.create.date')).toEqual([]);
   });
 
   it('denies every gated key while the mode is off, and allows them while it is on', async () => {
@@ -220,12 +226,22 @@ describe('the can() hook', () => {
     const { service } = build({ enabled: false });
     new DatingModeHook(registry, service).onModuleInit();
 
-    expect(await registry.eligible('event.create.date', { userId: USER })).toEqual({
+    expect(await registry.eligible('dating.superswipe', { userId: USER })).toEqual({
       eligible: false,
       mode: 'dating',
     });
 
     await service.set(verified, true);
+    expect(await registry.eligible('dating.superswipe', { userId: USER })).toEqual({
+      eligible: true,
+    });
+  });
+
+  it('lets a date be set up with the mode off: it is automatic (TASK-250, q1477)', async () => {
+    const registry = new ModeEligibilityRegistry();
+    const { service } = build({ enabled: false });
+    new DatingModeHook(registry, service).onModuleInit();
+
     expect(await registry.eligible('event.create.date', { userId: USER })).toEqual({
       eligible: true,
     });
@@ -239,7 +255,7 @@ describe('the can() hook', () => {
     const { service } = build({ enabled: true });
     new DatingModeHook(registry, service).onModuleInit();
 
-    expect(await registry.eligible('event.create.date', {})).toMatchObject({ eligible: false });
+    expect(await registry.eligible('dating.superswipe', {})).toMatchObject({ eligible: false });
   });
 });
 
@@ -378,12 +394,12 @@ describe('the region’s mandatory photo verification (VER-1)', () => {
       new VerificationModeHook(registry, rule(null)).onModuleInit();
 
       const inRegion = await Promise.all(
-        DATE_MODE_GATED_KEYS.map(async (key) =>
+        DATE_VERIFICATION_GATED_KEYS.map(async (key) =>
           registry.eligible(key, { userId: USER, country: 'DE' }),
         ),
       );
       const outside = await Promise.all(
-        DATE_MODE_GATED_KEYS.map(async (key) =>
+        DATE_VERIFICATION_GATED_KEYS.map(async (key) =>
           registry.eligible(key, { userId: USER, country: 'FR' }),
         ),
       );

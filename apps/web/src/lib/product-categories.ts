@@ -26,21 +26,20 @@
  */
 
 import type { Route } from 'next';
-import type { Category } from '@jeiger/contracts';
+import type { CategoryLeaf } from '@jeiger/contracts';
 import type { IconName } from '@jeiger/ui';
 
-export interface CategoryLeaf {
-  readonly id: string;
-  readonly slug: string;
-  readonly name: string;
-}
-
-export interface CategoryRoot extends CategoryLeaf {
-  readonly children: readonly CategoryLeaf[];
-}
-
-/** The roots drawn as their own header menus, in this order (launch catalogue slugs). */
-export const FEATURED_CATEGORY_SLUGS = ['events-venues', 'sports-recreation'] as const;
+// TASK-250: the tree, the featured order and the selection moved to contracts
+// so the phone applies the same rule; the web keeps its icons and its links.
+export {
+  FEATURED_CATEGORY_SLUGS,
+  featuredRoots,
+  productCategoryTree,
+  selectedCategory,
+  type CategoryLeaf,
+  type CategoryRoot,
+  type CategorySelection,
+} from '@jeiger/contracts';
 
 /** A root's icon by slug; anything unknown draws the grid. Presentation only. */
 const ROOT_ICONS: Readonly<Record<string, IconName>> = {
@@ -58,77 +57,9 @@ export function categoryIconOf(slug: string): IconName {
   return ROOT_ICONS[slug] ?? 'layout-grid';
 }
 
-function bySiblingOrder(a: Category, b: Category): number {
-  return a.position - b.position || a.name.localeCompare(b.name);
-}
-
-function featuredRank(slug: string): number {
-  const index = (FEATURED_CATEGORY_SLUGS as readonly string[]).indexOf(slug);
-  return index === -1 ? FEATURED_CATEGORY_SLUGS.length : index;
-}
-
-function leafOf(row: Category): CategoryLeaf {
-  return { id: row.id, slug: row.slug, name: row.name };
-}
-
-/**
- * Active product roots with their active kinds, featured roots first.
- *
- * Rows of another kind are ignored rather than trusted, and a kind whose root
- * is inactive or missing is not drawn: a link to a filter nobody can reach
- * from the header would be a page of nothing.
- */
-export function productCategoryTree(rows: readonly Category[]): CategoryRoot[] {
-  const active = rows.filter((row) => row.kind === 'product' && row.status === 'active');
-  const roots = active
-    .filter((row) => row.parentId === null)
-    .toSorted((a, b) => featuredRank(a.slug) - featuredRank(b.slug) || bySiblingOrder(a, b));
-  return roots.map((root) => ({
-    id: root.id,
-    slug: root.slug,
-    name: root.name,
-    children: active
-      .filter((row) => row.parentId === root.id)
-      .toSorted(bySiblingOrder)
-      .map(leafOf),
-  }));
-}
-
-/** The featured roots that exist in this tree, in featured order. */
-export function featuredRoots(tree: readonly CategoryRoot[]): CategoryRoot[] {
-  return tree.filter((root) => featuredRank(root.slug) < FEATURED_CATEGORY_SLUGS.length);
-}
-
 /** `/?category=<root>[&sub=<kind>]` — the home page, filtered. */
 export function categoryHref(root: CategoryLeaf, child?: CategoryLeaf): Route {
   const params = new URLSearchParams({ category: root.slug });
   if (child !== undefined) params.set('sub', child.slug);
   return `/?${params.toString()}` as Route;
-}
-
-export interface CategorySelection {
-  readonly root: CategoryRoot;
-  readonly child: CategoryLeaf | null;
-  /** What the feed filters on: the kind when one is chosen, else the root (and its subtree). */
-  readonly categoryId: string;
-}
-
-/**
- * Read `?category=` and `?sub=` against the tree.
- *
- * An unknown root is no filter (the whole feed, not an empty page); an unknown
- * kind under a known root is the root. A repeated parameter arrives as an
- * array, and only its first value is read.
- */
-export function selectedCategory(
-  tree: readonly CategoryRoot[],
-  category: string | readonly string[] | undefined,
-  sub: string | readonly string[] | undefined,
-): CategorySelection | null {
-  const rootSlug = typeof category === 'string' ? category : category?.[0];
-  const childSlug = typeof sub === 'string' ? sub : sub?.[0];
-  const root = tree.find((row) => row.slug === rootSlug);
-  if (root === undefined) return null;
-  const child = root.children.find((row) => row.slug === childSlug) ?? null;
-  return { root, child, categoryId: child?.id ?? root.id };
 }

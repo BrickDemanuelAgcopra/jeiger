@@ -4,8 +4,10 @@
  *
  * Built from the Claude Design consumer-web kit as `packages/ui` ported it
  * (`consumer-web-kit.stories.tsx`, the reference rendering): `AppHeader`,
- * `SearchBar`, the UV `Switch` for Date Mode, ghost `IconButton`s for
- * notifications and messages, and the theme toggle. The kit's account slot is
+ * `SearchBar`, ghost `IconButton`s for notifications and messages, and the
+ * theme toggle. TASK-250 (owner, 2026-11-29): no Date Mode switch or "Set up
+ * Date Mode" link — setting up a date no longer needs the mode switched on
+ * (PRD §12 q1477), and the switch for the dating deck stays in Settings. The kit's account slot is
  * an avatar; ours opens `AccountMenu`.
  *
  * ## What moved, and why nothing became unreachable
@@ -25,18 +27,12 @@
  * A published CMS `web` menu still replaces the built-in sections, unchanged
  * (`SiteHeaderNav`, P90b): which items a viewer sees is the API's decision.
  *
- * ## One extra read, and only for a session
- *
- * Date Mode needs `GET /me/mode/dating` (its precondition decides switch or
- * link). It runs beside the CMS menu read, and a failure draws no switch rather
- * than a wrong one — `readDatingMode` answers `undefined`.
  */
 
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Button, Icon, IconButton, SearchBar } from '@jeiger/ui';
 
-import { readDatingMode } from '@/actions/mode.actions';
 import { BrandHomeLink } from '@/components/brand/brand-home-link';
 import { SiteHeaderNav } from '@/components/cms/site-chrome';
 import { SignOutButton } from '@/components/session/sign-out-button';
@@ -44,7 +40,6 @@ import { SignOutButton } from '@/components/session/sign-out-button';
 import { cachedPublicFlags } from '@/lib/server/cached';
 import { productCategories } from '@/lib/server/taxonomy';
 import { AccountMenu } from './account-menu';
-import { HeaderDateMode } from './header-date-mode';
 import { HeaderCategoryNav } from './header-category-nav';
 import { HeaderFrame } from './header-frame';
 
@@ -58,9 +53,8 @@ export async function ConsumerHeader({
   readonly signedIn: boolean;
   readonly csrf: string;
 }): Promise<React.JSX.Element> {
-  const [t, datingMode, flags, tree] = await Promise.all([
+  const [t, flags, tree] = await Promise.all([
     getTranslations('nav'),
-    signedIn ? readDatingMode() : Promise.resolve(undefined),
     // TASK-176: the greeting cards entry, only while `greeting_cards` is on.
     signedIn ? cachedPublicFlags() : Promise.resolve<Readonly<Record<string, boolean>>>({}),
     // TASK-249: the catalogue's roots and kinds, cached for hours.
@@ -101,7 +95,6 @@ export async function ConsumerHeader({
           <Icon name="search" />
         </Link>
       </IconButton>
-      {datingMode === undefined ? null : <HeaderDateMode csrf={csrf} initial={datingMode} />}
       {signedIn ? (
         <>
           <IconButton asChild label={t('notifications')} variant="ghost">
