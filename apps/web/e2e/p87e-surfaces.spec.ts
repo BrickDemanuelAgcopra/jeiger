@@ -137,7 +137,7 @@ test.describe('EVT-10 — an organizer boosts their own event (P87e)', () => {
     await organizer.waitForURL(/\/events\/[0-9a-f-]+\/edit$/u);
     eventId = await eventIdByTitle(TITLE);
 
-    await organizer.getByLabel('Date').fill(daysAhead(14));
+    await organizer.getByLabel('Date', { exact: true }).fill(daysAhead(14));
     await organizer.getByLabel('Start time').fill('19:00');
     await organizer.getByLabel('Duration (minutes)').fill('120');
     await organizer.getByRole('button', { name: 'Save details' }).click();

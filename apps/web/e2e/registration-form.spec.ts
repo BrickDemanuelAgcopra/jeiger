@@ -203,7 +203,7 @@ test.describe('NET-1 · the registration form builder and answering it (P100j)',
     await organizer.waitForURL(/\/events\/[0-9a-f-]+\/edit$/u);
     eventId = await eventIdByTitle(TITLE);
 
-    await organizer.getByLabel('Date').fill(daysAhead(10));
+    await organizer.getByLabel('Date', { exact: true }).fill(daysAhead(10));
     await organizer.getByLabel('Start time').fill('19:00');
     await organizer.getByLabel('Duration (minutes)').fill('180');
     await organizer.getByRole('button', { name: 'Save details' }).click();

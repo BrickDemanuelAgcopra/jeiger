@@ -159,7 +159,7 @@ test.describe('NOT-1 — organizer broadcasts about an event (P88d)', () => {
     await organizer.waitForURL(/\/events\/[0-9a-f-]+\/edit$/u);
     eventId = await eventIdByTitle(TITLE);
 
-    await organizer.getByLabel('Date').fill(daysAhead(3));
+    await organizer.getByLabel('Date', { exact: true }).fill(daysAhead(3));
     await organizer.getByLabel('Start time').fill('19:00');
     await organizer.getByLabel('Duration (minutes)').fill('120');
     await organizer.getByRole('button', { name: 'Save details' }).click();

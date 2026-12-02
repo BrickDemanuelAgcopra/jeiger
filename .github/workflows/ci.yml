@@ -223,8 +223,11 @@ jobs:
           # give seven runners, and two shards per suite left one 80-minute
           # WebKit shard running alone for the last hour of a full run (owner,
           # 2026-11-27): web 4, business 3, admin 3.
+          # Hosted (public repo, free minutes, owner 2026-12-01): web 4 too —
+          # at 2, a web shard's sign-ups passed the auth bucket's 20 a minute
+          # and registrations came back 429 (run 46892980447, tournaments.spec).
           if [[ $RUNNER == hosted ]]; then
-            shards='{"web":2,"business":3,"admin":4}'
+            shards='{"web":4,"business":3,"admin":4}'
           else
             shards='{"web":4,"business":3,"admin":3}'
           fi

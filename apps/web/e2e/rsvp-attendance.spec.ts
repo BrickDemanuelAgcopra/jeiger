@@ -179,7 +179,7 @@ test.describe('RSVP-2 and RSVP-3 — the queue and the door (P86c)', () => {
      * does it; the start is moved by SQL later, to stand on either side of the
      * door's window without changing a config row.
      */
-    await organizer.getByLabel('Date').fill(daysAhead(1));
+    await organizer.getByLabel('Date', { exact: true }).fill(daysAhead(1));
     await organizer.getByLabel('Start time').fill('19:00');
     await organizer.getByLabel('Duration (minutes)').fill('120');
     /*
