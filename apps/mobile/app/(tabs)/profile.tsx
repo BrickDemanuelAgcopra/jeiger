@@ -33,6 +33,7 @@ import {
 import { CmsMenu } from '@/components/cms/CmsMenu';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
+import { forBusinessUrl, openOnSite } from '@/lib/for-business';
 import { myFlagsOf } from '@/lib/api/flags';
 import { logout } from '@/lib/api/identity';
 import { myProfile, profileCompletion } from '@/lib/api/profile';
@@ -282,6 +283,34 @@ export default function ProfileTab() {
               <Icon name="chevron-right" size={18} color={theme.colors.foregroundSubtle} />
             </Pressable>
           ))}
+        </GlassSurface>
+
+        {/*
+          TASK-252 (q1480): a merchant's way to business sign-up. The dashboard
+          is web-only, so this opens the site's `/for-business` in the browser.
+        */}
+        <GlassSurface padding={theme.space[2]}>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="JEIGER for Business, opens in the browser"
+            onPress={() => void openOnSite(forBusinessUrl())}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.space[3],
+              minHeight: theme.control.md,
+              paddingHorizontal: theme.space[3],
+              borderRadius: theme.radius.input,
+              backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
+            })}
+            testID="link-for-business"
+          >
+            <Icon name="building-2" size={18} color={theme.colors.foregroundMuted} />
+            <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>
+              JEIGER for Business
+            </Text>
+            <Icon name="external-link" size={18} color={theme.colors.foregroundSubtle} />
+          </Pressable>
         </GlassSurface>
 
         {/* TASK-094h · `CMS-1`: the `mobile` menu an editor published, if any. */}

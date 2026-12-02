@@ -9,6 +9,7 @@
  */
 
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
 import { RegisterForm } from '@/components/auth/register-form';
@@ -51,6 +52,14 @@ export default async function RegisterPage({
 
       <RegisterForm csrf={csrf} next={next === AFTER_SIGN_IN ? undefined : next} />
       <SocialButtons providers={providers} />
+
+      {/* TASK-252 (q1480): a merchant who landed here is sent to business sign-up. */}
+      <p className="text-sm" data-slot="register-business">
+        {t('business')}{' '}
+        <Link href="/for-business" className="text-foreground underline underline-offset-2">
+          {t('businessLink')}
+        </Link>
+      </p>
     </div>
   );
 }

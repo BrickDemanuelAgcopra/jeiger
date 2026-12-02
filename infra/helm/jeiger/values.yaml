@@ -1150,6 +1150,9 @@ deployables:
       - ANDROID_PACKAGE_NAME
       - API_INTERNAL_URL
       - APPLE_APP_ID
+      # TASK-252 (q1480): the business dashboard's origin, linked from
+      # `/for-business`; `https://` + `hosts.business`. Optional in the schema.
+      - BUSINESS_SITE_URL
       # TASK-104b: the Jitsi Meet origin the call screen frames (CSP and
       # Permissions-Policy); `https://` + `calls.jitsi.domain`. Optional.
       - CALLS_JITSI_ORIGIN

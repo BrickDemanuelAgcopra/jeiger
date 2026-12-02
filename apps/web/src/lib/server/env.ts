@@ -107,6 +107,19 @@ export function cmsRevalidateSecret(): string | undefined {
 }
 
 /**
+ * The business dashboard's origin (TASK-252 · q1480), with no trailing slash,
+ * or `undefined` when unset or not a URL — `/for-business` then leaves out its
+ * two dashboard links rather than linking somewhere wrong. Read through
+ * `consumerEnvSchema`'s own field, like `cmsRevalidateSecret`.
+ */
+export function businessSiteUrl(): string | undefined {
+  const value = consumerEnvSchema.shape.BUSINESS_SITE_URL.safeParse(
+    process.env['BUSINESS_SITE_URL'] || undefined,
+  );
+  return value.success && value.data !== undefined ? value.data.replace(/\/+$/u, '') : undefined;
+}
+
+/**
  * Stripe Elements' publishable key for the gift checkout (P76), or `undefined`
  * on a deployment without one — the checkout then says it cannot take
  * payments. Public by definition; `consumerEnvSchema` catalogues it.

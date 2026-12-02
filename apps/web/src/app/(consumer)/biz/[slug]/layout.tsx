@@ -145,6 +145,23 @@ export default async function BusinessLayout({
           {t('suggestAnEdit')}
         </Link>
       </p>
+
+      {/*
+        TASK-252 (q1480): the owner's way in from their own listing. Only while
+        it carries no `claimed` badge — the API derives that badge from
+        `claimedAt`, so a claimed listing never offers a second claim.
+      */}
+      {business.badges.includes('claimed') ? null : (
+        <p className="text-xs text-foreground-subtle" data-slot="listing-claim">
+          {t('claimLead')}{' '}
+          <Link
+            href={`/biz/claim?businessId=${encodeURIComponent(business.id)}`}
+            className="underline underline-offset-4"
+          >
+            {t('claimLink')}
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

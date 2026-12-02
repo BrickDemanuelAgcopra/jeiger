@@ -1382,3 +1382,10 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   field except a refinement's own sentence. The action re-reads the row for the variant rather than trusting a
   hidden field. An e2e about a frozen copy uses a **run-unique key** and retires every version it published,
   so the shared pool (the sport's "newest published") never holds a test row for longer than the test.
+- **Another deployable's origin a Server Component links to is a server env, not `NEXT_PUBLIC_` (`apps/web`
+  `/for-business`, TASK-252).** A link drawn on the server (the dashboard's sign-up) reads the origin at
+  request time (`businessSiteUrl()` through `consumerEnvSchema`'s own optional field), so no build argument,
+  Dockerfile `ARG` or per-environment rebuild is involved: the chart derives it (`BUSINESS_SITE_URL` from
+  `hosts.business` in `jeiger.envSources`, listed in the deployable's `configKeys`, snapshots updated) and
+  Playwright's `webServer.env` sets it for the serve. Unset, the page leaves the link out rather than pointing
+  at a guessed host. The phone needs no copy of it: it opens the consumer page, which links on.

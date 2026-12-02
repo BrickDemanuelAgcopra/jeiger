@@ -103,6 +103,26 @@ export async function SiteFooter({
             ) : null}
           </ul>
         </div>
+        {/*
+         * TASK-252 (q1480): the way in for a merchant, drawn whatever the CMS
+         * footer holds and whether or not anybody is signed in — before it,
+         * nothing on this site led to business sign-up or to Add a business.
+         */}
+        <div className="flex flex-col gap-2" data-slot="footer-business">
+          <h2 className="type-label text-foreground-muted">{nav('forBusinesses')}</h2>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2">
+            <li>
+              <Link href="/for-business" className="underline-offset-4 hover:underline">
+                {nav('forBusinessLink')}
+              </Link>
+            </li>
+            <li>
+              <Link href="/biz/add" className="underline-offset-4 hover:underline">
+                {nav('addBusiness')}
+              </Link>
+            </li>
+          </ul>
+        </div>
         {menu === null ? null : <CmsFooterNav items={menu.items} />}
         {menu !== null ? null : (
           <ul className="flex flex-wrap gap-x-6 gap-y-2" data-slot="footer-legal">

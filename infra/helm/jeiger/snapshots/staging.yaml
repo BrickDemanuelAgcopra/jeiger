@@ -543,6 +543,7 @@ data:
   ANDROID_PACKAGE_NAME: "com.jeiger.staging"
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
   APPLE_APP_ID: "6L8XT3VQ29.app.jeiger.staging"
+  BUSINESS_SITE_URL: "https://business.staging.jeiger.com"
   CALLS_JITSI_ORIGIN: ""
   NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
   NEXT_PUBLIC_CDN_URL: "https://img-staging.brisrania.com"
@@ -1929,7 +1930,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: ee895e522d6bcd017c353f611ea09d78caade6f6991035b86f69d3bf0e284aae
+        checksum/config: ea3987567db44281fce2a583638f56bf58a83fda8bea452bf5396342a5d9327c
     spec:
       serviceAccountName: web-consumer
       automountServiceAccountToken: false

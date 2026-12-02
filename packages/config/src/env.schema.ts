@@ -871,6 +871,17 @@ export const consumerEnvSchema = webEnvSchema.extend({
     .min(32)
     .optional()
     .describe('HMAC key for the CMS revalidation push; must equal api-worker’s.'),
+  /*
+   * TASK-252 · q1480: the business dashboard's origin, which `/for-business`
+   * links to for sign-up and sign-in. Read by a Server Component at request
+   * time, so not `NEXT_PUBLIC_` and no build argument; the chart derives it
+   * from `hosts.business`. Optional: unset, the two dashboard links are left
+   * out and Add a business remains.
+   */
+  BUSINESS_SITE_URL: z
+    .url({ protocol: /^https?$/u })
+    .optional()
+    .describe('`https://` + `hosts.business`: where a merchant signs up.'),
 });
 
 /**

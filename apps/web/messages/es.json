@@ -37,7 +37,9 @@
     "allCategories": "Todas las categorías",
     "allOf": "Todo en {category}",
     "everything": "Todo en JEIGER",
-    "explore": "Explorar"
+    "explore": "Explorar",
+    "forBusinesses": "Para negocios",
+    "forBusinessLink": "JEIGER para negocios"
   },
   "home": {
     "title": "Encuentra el plan. Conviértelo en un evento.",
@@ -83,6 +85,8 @@
       "submit": "Crear cuenta",
       "submitting": "Creando tu cuenta…",
       "haveAccount": "¿Ya tienes una cuenta?",
+      "business": "¿Registras un negocio?",
+      "businessLink": "JEIGER para negocios",
       "withEmail": "Usar un correo electrónico",
       "withPhone": "Usar un número de teléfono",
       "terms": "Al continuar aceptas los términos y el aviso de privacidad de JEIGER."
@@ -746,6 +750,8 @@
     "phone": "Teléfono",
     "website": "Sitio web",
     "suggestAnEdit": "Sugerir un cambio o denunciar esta ficha",
+    "claimLead": "¿Es tu negocio?",
+    "claimLink": "Reclamarlo",
     "badge": {
       "hotAndNew": "Nuevo y popular",
       "claimed": "Reclamado",
@@ -4910,6 +4916,21 @@
         "now": "un momento"
       }
     }
+  },
+  "forBusinessPage": {
+    "title": "JEIGER para negocios",
+    "intro": "Publica tu negocio en JEIGER, añade tus productos y servicios y recibe reservas de personas que planean quedadas y citas cerca de ti.",
+    "signupHeading": "¿Nuevo en JEIGER?",
+    "signupBody": "Crea una cuenta de negocio en el panel. Después añades o reclamas tu ficha.",
+    "signupLink": "Crear una cuenta de negocio",
+    "signinHeading": "¿Ya tienes una cuenta de JEIGER?",
+    "signinBody": "Usa el mismo correo y contraseña en el panel. Una sola cuenta sirve para todo.",
+    "signinLink": "Iniciar sesión en el panel",
+    "addHeading": "¿Falta algún negocio?",
+    "addBody": "Cualquiera puede proponer una ficha nueva. Primero comprobamos si ya existe.",
+    "addLink": "Añadir un negocio",
+    "claimHeading": "¿Ya aparece tu negocio?",
+    "claimBody": "Abre la página de tu negocio en JEIGER y elige Reclamarlo, debajo de la ficha."
   },
   "supportPage": {
     "title": "Soporte",

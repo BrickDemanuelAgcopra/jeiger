@@ -37,7 +37,9 @@
     "allCategories": "All categories",
     "allOf": "All {category}",
     "everything": "Everything on JEIGER",
-    "explore": "Explore"
+    "explore": "Explore",
+    "forBusinesses": "For businesses",
+    "forBusinessLink": "JEIGER for Business"
   },
   "home": {
     "title": "Find the thing. Make it an event.",
@@ -83,6 +85,8 @@
       "submit": "Create account",
       "submitting": "Creating your account…",
       "haveAccount": "Already have an account?",
+      "business": "Signing up a business?",
+      "businessLink": "JEIGER for Business",
       "withEmail": "Use an email address",
       "withPhone": "Use a phone number",
       "terms": "By continuing you agree to the JEIGER terms and privacy notice."
@@ -746,6 +750,8 @@
     "phone": "Phone",
     "website": "Website",
     "suggestAnEdit": "Suggest an edit or report this listing",
+    "claimLead": "Is this your business?",
+    "claimLink": "Claim it",
     "badge": {
       "hotAndNew": "Hot & new",
       "claimed": "Claimed",
@@ -4910,6 +4916,21 @@
         "now": "a moment"
       }
     }
+  },
+  "forBusinessPage": {
+    "title": "JEIGER for Business",
+    "intro": "List your business on JEIGER, add your products and services, and take bookings from people planning meetups and dates near you.",
+    "signupHeading": "New to JEIGER?",
+    "signupBody": "Create a business account on the dashboard. You add or claim your listing as the next step.",
+    "signupLink": "Create a business account",
+    "signinHeading": "Already have a JEIGER account?",
+    "signinBody": "Use the same email and password on the dashboard. One account is used everywhere.",
+    "signinLink": "Sign in to the dashboard",
+    "addHeading": "Know a business that is missing?",
+    "addBody": "Anyone can suggest a new listing. We check every submission for an existing one first.",
+    "addLink": "Add a business",
+    "claimHeading": "Already listed?",
+    "claimBody": "Open your business's page on JEIGER and choose Claim it, under the listing."
   },
   "supportPage": {
     "title": "Support",

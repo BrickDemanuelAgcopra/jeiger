@@ -108,6 +108,11 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/talkative')).toBe(false);
   });
 
+  it('lets a merchant read /for-business before any account exists (TASK-252, q1480)', () => {
+    expect(isPublicPath('/for-business')).toBe(true);
+    expect(isPublicPath('/for-businesses')).toBe(false);
+  });
+
   it('lets a visitor read how to reach support (owner, 2026-11-01)', () => {
     expect(isPublicPath('/support')).toBe(true);
     expect(isPublicPath('/supporters')).toBe(false);

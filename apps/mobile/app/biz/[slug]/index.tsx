@@ -66,6 +66,7 @@ import { rememberAdHandoff, websiteFor } from '@/lib/ad-handoff';
 import { certifiedWordsOf } from '@/lib/certified-copy';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
+import { claimListingUrl, openOnSite } from '@/lib/for-business';
 import { qaScreenPath } from '@/lib/qa-routes';
 import { orderingOptions, publicMenus } from '@/lib/api/restaurant';
 import { joinWaitlistPath, menuPath, reservePath } from '@/lib/restaurant-routes';
@@ -475,6 +476,22 @@ export default function BusinessScreen() {
             Questions & answers
           </Button>
         </Link>
+
+        {/*
+          TASK-252 (q1480): the owner's way in from their own listing, while it
+          carries no `claimed` badge. The claim form takes evidence uploads and
+          lives on the web, so this opens it in the browser.
+        */}
+        {listing.badges.includes('claimed') ? null : (
+          <Text
+            accessibilityRole="link"
+            onPress={() => void openOnSite(claimListingUrl(listing.id))}
+            style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+            testID="biz-claim"
+          >
+            Is this your business? <Text style={{ color: theme.colors.brand }}>Claim it</Text>
+          </Text>
+        )}
       </View>
     </Screen>
   );

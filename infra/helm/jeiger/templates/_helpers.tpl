@@ -298,6 +298,8 @@ NEXT_PUBLIC_API_URL: {{ printf "https://%s" $apiHost | quote }}
 NEXT_PUBLIC_SITE_URL: {{ printf "https://%s" $siteHost | quote }}
 NEXT_PUBLIC_CDN_URL: {{ printf "https://%s" (include "jeiger.host" (dict "root" $root "key" "cdn")) | quote }}
 NEXT_PUBLIC_COLYSEUS_URL: {{ printf "wss://%s" (include "jeiger.host" (dict "root" $root "key" "game")) | quote }}
+{{/* TASK-252 · q1480: where the consumer site's `/for-business` sends a merchant to sign up. Read at request time, so no build argument. */}}
+BUSINESS_SITE_URL: {{ printf "https://%s" (include "jeiger.host" (dict "root" $root "key" "business")) | quote }}
 {{- end -}}
 
 {{/*

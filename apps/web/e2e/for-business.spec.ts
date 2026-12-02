@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * TASK-252 · PRD §12 q1480 (`AUTH-1`, `BIZ-2`): a merchant reaches business
+ * sign-up from the consumer site, signed out, at a desktop width and at a
+ * phone's. Before it, nothing on jeiger.com linked to the dashboard's sign-up,
+ * to `/biz/add` or to `/biz/claim`.
+ *
+ * The dashboard's origin is `BUSINESS_SITE_URL`, which `playwright.config.ts`
+ * gives the web server (`http://localhost:3002` unless the run sets it), so the
+ * two dashboard links are asserted against that value.
+ */
+
+const BUSINESS = (process.env['BUSINESS_SITE_URL'] ?? 'http://localhost:3002').replace(/\/+$/u, '');
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'phone', width: 390, height: 844 },
+] as const) {
+  test.describe(`a merchant's way in, signed out, at a ${viewport.name} width`, () => {
+    test.use({ viewport: { width: viewport.width, height: viewport.height } });
+
+    test('the footer links JEIGER for Business and Add a business', async ({ page }) => {
+      await page.goto('/support');
+      const footer = page.locator('[data-slot="footer-business"]');
+      await expect(footer.getByRole('heading', { name: 'For businesses' })).toBeVisible();
+      await expect(footer.getByRole('link', { name: 'JEIGER for Business' })).toHaveAttribute(
+        'href',
+        '/for-business',
+      );
+      await expect(footer.getByRole('link', { name: 'Add a business' })).toHaveAttribute(
+        'href',
+        '/biz/add',
+      );
+    });
+
+    test('/for-business is public and links the dashboard sign-up and sign-in', async ({
+      page,
+    }) => {
+      const response = await page.goto('/for-business');
+      expect(response?.status()).toBe(200);
+      // Not bounced to sign-in: the page itself rendered.
+      await expect(page).toHaveURL(/\/for-business$/u);
+
+      const article = page.locator('[data-slot="for-business-page"]');
+      await expect(article.getByRole('heading', { level: 1 })).toHaveText('JEIGER for Business');
+      await expect(
+        article.getByRole('link', { name: 'Create a business account' }),
+      ).toHaveAttribute('href', `${BUSINESS}/signup`);
+      await expect(article.getByRole('link', { name: 'Sign in to the dashboard' })).toHaveAttribute(
+        'href',
+        `${BUSINESS}/login`,
+      );
+      await expect(article.getByRole('link', { name: 'Add a business' })).toHaveAttribute(
+        'href',
+        '/biz/add',
+      );
+    });
+
+    test('/register points a business to /for-business', async ({ page }) => {
+      await page.goto('/register');
+      await expect(
+        page.locator('[data-slot="register-business"]').getByRole('link', {
+          name: 'JEIGER for Business',
+        }),
+      ).toHaveAttribute('href', '/for-business');
+    });
+  });
+}

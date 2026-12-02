@@ -129,6 +129,9 @@ export default defineConfig({
       // P62: where the Play page's socket goes. Inlined at build time too, and
       // folded into the CSP's `connect-src`, so it must be set on the build.
       NEXT_PUBLIC_COLYSEUS_URL: process.env['NEXT_PUBLIC_COLYSEUS_URL'] ?? 'ws://localhost:2567',
+      // TASK-252: the dashboard origin `/for-business` links. Read at request
+      // time, so the serve command's environment is enough.
+      BUSINESS_SITE_URL: process.env['BUSINESS_SITE_URL'] ?? 'http://localhost:3002',
     },
   },
 });

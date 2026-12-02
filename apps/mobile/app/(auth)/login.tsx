@@ -36,6 +36,7 @@ import { Button, Input, useTheme } from '@jeiger/ui-native';
 import { BrandHero, BrandMark, useStorefront } from '@/components/brand/Storefront';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
+import { forBusinessUrl, openOnSite } from '@/lib/for-business';
 import { completeOauth, login, oauthProviders, startOauth } from '@/lib/api/identity';
 import { resetEntitlements } from '@/lib/can';
 import { returnPath } from '@/lib/return-path';
@@ -249,6 +250,16 @@ export default function LoginScreen() {
             Create an account
           </Link>
         </View>
+
+        {/* TASK-252 (q1480): business sign-up is on the web; this is the way to it. */}
+        <Text
+          accessibilityRole="link"
+          onPress={() => void openOnSite(forBusinessUrl())}
+          style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+          testID="login-for-business"
+        >
+          Own a business? <Text style={linkStyle(theme)}>JEIGER for Business</Text>
+        </Text>
       </View>
     </Screen>
   );
