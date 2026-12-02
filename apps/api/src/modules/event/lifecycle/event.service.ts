@@ -733,6 +733,20 @@ export class EventService {
     return this.cancelLoaded(userId, existing, reason, 'PartiallyAccepted');
   }
 
+  /**
+   * TASK-251b (q1479): a friendly game the organizer set to call itself off
+   * when too few players are in. No edit check — nobody is signed in; the
+   * platform applies the organizer's own rule, so the audit row and
+   * `cancelled_by` name the organizer, and the reason says it was automatic.
+   * Every other rule of a cancel holds. `undefined` when the event has no
+   * organizer or is no longer there.
+   */
+  async cancelOnOrganizersRule(eventId: string, reason: string): Promise<EventRow | undefined> {
+    const existing = await this.store.findById(eventId);
+    if (existing?.organizerUserId == null) return undefined;
+    return this.cancelLoaded(existing.organizerUserId, existing, reason);
+  }
+
   private async cancelLoaded(
     userId: string,
     existing: EventRow,

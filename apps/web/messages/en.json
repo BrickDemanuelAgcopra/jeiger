@@ -2644,7 +2644,7 @@
           "other": "Something else"
         },
         "capacity": "Most guests",
-        "capacityHint": "Plus-ones count. Leave empty for no limit.",
+        "capacityHint": "Including you: you can invite one fewer. Leave empty for no limit.",
         "plusOnes": "Plus-ones per guest",
         "waitlist": "When it’s full, start a waitlist",
         "plusOneNames": "Ask for each plus-one’s name",

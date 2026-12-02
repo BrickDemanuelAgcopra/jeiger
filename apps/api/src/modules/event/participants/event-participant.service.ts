@@ -67,6 +67,7 @@ import { EventRejectedError } from '../event-errors.js';
 import { EVENT_AUDIT_ACTIONS, EVENT_ENTITY_TYPES } from '../event.constants.js';
 import { EventEvents } from '../event.events.js';
 import { EventStore } from '../event.store.js';
+import { EventOccasionService } from '../occasion/event-occasion.service.js';
 import { DateEventMatchRegistry } from './date-event-match.registry.js';
 import { InviteThrottle } from './invite-throttle.js';
 
@@ -104,6 +105,8 @@ export class EventParticipantService {
     @Inject(ACCOUNT_STANDING) private readonly accounts: AccountStandingPort,
     // Social is absent from `indexer`; without it no add by account is accepted.
     @Optional() @Inject(SOCIAL_GRAPH) private readonly graph?: SocialGraph,
+    /** TASK-251b: a party's or a game's cap on invitees; absent in a hand-built test. */
+    @Optional() private readonly occasions?: EventOccasionService,
   ) {}
 
   async add(
@@ -172,6 +175,17 @@ export class EventParticipantService {
             'too_many',
             `An event may have at most ${max} participants.`,
             { max },
+          );
+        }
+        // TASK-251b (q1479): the party's most guests, the game's most players.
+        const occasionMax = (await this.occasions?.inviteLimitFor(eventId, manager)) ?? null;
+        if (occasionMax !== null && count >= occasionMax) {
+          throw new EventRejectedError(
+            'too_many',
+            occasionMax === 0
+              ? 'This event is set to have nobody but you. Raise its limit to invite someone.'
+              : `This event is set to ${occasionMax + 1} people including you, so you can invite ${occasionMax}.`,
+            { max: occasionMax },
           );
         }
 

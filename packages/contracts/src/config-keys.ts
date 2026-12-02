@@ -7620,6 +7620,17 @@ const communityKeys = [
     description: 'When the sweep that applies event comment and chat retention runs (UTC).',
   }),
   define({
+    key: 'event.occasion_call_off_cron',
+    schema: CronPatternSchema,
+    // Every fifteen minutes: a game's call-off window is whole hours, so a
+    // quarter of an hour late is the most anybody waits to hear it is off.
+    default: '*/15 * * * *',
+    scope: 'global',
+    source: 'PRD EVT-23; PRD §12 q1479 (TASK-251b, owner 2026-12-02)',
+    description:
+      'When the sweep runs that calls off friendly games with too few players inside their call-off window (UTC).',
+  }),
+  define({
     key: 'event.review_requires_attendance',
     schema: z.boolean(),
     // True: a review of an event is an account of having been there, and

@@ -2644,7 +2644,7 @@
           "other": "Otra cosa"
         },
         "capacity": "Máximo de invitados",
-        "capacityHint": "Los acompañantes cuentan. Déjalo vacío para no poner límite.",
+        "capacityHint": "Contándote a ti: puedes invitar a uno menos. Déjalo vacío para no poner límite.",
         "plusOnes": "Acompañantes por invitado",
         "waitlist": "Si se llena, abrir lista de espera",
         "plusOneNames": "Pedir el nombre de cada acompañante",

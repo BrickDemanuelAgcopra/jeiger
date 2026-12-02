@@ -284,7 +284,7 @@ export default function OccasionScreen() {
             {choice('partyKind', 'What’s the occasion?', PARTY_KINDS)}
             {box('capacity', 'Most guests', {
               numeric: true,
-              hint: 'Plus-ones count. Leave empty for no limit.',
+              hint: 'Including you: you can invite one fewer. Leave empty for no limit.',
             })}
             {flag('waitlist', 'When it’s full, start a waitlist')}
             {box('plusOnesPerGuest', 'Plus-ones per guest', { numeric: true })}

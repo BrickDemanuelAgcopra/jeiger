@@ -451,3 +451,40 @@ export const EventOccasionViewSchema = z
   })
   .strict();
 export type EventOccasionView = z.infer<typeof EventOccasionViewSchema>;
+
+/* ------------------------------------------------------------ enforcement */
+
+/**
+ * TASK-251b (owner 2026-12-02, PRD §12 q1479): how many people the host may
+ * invite. A Meetup is attended by its invited participants (it takes no RSVPs),
+ * so the party's most guests and the game's most players bound that list; the
+ * host is one of them. `null`: no limit beyond the platform's own.
+ */
+export function occasionInviteLimit(occasion: EventOccasionWrite): number | null {
+  const most =
+    occasion.occasion === 'party' ? occasion.details.capacity : occasion.details.playersMax;
+  return most === undefined ? null : Math.max(0, most - 1);
+}
+
+/** Every millisecond in an hour. */
+const HOUR_MS = 3_600_000;
+
+/**
+ * TASK-251b: is this game to be called off now? Only a game that set a call-off
+ * window, only inside it (from `autoCancelHours` before the start until the
+ * start), and only while fewer than its fewest players — the host plus every
+ * participant who accepted — are in.
+ */
+export function gameCallOffDue(input: {
+  readonly details: GameDetails;
+  readonly startsAt: Date;
+  readonly now: Date;
+  readonly accepted: number;
+}): boolean {
+  const hours = input.details.autoCancelHours;
+  if (hours === undefined) return false;
+  const start = input.startsAt.getTime();
+  const now = input.now.getTime();
+  if (now >= start || now < start - hours * HOUR_MS) return false;
+  return input.accepted + 1 < input.details.playersMin;
+}

@@ -37,6 +37,12 @@ import {
   SeriesMaterialiseProcessor,
 } from './recurrence/series-materialise.processor.js';
 import {
+  OCCASION_CALL_OFF_JOB,
+  OCCASION_CALL_OFF_QUEUE,
+  OCCASION_CALL_OFF_SCHEDULER_ID,
+  OccasionCallOffProcessor,
+} from './occasion/occasion-call-off.processor.js';
+import {
   EVENT_CONTENT_RETENTION_JOB,
   EVENT_CONTENT_RETENTION_QUEUE,
   EVENT_CONTENT_RETENTION_SCHEDULER_ID,
@@ -59,10 +65,11 @@ export class EventJobsScheduler implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     try {
-      const [seriesCron, syncCron, retentionCron] = await Promise.all([
+      const [seriesCron, syncCron, retentionCron, callOffCron] = await Promise.all([
         this.config.get('event.recurrence_materialise_cron'),
         this.config.get('calendar.sync_cron'),
         this.config.get('event.content_retention_cron'),
+        this.config.get('event.occasion_call_off_cron'),
       ]);
       await this.queues
         .queueFor(EVENT_SERIES_QUEUE)
@@ -85,9 +92,17 @@ export class EventJobsScheduler implements OnApplicationBootstrap {
           { pattern: retentionCron, tz: 'UTC' },
           { name: EVENT_CONTENT_RETENTION_JOB },
         );
+      // TASK-251b: friendly games too short of players inside their call-off window.
+      await this.queues
+        .queueFor(OCCASION_CALL_OFF_QUEUE)
+        .upsertJobScheduler(
+          OCCASION_CALL_OFF_SCHEDULER_ID,
+          { pattern: callOffCron, tz: 'UTC' },
+          { name: OCCASION_CALL_OFF_JOB },
+        );
       this.logger.log(
         `occurrences scheduled "${seriesCron}", calendar reconciliation "${syncCron}", ` +
-          `content retention "${retentionCron}" (UTC)`,
+          `content retention "${retentionCron}", game call-off "${callOffCron}" (UTC)`,
       );
     } catch (error) {
       this.logger.error(
@@ -103,11 +118,13 @@ export class EventJobsScheduler implements OnApplicationBootstrap {
     BullModule.registerQueue({ name: EVENT_SERIES_QUEUE }),
     BullModule.registerQueue({ name: CALENDAR_SYNC_QUEUE }),
     BullModule.registerQueue({ name: EVENT_CONTENT_RETENTION_QUEUE }),
+    BullModule.registerQueue({ name: OCCASION_CALL_OFF_QUEUE }),
   ],
   providers: [
     SeriesMaterialiseProcessor,
     CalendarSyncProcessor,
     EventContentRetentionProcessor,
+    OccasionCallOffProcessor,
     EventJobsScheduler,
   ],
 })

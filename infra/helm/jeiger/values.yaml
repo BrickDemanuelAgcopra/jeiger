@@ -704,6 +704,8 @@ deployables:
       - dating-match
       - erasure
       - event-content-retention
+      # TASK-251b `EVT-23`: friendly games called off for too few players.
+      - event-occasion-call-off
       - event-series
       # P84c `AI-1`, `RPS-8`: the trash-talk bot's one line per resolved cycle.
       # Its own queue, not `game-forfeit`: that one decides matches, and a job

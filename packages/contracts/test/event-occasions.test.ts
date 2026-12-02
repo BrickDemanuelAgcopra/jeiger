@@ -137,3 +137,39 @@ describe('the game form', () => {
     );
   });
 });
+
+describe('enforcing the details (TASK-251b)', () => {
+  it('lets the host invite one fewer than the most guests or players, and anyone without a cap', async () => {
+    const { occasionInviteLimit } = await import('../src/event-occasions.js');
+    expect(
+      occasionInviteLimit({
+        occasion: 'party',
+        details: { ...party, bringList: [], capacity: 40 },
+      }),
+    ).toBe(39);
+    expect(
+      occasionInviteLimit({ occasion: 'party', details: { ...party, bringList: [] } }),
+    ).toBeNull();
+    expect(occasionInviteLimit({ occasion: 'game', details: game })).toBe(7);
+  });
+
+  it('calls a game off only inside its window and only while it is short', async () => {
+    const { gameCallOffDue } = await import('../src/event-occasions.js');
+    const startsAt = new Date('2026-12-05T18:00:00Z');
+    const details = { ...game, autoCancelHours: 3 };
+    const at = (iso: string, accepted: number) =>
+      gameCallOffDue({ details, startsAt, now: new Date(iso), accepted });
+    expect(at('2026-12-05T14:59:59Z', 0)).toBe(false); // before the window
+    expect(at('2026-12-05T15:00:00Z', 2)).toBe(true); // host + 2 = 3 < 4
+    expect(at('2026-12-05T16:00:00Z', 3)).toBe(false); // host + 3 = 4
+    expect(at('2026-12-05T18:00:00Z', 0)).toBe(false); // already started
+    expect(
+      gameCallOffDue({
+        details: game,
+        startsAt,
+        now: new Date('2026-12-05T17:00:00Z'),
+        accepted: 0,
+      }),
+    ).toBe(false);
+  });
+});

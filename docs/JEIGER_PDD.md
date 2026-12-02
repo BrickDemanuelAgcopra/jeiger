@@ -809,7 +809,11 @@ printed on the venue request. TASK-251 (q1479, `EVT-23`): `event_occasions(event
 details jsonb)` holds a Host a Party / Get a Friendly Game Going Meetup's details (`GET|PUT /events/:id/occasion`,
 `EventOccasionWriteSchema`, organizer and co-hosts, draft or published Meetups only); the masonry card carries
 `venueKind` from `event.occasion_category_kinds` over the business's categories and ancestors plus its offered
-venue types. Publishing a Meetup or Date Event (Send) refuses fewer than
+venue types (`VenueKindService`, shared with `GET /products/:id`). TASK-251b: `EventParticipantService.add` refuses
+more invitees than `occasionInviteLimit` (most guests/players − 1) under the participant lock, and
+`OccasionCallOffProcessor` (queue `event-occasion-call-off`, `event.occasion_call_off_cron`) cancels a game inside
+its `autoCancelHours` window with too few Accepted players (`gameCallOffDue`) through
+`EventService.cancelOnOrganizersRule`. Publishing a Meetup or Date Event (Send) refuses fewer than
 
 ### 8.5b Courts, holds, the facility payment, tiers, places and verified reviews (`RST-5`, `EVT-22`, `BIZ-9`, `BIZ-10`, `REV-4`; TASK-241a–g, ADR-180)
 - **Units over spaces (241a/b).** `venue_spaces(id, business_id, name, cells 1–64)` and `venue_units(id, business_id,
@@ -2426,6 +2430,7 @@ Telegram, `ticket` to Telegram only, delivered silently (PRD §12 q1223).
 | `settlement.deposit_retained_on_cancel` (region) | true | An organizer cancellation after the venue accepted keeps the venue's deposit — P77 (q481) |
 | `event.min_theme_products` (brand) | 1 | Theme products a Meetup or Date Event needs before Send; 0 turns the rule off — TASK-240 (q1347) |
 | `event.occasion_category_kinds` (brand) | Events & Venues, Hotels & Lodging, Restaurants → `hospitality`; Sports & Recreation, golf courses, bowling alleys → `sport` | Category slug (any level) → venue kind: which product cards offer Host a Party / Get a Friendly Game Going; the venue types a business offers count too — TASK-251 (q1479) |
+| `event.occasion_call_off_cron` (global) | `*/15 * * * *` | When the sweep runs that calls off friendly games short of players inside their call-off window (UTC) — TASK-251b (q1479) |
 | `settlement.dispute_report_reason` | `payment_dispute` | The `report_reasons` key a disputed share is filed under — P77 (q485) |
 | `settlement.sweep_cron` / `settlement.sweep_batch_size` | `*/15 * * * *` / 200 | The sweep that re-drives charge times, retries, reminders, windows and payouts — P77 |
 | `event.counter.auto_reverify_venue` | false | Re-request venue on venue counter-proposal |

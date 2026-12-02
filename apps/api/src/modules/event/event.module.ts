@@ -431,6 +431,8 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     // P50: what `EventJobsModule`'s retention worker runs.
     EventCommentStore,
     EventChats,
+    // TASK-251b: what `EventJobsModule`'s game call-off worker runs.
+    EventOccasionService,
   ],
 })
 export class EventModule {}

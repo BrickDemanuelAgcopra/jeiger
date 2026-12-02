@@ -194,6 +194,12 @@ export const QUEUE_NAMES = [
    */
   'event-content-retention',
   /**
+   * TASK-251b (`EVT-23`, q1479): calling off friendly games with too few
+   * players inside their call-off window. Its own queue because it cancels
+   * events: a failed pass belongs in its own dead-letter queue.
+   */
+  'event-occasion-call-off',
+  /**
    * Group statistics and organizer reputation (`GRP-4`), P50.
    *
    * Its own queue because both are read models recomputed in bulk; a long
