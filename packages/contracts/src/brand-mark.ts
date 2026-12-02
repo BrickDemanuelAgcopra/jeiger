@@ -24,6 +24,15 @@ export const JEIGER_LOGO_ASPECT = 306 / 120;
 /** The logo's stroke width in its own units. */
 export const JEIGER_LOGO_STROKE = 7;
 
+/**
+ * The opacity of the still word drawn under the traced one while it animates
+ * (owner, 2026-12-02: the sign-in logo looked broken). The trace wipes the word
+ * off and starts again from one stroke, so without it the logo is blank for over
+ * a second and then reads as a "1"; with it the word is always there, faint, and
+ * the bright stroke writes over it.
+ */
+export const JEIGER_LOGO_GHOST_OPACITY = 0.28;
+
 /** "jeiger", one stroke: j, e, i, g, e, r, joined, slanted 8° about the baseline. */
 export const JEIGER_LOGO_PATH =
   'M22.2 70C29.3 62 37.6 60 38.8 66L29.8 130C26.7 152 4.1 156 4.4 140C4.6 124 38.3 112 58 100' +

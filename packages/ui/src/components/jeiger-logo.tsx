@@ -3,6 +3,7 @@
 import {
   JEIGER_BRAND_GRADIENT_OFFSETS,
   JEIGER_LOGO_DOTS,
+  JEIGER_LOGO_GHOST_OPACITY,
   JEIGER_LOGO_PATH,
   JEIGER_LOGO_STROKE,
   JEIGER_LOGO_VIEWBOX,
@@ -81,6 +82,19 @@ export function JeigerLogo({ animated = false, className, ...props }: JeigerLogo
           strokeLinecap="round"
           strokeLinejoin="round"
         >
+          {/*
+            The word, faint and still, under the trace — so an animated logo is
+            never blank or a lone stroke between loops (owner, 2026-12-02). A
+            still logo needs none: its stroke covers the same path.
+          */}
+          {animated ? (
+            <g data-slot="jeiger-logo-ghost" opacity={JEIGER_LOGO_GHOST_OPACITY}>
+              <path d={JEIGER_LOGO_PATH} />
+              {JEIGER_LOGO_DOTS.map((dot) => (
+                <path key={dot} d={dot} />
+              ))}
+            </g>
+          ) : null}
           <path className="jg-logo-stroke" pathLength={1} d={JEIGER_LOGO_PATH} />
           {JEIGER_LOGO_DOTS.map((dot, index) => (
             <path key={dot} className="jg-logo-dot" data-dot={index} d={dot} />

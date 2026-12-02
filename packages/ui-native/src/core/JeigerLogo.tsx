@@ -6,6 +6,7 @@ import {
   JEIGER_BRAND_GRADIENT_OFFSETS,
   JEIGER_LOGO_ASPECT,
   JEIGER_LOGO_DOTS,
+  JEIGER_LOGO_GHOST_OPACITY,
   JEIGER_LOGO_LOOP_MS,
   JEIGER_LOGO_PATH,
   JEIGER_LOGO_PATH_LENGTH,
@@ -147,6 +148,18 @@ export function JeigerLogo({ height = 40, animated = false, style, testID }: Jei
           strokeLinecap="round"
           strokeLinejoin="round"
         >
+          {/*
+            The word, faint and still, under the trace, so the moving logo is
+            never blank between loops (owner, 2026-12-02; the web's rule).
+          */}
+          {moving ? (
+            <G opacity={JEIGER_LOGO_GHOST_OPACITY} testID="jeiger-logo-ghost">
+              <Path d={JEIGER_LOGO_PATH} />
+              {JEIGER_LOGO_DOTS.map((dot) => (
+                <Path key={dot} d={dot} />
+              ))}
+            </G>
+          ) : null}
           <AnimatedPath
             d={JEIGER_LOGO_PATH}
             {...(moving

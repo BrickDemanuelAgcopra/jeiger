@@ -6,7 +6,12 @@
  */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { JEIGER_LOGO_DOTS, JEIGER_LOGO_PATH, JEIGER_MARK_PATH } from '@jeiger/contracts';
+import {
+  JEIGER_LOGO_DOTS,
+  JEIGER_LOGO_GHOST_OPACITY,
+  JEIGER_LOGO_PATH,
+  JEIGER_MARK_PATH,
+} from '@jeiger/contracts';
 import { JeigerLogo, JeigerMark } from '../src/components/jeiger-logo.js';
 
 describe('JeigerLogo', () => {
@@ -25,6 +30,19 @@ describe('JeigerLogo', () => {
     expect(screen.getByTestId('logo').querySelector('[data-animated]')).toBeNull();
     rerender(<JeigerLogo data-testid="logo" animated />);
     expect(screen.getByTestId('logo').querySelector('[data-animated]')).not.toBeNull();
+  });
+
+  it('keeps the word faintly under the trace, so the moving logo is never blank (owner, 2026-12-02)', () => {
+    const { rerender } = render(<JeigerLogo data-testid="logo" />);
+    expect(screen.getByTestId('logo').querySelector('[data-slot="jeiger-logo-ghost"]')).toBeNull();
+    rerender(<JeigerLogo data-testid="logo" animated />);
+    const ghost = screen.getByTestId('logo').querySelector('[data-slot="jeiger-logo-ghost"]');
+    expect(ghost).toHaveAttribute('opacity', String(JEIGER_LOGO_GHOST_OPACITY));
+    expect(ghost?.querySelector(`path[d="${JEIGER_LOGO_PATH}"]`)).not.toBeNull();
+    expect(ghost?.querySelectorAll('path')).toHaveLength(1 + JEIGER_LOGO_DOTS.length);
+    // Drawn before the trace, so the bright stroke paints over it.
+    const svg = screen.getByTestId('logo').querySelector('svg g');
+    expect(svg?.firstElementChild).toBe(ghost);
   });
 
   it('strokes with stops the theme colours, and two logos keep their own gradient', () => {

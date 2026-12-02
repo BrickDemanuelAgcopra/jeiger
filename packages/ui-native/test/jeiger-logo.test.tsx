@@ -3,7 +3,7 @@
  * animation loop, so this holds the accessible name (said once), the box the
  * height and aspect give, and that a still logo is drawn whole.
  */
-import { JEIGER_LOGO_ASPECT } from '@jeiger/contracts';
+import { JEIGER_LOGO_ASPECT, JEIGER_LOGO_GHOST_OPACITY } from '@jeiger/contracts';
 import { screen } from '@testing-library/react-native';
 
 import { JeigerLogo, JeigerMark } from '../src/core/JeigerLogo';
@@ -30,6 +30,16 @@ describe('JeigerLogo', () => {
       expect(screen.getByTestId('moving')).toBeOnTheScreen();
     });
   }
+
+  it('keeps the word faintly under a moving trace, and draws none when still (owner, 2026-12-02)', async () => {
+    await renderThemed(<JeigerLogo testID="still" />, { theme: 'dark' });
+    expect(screen.queryByTestId('jeiger-logo-ghost')).toBeNull();
+    await renderThemed(<JeigerLogo animated testID="moving" />, { theme: 'dark' });
+    expect(screen.getByTestId('jeiger-logo-ghost')).toHaveProp(
+      'opacity',
+      JEIGER_LOGO_GHOST_OPACITY,
+    );
+  });
 });
 
 describe('JeigerMark', () => {
