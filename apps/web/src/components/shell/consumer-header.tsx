@@ -112,6 +112,23 @@ export async function ConsumerHeader({
     </>
   );
 
+  /*
+   * TASK-252b (owner, 2026-12-02: "businesses are your business — they should
+   * be centerfold"): the way in for a merchant sits beside Sign in (and beside
+   * the account menu once signed in), not only in the footer. Below `sm` the
+   * label shortens so the brand, the icons and both buttons keep one row; the
+   * accessible name is the full sentence at every width.
+   */
+  const listBusiness = (
+    <Button asChild variant="secondary" className="max-sm:h-8 max-sm:px-3">
+      <Link href="/for-business" aria-label={t('listBusiness')} data-slot="header-list-business">
+        <Icon name="building-2" className="hidden sm:inline-block" />
+        <span className="sm:hidden">{t('listBusinessShort')}</span>
+        <span className="hidden sm:inline">{t('listBusiness')}</span>
+      </Link>
+    </Button>
+  );
+
   const account = signedIn ? (
     <AccountMenu label={t('account')}>
       <ul className="flex flex-col">
@@ -177,7 +194,12 @@ export async function ConsumerHeader({
       navigation={navigation}
       search={search}
       actions={actions}
-      account={account}
+      account={
+        <>
+          {listBusiness}
+          {account}
+        </>
+      }
     />
   );
 }

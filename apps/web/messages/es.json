@@ -39,7 +39,9 @@
     "everything": "Todo en JEIGER",
     "explore": "Explorar",
     "forBusinesses": "Para negocios",
-    "forBusinessLink": "JEIGER para negocios"
+    "forBusinessLink": "JEIGER para negocios",
+    "listBusiness": "Publica tu negocio",
+    "listBusinessShort": "Negocio"
   },
   "home": {
     "title": "Encuentra el plan. Conviértelo en un evento.",

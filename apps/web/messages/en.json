@@ -39,7 +39,9 @@
     "everything": "Everything on JEIGER",
     "explore": "Explore",
     "forBusinesses": "For businesses",
-    "forBusinessLink": "JEIGER for Business"
+    "forBusinessLink": "JEIGER for Business",
+    "listBusiness": "List your business",
+    "listBusinessShort": "Business"
   },
   "home": {
     "title": "Find the thing. Make it an event.",

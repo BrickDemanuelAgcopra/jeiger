@@ -11,6 +11,11 @@ import { expect, test } from '@playwright/test';
  * two dashboard links are asserted against that value.
  */
 
+/** A box's vertical centre, or NaN when it was not laid out. */
+function centre(box: { y: number; height: number } | null): number {
+  return box === null ? Number.NaN : box.y + box.height / 2;
+}
+
 const BUSINESS = (process.env['BUSINESS_SITE_URL'] ?? 'http://localhost:3002').replace(/\/+$/u, '');
 
 for (const viewport of [
@@ -19,6 +24,27 @@ for (const viewport of [
 ] as const) {
   test.describe(`a merchant's way in, signed out, at a ${viewport.name} width`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
+
+    test('the home page header has List your business beside Sign in (TASK-252b)', async ({
+      page,
+    }) => {
+      await page.goto('/');
+      const header = page.locator('header[data-slot="app-header"]');
+      const list = header.getByRole('link', { name: 'List your business', exact: true });
+      await expect(list).toBeVisible();
+      await expect(header.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+      // One row at a phone's width too: the two buttons share a vertical centre,
+      // and the brand's, so neither wrapped onto a second row.
+      const [listBox, signInBox, brandBox] = await Promise.all([
+        list.boundingBox(),
+        header.getByRole('link', { name: 'Sign in', exact: true }).boundingBox(),
+        header.getByTestId('brand-home').boundingBox(),
+      ]);
+      expect(Math.abs(centre(listBox) - centre(signInBox))).toBeLessThan(3);
+      expect(Math.abs(centre(listBox) - centre(brandBox))).toBeLessThan(6);
+      await list.click();
+      await expect(page).toHaveURL(/\/for-business$/u);
+    });
 
     test('the footer links JEIGER for Business and Add a business', async ({ page }) => {
       await page.goto('/support');

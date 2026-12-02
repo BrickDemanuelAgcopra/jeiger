@@ -175,6 +175,17 @@ describe('ConsumerHeader, signed out', () => {
     expect(within(header).getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
   });
 
+  it('puts List your business beside Sign in (TASK-252b)', async () => {
+    const header = await draw(false);
+    const list = within(header).getByRole('link', { name: 'List your business' });
+    expect(list).toHaveAttribute('href', '/for-business');
+    // Beside Sign in: the next link in the header's own order.
+    const links = within(header).getAllByRole('link');
+    expect(links[links.indexOf(list) + 1]).toBe(
+      within(header).getByRole('link', { name: 'Sign in' }),
+    );
+  });
+
   it('draws no skip link of its own — the root layout already has one', async () => {
     const header = await draw(false);
     expect(within(header).queryByRole('link', { name: /skip/iu })).toBeNull();
@@ -226,6 +237,11 @@ describe('ConsumerHeader, signed in', () => {
       'submit',
     );
     expect(within(header).queryByRole('link', { name: 'Sign in' })).toBeNull();
+    // TASK-252b: a signed-in merchant reaches it beside the account menu too.
+    expect(within(header).getByRole('link', { name: 'List your business' })).toHaveAttribute(
+      'href',
+      '/for-business',
+    );
   });
 
   it('offers greeting cards in the account menu only while greeting_cards is on (TASK-176)', async () => {
@@ -375,6 +391,10 @@ describe('in Spanish', () => {
     expect(within(header).getByTestId('account-menu').querySelector('summary')).toHaveAttribute(
       'aria-label',
       'Menú de la cuenta',
+    );
+    expect(within(header).getByRole('link', { name: 'Publica tu negocio' })).toHaveAttribute(
+      'href',
+      '/for-business',
     );
   });
 });
