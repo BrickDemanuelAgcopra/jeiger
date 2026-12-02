@@ -341,10 +341,13 @@ describe.skipIf(!tools)('ci.yml changes/classify, by event (TASK-148)', () => {
       'admin 2/3',
       'admin 3/3',
     ]);
-    // CI_RUNNER=hosted, the fallback: the counts hosted runners were tuned to.
+    // CI_RUNNER=hosted (free on the public repo, owner 2026-12-01): web 4 too,
+    // or a web shard's sign-ups pass the auth bucket (429s, run 46892980447).
     expect(shards(event('schedule', { RUNNER: 'hosted' }).outputs)).toEqual([
-      'web 1/2',
-      'web 2/2',
+      'web 1/4',
+      'web 2/4',
+      'web 3/4',
+      'web 4/4',
       'business 1/3',
       'business 2/3',
       'business 3/3',
