@@ -23,10 +23,14 @@ INSERT INTO jeiger_app_roles(rolename, password) VALUES
   ('jeiger_indexer', :'indexer_password'),
   ('jeiger_game',    :'game_password');
 
+-- 80 here, 40 in the cluster's bootstrap.sql: this stack also serves a whole
+-- Playwright shard, whose specs and reindex scripts open their own pools as
+-- jeiger_api beside api-core's; at 40, a hosted web shard ran out ("too many
+-- connections for role", runs 46902860966 ×2). Production keeps its 40.
 SELECT format(
          'CREATE ROLE %I LOGIN PASSWORD %L '
          'NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS '
-         'CONNECTION LIMIT 40',
+         'CONNECTION LIMIT 80',
          r.rolename, r.password)
 FROM jeiger_app_roles r
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles p WHERE p.rolname = r.rolename)
