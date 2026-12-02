@@ -21,6 +21,7 @@ const BUSINESS = (process.env['BUSINESS_SITE_URL'] ?? 'http://localhost:3002').r
 for (const viewport of [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'phone', width: 390, height: 844 },
+  { name: 'small phone', width: 360, height: 780 },
 ] as const) {
   test.describe(`a merchant's way in, signed out, at a ${viewport.name} width`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });

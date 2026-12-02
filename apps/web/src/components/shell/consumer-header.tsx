@@ -186,7 +186,8 @@ export async function ConsumerHeader({
   ) : (
     // TASK-252b (owner, 2026-12-02): the orange action is List your business;
     // Sign in beside it is the neutral glass button.
-    <Button asChild variant="secondary">
+    // Compact below `sm` like List your business, so the pair fits one row (TASK-252b).
+    <Button asChild variant="secondary" className="max-sm:h-8 max-sm:px-3">
       <Link href="/login">{t('signIn')}</Link>
     </Button>
   );

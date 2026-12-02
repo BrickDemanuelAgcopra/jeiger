@@ -36,10 +36,12 @@ export async function BrandHomeLink({
   const logo = brandAssetSrc(shop.logoUrl, publicEnv().cdnUrl);
   const core = shop.brand === null && shop.siteName === CORE_STOREFRONT.siteName;
 
+  // TASK-252b: a size smaller below `sm` (~71 px wide, not ~92), so the header's
+  // brand, two icons, List your business and Sign in share one row at 360 px.
   return (
     <Link href="/" aria-label={t('homeLink', { name: shop.siteName })} data-testid="brand-home">
       {logo === null && core ? (
-        <JeigerLogo animated={animated} className={animated ? 'h-20' : 'h-9'} />
+        <JeigerLogo animated={animated} className={animated ? 'h-20' : 'h-7 sm:h-9'} />
       ) : logo === null ? (
         <Wordmark name={shop.siteName} />
       ) : (
