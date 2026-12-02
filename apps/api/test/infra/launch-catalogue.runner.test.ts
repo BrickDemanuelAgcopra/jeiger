@@ -341,8 +341,9 @@ describe('close', () => {
     await w.runner.close('2027-01-15', ACTOR);
     await w.runner.close('2027-01-15', ACTOR);
 
-    expect(w.writes['hours.requestClosure']).toBe(8);
-    expect(w.writes['hours.decideClosure']).toBe(8);
+    // One closure per listing (fourteen since TASK-249), however many there are.
+    expect(w.writes['hours.requestClosure']).toBe(LAUNCH_MERCHANTS.length);
+    expect(w.writes['hours.decideClosure']).toBe(LAUNCH_MERCHANTS.length);
     expect(w.writes['products.update.stockStatus']).toBe(47);
     expect(
       w.closures.every(

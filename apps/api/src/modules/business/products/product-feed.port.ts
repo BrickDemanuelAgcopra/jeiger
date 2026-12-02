@@ -132,13 +132,6 @@ export interface FeedCardRow {
   readonly businessWebsite: string | null;
   /** First entry of `products.images`; `null` for a product with none. */
   readonly imageId: string | null;
-  /**
-   * TASK-251 · the listing's categories (`business_categories`) and the venue
-   * types it offers (`business_venue_types`), from which the feed works out
-   * the card's venue kind. Absent from a source that does not know them.
-   */
-  readonly businessCategoryIds?: readonly string[];
-  readonly offeredVenueTypeIds?: readonly string[];
 }
 
 /** What the §40 *Featured Products* console narrows by. */

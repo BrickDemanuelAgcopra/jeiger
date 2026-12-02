@@ -78,7 +78,8 @@ describe('candidates', () => {
     expect([values[0], values[1], values[4], values[5], values[6]]).toEqual([
       -0.1,
       51,
-      'c',
+      // TASK-249: the category is bound as a list (a root's whole subtree, or the one id).
+      ['c'],
       5000,
       50,
     ]);

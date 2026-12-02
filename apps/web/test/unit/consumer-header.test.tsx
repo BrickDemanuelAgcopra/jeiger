@@ -148,12 +148,15 @@ describe('ConsumerHeader, signed out', () => {
     expect(
       within(nav)
         .getAllByRole('link')
+        // The section menus' own links sit inside their `<details>` panels.
+        .filter((link) => link.closest('details') === null)
         .map((link) => link.textContent),
     ).toEqual(['Home', 'Venues & Spaces', 'Sports & Courts', 'Food & Drink']);
-    expect(within(nav).getByRole('link', { name: 'Venues & Spaces' })).toHaveAttribute(
-      'href',
-      '/?category=events-venues',
-    );
+    expect(
+      within(nav)
+        .getAllByRole('link', { name: 'Venues & Spaces' })
+        .find((link) => link.closest('details') === null),
+    ).toHaveAttribute('href', '/?category=events-venues');
 
     const field = within(header).getByRole('searchbox', { name: 'Search' });
     expect(field).toHaveAttribute('name', 'q');
@@ -186,6 +189,8 @@ describe('ConsumerHeader, signed in', () => {
     expect(
       within(nav)
         .getAllByRole('link')
+        // The section menus' own links sit inside their `<details>` panels.
+        .filter((link) => link.closest('details') === null)
         .map((link) => link.textContent),
     ).toEqual(['Home', 'Venues & Spaces', 'Sports & Courts', 'Food & Drink']);
     // TASK-249: the community sections live in the footer now.
@@ -361,7 +366,8 @@ describe('in Spanish', () => {
       'placeholder',
       'Busca productos, lugares, grupos, personas…',
     );
-    expect(within(header).getByRole('switch', { name: 'Modo Cita' })).toBeInTheDocument();
+    // TASK-250 (q1477): no Date Mode switch in the header.
+    expect(within(header).queryByRole('switch')).toBeNull();
     expect(within(header).getByRole('link', { name: 'Notificaciones' })).toBeInTheDocument();
     expect(
       within(header).getByRole('button', { name: 'Cambiar al tema claro' }),
