@@ -75,7 +75,7 @@ import {
 } from '@jeiger/contracts';
 
 import { reportAdClick } from '@/lib/client/ad-click';
-import { createEventReasons, createSignInHref } from '@/lib/create-event-view';
+import { createEventReasons, createSignInHref, occasionSignInHref } from '@/lib/create-event-view';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import {
   createEventDraft,
@@ -606,8 +606,10 @@ export function MasonryFeed({
       if (card === undefined) return;
       if (availability['create-meetup-event'] === 'upgrade') {
         if (!signedIn) {
-          const here = `${globalThis.location.pathname}${globalThis.location.search}`;
-          router.push(`/login?next=${encodeURIComponent(here)}`);
+          // TASK-251b: back to that product, one press from the occasion's form.
+          router.push(
+            occasionSignInHref(card.productId, occasion) as Parameters<typeof router.push>[0],
+          );
           return;
         }
         const resetsAt = quotaResets['create-meetup-event'];

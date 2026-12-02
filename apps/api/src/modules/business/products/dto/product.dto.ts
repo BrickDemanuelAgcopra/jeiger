@@ -47,9 +47,11 @@ import {
   RATING_CEILING,
   RATING_FLOOR,
   STOCK_STATUSES,
+  VENUE_KINDS,
   type ProductActionType,
   type ProductStatus,
   type StockStatus,
+  type VenueKind,
 } from '@jeiger/contracts';
 
 /* -------------------------------------------------------------- parameters */
@@ -405,6 +407,11 @@ export class ProductViewResponse extends ProductResponse {
   @ApiPropertyOptional({ description: 'Signed in only.' }) wished?: boolean;
   @ApiPropertyOptional({ nullable: true, description: 'Signed in only; null until rated.' })
   myRating?: number | null;
+  @ApiPropertyOptional({
+    enum: VENUE_KINDS,
+    description: 'TASK-251b: the listing is a venue — hospitality or sport. Absent otherwise.',
+  })
+  venueKind?: VenueKind;
 }
 
 export class ProductLikeResponse {

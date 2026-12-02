@@ -30,6 +30,7 @@ import {
   Mic,
   Moon,
   Package,
+  PartyPopper,
   Percent,
   Phone,
   PhoneOff,
@@ -44,6 +45,7 @@ import {
   Star,
   Sun,
   ThumbsUp,
+  Trophy,
   Users,
   Video,
   Volume2,
@@ -110,6 +112,8 @@ const ICONS = {
   moon: Moon,
   'more-horizontal': Ellipsis,
   package: Package,
+  // TASK-251b: Host a Party / Get a Friendly Game Going.
+  'party-popper': PartyPopper,
   percent: Percent,
   // q987 · a sponsored card's call-tracking number.
   phone: Phone,
@@ -125,6 +129,7 @@ const ICONS = {
   star: Star,
   sun: Sun,
   'thumbs-up': ThumbsUp,
+  trophy: Trophy,
   users: Users,
   video: Video,
   'volume-2': Volume2,

@@ -62,6 +62,7 @@ import {
   categorySectionsOf,
   handoffUnitOf,
   TRAFFIC_SOURCE_PARAM,
+  type EventOccasion,
   type FeedProduct,
   type FeedSection,
   type GateOutcome,
@@ -369,6 +370,29 @@ export default function HomeScreen() {
     }
   };
 
+  /**
+   * TASK-251b (PRD §12 q1479): Host a Party / Get a Friendly Game Going — the
+   * card's Meetup draft, then the occasion's own screen. Signed out, sign in
+   * first; out of allowance, say so, as Create Meetup Event does.
+   */
+  const startOccasion = async (occasion: EventOccasion, product: FeedProduct): Promise<void> => {
+    setSheetFor(null);
+    try {
+      if (actions['create-meetup-event'] === 'upgrade') {
+        if ((await myUserId()) === null) {
+          router.push({ pathname: '/(auth)/login', params: { next: '/' } });
+        } else {
+          setNotice('That needs a different plan.');
+        }
+        return;
+      }
+      const draft = await createEventDraft({ fromProductId: product.id, type: 'meetup' });
+      router.push({ pathname: '/events/occasion', params: { draftId: draft.id, occasion } });
+    } catch (caught) {
+      setNotice(describeError(caught));
+    }
+  };
+
   const act = async (action: ProductCardAction, product: FeedProduct): Promise<void> => {
     setSheetFor(null);
     const card = cardOf(product);
@@ -602,6 +626,7 @@ export default function HomeScreen() {
         liked={sheetFor !== null && liked.has(sheetFor.id)}
         wished={sheetFor !== null && wished.has(sheetFor.id)}
         onAction={(action, product) => void act(action, product)}
+        onOccasion={(occasion, product) => void startOccasion(occasion, product)}
         onClose={() => setSheetFor(null)}
       />
     </Screen>

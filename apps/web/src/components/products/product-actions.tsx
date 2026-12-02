@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { CreateEventAction, ProductCardAction, ProductCardAvailability } from '@jeiger/ui';
 import { Button, CreateEventMenu, Icon, ReactionIcon, type CreateEventMenuChild } from '@jeiger/ui';
+import { occasionsForVenue, type EventOccasion, type VenueKind } from '@jeiger/contracts';
 
 import {
   createEventDraft,
@@ -29,7 +30,7 @@ import {
   recordProductAction,
   setProductToggle,
 } from '@/actions/product.actions';
-import { createSignInHref } from '@/lib/create-event-view';
+import { createSignInHref, occasionSignInHref } from '@/lib/create-event-view';
 import { CSRF_FIELD } from '@/lib/csrf-field';
 import { DateInviteeDialog, type DateInviteeChoice } from '@/components/feed/date-invitee-dialog';
 import { FeedStatus } from '@/components/feed/feed-status';
@@ -65,7 +66,13 @@ export interface ProductActionsProps {
    * one-press prompt — "Set up a date with <product>? [Continue]" — and the
    * press runs the child, its own gate first.
    */
-  readonly resume?: CreateEventAction;
+  readonly resume?: CreateEventAction | EventOccasion;
+  /**
+   * TASK-251b (PRD §12 q1479): the listing is a venue. Create Event then adds
+   * Host a Party and, at a sports venue, Get a Friendly Game Going — both a
+   * Meetup, so under Create Meetup Event's gate, mark and refusal.
+   */
+  readonly venueKind?: VenueKind;
   /** The viewer's own state from the product view (q1292); false signed out. */
   readonly initialLiked?: boolean;
   readonly initialWished?: boolean;
@@ -88,6 +95,7 @@ export function ProductActions({
   giftUnavailable,
   createUnavailable = NONE_REFUSED,
   resume,
+  venueKind,
   initialLiked = false,
   initialWished = false,
   likeCount: initialLikeCount = null,
@@ -182,14 +190,22 @@ export function ProductActions({
     });
   };
 
-  const startEvent = (type: 'meetup' | 'date', matchId?: string): void => {
+  const startEvent = (
+    type: 'meetup' | 'date',
+    matchId?: string,
+    occasion?: EventOccasion,
+  ): void => {
     const form = formFor(type);
     if (matchId !== undefined) form.set('matchId', matchId);
     startTransition(async () => {
       const outcome = await createEventDraft(undefined, form);
       setChoosing(null);
       if (outcome.ok) {
-        router.push(`/events/new?draft=${outcome.data.id}`);
+        router.push(
+          occasion === undefined
+            ? `/events/new?draft=${outcome.data.id}`
+            : `/events/new?draft=${outcome.data.id}&occasion=${occasion}`,
+        );
         return;
       }
       setStatus({
@@ -227,13 +243,25 @@ export function ProductActions({
     startEvent('meetup');
   };
 
+  /** TASK-251b: a party or a game is a Meetup, behind its gate; signed out it resumes here. */
+  const startOccasion = (occasion: EventOccasion): void => {
+    if (upgrades('create-meetup-event') && !signedIn) {
+      router.push(occasionSignInHref(productId, occasion) as Parameters<typeof router.push>[0]);
+      return;
+    }
+    if (blocked('create-meetup-event') || refused('create-meetup-event')) return;
+    startEvent('meetup', undefined, occasion);
+  };
+
   /*
    * q1254: back from sign-in with `?create=`, the child is one press away —
    * never run on arrival, because creating a draft spends quota and a link
    * must not. The parameter is dropped at once, so a reload does not prompt
    * again.
    */
-  const [prompting, setPrompting] = useState<CreateEventAction | null>(resume ?? null);
+  const [prompting, setPrompting] = useState<CreateEventAction | EventOccasion | null>(
+    resume ?? null,
+  );
   const replaced = useRef(false);
   useEffect(() => {
     if (resume === undefined || replaced.current) return;
@@ -248,6 +276,7 @@ export function ProductActions({
     setPrompting(null);
     if (action === 'create-meetup-event') startMeetup();
     else if (action === 'create-date-event') startDate();
+    else if (action === 'party' || action === 'game') startOccasion(action);
   };
 
   /**
@@ -377,6 +406,20 @@ export function ProductActions({
           disabled={pending}
           meetup={child('create-meetup-event', t('meetup'), startMeetup)}
           date={child('create-date-event', t('date'), startDate)}
+          extras={occasionsForVenue(venueKind).flatMap((occasion) => {
+            const entry = child('create-meetup-event', tFeed(`occasion.${occasion}`), () =>
+              startOccasion(occasion),
+            );
+            return entry === null
+              ? []
+              : [
+                  {
+                    ...entry,
+                    key: occasion,
+                    icon: occasion === 'party' ? 'party-popper' : 'trophy',
+                  },
+                ];
+          })}
         />
       </div>
 
@@ -388,7 +431,11 @@ export function ProductActions({
           <p className="text-sm">
             {prompting === 'create-date-event'
               ? t('resumeDate', { product: productName })
-              : t('resumeMeetup', { product: productName })}
+              : prompting === 'party'
+                ? t('resumeParty', { product: productName })
+                : prompting === 'game'
+                  ? t('resumeGame', { product: productName })
+                  : t('resumeMeetup', { product: productName })}
           </p>
           <div className="flex gap-2">
             <Button size="sm" disabled={pending} onClick={continuePrompt}>

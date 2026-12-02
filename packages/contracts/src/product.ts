@@ -41,6 +41,7 @@
  */
 
 import { z } from 'zod';
+import { VenueKindSchema } from './event-occasions.js';
 import { MAX_PAGE_SIZE } from './pagination.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { RatingSchema } from './reviews.js';
@@ -457,6 +458,8 @@ export const ProductViewFieldsSchema = z.object({
   liked: z.boolean().optional(),
   wished: z.boolean().optional(),
   myRating: RatingSchema.nullable().optional(),
+  /** TASK-251b (q1479): the listing is a venue; decides Host a Party / Get a Friendly Game Going. */
+  venueKind: VenueKindSchema.optional(),
 });
 export type ProductViewFields = z.infer<typeof ProductViewFieldsSchema>;
 

@@ -28,6 +28,14 @@ export interface CreateEventMenuProps {
   readonly meetup: CreateEventMenuChild | null;
   /** `null` draws no Date entry. */
   readonly date: CreateEventMenuChild | null;
+  /**
+   * TASK-251b (PRD §12 q1479): a venue's further entries — Host a Party, Get a
+   * Friendly Game Going — after the two children, each with its own icon.
+   */
+  readonly extras?: readonly (CreateEventMenuChild & {
+    readonly key: string;
+    readonly icon: IconName;
+  })[];
   readonly disabled?: boolean;
 }
 
@@ -41,13 +49,16 @@ export interface CreateEventMenuProps {
  * the keyboard: Enter, Space or ArrowDown opens it, arrows move, Escape closes
  * and focus returns to the button.
  */
+const NO_EXTRAS: NonNullable<CreateEventMenuProps['extras']> = [];
+
 export function CreateEventMenu({
   label,
   meetup,
   date,
+  extras = NO_EXTRAS,
   disabled = false,
 }: CreateEventMenuProps): React.JSX.Element | null {
-  if (meetup === null && date === null) return null;
+  if (meetup === null && date === null && extras.length === 0) return null;
 
   return (
     <DropdownMenu.Root>
@@ -62,6 +73,9 @@ export function CreateEventMenu({
         <DropdownMenu.Content align="start" sideOffset={6} className="jg-menu">
           {meetup === null ? null : <Child child={meetup} icon="users" />}
           {date === null ? null : <Child child={date} icon="calendar-heart" tone="text-uv" />}
+          {extras.map((extra) => (
+            <Child key={extra.key} child={extra} icon={extra.icon} />
+          ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

@@ -91,8 +91,6 @@ import {
   encodeCursor,
   gateOutcome,
   rankMasonryCandidates,
-  venueKindOf,
-  venueKindsFromSlugs,
   type ConfigContext,
   type Decision,
   type FeedRules,
@@ -104,7 +102,6 @@ import {
   type ProductCardAction,
   type FlagPlatform,
   type VenueKind,
-  type VenueType,
 } from '@jeiger/contracts';
 
 import {
@@ -118,13 +115,13 @@ import {
   type FeedAnchor,
   type ProductFeedPort,
 } from '../business/products/product-feed.port.js';
+import { VenueKindService } from '../business/venue/venue-kind.service.js';
 import {
   PAYOUT_ACCOUNTS,
   type PayoutAccountsPort,
 } from '../commerce/connect/payout-accounts.port.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { CategoryService } from '../taxonomy/categories/category.service.js';
-import { VenueTypeService } from '../taxonomy/venue-types/venue-type.service.js';
 import {
   drawableUnasked,
   MEDIA_CARDS,
@@ -213,72 +210,16 @@ export class MasonryService {
      */
     @Optional()
     @Inject(CategoryService)
-    private readonly categories?: Pick<CategoryService, 'list' | 'ancestors'>,
+    private readonly categories?: Pick<CategoryService, 'list'>,
     /*
-     * TASK-251 · `HOME-3`. The venue types a listing offers make it a venue
-     * too; `@Optional()` for a hand-built service, which then reads kinds from
-     * categories alone.
+     * TASK-251 · `HOME-3`. Which listings on the page are venues, and which
+     * kind (`VenueKindService`, the business module's, `@Global()`).
+     * `@Optional()` for a hand-built service, whose cards then carry no kind.
      */
     @Optional()
-    @Inject(VenueTypeService)
-    private readonly venueTypes?: Pick<VenueTypeService, 'getMany'>,
+    @Inject(VenueKindService)
+    private readonly venueKinds?: Pick<VenueKindService, 'kindsFor'>,
   ) {}
-
-  /**
-   * TASK-251 (PRD §12 q1479): each listing on the page that is a venue, and
-   * which kind — from its categories and their ancestors through
-   * `event.occasion_category_kinds`, and from the venue types it offers. One
-   * ancestor read per distinct category on the page; a failed read leaves
-   * that listing unmarked rather than failing the feed (the card then shows
-   * only Create Meetup Event and Set Up a Date, as before).
-   */
-  private async venueKindsFor(
-    rows: Iterable<{
-      readonly businessId: string;
-      readonly businessCategoryIds?: readonly string[];
-      readonly offeredVenueTypeIds?: readonly string[];
-    }>,
-    region: string,
-  ): Promise<Map<string, VenueKind>> {
-    const out = new Map<string, VenueKind>();
-    const list = [...rows];
-    if (list.length === 0) return out;
-    try {
-      const map = await this.config.get('event.occasion_category_kinds', scopeOf(region));
-      const categories = this.categories;
-      const categoryIds = new Set(list.flatMap((row) => row.businessCategoryIds ?? []));
-      const slugsOf = new Map<string, string[]>();
-      if (categories !== undefined) {
-        await Promise.all(
-          [...categoryIds].map(async (id) => {
-            const path = await categories.ancestors(id);
-            slugsOf.set(
-              id,
-              path.map((node) => node.slug),
-            );
-          }),
-        );
-      }
-      const typeIds = [...new Set(list.flatMap((row) => row.offeredVenueTypeIds ?? []))];
-      const types =
-        this.venueTypes === undefined || typeIds.length === 0
-          ? new Map<string, VenueType>()
-          : await this.venueTypes.getMany(typeIds);
-      for (const row of list) {
-        const slugs = (row.businessCategoryIds ?? []).flatMap((id) => slugsOf.get(id) ?? []);
-        const kinds: VenueKind[] = venueKindsFromSlugs(slugs, map);
-        for (const typeId of row.offeredVenueTypeIds ?? []) {
-          const type = types.get(typeId);
-          if (type?.status === 'active') kinds.push(type.kind);
-        }
-        const kind = venueKindOf(kinds);
-        if (kind !== null) out.set(row.businessId, kind);
-      }
-    } catch (error) {
-      this.logger.warn(`Venue kinds unreadable: ${String(error)}`);
-    }
-    return out;
-  }
 
   /**
    * The category and everything filed below it, at most three levels down.
@@ -507,7 +448,12 @@ export class MasonryService {
     const [scheme, baseUrl, venueKinds] = await Promise.all([
       this.config.get('notification.deep_link_scheme', scopeOf(region)),
       this.config.get('notification.web_base_url', scopeOf(region)),
-      this.venueKindsFor(rows.values(), region),
+      this.venueKinds === undefined
+        ? Promise.resolve(new Map<string, VenueKind>())
+        : this.venueKinds.kindsFor(
+            [...rows.values()].map((row) => row.businessId),
+            region === MASONRY_GLOBAL_REGION ? undefined : region,
+          ),
     ]);
 
     const cards: MasonryCard[] = [];
@@ -541,7 +487,7 @@ export class MasonryService {
         visitUrl: visitUrlOf(row),
         featured: row.featured,
         sponsored: false,
-        ...(venueKinds.has(row.businessId) ? { venueKind: venueKinds.get(row.businessId) } : {}),
+        ...venueKindField(venueKinds.get(row.businessId)),
       });
     }
 
@@ -659,6 +605,11 @@ function round(value: number, places: number): number {
 }
 
 /** `ConfigStore` scope for a region, or the global chain when there is none. */
+/** TASK-251 · a card's venue kind, or no field at all. */
+function venueKindField(kind: VenueKind | undefined): { venueKind?: VenueKind } {
+  return kind === undefined ? {} : { venueKind: kind };
+}
+
 function scopeOf(region: string): ConfigContext {
   return region === MASONRY_GLOBAL_REGION ? {} : { region };
 }

@@ -87,3 +87,15 @@ describe('the game form', () => {
     expect(paths).toContain('playersMin');
   });
 });
+
+describe('signing in comes back to the occasion (TASK-251b)', () => {
+  it('resumes ?create=party on the product page, and reads nothing else as one', async () => {
+    const { occasionResumeOf, occasionSignInHref } = await import('@/lib/create-event-view');
+    expect(occasionSignInHref('p-1', 'party')).toBe(
+      `/login?next=${encodeURIComponent('/products/p-1?create=party')}`,
+    );
+    expect(occasionResumeOf('game')).toBe('game');
+    expect(occasionResumeOf('meetup')).toBeUndefined();
+    expect(occasionResumeOf(['party'])).toBeUndefined();
+  });
+});

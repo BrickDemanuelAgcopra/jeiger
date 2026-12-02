@@ -62,7 +62,12 @@ import {
   cardCreateEventDenials,
   SIGNED_OUT_AVAILABILITY,
 } from '@/lib/server/feed';
-import { CREATE_PARAM, createEventReasons, resumeOf } from '@/lib/create-event-view';
+import {
+  CREATE_PARAM,
+  createEventReasons,
+  occasionResumeOf,
+  resumeOf,
+} from '@/lib/create-event-view';
 import { giftPayable } from '@/lib/server/gifts';
 import { cachedImages } from '@/lib/server/media';
 import { productById, productCommentReplies, productComments } from '@/lib/server/product-page';
@@ -104,7 +109,7 @@ export default async function ProductPage({
   const offset = toOffset(query['offset']);
   const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
   // q1254: back from sign-in to the create flow a card's child started.
-  const resume = resumeOf(query[CREATE_PARAM]);
+  const resume = resumeOf(query[CREATE_PARAM]) ?? occasionResumeOf(query[CREATE_PARAM]);
 
   const [t, locale, signedIn, csrf, shop, summary, page, comments, images] = await Promise.all([
     getTranslations('products'),
@@ -231,6 +236,7 @@ export default async function ProductPage({
               tFeed(`createUnavailable.${key}`),
             )}
             {...(signedIn && resume !== undefined ? { resume } : {})}
+            {...(product.venueKind === undefined ? {} : { venueKind: product.venueKind })}
             share={{ url: shareUrl, appUrl: shareUrl }}
             visitUrl={visitUrl}
             signInHref={signInHref}

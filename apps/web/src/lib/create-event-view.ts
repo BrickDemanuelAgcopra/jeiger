@@ -15,7 +15,7 @@
  * Pure, so the feed, the product page and their unit tests share it.
  */
 
-import type { HiddenReason } from '@jeiger/contracts';
+import { EventOccasionSchema, type EventOccasion, type HiddenReason } from '@jeiger/contracts';
 import type { CreateEventAction } from '@jeiger/ui';
 
 /** The `feed.createUnavailable.*` message each refusal reads. */
@@ -66,4 +66,23 @@ export function resumeOf(value: unknown): CreateEventAction | undefined {
     if (value === param) return action;
   }
   return undefined;
+}
+
+/**
+ * TASK-251b (q1479): Host a Party / Get a Friendly Game Going resume the same
+ * way, as `?create=party` / `?create=game` on the product's page.
+ */
+export function occasionResumeHref(productId: string, occasion: EventOccasion): string {
+  return `/products/${encodeURIComponent(productId)}?${CREATE_PARAM}=${occasion}`;
+}
+
+/** `/login?next=` that resume. */
+export function occasionSignInHref(productId: string, occasion: EventOccasion): string {
+  return `/login?next=${encodeURIComponent(occasionResumeHref(productId, occasion))}`;
+}
+
+/** `?create=` → the occasion it resumes, or `undefined`. */
+export function occasionResumeOf(value: unknown): EventOccasion | undefined {
+  const parsed = EventOccasionSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }

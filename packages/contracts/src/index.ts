@@ -270,6 +270,7 @@ export * from './profile-ai.js';
 export * from './zoned-time.js';
 export * from './event-form.js';
 export * from './event-occasions.js';
+export * from './event-occasion-form.js';
 export * from './invitation-form.js';
 export * from './group-membership.js';
 export * from './dating-visibility.js';

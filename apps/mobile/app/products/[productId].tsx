@@ -33,7 +33,9 @@ import {
   AD_UNIT_PARAM,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
   gateOutcome,
+  occasionsForVenue,
   type Decision,
+  type EventOccasion,
   type FeatureKey,
   DEFAULT_RATING_SCALE_MAX,
   type GateOutcome,
@@ -41,6 +43,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Badge, Button, formatMoney, GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
 
+import { OCCASION_PLACEMENT } from '@/components/CardActionsSheet';
 import { Gate } from '@/components/Gate';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -210,6 +213,16 @@ export default function ProductScreen() {
       setNotice(describeError(caught));
     } finally {
       setSavingRating(false);
+    }
+  };
+
+  /** TASK-251b (q1479): Host a Party / Get a Friendly Game Going — a Meetup draft, then its screen. */
+  const occasionDraft = async (occasion: EventOccasion): Promise<void> => {
+    try {
+      const created = await createEventDraft({ fromProductId: item.id, type: 'meetup' });
+      router.push({ pathname: '/events/occasion', params: { draftId: created.id, occasion } });
+    } catch (caught) {
+      setNotice(describeError(caught));
     }
   };
 
@@ -404,6 +417,37 @@ export default function ProductScreen() {
                   testID="product-date"
                 />
               )}
+
+              {/* TASK-251b: a venue's entries, under Create Meetup Event's gate. */}
+              {occasionsForVenue(item.venueKind).map((occasion) => {
+                const { label, icon } = OCCASION_PLACEMENT[occasion];
+                return refusals['create-meetup-event'] === undefined ? (
+                  <Gate
+                    key={occasion}
+                    outcome={gates['event.create.meetup']}
+                    upgradeMessage="Creating Meetup Events needs a different plan."
+                    testID={`gate-${occasion}`}
+                  >
+                    <Button
+                      variant="secondary"
+                      fullWidth
+                      iconLeft={<Icon name={icon} size={16} color={theme.colors.foreground} />}
+                      onPress={() => void occasionDraft(occasion)}
+                      testID={`product-occasion-${occasion}`}
+                    >
+                      {label}
+                    </Button>
+                  </Gate>
+                ) : (
+                  <RefusedChild
+                    key={occasion}
+                    label={label}
+                    reason={refusals['create-meetup-event']}
+                    variant="secondary"
+                    testID={`product-occasion-${occasion}`}
+                  />
+                );
+              })}
             </>
           ) : null}
 

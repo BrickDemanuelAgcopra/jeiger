@@ -48,6 +48,7 @@ import {
   type FormAnswerValue,
   type DateShare,
   type EventState,
+  type EventOccasionWrite,
   type EventView,
   type InvitationStyleView,
   type EventWaitlistEntryView,
@@ -67,6 +68,7 @@ import {
 } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
+import { OccasionDetails } from '@/components/OccasionDetails';
 import { RegistrationQuestions } from '@/components/events/RegistrationQuestions';
 import { EventShareQrPanel } from '@/components/events/EventShareQrPanel';
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
@@ -101,6 +103,8 @@ export default function EventScreen() {
   const [payment, setPayment] = useState<RpsPaymentView | null>(null);
   /* TASK-172 · `EVT-15`: a Meetup's Invitation Style, when it has one. */
   const [look, setLook] = useState<InvitationStyleView | null>(null);
+  /** TASK-251b · a party's or a game's details; `null` for a plain event. */
+  const [occasion, setOccasion] = useState<EventOccasionWrite | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   /*
    * P100j · the registration form's answers, by question: Going, Maybe and a
@@ -161,6 +165,14 @@ export default function EventScreen() {
       setPayment(
         next !== null && asksWhoPays(next, state, terms !== null)
           ? await rpsPayment(next.id).catch(() => null)
+          : null,
+      );
+      // Never fatal: a party's details are an extra on the page.
+      setOccasion(
+        next !== null && next.type === 'meetup'
+          ? await Promise.resolve()
+              .then(async () => events.occasion(next.id))
+              .catch(() => null)
           : null,
       );
       setFailure(null);
@@ -321,6 +333,10 @@ export default function EventScreen() {
             )}
           </View>
         </GlassSurface>
+
+        {occasion === null || event === null ? null : (
+          <OccasionDetails occasion={occasion} currency={event.currency} />
+        )}
 
         {/* The online bundle is `EventOnlineAccess`'s decision, already made by
             the server: the link is present only for a viewer it admits, and

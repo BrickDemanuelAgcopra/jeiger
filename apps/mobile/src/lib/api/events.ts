@@ -33,6 +33,8 @@ import {
   EventParticipantListSchema,
   EventVenueSetupSchema,
   EventVenueSetupWriteSchema,
+  EventOccasionViewSchema,
+  EventOccasionWriteSchema,
   EventViewSchema,
   VenueFacilityPaymentSchema,
   VenueHoldOptionsSchema,
@@ -57,6 +59,7 @@ import {
   type EventType,
   type EventVenueSetup,
   type EventVenueSetupWrite,
+  type EventOccasionWrite,
   type EventView,
   type OrganizerEvent,
   type VenueFacilityPayment,
@@ -149,6 +152,29 @@ export async function setVenueSetup(
   return api(
     { method: 'PUT', path: `${eventPath(eventId)}/venue-setup`, body },
     EventVenueSetupSchema.loose(),
+  );
+}
+
+/**
+ * TASK-251b (PRD §12 q1479): a party's or a game's details, or `null` for a
+ * plain event (or when the route is not there).
+ */
+export async function occasion(eventId: string): Promise<EventOccasionWrite | null> {
+  const view = await optional(async () =>
+    api({ path: `${eventPath(eventId)}/occasion` }, EventOccasionViewSchema),
+  );
+  return view?.occasion ?? null;
+}
+
+/**
+ * `PUT /events/:eventId/occasion`. Parsed before it is sent, so a shape the API
+ * would refuse is a rejected promise here with the schema's own paths.
+ */
+export async function setOccasion(eventId: string, input: EventOccasionWrite): Promise<void> {
+  const body = EventOccasionWriteSchema.parse(input);
+  await api(
+    { method: 'PUT', path: `${eventPath(eventId)}/occasion`, body },
+    EventOccasionViewSchema,
   );
 }
 

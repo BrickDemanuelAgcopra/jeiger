@@ -43,6 +43,8 @@ import { Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
   PRODUCT_CARD_ACTIONS,
+  occasionsForVenue,
+  type EventOccasion,
   type FeedProduct,
   type GateOutcome,
   type ProductCardAction,
@@ -84,6 +86,14 @@ export const PLACEMENT = {
   share: { where: 'elsewhere' },
   visit: { where: 'elsewhere' },
 } as const satisfies Readonly<Record<ProductCardAction, Placement>>;
+
+/** TASK-251b · the venue entries, after Create Event's two children. */
+export const OCCASION_PLACEMENT = {
+  party: { label: 'Host a Party', icon: 'party-popper' },
+  game: { label: 'Get a Friendly Game Going', icon: 'trophy' },
+} as const satisfies Readonly<
+  Record<EventOccasion, { readonly label: string; readonly icon: IconName }>
+>;
 
 type QuickAction = {
   [A in ProductCardAction]: (typeof PLACEMENT)[A]['where'] extends 'quick' ? A : never;
@@ -135,6 +145,12 @@ export interface CardActionsSheetProps {
    */
   createUnavailable?: Partial<Record<CreateAction, string>>;
   onAction: (action: ProductCardAction, product: FeedProduct) => void;
+  /**
+   * TASK-251b (PRD §12 q1479): a venue's card adds Host a Party and, at a
+   * sports venue, Get a Friendly Game Going under Create Event — a Meetup, so
+   * under Create Meetup Event's gate and refusal. Absent, they are not drawn.
+   */
+  onOccasion?: (occasion: EventOccasion, product: FeedProduct) => void;
   onClose: () => void;
   /** The viewer likes this product now (TASK-182, q1292): drawn filled, named "Liked". */
   liked?: boolean;
@@ -150,6 +166,7 @@ export function CardActionsSheet({
   availability,
   createUnavailable = NONE_REFUSED,
   onAction,
+  onOccasion,
   onClose,
   liked = false,
   wished = false,
@@ -174,6 +191,11 @@ export function CardActionsSheet({
   const press = (action: ProductCardAction) => () => {
     if (product !== null) onAction(action, product);
   };
+  /** TASK-251b: the venue's entries, only where Create Meetup Event is offered. */
+  const occasions =
+    onOccasion === undefined || product === null || !create.includes('create-meetup-event')
+      ? []
+      : occasionsForVenue(product.venueKind);
   const padlock = (action: ProductCardAction, color: string) =>
     availability[action] === 'upgrade' ? <Icon name="lock" size={14} color={color} /> : undefined;
 
@@ -289,6 +311,39 @@ export function CardActionsSheet({
                       testID={`card-action-${action}`}
                     >
                       {place.label}
+                    </Button>
+                  );
+                })}
+              </Animated.View>
+            ) : null}
+            {creating && occasions.length > 0 ? (
+              <Animated.View
+                style={[{ gap: theme.space[2] }, revealStyle]}
+                testID="card-action-occasions"
+              >
+                {occasions.map((occasion) => {
+                  const { label, icon } = OCCASION_PLACEMENT[occasion];
+                  const reason = createUnavailable['create-meetup-event'];
+                  return (
+                    <Button
+                      key={occasion}
+                      variant="secondary"
+                      size="lg"
+                      fullWidth
+                      disabled={reason !== undefined}
+                      accessibilityLabel={
+                        reason === undefined
+                          ? nameOf('create-meetup-event', label)
+                          : `${label} — ${reason}`
+                      }
+                      iconLeft={<Icon name={icon} size={16} color={theme.colors.foreground} />}
+                      iconRight={padlock('create-meetup-event', theme.colors.foreground)}
+                      onPress={() => {
+                        if (product !== null) onOccasion?.(occasion, product);
+                      }}
+                      testID={`card-action-occasion-${occasion}`}
+                    >
+                      {label}
                     </Button>
                   );
                 })}

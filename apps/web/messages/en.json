@@ -5734,6 +5734,8 @@
       "meetup": "Create Meetup Event",
       "date": "Set Up a Date",
       "resumeMeetup": "Create a Meetup Event for {product}?",
+      "resumeParty": "Host a party at {product}?",
+      "resumeGame": "Get a friendly game going at {product}?",
       "resumeDate": "Set up a date with {product}?",
       "resumeContinue": "Continue",
       "resumeDismiss": "Not now"

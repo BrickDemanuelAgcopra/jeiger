@@ -197,6 +197,8 @@ export function toFeedProduct(card: MasonryCard, columnWidth: number): FeedProdu
     ...(card.ad?.trackingPhone === undefined
       ? {}
       : { callHref: trackingPhoneHref(card.ad.trackingPhone) }),
+    // TASK-251b · a venue's card adds Host a Party / Get a Friendly Game Going.
+    ...(card.venueKind === undefined ? {} : { venueKind: card.venueKind }),
   };
 }
 

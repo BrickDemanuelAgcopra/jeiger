@@ -185,6 +185,7 @@ import { ProductService } from './products/product.service.js';
 import { ProductStore } from './products/product.store.js';
 import { ProductsController } from './products/products.controller.js';
 import { BusinessVenueTypeRow } from './venue/business-venue-type.entity.js';
+import { VenueKindService } from './venue/venue-kind.service.js';
 import { VenueOffersService } from './venue/venue-offers.service.js';
 import { BusinessTeeSheetsController } from './venue/tee-sheets.controller.js';
 import { TeeSheetsService } from './venue/tee-sheets.service.js';
@@ -368,6 +369,7 @@ export class BusinessModule {
         BusinessReportService,
         VenueService,
         VenueOffersService,
+        VenueKindService,
         VenueUnitsService,
         TeeSheetsService,
         VenueExtrasService,
@@ -539,6 +541,7 @@ export class BusinessModule {
         BusinessService,
         VenueService,
         VenueOffersService,
+        VenueKindService,
         VenueUnitsService,
         TeeSheetsService,
         VenueExtrasService,
