@@ -24,7 +24,13 @@ for (const viewport of [
   { name: 'small phone', width: 360, height: 780 },
 ] as const) {
   test.describe(`a merchant's way in, signed out, at a ${viewport.name} width`, () => {
-    test.use({ viewport: { width: viewport.width, height: viewport.height } });
+    // A phone width is emulated as a phone (overlay scrollbars, touch), as the
+    // devices a person would use at that width; a desktop scrollbar takes ~15 px.
+    test.use({
+      viewport: { width: viewport.width, height: viewport.height },
+      isMobile: viewport.width < 640,
+      hasTouch: viewport.width < 640,
+    });
 
     test('the home page header has List your business beside Sign in (TASK-252b)', async ({
       page,
