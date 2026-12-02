@@ -66,6 +66,7 @@ import {
   withAdUnit,
   withTrafficSource,
   DEFAULT_RATING_SCALE_MAX,
+  type EventOccasion,
   type FeedProduct,
   type HiddenReason,
   type MasonryCard,
@@ -399,7 +400,12 @@ export function MasonryFeed({
 
   /** `HOME-4` — the pre-filled draft, then the form. */
   const startEvent = useCallback(
-    (productId: string, type: 'meetup' | 'date', matchId?: string): void => {
+    (
+      productId: string,
+      type: 'meetup' | 'date',
+      matchId?: string,
+      occasion?: EventOccasion,
+    ): void => {
       const form = new FormData();
       form.set(CSRF_FIELD, csrf);
       form.set('productId', productId);
@@ -410,7 +416,12 @@ export function MasonryFeed({
         const outcome = await createEventDraft(undefined, form);
         if (outcome.ok) {
           setChoosing(null);
-          router.push(`/events/new?draft=${outcome.data.id}`);
+          // TASK-251: a party or a game opens its own form on the same page.
+          router.push(
+            occasion === undefined
+              ? `/events/new?draft=${outcome.data.id}`
+              : `/events/new?draft=${outcome.data.id}&occasion=${occasion}`,
+          );
           return;
         }
         setChoosing(null);
@@ -581,6 +592,46 @@ export function MasonryFeed({
     ],
   );
 
+  /**
+   * TASK-251 (PRD §12 q1479): Host a Party / Get a Friendly Game Going. Both
+   * are a Meetup, so they answer to Create Meetup Event's gate: signed out,
+   * sign in and come back; out of allowance, say so; otherwise the card's
+   * draft, then the occasion's own form.
+   */
+  const onOccasion = useCallback(
+    (occasion: EventOccasion, product: FeedProduct): void => {
+      const card =
+        cards.find((entry) => entry.product === product)?.card ??
+        items.find((item) => item.productId === product.id);
+      if (card === undefined) return;
+      if (availability['create-meetup-event'] === 'upgrade') {
+        if (!signedIn) {
+          const here = `${globalThis.location.pathname}${globalThis.location.search}`;
+          router.push(`/login?next=${encodeURIComponent(here)}`);
+          return;
+        }
+        const resetsAt = quotaResets['create-meetup-event'];
+        setStatus({
+          text:
+            resetsAt === undefined
+              ? t('upgradeToCreate')
+              : resetsAt === null
+                ? t('quotaUsed')
+                : t('quotaUsedUntil', { at: new Date(resetsAt) }),
+          tone: 'error',
+        });
+        return;
+      }
+      startEvent(card.productId, 'meetup', undefined, occasion);
+    },
+    [availability, cards, items, quotaResets, router, signedIn, startEvent, t],
+  );
+
+  const occasionLabels = useMemo(
+    () => ({ party: t('occasion.party'), game: t('occasion.game') }),
+    [t],
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <FeedStatus message={status.text} tone={status.tone} />
@@ -611,6 +662,8 @@ export function MasonryFeed({
             upgradeLabel={signedIn ? t('upgradeLabel') : null}
             {...(unpayable.has(card.businessId) ? { giftUnavailable: t('giftUnavailable') } : {})}
             createEventUnavailable={createUnavailable}
+            onOccasion={onOccasion}
+            occasionLabels={occasionLabels}
             liked={liked.has(card.productId)}
             wishlisted={wishlisted.has(card.productId)}
             onAction={onAction}
@@ -754,5 +807,7 @@ function toFeedProduct(card: MasonryCard, coBrandLabel: (partner: string) => str
     ...(card.ad?.trackingPhone === undefined
       ? {}
       : { callHref: trackingPhoneHref(card.ad.trackingPhone) }),
+    // TASK-251 · a venue's card adds Host a Party / Get a Friendly Game Going.
+    ...(card.venueKind === undefined ? {} : { venueKind: card.venueKind }),
   };
 }

@@ -35,6 +35,7 @@ import {
   EventWaitlistLineSchema,
   EventPageSchema,
   EventVenueSetupSchema,
+  EventOccasionViewSchema,
   VenueHoldOptionsSchema,
   VenueFacilityPaymentSchema,
   VenueQuoteSchema,
@@ -73,6 +74,7 @@ import {
   type EventParticipant,
   type EventView,
   type EventVenueSetup,
+  type EventOccasionWrite,
   type VenueHoldOptions,
   type VenueFacilityPayment,
   type VenueQuote,
@@ -414,6 +416,20 @@ export async function eventVenueBooking(eventId: string): Promise<VenueBooking |
 export async function eventVenueSetup(eventId: string): Promise<EventVenueSetup | null> {
   try {
     return await readSignedIn(`${eventPath(eventId)}/venue-setup`, EventVenueSetupSchema);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-251: a party's or a game's details (`GET …/occasion`), for anybody who
+ * may see the event. `null` signed out, for a plain event, refused or
+ * unreadable — the details are an extra, never a reason for the page to fail.
+ */
+export async function eventOccasion(eventId: string): Promise<EventOccasionWrite | null> {
+  try {
+    const view = await readSignedIn(`${eventPath(eventId)}/occasion`, EventOccasionViewSchema);
+    return view?.occasion ?? null;
   } catch {
     return null;
   }

@@ -51,6 +51,10 @@ import {
   EventPlanSuggestionSchema,
   EventTypeSchema,
   EventVenueSetupWriteSchema,
+  EventOccasionSchema,
+  EventOccasionWriteSchema,
+  currencyDigits,
+  fieldErrorsFromZod,
   IdSchema,
   OrganizerEventSchema,
   PLANNED_HEADCOUNT_MIN,
@@ -79,7 +83,9 @@ import {
 
 import { eventEditHref, eventHref, parseMajorToMinor, zonedLocalToIso } from '@/lib/event-form';
 import { participantFieldErrors, participantPhoneOf } from '@/lib/participant-form';
+import { occasionDetailsFromForm, occasionFieldPath, formValues } from '@/lib/occasion-form';
 import { answerPathOf } from '@/lib/registration-answers';
+import { eventDraft, eventView } from '@/lib/server/events';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
@@ -1635,4 +1641,153 @@ export async function startGoogleCalendar(
   } catch (error) {
     return fromApi(error, 'Google Calendar could not be connected.');
   }
+}
+
+/* --------------------------------------------------------------- occasions */
+
+/** TASK-251 · an occasion form's zod refusal, each error on the box it belongs to. */
+function occasionFailure(error: z.ZodError, message: string): ActionFailure {
+  return failure(message, {
+    code: 'validation_failed',
+    fieldErrors: fieldErrorsFromZod(error).map((issue) => ({
+      path: occasionFieldPath(issue.path),
+      code: issue.code,
+      message: issue.message,
+    })),
+  });
+}
+
+const OccasionStartSchema = z
+  .object({
+    occasion: EventOccasionSchema,
+    draftId: IdSchema,
+    title: z.string().trim().min(1).max(500),
+    durationMin: z.coerce.number().int().min(15).max(10_080),
+    description: z.string().max(100_000).optional(),
+  })
+  .strict();
+
+/**
+ * Host a Party / Get a Friendly Game Going — TASK-251 (PRD §12 q1479). One
+ * form makes the Meetup from the card's draft, sets its start and length, and
+ * saves the occasion's details, then opens the full form to invite people.
+ *
+ * Every box is judged **before** anything is created, so a refusal never
+ * leaves a half-made event behind. The amounts are read in the draft's own
+ * currency, re-read from the API rather than taken from the form.
+ */
+export async function createOccasionEvent(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const start = OccasionStartSchema.safeParse({
+    occasion: field(form, 'occasion'),
+    draftId: field(form, 'draftId'),
+    title: field(form, 'title') ?? '',
+    durationMin: field(form, 'durationMin'),
+    description: field(form, 'description'),
+  });
+  if (!start.success) return fromZod(start.error, 'Check the highlighted details.');
+
+  const date = field(form, 'date');
+  const time = field(form, 'time');
+  const timezone = field(form, 'timezone');
+  const startsAt =
+    date === undefined || time === undefined || timezone === undefined
+      ? undefined
+      : zonedLocalToIso({ date, time }, timezone);
+  if (startsAt === undefined) {
+    return failure('Pick a date and a start time.', {
+      fieldErrors: [{ path: 'date', code: 'invalid', message: 'Pick a date and a start time.' }],
+    });
+  }
+
+  const draft = await eventDraft(start.data.draftId);
+  if (draft === null) return failure('That draft could not be found. Start again from the card.');
+  const digits = currencyDigits(draft.currency);
+
+  const occasion = EventOccasionWriteSchema.safeParse({
+    occasion: start.data.occasion,
+    details: occasionDetailsFromForm(start.data.occasion, formValues(form), digits),
+  });
+  if (!occasion.success) return occasionFailure(occasion.error, 'Check the highlighted details.');
+
+  let createdId: string;
+  try {
+    const created = OrganizerEventSchema.parse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'POST',
+        path: '/events',
+        body: { type: 'meetup', title: start.data.title, draftId: start.data.draftId },
+        accessToken: guarded.token,
+      }),
+    );
+    createdId = created.id;
+  } catch (error) {
+    return fromApi(error, 'The event could not be created.');
+  }
+
+  try {
+    await patchEvent(guarded.token, createdId, {
+      startsAt,
+      durationMin: start.data.durationMin,
+      timezone,
+      ...(start.data.description === undefined ? {} : { description: start.data.description }),
+    });
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'PUT',
+      path: `${eventPath(createdId)}/occasion`,
+      body: occasion.data,
+      accessToken: guarded.token,
+    });
+  } catch (error) {
+    // The Meetup exists: say so, and send the organizer to finish it.
+    revalidatePath('/events');
+    return fromApi(
+      error,
+      'The event was created, but some details were not saved. Open it from My events to finish.',
+    );
+  }
+  revalidatePath('/events');
+  redirect(eventEditHref(createdId));
+}
+
+/** TASK-251 · the occasion's details changed from its own page. */
+export async function saveEventOccasion(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const kind = EventOccasionSchema.safeParse(field(form, 'occasion'));
+  if (!kind.success) return failure('That is not a party or a game.');
+
+  const event = await eventView(eventId);
+  if (event === null) return failure('That event could not be found.');
+  const occasion = EventOccasionWriteSchema.safeParse({
+    occasion: kind.data,
+    details: occasionDetailsFromForm(kind.data, formValues(form), currencyDigits(event.currency)),
+  });
+  if (!occasion.success) return occasionFailure(occasion.error, 'Check the highlighted details.');
+
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'PUT',
+      path: `${eventPath(eventId)}/occasion`,
+      body: occasion.data,
+      accessToken: guarded.token,
+    });
+  } catch (error) {
+    return fromApi(error, 'The details could not be saved.');
+  }
+  revalidateEvent(eventId);
+  redirect(eventHref(eventId));
 }

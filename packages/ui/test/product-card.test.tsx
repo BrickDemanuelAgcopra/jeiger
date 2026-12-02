@@ -396,3 +396,65 @@ describe('ProductCard — an enterprise unit (q987, q996)', () => {
     expect(document.querySelector('[data-slot="product-promotion"]')).toBeNull();
   });
 });
+
+/*
+ * TASK-251 (PRD §12 q1479): a venue card adds Host a Party and, at a sports
+ * venue, Get a Friendly Game Going to Create Event — on the venue kind alone,
+ * with the gate, mark and refusal of Create Meetup Event.
+ */
+describe('the venue entries (TASK-251)', () => {
+  const party = /^Host a Party/u;
+  const game = /^Get a Friendly Game Going/u;
+
+  it('offers nothing new on a card that is not a venue', async () => {
+    renderCard({ onOccasion: vi.fn() });
+    await openMenu();
+    await openEventSubmenu();
+    expect(screen.queryByRole('menuitem', { name: party })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: game })).not.toBeInTheDocument();
+  });
+
+  it('offers a party at a hospitality venue and both at a sports venue', async () => {
+    const onOccasion = vi.fn();
+    const { unmount } = renderCard({
+      product: { ...product, venueKind: 'hospitality' },
+      onOccasion,
+    });
+    await openMenu();
+    await openEventSubmenu();
+    expect(screen.getByRole('menuitem', { name: party })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: game })).not.toBeInTheDocument();
+    unmount();
+
+    renderCard({ product: { ...product, venueKind: 'sport' }, onOccasion });
+    await openMenu();
+    await openEventSubmenu();
+    await userEvent.setup().click(screen.getByRole('menuitem', { name: game }));
+    expect(onOccasion).toHaveBeenCalledWith('game', expect.objectContaining({ id: 'p1' }));
+  });
+
+  it('follows Create Meetup Event: hidden with it, inert with its reason', async () => {
+    const onOccasion = vi.fn();
+    const { unmount } = renderCard({
+      product: { ...product, venueKind: 'sport' },
+      onOccasion,
+      available: { 'create-meetup-event': 'hide' },
+    });
+    await openMenu();
+    await openEventSubmenu();
+    expect(screen.queryByRole('menuitem', { name: party })).not.toBeInTheDocument();
+    unmount();
+
+    renderCard({
+      product: { ...product, venueKind: 'sport' },
+      onOccasion,
+      createEventUnavailable: { 'create-meetup-event': 'Not open here yet' },
+    });
+    await openMenu();
+    await openEventSubmenu();
+    const item = screen.getByRole('menuitem', { name: party });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.setup().click(item);
+    expect(onOccasion).not.toHaveBeenCalled();
+  });
+});

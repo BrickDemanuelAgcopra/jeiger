@@ -42,21 +42,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTimeZone, getTranslations } from 'next-intl/server';
 import { Button, formatMoney } from '@jeiger/ui';
 import {
   CONSUMER_CREATABLE_EVENT_TYPES,
+  EventOccasionSchema,
+  currencyDigits,
   featureKeyForEventType,
+  sportHintOf,
   type EventType,
 } from '@jeiger/contracts';
 
 import { NewEventForm } from '@/components/events/new-event-form';
+import { OccasionForm } from '@/components/events/occasion-form';
 import { glassPanel } from '@/components/events/panels';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
 import { csrfToken } from '@/lib/server/csrf';
 import { eventDraft, themeProducts } from '@/lib/server/events';
 import { hasSessionCookie } from '@/lib/server/session';
+import { productCategories } from '@/lib/server/taxonomy';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('events.new');
@@ -89,6 +94,9 @@ export default async function NewEventPage({
   ]);
 
   const draftId = first(query['draft']);
+  // TASK-251: Host a Party / Get a Friendly Game Going open their own form.
+  const occasionParam = EventOccasionSchema.safeParse(first(query['occasion']));
+  const occasion = occasionParam.success ? occasionParam.data : undefined;
   const venueId = first(query['venue']);
   const requestedType = first(query['type']);
 
@@ -97,6 +105,7 @@ export default async function NewEventPage({
     // draft, the listing's venue and a link's kind (`?type=meetup`).
     const back = new URLSearchParams();
     if (draftId !== undefined) back.set('draft', draftId);
+    if (occasion !== undefined) back.set('occasion', occasion);
     if (venueId !== undefined) back.set('venue', venueId);
     const kind = KINDS.find((candidate) => candidate === requestedType);
     if (kind !== undefined) back.set('type', kind);
@@ -120,6 +129,42 @@ export default async function NewEventPage({
   const initialKind: EventType =
     draft?.type ?? (asked !== undefined && kinds.includes(asked) ? asked : (kinds[0] ?? 'meetup'));
   const bookableVenue = venue !== null && venue.venueBookable ? venue : null;
+
+  if (
+    draft !== null &&
+    draft.type === 'meetup' &&
+    occasion !== undefined &&
+    kinds.includes('meetup')
+  ) {
+    const [tOccasion, tree, timezone] = await Promise.all([
+      getTranslations('events.occasion'),
+      productCategories().catch(() => []),
+      getTimeZone(),
+    ]);
+    // The sport the venue's category suggests, so the game form opens on it.
+    const slugs = tree.flatMap((root) =>
+      [root, ...root.children].filter((row) => row.id === draft.categoryId).map((row) => row.slug),
+    );
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1 className="type-h1 text-pretty">{tOccasion(`${occasion}.heading`)}</h1>
+          <p className="text-foreground-muted">{tOccasion(`${occasion}.intro`)}</p>
+        </div>
+        <OccasionForm
+          mode="create"
+          csrf={csrf}
+          occasion={occasion}
+          draftId={draft.id}
+          timezone={timezone}
+          sportHint={sportHintOf(slugs)}
+          venueName={draftVenue?.name ?? theme[0]?.name ?? null}
+          currency={draft.currency}
+          currencyDigits={currencyDigits(draft.currency)}
+        />
+      </div>
+    );
+  }
 
   return (
     // TASK-117s PR-2: the kit's hero headline over floating glass panels.

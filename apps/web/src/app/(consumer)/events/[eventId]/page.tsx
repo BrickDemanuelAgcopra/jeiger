@@ -72,6 +72,7 @@ import { ReviewComposer } from '@/components/reviews/review-composer';
 import { ReviewList } from '@/components/reviews/review-list';
 import { eventDoorHref, eventWaitlistHref, myTicketHref } from '@/lib/attendance-view';
 import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-form';
+import { OccasionSummary } from '@/components/events/occasion-summary';
 import { eventPreviewMetadata } from '@/lib/event-preview';
 import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
@@ -90,6 +91,7 @@ import {
   eventRpsPayment,
   eventVenueBooking,
   eventVenueSetup,
+  eventOccasion,
   eventInvitationStyle,
   eventView,
   myCohostInvitations,
@@ -205,6 +207,7 @@ export default async function EventPage({
     fundraising,
     donors,
     venueSetup,
+    occasion,
   ] = await Promise.all([
     // The cover, unless it is covered — an event page's banner has nowhere to
     // put the controls a cover needs (q633). The album below draws its own.
@@ -261,6 +264,8 @@ export default async function EventPage({
     fundraisingKind ? fundraisingDonors(event.id) : Promise.resolve(null),
     // TASK-240: the venue type and its details; signed in only, and never fatal.
     signedIn ? eventVenueSetup(event.id) : Promise.resolve(null),
+    // TASK-251: a party's or a game's details; signed in only, and never fatal.
+    signedIn && event.type === 'meetup' ? eventOccasion(event.id) : Promise.resolve(null),
   ]);
   const setupType = venueSetup?.venueTypeId === null ? null : (venueSetup?.type ?? null);
   const setupLines =
@@ -733,6 +738,15 @@ export default async function EventPage({
             </div>
           )}
         </section>
+      )}
+
+      {occasion === null ? null : (
+        <OccasionSummary
+          occasion={occasion}
+          currency={event.currency}
+          locale={locale}
+          editHref={organizer ? `/events/${encodeURIComponent(event.id)}/occasion` : null}
+        />
       )}
 
       {costShare === null ? null : (

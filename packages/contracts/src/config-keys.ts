@@ -29,6 +29,7 @@
  */
 
 import { z } from 'zod';
+import { OCCASION_CATEGORY_KINDS_DEFAULT, OccasionCategoryKindsSchema } from './event-occasions.js';
 import type { ConfigScopeKind } from './config-scope.js';
 import { FLAG_PLATFORMS } from './flags.js';
 import { FlagKeySchema } from './flag-keys.js';
@@ -434,7 +435,7 @@ const eventKeys = [
     description: 'Request venue availability at event send rather than at confirmation.',
   }),
   /*
-   * TASK-241c · `EVT-22` (PRD §12 q1348, ADR-180 §3–4). Instant booking: how
+   * TASK-241c · `EVT-23` (PRD §12 q1348, ADR-180 §3–4). Instant booking: how
    * long an organizer's hold on a venue's courts lasts before it lapses, and the
    * lowest verification tier (`BIZ-9`) a venue must reach to offer it. Working
    * defaults; both grant rather than decide against anybody.
@@ -444,7 +445,7 @@ const eventKeys = [
     schema: z.int().min(1).max(120),
     default: 10,
     scope: 'global',
-    source: 'PRD EVT-22, §12 q1348 — working default (ADR-180 §3)',
+    source: 'PRD EVT-23, §12 q1348 — working default (ADR-180 §3)',
     description:
       'How long an instant booking holds the courts before Send (or the facility payment) confirms it.',
   }),
@@ -484,7 +485,7 @@ const eventKeys = [
     schema: z.int().min(1).max(168),
     default: 24,
     scope: 'global',
-    source: 'PRD EVT-22, §12 q1348 — working default (ADR-180 §5)',
+    source: 'PRD EVT-23, §12 q1348 — working default (ADR-180 §5)',
     description:
       'How long an organizer has to prepay the court after a priced venue request is accepted, before it is withdrawn.',
   }),
@@ -514,7 +515,7 @@ const eventKeys = [
     schema: z.enum(['listed', 'claimed', 'verified', 'licensed']),
     default: 'verified',
     scope: 'global',
-    source: 'PRD EVT-22, BIZ-9, §12 q1348 — owner decision 2026-11-22 (ADR-180 §4)',
+    source: 'PRD EVT-23, BIZ-9, §12 q1348 — owner decision 2026-11-22 (ADR-180 §4)',
     description:
       'The lowest verification tier a venue must hold to offer instant booking (listed, claimed, verified, licensed).',
   }),
@@ -637,6 +638,19 @@ const eventKeys = [
     source: 'PRD EVT-5, EVT-21; PRD §12 q1347 (owner, 2026-11-21)',
     description:
       'How many Theme products a Meetup or Date Event needs before it can be sent. 0 turns the rule off.',
+  }),
+  define({
+    key: 'event.occasion_category_kinds',
+    schema: OccasionCategoryKindsSchema,
+    // TASK-251 (owner 2026-12-01): which categories make a product card a
+    // venue's. A business filed under one of these slugs, or beneath one, is
+    // a `hospitality` venue (Host a Party) or a `sport` one (also Get a
+    // Friendly Game Going). The venue types a business offers count too.
+    default: OCCASION_CATEGORY_KINDS_DEFAULT,
+    scope: 'brand',
+    source: 'PRD HOME-3, EVT-23; PRD §12 q1479 (owner, 2026-12-01)',
+    description:
+      'Category slug → venue kind (hospitality | sport): which product cards offer Host a Party and Get a Friendly Game Going.',
   }),
   define({
     key: 'event.cancel_cutoff_minutes',

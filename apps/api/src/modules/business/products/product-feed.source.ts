@@ -161,6 +161,8 @@ interface CardRecord {
   business_slug: string;
   business_website: string | null;
   image_id: string | null;
+  business_category_ids: string[] | null;
+  offered_venue_type_ids: string[] | null;
 }
 
 /**
@@ -275,7 +277,11 @@ export class ProductFeedSource implements ProductFeedPort {
              b.name         AS business_name,
              b.slug         AS business_slug,
              b.website      AS business_website,
-             p.images[1]    AS image_id
+             p.images[1]    AS image_id,
+             ARRAY(SELECT bc.category_id::text FROM business_categories bc
+                    WHERE bc.business_id = b.id) AS business_category_ids,
+             ARRAY(SELECT o.venue_type_id::text FROM business_venue_types o
+                    WHERE o.business_id = b.id) AS offered_venue_type_ids
         FROM products p
         JOIN businesses b ON b.id = p.business_id
        WHERE p.id = ANY($1::uuid[])
@@ -309,6 +315,8 @@ export class ProductFeedSource implements ProductFeedPort {
           businessSlug: row.business_slug,
           businessWebsite: row.business_website,
           imageId: row.image_id,
+          businessCategoryIds: row.business_category_ids ?? [],
+          offeredVenueTypeIds: row.offered_venue_type_ids ?? [],
         },
       ]),
     );

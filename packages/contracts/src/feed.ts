@@ -62,6 +62,7 @@ import { DecisionSchema } from './entitlement.js';
 import { MediaVariantNameSchema } from './media.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { productCardActionSchema } from './event.js';
+import { VenueKindSchema } from './event-occasions.js';
 import { StockStatusSchema } from './product.js';
 
 /*
@@ -644,6 +645,12 @@ export const MasonryCardSchema = z
     sponsored: z.boolean(),
     /** The unit's click tracking; present exactly when `sponsored`. */
     ad: AdTrackingSchema.optional(),
+    /**
+     * TASK-251 (PRD §12 q1479): the business is a venue — `hospitality` offers
+     * Host a Party, `sport` also Get a Friendly Game Going
+     * (`occasionsForVenue`). Absent for every other business.
+     */
+    venueKind: VenueKindSchema.optional(),
   })
   .strict();
 export type MasonryCard = z.infer<typeof MasonryCardSchema>;

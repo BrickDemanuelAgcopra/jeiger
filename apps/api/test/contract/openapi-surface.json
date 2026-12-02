@@ -18263,6 +18263,37 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/occasion": {
+    "get": {
+      "operationId": "EventOccasionController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "EventOccasionController_write_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:EventOccasionBodyDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/online/zoom": {
     "post": {
       "operationId": "EventOnlineController_createZoomMeeting_v1",

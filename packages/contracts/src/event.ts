@@ -18,6 +18,7 @@ import type { Decision } from './entitlement.js';
 import type { FeatureKey } from './feature-keys.js';
 import type { FlagKey } from './flag-keys.js';
 import { PhoneNumberSchema } from './identity.js';
+import { VenueKindSchema } from './event-occasions.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { EventFormatSchema } from './search.js';
 
@@ -170,6 +171,8 @@ export const feedProductSchema = z.object({
     .optional(),
   /** q987 · a `tel:` link to a sponsored card's call-tracking number (`trackingPhoneHref`). */
   callHref: z.string().startsWith('tel:').optional(),
+  /** TASK-251 · the venue's kind, which decides Host a Party / Get a Friendly Game Going. */
+  venueKind: VenueKindSchema.optional(),
 });
 export type FeedProduct = z.infer<typeof feedProductSchema>;
 

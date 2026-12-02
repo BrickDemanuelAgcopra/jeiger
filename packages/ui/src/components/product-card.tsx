@@ -1,6 +1,12 @@
 'use client';
 
-import type { FeedProduct, GateOutcome, ProductCardAction } from '@jeiger/contracts';
+import {
+  occasionsForVenue,
+  type EventOccasion,
+  type FeedProduct,
+  type GateOutcome,
+  type ProductCardAction,
+} from '@jeiger/contracts';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   useCallback,
@@ -97,6 +103,16 @@ export interface ProductCardProps {
    * that fires nothing. Given, it wins over `available`'s `hide` for that child.
    */
   createEventUnavailable?: Partial<Record<CreateEventAction, string>>;
+  /**
+   * TASK-251 (PRD §12 q1479): a venue's card adds **Host a Party** and, at a
+   * sports venue, **Get a Friendly Game Going** to Create Event
+   * (`occasionsForVenue(product.venueKind)`). Both start a Meetup, so they
+   * share Create Meetup Event's gate, Upgrade mark and refusal sentence.
+   * Absent, the entries are not drawn.
+   */
+  onOccasion?: (occasion: EventOccasion, product: FeedProduct) => void;
+  /** The entries' labels; English when absent. */
+  occasionLabels?: Partial<Record<EventOccasion, string>>;
   /** Reflected on the Like item, so the card can show server state. */
   liked?: boolean;
   /** Reflected on the Wishlist item. */
@@ -160,6 +176,8 @@ export function ProductCard({
   upgradeLabel = 'Upgrade',
   giftUnavailable,
   createEventUnavailable,
+  onOccasion,
+  occasionLabels,
   liked,
   wishlisted,
   revealed,
@@ -221,6 +239,11 @@ export function ProductCard({
   /** A Create Event child is drawn when it shows, or when it has a reason not to work. */
   const offers = (action: CreateEventAction): boolean =>
     createEventUnavailable?.[action] !== undefined || shows(action);
+  /** TASK-251: the venue's own entries, drawn where Create Meetup Event is. */
+  const occasions =
+    onOccasion === undefined || !offers('create-meetup-event')
+      ? []
+      : occasionsForVenue(product.venueKind);
   const createEvent = offers('create-meetup-event') || offers('create-date-event');
   /*
    * Any menu entry this viewer will see. With none, the trigger is not drawn:
@@ -465,6 +488,40 @@ export function ProductCard({
                                 </DropdownMenu.Item>
                               ) : null;
                             })}
+                            {occasions.map((occasion) => {
+                              const { icon, label } = OCCASION_ENTRIES[occasion];
+                              const text = occasionLabels?.[occasion] ?? label;
+                              const reason = createEventUnavailable?.['create-meetup-event'];
+                              if (reason !== undefined) {
+                                return (
+                                  <DropdownMenu.Item
+                                    key={occasion}
+                                    aria-disabled="true"
+                                    onSelect={(event) => event.preventDefault()}
+                                    className="jg-menu-item"
+                                    data-occasion={occasion}
+                                  >
+                                    <Icon name={icon} className="size-4" />
+                                    <span className="flex flex-col">
+                                      <span>{text}</span>
+                                      <span className="type-caption">{reason}</span>
+                                    </span>
+                                  </DropdownMenu.Item>
+                                );
+                              }
+                              return (
+                                <DropdownMenu.Item
+                                  key={occasion}
+                                  onSelect={() => onOccasion?.(occasion, product)}
+                                  className="jg-menu-item"
+                                  data-occasion={occasion}
+                                >
+                                  <Icon name={icon} className="size-4" />
+                                  {text}
+                                  {mark('create-meetup-event')}
+                                </DropdownMenu.Item>
+                              );
+                            })}
                           </DropdownMenu.SubContent>
                         </DropdownMenu.Portal>
                       </DropdownMenu.Sub>
@@ -548,6 +605,14 @@ const CREATE_EVENT_CHILDREN: readonly {
   { action: 'create-meetup-event', label: 'Create Meetup Event', icon: 'users' },
   { action: 'create-date-event', label: 'Set Up a Date', icon: 'calendar-heart', tone: 'text-uv' },
 ];
+
+/** TASK-251 · the venue entries, after Create Event's two children. */
+const OCCASION_ENTRIES: Readonly<
+  Record<EventOccasion, { readonly icon: IconName; readonly label: string }>
+> = {
+  party: { icon: 'party-popper', label: 'Host a Party' },
+  game: { icon: 'trophy', label: 'Get a Friendly Game Going' },
+};
 
 /**
  * The marker on a menu entry the viewer would have to upgrade for.
