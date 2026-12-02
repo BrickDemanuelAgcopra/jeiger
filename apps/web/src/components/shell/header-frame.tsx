@@ -99,6 +99,9 @@ export function HeaderFrame({
       theme={theme}
       onThemeChange={chooseTheme}
       themeToggleLabel={theme === 'dark' ? t('themeToLight') : t('themeToDark')}
+      // TASK-252b: a 32 px circle below 380 px (its 44 px hit target kept by the
+      // kit), so a 360 px phone keeps the brand, two icons and both buttons on one row.
+      themeToggleClassName="max-[379px]:size-8"
       account={account}
       className={FLOATING_CLASS}
     />

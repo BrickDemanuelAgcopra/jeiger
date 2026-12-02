@@ -45,6 +45,8 @@ export interface AppHeaderProps {
   onThemeChange?: (theme: Theme) => void;
   /** The toggle's accessible name, for a translated surface. Defaults to "Switch to <next> theme". */
   themeToggleLabel?: string;
+  /** Classes merged onto the theme toggle, for a caller that sizes it per breakpoint. */
+  themeToggleClassName?: string;
   /** The avatar or account menu. */
   account?: ReactNode;
   className?: string;
@@ -83,6 +85,7 @@ export function AppHeader({
   theme,
   onThemeChange,
   themeToggleLabel,
+  themeToggleClassName,
   account,
   className,
 }: AppHeaderProps) {
@@ -149,9 +152,7 @@ export function AppHeader({
         <IconButton
           label={themeToggleLabel ?? `Switch to ${nextTheme} theme`}
           variant="ghost"
-          // A smaller circle below 380 px (its 44 px target kept by the kit), so a
-          // phone's header keeps the brand, the icons and two buttons on one row.
-          className="max-[379px]:size-8"
+          {...(themeToggleClassName === undefined ? {} : { className: themeToggleClassName })}
           onClick={() => onThemeChange(nextTheme)}
         >
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
