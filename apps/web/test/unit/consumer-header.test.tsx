@@ -184,6 +184,11 @@ describe('ConsumerHeader, signed out', () => {
     expect(links[links.indexOf(list) + 1]).toBe(
       within(header).getByRole('link', { name: 'Sign in' }),
     );
+    // The orange (primary) action is this one; Sign in is the neutral glass (owner, 2026-12-02).
+    expect(list.className).toContain('bg-glass-brand');
+    expect(within(header).getByRole('link', { name: 'Sign in' }).className).not.toContain(
+      'bg-glass-brand',
+    );
   });
 
   it('draws no skip link of its own — the root layout already has one', async () => {

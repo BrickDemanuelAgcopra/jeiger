@@ -118,9 +118,10 @@ export async function ConsumerHeader({
    * the account menu once signed in), not only in the footer. Below `sm` the
    * label shortens so the brand, the icons and both buttons keep one row; the
    * accessible name is the full sentence at every width.
+   * It is the header's one orange (primary) button (owner, 2026-12-02).
    */
   const listBusiness = (
-    <Button asChild variant="secondary" className="max-sm:h-8 max-sm:px-3">
+    <Button asChild className="max-sm:h-8 max-sm:px-3">
       <Link href="/for-business" aria-label={t('listBusiness')} data-slot="header-list-business">
         <Icon name="building-2" className="hidden sm:inline-block" />
         <span className="sm:hidden">{t('listBusinessShort')}</span>
@@ -183,7 +184,9 @@ export async function ConsumerHeader({
       </div>
     </AccountMenu>
   ) : (
-    <Button asChild>
+    // TASK-252b (owner, 2026-12-02): the orange action is List your business;
+    // Sign in beside it is the neutral glass button.
+    <Button asChild variant="secondary">
       <Link href="/login">{t('signIn')}</Link>
     </Button>
   );
