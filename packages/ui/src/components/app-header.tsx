@@ -149,6 +149,9 @@ export function AppHeader({
         <IconButton
           label={themeToggleLabel ?? `Switch to ${nextTheme} theme`}
           variant="ghost"
+          // A smaller circle below 380 px (its 44 px target kept by the kit), so a
+          // phone's header keeps the brand, the icons and two buttons on one row.
+          className="max-[379px]:size-8"
           onClick={() => onThemeChange(nextTheme)}
         >
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} />

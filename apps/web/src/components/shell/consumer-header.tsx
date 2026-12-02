@@ -90,7 +90,13 @@ export async function ConsumerHeader({
 
   const actions = (
     <>
-      <IconButton asChild label={t('search')} variant="ghost" className="md:hidden">
+      <IconButton
+        asChild
+        label={t('search')}
+        variant="ghost"
+        // 32 px below 380 px, like the theme toggle (TASK-252b): one header row on a 360 px phone.
+        className="md:hidden max-[379px]:size-8"
+      >
         <Link href="/search">
           <Icon name="search" />
         </Link>
