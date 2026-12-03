@@ -24,6 +24,7 @@ import {
   ADMIN,
   BUSINESS,
   CLAIMANT,
+  FakeAccountEmailProof,
   FakeAttributeService,
   FakeAudit,
   FakeBusinessStore,
@@ -47,6 +48,7 @@ function build() {
   const bus = new FakeEventBus();
   const rbac = new FakeRbac();
   const notifications = new FakeNotifications();
+  const accounts = new FakeAccountEmailProof();
   const config = fakeConfig();
   const events = new BusinessEvents(bus as never);
   const businesses = new BusinessService(
@@ -69,8 +71,9 @@ function build() {
     audit as never,
     events,
     notifications as never,
+    accounts as never,
   );
-  return { store, audit, bus, rbac, notifications, businesses, submissions };
+  return { store, audit, bus, rbac, notifications, businesses, submissions, accounts };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<string> {
@@ -186,7 +189,7 @@ describe('verifying the address', () => {
 });
 
 describe('deciding', () => {
-  it('refuses an unknown submission and an unverified add', async () => {
+  it('refuses an unknown submission, and holds an approval of an unverified add', async () => {
     const h = build();
     expect(await rejection(h.submissions.decide('nope', { status: 'approved' }, ADMIN))).toBe(
       'not_found',
@@ -196,9 +199,11 @@ describe('deciding', () => {
       payload: addPayload,
       submittedBy: OWNER,
     });
-    expect(await rejection(h.submissions.decide(row.id, { status: 'approved' }, ADMIN))).toBe(
-      'not_verified',
-    );
+    // TASK-254: held, not refused — and nothing is published yet.
+    const held = await h.submissions.decide(row.id, { status: 'approved' }, ADMIN);
+    expect(held.status).toBe('pending');
+    expect(held.approvalHeldBy).toBe(ADMIN);
+    expect(held.businessId).toBeNull();
   });
 
   it('keeps needs_info undecided and records the outcome, duplicate and note it was given', async () => {

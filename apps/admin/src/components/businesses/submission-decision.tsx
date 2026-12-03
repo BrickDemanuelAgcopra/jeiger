@@ -36,6 +36,7 @@ export function SubmissionDecision({
   submissionId,
   kind,
   emailVerified,
+  approvalHeld = false,
   suggestedDuplicateId,
   csrfField,
   decided = false,
@@ -43,13 +44,14 @@ export function SubmissionDecision({
   readonly submissionId: string;
   readonly kind: string;
   /**
-   * `add` and `claim` cannot be approved until the contact address is proven.
-   * Only a warning: this is the state when the page rendered, and the service
-   * re-checks it under the decision (`not_verified`). Disabling Approve on it
-   * left a page opened before the link was clicked with a button that sent
-   * nothing and said nothing (TASK-253: two presses on prod did exactly that).
+   * `add` and `claim` publish only once the contact address is proven. Only a
+   * note: this is the state when the page rendered. An Approve pressed before
+   * the link is opened is held by the service and applied the moment it is
+   * (TASK-254), so the button is never dead and the press is never wasted.
    */
   readonly emailVerified: boolean;
+  /** An approval is already waiting on the address (TASK-254). */
+  readonly approvalHeld?: boolean;
   /** Pre-filled from the strongest suggestion, for a rejection that names it. */
   readonly suggestedDuplicateId: string | undefined;
   readonly csrfField: React.ReactNode;
@@ -72,12 +74,13 @@ export function SubmissionDecision({
       {csrfField}
       <input type="hidden" name="submissionId" value={submissionId} />
 
-      {needsEmail && !emailVerified ? (
-        <p role="alert" data-slot="submission-unverified" className="text-sm text-danger">
-          When this page loaded, the submission&rsquo;s contact address had not been verified, and
-          an unverified one cannot be approved. Approve still asks again, so a link opened since
-          then counts. The address is proven by a link the submitter opens; it expires after{' '}
-          <span className="font-mono">business.submission_verify_ttl_hours</span>.
+      {needsEmail && !emailVerified && !decided ? (
+        <p data-slot="submission-unverified" className="text-sm text-foreground-muted">
+          {approvalHeld
+            ? 'Approved. The listing goes live by itself the moment the submitter opens the link ' +
+              'in their email; nothing more is needed here. Reject still replaces the approval.'
+            : 'The submitter has not opened the confirmation link yet. Approving now is fine: the ' +
+              'listing goes live the moment they open it, and an expired link is sent again.'}
         </p>
       ) : null}
 
@@ -137,9 +140,14 @@ export function SubmissionDecision({
       <FormMessage
         state={state}
         success={
-          state?.ok === true && state.data.businessId !== null
+          state?.ok === true && state.data.businessId !== null && state.data.status === 'approved'
             ? `Approved. Listing ${state.data.businessId} is published and its submitter owns it.`
-            : 'Decided. The submitter has been told.'
+            : state?.ok === true &&
+                state.data.status === 'pending' &&
+                (state.data.approvalHeldAt ?? null) !== null
+              ? 'Approved. It goes live the moment the submitter confirms their address — ' +
+                'nothing more to do here.'
+              : 'Decided. The submitter has been told.'
         }
       />
     </form>

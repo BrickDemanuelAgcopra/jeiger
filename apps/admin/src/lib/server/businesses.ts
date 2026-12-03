@@ -129,6 +129,8 @@ export interface AdminSubmission {
   readonly decidedBy: string | null;
   readonly decidedAt: string | null;
   readonly emailVerifiedAt: string | null;
+  /** An approval waiting on the address (TASK-254); absent from a release before it. */
+  readonly approvalHeldAt?: string | null;
   readonly createdAt: string;
 }
 

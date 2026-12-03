@@ -102,6 +102,11 @@ export default async function SubmissionDetailPage({
             <Badge mono size="sm" tone={row.emailVerifiedAt === null ? 'warning' : 'success'}>
               {row.emailVerifiedAt === null ? 'address unverified' : 'address verified'}
             </Badge>
+            {(row.approvalHeldAt ?? null) !== null && row.status === 'pending' ? (
+              <Badge mono size="sm" tone="success">
+                approved · publishes on confirmation
+              </Badge>
+            ) : null}
           </div>
         }
       />
@@ -225,6 +230,7 @@ export default async function SubmissionDetailPage({
             submissionId={row.id}
             kind={row.kind}
             emailVerified={row.emailVerifiedAt !== null}
+            approvalHeld={(row.approvalHeldAt ?? null) !== null}
             suggestedDuplicateId={strongest?.businessId}
             csrfField={<CsrfField />}
             decided={decided}

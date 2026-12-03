@@ -74,6 +74,7 @@
   "submissionRow": {
     "unnamed": "A listing",
     "awaitingEmail": "Waiting for the contact address to be confirmed. Open the link we emailed, or send it again.",
+    "approvedAwaitingEmail": "Approved. Open the link we emailed you and your listing goes live straight away — or send it again.",
     "resend": "Send the link again",
     "resent": "Sent. Check the inbox of the address on the listing.",
     "resendFailed": "The link could not be sent. Try again in a minute.",

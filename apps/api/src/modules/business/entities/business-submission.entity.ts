@@ -38,7 +38,12 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { BusinessSubmissionKind, RebrandOutcome, SubmissionStatus } from '@jeiger/contracts';
+import type {
+  BusinessSubmissionKind,
+  RebrandOutcome,
+  SubmissionDecision,
+  SubmissionStatus,
+} from '@jeiger/contracts';
 
 @Entity({ name: 'business_submissions' })
 /** The §40 queue read: one kind, one status, oldest first. */
@@ -101,6 +106,21 @@ export class BusinessSubmissionRow {
 
   @Column({ name: 'email_verified_at', type: 'timestamptz', nullable: true })
   emailVerifiedAt!: Date | null;
+
+  /**
+   * An approval pressed before the contact address was proven (TASK-254). The
+   * row stays `pending`; the moment the link is opened the held decision is
+   * applied as `approval_held_by`, so neither side waits on the other.
+   */
+  @Column({ name: 'approval_held_at', type: 'timestamptz', nullable: true })
+  approvalHeldAt!: Date | null;
+
+  @Column({ name: 'approval_held_by', type: 'uuid', nullable: true })
+  approvalHeldBy!: string | null;
+
+  /** The administrator's `SubmissionDecision`, applied unchanged when the address is proven. */
+  @Column({ name: 'approval_held_decision', type: 'jsonb', nullable: true })
+  approvalHeldDecision!: SubmissionDecision | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

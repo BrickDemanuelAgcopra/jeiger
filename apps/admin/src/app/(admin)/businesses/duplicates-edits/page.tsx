@@ -157,7 +157,7 @@ export default async function DuplicatesEditsPage({
                 email:
                   row.emailVerifiedAt === null ? (
                     <Badge mono size="sm" tone="warning">
-                      unverified
+                      {(row.approvalHeldAt ?? null) === null ? 'unverified' : 'approved · awaiting'}
                     </Badge>
                   ) : (
                     <Badge mono size="sm" tone="success">

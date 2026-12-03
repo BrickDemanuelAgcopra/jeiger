@@ -103,6 +103,8 @@ import { HomeBrandsProvider } from './account/home-brands.provider.js';
 import { AccountContactsProvider } from './account/account-contacts.provider.js';
 import { ACCOUNT_SIGNALS } from './account/account-signals.port.js';
 import { ACCOUNT_STANDING } from './account/account-standing.port.js';
+import { ACCOUNT_EMAIL_PROOF } from './account/account-email-proof.port.js';
+import { AccountEmailProofProvider } from './account/account-email-proof.provider.js';
 import { AccountStandingProvider } from './account/account-standing.provider.js';
 import { AccountSignalsProvider } from './account/account-signals.provider.js';
 import { RoomTokenService } from './tokens/room-token.service.js';
@@ -256,6 +258,9 @@ export class IdentityModule {
         // TASK-170 · whether an account id is a live account, for an add by account (#146 review).
         AccountStandingProvider,
         { provide: ACCOUNT_STANDING, useExisting: AccountStandingProvider },
+        // TASK-254 · is a typed address the account's own verified one? (BIZ-2: no second link).
+        AccountEmailProofProvider,
+        { provide: ACCOUNT_EMAIL_PROOF, useExisting: AccountEmailProofProvider },
         // TASK-107b · an account's home brand, for the ledger's brand attribution (ADR-170 §4).
         HomeBrandsProvider,
         { provide: HOME_BRANDS, useExisting: HomeBrandsProvider },
@@ -355,6 +360,7 @@ export class IdentityModule {
         ACCOUNT_SIGNALS,
         ACCOUNT_CONTACTS,
         ACCOUNT_STANDING,
+        ACCOUNT_EMAIL_PROOF,
         HOME_BRANDS,
       ],
     };

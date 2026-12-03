@@ -38,6 +38,7 @@ import { CreateProfileTables1789001100000 } from '../../src/migrations/178900110
 import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
 import { CreateBusinessTables1789001200000 } from '../../src/migrations/1789001200000-CreateBusinessTables.js';
 import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
+import { SubmissionHeldApproval1789016600000 } from '../../src/migrations/1789016600000-SubmissionHeldApproval.js';
 import { BusinessStore } from '../../src/modules/business/business.store.js';
 import { BusinessDataRightsContributor } from '../../src/modules/business/business-data-rights.contributor.js';
 
@@ -100,6 +101,8 @@ describe('the business module', () => {
       // `slideshow_media_ids`, so a suite that maps the entity needs the columns
       // whether or not it reads them (the P69 rule — nine suites needed it then).
       await new CreateBusinessPageUpgrades1789006300000().up(runner);
+      // TASK-254 · `BusinessSubmissionRow` declares the held-approval columns.
+      await new SubmissionHeldApproval1789016600000().up(runner);
     } finally {
       await runner.release();
     }
@@ -347,6 +350,7 @@ describe('the business module', () => {
          * that *rebuilds* a table mid-run has to replay the whole list.
          */
         await new CreateBusinessPageUpgrades1789006300000().up(runner);
+        await new SubmissionHeldApproval1789016600000().up(runner);
       } finally {
         await runner.release();
       }

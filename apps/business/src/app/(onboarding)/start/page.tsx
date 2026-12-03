@@ -85,7 +85,13 @@ export default async function SubmissionsPage({
                   </span>
                   {submission.status === 'pending' &&
                   (submission.emailVerifiedAt ?? null) === null ? (
-                    <span className="block text-foreground-muted">{tRow('awaitingEmail')}</span>
+                    <span className="block text-foreground-muted">
+                      {tRow(
+                        (submission.approvalHeldAt ?? null) === null
+                          ? 'awaitingEmail'
+                          : 'approvedAwaitingEmail',
+                      )}
+                    </span>
                   ) : null}
                   {submission.decisionNote === null ||
                   submission.decisionNote === undefined ? null : (

@@ -190,6 +190,8 @@ export interface SubmissionView {
   readonly decisionNote?: string | null;
   /** When the contact address was confirmed; `null` while the emailed link is unopened. */
   readonly emailVerifiedAt?: string | null;
+  /** An administrator already approved it; it goes live once the address is confirmed (TASK-254). */
+  readonly approvalHeldAt?: string | null;
   readonly createdAt: string;
 }
 

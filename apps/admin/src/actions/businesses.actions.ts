@@ -162,6 +162,8 @@ export interface SubmissionWriteResult {
   readonly id: string;
   readonly status: string;
   readonly businessId: string | null;
+  /** Set when Approve was pressed before the address was proven (TASK-254). */
+  readonly approvalHeldAt?: string | null;
 }
 
 export async function decideSubmissionAction(

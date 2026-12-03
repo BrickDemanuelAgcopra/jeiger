@@ -371,6 +371,9 @@ export class FakeBusinessStore {
       verifyTokenHash: null,
       verifyExpiresAt: null,
       emailVerifiedAt: null,
+      approvalHeldAt: null,
+      approvalHeldBy: null,
+      approvalHeldDecision: null,
       createdAt: new Date(),
       updatedAt: new Date(),
       ...row,
@@ -695,6 +698,20 @@ export class FakeRbac {
 }
 
 /** A `NotificationsService` that records triggers instead of sending them. */
+/**
+ * `ACCOUNT_EMAIL_PROOF` (TASK-254): the addresses each account has proved. Empty
+ * by default, so every earlier test keeps the link-in-the-email path.
+ */
+export class FakeAccountEmailProof {
+  readonly verified = new Map<string, string>();
+  failing = false;
+
+  async isVerifiedEmailOf(userId: string, email: string): Promise<boolean> {
+    if (this.failing) throw new Error('users unreadable');
+    return this.verified.get(userId)?.toLowerCase() === email.trim().toLowerCase();
+  }
+}
+
 export class FakeNotifications {
   readonly triggers: { templateKey: string; variables?: Record<string, unknown> }[] = [];
 

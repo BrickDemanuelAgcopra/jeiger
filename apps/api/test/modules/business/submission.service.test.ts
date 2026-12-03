@@ -9,9 +9,9 @@
  * 1. **A claim on an owned listing never reaches the queue.** Refused at
  *    submission, because two people cannot both be told to wait for a decision
  *    on something already decided.
- * 2. **An unverified claim cannot be approved.** The email proof is a
- *    precondition of the decision, not decoration beside it — otherwise §8's
- *    "email verify" is a step somebody can skip by clicking approve.
+ * 2. **An unverified claim is not claimed by an approval.** The email proof
+ *    is still a precondition of the *effect*: since TASK-254 an early Approve
+ *    is held and applied when the link is opened, never applied without it.
  * 3. **Approval grants `business.owner` in the same act.** The module README
  *    has said since P13 that the first Owner grant comes from the claim flow;
  *    a listing that ended up claimed by an account that cannot open its
@@ -45,6 +45,7 @@ import {
   ADMIN,
   BUSINESS,
   CLAIMANT,
+  FakeAccountEmailProof,
   FakeAttributeService,
   FakeAudit,
   FakeBusinessStore,
@@ -69,6 +70,7 @@ function build(configOverrides: Record<string, unknown> = {}) {
   const bus = new FakeEventBus();
   const rbac = new FakeRbac();
   const notifications = new FakeNotifications();
+  const accounts = new FakeAccountEmailProof();
   const config = fakeConfig(configOverrides);
   const events = new BusinessEvents(bus as never);
 
@@ -93,9 +95,10 @@ function build(configOverrides: Record<string, unknown> = {}) {
     audit as never,
     events,
     notifications as never,
+    accounts as never,
   );
 
-  return { store, audit, bus, rbac, notifications, businesses, submissions };
+  return { store, audit, bus, rbac, notifications, businesses, submissions, accounts };
 }
 
 /** An unclaimed listing, which is what a claim needs to exist. */
@@ -148,15 +151,30 @@ describe('claim approval — the whole flow', () => {
     );
   });
 
-  it('refuses to approve a claim whose address is unverified', async () => {
-    const { submission } = await harness.submissions.submit(claim, CLAIMANT);
+  it('holds an approval of an unverified claim, and claims nothing until the link is opened', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
 
-    await expect(
-      harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN),
-    ).rejects.toMatchObject({ reason: 'not_verified' });
+    const held = await harness.submissions.decide(
+      submission.id,
+      { status: 'approved', note: 'Lease checks out' },
+      ADMIN,
+    );
 
+    // TASK-254: the approval is kept, the row stays pending, nothing is claimed yet.
+    expect(held.status).toBe('pending');
+    expect(held.approvalHeldAt).not.toBeNull();
+    expect(held.approvalHeldBy).toBe(ADMIN);
     expect(harness.store.businesses.get(BUSINESS)?.ownerUserId).toBeNull();
     expect(harness.rbac.grants).toHaveLength(0);
+    expect(harness.audit.records.at(-1)?.after).toMatchObject({ held: 'approved' });
+
+    // Opening the link applies it, as the administrator who pressed Approve.
+    const decided = await harness.submissions.verifyEmail(verifyToken as string);
+    expect(decided.status).toBe('approved');
+    expect(decided.decidedBy).toBe(ADMIN);
+    expect(decided.decisionNote).toBe('Lease checks out');
+    expect(decided.approvalHeldAt).toBeNull();
+    expect(harness.store.businesses.get(BUSINESS)?.ownerUserId).toBe(CLAIMANT);
   });
 
   it('claims the listing, grants business.owner and audits the decision', async () => {
@@ -665,5 +683,147 @@ describe('withdrawal', () => {
     await expect(harness.submissions.withdraw(submission.id, OWNER)).rejects.toMatchObject({
       reason: 'not_found',
     });
+  });
+});
+
+/**
+ * TASK-254 · `BIZ-2`. A merchant proved their address at sign-up, typed it
+ * again as the business contact, was mailed a second link, and the approval
+ * pressed before they clicked it was refused. Neither may happen again.
+ */
+describe('no second proof, and no wasted approval', () => {
+  const add = {
+    kind: 'add' as const,
+    name: 'Casa Lumbre Kitchen',
+    categoryIds: [RESTAURANT],
+    address: { line1: '600 Guerrero St', country: 'GB' },
+    coordinates: SHOREDITCH,
+    contactEmail: 'owner@casalumbre.example',
+  };
+
+  it('takes the account’s own verified address as proof, and mails nothing', async () => {
+    const harness = build();
+    harness.accounts.verified.set(CLAIMANT, 'Owner@CasaLumbre.example');
+
+    const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
+
+    expect(submission.emailVerifiedAt).not.toBeNull();
+    expect(submission.verifyTokenHash).toBeNull();
+    expect(verifyToken).toBeUndefined();
+    expect(harness.notifications.triggers).toEqual([]);
+
+    // And Approve then publishes at once.
+    const decided = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+    expect(decided.status).toBe('approved');
+    expect(decided.businessId).not.toBeNull();
+  });
+
+  it('still mails one link for an address the account never proved', async () => {
+    const harness = build();
+    harness.accounts.verified.set(CLAIMANT, 'someone-else@example.com');
+
+    const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
+
+    expect(submission.emailVerifiedAt).toBeNull();
+    expect(verifyToken).toBeDefined();
+    expect(harness.notifications.triggers.map((entry) => entry.templateKey)).toEqual([
+      'business.submission_verify',
+    ]);
+  });
+
+  it('sends the link rather than failing the submission when the account cannot be read', async () => {
+    const harness = build();
+    harness.accounts.verified.set(CLAIMANT, add.contactEmail);
+    harness.accounts.failing = true;
+
+    const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
+
+    expect(submission.status).toBe('pending');
+    expect(submission.emailVerifiedAt).toBeNull();
+    expect(verifyToken).toBeDefined();
+  });
+
+  it('publishes a held approval the moment the link is opened', async () => {
+    const harness = build();
+    const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
+
+    const held = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+    expect(held.status).toBe('pending');
+    expect(held.businessId).toBeNull();
+    // The link the merchant holds still works, so no second email.
+    expect(harness.notifications.triggers).toHaveLength(1);
+
+    const decided = await harness.submissions.verifyEmail(verifyToken as string);
+    expect(decided.status).toBe('approved');
+    expect(decided.decidedBy).toBe(ADMIN);
+    expect(decided.businessId).not.toBeNull();
+    expect(harness.store.businesses.get(decided.businessId as string)?.ownerUserId).toBe(CLAIMANT);
+  });
+
+  it('re-issues an expired link when it holds an approval, so the merchant has one that works', async () => {
+    const harness = build();
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+    await harness.store.updateSubmission(submission.id, {
+      verifyExpiresAt: new Date(Date.now() - 1000),
+    });
+
+    const held = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    expect(held.status).toBe('pending');
+    expect(held.approvalHeldAt).not.toBeNull();
+    expect(held.verifyExpiresAt?.getTime()).toBeGreaterThan(Date.now());
+    expect(harness.notifications.triggers.map((entry) => entry.templateKey)).toEqual([
+      'business.submission_verify',
+      'business.submission_verify',
+    ]);
+  });
+
+  it('applies a held approval at once when the address was proven while it was being written', async () => {
+    const harness = build();
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+    // The link opened between the decision's read and its write.
+    const original = harness.store.updateSubmission.bind(harness.store);
+    harness.store.updateSubmission = async (id, patch) =>
+      original(id, 'approvalHeldAt' in patch ? { ...patch, emailVerifiedAt: new Date() } : patch);
+
+    const decided = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    expect(decided.status).toBe('approved');
+    expect(decided.businessId).not.toBeNull();
+  });
+
+  it('drops a held approval that can no longer apply, and leaves the row for a person', async () => {
+    const harness = build();
+    seedUnclaimed(harness.store);
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+    // Somebody else claimed the listing in the meantime.
+    harness.store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER }));
+
+    const row = await harness.submissions.verifyEmail(verifyToken as string);
+
+    expect(row.status).toBe('pending');
+    expect(row.emailVerifiedAt).not.toBeNull();
+    expect(row.approvalHeldAt).toBeNull();
+    expect(harness.store.businesses.get(BUSINESS)?.ownerUserId).toBe(OWNER);
+  });
+
+  it('lets a later rejection replace a held approval', async () => {
+    const harness = build();
+    const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    const rejected = await harness.submissions.decide(
+      submission.id,
+      { status: 'rejected', note: 'Not a real address' },
+      ADMIN,
+    );
+    expect(rejected.status).toBe('rejected');
+    expect(rejected.approvalHeldAt).toBeNull();
+
+    // Opening the link afterwards publishes nothing.
+    const after = await harness.submissions.verifyEmail(verifyToken as string);
+    expect(after.status).toBe('rejected');
+    expect(after.businessId).toBeNull();
   });
 });

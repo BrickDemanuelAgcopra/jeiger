@@ -74,6 +74,7 @@
   "submissionRow": {
     "unnamed": "Un negocio",
     "awaitingEmail": "Falta confirmar la dirección de contacto. Abre el enlace que enviamos o pide otro.",
+    "approvedAwaitingEmail": "Aprobado. Abre el enlace que te enviamos y tu ficha se publica al instante, o pide otro.",
     "resend": "Enviar el enlace de nuevo",
     "resent": "Enviado. Revisa la bandeja de la dirección del negocio.",
     "resendFailed": "No se pudo enviar el enlace. Inténtalo de nuevo en un minuto.",

@@ -257,6 +257,7 @@ function project(row: {
   decidedBy: string | null;
   decidedAt: Date | null;
   emailVerifiedAt: Date | null;
+  approvalHeldAt: Date | null;
   createdAt: Date;
 }): SubmissionResponse {
   return {
@@ -272,6 +273,7 @@ function project(row: {
     decidedBy: row.decidedBy,
     decidedAt: row.decidedAt?.toISOString() ?? null,
     emailVerifiedAt: row.emailVerifiedAt?.toISOString() ?? null,
+    approvalHeldAt: row.approvalHeldAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }

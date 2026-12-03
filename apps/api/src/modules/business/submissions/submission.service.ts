@@ -28,9 +28,26 @@
  * arrangement `user_tokens` and `event_participants.invite_token_hash` have: a
  * database dump must not contain a working link, so only the SHA-256 is stored
  * and it is cleared the moment it is redeemed.
+ *
+ * ## Never a second proof, never a wasted approval (TASK-254)
+ *
+ * A merchant had already proved their address at sign-up, typed it again as the
+ * business contact, was mailed a second link, and the approval pressed before
+ * they clicked it was refused. Two rules now, after Google Business Profile's
+ * and Yelp's posture (the account's proven address *is* the proof; review and
+ * verification run side by side and whichever finishes last publishes):
+ *
+ * - **A contact address that is the submitter's own verified account address
+ *   is proven at submission** (`ACCOUNT_EMAIL_PROOF`, a boolean over the blind
+ *   index). No link is minted and no email is sent. A different address still
+ *   gets one link, because it becomes the listing's public email and nobody
+ *   has shown it is theirs.
+ * - **An approval pressed before the link is opened is held, not refused**
+ *   (`approval_held_*`). The row stays `pending`, and opening the link applies
+ *   the held decision as the administrator who made it.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -48,6 +65,10 @@ import {
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { RbacService } from '../../config/rbac/rbac.service.js';
+import {
+  ACCOUNT_EMAIL_PROOF,
+  type AccountEmailProofPort,
+} from '../../identity/account/account-email-proof.port.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import {
   BUSINESS_AUDIT_ACTIONS,
@@ -107,6 +128,7 @@ export class SubmissionService {
     private readonly audit: AuditService,
     private readonly events: BusinessEvents,
     private readonly notifications: NotificationsService,
+    @Inject(ACCOUNT_EMAIL_PROOF) private readonly accounts: AccountEmailProofPort,
   ) {}
 
   /*
@@ -153,9 +175,14 @@ export class SubmissionService {
     }
 
     const needsEmail = EMAIL_VERIFIED_SUBMISSION_KINDS.includes(payload.kind);
-    const token = needsEmail
-      ? randomBytes(SUBMISSION_TOKEN_BYTES).toString('base64url')
-      : undefined;
+    const contactEmail = 'contactEmail' in payload ? payload.contactEmail : null;
+    // TASK-254: the account already proved this address, so it is proven here.
+    const provenByAccount =
+      needsEmail && contactEmail !== null && (await this.accountProves(submittedBy, contactEmail));
+    const token =
+      needsEmail && !provenByAccount
+        ? randomBytes(SUBMISSION_TOKEN_BYTES).toString('base64url')
+        : undefined;
     const ttlHours = await this.config.get('business.submission_verify_ttl_hours', context);
 
     const submission = await this.store.insertSubmission({
@@ -166,11 +193,14 @@ export class SubmissionService {
       payload,
       duplicateOfId,
       duplicateScore,
-      contactEmail: 'contactEmail' in payload ? payload.contactEmail : null,
+      contactEmail,
       verifyTokenHash: token === undefined ? null : hashToken(token),
       verifyExpiresAt:
         token === undefined ? null : new Date(Date.now() + ttlHours * 60 * 60 * 1000),
+      emailVerifiedAt: provenByAccount ? new Date() : null,
     });
+
+    if (provenByAccount) return { submission: await this.afterProven(submission) };
 
     if (token !== undefined && 'contactEmail' in payload) {
       await this.sendVerification(submission, payload, token, ttlHours);
@@ -218,6 +248,46 @@ export class SubmissionService {
       throw new SubmissionRejectedError('not_found', 'No such submission.');
     }
 
+    return this.afterProven(verified);
+  }
+
+  /**
+   * What follows the moment an address is proven — by the link, or at
+   * submission by the account's own verified address.
+   *
+   * A held approval is applied first, as the administrator who pressed it. A
+   * held decision that can no longer be applied (the listing was claimed by
+   * someone else meanwhile) is dropped and logged rather than failing the
+   * merchant's click: the row stays `pending` for a person to decide again.
+   */
+  private async afterProven(verified: BusinessSubmissionRow): Promise<BusinessSubmissionRow> {
+    const held = verified.approvalHeldDecision;
+    if (
+      verified.approvalHeldAt !== null &&
+      held !== null &&
+      !TERMINAL_SUBMISSION_STATUSES.includes(verified.status)
+    ) {
+      try {
+        return await this.decide(
+          verified.id,
+          { ...held, status: 'approved' },
+          verified.approvalHeldBy,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `held approval on submission ${verified.id} could not be applied: ` +
+            (error instanceof Error ? error.message : 'unknown error'),
+        );
+        return (
+          (await this.store.updateSubmission(verified.id, {
+            approvalHeldAt: null,
+            approvalHeldBy: null,
+            approvalHeldDecision: null,
+          })) ?? verified
+        );
+      }
+    }
+
     // `business.claim_auto_approve` — off by default. See the header.
     if (verified.kind === 'claim' && verified.businessId !== null) {
       const context = await this.businesses.configContext(
@@ -229,6 +299,19 @@ export class SubmissionService {
     }
 
     return verified;
+  }
+
+  /** `ACCOUNT_EMAIL_PROOF`, where an outage means "send the link" rather than a failed submission. */
+  private async accountProves(userId: string, email: string): Promise<boolean> {
+    try {
+      return await this.accounts.isVerifiedEmailOf(userId, email);
+    } catch (error) {
+      this.logger.warn(
+        `account address check failed, sending the link instead: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return false;
+    }
   }
 
   /** Re-issue the link — the recovery path when the first one never arrived. */
@@ -296,10 +379,7 @@ export class SubmissionService {
       EMAIL_VERIFIED_SUBMISSION_KINDS.includes(submission.kind) &&
       submission.emailVerifiedAt === null
     ) {
-      throw new SubmissionRejectedError(
-        'not_verified',
-        'That submission’s contact address has not been verified yet.',
-      );
+      return this.holdApproval(submission, decision, actorId);
     }
 
     const decided = await this.dataSource.transaction(async (manager) => {
@@ -319,6 +399,10 @@ export class SubmissionService {
         // `needs_info` is a decision but not a terminal one, and the CHECK
         // constraint pairs `decided_at` with the two that are.
         decidedAt: decision.status === 'needs_info' ? null : new Date(),
+        // Any decision replaces one that was waiting on the address.
+        approvalHeldAt: null,
+        approvalHeldBy: null,
+        approvalHeldDecision: null,
         ...(effect.businessId === null ? {} : { businessId: effect.businessId }),
       };
 
@@ -364,6 +448,63 @@ export class SubmissionService {
 
     await this.announceDecision(decided.row, decision);
     return decided.row;
+  }
+
+  /**
+   * An approval pressed before the contact address is proven (TASK-254).
+   *
+   * Stored, audited, and applied by `afterProven` the moment the link is
+   * opened. The row stays `pending`. Two re-reads close the race with a link
+   * opened while this was being written: whichever write lands second sees
+   * both halves and publishes. A link that has expired is re-issued once, so
+   * the merchant is never left holding nothing that works.
+   */
+  private async holdApproval(
+    submission: BusinessSubmissionRow,
+    decision: SubmissionDecision,
+    actorId: string | null,
+  ): Promise<BusinessSubmissionRow> {
+    const held = await this.dataSource.transaction(async (manager) => {
+      const row = await this.store.updateSubmission(
+        submission.id,
+        {
+          approvalHeldAt: new Date(),
+          approvalHeldBy: actorId,
+          approvalHeldDecision: { ...decision },
+        },
+        manager,
+      );
+      await this.audit.record(
+        {
+          actorId,
+          action: BUSINESS_AUDIT_ACTIONS.submissionDecide,
+          entityType: BUSINESS_ENTITY_TYPES.submission,
+          entityId: submission.id,
+          before: { status: submission.status, kind: submission.kind },
+          after: { status: 'pending', held: 'approved', awaiting: 'email' },
+        },
+        manager,
+      );
+      return row;
+    });
+    if (held === undefined) {
+      throw new SubmissionRejectedError('not_found', 'No such submission.');
+    }
+
+    // The link was opened while the hold was being written.
+    if (held.emailVerifiedAt !== null) return this.afterProven(held);
+
+    const expired = held.verifyExpiresAt === null || held.verifyExpiresAt.getTime() <= Date.now();
+    if (expired && held.contactEmail !== null && held.submittedBy !== null) {
+      await this.resendVerification(held.id, held.submittedBy).catch((error: unknown) => {
+        this.logger.warn(
+          `re-issuing the link for held submission ${held.id} failed: ` +
+            (error instanceof Error ? error.message : 'unknown error'),
+        );
+      });
+      return (await this.store.findSubmission(held.id)) ?? held;
+    }
+    return held;
   }
 
   /**

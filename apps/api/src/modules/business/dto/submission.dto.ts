@@ -161,6 +161,14 @@ export class SubmissionResponse {
     description: 'Feature map §8’s “email verify”. Null until the link is redeemed.',
   })
   emailVerifiedAt!: string | null;
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    description:
+      'An approval pressed before the address was proven (TASK-254). The listing is ' +
+      'published the moment the link is opened; null when no approval is waiting.',
+  })
+  approvalHeldAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
 
