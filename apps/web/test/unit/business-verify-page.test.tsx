@@ -12,6 +12,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { createTranslator } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CSRF_FIELD } from '@/lib/csrf-field';
+
 import en from '../../messages/en.json';
 import es from '../../messages/es.json';
 
@@ -66,7 +68,8 @@ describe('the business verify page', () => {
     const form = screen.getByRole('button', { name: 'Confirm' }).closest('form');
     const data = new FormData(form as HTMLFormElement);
     expect(data.get('token')).toBe(TOKEN);
-    expect(data.get('csrf')).toBe('csrf');
+    // `CsrfField` names the field from `@/lib/csrf-field`, which is not mocked.
+    expect(data.get(CSRF_FIELD)).toBe('csrf');
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
