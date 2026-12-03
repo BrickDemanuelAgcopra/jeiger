@@ -42,7 +42,13 @@ export function SubmissionDecision({
 }: {
   readonly submissionId: string;
   readonly kind: string;
-  /** `add` and `claim` cannot be approved until the contact address is proven. */
+  /**
+   * `add` and `claim` cannot be approved until the contact address is proven.
+   * Only a warning: this is the state when the page rendered, and the service
+   * re-checks it under the decision (`not_verified`). Disabling Approve on it
+   * left a page opened before the link was clicked with a button that sent
+   * nothing and said nothing (TASK-253: two presses on prod did exactly that).
+   */
   readonly emailVerified: boolean;
   /** Pre-filled from the strongest suggestion, for a rejection that names it. */
   readonly suggestedDuplicateId: string | undefined;
@@ -67,10 +73,10 @@ export function SubmissionDecision({
       <input type="hidden" name="submissionId" value={submissionId} />
 
       {needsEmail && !emailVerified ? (
-        <p role="alert" className="text-sm text-danger">
-          This submission&rsquo;s contact address has not been verified, so it cannot be approved. A
-          rejection or a request for more is still available. The address is proven by a link the
-          submitter opens; it expires after{' '}
+        <p role="alert" data-slot="submission-unverified" className="text-sm text-danger">
+          When this page loaded, the submission&rsquo;s contact address had not been verified, and
+          an unverified one cannot be approved. Approve still asks again, so a link opened since
+          then counts. The address is proven by a link the submitter opens; it expires after{' '}
           <span className="font-mono">business.submission_verify_ttl_hours</span>.
         </p>
       ) : null}
@@ -103,13 +109,7 @@ export function SubmissionDecision({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          name="status"
-          value="approved"
-          loading={pending}
-          disabled={decided || (needsEmail && !emailVerified)}
-        >
+        <Button type="submit" name="status" value="approved" loading={pending} disabled={decided}>
           Approve
         </Button>
         <Button

@@ -67,6 +67,12 @@ export function Select({
 
       <div className="relative block">
         <select
+          // Remount when the stored value changes (TASK-253). React resets a
+          // `<form action>` after the action, and a mounted `<select>` ignores
+          // a new `defaultValue`, so the reset put back the option selected at
+          // mount: a saved "$$" read "—" until a reload. A controlled select
+          // passes no `defaultValue` and is never keyed.
+          key={props.defaultValue === undefined ? undefined : String(props.defaultValue)}
           id={selectId}
           data-slot="select"
           aria-describedby={hint ? hintId : undefined}

@@ -35,6 +35,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
+  isSupportedTimezone,
   validateAttributeValue,
   validateBusinessCoordinates,
   type AttributeWithOptions,
@@ -53,6 +54,7 @@ import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.const
 import { BusinessEvents } from '../business.events.js';
 import { BusinessStore, type BusinessSubject } from '../business.store.js';
 import type { BusinessRow } from '../entities/business.entity.js';
+import { zoneOfPin } from './zone-of-pin.js';
 
 /** A refusal the caller can act on. Mapped to a 400/404/409 by the controller. */
 export class BusinessRejectedError extends Error {
@@ -172,6 +174,7 @@ export class BusinessService {
     await this.assertLengths(input, context);
     if (input.coordinates != null)
       await this.assertCoordinates(input.coordinates, input.locationId);
+    const place = await this.placeOf(input);
 
     const categories = await this.resolveCategories(input.categoryIds, context);
     const slug = await this.uniqueSlug(input.name, undefined, context, manager);
@@ -186,7 +189,8 @@ export class BusinessService {
           history: input.history ?? null,
           meetTheOwner: input.meetTheOwner ?? null,
           address: input.address ?? null,
-          locationId: input.locationId ?? null,
+          locationId: place.locationId,
+          ...(place.timezone === null ? {} : { timezone: place.timezone }),
           phone: input.phone ?? null,
           website: input.website ?? null,
           email: input.email ?? null,
@@ -209,6 +213,38 @@ export class BusinessService {
 
     await this.events.updated({ businessId: created.id, change: 'listing', actorId });
     return created;
+  }
+
+  /**
+   * Where a new listing is, and the clock it keeps (TASK-253, `GEO-2`).
+   *
+   * An `add` carries a pin and, unless the form matched a city, no location —
+   * and every add while prod's geocoder is `none` matched none — so the
+   * listing had no zone: its hours and its venue read "Availability not
+   * stated" until the owner happened on the Hours page. A missing location is
+   * the narrowest one whose boundary holds the pin; the zone column is set
+   * from the pin only when that location cannot answer one, because a
+   * location's own zone is exact and the pin's lookup is not at a border.
+   */
+  private async placeOf(
+    input: CreateBusinessInput,
+  ): Promise<{ locationId: string | null; timezone: string | null }> {
+    const pin = input.coordinates ?? null;
+    let location: { id: string; timezone: string | null } | undefined;
+    if (input.locationId != null) {
+      location = await this.locations.get(input.locationId).catch(() => undefined);
+    } else if (pin !== null) {
+      location = await this.locations.containing(pin).catch(() => undefined);
+    }
+    const locationId = input.locationId ?? location?.id ?? null;
+    const locationZone =
+      location?.timezone != null && isSupportedTimezone(location.timezone)
+        ? location.timezone
+        : null;
+    return {
+      locationId,
+      timezone: locationZone === null && pin !== null ? zoneOfPin(pin) : null,
+    };
   }
 
   /*

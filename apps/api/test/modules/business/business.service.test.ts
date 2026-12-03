@@ -413,3 +413,54 @@ describe('lookup', () => {
     });
   });
 });
+
+/*
+ * TASK-253: an `add` approved with a pin and no location had no zone, so its
+ * hours and venue read "Availability not stated" (Casa Lumbre Kitchen, prod).
+ */
+describe('a new listing keeps the clock of where it is', () => {
+  const SAN_FRANCISCO = { latitude: 37.7525, longitude: -122.4206 };
+
+  it('stores the zone of the pin when nothing names a location', async () => {
+    const { businesses } = build({}, new FakeLocationService('US', null));
+    const created = await businesses.create(
+      { name: 'Casa Lumbre Kitchen', categoryIds: [RESTAURANT], coordinates: SAN_FRANCISCO },
+      OWNER,
+    );
+    expect(created.locationId).toBeNull();
+    expect(created.timezone).toBe('America/Los_Angeles');
+  });
+
+  it("fills the location from the pin and leaves the zone to the location's own", async () => {
+    const locations = new FakeLocationService('US', 'America/Los_Angeles');
+    locations.containingId = LOCATION;
+    const { businesses } = build({}, locations);
+    const created = await businesses.create(
+      { name: 'Casa Lumbre Kitchen', categoryIds: [RESTAURANT], coordinates: SAN_FRANCISCO },
+      OWNER,
+    );
+    expect(created.locationId).toBe(LOCATION);
+    expect(created.timezone).toBeNull();
+  });
+
+  it('stores the zone of the pin when the containing location has none', async () => {
+    const locations = new FakeLocationService('US', null);
+    locations.containingId = LOCATION;
+    const { businesses } = build({}, locations);
+    const created = await businesses.create(
+      { name: 'Casa Lumbre Kitchen', categoryIds: [RESTAURANT], coordinates: SAN_FRANCISCO },
+      OWNER,
+    );
+    expect(created.locationId).toBe(LOCATION);
+    expect(created.timezone).toBe('America/Los_Angeles');
+  });
+
+  it('sets no zone for a listing with no pin', async () => {
+    const { businesses } = build({}, new FakeLocationService('US', null));
+    const created = await businesses.create(
+      { name: 'Casa Lumbre Kitchen', categoryIds: [RESTAURANT] },
+      OWNER,
+    );
+    expect(created.timezone).toBeNull();
+  });
+});

@@ -628,8 +628,10 @@ export class FakeLocationService {
     return { timezone: this.timezone };
   }
 
-  async containing(): Promise<{ id: string } | undefined> {
-    return this.containingId === undefined ? undefined : { id: this.containingId };
+  async containing(): Promise<{ id: string; timezone: string | null } | undefined> {
+    return this.containingId === undefined
+      ? undefined
+      : { id: this.containingId, timezone: this.timezone };
   }
 }
 
