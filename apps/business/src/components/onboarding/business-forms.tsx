@@ -221,7 +221,15 @@ export function AddBusinessForm({
         )}
       </div>
 
-      <FormMessage state={state} success={tAdd('sent')} />
+      <FormMessage
+        state={state}
+        success={
+          // TASK-254: no link is sent when the address is the account's own verified one.
+          state?.ok === true && (state.data.emailVerifiedAt ?? null) !== null
+            ? tAdd('sentProven')
+            : tAdd('sent')
+        }
+      />
       {/* Sent is final: a second press would file the same listing twice
           (prod walk, 2026-11-22). "My submissions" is where it goes next. */}
       <Button type="submit" loading={pending} disabled={state?.ok === true}>

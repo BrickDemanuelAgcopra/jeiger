@@ -53,7 +53,12 @@ export function AddBusinessForm({ csrf, categories }: AddBusinessFormProps): Rea
   const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(null);
 
   if (result?.ok === true) {
-    return <FormSuccess>{t('submitted')}</FormSuccess>;
+    // TASK-254: no link is sent when the address is the account's own verified one.
+    return (
+      <FormSuccess>
+        {t(result.data.emailVerifiedAt === null ? 'submitted' : 'submittedProven')}
+      </FormSuccess>
+    );
   }
 
   return (

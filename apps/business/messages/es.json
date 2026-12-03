@@ -5890,8 +5890,9 @@
     "pin": "Ubicación en el mapa",
     "chooseCountry": "Elige un país",
     "sent": "Enviado para revisión. Enviamos un enlace al correo público de arriba: ábrelo para confirmar la dirección. Tu solicitud aparece en Mis solicitudes.",
+    "sentProven": "Enviado para revisión. El correo público es el de tu cuenta, así que no hay nada que confirmar: se publica en cuanto se apruebe. Aparece en Mis solicitudes.",
     "hints": {
-      "email": "Donde te pueden contactar los clientes. Enviamos un enlace para confirmarlo.",
+      "email": "Donde te pueden contactar los clientes. Con el correo de tu cuenta no hay nada que confirmar; a otro le enviamos un enlace.",
       "phone": "Como lo marcarías localmente, por ejemplo (415) 555-0123. Añadimos el código del país.",
       "website": "Por ejemplo example.com; https:// se añade solo.",
       "categories": "Elige al menos una (hasta 10). Escoge el grupo más cercano o el tipo concreto de lugar.",

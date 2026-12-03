@@ -55,7 +55,7 @@ export function ClaimBusinessForm({
   const statementId = useId();
   const filesId = useId();
 
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<false | 'emailed' | 'proven'>(false);
   const [status, setStatus] = useState<{ text: string; tone: 'info' | 'error' }>({
     text: '',
     tone: 'info',
@@ -119,7 +119,8 @@ export function ClaimBusinessForm({
 
         const outcome = await claimBusiness(undefined, payload);
         if (outcome.ok) {
-          setDone(true);
+          // TASK-254: no link is sent when the address is the account's own verified one.
+          setDone(outcome.data.emailVerifiedAt === null ? 'emailed' : 'proven');
           return;
         }
         setFailure(outcome.message);
@@ -128,7 +129,9 @@ export function ClaimBusinessForm({
     [businessId, csrf, t],
   );
 
-  if (done) return <FormSuccess>{t('submitted')}</FormSuccess>;
+  if (done !== false) {
+    return <FormSuccess>{t(done === 'emailed' ? 'submitted' : 'submittedProven')}</FormSuccess>;
+  }
 
   return (
     <form action={submit} className={glassPanel('flex max-w-xl flex-col gap-5 p-5 sm:p-6')}>

@@ -40,6 +40,8 @@ import {
   type BusinessSubmission,
 } from '@jeiger/contracts';
 
+import { redirect } from 'next/navigation';
+
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
@@ -54,30 +56,43 @@ import {
 
 /* ------------------------------------------------- contact address link */
 
+/** Where the Confirm press lands: a closed list the page reads back, never a token. */
+export type BusinessVerifyResult = 'confirmed' | 'expired' | 'retry';
+
 /**
  * Redeem a business submission's contact-address link (`POST
- * /businesses/submissions/verify`, `@Public()`).
+ * /businesses/submissions/verify`, `@Public()`), **only when a person presses
+ * Confirm** (TASK-254b, owner 2026-12-03).
  *
- * Called from the page load with the token from the email, like
- * `verifyEmailAction`: no CSRF field and no session, because the token is the
- * single-use credential and the browser that opens it may never have seen
- * JEIGER.
+ * The page used to redeem on render, so a mail scanner that opens links
+ * (Microsoft Safe Links and the like) confirmed addresses nobody clicked: the
+ * test merchant's read verified within minutes. Opening the link now spends
+ * nothing; the token comes back in this form's body under CSRF and the
+ * same-origin check (no session: the browser that opens it may never have
+ * seen JEIGER), and success redirects to a page that carries no token.
  */
-export async function verifyBusinessContactAction(token: string): Promise<ActionResult<null>> {
-  if (token.length < 8 || token.length > 200) {
-    return failure('That link is no longer valid.', { code: 'not_found' });
-  }
+export async function confirmBusinessContactAction(form: FormData): Promise<void> {
+  let result: BusinessVerifyResult;
   try {
-    await apiFetch({
-      forward: await forwardedFromHeaders(),
-      method: 'POST',
-      path: '/businesses/submissions/verify',
-      body: { token },
-    });
-    return success(null);
+    await assertSameOrigin();
+    await assertCsrf(form.get(CSRF_FIELD));
+    const raw = form.get('token');
+    const token = typeof raw === 'string' ? raw : '';
+    if (token.length < 8 || token.length > 200) {
+      result = 'expired';
+    } else {
+      await apiFetch({
+        forward: await forwardedFromHeaders(),
+        method: 'POST',
+        path: '/businesses/submissions/verify',
+        body: { token },
+      });
+      result = 'confirmed';
+    }
   } catch (error) {
-    return fromApi(error, 'That link is no longer valid.');
+    result = error instanceof CsrfError ? 'retry' : 'expired';
   }
+  redirect(`/businesses/verify?result=${result}`);
 }
 
 /* ------------------------------------------------------------------ helpers */

@@ -109,8 +109,12 @@
     },
     "businessVerify": {
       "title": "Confirmar la dirección de un negocio",
+      "askTitle": "Confirma la dirección de tu negocio",
+      "ask": "Pulsa Confirmar para demostrar que este correo es tuyo. Si un revisor ya aprobó el negocio, se publica en cuanto lo hagas.",
+      "confirm": "Confirmar",
+      "retry": "No se pudo completar. Abre de nuevo el enlace del correo y pulsa Confirmar.",
       "confirmedTitle": "Dirección confirmada",
-      "confirmed": "Gracias. Un revisor ya puede ver el negocio, y quien lo añadió verá el resultado en su panel de empresa.",
+      "confirmed": "Gracias. Si el negocio ya estaba aprobado, ya está publicado; si no, se publica en cuanto un revisor lo apruebe. Quien lo añadió verá el resultado en su panel de empresa.",
       "failedTitle": "Este enlace ha caducado",
       "failed": "Este enlace ya no es válido. Quien añadió el negocio puede enviar uno nuevo desde su panel de empresa."
     },
@@ -912,16 +916,17 @@
       "phoneLabel": "Teléfono",
       "websiteLabel": "Sitio web",
       "contactEmailLabel": "Tu correo electrónico",
-      "contactEmailHint": "Te enviaremos un enlace para confirmarlo antes de revisar el envío.",
+      "contactEmailHint": "Si usas el correo de tu cuenta, no hay nada que confirmar. A cualquier otro le enviamos un enlace para confirmarlo.",
       "submit": "Enviar",
       "submitting": "Enviando…",
-      "submitted": "Gracias: busca el enlace de confirmación en tu correo."
+      "submitted": "Gracias: busca el enlace de confirmación en tu correo.",
+      "submittedProven": "Gracias: ya está con un revisor. Es el correo con el que iniciaste sesión, así que no hay enlace que abrir."
     },
     "claim": {
       "heading": "Reclamar una ficha",
       "intro": "Cuéntanos cómo te relacionas con {name} y adjunta algo que lo demuestre.",
       "contactEmailLabel": "Tu correo electrónico",
-      "contactEmailHint": "Te enviaremos un enlace para confirmarlo antes de revisar la reclamación.",
+      "contactEmailHint": "Si usas el correo de tu cuenta, no hay nada que confirmar. A cualquier otro le enviamos un enlace para confirmarlo.",
       "statementLabel": "¿Cómo te relacionas con este negocio?",
       "evidenceLabel": "Documentos de apoyo",
       "evidenceHint": "Una licencia, una factura, o cualquier cosa que muestre que gestionas el negocio.",
@@ -929,7 +934,8 @@
       "someUploadsFailed": "{uploaded} de {total} archivos subidos.",
       "submit": "Enviar reclamación",
       "submitting": "Enviando…",
-      "submitted": "Gracias: busca el enlace de confirmación en tu correo."
+      "submitted": "Gracias: busca el enlace de confirmación en tu correo.",
+      "submittedProven": "Gracias: ya está con un revisor. Es el correo con el que iniciaste sesión, así que no hay enlace que abrir."
     },
     "posts": {
       "title": "Publicaciones",

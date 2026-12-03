@@ -5890,8 +5890,9 @@
     "pin": "Map location",
     "chooseCountry": "Choose a country",
     "sent": "Sent for review. We emailed a link to the public email above — open it to confirm the address. Your submission is listed under My submissions.",
+    "sentProven": "Sent for review. The public email is the address you signed in with, so there's nothing to confirm — it goes live once it's approved. It's listed under My submissions.",
     "hints": {
-      "email": "Where customers can reach you. We send a link to confirm it.",
+      "email": "Where customers can reach you. Use the address you signed in with and there's nothing to confirm; any other gets a link.",
       "phone": "As you would dial it locally, for example (415) 555-0123. We add the country code.",
       "website": "For example example.com — https:// is added for you.",
       "categories": "Pick at least one (up to 10). Choose the closest group or the specific kind of place.",

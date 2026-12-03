@@ -109,8 +109,12 @@
     },
     "businessVerify": {
       "title": "Confirm a business address",
+      "askTitle": "Confirm your business address",
+      "ask": "Press Confirm to show this email address belongs to you. If a reviewer has already approved the listing, it goes live as soon as you do.",
+      "confirm": "Confirm",
+      "retry": "That did not go through. Open the link from the email again and press Confirm.",
       "confirmedTitle": "Address confirmed",
-      "confirmed": "Thank you. A reviewer can now look at the listing, and the person who added it will see the outcome in their business dashboard.",
+      "confirmed": "Thank you. If the listing was already approved it is live now; otherwise it goes live as soon as a reviewer approves it. The person who added it sees the outcome in their business dashboard.",
       "failedTitle": "This link has expired",
       "failed": "That link is no longer valid. The person who added the listing can send a new one from their business dashboard."
     },
@@ -912,16 +916,17 @@
       "phoneLabel": "Phone",
       "websiteLabel": "Website",
       "contactEmailLabel": "Your email address",
-      "contactEmailHint": "We'll email a link to confirm it before the submission is reviewed.",
+      "contactEmailHint": "Use the address you signed in with and there's nothing to confirm. Any other address gets a link to confirm it.",
       "submit": "Submit",
       "submitting": "Submitting…",
-      "submitted": "Thanks — check your inbox for the confirmation link."
+      "submitted": "Thanks — check your inbox for the confirmation link.",
+      "submittedProven": "Thanks — it's with a reviewer now. This is the address you signed in with, so there's no link to open."
     },
     "claim": {
       "heading": "Claim a listing",
       "intro": "Tell us how you're connected to {name}, and attach anything that shows it.",
       "contactEmailLabel": "Your email address",
-      "contactEmailHint": "We'll email a link to confirm it before the claim is reviewed.",
+      "contactEmailHint": "Use the address you signed in with and there's nothing to confirm. Any other address gets a link to confirm it.",
       "statementLabel": "How are you connected to this business?",
       "evidenceLabel": "Supporting documents",
       "evidenceHint": "A licence, a utility bill, or anything showing you manage the business.",
@@ -929,7 +934,8 @@
       "someUploadsFailed": "{uploaded} of {total} files uploaded.",
       "submit": "Submit claim",
       "submitting": "Submitting…",
-      "submitted": "Thanks — check your inbox for the confirmation link."
+      "submitted": "Thanks — check your inbox for the confirmation link.",
+      "submittedProven": "Thanks — it's with a reviewer now. This is the address you signed in with, so there's no link to open."
     },
     "posts": {
       "title": "Posts",
