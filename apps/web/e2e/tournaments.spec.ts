@@ -151,12 +151,29 @@ async function registerByApi(
 ): Promise<ApiAccount & { email: string; password: string }> {
   const account = freshAccount();
   const displayName = `${PREFIX} ${name} ${account.displayName}`;
-  const response = await fetch(`${API}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: account.email, password: account.password, displayName }),
-    signal: AbortSignal.timeout(60_000),
-  });
+  const register = () =>
+    fetch(`${API}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: account.email, password: account.password, displayName }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  let response = await register();
+  // `THROTTLE_BUCKETS.auth` is twenty a minute across the whole shard: the
+  // specs before this one sign people up in a burst, and this spec's setup
+  // then met a 429 on every retry (CI 47114526432, 47118354634). Wait the
+  // window out once — the throttler names it in `Retry-After[-<bucket>]` —
+  // so the sign-ups after this one also start in a fresh minute.
+  if (response.status === 429) {
+    const header = [...response.headers.entries()].find(([key]) =>
+      key.toLowerCase().startsWith('retry-after'),
+    );
+    const seconds = Number(header?.[1] ?? 60);
+    await new Promise((resolve) =>
+      setTimeout(resolve, (Number.isFinite(seconds) ? seconds + 1 : 61) * 1_000),
+    );
+    response = await register();
+  }
   expect(response.ok, `register ${response.status}`).toBe(true);
   const session = (await response.json()) as { tokens: { accessToken: string } };
   const userId = await userIdByDisplayName(displayName);
