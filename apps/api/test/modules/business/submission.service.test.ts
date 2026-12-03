@@ -258,7 +258,7 @@ describe('claim approval — the whole flow', () => {
 });
 
 describe('the email proof', () => {
-  it('works once and never again', async () => {
+  it('proves once; a second press says confirmed and changes nothing', async () => {
     const harness = build();
     seedUnclaimed(harness.store);
 
@@ -266,7 +266,21 @@ describe('the email proof', () => {
     const verified = await harness.submissions.verifyEmail(verifyToken as string);
 
     expect(verified.emailVerifiedAt).toBeInstanceOf(Date);
-    expect(verified.verifyTokenHash).toBeNull();
+    expect(verified.verifyExpiresAt).toBeNull();
+    const provenAt = verified.emailVerifiedAt;
+
+    const again = await harness.submissions.verifyEmail(verifyToken as string);
+    expect(again.id).toBe(verified.id);
+    expect(again.emailVerifiedAt).toEqual(provenAt);
+  });
+
+  it('a used link on a withdrawn submission is no longer recognised', async () => {
+    const harness = build();
+    seedUnclaimed(harness.store);
+
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+    await harness.submissions.withdraw(submission.id, CLAIMANT);
 
     await expect(harness.submissions.verifyEmail(verifyToken as string)).rejects.toMatchObject({
       reason: 'token_invalid',

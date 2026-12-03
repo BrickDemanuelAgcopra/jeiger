@@ -225,12 +225,21 @@ export class SubmissionService {
     const hash = hashToken(token);
     const submission = await this.store.findSubmissionByTokenHash(hash);
 
-    if (
-      submission?.verifyTokenHash == null ||
-      !equalHashes(submission.verifyTokenHash, hash) ||
-      submission.verifyExpiresAt === null ||
-      submission.verifyExpiresAt.getTime() <= Date.now()
-    ) {
+    if (submission?.verifyTokenHash == null || !equalHashes(submission.verifyTokenHash, hash)) {
+      throw new SubmissionRejectedError(
+        'token_invalid',
+        'That verification link is not valid or has expired.',
+      );
+    }
+
+    // A second press of a link that already worked — the same person on another
+    // device, or back from the inbox a day later — is told it is confirmed,
+    // never "expired, ask for another" (owner walk, 2026-12-03). It changes
+    // nothing: the address is proven and a held approval was applied by the
+    // first press.
+    if (submission.emailVerifiedAt !== null) return submission;
+
+    if (submission.verifyExpiresAt === null || submission.verifyExpiresAt.getTime() <= Date.now()) {
       throw new SubmissionRejectedError(
         'token_invalid',
         'That verification link is not valid or has expired.',
@@ -239,9 +248,9 @@ export class SubmissionService {
 
     const verified = await this.store.updateSubmission(submission.id, {
       emailVerifiedAt: new Date(),
-      // Cleared on redemption: the link is single-use, and a hash that stays
-      // behind is a hash somebody can still present.
-      verifyTokenHash: null,
+      // The hash stays so a second press is recognised as "already confirmed";
+      // the expiry is cleared, so it can prove nothing again. A withdrawal or a
+      // fresh link replaces the hash.
       verifyExpiresAt: null,
     });
     if (verified === undefined) {

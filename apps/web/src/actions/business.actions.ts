@@ -90,7 +90,12 @@ export async function confirmBusinessContactAction(form: FormData): Promise<void
       result = 'confirmed';
     }
   } catch (error) {
-    result = error instanceof CsrfError ? 'retry' : 'expired';
+    // Only the API's own refusal of the token (410, or 400/404 for one it cannot
+    // read) is "expired". A timeout, a 5xx or a throttled press is not the
+    // merchant's link going bad, and telling them to ask for a new one sends
+    // them after something they do not need (owner walk, 2026-12-03).
+    result =
+      error instanceof ApiError && [400, 404, 410].includes(error.status) ? 'expired' : 'retry';
   }
   redirect(`/businesses/verify?result=${result}`);
 }

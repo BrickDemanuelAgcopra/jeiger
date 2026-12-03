@@ -36,7 +36,14 @@ vi.mock('@/lib/server/csrf', () => ({
   CSRF_FIELD: 'csrf',
   CsrfError,
 }));
-vi.mock('@/lib/server/api-client', () => ({ apiFetch, ApiError: class extends Error {} }));
+vi.mock('@/lib/server/api-client', () => ({
+  apiFetch,
+  ApiError: class extends Error {
+    constructor(readonly status: number) {
+      super(String(status));
+    }
+  },
+}));
 vi.mock('@/lib/server/bff', () => ({ forwardedFromHeaders: async () => ({}) }));
 vi.mock('@/lib/server/session', () => ({ accessToken: async () => undefined }));
 vi.mock('next/navigation', () => ({ redirect }));
@@ -127,11 +134,27 @@ describe('confirmBusinessContactAction', () => {
     );
   });
 
-  it('lands on expired when the API refuses the token', async () => {
-    apiFetch.mockRejectedValue(new Error('410'));
+  it('lands on expired only when the API refuses the token', async () => {
+    const { ApiError } = await import('@/lib/server/api-client');
+    apiFetch.mockRejectedValue(
+      new ApiError(410, { code: 'gone', message: 'gone', fieldErrors: [] }),
+    );
     await expect(actions.confirmBusinessContactAction(form(TOKEN))).rejects.toThrow(
       'redirect:/businesses/verify?result=expired',
     );
+  });
+
+  it('asks for another press, not a new link, when the API fails for any other reason', async () => {
+    const { ApiError } = await import('@/lib/server/api-client');
+    for (const failure of [
+      new ApiError(503, { code: 'service_unavailable', message: 'down', fieldErrors: [] }),
+      new Error('timeout'),
+    ]) {
+      apiFetch.mockRejectedValue(failure);
+      await expect(actions.confirmBusinessContactAction(form(TOKEN))).rejects.toThrow(
+        'redirect:/businesses/verify?result=retry',
+      );
+    }
   });
 
   it('spends nothing when the CSRF check fails', async () => {
