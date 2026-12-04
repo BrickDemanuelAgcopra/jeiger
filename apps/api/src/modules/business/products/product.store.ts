@@ -185,6 +185,19 @@ export class ProductStore {
   }
 
   /**
+   * Every product id of one listing, any status, for search's fan-out when the
+   * listing itself changes (PRD §12 q69, TASK-257). Bounded by
+   * `product.max_per_business` plus the archived rows.
+   */
+  async idsForBusiness(businessId: string, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager).query<{ id: string }[]>(
+      `SELECT id FROM products WHERE business_id = $1 ORDER BY id`,
+      [businessId],
+    );
+    return rows.map((row) => row.id);
+  }
+
+  /**
    * How many products this business holds, against `product.max_per_business`.
    *
    * `archived` is excluded: a business that retires a product should not be

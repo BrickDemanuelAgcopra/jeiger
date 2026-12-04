@@ -450,3 +450,23 @@ export class FakeRedisCounter {
     return -1;
   }
 }
+
+/**
+ * The slice of `CategoryService` that `ProductService` asks: `get`, with the
+ * real one's refusal for an id it does not hold. `cat` is the active product
+ * category the older tests file under; the business twin and the disabled one
+ * are what TASK-257's refusal is about.
+ */
+export class FakeCategories {
+  readonly rows = new Map<string, { id: string; kind: string; status: string }>([
+    ['cat', { id: 'cat', kind: 'product', status: 'active' }],
+    ['business-cat', { id: 'business-cat', kind: 'business', status: 'active' }],
+    ['disabled-cat', { id: 'disabled-cat', kind: 'product', status: 'disabled' }],
+  ]);
+
+  async get(id: string) {
+    const row = this.rows.get(id);
+    if (row === undefined) throw new Error(`No category ${id}.`);
+    return row;
+  }
+}

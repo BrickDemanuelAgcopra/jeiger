@@ -81,6 +81,20 @@ export interface SearchDocumentSource {
   load(ids: readonly string[]): Promise<readonly SearchDocumentOrDeletion[]>;
   /** The next page of ids to index, from `cursor` (`null` to start). */
   scan(cursor: string | null, size: number): Promise<DocumentScanPage>;
+  /**
+   * The ids in this index whose document depends on an entity of **another**
+   * index (PRD §12 q69, TASK-257).
+   *
+   * A product's document is `null` unless its listing is `published`, so a
+   * listing that is suspended, removed or restored changes every one of its
+   * products' documents without touching a product row. Keyed by the parent's
+   * index; the CDC consumer asks it after the parent's own document is written.
+   * Every status is answered, as `scan` does: whether a child belongs in the
+   * index is `load`'s decision.
+   */
+  readonly dependents?: Partial<
+    Record<SearchEntityType, (parentId: string) => Promise<readonly string[]>>
+  >;
 }
 
 @Injectable()
@@ -115,6 +129,27 @@ export class SearchDocumentRegistry {
       );
     }
     return source;
+  }
+
+  /**
+   * Every source whose documents depend on an entity of `parent`, with the
+   * lookup that names the children.
+   */
+  dependentsOf(
+    parent: SearchEntityType,
+  ): readonly {
+    source: SearchDocumentSource;
+    childrenOf: (parentId: string) => Promise<readonly string[]>;
+  }[] {
+    const found: {
+      source: SearchDocumentSource;
+      childrenOf: (parentId: string) => Promise<readonly string[]>;
+    }[] = [];
+    for (const source of this.sources.values()) {
+      const childrenOf = source.dependents?.[parent];
+      if (childrenOf !== undefined) found.push({ source, childrenOf });
+    }
+    return found;
   }
 
   /** The claimed indexes, for the boot log and for the composition test. */

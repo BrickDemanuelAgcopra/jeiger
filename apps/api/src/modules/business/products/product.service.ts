@@ -66,6 +66,7 @@ import {
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
+import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { BusinessService } from '../listing/business.service.js';
 import { PRODUCT_OWNER_TYPE } from './product-media-owner.contributor.js';
 import { PRODUCT_AUDIT_ACTIONS, PRODUCT_ENTITY_TYPES } from './product.constants.js';
@@ -84,6 +85,7 @@ export class ProductRejectedError extends Error {
       | 'too_many_featured'
       | 'unknown_image'
       | 'blocked_url'
+      | 'unknown_category'
       | 'not_active',
     message: string,
   ) {
@@ -106,6 +108,7 @@ export class ProductService {
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
     private readonly events: ProductEvents,
     private readonly audit: AuditService,
+    private readonly categories: CategoryService,
   ) {}
 
   /**
@@ -199,6 +202,7 @@ export class ProductService {
 
     await this.assertWithinLimits(input, context);
     await this.assertUrl(input.url ?? null, context);
+    await this.assertProductCategory(input.categoryId);
 
     const existing = await this.store.countForBusiness(businessId);
     const ceiling = await this.config.get('product.max_per_business', context);
@@ -262,6 +266,26 @@ export class ProductService {
     return created;
   }
 
+  /**
+   * A product files under an active **product** category (`TAX-1`).
+   *
+   * The taxonomy holds a business tree and a product tree with the same names
+   * and slugs, and the home page's category bands and `?category=` pages read
+   * the product tree only. A product filed under the business "Food & Drink"
+   * was on no band at all (TASK-257), so a business-kind id is refused here
+   * rather than trusted to the dashboard's picker.
+   */
+  private async assertProductCategory(categoryId: string | null | undefined): Promise<void> {
+    if (categoryId == null) return;
+    const category = await this.categories.get(categoryId).catch(() => undefined);
+    if (category === undefined || category.status !== 'active' || category.kind !== 'product') {
+      throw new ProductRejectedError(
+        'unknown_category',
+        'Choose one of the product categories for this product.',
+      );
+    }
+  }
+
   /*
    * ------------------------------------------------------------------- update
    */
@@ -287,6 +311,11 @@ export class ProductService {
     await this.assertWithinLimits(patch, context);
     if (patch.url !== undefined) await this.assertUrl(patch.url ?? null, context);
     if (patch.images !== undefined) await this.assertImagesOwned(productId, patch.images);
+    // Only a *change* is checked: a product already filed under a category an
+    // administrator has since disabled still saves its other fields.
+    if (patch.categoryId != null && patch.categoryId !== existing.categoryId) {
+      await this.assertProductCategory(patch.categoryId);
+    }
 
     const row: Partial<ProductRow> = {};
     if (patch.description !== undefined) row.description = patch.description ?? null;

@@ -30,7 +30,7 @@ import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
 import { membership } from '@/lib/server/memberships';
 import { product, productStats } from '@/lib/server/products';
-import { businessCategories } from '@/lib/server/taxonomy';
+import { productCategories } from '@/lib/server/taxonomy';
 
 const MANAGE = 'permission.product.manage';
 
@@ -56,7 +56,7 @@ export default async function ProductPage({
   const [row, stats, categories] = await Promise.all([
     product(businessId, productId),
     productStats(businessId, productId),
-    businessCategories(),
+    productCategories(),
   ]);
 
   if (!row.ok) {

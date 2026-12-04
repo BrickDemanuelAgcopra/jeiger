@@ -27,6 +27,20 @@ export async function businessCategories(): Promise<ReadResult<Category[]>> {
 }
 
 /**
+ * The product tree, for the product editor (`TAX-1`, `BIZ-3`, TASK-257).
+ *
+ * The taxonomy keeps a business tree and a product tree under the same names
+ * and slugs. The home page's category bands and `?category=` pages read the
+ * product tree, so a product filed under the business "Food & Drink" was on
+ * no band at all; the API now refuses a business category on a product.
+ */
+export async function productCategories(): Promise<ReadResult<Category[]>> {
+  return readApi<Category[]>(
+    `/taxonomy/categories${queryString({ kind: 'product', status: 'active' })}`,
+  );
+}
+
+/**
  * The attribute tree, narrowed to one category's families.
  *
  * `TAX-3` maps families to categories, so a restaurant is asked about outdoor

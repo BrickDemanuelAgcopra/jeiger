@@ -230,7 +230,7 @@ export default async function BusinessOverviewPage({
               className={glassPanel('flex flex-col gap-2 p-5')}
             >
               <h2 id="products-preview" className="type-h3">
-                {t('products.heading')}
+                {t('tabs.products')}
               </h2>
               <ul className="flex flex-wrap gap-2 text-sm">
                 {catalogue.items.map((product) => (

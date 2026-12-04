@@ -26,7 +26,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const [data, t] = await Promise.all([loadBusinessPage(slug), getTranslations('business')]);
 
-  return { title: `${t('products.heading')} · ${data.business.name}` };
+  return { title: `${t('tabs.products')} · ${data.business.name}` };
 }
 
 /** One page of the catalogue. A shop with more than this links onward. */

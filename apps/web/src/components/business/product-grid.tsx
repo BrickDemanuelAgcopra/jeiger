@@ -63,7 +63,7 @@ export async function ProductGrid({
     return (
       <section aria-labelledby="products-heading" className="flex flex-col gap-2">
         <Heading id="products-heading" className="type-h3">
-          {t('heading')}
+          {t('heading', { count: 0 })}
         </Heading>
         <p className={glassPanel('text-sm text-foreground-muted p-4')}>{t('none')}</p>
       </section>

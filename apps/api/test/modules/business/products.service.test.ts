@@ -38,6 +38,7 @@ import {
 } from './support/fakes.js';
 import {
   ACTOR,
+  FakeCategories,
   FakeMediaLookup,
   FakeProductStore,
   MEDIA,
@@ -74,6 +75,7 @@ function build(configOverrides: Record<string, unknown> = {}) {
     media as never,
     new ProductEvents(bus as never),
     audit as never,
+    new FakeCategories() as never,
   );
   return { store, media, businesses, bus, products, audit };
 }

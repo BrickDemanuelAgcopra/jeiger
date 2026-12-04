@@ -16,6 +16,7 @@ import { PRODUCT_OWNER_TYPE } from '../../../src/modules/business/products/produ
 import { BUSINESS, FakeAudit, businessRow, fakeConfig, fakeDataSource } from './support/fakes.js';
 import {
   ACTOR,
+  FakeCategories,
   FakeMediaLookup,
   FakeProductStore,
   MEDIA,
@@ -54,6 +55,7 @@ function build(config: Record<string, unknown> = {}, listingStatus = 'published'
     media as never,
     new ProductEvents(bus as never),
     audit as never,
+    new FakeCategories() as never,
   );
   return { store, media, bus, audit, products };
 }
@@ -176,6 +178,46 @@ describe('create', () => {
     const h = build();
     h.store.slugTaken = async () => true;
     expect(await reason(h.products.create(BUSINESS, { name: 'Mug' }, ACTOR))).toBe('slug_taken');
+  });
+});
+
+describe('category (TASK-257)', () => {
+  it('refuses a business, unknown or disabled category on create', async () => {
+    const h = build();
+    for (const categoryId of ['business-cat', 'no-such-cat', 'disabled-cat']) {
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await reason(h.products.create(BUSINESS, { name: 'Mug', categoryId }, ACTOR))).toBe(
+        'unknown_category',
+      );
+    }
+    expect(h.store.products.size).toBe(0);
+  });
+
+  it('refuses a move to a business category, and keeps the old one', async () => {
+    const h = build();
+    const row = h.store.put(productRow({ categoryId: 'cat' }));
+    expect(await reason(h.products.update(row.id, { categoryId: 'business-cat' }, ACTOR))).toBe(
+      'unknown_category',
+    );
+    expect(h.store.products.get(row.id)?.categoryId).toBe('cat');
+  });
+
+  it('still saves a product whose existing category was since disabled', async () => {
+    const h = build();
+    const row = h.store.put(productRow({ categoryId: 'disabled-cat' }));
+    const updated = await h.products.update(
+      row.id,
+      { categoryId: 'disabled-cat', description: 'Still sold' },
+      ACTOR,
+    );
+    expect(updated).toMatchObject({ categoryId: 'disabled-cat', description: 'Still sold' });
+  });
+
+  it('moves a product off a business category onto a product one', async () => {
+    const h = build();
+    const row = h.store.put(productRow({ categoryId: 'business-cat' }));
+    const updated = await h.products.update(row.id, { categoryId: 'cat' }, ACTOR);
+    expect(updated.categoryId).toBe('cat');
   });
 });
 

@@ -78,9 +78,16 @@ export class SearchCdcConsumer {
     private readonly config: ConfigStore,
   ) {}
 
+  /**
+   * A listing, and then every document that depends on it (PRD §12 q69,
+   * TASK-257): a product is searchable only while its listing is `published`,
+   * so restoring a removed listing changed its products' documents without
+   * writing a product row, and they stayed out of search until a reindex.
+   */
   @OnDomainEvent('business.updated')
   async onBusinessUpdated(envelope: DomainEventEnvelope): Promise<void> {
     await this.reindexSubject('business', envelope);
+    await this.reindexDependents('business', envelope);
   }
 
   @OnDomainEvent('product.updated')
@@ -255,6 +262,42 @@ export class SearchCdcConsumer {
    * means — and reading it from the envelope means a payload gaining a field
    * cannot break the indexer.
    */
+  /**
+   * Rewrite the documents of every index that depends on `parent`'s subject.
+   *
+   * Bounded by the owner, not here: a listing holds at most
+   * `product.max_per_business` products, which is what makes this fan-out
+   * small enough for a CDC handler where a taxonomy rename's is not. One
+   * `load` per dependent index, then a write or a delete per child, so an
+   * archived product or one on a listing that left the directory is removed.
+   */
+  async reindexDependents(parent: SearchEntityType, envelope: DomainEventEnvelope): Promise<void> {
+    const dependents = this.registry.dependentsOf(parent);
+    if (dependents.length === 0) return;
+
+    const rules = await this.config.get('search.index_rules');
+    for (const { source, childrenOf } of dependents) {
+      if (!rules[source.index]) continue;
+
+      // oxlint-disable-next-line no-await-in-loop -- one dependent index today
+      const ids = await childrenOf(envelope.subject.id);
+      if (ids.length === 0) continue;
+      // oxlint-disable-next-line no-await-in-loop
+      const documents = await source.load(ids);
+
+      for (const [position, id] of ids.entries()) {
+        const document = documents[position];
+        // oxlint-disable-next-line no-await-in-loop -- a bounded handful, in order
+        await (document == null
+          ? this.index.remove(source.index, id)
+          : this.index.upsert(source.index, document));
+      }
+      this.logger.debug(
+        `Reindexed ${ids.length} ${source.index} of ${parent} ${envelope.subject.id} (${envelope.name})`,
+      );
+    }
+  }
+
   async reindexSubject(index: SearchEntityType, envelope: DomainEventEnvelope): Promise<void> {
     const rules = await this.config.get('search.index_rules');
     if (!rules[index]) return;

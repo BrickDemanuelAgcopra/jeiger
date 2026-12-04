@@ -171,3 +171,100 @@ describe('SearchCdcConsumer — the other streams', () => {
     expect(index.removals).toHaveLength(0);
   });
 });
+
+/**
+ * PRD §12 q69 (TASK-257): a listing's change rewrites its products too, since
+ * a product is searchable only while its listing is `published`. On prod a
+ * removed listing restored to `published` had kept its live products out of
+ * search, because no product row changed.
+ */
+describe('SearchCdcConsumer — a listing fans out to its products', () => {
+  const LIVE = '11111111-aaaa-4333-8444-555555555555';
+  const ARCHIVED = '22222222-aaaa-4333-8444-555555555555';
+
+  function harness(productRule = true) {
+    const registry = new SearchDocumentRegistry();
+    registry.register(
+      new FakeDocumentSource('business', [
+        searchDocument({ id: BUSINESS, entityType: 'business' }),
+      ]),
+    );
+    const products = new FakeDocumentSource(
+      'product',
+      [searchDocument({ id: LIVE, entityType: 'product' })],
+      new Set([ARCHIVED]),
+    );
+    const asked: string[] = [];
+    registry.register(
+      Object.assign(products, {
+        dependents: {
+          business: async (businessId: string) => {
+            asked.push(businessId);
+            return businessId === BUSINESS ? [LIVE, ARCHIVED] : [];
+          },
+        },
+      }),
+    );
+    const index = new FakeSearchIndex();
+    const config = new FakeSearchConfig();
+    config.set('search.index_rules', {
+      business: true,
+      product: productRule,
+      group: true,
+      event: true,
+      people: true,
+    });
+    const consumer = new SearchCdcConsumer(
+      registry,
+      index as unknown as SearchIndexService,
+      config as unknown as ConfigStore,
+    );
+    return { consumer, index, products, asked };
+  }
+
+  it('writes the listing, then each product it holds, deleting the ones load refuses', async () => {
+    const { consumer, index, products, asked } = harness();
+
+    await consumer.onBusinessUpdated(
+      envelope('business.updated', { type: 'business', id: BUSINESS }),
+    );
+
+    expect(asked).toEqual([BUSINESS]);
+    expect(products.loads).toEqual([[LIVE, ARCHIVED]]);
+    expect(index.upserts.map((entry) => `${entry.index}:${entry.document.id}`)).toEqual([
+      `business:${BUSINESS}`,
+      `product:${LIVE}`,
+    ]);
+    expect(index.removals).toEqual([{ index: 'product', id: ARCHIVED }]);
+  });
+
+  it('leaves the products alone while their index is switched off', async () => {
+    const { consumer, index, asked } = harness(false);
+
+    await consumer.onBusinessUpdated(
+      envelope('business.updated', { type: 'business', id: BUSINESS }),
+    );
+
+    expect(asked).toEqual([]);
+    expect(index.upserts.map((entry) => entry.index)).toEqual(['business']);
+    expect(index.removals).toEqual([]);
+  });
+
+  it('does not fan out from a product change or a review of the listing', async () => {
+    const { consumer, asked } = harness();
+
+    await consumer.onProductUpdated(envelope('product.updated', { type: 'product', id: LIVE }));
+    await consumer.onReviewCreated(
+      envelope(
+        'review.created',
+        { type: 'review', id: LIVE },
+        {
+          entityType: 'business',
+          entityId: BUSINESS,
+        },
+      ),
+    );
+
+    expect(asked).toEqual([]);
+  });
+});

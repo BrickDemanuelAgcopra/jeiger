@@ -13,12 +13,11 @@
  * search quietly undid, and it is exactly what `ProductStore.search` already
  * refuses on the Postgres side.
  *
- * It is also why `business.updated` alone is not enough to keep this index
- * right — suspending a listing changes no product row and fires no
- * `product.updated`. `BusinessSearchContributor` handles the listing's own
- * document; a listing that leaves the directory takes its products with it on
- * the next reindex, and `ProductService` publishes `product.updated` for the
- * changes it does make. Recorded as PRD §12 question 69.
+ * Suspending, removing or restoring a listing changes no product row and fires
+ * no `product.updated`, so this source also names its `dependents` on a
+ * business: `business.updated` rewrites the listing's document and then every
+ * one of its products' (PRD §12 q69, settled by TASK-257; until then a
+ * restored listing's products stayed out of search until a reindex).
  *
  * ## It carries its business's place, not its own
  *
@@ -71,6 +70,8 @@ export class ProductSearchContributor implements OnModuleInit {
         const ids = await this.products.scanIds(cursor, size);
         return { ids, cursor: ids.length < size ? null : (ids.at(-1) ?? null) };
       },
+      // q69: a listing's status decides whether its products are searchable.
+      dependents: { business: async (businessId) => this.products.idsForBusiness(businessId) },
     });
   }
 
