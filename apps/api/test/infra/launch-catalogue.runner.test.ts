@@ -238,8 +238,8 @@ describe('seed', () => {
 
     expect(w.writes).toEqual({
       'locations.create': 2,
-      // 7 trees × (1 root + 2 or 3 children) = 24, once for listings and once for products.
-      'categories.create': 48,
+      // 7 roots + 18 children (Drinks since TASK-257b) = 25, once for listings and once for products.
+      'categories.create': 50,
       'users.create': 14,
       'businesses.create': 14,
       'rbac.grant': 14,

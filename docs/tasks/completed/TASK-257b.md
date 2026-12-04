@@ -8,4 +8,8 @@
 
   Files: `packages/contracts/src/product-categories.ts`, `apps/business/src/lib/product-form.ts`, `apps/business/src/components/products/product-editor.tsx`, `apps/business/messages/{en,es}.json`, `apps/business/test/unit/forms.test.ts`, `apps/api/src/modules/business/products/product.service.ts`, `apps/api/src/migrations/1789016800000-FoodDrinkDrinksKind.ts`, `apps/api/src/infra/launch-catalogue/launch-catalogue.data.ts`, `apps/api/test/modules/business/{product.service.edges.test.ts,support/product-fakes.ts}`. Verification: `typecheck` and `lint` clean for api, business and contracts, prettier clean (suites run on CI, owner rule 2026-10-25).
 
+  Released **v0.7.96** at the owner's word, alongside CI (deploy 47405464378 success). CI run 47405459889 on 391f06e2: green except API unit shard 1/2, where `launch-catalogue.runner.test.ts` counted 48 category creates and Drinks makes 50 (one per tree); the count is updated in the follow-up commit.
+
+  On prod, signed in as the Casa Lumbre merchant: Horchata's Category box listed the 18 kinds by path, featured roots first, then "Food & Drink › Drinks", with the hint, and kept "Food & Drink (choose a more specific one)" selected. Choosing Drinks and Save answered "Saved". `/?category=food-drink` then drew four sections (Bakeries, Desserts, Restaurants with Tamales, and Drinks with Horchata).
+
 Part: Part G
