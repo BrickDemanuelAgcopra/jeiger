@@ -97,6 +97,12 @@ export interface SearchDocumentSource {
   >;
 }
 
+/** A source whose documents depend on another index's entity, and how to name them. */
+export interface DependentSource {
+  readonly source: SearchDocumentSource;
+  readonly childrenOf: (parentId: string) => Promise<readonly string[]>;
+}
+
 @Injectable()
 export class SearchDocumentRegistry {
   private readonly logger = new Logger(SearchDocumentRegistry.name);
@@ -135,16 +141,8 @@ export class SearchDocumentRegistry {
    * Every source whose documents depend on an entity of `parent`, with the
    * lookup that names the children.
    */
-  dependentsOf(
-    parent: SearchEntityType,
-  ): readonly {
-    source: SearchDocumentSource;
-    childrenOf: (parentId: string) => Promise<readonly string[]>;
-  }[] {
-    const found: {
-      source: SearchDocumentSource;
-      childrenOf: (parentId: string) => Promise<readonly string[]>;
-    }[] = [];
+  dependentsOf(parent: SearchEntityType): readonly DependentSource[] {
+    const found: DependentSource[] = [];
     for (const source of this.sources.values()) {
       const childrenOf = source.dependents?.[parent];
       if (childrenOf !== undefined) found.push({ source, childrenOf });
