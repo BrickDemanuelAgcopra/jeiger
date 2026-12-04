@@ -33,7 +33,12 @@ import { createProductAction, saveProductAction } from '@/actions/product.action
 import { FormMessage } from '@/components/form-message';
 import { MediaUploader } from '@/components/media/media-uploader';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
-import { fromMinorUnits, productControlsWithErrors, type ProductControl } from '@/lib/product-form';
+import {
+  fromMinorUnits,
+  productCategoryOptions,
+  productControlsWithErrors,
+  type ProductControl,
+} from '@/lib/product-form';
 import type { ProductView } from '@/lib/server/products';
 
 export function ProductEditor({
@@ -135,10 +140,10 @@ export function ProductEditor({
         name="categoryId"
         label={t('category')}
         defaultValue={product?.categoryId ?? ''}
-        options={[
-          { value: '', label: '—' },
-          ...categories.map((category) => ({ value: category.id, label: category.name })),
-        ]}
+        hint={t('categoryHint')}
+        options={productCategoryOptions(categories, product?.categoryId ?? null, (name) =>
+          t('categoryTooBroad', { name }),
+        )}
         {...describe('categoryId')}
       />
       {boxError('categoryId')}

@@ -230,6 +230,8 @@
     "price": "Precio",
     "currency": "Moneda",
     "category": "Categoría",
+    "categoryHint": "Elige la más específica. El producto también aparece en la categoría superior.",
+    "categoryTooBroad": "{name} (elige una más específica)",
     "tags": "Etiquetas",
     "tagsHint": "Separadas por comas.",
     "stock": "Existencias",

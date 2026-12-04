@@ -273,7 +273,8 @@ export class ProductService {
    * and slugs, and the home page's category bands and `?category=` pages read
    * the product tree only. A product filed under the business "Food & Drink"
    * was on no band at all (TASK-257), so a business-kind id is refused here
-   * rather than trusted to the dashboard's picker.
+   * rather than trusted to the dashboard's picker. A root that has kinds is
+   * refused too (TASK-257b): products are filed on the most specific category.
    */
   private async assertProductCategory(categoryId: string | null | undefined): Promise<void> {
     if (categoryId == null) return;
@@ -282,6 +283,15 @@ export class ProductService {
       throw new ProductRejectedError(
         'unknown_category',
         'Choose one of the product categories for this product.',
+      );
+    }
+    // TASK-257b: the most specific category. A root's "See all" page draws one
+    // section per kind, so a product filed on a root that has kinds is on none.
+    const kinds = await this.categories.list({ parentId: category.id, status: 'active' });
+    if (kinds.length > 0) {
+      throw new ProductRejectedError(
+        'unknown_category',
+        `Choose a more specific category than ${category.name}, such as ${kinds[0]?.name ?? 'one of its kinds'}.`,
       );
     }
   }

@@ -129,3 +129,35 @@ export function categorySectionsOf(
   const { root } = chosen;
   return root.children.map((child) => ({ root, child, leaf: child }));
 }
+
+/** A category a product may be filed under, with the path the editor shows. */
+export interface FileableCategory {
+  readonly id: string;
+  /** The root's name, then the kind's when there is one. */
+  readonly path: readonly string[];
+}
+
+/**
+ * The categories a product may be filed under: the **most specific** ones
+ * (TASK-257b · `BIZ-3`, `TAX-1`). A root's kinds when it has any, else the root.
+ *
+ * Amazon, Etsy, Google Merchant Center and Shopify all ask a seller for the
+ * most specific category that fits, and Etsy shows a listing on every parent
+ * category's page. JEIGER's pages work the same way: a root's "See all" page
+ * draws one section per kind (`categorySectionsOf`), and a root's band reads
+ * its whole subtree. A product filed on a root that has kinds belongs to none
+ * of those sections, which is what happened to the Horchata on prod.
+ * `ProductService` refuses such a root on a change; this is the list the
+ * dashboard offers, in the tree's order.
+ */
+export function fileableProductCategories(rows: readonly Category[]): FileableCategory[] {
+  const out: FileableCategory[] = [];
+  for (const root of productCategoryTree(rows)) {
+    if (root.children.length === 0) {
+      out.push({ id: root.id, path: [root.name] });
+      continue;
+    }
+    for (const child of root.children) out.push({ id: child.id, path: [root.name, child.name] });
+  }
+  return out;
+}

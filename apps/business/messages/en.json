@@ -230,6 +230,8 @@
     "price": "Price",
     "currency": "Currency",
     "category": "Category",
+    "categoryHint": "Choose the most specific one. The product also shows under the category above it.",
+    "categoryTooBroad": "{name} (choose a more specific one)",
     "tags": "Tags",
     "tagsHint": "Comma separated.",
     "stock": "Stock",

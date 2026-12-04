@@ -458,15 +458,41 @@ export class FakeRedisCounter {
  * are what TASK-257's refusal is about.
  */
 export class FakeCategories {
-  readonly rows = new Map<string, { id: string; kind: string; status: string }>([
-    ['cat', { id: 'cat', kind: 'product', status: 'active' }],
-    ['business-cat', { id: 'business-cat', kind: 'business', status: 'active' }],
-    ['disabled-cat', { id: 'disabled-cat', kind: 'product', status: 'disabled' }],
+  readonly rows = new Map<
+    string,
+    { id: string; name: string; kind: string; status: string; parentId: string | null }
+  >([
+    ['cat', { id: 'cat', name: 'Cat', kind: 'product', status: 'active', parentId: null }],
+    [
+      'business-cat',
+      { id: 'business-cat', name: 'Biz', kind: 'business', status: 'active', parentId: null },
+    ],
+    [
+      'disabled-cat',
+      { id: 'disabled-cat', name: 'Off', kind: 'product', status: 'disabled', parentId: null },
+    ],
+    // TASK-257b: a root with one active kind, and that kind.
+    [
+      'root-cat',
+      { id: 'root-cat', name: 'Food & Drink', kind: 'product', status: 'active', parentId: null },
+    ],
+    [
+      'kind-cat',
+      { id: 'kind-cat', name: 'Drinks', kind: 'product', status: 'active', parentId: 'root-cat' },
+    ],
   ]);
 
   async get(id: string) {
     const row = this.rows.get(id);
     if (row === undefined) throw new Error(`No category ${id}.`);
     return row;
+  }
+
+  async list(filter: { parentId?: string | null; status?: string }) {
+    return [...this.rows.values()].filter(
+      (row) =>
+        (filter.parentId === undefined || row.parentId === filter.parentId) &&
+        (filter.status === undefined || row.status === filter.status),
+    );
   }
 }

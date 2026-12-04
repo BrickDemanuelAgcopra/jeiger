@@ -213,6 +213,37 @@ describe('category (TASK-257)', () => {
     expect(updated).toMatchObject({ categoryId: 'disabled-cat', description: 'Still sold' });
   });
 
+  it('refuses a root that has kinds, naming one, and takes the kind (TASK-257b)', async () => {
+    const h = build();
+    const refused = await h.products
+      .create(BUSINESS, { name: 'Horchata', categoryId: 'root-cat' }, ACTOR)
+      .then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+    expect(refused).toBeInstanceOf(ProductRejectedError);
+    expect((refused as ProductRejectedError).reason).toBe('unknown_category');
+    expect((refused as ProductRejectedError).message).toContain('Drinks');
+
+    const filed = await h.products.create(
+      BUSINESS,
+      { name: 'Horchata', categoryId: 'kind-cat' },
+      ACTOR,
+    );
+    expect(filed.categoryId).toBe('kind-cat');
+  });
+
+  it('still saves a product already filed on a root that has kinds', async () => {
+    const h = build();
+    const row = h.store.put(productRow({ categoryId: 'root-cat' }));
+    const updated = await h.products.update(
+      row.id,
+      { categoryId: 'root-cat', description: 'Rice drink' },
+      ACTOR,
+    );
+    expect(updated.categoryId).toBe('root-cat');
+  });
+
   it('moves a product off a business category onto a product one', async () => {
     const h = build();
     const row = h.store.put(productRow({ categoryId: 'business-cat' }));

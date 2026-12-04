@@ -70,7 +70,13 @@ export interface LaunchMerchant {
 export const LAUNCH_CATEGORIES = {
   'food-drink': {
     name: 'Food & Drink',
-    subcategories: { bakeries: 'Bakeries', restaurants: 'Restaurants', desserts: 'Desserts' },
+    subcategories: {
+      bakeries: 'Bakeries',
+      restaurants: 'Restaurants',
+      desserts: 'Desserts',
+      // TASK-257b: products are filed on the most specific kind; a drink needs one.
+      drinks: 'Drinks',
+    },
   },
   'coffee-tea': {
     name: 'Coffee & Tea',

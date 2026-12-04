@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { STOCK_STATUSES } from '@jeiger/contracts';
+import { STOCK_STATUSES, type Category } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -27,6 +27,7 @@ import { MAX_INTERVALS_PER_DAY, parseWeeklyHours, rowsForDay } from '@/lib/hours
 import {
   fromMinorUnits,
   parseProductForm,
+  productCategoryOptions,
   productControlOf,
   productControlsWithErrors,
   ProductWriteSchema,
@@ -353,6 +354,78 @@ describe('product refusals — said on the box they are about', () => {
 
   it('still reads an empty price as no price', () => {
     expect(parseProductForm(form({ name: 'Loaf', price: '' }))['priceMinor']).toBeNull();
+  });
+});
+
+let nextCategory = 0;
+function categoryRow(overrides: Partial<Category> & Pick<Category, 'slug' | 'name'>): Category {
+  nextCategory += 1;
+  return {
+    id: `00000000-0000-4000-8000-${String(nextCategory).padStart(12, '0')}`,
+    kind: 'product',
+    parentId: null,
+    icon: null,
+    imageUrl: null,
+    synonyms: [],
+    seo: {},
+    status: 'active',
+    position: 0,
+    createdAt: '2026-12-04T00:00:00.000Z',
+    updatedAt: '2026-12-04T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const tooBroad = (name: string): string => `${name} (too broad)`;
+
+describe('product categories — the most specific only (TASK-257b)', () => {
+  const food = categoryRow({ slug: 'food-drink', name: 'Food & Drink' });
+  const desserts = categoryRow({
+    slug: 'desserts',
+    name: 'Desserts',
+    parentId: food.id,
+    position: 2,
+  });
+  const drinks = categoryRow({ slug: 'drinks', name: 'Drinks', parentId: food.id, position: 100 });
+  const gifts = categoryRow({ slug: 'flowers-gifts', name: 'Flowers & Gifts' });
+  const retired = categoryRow({
+    slug: 'retired',
+    name: 'Retired',
+    parentId: food.id,
+    status: 'disabled',
+  });
+  const rows = [drinks, gifts, retired, food, desserts];
+
+  it('offers each kind under its path, and a root only when it has no kinds', () => {
+    expect(productCategoryOptions(rows, null, tooBroad)).toEqual([
+      { value: '', label: '—' },
+      { value: gifts.id, label: 'Flowers & Gifts' },
+      { value: desserts.id, label: 'Food & Drink › Desserts' },
+      { value: drinks.id, label: 'Food & Drink › Drinks' },
+    ]);
+  });
+
+  it('keeps a product’s current root that has kinds, worded as too broad', () => {
+    const options = productCategoryOptions(rows, food.id, tooBroad);
+    expect(options.at(-1)).toEqual({ value: food.id, label: 'Food & Drink (too broad)' });
+    expect(options.filter((option) => option.value === food.id)).toHaveLength(1);
+  });
+
+  it('adds nothing for a current category it offers, or one it cannot find', () => {
+    expect(productCategoryOptions(rows, drinks.id, tooBroad)).toHaveLength(4);
+    expect(productCategoryOptions(rows, 'gone', tooBroad)).toHaveLength(4);
+  });
+
+  it('words the hint and the too-broad choice in both languages', () => {
+    for (const locale of ['en', 'es']) {
+      const products = (
+        JSON.parse(
+          readFileSync(resolve(import.meta.dirname, `../../messages/${locale}.json`), 'utf8'),
+        ) as { products: Record<string, unknown> }
+      ).products;
+      expect(typeof products['categoryHint']).toBe('string');
+      expect(products['categoryTooBroad']).toEqual(expect.stringContaining('{name}'));
+    }
   });
 });
 

@@ -21,7 +21,12 @@
  * every product whose price nobody filled in.
  */
 
-import { StockStatusSchema, type FieldError } from '@jeiger/contracts';
+import {
+  StockStatusSchema,
+  fileableProductCategories,
+  type Category,
+  type FieldError,
+} from '@jeiger/contracts';
 import { z } from 'zod';
 
 /** What `POST` and `PATCH` on a product accept. `.strict()`, like the API's. */
@@ -166,4 +171,37 @@ export function productControlsWithErrors(
 ): readonly ProductControl[] {
   const named = new Set(fieldErrors.map((error) => productControlOf(error.path)));
   return PRODUCT_CONTROLS.filter((control) => named.has(control));
+}
+
+/** One option of the product editor's category box. */
+export interface CategoryOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+/**
+ * The category box's options (TASK-257b): the most specific categories only
+ * (`fileableProductCategories`), each labelled with its path ("Food & Drink ›
+ * Drinks"), after the empty choice.
+ *
+ * A product already filed somewhere no longer offered (a root that has kinds,
+ * a category since disabled) keeps that choice as an option worded by
+ * `tooBroad`, so saving its other boxes does not silently clear the category;
+ * the API checks a category only when it changes.
+ */
+export function productCategoryOptions(
+  categories: readonly Category[],
+  currentId: string | null,
+  tooBroad: (name: string) => string,
+): CategoryOption[] {
+  const fileable = fileableProductCategories(categories);
+  const options: CategoryOption[] = [
+    { value: '', label: '—' },
+    ...fileable.map((category) => ({ value: category.id, label: category.path.join(' › ') })),
+  ];
+  if (currentId !== null && !fileable.some((category) => category.id === currentId)) {
+    const current = categories.find((category) => category.id === currentId);
+    if (current !== undefined) options.push({ value: current.id, label: tooBroad(current.name) });
+  }
+  return options;
 }
