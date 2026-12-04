@@ -27,6 +27,8 @@ import { MAX_INTERVALS_PER_DAY, parseWeeklyHours, rowsForDay } from '@/lib/hours
 import {
   fromMinorUnits,
   parseProductForm,
+  productControlOf,
+  productControlsWithErrors,
   ProductWriteSchema,
   splitTags,
   toMinorUnits,
@@ -299,6 +301,58 @@ describe('product stock — the API vocabulary, worded in both languages', () =>
     expect(Object.keys(catalogue(locale).products.stockStatuses).toSorted()).toEqual(
       [...STOCK_STATUSES].toSorted(),
     );
+  });
+});
+
+function fieldError(path: string): { path: string; code: string; message: string } {
+  return { path, code: 'invalid', message: 'x' };
+}
+
+describe('product refusals — said on the box they are about', () => {
+  // The editor answered every refused save with a bare "Validation failed" and
+  // marked no box (prod, 2026-12-04).
+  it.each([
+    ['name', 'name'],
+    ['priceMinor', 'price'],
+    ['currency', 'currency'],
+    ['categoryId', 'categoryId'],
+    ['tags', 'tags'],
+    ['tags.3', 'tags'],
+    ['stockStatus', 'stockStatus'],
+    ['url', 'url'],
+    ['images.1', 'images'],
+  ])('puts %s on the %s box', (path, control) => {
+    expect(productControlOf(path)).toBe(control);
+  });
+
+  it('names no box for a path the form does not hold', () => {
+    expect(productControlOf('featured')).toBeNull();
+    expect(productControlOf('')).toBeNull();
+  });
+
+  it('lists each flagged box once, in form order', () => {
+    expect(
+      productControlsWithErrors([
+        fieldError('stockStatus'),
+        fieldError('tags.1'),
+        fieldError('tags.0'),
+        fieldError('name'),
+      ]),
+    ).toEqual(['name', 'tags', 'stockStatus']);
+  });
+
+  it('refuses a price nobody can read on the price box, rather than saving no price', () => {
+    const parsed = ProductWriteSchema.safeParse(
+      parseProductForm(form({ name: 'Loaf', price: 'abc' })),
+    );
+    expect(parsed.success).toBe(false);
+    expect(parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'))).toEqual([
+      'priceMinor',
+    ]);
+  });
+
+  it('still reads an empty price as no price', () => {
+    expect(parseProductForm(form({ name: 'Loaf', price: '' }))['priceMinor']).toBeNull();
   });
 });
 

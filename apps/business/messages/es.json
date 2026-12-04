@@ -258,6 +258,18 @@
       "out_of_stock": "Agotado",
       "preorder": "Preventa",
       "discontinued": "Descatalogado"
+    },
+    "errors": {
+      "summary": "Hay datos que corregir. Revisa los mensajes debajo de cada campo.",
+      "name": "Escribe un nombre para el producto.",
+      "description": "No se puede guardar esta descripción. Acórtala e inténtalo de nuevo.",
+      "price": "Escribe un precio como 12.50, o déjalo vacío.",
+      "currency": "Escribe un código de moneda de tres letras, como USD.",
+      "categoryId": "Elige una categoría de la lista.",
+      "tags": "Separa las etiquetas con comas. Cada una puede tener hasta 60 caracteres.",
+      "stockStatus": "Elige un estado de existencias de la lista.",
+      "url": "Escribe una dirección web completa que empiece por https://.",
+      "images": "No se pudo adjuntar una foto. Recarga la página y vuelve a subirla."
     }
   },
   "venue": {

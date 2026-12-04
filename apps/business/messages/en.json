@@ -258,6 +258,18 @@
       "out_of_stock": "Out of stock",
       "preorder": "Pre-order",
       "discontinued": "Discontinued"
+    },
+    "errors": {
+      "summary": "Some details need fixing. Check the messages under the boxes.",
+      "name": "Enter a name for the product.",
+      "description": "This description can't be saved. Shorten it and try again.",
+      "price": "Enter a price like 12.50, or leave it empty.",
+      "currency": "Enter a three-letter currency code, like USD.",
+      "categoryId": "Choose a category from the list.",
+      "tags": "Separate tags with commas. Each tag can be up to 60 characters.",
+      "stockStatus": "Choose a stock status from the list.",
+      "url": "Enter a full web address that starts with https://.",
+      "images": "A photo could not be attached. Reload the page and upload it again."
     }
   },
   "venue": {

@@ -32,7 +32,8 @@ import { IDLE, type ActionResult } from '@/actions/action-result';
 import { createProductAction, saveProductAction } from '@/actions/product.actions';
 import { FormMessage } from '@/components/form-message';
 import { MediaUploader } from '@/components/media/media-uploader';
-import { fromMinorUnits } from '@/lib/product-form';
+import { submitWithoutReset } from '@/lib/client/submit-without-reset';
+import { fromMinorUnits, productControlsWithErrors, type ProductControl } from '@/lib/product-form';
 import type { ProductView } from '@/lib/server/products';
 
 export function ProductEditor({
@@ -57,13 +58,47 @@ export function ProductEditor({
 
   const [images, setImages] = useState<readonly string[]>(product?.images ?? []);
 
+  // Each box a refusal names gets its own sentence; the line by the button
+  // then says to look at them rather than repeating the API's "Validation
+  // failed". A refusal naming no box keeps its own message (a blocked link, a
+  // name already in use).
+  const flagged =
+    state === undefined || state.ok ? [] : productControlsWithErrors(state.fieldErrors);
+  const errorFor = (control: ProductControl): string | undefined =>
+    flagged.includes(control) ? t(`errors.${control}`) : undefined;
+  const shown =
+    state !== undefined && !state.ok && flagged.length > 0
+      ? { ...state, message: t('errors.summary') }
+      : state;
+  const describe = (control: ProductControl) =>
+    errorFor(control) === undefined
+      ? {}
+      : { 'aria-invalid': true, 'aria-describedby': `product-${control}-error` };
+  const boxError = (control: ProductControl): React.JSX.Element | null => {
+    const message = errorFor(control);
+    return message === undefined ? null : (
+      <span id={`product-${control}-error`} role="alert" className="type-caption text-danger">
+        {message}
+      </span>
+    );
+  };
+
   return (
-    <form action={action} className="space-y-4">
+    // `onSubmit` rather than `action` alone: React 19 resets a `<form action>`
+    // once the action settles, a refusal included, which emptied every box the
+    // merchant had typed (prod, 2026-12-04). `action` stays for no script.
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-4">
       {csrfField}
       <input type="hidden" name="businessId" value={businessId} />
       {product === undefined ? null : <input type="hidden" name="productId" value={product.id} />}
 
-      <Input name="name" label={t('name')} required defaultValue={product?.name ?? ''} />
+      <Input
+        name="name"
+        label={t('name')}
+        required
+        defaultValue={product?.name ?? ''}
+        error={errorFor('name')}
+      />
 
       <label className="block space-y-1.5">
         <span className="type-label block">{t('description')}</span>
@@ -72,8 +107,10 @@ export function ProductEditor({
           rows={4}
           defaultValue={product?.description ?? ''}
           className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+          {...describe('description')}
         />
       </label>
+      {boxError('description')}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
@@ -82,6 +119,7 @@ export function ProductEditor({
           mono
           inputMode="decimal"
           defaultValue={fromMinorUnits(product?.priceMinor ?? null)}
+          error={errorFor('price')}
         />
         <Input
           name="currency"
@@ -89,6 +127,7 @@ export function ProductEditor({
           mono
           maxLength={3}
           defaultValue={product?.currency ?? ''}
+          error={errorFor('currency')}
         />
       </div>
 
@@ -100,13 +139,16 @@ export function ProductEditor({
           { value: '', label: '—' },
           ...categories.map((category) => ({ value: category.id, label: category.name })),
         ]}
+        {...describe('categoryId')}
       />
+      {boxError('categoryId')}
 
       <Input
         name="tags"
         label={t('tags')}
         hint={t('tagsHint')}
         defaultValue={(product?.tags ?? []).join(', ')}
+        error={errorFor('tags')}
       />
 
       <Select
@@ -117,9 +159,17 @@ export function ProductEditor({
           value,
           label: t(`stockStatuses.${value}`),
         }))}
+        {...describe('stockStatus')}
       />
+      {boxError('stockStatus')}
 
-      <Input name="url" label={t('url')} type="url" defaultValue={product?.url ?? ''} />
+      <Input
+        name="url"
+        label={t('url')}
+        type="url"
+        defaultValue={product?.url ?? ''}
+        error={errorFor('url')}
+      />
 
       {/*
        * The uploader exists only once the product does.
@@ -143,10 +193,11 @@ export function ProductEditor({
           {images.length === 0 ? null : (
             <p className="text-sm text-foreground-muted">{images.length}</p>
           )}
+          {boxError('images')}
         </div>
       )}
 
-      <FormMessage state={state} success={tApp('saved')} />
+      <FormMessage state={shown} success={tApp('saved')} />
       <Button type="submit" loading={pending}>
         {product === undefined ? t('new') : tApp('save')}
       </Button>

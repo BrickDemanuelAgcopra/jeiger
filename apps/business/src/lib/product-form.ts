@@ -21,7 +21,7 @@
  * every product whose price nobody filled in.
  */
 
-import { StockStatusSchema } from '@jeiger/contracts';
+import { StockStatusSchema, type FieldError } from '@jeiger/contracts';
 import { z } from 'zod';
 
 /** What `POST` and `PATCH` on a product accept. `.strict()`, like the API's. */
@@ -54,7 +54,13 @@ export function parseProductForm(form: FormData): Record<string, unknown> {
   if (form.has('description')) {
     write['description'] = emptyToNull(String(form.get('description') ?? ''));
   }
-  if (form.has('price')) write['priceMinor'] = toMinorUnits(String(form.get('price') ?? ''));
+  if (form.has('price')) {
+    const price = String(form.get('price') ?? '');
+    const minor = toMinorUnits(price);
+    // A box somebody typed into that is not a price is refused on the price
+    // box (`NaN` fails `z.int()` at `priceMinor`), never saved as "no price".
+    write['priceMinor'] = minor === null && price.trim().length > 0 ? Number.NaN : minor;
+  }
   if (form.has('currency')) {
     const currency = String(form.get('currency') ?? '')
       .trim()
@@ -122,4 +128,42 @@ export function splitTags(value: string): string[] {
 function emptyToNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
+}
+
+/**
+ * The editor's boxes, each worded by `products.errors.<control>`.
+ *
+ * A refusal names a body path — the API's `ValidationPipe` (`priceMinor`,
+ * `stockStatus`, `tags`) or the zod check above (`tags.0`, `images.1`) — and
+ * the form must say which box it was, in a sentence written for that box:
+ * the editor once answered every one of them with a bare "Validation failed".
+ */
+export const PRODUCT_CONTROLS = [
+  'name',
+  'description',
+  'price',
+  'currency',
+  'categoryId',
+  'tags',
+  'stockStatus',
+  'url',
+  'images',
+] as const;
+export type ProductControl = (typeof PRODUCT_CONTROLS)[number];
+
+/** `priceMinor` → `price`, `tags.2` → `tags`; a path no box holds → `null`. */
+export function productControlOf(path: string): ProductControl | null {
+  const head = path.split('.')[0] ?? '';
+  const control = head === 'priceMinor' ? 'price' : head;
+  return (PRODUCT_CONTROLS as readonly string[]).includes(control)
+    ? (control as ProductControl)
+    : null;
+}
+
+/** The boxes a refusal names, in form order. */
+export function productControlsWithErrors(
+  fieldErrors: readonly FieldError[],
+): readonly ProductControl[] {
+  const named = new Set(fieldErrors.map((error) => productControlOf(error.path)));
+  return PRODUCT_CONTROLS.filter((control) => named.has(control));
 }
