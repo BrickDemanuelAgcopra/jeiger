@@ -21,6 +21,7 @@
  * every product whose price nobody filled in.
  */
 
+import { StockStatusSchema } from '@jeiger/contracts';
 import { z } from 'zod';
 
 /** What `POST` and `PATCH` on a product accept. `.strict()`, like the API's. */
@@ -36,7 +37,10 @@ export const ProductWriteSchema = z
     categoryId: z.union([z.uuid(), z.null()]).optional(),
     tags: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
     images: z.array(z.uuid()).max(20).optional(),
-    stockStatus: z.enum(['in_stock', 'low_stock', 'out_of_stock', 'made_to_order']).optional(),
+    // The API's own vocabulary (`STOCK_STATUSES`), never a copy: a list of our own
+    // offered `low_stock` and `made_to_order`, which the API refused with a bare
+    // "Validation failed" on every save that chose them.
+    stockStatus: StockStatusSchema.optional(),
     url: z.union([z.url(), z.null()]).optional(),
   })
   .strict();

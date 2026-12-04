@@ -255,9 +255,9 @@
     },
     "stockStatuses": {
       "in_stock": "In stock",
-      "low_stock": "Low stock",
       "out_of_stock": "Out of stock",
-      "made_to_order": "Made to order"
+      "preorder": "Pre-order",
+      "discontinued": "Discontinued"
     }
   },
   "venue": {

@@ -255,9 +255,9 @@
     },
     "stockStatuses": {
       "in_stock": "En stock",
-      "low_stock": "Pocas unidades",
       "out_of_stock": "Agotado",
-      "made_to_order": "Bajo pedido"
+      "preorder": "Preventa",
+      "discontinued": "Descatalogado"
     }
   },
   "venue": {

@@ -25,7 +25,7 @@
 
 import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import type { Category } from '@jeiger/contracts';
+import { STOCK_STATUSES, type Category } from '@jeiger/contracts';
 import { Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
@@ -34,8 +34,6 @@ import { FormMessage } from '@/components/form-message';
 import { MediaUploader } from '@/components/media/media-uploader';
 import { fromMinorUnits } from '@/lib/product-form';
 import type { ProductView } from '@/lib/server/products';
-
-const STOCK_STATUSES = ['in_stock', 'low_stock', 'out_of_stock', 'made_to_order'] as const;
 
 export function ProductEditor({
   businessId,

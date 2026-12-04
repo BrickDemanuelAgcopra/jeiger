@@ -11,6 +11,10 @@
  * All four are pure, so all four are tested with no request and no network.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { STOCK_STATUSES } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -20,7 +24,13 @@ import {
   ServiceAreaFormSchema,
 } from '@/lib/listing-form';
 import { MAX_INTERVALS_PER_DAY, parseWeeklyHours, rowsForDay } from '@/lib/hours-form';
-import { fromMinorUnits, parseProductForm, splitTags, toMinorUnits } from '@/lib/product-form';
+import {
+  fromMinorUnits,
+  parseProductForm,
+  ProductWriteSchema,
+  splitTags,
+  toMinorUnits,
+} from '@/lib/product-form';
 import { parseVenueForm, splitDates, VenueFormSchema } from '@/lib/venue-form';
 
 function form(entries: Record<string, string | string[]>): FormData {
@@ -258,6 +268,37 @@ describe('parseProductForm', () => {
   it('keeps the image order the gallery editor produced', () => {
     const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
     expect(parseProductForm(form({ name: 'Loaf', images: ids }))['images']).toEqual(ids);
+  });
+});
+
+function catalogue(locale: string): { products: { stockStatuses: Record<string, string> } } {
+  return JSON.parse(
+    readFileSync(resolve(import.meta.dirname, `../../messages/${locale}.json`), 'utf8'),
+  );
+}
+
+describe('product stock — the API vocabulary, worded in both languages', () => {
+  // The editor once offered `low_stock` and `made_to_order`, which the API's
+  // `@IsIn(STOCK_STATUSES)` refused: every save choosing them answered a bare
+  // "Validation failed" and React emptied the form (prod, 2026-12-04).
+  it.each(STOCK_STATUSES)('accepts %s, the value the API accepts', (status) => {
+    const parsed = ProductWriteSchema.safeParse(
+      parseProductForm(form({ name: 'Loaf', stockStatus: status })),
+    );
+    expect(parsed.success).toBe(true);
+  });
+
+  it.each(['low_stock', 'made_to_order'])('refuses %s before any request', (status) => {
+    const parsed = ProductWriteSchema.safeParse(
+      parseProductForm(form({ name: 'Loaf', stockStatus: status })),
+    );
+    expect(parsed.success).toBe(false);
+  });
+
+  it.each(['en', 'es'])('labels exactly the API statuses in %s', (locale) => {
+    expect(Object.keys(catalogue(locale).products.stockStatuses).toSorted()).toEqual(
+      [...STOCK_STATUSES].toSorted(),
+    );
   });
 });
 
