@@ -8,6 +8,8 @@
 
   Files: `apps/business/src/components/products/product-editor.tsx`, `apps/business/src/lib/product-form.ts`, `apps/business/messages/en.json`, `apps/business/messages/es.json`, `apps/business/test/unit/forms.test.ts`. Verification: `pnpm --filter @jeiger/business typecheck` and `lint` clean, prettier clean, oxlint clean on the test file (suites run on CI, owner rule 2026-10-25).
 
+  CI run 47359204641 green on f283c680 (`forms.test.ts` 48 tests, the five new cases included). Released **v0.7.93** (deploy 47363848920 success). On prod, signed in as the merchant: the tamales' Stock box offers exactly In stock, Out of stock, Pre-order, Discontinued; Pre-order saved ("Saved") and the products list read "Pre-order"; set back to In stock, saved, and the list read "In stock".
+
   Not fixed here: the editor is still a plain `<form action>` (React 19 empties it on any refusal, P88e/TASK-195b), and an API 400's field errors are not drawn beside their box. Consumer visibility of the two products was not walked: Casa Lumbre is `removed`, so the public product reads answer 404 by design (`PUBLIC_BUSINESS_STATUSES`).
 
 Part: Part G
