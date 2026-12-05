@@ -1,0 +1,3 @@
+- [ ] TASK-259 · EVT-24 · EVT-2 · DATE-6 · CS-* · PRD §12 q1486 · **Set Up a Date opens its own Date form** (owner, 2026-12-04). A Date-specific first screen: the person first (a match, or a phone/email invite — the existing participant rules), when and where, who pays (split / I'll pay / let the RPS game decide — mapped onto the existing cost-share schemes, never a client-side price), an optional trusted contact for Share Date (`DATE-6`, the existing `date_shares`), a meet-in-public note; private, never listed, no capacity/RSVP fields; Date Mode gating unchanged. The edit and event pages label it a Date. **Acceptance:** web + phone; unit tests; Date journey e2e still green; CI run id green; walked on jeiger.com.
+
+Part: Part H

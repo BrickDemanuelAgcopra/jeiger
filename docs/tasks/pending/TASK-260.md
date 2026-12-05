@@ -1,0 +1,3 @@
+- [ ] TASK-260 · EVT-24 · EVT-23 · RSVP-1 · EVT-15 · PRD §12 q1486 · **Host a Party: Partiful parity, and its settings enforced** (owner, 2026-12-04). Add a date poll or TBD date, a theme/poster step (Canva / invitation style, `EVT-15`), address shown only to going guests, guests inviting mutuals (on/off, a cap), the shared photo album (existing guest uploads). Enforce capacity, waitlist (auto-promotion), plus-ones, approval, Maybe and RSVP close through `event_rsvp_settings`/`event_guests` so one rule decides; `event_occasions.details` keeps only shown fields. **Acceptance:** API unit + integration tests per enforced rule; web + phone forms; CI run id green; walked on jeiger.com.
+
+Part: Part H

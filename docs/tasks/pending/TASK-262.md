@@ -1,0 +1,3 @@
+- [ ] TASK-262 · EVT-24 · EVT-22 · TRN-* · PRD §12 q1486 · **A game books its court, lane or tee time, and records its scores** (owner, 2026-12-04). The game form offers the venue's bookable units for the slot (`EVT-22` hold + facility payment, split per player through cost share); `event_games.booking_id`; after the game, `event_game_results` (append-only, entered by host or players, confirmed by the other side); a competitive game's confirmed results may feed `tournament_ratings` through the tournament module's interface (q1486 open item decides friendly). **Acceptance:** API integration tests; web form + results panel; CI run id green; walked on jeiger.com.
+
+Part: Part H
