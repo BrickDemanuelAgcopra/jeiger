@@ -37,6 +37,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
+  GUEST_INVITES_DEFAULT,
   LISTED_RSVP_STATUSES,
   answerDraftOf,
   formatEventWhen,
@@ -45,6 +46,9 @@ import {
   registrationAnswersOf,
   type AnswerDraft,
   type CostShareView,
+  type DatePollView,
+  type EventVisibility,
+  type GameResultList,
   type FormAnswerValue,
   type DateShare,
   type EventState,
@@ -69,6 +73,12 @@ import {
 
 import { AdSlot } from '@/components/ads/AdSlot';
 import { OccasionDetails } from '@/components/OccasionDetails';
+import {
+  DatePollCard,
+  GameScoresCard,
+  GuestInviteCard,
+  VisibilityPanel,
+} from '@/components/events/OccasionExtras';
 import { RegistrationQuestions } from '@/components/events/RegistrationQuestions';
 import { EventShareQrPanel } from '@/components/events/EventShareQrPanel';
 import { ShareDatePanel } from '@/components/events/ShareDatePanel';
@@ -79,6 +89,7 @@ import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { isRefused, myWaitlistEntry, ticketTiers } from '@/lib/api/attendance';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
+import * as extras from '@/lib/api/event-occasion-extras';
 import { eventKindLabel } from '@/lib/create-kind';
 import { myFlagsOf } from '@/lib/api/flags';
 import { myInvitation } from '@/lib/api/invitations';
@@ -106,6 +117,11 @@ export default function EventScreen() {
   const [look, setLook] = useState<InvitationStyleView | null>(null);
   /** TASK-251b · a party's or a game's details; `null` for a plain event. */
   const [occasion, setOccasion] = useState<EventOccasionWrite | null>(null);
+  /** TASK-264 · `EVT-24`: who can find it (hosts), a poll, scores, a going guest's invites. */
+  const [visibility, setVisibility] = useState<EventVisibility | null>(null);
+  const [poll, setPoll] = useState<DatePollView | null>(null);
+  const [results, setResults] = useState<GameResultList | null>(null);
+  const [inviteCap, setInviteCap] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   /*
    * P100j · the registration form's answers, by question: Going, Maybe and a
@@ -169,11 +185,34 @@ export default function EventScreen() {
           : null,
       );
       // Never fatal: a party's details are an extra on the page.
-      setOccasion(
+      const details =
         next !== null && next.type === 'meetup'
           ? await Promise.resolve()
               .then(async () => events.occasion(next.id))
               .catch(() => null)
+          : null;
+      setOccasion(details);
+      // TASK-264: each extra is its own section, and a refusal hides only it.
+      const meetup = next !== null && next.type === 'meetup';
+      const [seen, dates, scores, myGuest] = await Promise.all([
+        meetup ? extras.visibility(next.id).catch(() => null) : null,
+        details?.occasion === 'party' && next !== null
+          ? extras.datePoll(next.id).catch(() => null)
+          : null,
+        details?.occasion === 'game' && next !== null
+          ? extras.gameResults(next.id).catch(() => null)
+          : null,
+        details?.occasion === 'party' && details.details.guestsCanInvite === true && next !== null
+          ? extras.myMeetupGuest(next.id).catch(() => null)
+          : null,
+      ]);
+      setVisibility(seen);
+      setPoll(dates);
+      setResults(scores);
+      setInviteCap(
+        details?.occasion === 'party' &&
+          (myGuest?.status === 'going' || myGuest?.status === 'approved')
+          ? (details.details.guestInviteMax ?? GUEST_INVITES_DEFAULT)
           : null,
       );
       setFailure(null);
@@ -329,6 +368,32 @@ export default function EventScreen() {
 
         {occasion === null || event === null ? null : (
           <OccasionDetails occasion={occasion} currency={event.currency} />
+        )}
+
+        {inviteCap === null ? null : <GuestInviteCard eventId={event.id} cap={inviteCap} />}
+        {poll === null ? null : (
+          <DatePollCard
+            key={poll.options.map((option) => String(option.mine)).join(',')}
+            poll={poll}
+            timeZone={event.timezone ?? 'UTC'}
+            onChanged={() => void read()}
+          />
+        )}
+        {results === null ? null : (
+          <GameScoresCard
+            eventId={event.id}
+            results={results}
+            competitive={occasion?.occasion === 'game' && occasion.details.competitive === true}
+            onChanged={() => void read()}
+          />
+        )}
+        {visibility === null ? null : (
+          <VisibilityPanel
+            key={visibility}
+            eventId={event.id}
+            saved={visibility}
+            onChanged={() => void read()}
+          />
         )}
 
         {/* The online bundle is `EventOnlineAccess`'s decision, already made by
