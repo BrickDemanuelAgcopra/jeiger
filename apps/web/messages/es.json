@@ -1183,6 +1183,23 @@
       "save": "Guardar quién puede encontrarlo",
       "saved": "Guardado."
     },
+    "results": {
+      "heading": "Resultados",
+      "friendlyNote": "Un partido amistoso: los resultados son por diversión y no cambian la puntuación de nadie.",
+      "competitiveNote": "Un partido competitivo: cuando otra persona confirma un resultado, cuenta para la puntuación de cada jugador.",
+      "none": "Aún no hay resultados.",
+      "round": "Ronda {round}",
+      "waiting": "Pendiente de confirmar",
+      "confirmed": "Confirmado",
+      "confirm": "Confirmar",
+      "enterLabel": "Anotar un resultado",
+      "roundLabel": "Ronda",
+      "sideA": "Lado A",
+      "scoreA": "Puntos",
+      "sideB": "Lado B",
+      "scoreB": "Puntos",
+      "enter": "Guardar el resultado"
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Cita",

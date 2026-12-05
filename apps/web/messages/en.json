@@ -1183,6 +1183,23 @@
       "save": "Save who can find it",
       "saved": "Saved."
     },
+    "results": {
+      "heading": "Scores",
+      "friendlyNote": "A friendly game: scores are for fun and move nobody's rating.",
+      "competitiveNote": "A competitive game: once somebody else confirms a score, it counts toward each player's rating.",
+      "none": "No scores yet.",
+      "round": "Round {round}",
+      "waiting": "Waiting for confirmation",
+      "confirmed": "Confirmed",
+      "confirm": "Confirm",
+      "enterLabel": "Enter a score",
+      "roundLabel": "Round",
+      "sideA": "Side A",
+      "scoreA": "Score",
+      "sideB": "Side B",
+      "scoreB": "Score",
+      "enter": "Save the score"
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Date",

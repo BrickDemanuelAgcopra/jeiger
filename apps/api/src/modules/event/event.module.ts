@@ -211,6 +211,9 @@ import { EventOccasionRow } from './occasion/event-occasion.entity.js';
 import { EventOccasionService } from './occasion/event-occasion.service.js';
 import { EventGuestListRegistry } from './access/event-guest-list.registry.js';
 import { EventVisibilityController } from './visibility/event-visibility.controller.js';
+import { EventGameResultsController } from './results/event-game-results.controller.js';
+import { EventGameResultsService } from './results/event-game-results.service.js';
+import { GameResultRatingsRegistry } from './results/game-result-ratings.port.js';
 import { EventVisibilityRow } from './visibility/event-visibility.entity.js';
 import { EventVisibilityService } from './visibility/event-visibility.service.js';
 import { EventVisibilityStore } from './visibility/event-visibility.store.js';
@@ -261,6 +264,7 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     EventVenueSetupController,
     EventOccasionController,
     EventVisibilityController,
+    EventGameResultsController,
     EventParticipantsController,
     // TASK-170 · `EVT-11`: the invitee picker, its own segment under `/events/:eventId`.
     InviteeSuggestionsController,
@@ -310,6 +314,9 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     EventVisibilityStore,
     EventVisibilityService,
     EventGuestListRegistry,
+    // TASK-262: a game's scores, and where the ratings register (TASK-262b).
+    EventGameResultsService,
+    GameResultRatingsRegistry,
     // P100b · `NET-1`: what a network event is, for every surface above (ADR-136).
     NetworkEventRules,
     EventCapabilities,
@@ -448,6 +455,7 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     // the rsvp module registers a private Meetup's guest list.
     EventVisibilityStore,
     EventGuestListRegistry,
+    GameResultRatingsRegistry,
   ],
 })
 export class EventModule {}

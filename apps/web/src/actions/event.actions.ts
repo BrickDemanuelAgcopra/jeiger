@@ -55,6 +55,7 @@ import {
   EventOccasionWriteSchema,
   EventVisibilitySchema,
   DEFAULT_VISIBILITY,
+  GameResultWriteSchema,
   gameGuestSettings,
   partyGuestSettings,
   type EventOccasionWrite,
@@ -1764,7 +1765,10 @@ export async function createOccasionEvent(
     );
   }
   revalidatePath('/events');
-  redirect(eventEditHref(createdId));
+  // TASK-262 (q1486): a game's next step is booking its court, lane or tee time.
+  redirect(
+    start.data.occasion === 'game' ? `${eventEditHref(createdId)}#venue` : eventEditHref(createdId),
+  );
 }
 
 /** TASK-251 · the occasion's details changed from its own page. */
@@ -2170,4 +2174,70 @@ export async function createDateEvent(
   }
   revalidatePath('/events');
   redirect(eventEditHref(createdId));
+}
+
+/* ------------------------------------------------------------ game results */
+
+/**
+ * TASK-262 (`EVT-24`, q1486): somebody playing enters a result — two sides and
+ * a score. The API refuses before the start and anybody not playing.
+ */
+export async function enterGameResult(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const whole = (name: string): number | string => {
+    const value = field(form, name) ?? '';
+    return /^\d+$/u.test(value) ? Number(value) : value;
+  };
+  const parsed = GameResultWriteSchema.safeParse({
+    round: whole('round'),
+    sides: [
+      { label: field(form, 'sideA') ?? '', userIds: [] },
+      { label: field(form, 'sideB') ?? '', userIds: [] },
+    ],
+    score: [whole('scoreA'), whole('scoreB')],
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'Check the sides and the score.');
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/results`,
+      body: parsed.data,
+      accessToken: guarded.token,
+    });
+  } catch (error) {
+    return fromApi(error, 'The result could not be saved.');
+  }
+  revalidateEvent(eventId);
+  return success(null);
+}
+
+/** TASK-262: confirm somebody else's result. */
+export async function confirmGameResult(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  const resultId = IdSchema.safeParse(field(form, 'resultId'));
+  if (eventId === null || !resultId.success) return failure('That result could not be found.');
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/results/${encodeURIComponent(resultId.data)}/confirm`,
+      accessToken: guarded.token,
+    });
+  } catch (error) {
+    return fromApi(error, 'The result could not be confirmed.');
+  }
+  revalidateEvent(eventId);
+  return success(null);
 }

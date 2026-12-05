@@ -37,6 +37,8 @@ import {
   EventVenueSetupSchema,
   EventOccasionViewSchema,
   EventVisibilityViewSchema,
+  GameResultListSchema,
+  type GameResultList,
   type EventVisibility,
   VenueHoldOptionsSchema,
   VenueFacilityPaymentSchema,
@@ -432,6 +434,19 @@ export async function eventOccasion(eventId: string): Promise<EventOccasionWrite
   try {
     const view = await readSignedIn(`${eventPath(eventId)}/occasion`, EventOccasionViewSchema);
     return view?.occasion ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-262: a friendly game's scores, and whether this viewer may enter one.
+ * `null` signed out, for anything but a game, or unreadable — the panel is an
+ * extra, never a reason for the page to fail.
+ */
+export async function gameResults(eventId: string): Promise<GameResultList | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/results`, GameResultListSchema);
   } catch {
     return null;
   }

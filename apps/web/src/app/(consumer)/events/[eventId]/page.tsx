@@ -75,6 +75,7 @@ import { eventDoorHref, eventWaitlistHref, myTicketHref } from '@/lib/attendance
 import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-form';
 import { OccasionSummary } from '@/components/events/occasion-summary';
 import { EventKindBadge } from '@/components/events/event-kind-badge';
+import { GameResultsPanel } from '@/components/events/game-results-panel';
 import { eventPreviewMetadata } from '@/lib/event-preview';
 import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
@@ -94,6 +95,7 @@ import {
   eventVenueBooking,
   eventVenueSetup,
   eventOccasion,
+  gameResults,
   eventInvitationStyle,
   eventView,
   myCohostInvitations,
@@ -274,6 +276,9 @@ export default async function EventPage({
   // rather than being told a party is a plain Meetup.
   const kind =
     event.type === 'meetup' && !signedIn ? null : createKindOf(event.type, occasion?.occasion);
+  // TASK-262 · `EVT-24`: a game's scores, for the people who can read them.
+  const results = kind === 'game' ? await gameResults(event.id) : null;
+  const competitive = occasion?.occasion === 'game' && occasion.details.competitive === true;
   const setupType = venueSetup?.venueTypeId === null ? null : (venueSetup?.type ?? null);
   const setupLines =
     setupType === null || venueSetup === null
@@ -757,6 +762,15 @@ export default async function EventPage({
           currency={event.currency}
           locale={locale}
           editHref={organizer ? `/events/${encodeURIComponent(event.id)}/occasion` : null}
+        />
+      )}
+
+      {results === null ? null : (
+        <GameResultsPanel
+          csrf={csrf}
+          eventId={event.id}
+          results={results}
+          competitive={competitive}
         />
       )}
 
