@@ -1134,6 +1134,40 @@
       "create": "Crear el Meetup",
       "nextStep": "Después: el lugar, las personas que invitas y cómo se reparte el coste."
     },
+    "dateCreate": {
+      "heading": "Organiza una cita",
+      "intro": "Dos personas, un plan. Di con quién es, cuándo y dónde, y cómo vais a pagar. Solo lo veis los dos.",
+      "formLabel": "Organiza una cita",
+      "whoHeading": "Con quién es",
+      "whoHint": "Su nombre y su correo, para que le llegue la invitación. También puedes añadirlo en el siguiente paso.",
+      "inviteeName": "Su nombre",
+      "inviteeEmail": "Su correo",
+      "with": "Una cita con {name}",
+      "whenHeading": "Cuándo y dónde",
+      "titleLabel": "El plan",
+      "titlePlaceholder": "Cena y un paseo junto al río",
+      "noteLabel": "Una nota para esa persona",
+      "noteHint": "Qué tienes en mente, o por qué este sitio.",
+      "payHeading": "Quién paga",
+      "payer": {
+        "split": "A medias",
+        "game": "Que decida el juego",
+        "later": "Decidirlo en el siguiente paso"
+      },
+      "payerHint": {
+        "split": "Cada uno paga la mitad.",
+        "game": "Una partida de piedra, papel o tijera al mejor de tres; quien pierde paga por los dos.",
+        "later": "Fija el reparto, con las partes exactas, después de crearla."
+      },
+      "safetyHeading": "Quedar con seguridad",
+      "safety": {
+        "public": "En una primera cita, quedad en un sitio público y llega por tu cuenta.",
+        "share": "Cuando la cita esté confirmada, Compartir cita envía la hora, el lugar y con quién quedas a alguien de confianza.",
+        "private": "Esta cita nunca aparece en listas: solo la veis los dos."
+      },
+      "create": "Organizar la cita",
+      "nextStep": "Después: la reserva del lugar y el envío de la invitación."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Cita",

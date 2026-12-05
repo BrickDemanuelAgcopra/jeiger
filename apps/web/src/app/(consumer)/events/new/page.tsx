@@ -53,6 +53,7 @@ import {
   type EventType,
 } from '@jeiger/contracts';
 
+import { DateCreateForm } from '@/components/events/date-create-form';
 import { MeetupCreateForm } from '@/components/events/meetup-create-form';
 import { NewEventForm } from '@/components/events/new-event-form';
 import { OccasionForm } from '@/components/events/occasion-form';
@@ -163,6 +164,29 @@ export default async function NewEventPage({
           venueName={draftVenue?.name ?? theme[0]?.name ?? null}
           currency={draft.currency}
           currencyDigits={currencyDigits(draft.currency)}
+        />
+      </div>
+    );
+  }
+
+  // TASK-259 · `EVT-24`: Set Up a Date opens the Date's own first screen.
+  if (draft !== null && draft.type === 'date' && kinds.includes('date')) {
+    const [tDate, timezone] = await Promise.all([
+      getTranslations('events.dateCreate'),
+      getTimeZone(),
+    ]);
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1 className="type-h1 text-pretty">{tDate('heading')}</h1>
+          <p className="text-foreground-muted">{tDate('intro')}</p>
+        </div>
+        <DateCreateForm
+          csrf={csrf}
+          draftId={draft.id}
+          timezone={timezone}
+          venueName={draftVenue?.name ?? theme[0]?.name ?? null}
+          matchName={draft.match == null ? null : (draft.match.displayName ?? t('yourMatch'))}
         />
       </div>
     );

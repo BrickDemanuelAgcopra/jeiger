@@ -39,7 +39,28 @@ import { DateTimeField } from '@/components/forms/DateTimeField';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { ApiError } from '@/lib/api/client';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
-import { createEvent, eventDraft, formRules, patchEvent } from '@/lib/api/events';
+import {
+  createEvent,
+  eventDraft,
+  formRules,
+  participants,
+  patchEvent,
+  schemes,
+  setCostShare,
+} from '@/lib/api/events';
+
+/** TASK-259: who pays a Date, and the scheme each answer asks for. */
+const DATE_PAYERS = [
+  { value: 'split', label: 'Split it evenly', hint: 'Each of you pays half.' },
+  {
+    value: 'game',
+    label: 'Let the game decide',
+    hint: 'Best of three Rock-Paper-Scissors; the loser pays for both.',
+  },
+  { value: 'later', label: 'Decide on the next step', hint: 'Set the exact shares after.' },
+] as const;
+type DatePayer = (typeof DATE_PAYERS)[number]['value'];
+const PAYER_SCHEMES = { split: 'FIFTY_FIFTY', game: 'RPS_CHALLENGE' } as const;
 
 /** The phone's own zone, which the Meetup's start is read in. */
 function deviceZone(): string {
@@ -71,6 +92,10 @@ export default function NewEventScreen() {
   const [duration, setDuration] = useState('120');
   const [description, setDescription] = useState('');
   const meetupScreen = draft?.type === 'meetup';
+  // TASK-259 · `EVT-24`: a Date from a card asks the same, plus who pays.
+  const dateScreen = draft?.type === 'date';
+  const detailScreen = meetupScreen || dateScreen;
+  const [payer, setPayer] = useState<DatePayer>('split');
 
   useEffect(() => {
     void (async () => {
@@ -98,7 +123,7 @@ export default function NewEventScreen() {
     const zone = deviceZone();
     let startsAt: string | undefined;
     const minutes = Number(duration);
-    if (meetupScreen) {
+    if (detailScreen) {
       startsAt = when === null ? undefined : zonedLocalToIso(when, zone);
       const problems: Record<string, string> = {};
       if (startsAt === undefined) problems['startsAt'] = 'Pick a date and a start time.';
@@ -117,13 +142,23 @@ export default function NewEventScreen() {
         title: title.trim(),
         ...(draftId === undefined ? {} : { draftId }),
       });
-      if (meetupScreen && startsAt !== undefined) {
+      if (detailScreen && startsAt !== undefined) {
         await patchEvent(created.id, {
           startsAt,
           durationMin: minutes,
           timezone: zone,
           ...(description.trim().length === 0 ? {} : { description: description.trim() }),
         });
+      }
+      if (dateScreen && payer !== 'later') {
+        const scheme = PAYER_SCHEMES[payer];
+        const [offered, people] = await Promise.all([
+          schemes(created.id),
+          participants(created.id),
+        ]);
+        if (people.length > 0 && offered.some((option) => option.code === scheme)) {
+          await setCostShare(created.id, { eventType: 'date', scheme });
+        }
       }
       // Replace rather than push: going "back" to a create screen that has
       // already created something would make a second event.
@@ -134,7 +169,7 @@ export default function NewEventScreen() {
     } finally {
       setBusy(false);
     }
-  }, [description, draftId, duration, meetupScreen, title, type, when]);
+  }, [dateScreen, description, detailScreen, draftId, duration, payer, title, type, when]);
 
   return (
     <Screen scroll insetBottom testID="new-event-screen">
@@ -142,14 +177,18 @@ export default function NewEventScreen() {
         title={
           meetupScreen
             ? 'Create a Meetup'
-            : draft === null
-              ? 'New event'
-              : 'New event from a product'
+            : dateScreen
+              ? 'Set up a date'
+              : draft === null
+                ? 'New event'
+                : 'New event from a product'
         }
         subtitle={
           meetupScreen
             ? 'What it is, when it happens; people and the venue come next'
-            : 'Name it, and the rest comes next'
+            : dateScreen
+              ? 'Two people, one plan; only the two of you see it'
+              : 'Name it, and the rest comes next'
         }
       />
 
@@ -192,7 +231,7 @@ export default function NewEventScreen() {
         )}
 
         <Input
-          label={meetupScreen ? 'Meetup name' : 'Title'}
+          label={meetupScreen ? 'Meetup name' : dateScreen ? 'The plan' : 'Title'}
           placeholder={meetupScreen ? 'Saturday morning coffee walk' : 'Dinner at the Anchor'}
           value={title}
           onChangeText={setTitle}
@@ -202,7 +241,7 @@ export default function NewEventScreen() {
           testID="new-event-title"
         />
 
-        {meetupScreen ? (
+        {detailScreen ? (
           <>
             <DateTimeField
               label="Starts"
@@ -221,7 +260,7 @@ export default function NewEventScreen() {
               testID="new-meetup-duration"
             />
             <Input
-              label="What will you do?"
+              label={dateScreen ? 'A note to them' : 'What will you do?'}
               value={description}
               onChangeText={setDescription}
               multiline
@@ -232,6 +271,28 @@ export default function NewEventScreen() {
           </>
         ) : null}
 
+        {dateScreen ? (
+          <>
+            <Radio<DatePayer>
+              label="Who pays"
+              options={DATE_PAYERS.map((option) => ({
+                value: option.value,
+                label: option.label,
+                description: option.hint,
+              }))}
+              value={payer}
+              onChange={setPayer}
+              testID="new-date-payer"
+            />
+            <GlassSurface testID="new-date-safety">
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                Meet somewhere public for a first date. Once it is confirmed, Share Date sends its
+                time, place and who you are meeting to someone you trust.
+              </Text>
+            </GlassSurface>
+          </>
+        ) : null}
+
         <Button
           fullWidth
           onPress={() => void create()}
@@ -239,7 +300,7 @@ export default function NewEventScreen() {
           disabled={busy || title.trim().length === 0}
           testID="new-event-submit"
         >
-          {meetupScreen ? 'Create the Meetup' : 'Continue'}
+          {meetupScreen ? 'Create the Meetup' : dateScreen ? 'Set up the date' : 'Continue'}
         </Button>
       </View>
     </Screen>

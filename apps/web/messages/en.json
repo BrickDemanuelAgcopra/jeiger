@@ -1134,6 +1134,40 @@
       "create": "Create the Meetup",
       "nextStep": "Next: the venue, the people you invite and how the cost is shared."
     },
+    "dateCreate": {
+      "heading": "Set up a date",
+      "intro": "Two people, one plan. Say who it is with, when and where, and how you will pay. Only the two of you see it.",
+      "formLabel": "Set up a date",
+      "whoHeading": "Who it is with",
+      "whoHint": "Their name and email, so the invitation reaches them. You can also add them on the next step.",
+      "inviteeName": "Their name",
+      "inviteeEmail": "Their email",
+      "with": "A date with {name}",
+      "whenHeading": "When and where",
+      "titleLabel": "The plan",
+      "titlePlaceholder": "Dinner and a walk by the river",
+      "noteLabel": "A note to them",
+      "noteHint": "What you have in mind, or why this place.",
+      "payHeading": "Who pays",
+      "payer": {
+        "split": "Split it evenly",
+        "game": "Let the game decide",
+        "later": "Decide on the next step"
+      },
+      "payerHint": {
+        "split": "Each of you pays half.",
+        "game": "A best-of-three Rock-Paper-Scissors game; the loser pays for both.",
+        "later": "Set the split, with the exact shares, after you create it."
+      },
+      "safetyHeading": "Meeting safely",
+      "safety": {
+        "public": "Meet somewhere public for a first date, and get there on your own.",
+        "share": "Once the date is confirmed, Share Date sends its time, place and who you are meeting to someone you trust.",
+        "private": "This date is never listed: only the two of you see it."
+      },
+      "create": "Set up the date",
+      "nextStep": "Next: the venue booking, then send the invitation."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Date",

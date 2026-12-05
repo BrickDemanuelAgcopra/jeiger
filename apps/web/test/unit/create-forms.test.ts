@@ -1,6 +1,8 @@
 /**
- * TASK-258 (`EVT-24`, PRD §12 q1486): Create Meetup Event's own first screen
- * (`createMeetupEvent`). Every box is judged before anything is created; the
+ * TASK-258 / TASK-259 (`EVT-24`, PRD §12 q1486): the Meetup's and the Date's own
+ * first screens (`createMeetupEvent`, `createDateEvent`).
+ *
+ * Meetup: Every box is judged before anything is created; the
  * Meetup is made from the card's draft, given its start, length, description
  * and topics, and — where "who can come" was drawn — its RSVP settings, with the
  * stored options the form does not draw sent back unchanged.
@@ -41,8 +43,17 @@ vi.mock('@/lib/server/api-client', async () => {
   return { ApiError: actual.ApiError, apiFetch: (...args: unknown[]) => apiFetch(...args) };
 });
 
+const eventSchemes = vi.fn();
+const eventParticipants = vi.fn();
+vi.mock('@/lib/server/events', () => ({
+  eventDraft: vi.fn(),
+  eventView: vi.fn(),
+  eventSchemes: (...args: unknown[]) => eventSchemes(...args),
+  eventParticipants: (...args: unknown[]) => eventParticipants(...args),
+}));
+
 const { ApiError } = await import('@/lib/server/api-client');
-const { createMeetupEvent } = await import('@/actions/event.actions');
+const { createDateEvent, createMeetupEvent } = await import('@/actions/event.actions');
 
 const EVENT = '5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11';
 const SAM = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f';
@@ -232,5 +243,80 @@ describe('createMeetupEvent', () => {
     const result = await createMeetupEvent(undefined, form(START));
     expect(result).toMatchObject({ ok: false });
     expect(result.ok ? '' : result.message).toMatch(/created, but some details were not saved/u);
+  });
+});
+
+describe('createDateEvent', () => {
+  const DATE_START = { ...START, title: 'Dinner by the river', topicIds: [], payer: 'split' };
+  const scheme = (code: string) => ({ code });
+
+  beforeEach(() => {
+    eventSchemes.mockReset();
+    eventParticipants.mockReset();
+  });
+
+  it('creates the Date and splits it evenly when the scheme is offered', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValue(undefined);
+    eventSchemes.mockResolvedValue([scheme('FIFTY_FIFTY'), scheme('RPS_CHALLENGE')]);
+    eventParticipants.mockResolvedValue([{ id: SAM }]);
+    const { topicIds: _topics, ...body } = DATE_START;
+    await expect(createDateEvent(undefined, form(body))).rejects.toThrow('NEXT_REDIRECT');
+    const calls = apiFetch.mock.calls.map(
+      (call) => call[0] as { method?: string; path: string; body?: unknown },
+    );
+    expect(calls[0]).toMatchObject({ method: 'POST', path: '/events', body: { type: 'date' } });
+    expect(calls[1]).toMatchObject({
+      method: 'PATCH',
+      body: { startsAt: '2027-03-06T10:00:00.000Z' },
+    });
+    expect(calls[2]).toEqual(
+      expect.objectContaining({
+        method: 'PUT',
+        path: `/events/${EVENT}/cost-share`,
+        body: { eventType: 'date', scheme: 'FIFTY_FIFTY' },
+      }),
+    );
+  });
+
+  it('adds the person it is with when no match was named', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValue(undefined);
+    eventSchemes.mockResolvedValue([scheme('RPS_CHALLENGE')]);
+    eventParticipants.mockResolvedValue([{ id: SAM }]);
+    const { topicIds: _topics, ...body } = DATE_START;
+    await expect(
+      createDateEvent(
+        undefined,
+        form({ ...body, payer: 'game', inviteeName: 'Ada', inviteeEmail: 'ada@example.com' }),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT');
+    const calls = apiFetch.mock.calls.map(
+      (call) => call[0] as { method?: string; path: string; body?: unknown },
+    );
+    expect(calls[2]).toMatchObject({
+      method: 'POST',
+      path: `/events/${EVENT}/participants`,
+      body: { name: 'Ada', email: 'ada@example.com' },
+    });
+    expect(calls[3]).toMatchObject({ body: { eventType: 'date', scheme: 'RPS_CHALLENGE' } });
+  });
+
+  it('sets no scheme the organizer is not offered', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValue(undefined);
+    eventSchemes.mockResolvedValue([scheme('FIFTY_FIFTY')]);
+    eventParticipants.mockResolvedValue([{ id: SAM }]);
+    const { topicIds: _topics, ...body } = DATE_START;
+    await expect(createDateEvent(undefined, form({ ...body, payer: 'game' }))).rejects.toThrow(
+      'NEXT_REDIRECT',
+    );
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses a name without an email before creating anything', async () => {
+    const { topicIds: _topics, ...body } = DATE_START;
+    const result = await createDateEvent(undefined, form({ ...body, inviteeName: 'Ada' }));
+    expect(result.ok ? [] : result.fieldErrors.map((error) => error.path)).toContain(
+      'inviteeEmail',
+    );
+    expect(apiFetch).not.toHaveBeenCalled();
   });
 });

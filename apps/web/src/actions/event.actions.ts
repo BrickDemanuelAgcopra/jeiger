@@ -86,7 +86,7 @@ import { eventEditHref, eventHref, parseMajorToMinor, zonedLocalToIso } from '@/
 import { participantFieldErrors, participantPhoneOf } from '@/lib/participant-form';
 import { occasionDetailsFromForm, occasionFieldPath, formValues } from '@/lib/occasion-form';
 import { answerPathOf } from '@/lib/registration-answers';
-import { eventDraft, eventView } from '@/lib/server/events';
+import { eventDraft, eventParticipants, eventSchemes, eventView } from '@/lib/server/events';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
@@ -1940,6 +1940,142 @@ export async function createMeetupEvent(
     return fromApi(
       error,
       'The event was created, but some details were not saved. Open it from My events to finish.',
+    );
+  }
+  revalidatePath('/events');
+  redirect(eventEditHref(createdId));
+}
+
+/* ------------------------------------------------------------ Date create */
+
+const DATE_PAYERS = ['split', 'game', 'later'] as const;
+
+const DateStartSchema = z
+  .object({
+    draftId: IdSchema,
+    title: z.string().trim().min(1).max(500),
+    durationMin: z.coerce.number().int().min(15).max(10_080),
+    description: z.string().max(100_000).optional(),
+    payer: z.enum(DATE_PAYERS),
+  })
+  .strict();
+
+const DateInviteeSchema = z
+  .object({ name: z.string().trim().min(1).max(120), email: z.email().max(254) })
+  .strict();
+
+/** The scheme each "who pays" answer asks for; `later` sets none. */
+const DATE_PAYER_SCHEMES = { split: 'FIFTY_FIFTY', game: 'RPS_CHALLENGE' } as const;
+
+/**
+ * Set Up a Date's own first screen — TASK-259 (`EVT-24`, `EVT-2`, `DATE-6`;
+ * PRD §12 q1486). One form makes the Date Event from the card's draft (the
+ * match it was suggested for becomes its participant on the API), gives it a
+ * start, a length and a note, adds the person it is with when no match was
+ * named, and — once there are two people — applies who pays: split evenly
+ * (`FIFTY_FIFTY`) or let the game decide (`RPS_CHALLENGE`), each only when
+ * `GET …/cost-share/schemes` offers it to this organizer. Every box is judged
+ * before anything is created.
+ */
+export async function createDateEvent(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const start = DateStartSchema.safeParse({
+    draftId: field(form, 'draftId'),
+    title: field(form, 'title') ?? '',
+    durationMin: field(form, 'durationMin'),
+    description: field(form, 'description'),
+    payer: field(form, 'payer') ?? 'later',
+  });
+  if (!start.success) return fromZod(start.error, 'Check the highlighted details.');
+
+  const date = field(form, 'date');
+  const time = field(form, 'time');
+  const timezone = field(form, 'timezone');
+  const startsAt =
+    date === undefined || time === undefined || timezone === undefined
+      ? undefined
+      : zonedLocalToIso({ date, time }, timezone);
+  if (startsAt === undefined || timezone === undefined) {
+    return failure('Pick a date and a start time.', {
+      fieldErrors: [{ path: 'date', code: 'invalid', message: 'Pick a date and a start time.' }],
+    });
+  }
+
+  // The person it is with, when the draft names no match: both boxes or neither.
+  const inviteeName = field(form, 'inviteeName');
+  const inviteeEmail = field(form, 'inviteeEmail');
+  let invitee: z.infer<typeof DateInviteeSchema> | null = null;
+  if (inviteeName !== undefined || inviteeEmail !== undefined) {
+    const parsed = DateInviteeSchema.safeParse({
+      name: inviteeName ?? '',
+      email: inviteeEmail ?? '',
+    });
+    if (!parsed.success) {
+      const path = inviteeName === undefined ? 'inviteeName' : 'inviteeEmail';
+      const message =
+        path === 'inviteeName' ? 'Say who the date is with.' : 'Enter their email address.';
+      return failure(message, { fieldErrors: [{ path, code: 'invalid', message }] });
+    }
+    invitee = parsed.data;
+  }
+
+  let createdId: string;
+  try {
+    const created = OrganizerEventSchema.parse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'POST',
+        path: '/events',
+        body: { type: 'date', title: start.data.title, draftId: start.data.draftId },
+        accessToken: guarded.token,
+      }),
+    );
+    createdId = created.id;
+  } catch (error) {
+    return fromApi(error, 'The date could not be created.');
+  }
+
+  try {
+    await patchEvent(guarded.token, createdId, {
+      startsAt,
+      durationMin: start.data.durationMin,
+      timezone,
+      ...(start.data.description === undefined ? {} : { description: start.data.description }),
+    });
+    if (invitee !== null) {
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'POST',
+        path: `${eventPath(createdId)}/participants`,
+        body: invitee,
+        accessToken: guarded.token,
+      });
+    }
+    const payer = start.data.payer;
+    if (payer !== 'later') {
+      const scheme = DATE_PAYER_SCHEMES[payer];
+      const offered = await eventSchemes(createdId);
+      const people = await eventParticipants(createdId);
+      if (people.length > 0 && offered.some((option) => option.code === scheme)) {
+        await apiFetch<unknown>({
+          forward: await forwardedFromHeaders(),
+          method: 'PUT',
+          path: `${eventPath(createdId)}/cost-share`,
+          body: { eventType: 'date', scheme },
+          accessToken: guarded.token,
+        });
+      }
+    }
+  } catch (error) {
+    revalidatePath('/events');
+    return fromApi(
+      error,
+      'The date was created, but some details were not saved. Open it from My events to finish.',
     );
   }
   revalidatePath('/events');

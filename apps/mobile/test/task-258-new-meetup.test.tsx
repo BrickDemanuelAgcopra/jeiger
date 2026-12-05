@@ -2,7 +2,8 @@
  * TASK-258 (`EVT-24`, PRD §12 q1486) on the phone — `app/events/new.tsx`. A
  * Meetup draft from a card opens Create Meetup Event's own screen: a name, a
  * start, a length and a description, and nothing is created until a start is
- * picked. Any other draft keeps the title-only step.
+ * picked; a Date draft (TASK-259) adds who pays and the safety notes. With no
+ * draft the title-only step stays.
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -16,6 +17,9 @@ const mockEvents = {
   eventDraft: jest.fn(),
   formRules: jest.fn(),
   patchEvent: jest.fn(),
+  participants: jest.fn(),
+  schemes: jest.fn(),
+  setCostShare: jest.fn(),
 };
 
 jest.mock('expo-router', () => ({
@@ -31,6 +35,9 @@ jest.mock('@/lib/api/events', () => ({
   eventDraft: (...a: unknown[]) => mockEvents.eventDraft(...a),
   formRules: (...a: unknown[]) => mockEvents.formRules(...a),
   patchEvent: (...a: unknown[]) => mockEvents.patchEvent(...a),
+  participants: (...a: unknown[]) => mockEvents.participants(...a),
+  schemes: (...a: unknown[]) => mockEvents.schemes(...a),
+  setCostShare: (...a: unknown[]) => mockEvents.setCostShare(...a),
 }));
 
 beforeEach(() => {
@@ -64,20 +71,26 @@ describe('new event from a Meetup card (TASK-258)', () => {
     expect(mockEvents.createEvent).not.toHaveBeenCalled();
   });
 
-  it('keeps the title-only step for a Date draft', async () => {
+  it("draws the Date's own screen with who pays (TASK-259)", async () => {
     mockEvents.eventDraft.mockResolvedValue({ id: 'draft-1', type: 'date', venueBusinessId: null });
+    await draw();
+    expect(await screen.findByText('Set up a date')).toBeTruthy();
+    expect(screen.getByTestId('new-date-payer')).toBeTruthy();
+    expect(screen.getByTestId('new-date-safety')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('new-event-title'), 'Dinner');
+    await fireEvent.press(screen.getByTestId('new-event-submit'));
+    expect(await screen.findByText('Pick a date and a start time.')).toBeTruthy();
+    expect(mockEvents.createEvent).not.toHaveBeenCalled();
+  });
+
+  it('keeps the title-only step with no draft', async () => {
+    mockEvents.eventDraft.mockResolvedValue(null);
     await draw();
     await waitFor(() => expect(mockEvents.eventDraft).toHaveBeenCalled());
     expect(screen.queryByTestId('new-meetup-duration')).toBeNull();
     await fireEvent.changeText(screen.getByTestId('new-event-title'), 'Dinner');
     await fireEvent.press(screen.getByTestId('new-event-submit'));
-    await waitFor(() =>
-      expect(mockEvents.createEvent).toHaveBeenCalledWith({
-        type: 'date',
-        title: 'Dinner',
-        draftId: 'draft-1',
-      }),
-    );
+    await waitFor(() => expect(mockEvents.createEvent).toHaveBeenCalled());
     expect(mockEvents.patchEvent).not.toHaveBeenCalled();
     expect(mockRouter.replace).toHaveBeenCalledWith('/events/event-1/edit');
   });

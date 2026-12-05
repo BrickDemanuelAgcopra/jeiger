@@ -63,19 +63,28 @@ export async function pickFromCardOnceDecided(
 
 /**
  * From `/events/new?draft=`, make the event and land on its edit page —
- * TASK-258 (`EVT-24`): a Meetup draft opens Create Meetup Event's own screen
- * (a name, a date and a start), any other draft the title-only step.
+ * TASK-258/259 (`EVT-24`): a Meetup draft opens Create Meetup Event's own
+ * screen and a Date draft Set Up a Date's (each filled with the least it needs;
+ * the Date leaves who pays to the next step, as before), anything else the
+ * title-only step.
  */
 export async function continueFromDraft(page: Page, title: string): Promise<void> {
   const meetup = page.getByRole('form', { name: 'Create a Meetup' });
+  const date = page.getByRole('form', { name: 'Set up a date' });
   const plain = page.getByLabel('Title', { exact: true });
-  await expect(meetup.or(plain).first()).toBeVisible({ timeout: 30_000 });
+  await expect(meetup.or(date).or(plain).first()).toBeVisible({ timeout: 30_000 });
+  const day = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
   if (await meetup.isVisible()) {
-    const day = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
     await meetup.getByLabel('Meetup name').fill(title);
     await meetup.getByLabel('Date', { exact: true }).fill(day);
     await meetup.getByLabel('Start time').fill('18:00');
     await meetup.getByRole('button', { name: 'Create the Meetup' }).click();
+  } else if (await date.isVisible()) {
+    await date.getByLabel('The plan').fill(title);
+    await date.getByLabel('Date', { exact: true }).fill(day);
+    await date.getByLabel('Start time').fill('19:00');
+    await date.getByLabel('Decide on the next step').check();
+    await date.getByRole('button', { name: 'Set up the date' }).click();
   } else {
     await plain.fill(title);
     await page.getByRole('button', { name: 'Continue' }).click();
