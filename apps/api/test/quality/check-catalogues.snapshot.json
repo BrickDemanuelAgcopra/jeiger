@@ -938,5 +938,6 @@
     "disqualified"
   ],
   "MATCH_OUTCOMES": ["played", "forfeit", "retired", "walkover"],
-  "RULESET_STATUSES": ["draft", "published", "retired"]
+  "RULESET_STATUSES": ["draft", "published", "retired"],
+  "EVENT_VISIBILITIES": ["public", "unlisted", "private"]
 }

@@ -85,7 +85,8 @@ describe('entering a result (TASK-262)', () => {
   });
 
   it('refuses before the start, a stranger, and a party', async () => {
-    await expect(build().service.enter(PLAYER, 'e', write as never, START)).rejects.toThrow(
+    const before = new Date(START.getTime() - 60_000);
+    await expect(build().service.enter(PLAYER, 'e', write as never, before)).rejects.toThrow(
       /once the game has started/u,
     );
     await expect(build().service.enter(STRANGER, 'e', write as never, AFTER)).rejects.toThrow();

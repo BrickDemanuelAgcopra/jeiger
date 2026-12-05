@@ -476,10 +476,16 @@ export class MeetupGuestService {
       });
       if (!decision.allowed) throw capability('registration.forms', decision);
     }
+    // A deadline not sent keeps the saved one, pulled back to the start when the
+    // start has since moved earlier (TASK-258: a Meetup's settings now exist from
+    // its first screen, before its organizer settles the time).
+    const kept = existing?.closesAt ?? null;
     const closesAt =
-      write.closesAt === undefined
-        ? (existing?.closesAt ?? event.startsAt)
-        : new Date(write.closesAt);
+      write.closesAt !== undefined
+        ? new Date(write.closesAt)
+        : kept !== null && event.startsAt !== null && kept.getTime() > event.startsAt.getTime()
+          ? event.startsAt
+          : (kept ?? event.startsAt);
     if (closesAt === null) {
       throw new RsvpRejectedError('invalid', 'Give the event a start, or RSVPs a deadline.', {
         field: 'closesAt',

@@ -169,6 +169,26 @@ export default async function NewEventPage({
     );
   }
 
+  // The Theme the card carried, and the kind, shown above each kind's own form.
+  const themePanel =
+    theme.length === 0 ? null : (
+      <section aria-labelledby="theme-heading" className={glassPanel()}>
+        <h2 id="theme-heading" className="type-h3">
+          {t('themeHeading')}
+        </h2>
+        <ul className="flex flex-col gap-1 text-sm" data-testid="draft-theme">
+          {theme.map((product) => (
+            <li key={product.id}>
+              <span className="font-semibold">{product.name}</span>
+              {product.priceMinor === null
+                ? null
+                : ` · ${formatMoney(product.priceMinor, product.currency, locale)}`}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+
   // TASK-259 · `EVT-24`: Set Up a Date opens the Date's own first screen.
   if (draft !== null && draft.type === 'date' && kinds.includes('date')) {
     const [tDate, timezone] = await Promise.all([
@@ -180,7 +200,11 @@ export default async function NewEventPage({
         <div className="flex flex-col gap-2">
           <h1 className="type-h1 text-pretty">{tDate('heading')}</h1>
           <p className="text-foreground-muted">{tDate('intro')}</p>
+          <p className="type-caption text-foreground-muted">
+            <span data-testid="event-kind">{t('type.date')}</span>
+          </p>
         </div>
+        {themePanel}
         <DateCreateForm
           csrf={csrf}
           draftId={draft.id}
@@ -206,7 +230,11 @@ export default async function NewEventPage({
         <div className="flex flex-col gap-2">
           <h1 className="type-h1 text-pretty">{tMeetup('heading')}</h1>
           <p className="text-foreground-muted">{tMeetup('intro')}</p>
+          <p className="type-caption text-foreground-muted">
+            <span data-testid="event-kind">{t('type.meetup')}</span>
+          </p>
         </div>
+        {themePanel}
         <MeetupCreateForm
           csrf={csrf}
           draftId={draft.id}

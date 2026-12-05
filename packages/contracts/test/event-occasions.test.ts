@@ -73,8 +73,13 @@ describe('the venue entries', () => {
 
   it('gives every sport a family', () => {
     for (const sport of GAME_SPORTS) {
-      expect(['racket', 'team', 'golf', 'other']).toContain(sportFamilyOf(sport));
+      expect(['racket', 'team', 'golf', 'bowling', 'other']).toContain(sportFamilyOf(sport));
     }
+  });
+
+  it('gives bowling its own family (TASK-261)', () => {
+    expect(sportFamilyOf('bowling')).toBe('bowling');
+    expect(sportFamilyOf('billiards')).toBe('other');
   });
 });
 
