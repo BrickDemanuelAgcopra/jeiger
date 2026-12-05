@@ -10,7 +10,7 @@
  * server decides both (`mayEnter`, `mayConfirm`); a refusal keeps the boxes.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Badge, Button, Icon, Input } from '@jeiger/ui';
@@ -71,7 +71,15 @@ export function GameResultsPanel({
           ))}
         </ul>
       )}
-      {results.mayEnter ? <EnterForm csrf={csrf} eventId={eventId} round={nextRound} /> : null}
+      {results.mayEnter ? (
+        <EnterForm
+          csrf={csrf}
+          eventId={eventId}
+          round={nextRound}
+          players={results.players}
+          competitive={competitive}
+        />
+      ) : null}
     </section>
   );
 }
@@ -80,10 +88,14 @@ function EnterForm({
   csrf,
   eventId,
   round,
+  players,
+  competitive,
 }: {
   readonly csrf: string;
   readonly eventId: string;
   readonly round: number;
+  readonly players: GameResultList['players'];
+  readonly competitive: boolean;
 }): React.JSX.Element {
   const t = useTranslations('events.results');
   const router = useRouter();
@@ -138,6 +150,20 @@ function EnterForm({
           error={err('score.1')}
         />
       </div>
+      {competitive && players.length > 1 ? (
+        <div className="grid gap-3 sm:grid-cols-2" data-testid="result-players">
+          {(['sideAUser', 'sideBUser'] as const).map((name, index) => (
+            <fieldset key={name} className="flex flex-col gap-1">
+              <legend className="type-caption text-foreground-muted">
+                {t('playersOf', { side: index === 0 ? t('sideA') : t('sideB') })}
+              </legend>
+              {players.map((player) => (
+                <PlayerBox key={player.userId} name={name} player={player} host={t('host')} />
+              ))}
+            </fieldset>
+          ))}
+        </div>
+      ) : null}
       <Button
         type="submit"
         size="sm"
@@ -180,5 +206,29 @@ function ConfirmButton({
         </span>
       ) : null}
     </form>
+  );
+}
+
+function PlayerBox({
+  name,
+  player,
+  host,
+}: {
+  readonly name: string;
+  readonly player: GameResultList['players'][number];
+  readonly host: string;
+}): React.JSX.Element {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <input
+        id={id}
+        type="checkbox"
+        name={name}
+        value={player.userId}
+        className="size-4 accent-brand"
+      />
+      <label htmlFor={id}>{player.name ?? host}</label>
+    </div>
   );
 }

@@ -1198,7 +1198,9 @@
       "scoreA": "Score",
       "sideB": "Side B",
       "scoreB": "Score",
-      "enter": "Save the score"
+      "enter": "Save the score",
+      "playersOf": "Who played for {side}",
+      "host": "The host"
     },
     "kind": {
       "meetup": "Meetup",

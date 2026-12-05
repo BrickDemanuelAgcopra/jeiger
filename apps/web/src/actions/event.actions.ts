@@ -2196,9 +2196,10 @@ export async function enterGameResult(
   };
   const parsed = GameResultWriteSchema.safeParse({
     round: whole('round'),
+    // TASK-262b: the accounts each side names, for a competitive game's rating.
     sides: [
-      { label: field(form, 'sideA') ?? '', userIds: [] },
-      { label: field(form, 'sideB') ?? '', userIds: [] },
+      { label: field(form, 'sideA') ?? '', userIds: fields(form, 'sideAUser') },
+      { label: field(form, 'sideB') ?? '', userIds: fields(form, 'sideBUser') },
     ],
     score: [whole('scoreA'), whole('scoreB')],
   });

@@ -1198,7 +1198,9 @@
       "scoreA": "Puntos",
       "sideB": "Lado B",
       "scoreB": "Puntos",
-      "enter": "Guardar el resultado"
+      "enter": "Guardar el resultado",
+      "playersOf": "Quién jugó en {side}",
+      "host": "Quien organiza"
     },
     "kind": {
       "meetup": "Meetup",

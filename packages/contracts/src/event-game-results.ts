@@ -11,6 +11,7 @@
 import { z } from 'zod';
 
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+import { TournamentSportSchema, type TournamentSport } from './tournament-rulesets.js';
 
 export const GAME_RESULT_SIDE_MAX = 60;
 export const GAME_RESULT_ROUNDS_MAX = 50;
@@ -58,6 +59,12 @@ export const GameResultListSchema = z
     items: z.array(GameResultItemSchema),
     /** Whether this viewer may enter a result now (playing, and the game has started). */
     mayEnter: z.boolean(),
+    /**
+     * TASK-262b: the accounts a side may name, for the rating — the organizer
+     * (`name: null`, drawn as the host) and the participants with an account.
+     * Empty unless `mayEnter`.
+     */
+    players: z.array(z.object({ userId: IdSchema, name: z.string().nullable() }).strict()),
   })
   .strict();
 export type GameResultList = z.infer<typeof GameResultListSchema>;
@@ -65,4 +72,31 @@ export type GameResultList = z.infer<typeof GameResultListSchema>;
 /** May this person confirm that result? Somebody other than who entered it, once. */
 export function mayConfirmResult(result: GameResult, viewerId: string): boolean {
   return result.confirmedAt === null && result.enteredBy !== viewerId;
+}
+
+/**
+ * TASK-262b (q1486): what the JEIGER rating takes from a competitive game's
+ * confirmed result, or `null` when it cannot rate it — a sport the rating does
+ * not keep, a side with no accounts, one account on both sides, or a tie. Golf
+ * is scored in strokes, so the lower score wins; every other sport the higher.
+ */
+export function gameRatingInputOf(
+  sport: string,
+  result: Pick<GameResult, 'sides' | 'score'>,
+): {
+  readonly sport: TournamentSport;
+  readonly sideA: readonly string[];
+  readonly sideB: readonly string[];
+  readonly winner: 'a' | 'b';
+} | null {
+  const rated = TournamentSportSchema.safeParse(sport);
+  if (!rated.success) return null;
+  const [sideA, sideB] = [result.sides[0].userIds, result.sides[1].userIds];
+  if (sideA.length === 0 || sideB.length === 0) return null;
+  if (sideA.some((userId) => sideB.includes(userId))) return null;
+  const [a, b] = result.score;
+  if (a === b) return null;
+  const lowerWins = rated.data === 'golf';
+  const winner = a > b !== lowerWins ? 'a' : 'b';
+  return { sport: rated.data, sideA, sideB, winner };
 }

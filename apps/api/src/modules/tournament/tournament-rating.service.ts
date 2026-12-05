@@ -45,6 +45,8 @@ import {
   type RatingPeriodMatch,
   type TournamentRatingsResponse,
   type TournamentSport,
+  gameRatingInputOf,
+  type GameResult,
 } from '@jeiger/contracts';
 
 import { QueueService } from '../../infra/queue/queue.service.js';
@@ -128,6 +130,34 @@ export class TournamentRatingService {
     const { periodHours } = await this.numbers();
     const period = ratingPeriodOf(now, periodHours);
     const recorded = await this.ratings.recordMatch(db, matchId, sport, period);
+    if (recorded) await this.enqueueClose(period, periodHours);
+    return recorded;
+  }
+
+  /**
+   * TASK-262b (`EVT-24`, q1486, owner: "Competitive only"): a competitive
+   * friendly game's confirmed result, recorded once in the period of `now` and
+   * rated with that period's matches. Answers whether this call recorded it
+   * (`false`: off, not ratable — see `gameRatingInputOf` — or already recorded).
+   */
+  async recordGame(
+    input: { readonly eventId: string; readonly sport: string; readonly result: GameResult },
+    now = new Date(),
+  ): Promise<boolean> {
+    if (!(await this.enabled())) return false;
+    const rating = gameRatingInputOf(input.sport, input.result);
+    if (rating === null) return false;
+    const { periodHours } = await this.numbers();
+    const period = ratingPeriodOf(now, periodHours);
+    const recorded = await this.ratings.recordGame(this.ratings.pool, {
+      resultId: input.result.id,
+      eventId: input.eventId,
+      sport: rating.sport,
+      period,
+      sideA: rating.sideA,
+      sideB: rating.sideB,
+      winner: rating.winner,
+    });
     if (recorded) await this.enqueueClose(period, periodHours);
     return recorded;
   }
@@ -237,6 +267,16 @@ export class TournamentRatingService {
         });
       }
     }
+    // TASK-262b (q1486): competitive friendly games of this sport-period, in the same batch.
+    const games = await this.ratings.pendingGamesOf(db, sport, period);
+    for (const game of games) {
+      rated.push({
+        matchId: game.resultId,
+        sideA: game.sideA,
+        sideB: game.sideB,
+        winner: game.winner,
+      });
+    }
     const players = [...new Set(rated.flatMap((match) => [...match.sideA, ...match.sideB]))];
     const stored = new Map(
       (await this.ratings.ratingsOf(db, sport, players, { forUpdate: true })).map((row) => [
@@ -271,6 +311,10 @@ export class TournamentRatingService {
     for (const [matchId, reason] of exclusions) {
       // oxlint-disable-next-line no-await-in-loop -- one row per match, in one transaction
       await this.ratings.markRated(db, matchId, reason, now);
+    }
+    for (const game of games) {
+      // oxlint-disable-next-line no-await-in-loop -- one row per result, in one transaction
+      await this.ratings.markGameRated(db, game.resultId, now);
     }
   }
 

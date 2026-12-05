@@ -133,8 +133,14 @@ export class TournamentRatingStore {
     beforePeriod: number,
   ): Promise<{ readonly sport: TournamentSport; readonly period: number } | null> {
     const rows = (await db.query(
-      `SELECT sport, period FROM tournament_rating_matches
-        WHERE rated_at IS NULL AND period < $1
+      // TASK-262b: a competitive friendly game's result waits in its own table.
+      `SELECT sport, period FROM (
+         SELECT sport, period FROM tournament_rating_matches
+          WHERE rated_at IS NULL AND period < $1
+         UNION ALL
+         SELECT sport, period FROM tournament_game_rating_matches
+          WHERE rated_at IS NULL AND period < $1
+       ) pending
         ORDER BY period, sport
         LIMIT 1`,
       [beforePeriod],
@@ -184,6 +190,78 @@ export class TournamentRatingStore {
       entryB: raw['entry_b'] === null ? null : String(raw['entry_b']),
       entryKind: String(raw['entry_kind']) as TournamentEntryKind,
     }));
+  }
+
+  /**
+   * TASK-262b (q1486): records a competitive friendly game's confirmed result
+   * once, with its sides and winner as confirmed; `false` when already recorded.
+   */
+  async recordGame(
+    db: Db,
+    input: {
+      readonly resultId: string;
+      readonly eventId: string;
+      readonly sport: TournamentSport;
+      readonly period: number;
+      readonly sideA: readonly string[];
+      readonly sideB: readonly string[];
+      readonly winner: 'a' | 'b';
+    },
+  ): Promise<boolean> {
+    const rows = (await db.query(
+      `INSERT INTO tournament_game_rating_matches
+         (result_id, event_id, sport, period, side_a, side_b, winner)
+       VALUES ($1, $2, $3, $4, $5::uuid[], $6::uuid[], $7)
+       ON CONFLICT (result_id) DO NOTHING
+       RETURNING result_id`,
+      [
+        input.resultId,
+        input.eventId,
+        input.sport,
+        input.period,
+        [...input.sideA],
+        [...input.sideB],
+        input.winner,
+      ],
+    )) as Raw[];
+    return rows.length > 0;
+  }
+
+  /** TASK-262b: every unrated game result of one sport-period, locked. */
+  async pendingGamesOf(
+    db: Db,
+    sport: TournamentSport,
+    period: number,
+  ): Promise<
+    {
+      readonly resultId: string;
+      readonly sideA: string[];
+      readonly sideB: string[];
+      readonly winner: 'a' | 'b';
+    }[]
+  > {
+    const rows = (await db.query(
+      `SELECT result_id, side_a, side_b, winner FROM tournament_game_rating_matches
+        WHERE rated_at IS NULL AND sport = $1 AND period = $2
+        ORDER BY result_id
+        FOR UPDATE`,
+      [sport, period],
+    )) as Raw[];
+    return rows.map((raw) => ({
+      resultId: String(raw['result_id']),
+      sideA: (raw['side_a'] as unknown[]).map(String),
+      sideB: (raw['side_b'] as unknown[]).map(String),
+      winner: raw['winner'] === 'b' ? 'b' : 'a',
+    }));
+  }
+
+  /** TASK-262b: marks one recorded game result rated. */
+  async markGameRated(db: Db, resultId: string, at: Date): Promise<void> {
+    await db.query(
+      `UPDATE tournament_game_rating_matches SET rated_at = $2
+        WHERE result_id = $1 AND rated_at IS NULL`,
+      [resultId, at],
+    );
   }
 
   /** Marks one recorded match rated (or left out, with why). */

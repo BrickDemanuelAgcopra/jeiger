@@ -122,6 +122,7 @@ import {
 } from './tournament-ratings.controller.js';
 import { TournamentExportService } from './tournament-export.service.js';
 import { TournamentRatingListener } from './tournament-rating.listener.js';
+import { TournamentGameRatingRecorder } from './tournament-game-rating.recorder.js';
 import { TournamentRatingService } from './tournament-rating.service.js';
 import { TournamentRatingStore } from './tournament-rating.store.js';
 
@@ -203,6 +204,8 @@ import { TournamentRatingStore } from './tournament-rating.store.js';
     TournamentRatingStore,
     TournamentRatingService,
     TournamentRatingListener,
+    // TASK-262b: a competitive friendly game's confirmed result, into the rating.
+    TournamentGameRatingRecorder,
     TournamentDataRightsContributor,
   ],
   exports: [

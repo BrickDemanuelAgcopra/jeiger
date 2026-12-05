@@ -65,7 +65,9 @@ export class EventGameResultsService {
       if (!parsed.success) return [];
       return [{ ...parsed.data, mayConfirm: playing && mayConfirmResult(parsed.data, viewerId) }];
     });
-    return { items, mayEnter: started(event, now) && playing };
+    const mayEnter = started(event, now) && playing;
+    const players = mayEnter ? await this.playersOf(event) : [];
+    return { items, mayEnter, players };
   }
 
   async enter(
@@ -136,6 +138,21 @@ export class EventGameResultsService {
     if (!(await this.isPlaying(userId, event))) {
       throw new EventRejectedError('not_found', 'No such event.');
     }
+  }
+
+  /** The organizer and every participant with an account, for a side to name. */
+  private async playersOf(
+    event: EventRow,
+  ): Promise<{ readonly userId: string; readonly name: string | null }[]> {
+    const participants = await this.store.participantsFor(event.id);
+    const named = participants.flatMap((participant) =>
+      participant.userId === null || participant.userId === event.organizerUserId
+        ? []
+        : [{ userId: participant.userId, name: participant.name }],
+    );
+    return event.organizerUserId === null
+      ? named
+      : [{ userId: event.organizerUserId, name: null }, ...named];
   }
 
   private async isPlaying(userId: string, event: EventRow): Promise<boolean> {

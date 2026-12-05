@@ -115,7 +115,7 @@ class FakeRatingStore {
   }
 
   async oldestPendingPeriod(_db: Db, before: number) {
-    const pending = [...this.recorded.values()]
+    const pending = [...this.recorded.values(), ...this.games.values()]
       .filter((row) => row.ratedAt === null && row.period < before)
       .toSorted((x, y) => x.period - y.period);
     const first = pending[0];
@@ -126,6 +126,56 @@ class FakeRatingStore {
     return [...this.recorded.values()].filter(
       (row) => row.ratedAt === null && row.sport === sport && row.period === period,
     );
+  }
+
+  /** TASK-262b: competitive friendly games, as the SQL would hold them. */
+  readonly games = new Map<
+    string,
+    {
+      resultId: string;
+      sport: TournamentSport;
+      period: number;
+      sideA: string[];
+      sideB: string[];
+      winner: 'a' | 'b';
+      ratedAt: Date | null;
+    }
+  >();
+
+  async recordGame(
+    _db: Db,
+    input: {
+      readonly resultId: string;
+      readonly sport: TournamentSport;
+      readonly period: number;
+      readonly sideA: readonly string[];
+      readonly sideB: readonly string[];
+      readonly winner: 'a' | 'b';
+    },
+  ): Promise<boolean> {
+    if (this.games.has(input.resultId)) return false;
+    this.games.set(input.resultId, {
+      resultId: input.resultId,
+      sport: input.sport,
+      period: input.period,
+      sideA: [...input.sideA],
+      sideB: [...input.sideB],
+      winner: input.winner,
+      ratedAt: null,
+    });
+    return true;
+  }
+
+  async pendingGamesOf(_db: Db, sport: TournamentSport, period: number) {
+    return [...this.games.values()].filter(
+      (game) => game.ratedAt === null && game.sport === sport && game.period === period,
+    );
+  }
+
+  async markGameRated(_db: Db, resultId: string, at: Date): Promise<void> {
+    const game = this.games.get(resultId);
+    if (game !== undefined && game.ratedAt === null)
+      this.games.set(resultId, { ...game, ratedAt: at });
   }
 
   async matchFacts(_db: Db, ids: readonly string[]): Promise<RatingMatchFacts[]> {
@@ -537,6 +587,38 @@ describe('the JEIGER rating (q1453)', () => {
     // The forfeited final counted for nobody, and says why.
     expect(h.ratingStore.recorded.get(t.final.id)?.excluded).toBe('not_played');
     expect(h.ratingStore.ratings.size).toBe(2);
+  });
+
+  it('rates a competitive friendly game’s confirmed result with its period (TASK-262b)', async () => {
+    const result = {
+      id: randomUUID(),
+      round: 1,
+      sides: [
+        { label: 'Ana', userIds: [ANA] },
+        { label: 'Ben', userIds: [BEN] },
+      ] as [{ label: string; userIds: string[] }, { label: string; userIds: string[] }],
+      score: [11, 4] as [number, number],
+      enteredBy: ANA,
+      confirmedBy: BEN,
+      confirmedAt: NOW.toISOString(),
+      createdAt: NOW.toISOString(),
+    };
+    const input = { eventId: randomUUID(), sport: 'pickleball', result };
+    expect(await h.ratings.recordGame(input, NOW)).toBe(true);
+    expect(await h.ratings.recordGame(input, NOW)).toBe(false);
+    // A sport the rating does not keep, or a tie, is never recorded.
+    expect(await h.ratings.recordGame({ ...input, sport: 'padel' }, NOW)).toBe(false);
+    expect(
+      await h.ratings.recordGame(
+        { ...input, result: { ...result, id: randomUUID(), score: [9, 9] } },
+        NOW,
+      ),
+    ).toBe(false);
+    const nextDay = new Date(NOW.getTime() + 24 * 3_600_000);
+    expect(await h.ratings.closeDue(nextDay, 10)).toBe(1);
+    expect(h.ratingStore.ratings.get(`${ANA}:pickleball`)?.rating).toBeGreaterThan(1500);
+    expect(h.ratingStore.ratings.get(`${BEN}:pickleball`)?.rating).toBeLessThan(1500);
+    expect(h.ratingStore.games.get(result.id)?.ratedAt).toEqual(nextDay);
   });
 
   it('records nothing with the switch off', async () => {
