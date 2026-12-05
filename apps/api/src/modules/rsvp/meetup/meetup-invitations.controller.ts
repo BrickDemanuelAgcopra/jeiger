@@ -156,6 +156,11 @@ export class MeetupInvitationsController {
     );
   }
 
+  /*
+   * TASK-260: a going guest's invitations carry no `@Requires()` — the guest is
+   * not the one who bought the guest import; the party's host allowed it, and
+   * the service holds the party's cap per guest and every limit the hosts' have.
+   */
   @Post('me/invitations')
   @HttpCode(HttpStatus.OK)
   @RequiresIdempotencyKey()
