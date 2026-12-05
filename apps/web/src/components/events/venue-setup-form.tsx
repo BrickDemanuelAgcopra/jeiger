@@ -19,6 +19,8 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 import {
+  gameVenueDefaults,
+  type GameDetails,
   venueDetailsFromForm,
   venueDetailsProblems,
   type VenueDetailProblem,
@@ -52,6 +54,8 @@ export interface VenueSetupFormProps {
   readonly types: readonly VenueType[];
   readonly saved: { readonly venueTypeId: string | null; readonly details: VenueDetails };
   readonly locked: boolean;
+  /** TASK-264 (`EVT-24`): a game's courts, lanes or players fill an unanswered form. */
+  readonly game?: GameDetails;
 }
 
 const isString = (value: FormDataEntryValue): value is string => typeof value === 'string';
@@ -66,7 +70,7 @@ export function initialVenueType(
 }
 
 export function VenueSetupForm(props: VenueSetupFormProps): React.JSX.Element {
-  const { csrf, eventId, choices, types, saved, locked } = props;
+  const { csrf, eventId, choices, types, saved, locked, game } = props;
   const t = useTranslations('events.venueSetup');
   const router = useRouter();
   const selectId = useId();
@@ -84,7 +88,12 @@ export function VenueSetupForm(props: VenueSetupFormProps): React.JSX.Element {
 
   const type = typeById.get(chosen);
   const fields = type?.eventFields ?? [];
-  const values = chosen === saved.venueTypeId ? saved.details : {};
+  const values =
+    chosen === saved.venueTypeId
+      ? saved.details
+      : game === undefined
+        ? {}
+        : gameVenueDefaults(game, fields);
   const serverShown = local === null && answeredFor === chosen;
 
   const errorOf = (key: string): string | undefined => {

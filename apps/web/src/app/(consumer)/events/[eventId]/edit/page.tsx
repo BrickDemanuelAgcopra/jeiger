@@ -479,6 +479,7 @@ export default async function EditEventPage({
             }))}
             types={setupTypes}
             saved={{ venueTypeId: venueSetup.venueTypeId, details: venueSetup.details }}
+            game={occasion?.occasion === 'game' ? occasion.details : undefined}
             locked={negotiating || !editable}
           />
         )}
