@@ -1,6 +1,6 @@
 /** `PUBLIC_EVENTS`' implementation — see the port for the contract. */
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   UNINDEXED_EVENT_TYPES,
   type CurrencyCode,
@@ -11,6 +11,7 @@ import {
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventStore } from '../event.store.js';
+import { EventVisibilityStore } from '../visibility/event-visibility.store.js';
 import type {
   PublicEventsPage,
   PublicEventsPort,
@@ -25,6 +26,8 @@ export class PublicEventsSource implements PublicEventsPort {
   constructor(
     private readonly store: EventStore,
     private readonly access: EventAccess,
+    // TASK-258b: unlisted and private events are not in the public list.
+    @Optional() private readonly visibility?: EventVisibilityStore,
   ) {}
 
   async get(id: string): Promise<PublicApiEvent | null> {
@@ -42,8 +45,12 @@ export class PublicEventsSource implements PublicEventsPort {
     });
     const page = rows.slice(0, query.limit);
     const visible = await Promise.all(page.map(async (row) => this.access.canView(null, row)));
+    const unlisted =
+      (await this.visibility?.unlistedAmong(page.map((row) => row.id))) ?? new Set<string>();
     return {
-      items: page.filter((_, index) => visible[index] === true).map(toPublicEvent),
+      items: page
+        .filter((row, index) => visible[index] === true && !unlisted.has(row.id))
+        .map(toPublicEvent),
       nextAfter: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
     };
   }

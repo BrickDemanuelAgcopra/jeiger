@@ -1168,6 +1168,21 @@
       "create": "Organizar la cita",
       "nextStep": "Después: la reserva del lugar y el envío de la invitación."
     },
+    "visibility": {
+      "heading": "Quién puede encontrarlo",
+      "option": {
+        "public": "Público",
+        "unlisted": "Oculto",
+        "private": "Privado"
+      },
+      "hint": {
+        "public": "Aparece en la búsqueda y en la página del grupo; cualquiera puede abrirlo.",
+        "unlisted": "No aparece en ninguna lista; cualquiera con el enlace puede abrirlo.",
+        "private": "No aparece en listas, y solo las personas que invitas pueden abrirlo."
+      },
+      "save": "Guardar quién puede encontrarlo",
+      "saved": "Guardado."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Cita",

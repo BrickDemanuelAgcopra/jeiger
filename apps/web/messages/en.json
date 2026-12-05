@@ -1168,6 +1168,21 @@
       "create": "Set up the date",
       "nextStep": "Next: the venue booking, then send the invitation."
     },
+    "visibility": {
+      "heading": "Who can find it",
+      "option": {
+        "public": "Public",
+        "unlisted": "Unlisted",
+        "private": "Private"
+      },
+      "hint": {
+        "public": "Listed in search and on the group's page; anybody can open it.",
+        "unlisted": "Not listed anywhere; anybody with the link can open it.",
+        "private": "Not listed, and only the people you invite can open it."
+      },
+      "save": "Save who can find it",
+      "saved": "Saved."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Date",

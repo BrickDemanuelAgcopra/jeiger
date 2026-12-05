@@ -32,6 +32,7 @@ import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/178
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateGroupTables1789002400000 } from '../../src/migrations/1789002400000-CreateGroupTables.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventVisibility1789016900000 } from '../../src/migrations/1789016900000-EventVisibility.js';
 import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
@@ -97,6 +98,7 @@ describe('P50 community content and reputation', () => {
       // P82 · `PAGE-1`: `GroupRow` declares `logo_media_id` and `website_url`.
       await new CreateGroupBranding1789006305000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new EventVisibility1789016900000().up(runner);
       await new EventThemeQuantity1789012860000().up(runner);
       // P100b: `events.network_id` / `network_group_ids`, which the entity maps.
       await new NetworkEvents1789009500000().up(runner);

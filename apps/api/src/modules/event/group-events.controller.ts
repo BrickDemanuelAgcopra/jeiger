@@ -37,7 +37,16 @@
  * has to decide per viewer; the event page answers the rest.
  */
 
-import { Controller, Get, Inject, NotFoundException, Param, Query, Req } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Optional,
+  Param,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -68,6 +77,7 @@ import type { EventRow } from './entities/event.entity.js';
 import { CALENDAR_DEFAULT_LIMIT } from './event.constants.js';
 import { EventStore } from './event.store.js';
 import { NetworkEventRules } from './network/network-event-rules.js';
+import { EventVisibilityStore } from './visibility/event-visibility.store.js';
 
 export class GroupEventsParamDto {
   @ApiProperty({ format: 'uuid' })
@@ -123,6 +133,8 @@ export class GroupEventsController {
     private readonly rbac: RbacService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
     private readonly networks: NetworkEventRules,
+    // TASK-258b: unlisted and private events stay off a group's list.
+    @Optional() private readonly visibility?: EventVisibilityStore,
   ) {}
 
   @Get()
@@ -151,7 +163,15 @@ export class GroupEventsController {
       offset: query.offset ?? 0,
     });
     const audiences = await this.networks.audiencesOf(page.items);
-    const items = page.items.filter((row) => audiences.get(row.id) !== 'nobody');
+    // TASK-258b · q1486: an unlisted or private event is the group's editors' to see listed.
+    const editor =
+      viewerId !== null && (await this.rbac.can(viewerId, EVENT_EDIT_PERMISSION, params.groupId));
+    const unlisted = editor
+      ? new Set<string>()
+      : ((await this.visibility?.unlistedAmong(page.items.map((row) => row.id))) ?? new Set());
+    const items = page.items.filter(
+      (row) => audiences.get(row.id) !== 'nobody' && !unlisted.has(row.id),
+    );
     return { items: items.map(toGroupEventSummary), total: page.total };
   }
 

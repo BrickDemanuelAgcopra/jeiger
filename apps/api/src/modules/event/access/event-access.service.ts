@@ -55,7 +55,7 @@
  * exists.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { UNINDEXED_EVENT_TYPES } from '@jeiger/contracts';
 
 import { RbacService } from '../../config/rbac/rbac.service.js';
@@ -66,6 +66,9 @@ import type { EventRow } from '../entities/event.entity.js';
 import { EventRejectedError } from '../event-errors.js';
 import { EventStore } from '../event.store.js';
 import { isNetworkEvent, NetworkEventRules } from '../network/network-event-rules.js';
+import { EventVisibilityStore } from '../visibility/event-visibility.store.js';
+import { EventGuestListRegistry } from './event-guest-list.registry.js';
+import type { AddressViewer } from './meetup-address-gate.registry.js';
 import {
   COMMUNITY_MANAGE_PERMISSION,
   OFFICIAL_EVENT_TYPE,
@@ -83,6 +86,9 @@ export class EventAccess {
     private readonly networks: NetworkEventRules,
     private readonly cohosts: EventCohostStore,
     private readonly flags: FlagsService,
+    // TASK-258b: optional so a hand-built access (the unit suites) reads every event as public.
+    @Optional() private readonly visibility?: EventVisibilityStore,
+    @Optional() private readonly guestList?: EventGuestListRegistry,
   ) {}
 
   /** The event, if it exists. A 404 otherwise. */
@@ -146,14 +152,23 @@ export class EventAccess {
     return event;
   }
 
-  /** May this viewer (or an anonymous one) see this event at all? */
-  async canView(userId: string | null, event: EventRow): Promise<boolean> {
+  /**
+   * May this viewer (or an anonymous one) see this event at all? `pass` is a
+   * Meetup visitor's guest pass, which opens a private event to a guest on its
+   * list (TASK-258b).
+   */
+  async canView(userId: string | null, event: EventRow, pass?: string | null): Promise<boolean> {
     if (userId !== null && (await this.canEdit(userId, event))) return true;
     if (userId !== null && (await this.store.isHost(event.id, userId))) return true;
     // TASK-171: somebody asked to co-host sees what they are deciding about.
     if (userId !== null && (await this.isLiveCohost(userId, event))) return true;
 
     if (event.status === 'draft') return false;
+
+    // TASK-258b · `EVT-24`: a private event is its participants' and its guests'.
+    if (this.visibility !== undefined && (await this.visibility.of(event.id)) === 'private') {
+      return this.onPrivateList(userId, event, pass ?? null);
+    }
 
     if (UNINDEXED_EVENT_TYPES.includes(event.type)) {
       if (userId === null) return false;
@@ -171,10 +186,33 @@ export class EventAccess {
     return userId !== null && (await this.groups.isActiveMember(event.groupId, userId));
   }
 
+  /** A participant of the event, or a guest on its list (by account or by pass). */
+  private async onPrivateList(
+    userId: string | null,
+    event: EventRow,
+    pass: string | null,
+  ): Promise<boolean> {
+    if (userId !== null) {
+      const participants = await this.store.participantsFor(event.id);
+      if (participants.some((participant) => participant.userId === userId)) return true;
+    }
+    const viewer: AddressViewer =
+      userId !== null
+        ? { kind: 'user', userId }
+        : pass !== null && pass.length > 0
+          ? { kind: 'pass', pass }
+          : null;
+    return (await this.guestList?.includes(event.id, viewer)) ?? false;
+  }
+
   /** The event, if this viewer may see it. A 404 otherwise. */
-  async loadVisible(userId: string | null, eventId: string): Promise<EventRow> {
+  async loadVisible(
+    userId: string | null,
+    eventId: string,
+    pass?: string | null,
+  ): Promise<EventRow> {
     const event = await this.load(eventId);
-    if (!(await this.canView(userId, event))) {
+    if (!(await this.canView(userId, event, pass))) {
       throw new EventRejectedError('not_found', 'No such event.');
     }
     return event;

@@ -260,6 +260,7 @@ import { VenueTypeRow } from '../../modules/taxonomy/venue-types/venue-type.enti
 import { BusinessVenueTypeRow } from '../../modules/business/venue/business-venue-type.entity.js';
 import { VenueSpaceRow, VenueUnitRow } from '../../modules/business/venue/venue-unit.entity.js';
 import { EventOccasionRow } from '../../modules/event/occasion/event-occasion.entity.js';
+import { EventVisibilityRow } from '../../modules/event/visibility/event-visibility.entity.js';
 import { EventVenueSetupRow } from '../../modules/event/venue-setup/event-venue-setup.entity.js';
 import { CategoryRow } from '../../modules/taxonomy/entities/category.entity.js';
 import { TopicAssignmentRow } from '../../modules/taxonomy/entities/topic-assignment.entity.js';
@@ -342,6 +343,7 @@ export const ENTITIES = [
   VenueUnitRow,
   EventVenueSetupRow,
   EventOccasionRow,
+  EventVisibilityRow,
   CatalogItemRow,
   MediaRow,
   MediaReportRow,

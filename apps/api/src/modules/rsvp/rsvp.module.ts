@@ -242,6 +242,7 @@ import { MeetupReminderListener } from './meetup/meetup-reminder.listener.js';
 import { MeetupReminders } from './meetup/meetup-reminders.service.js';
 import { MeetupInvitationsController } from './meetup/meetup-invitations.controller.js';
 import { MeetupAddressGate } from './meetup/meetup-address.gate.js';
+import { MeetupGuestListSource } from './meetup/meetup-guest-list.source.js';
 import { MeetupGuestRetention } from './meetup/meetup-guest-retention.service.js';
 
 export interface RsvpModuleOptions {
@@ -327,6 +328,8 @@ export class RsvpModule {
         // TASK-175 · `EVT-16`: who adds photos to a Meetup's album.
         MeetupMediaGateContributor,
         MeetupAddressGate,
+        // TASK-258b: a private Meetup opens to the guests on its list.
+        MeetupGuestListSource,
         MeetupGuestRetention,
         RsvpNotifier,
         RsvpReminders,

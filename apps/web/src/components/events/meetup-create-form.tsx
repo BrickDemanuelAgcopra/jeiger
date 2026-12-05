@@ -21,6 +21,7 @@ import { createMeetupEvent } from '@/actions/event.actions';
 import { EventFormError } from '@/components/events/event-form-error';
 import { FormSection, TextArea, Toggle } from '@/components/events/form-pieces';
 import { glassPanel } from '@/components/events/panels';
+import { VisibilityChoice } from '@/components/events/visibility-choice';
 import { CsrfField, errorFor } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 
@@ -40,6 +41,7 @@ export interface MeetupCreateFormProps {
 export function MeetupCreateForm(props: MeetupCreateFormProps): React.JSX.Element {
   const t = useTranslations('events.meetupCreate');
   const tOccasion = useTranslations('events.occasion');
+  const tVisibility = useTranslations('events.visibility');
   const { result, pending, formProps } = useKeptForm(createMeetupEvent);
   const err = (path: string): string | undefined => errorFor(result, path);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -131,6 +133,10 @@ export function MeetupCreateForm(props: MeetupCreateFormProps): React.JSX.Elemen
           </div>
         </FormSection>
       )}
+
+      <FormSection title={tVisibility('heading')} testId="meetup-visibility">
+        <VisibilityChoice initial="public" error={err('visibility')} />
+      </FormSection>
 
       {props.rsvpOpen ? (
         <FormSection title={t('whoHeading')} testId="meetup-who">

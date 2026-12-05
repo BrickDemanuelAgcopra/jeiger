@@ -39,6 +39,7 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { BroadcastSegments1789009800000 } from '../../src/migrations/1789009800000-BroadcastSegments.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventVisibility1789016900000 } from '../../src/migrations/1789016900000-EventVisibility.js';
 import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
 import { CreateMeetupGuests1789012530000 } from '../../src/migrations/1789012530000-CreateMeetupGuests.js';
@@ -102,6 +103,7 @@ describe('a Meetup’s invitations, delivery, reminders and blasts (NOT-3, NOT-4
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new EventVisibility1789016900000().up(runner);
       await new EventThemeQuantity1789012860000().up(runner);
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);

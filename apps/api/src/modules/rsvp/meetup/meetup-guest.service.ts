@@ -237,6 +237,15 @@ export class MeetupGuestService {
     return row !== undefined && (ADDRESS_STATUSES as readonly string[]).includes(row.status);
   }
 
+  /**
+   * TASK-258b · q1486: is this viewer on the Meetup's guest list at all — invited,
+   * answered or waiting, anything but withdrawn? A private event opens to them.
+   */
+  async isOnList(eventId: string, viewer: GuestIdentity): Promise<boolean> {
+    const row = await this.find(viewer, eventId);
+    return row !== undefined && row.status !== 'withdrawn';
+  }
+
   /* ----------------------------------------------------------------- writes */
 
   /** A signed-in person answers as themself. */

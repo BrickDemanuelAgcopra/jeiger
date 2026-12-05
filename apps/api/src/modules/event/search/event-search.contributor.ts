@@ -74,6 +74,7 @@ import { TopicService } from '../../taxonomy/topics/topic.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventStore } from '../event.store.js';
 import { isNetworkEvent, NetworkEventRules } from '../network/network-event-rules.js';
+import { EventVisibilityStore } from '../visibility/event-visibility.store.js';
 
 interface PlaceContext {
   readonly path: string[];
@@ -98,6 +99,8 @@ export class EventSearchContributor implements OnModuleInit {
     @Optional()
     @Inject(SPONSORED_SUBJECTS)
     private readonly promotions?: SponsoredSubjectsPort,
+    // TASK-258b: an unlisted or private event is never indexed.
+    @Optional() private readonly visibility?: EventVisibilityStore,
   ) {}
 
   onModuleInit(): void {
@@ -125,8 +128,14 @@ export class EventSearchContributor implements OnModuleInit {
       this.networks.audiencesOf(candidates),
     ]);
     // P100b: a network event is indexed exactly when anybody may see it (ADR-136).
-    const live = candidates.filter((row) =>
-      isNetworkEvent(row) ? networkAudiences.get(row.id) === 'everyone' : groupAllows(row, groups),
+    const unlisted =
+      (await this.visibility?.unlistedAmong(candidates.map((row) => row.id))) ?? new Set();
+    const live = candidates.filter(
+      (row) =>
+        !unlisted.has(row.id) &&
+        (isNetworkEvent(row)
+          ? networkAudiences.get(row.id) === 'everyone'
+          : groupAllows(row, groups)),
     );
     if (live.length === 0) return ids.map(() => null);
 

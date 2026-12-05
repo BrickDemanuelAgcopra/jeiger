@@ -36,6 +36,8 @@ import {
   EventPageSchema,
   EventVenueSetupSchema,
   EventOccasionViewSchema,
+  EventVisibilityViewSchema,
+  type EventVisibility,
   VenueHoldOptionsSchema,
   VenueFacilityPaymentSchema,
   VenueQuoteSchema,
@@ -430,6 +432,19 @@ export async function eventOccasion(eventId: string): Promise<EventOccasionWrite
   try {
     const view = await readSignedIn(`${eventPath(eventId)}/occasion`, EventOccasionViewSchema);
     return view?.occasion ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-258b: whether the event is public, unlisted or private (`GET …/visibility`).
+ * `null` signed out, refused or unreadable — the edit page then draws no choice.
+ */
+export async function eventVisibility(eventId: string): Promise<EventVisibility | null> {
+  try {
+    const view = await readSignedIn(`${eventPath(eventId)}/visibility`, EventVisibilityViewSchema);
+    return view?.visibility ?? null;
   } catch {
     return null;
   }

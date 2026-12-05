@@ -272,6 +272,7 @@ export * from './event-form.js';
 export * from './event-occasions.js';
 export * from './event-occasion-form.js';
 export * from './event-create-kinds.js';
+export * from './event-visibility.js';
 export * from './invitation-form.js';
 export * from './group-membership.js';
 export * from './dating-visibility.js';

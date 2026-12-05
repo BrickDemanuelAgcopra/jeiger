@@ -50,6 +50,7 @@ import { AiPlanner } from '@/components/events/ai-planner';
 import { CostShareForm } from '@/components/events/cost-share-form';
 import { EventKindBadge } from '@/components/events/event-kind-badge';
 import { OccasionSummary } from '@/components/events/occasion-summary';
+import { VisibilityForm } from '@/components/events/visibility-form';
 import { DetailsForm } from '@/components/events/details-form';
 import { Section } from '@/components/events/event-fields';
 import { RegistrationFormBuilder } from '@/components/events/registration-form-builder';
@@ -95,6 +96,7 @@ import {
   eventCohosts,
   eventInvitationStyle,
   eventOccasion,
+  eventVisibility,
   invitationStyleTemplates,
   inviteeSuggestions,
   rsvpFormRules,
@@ -295,6 +297,8 @@ export default async function EditEventPage({
   // TASK-263 · `EVT-24`: a party or a game says so at the top of its own form.
   const occasion = event.type === 'meetup' ? await eventOccasion(event.id) : null;
   const kind = createKindOf(event.type, occasion?.occasion);
+  // TASK-258b · `EVT-24`: a Meetup, a party or a game is public, unlisted or private.
+  const visibility = event.type === 'meetup' ? await eventVisibility(event.id) : null;
   // TASK-171 · `EVT-14`: closed (and so not drawn) unless a Meetup with co-hosts on.
   const cohosts =
     event.type === 'meetup'
@@ -360,6 +364,12 @@ export default async function EditEventPage({
           locale={locale}
           editHref={editable ? `/events/${encodeURIComponent(event.id)}/occasion` : null}
         />
+      )}
+
+      {visibility === null || !editable ? null : (
+        <Section id="visibility" title={t('visibility.heading')}>
+          <VisibilityForm csrf={csrf} eventId={event.id} visibility={visibility} />
+        </Section>
       )}
 
       {/* Each chip rolls down how to fill its section in (owner, 2026-11-21). */}

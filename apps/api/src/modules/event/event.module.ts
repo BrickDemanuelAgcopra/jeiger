@@ -209,6 +209,11 @@ import { MeetupMediaGateRegistry } from './access/meetup-media-gate.registry.js'
 import { EventOccasionController } from './occasion/event-occasion.controller.js';
 import { EventOccasionRow } from './occasion/event-occasion.entity.js';
 import { EventOccasionService } from './occasion/event-occasion.service.js';
+import { EventGuestListRegistry } from './access/event-guest-list.registry.js';
+import { EventVisibilityController } from './visibility/event-visibility.controller.js';
+import { EventVisibilityRow } from './visibility/event-visibility.entity.js';
+import { EventVisibilityService } from './visibility/event-visibility.service.js';
+import { EventVisibilityStore } from './visibility/event-visibility.store.js';
 import { EventVenueSetupController } from './venue-setup/event-venue-setup.controller.js';
 import { EventVenueSetupRow } from './venue-setup/event-venue-setup.entity.js';
 import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.js';
@@ -219,6 +224,7 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     TypeOrmModule.forFeature([
       EventVenueSetupRow,
       EventOccasionRow,
+      EventVisibilityRow,
       EventDraftRow,
       EventRow,
       EventThemeRow,
@@ -254,6 +260,7 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     EventsController,
     EventVenueSetupController,
     EventOccasionController,
+    EventVisibilityController,
     EventParticipantsController,
     // TASK-170 · `EVT-11`: the invitee picker, its own segment under `/events/:eventId`.
     InviteeSuggestionsController,
@@ -299,6 +306,10 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     EventAccess,
     EventVenueSetupService,
     EventOccasionService,
+    // TASK-258b: public, unlisted or private, and who is on a private event's list.
+    EventVisibilityStore,
+    EventVisibilityService,
+    EventGuestListRegistry,
     // P100b · `NET-1`: what a network event is, for every surface above (ADR-136).
     NetworkEventRules,
     EventCapabilities,
@@ -433,6 +444,10 @@ import { EventVenueSetupService } from './venue-setup/event-venue-setup.service.
     EventChats,
     // TASK-251b: what `EventJobsModule`'s game call-off worker runs.
     EventOccasionService,
+    // TASK-258b: the lists outside this module ask which events are not public, and
+    // the rsvp module registers a private Meetup's guest list.
+    EventVisibilityStore,
+    EventGuestListRegistry,
   ],
 })
 export class EventModule {}

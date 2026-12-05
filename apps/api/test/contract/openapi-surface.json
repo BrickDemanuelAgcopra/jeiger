@@ -19491,6 +19491,37 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/visibility": {
+    "get": {
+      "operationId": "EventVisibilityController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "EventVisibilityController_write_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:EventVisibilityBodyDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/waitlist": {
     "get": {
       "operationId": "EventWaitlistController_mine_v1",

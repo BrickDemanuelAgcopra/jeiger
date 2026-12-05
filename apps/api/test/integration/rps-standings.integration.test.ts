@@ -32,6 +32,7 @@ import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { EventVisibility1789016900000 } from '../../src/migrations/1789016900000-EventVisibility.js';
 import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
@@ -186,6 +187,7 @@ describe('RPS standings over the real stores', () => {
         CreateNotificationTables1789000200000,
         CreateEventDrafts1789001600000,
         CreateEventTables1789002500000,
+        EventVisibility1789016900000,
         EventThemeQuantity1789012860000,
         NetworkEvents1789009500000,
         SuggestADate1789004600000,

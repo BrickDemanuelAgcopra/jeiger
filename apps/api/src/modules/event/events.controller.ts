@@ -250,7 +250,8 @@ export class EventsController {
   ): Promise<EventResponse> {
     return translateEventError(async () => {
       const viewerId = request.user?.id ?? null;
-      const row = await this.access.loadVisible(viewerId, params.eventId);
+      // TASK-258b: a guest pass opens a private event to a guest on its list.
+      const row = await this.access.loadVisible(viewerId, params.eventId, guestPass ?? null);
       const [online, saved, content] = await Promise.all([
         this.online.accessFor(viewerId, row),
         viewerId === null ? undefined : this.saved.isSaved(viewerId, row.id),

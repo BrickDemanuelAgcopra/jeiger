@@ -53,6 +53,8 @@ import {
   EventVenueSetupWriteSchema,
   EventOccasionSchema,
   EventOccasionWriteSchema,
+  EventVisibilitySchema,
+  DEFAULT_VISIBILITY,
   MeetupRsvpSettingsViewSchema,
   currencyDigits,
   fieldErrorsFromZod,
@@ -1746,6 +1748,9 @@ export async function createOccasionEvent(
       body: occasion.data,
       accessToken: guarded.token,
     });
+    // TASK-258b · q1486: a party starts private (`DEFAULT_VISIBILITY`); a game public.
+    const visibility = DEFAULT_VISIBILITY[occasion.data.occasion];
+    if (visibility !== 'public') await putVisibility(guarded.token, createdId, visibility);
   } catch (error) {
     // The Meetup exists: say so, and send the organizer to finish it.
     revalidatePath('/events');
@@ -1793,6 +1798,47 @@ export async function saveEventOccasion(
   redirect(eventHref(eventId));
 }
 
+/* -------------------------------------------------------------- visibility */
+
+/** TASK-258b: `PUT …/visibility`. */
+async function putVisibility(
+  token: string,
+  eventId: string,
+  visibility: z.infer<typeof EventVisibilitySchema>,
+): Promise<void> {
+  await apiFetch<unknown>({
+    forward: await forwardedFromHeaders(),
+    method: 'PUT',
+    path: `${eventPath(eventId)}/visibility`,
+    body: { visibility },
+    accessToken: token,
+  });
+}
+
+/** TASK-258b · `EVT-24`: public, unlisted or private, from the edit page. */
+export async function saveEventVisibility(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const visibility = EventVisibilitySchema.safeParse(field(form, 'visibility'));
+  if (!visibility.success) {
+    return failure('Choose who can find it.', {
+      fieldErrors: [{ path: 'visibility', code: 'required', message: 'Choose one.' }],
+    });
+  }
+  try {
+    await putVisibility(guarded.token, eventId, visibility.data);
+  } catch (error) {
+    return fromApi(error, 'Who can find it could not be saved.');
+  }
+  revalidateEvent(eventId);
+  return success(null);
+}
+
 /* ---------------------------------------------------------- Meetup create */
 
 const MeetupStartSchema = z
@@ -1802,6 +1848,7 @@ const MeetupStartSchema = z
     durationMin: z.coerce.number().int().min(15).max(10_080),
     description: z.string().max(100_000).optional(),
     topicIds: z.array(IdSchema).max(100),
+    visibility: EventVisibilitySchema,
   })
   .strict();
 
@@ -1842,6 +1889,7 @@ export async function createMeetupEvent(
     durationMin: field(form, 'durationMin'),
     description: field(form, 'description'),
     topicIds: fields(form, 'topicIds'),
+    visibility: field(form, 'visibility') ?? 'public',
   });
   if (!start.success) return fromZod(start.error, 'Check the highlighted details.');
 
@@ -1908,6 +1956,10 @@ export async function createMeetupEvent(
       topicIds: start.data.topicIds,
       ...(start.data.description === undefined ? {} : { description: start.data.description }),
     });
+    // TASK-258b: no row reads as public, so only a narrower choice is written.
+    if (start.data.visibility !== 'public') {
+      await putVisibility(guarded.token, createdId, start.data.visibility);
+    }
     if (rsvp !== null && rsvp.success) {
       // The stored options the boxes do not draw are sent back as they are.
       const current = MeetupRsvpSettingsViewSchema.parse(

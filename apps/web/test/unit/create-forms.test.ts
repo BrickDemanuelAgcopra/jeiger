@@ -209,6 +209,24 @@ describe('createMeetupEvent', () => {
     });
   });
 
+  it('makes it private when asked (TASK-258b), and writes nothing for public', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValue(undefined);
+    await expect(
+      createMeetupEvent(undefined, form({ ...START, visibility: 'private' })),
+    ).rejects.toThrow('NEXT_REDIRECT');
+    expect(apiFetch.mock.calls[2]?.[0]).toMatchObject({
+      method: 'PUT',
+      path: `/events/${EVENT}/visibility`,
+      body: { visibility: 'private' },
+    });
+  });
+
+  it('refuses a visibility it does not know before creating anything', async () => {
+    const result = await createMeetupEvent(undefined, form({ ...START, visibility: 'secret' }));
+    expect(result.ok ? [] : result.fieldErrors.map((error) => error.path)).toContain('visibility');
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
   it('refuses a deadline after the start before creating anything', async () => {
     const result = await createMeetupEvent(
       undefined,
