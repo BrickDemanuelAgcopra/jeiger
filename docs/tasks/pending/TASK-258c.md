@@ -1,0 +1,3 @@
+- [ ] TASK-258c · EVT-24 · EVT-1 · MON-* · PRD §12 q1486 · **A Meetup can charge guests a fee** (owner, 2026-12-04: "build them now"). Today ticket types and checkout serve only `eventTypeTakesRsvps` kinds. Let a Meetup guest's Going require paying through the existing ticket checkout: fee resolved via `fee_schedule`, Stripe Elements, signature-verified idempotent webhook, integer minor units, refunds on cancel; a new feature key under `@Requires` with its flag default off; separate from the cost share (the venue bill among participants). **Acceptance:** API integration in Stripe test mode; web + phone; CI run id green; walked on jeiger.com with the flag on for a test account.
+
+Part: Part H

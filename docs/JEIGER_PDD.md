@@ -819,11 +819,16 @@ TASK-258–TASK-263 (q1486, `EVT-24`): the four Create Event entries keep one ev
 `event_participants`; Party and Game remain `meetup`), but each has its own create route and first screen
 (`/events/new?kind=meetup|date|party|game`), and the edit/event pages read the kind to label themselves and
 drop sections that do not apply. A party's enforced settings live in `event_rsvp_settings` and `event_guests`
-(capacity, waitlist, plus-ones, approval, Maybe, RSVP close) with `event_occasions.details` keeping only what is
-shown (dress code, bring list, theme). A game is `event_games(event_id PK, sport, competitive, players_min,
-players_max, rating jsonb, booking_id → venue_bookings NULL, details jsonb per sport family incl. bowling)` and
-`event_game_results(event_id, round, side_a, side_b, score jsonb, entered_by, confirmed_at)`, append-only; a
-competitive game's confirmed results may feed `tournament_ratings` through the tournament module's interface.
+(capacity, waitlist, plus-ones, approval, Maybe, RSVP close) through the Meetup guest pipeline (flag `meetup_rsvp`),
+with `event_occasions.details` keeping only what is shown (dress code, bring list, theme). A game stays in
+`event_occasions.details` — never a jsonb→table migration (TASK-100d: the release before parses those rows
+strictly), so new fields (`competitive`, racket formats and scoring, a `bowling` family, casual golf games) ship
+optional one release ahead of the forms that write them. Its court, lane or tee time is the event's own booking,
+reached by `event_id` through `EVENT_BOOKINGS` (`venue_bookings_active_event_key` allows one active booking per
+event). Results are `event_game_results(id, event_id, round, sides jsonb, score jsonb, entered_by, confirmed_by,
+confirmed_at)`, append-only; only a confirmed result of a `competitive` game feeds `tournament_ratings`, through a
+new record path in the tournament module (`tournament_rating_matches.game_result_id`, TASK-262b). Visibility is
+`event_visibility(event_id PK, public|unlisted|private)`, a missing row reading public (TASK-258b).
 
 ### 8.5b Courts, holds, the facility payment, tiers, places and verified reviews (`RST-5`, `EVT-22`, `BIZ-9`, `BIZ-10`, `REV-4`; TASK-241a–g, ADR-180)
 - **Units over spaces (241a/b).** `venue_spaces(id, business_id, name, cells 1–64)` and `venue_units(id, business_id,
