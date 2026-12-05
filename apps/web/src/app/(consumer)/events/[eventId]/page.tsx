@@ -530,6 +530,12 @@ export default async function EventPage({
               ) : null}
             </>
           ) : null}
+          {/* TASK-258c (q1486): a paid Meetup sells tickets too. */}
+          {organizer && event.type === 'meetup' && event.isPaid && published ? (
+            <Button asChild size="sm" variant="secondary">
+              <Link href={manageTicketsHref(event.id)}>{t('page.manageTickets')}</Link>
+            </Button>
+          ) : null}
           {/*
             P87e · `EVT-10` — the organizer's Event Boost. Drawn for the
             organizer alone, because that is who `PromotionService` admits;

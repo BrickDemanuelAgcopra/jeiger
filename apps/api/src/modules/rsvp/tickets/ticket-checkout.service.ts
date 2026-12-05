@@ -152,7 +152,14 @@ export class TicketCheckoutService {
     const order = await this.store.transaction(async (manager) => {
       await this.rsvps.lockEvent(eventId, manager);
       await this.assertTicketsLeft(eventId, priced, now, manager);
-      await this.assertPlacesLeft(actor, eventId, priced.quote.quantity, now, manager);
+      await this.assertPlacesLeft(
+        actor,
+        eventId,
+        priced.quote.quantity,
+        now,
+        manager,
+        facts.type === 'meetup',
+      );
       await this.assertPromoLeft(actor, priced, now, manager);
       return this.store.insertOrder(
         manager,
@@ -269,7 +276,11 @@ export class TicketCheckoutService {
     if (!this.stripe.isConfigured()) {
       throw new RsvpRejectedError('payments_unavailable', 'This deployment cannot take payments.');
     }
-    if (!facts.isPaid || !eventTypeTakesRsvps(facts.type)) {
+    // TASK-258c (q1486): a paid Meetup sells tickets while `meetup_tickets` is on.
+    const sells =
+      eventTypeTakesRsvps(facts.type) ||
+      (facts.type === 'meetup' && (await this.flags.isOn('meetup_tickets')));
+    if (!facts.isPaid || !sells) {
       throw new RsvpRejectedError('event_not_paid', 'This event does not sell tickets.');
     }
 
@@ -535,11 +546,15 @@ export class TicketCheckoutService {
     quantity: number,
     now: Date,
     manager: EntityManager,
+    meetup = false,
   ): Promise<void> {
     const settings = await this.rsvps.settingsFor(eventId, manager);
     const capacity =
       settings?.capacity ?? (await this.config.get('rsvp.max_capacity', configContextOf(actor)));
-    const held = await this.rsvps.headcount(eventId, manager, undefined, now);
+    // TASK-258c: a Meetup's guest list holds places too (its buyers land there).
+    const held =
+      (await this.rsvps.headcount(eventId, manager, undefined, now)) +
+      (meetup ? await this.rsvps.meetupGuestPlaces(eventId, manager) : 0);
     if (held + quantity > capacity) {
       throw new RsvpRejectedError('capacity_reached', 'This event is full.', {
         placesLeft: Math.max(0, capacity - held),

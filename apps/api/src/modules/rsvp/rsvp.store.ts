@@ -16,6 +16,7 @@ import {
   ATTENDANCE_STATUSES,
   COUNTED_RSVP_STATUSES,
   LISTED_RSVP_STATUSES,
+  PLACE_HOLDING_STATUSES,
   type AttendanceStatus,
   type EventWaitlistStatus,
   type RsvpStatus,
@@ -176,6 +177,21 @@ export class RsvpStore {
     const repository = manager.getRepository(RsvpRow);
     await repository.update({ id }, patch);
     return repository.findOneOrFail({ where: { id } });
+  }
+
+  /**
+   * TASK-258c (q1486): the places a Meetup's guest list holds — every guest in
+   * a place-holding status and their plus-ones — so a paid Meetup's checkout
+   * counts them beside its own orders. Asked for a Meetup only.
+   */
+  async meetupGuestPlaces(eventId: string, manager?: EntityManager): Promise<number> {
+    const rows = await this.manager(manager).query<{ total: number }[]>(
+      `SELECT COALESCE(SUM(1 + plus_ones), 0)::int AS total
+         FROM event_guests
+        WHERE event_id = $1 AND status = ANY($2::text[])`,
+      [eventId, [...PLACE_HOLDING_STATUSES]],
+    );
+    return Number(rows[0]?.total ?? 0);
   }
 
   /**

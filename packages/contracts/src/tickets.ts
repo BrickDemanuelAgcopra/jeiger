@@ -712,5 +712,7 @@ export const TICKET_ERROR_CODES = [
   'price_out_of_range',
   'currency_mismatch',
   'payments_unavailable',
+  // TASK-258c: a paid Meetup takes Going only as a ticket.
+  'ticket_required',
 ] as const;
 export type TicketErrorCode = (typeof TICKET_ERROR_CODES)[number];

@@ -1077,6 +1077,18 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'meetup_tickets',
+    description:
+      'A paid Meetup sells tickets through the ticket checkout: a guest says Going by buying ' +
+      'one, a paid order places them on the guest list, and the checkout counts the guest ' +
+      'list against the capacity (TASK-258c, PRD §12 q1486). Needs meetup_rsvp and ' +
+      'event_ticketing. Off: a Meetup is free to answer, as before.',
+    source:
+      'PRD EVT-24, RSVP-1; PRD §12 q1486 (owner, 2026-12-04: "build them now"); ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'meetup_guest_import',
     description:
       'A Meetup’s hosts invite guests by email — typed or a CSV/XLSX file, previewed with per-row ' +

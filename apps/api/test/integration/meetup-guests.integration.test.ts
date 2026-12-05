@@ -131,7 +131,9 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
 
   function world(event: { eventId: string; organizer: string; startsAt: Date }) {
     const participants: MeetupParticipantGuest[] = [];
-    const flags = { meetup_rsvp: true };
+    const flags: Record<string, boolean> = { meetup_rsvp: true };
+    // TASK-258c: a paid Meetup, for the tests that turn it on.
+    const paid = { value: false };
     const facts = () => ({
       eventId: event.eventId,
       type: 'meetup' as const,
@@ -143,7 +145,7 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       durationMin: 90,
       timezone: 'Europe/Berlin',
       cancelReason: null,
-      isPaid: false,
+      isPaid: paid.value,
       currency: 'EUR',
     });
     const events = {
@@ -179,7 +181,7 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       guests,
       events as never,
       { meetupParticipants: async () => participants } as never,
-      { isOn: async (key: keyof typeof flags) => flags[key] ?? false } as never,
+      { isOn: async (key: string) => flags[key] ?? false } as never,
       { get: async (key: string) => config[key] } as never,
       {
         restrictedFor: async () => new Set(),
@@ -240,6 +242,7 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       guests,
       participants,
       flags,
+      paid,
       config,
       audit,
       challenges,
@@ -248,6 +251,38 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
       retention,
     };
   }
+
+  it('takes Going on a paid Meetup only as a ticket, and places the buyer (TASK-258c)', async () => {
+    const event = await seedMeetup();
+    const w = world(event);
+    w.paid.value = true;
+    w.flags['meetup_tickets'] = true;
+    const buyer = randomUUID();
+    await expect(
+      w.service.answerAsUser(buyer, event.eventId, answer('going'), {}),
+    ).rejects.toMatchObject({ reason: 'ticket_required' });
+    // Maybe is still free to say.
+    expect((await w.service.answerAsUser(buyer, event.eventId, answer('maybe'), {})).status).toBe(
+      'maybe',
+    );
+    // A settled order of three places the buyer and two plus-ones.
+    await dataSource.transaction(async (manager) =>
+      w.service.placeTicketHolder(manager, event.eventId, buyer, 3, new Date()),
+    );
+    const placed = await w.guests.byUser(event.eventId, buyer);
+    expect(placed).toMatchObject({ status: 'going', plusOnes: 2 });
+    // A full refund takes them off.
+    await dataSource.transaction(async (manager) =>
+      w.service.placeTicketHolder(manager, event.eventId, buyer, 0, new Date()),
+    );
+    expect((await w.guests.byUser(event.eventId, buyer))?.status).toBe('declined');
+    // Off, a paid Meetup answers as before.
+    w.flags['meetup_tickets'] = false;
+    const free = randomUUID();
+    expect((await w.service.answerAsUser(free, event.eventId, answer('going'), {})).status).toBe(
+      'going',
+    );
+  });
 
   it('fills capacity, queues the rest, and promotes FIFO when a place frees', async () => {
     const event = await seedMeetup();

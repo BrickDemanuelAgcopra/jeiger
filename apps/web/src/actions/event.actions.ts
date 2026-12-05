@@ -1936,7 +1936,8 @@ const MeetupStartSchema = z
 const MeetupRsvpStartSchema = z
   .object({
     capacity: z.int().min(1).max(100_000).nullable(),
-    maxGuests: z.int().min(0).max(20),
+    /** `null`: the box was left empty, keep the default. */
+    maxGuests: z.int().min(0).max(20).nullable(),
     allowMaybe: z.boolean(),
     approvalRequired: z.boolean(),
   })
@@ -1990,7 +1991,7 @@ export async function createMeetupEvent(
   const rsvp = wantsRsvp
     ? MeetupRsvpStartSchema.safeParse({
         capacity: wholeOrText(field(form, 'capacity')),
-        maxGuests: wholeOrText(field(form, 'maxGuests')) ?? 0,
+        maxGuests: wholeOrText(field(form, 'maxGuests')),
         allowMaybe: form.get('allowMaybe') === 'on',
         approvalRequired: form.get('approvalRequired') === 'on',
       })
@@ -2019,7 +2020,13 @@ export async function createMeetupEvent(
         forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/events',
-        body: { type: 'meetup', title: start.data.title, draftId: start.data.draftId },
+        // TASK-258c: a paid Meetup sells tickets (the API asks `event.ticketing`).
+        body: {
+          type: 'meetup',
+          title: start.data.title,
+          draftId: start.data.draftId,
+          ...(wantsRsvp && form.get('paid') === 'on' ? { isPaid: true } : {}),
+        },
         accessToken: guarded.token,
       }),
     );
@@ -2049,23 +2056,36 @@ export async function createMeetupEvent(
           accessToken: guarded.token,
         }),
       );
-      await apiFetch<unknown>({
-        forward: await forwardedFromHeaders(),
-        method: 'PUT',
-        path: `${eventPath(createdId)}/guests/settings`,
-        body: {
-          capacity: rsvp.data.capacity,
-          ...(closesAt === undefined ? {} : { closesAt }),
-          maxGuests: Math.min(rsvp.data.maxGuests, current.maxGuestsCeiling),
-          questions: current.questions,
-          options: {
-            ...current.options,
-            allowMaybe: rsvp.data.allowMaybe,
-            approvalRequired: rsvp.data.approvalRequired,
+      const maxGuests =
+        rsvp.data.maxGuests === null
+          ? current.maxGuests
+          : Math.min(rsvp.data.maxGuests, current.maxGuestsCeiling);
+      // Nothing changed from the defaults: write nothing, so the deadline keeps
+      // following the start until somebody sets one (TASK-258, CI).
+      const unchanged =
+        rsvp.data.capacity === current.capacity &&
+        closesAt === undefined &&
+        maxGuests === current.maxGuests &&
+        rsvp.data.allowMaybe === current.options.allowMaybe &&
+        rsvp.data.approvalRequired === current.options.approvalRequired;
+      if (!unchanged)
+        await apiFetch<unknown>({
+          forward: await forwardedFromHeaders(),
+          method: 'PUT',
+          path: `${eventPath(createdId)}/guests/settings`,
+          body: {
+            capacity: rsvp.data.capacity,
+            ...(closesAt === undefined ? {} : { closesAt }),
+            maxGuests,
+            questions: current.questions,
+            options: {
+              ...current.options,
+              allowMaybe: rsvp.data.allowMaybe,
+              approvalRequired: rsvp.data.approvalRequired,
+            },
           },
-        },
-        accessToken: guarded.token,
-      });
+          accessToken: guarded.token,
+        });
     }
   } catch (error) {
     revalidatePath('/events');

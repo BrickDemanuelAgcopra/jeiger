@@ -41,7 +41,7 @@
  * for (PRD §12 q647).
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   canTransitionTicketOrder,
   ticketPartySize,
@@ -61,6 +61,7 @@ import { RsvpNotifier } from '../notifications/rsvp-notifier.service.js';
 import { RsvpRejectedError } from '../rsvp-errors.js';
 import { RsvpEvents, type TicketOrderChange } from '../rsvp.events.js';
 import { RsvpStore } from '../rsvp.store.js';
+import { MeetupGuestService } from '../meetup/meetup-guest.service.js';
 import type { TicketOrderRow } from './ticket.entity.js';
 import { TicketStore, minorUnits } from './ticket.store.js';
 import { TicketTimers } from './ticket-timers.service.js';
@@ -88,6 +89,9 @@ export class TicketOrderService {
     private readonly notifier: RsvpNotifier,
     private readonly rsvpEvents: RsvpEvents,
     @Inject(TICKET_BILLING) private readonly billing: TicketBillingPort,
+    // TASK-258c: a paid Meetup's buyer lands on its guest list. Optional so a
+    // hand-built order service (the unit suites) keeps the `rsvps` path.
+    @Optional() private readonly meetupGuests?: MeetupGuestService,
   ) {}
 
   /**
@@ -374,6 +378,13 @@ export class TicketOrderService {
     if (userId === null) return;
     const tickets = await this.store.settledTicketsFor(order.eventId, userId, manager);
     const party = ticketPartySize(tickets);
+    // TASK-258c (q1486): a Meetup keeps its people on its guest list, not in `rsvps`.
+    if (
+      this.meetupGuests !== undefined &&
+      (await this.meetupGuests.placeTicketHolder(manager, order.eventId, userId, party, now))
+    ) {
+      return;
+    }
     const existing = await this.rsvps.find(order.eventId, userId, manager);
 
     if (party === 0) {

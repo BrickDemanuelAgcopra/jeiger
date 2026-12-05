@@ -1130,6 +1130,8 @@
       "closesTime": "a las",
       "allowMaybe": "Ofrecer \"Quizá\" junto a Voy y No voy",
       "approvalRequired": "Apruebo a cada persona que diga que va",
+      "paid": "Vender entradas",
+      "paidHint": "Los invitados confirman comprando una entrada. Pon el precio en la página de entradas cuando esté publicado.",
       "whoLater": "Añades a las personas que invitas en el siguiente paso.",
       "create": "Crear el Meetup",
       "nextStep": "Después: el lugar, las personas que invitas y cómo se reparte el coste."

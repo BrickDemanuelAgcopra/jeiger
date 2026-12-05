@@ -1130,6 +1130,8 @@
       "closesTime": "at",
       "allowMaybe": "Offer \"Maybe\" beside Going and Not going",
       "approvalRequired": "I approve each person who says they are going",
+      "paid": "Sell tickets",
+      "paidHint": "Guests say they are going by buying a ticket. Set the price on the Tickets page once it is published.",
       "whoLater": "You add the people you invite on the next step.",
       "create": "Create the Meetup",
       "nextStep": "Next: the venue, the people you invite and how the cost is shared."

@@ -209,6 +209,18 @@ describe('createMeetupEvent', () => {
     });
   });
 
+  it('writes no RSVP settings when who can come was left at its defaults', async () => {
+    apiFetch
+      .mockResolvedValueOnce(organizerEvent('draft'))
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(settingsView);
+    await expect(
+      createMeetupEvent(undefined, form({ ...START, rsvp: 'on', allowMaybe: 'on' })),
+    ).rejects.toThrow('NEXT_REDIRECT');
+    // The create, the details and the read of the settings; no PUT.
+    expect(apiFetch).toHaveBeenCalledTimes(3);
+  });
+
   it('makes it private when asked (TASK-258b), and writes nothing for public', async () => {
     apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValue(undefined);
     await expect(

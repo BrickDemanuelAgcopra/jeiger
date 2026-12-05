@@ -130,7 +130,9 @@ export async function translateRsvpError<T>(run: () => Promise<T>): Promise<T> {
       case 'fundraising_campaign_closed':
       case 'fundraising_currency_locked':
       case 'fundraising_pledge_exists':
-      case 'fundraising_donation_not_refundable': {
+      case 'fundraising_donation_not_refundable':
+      // TASK-258c: a paid Meetup's Going is a ticket; buy one instead.
+      case 'ticket_required': {
         throw new ConflictException(body);
       }
       // A tier or an order the caller named that is not there — including one

@@ -36,6 +36,8 @@ export interface MeetupCreateFormProps {
   readonly maxTopics: number;
   /** Meetup RSVPs are open here (`meetup_rsvp`): draw "who can come". */
   readonly rsvpOpen: boolean;
+  /** TASK-258c: a paid Meetup is offered (`meetup_tickets`, and `event.ticketing` allows). */
+  readonly ticketsOpen: boolean;
 }
 
 export function MeetupCreateForm(props: MeetupCreateFormProps): React.JSX.Element {
@@ -157,7 +159,6 @@ export function MeetupCreateForm(props: MeetupCreateFormProps): React.JSX.Elemen
               type="number"
               min={0}
               max={20}
-              defaultValue="1"
               inputMode="numeric"
               error={err('maxGuests')}
             />
@@ -174,6 +175,12 @@ export function MeetupCreateForm(props: MeetupCreateFormProps): React.JSX.Elemen
           </div>
           <Toggle name="allowMaybe" label={t('allowMaybe')} on />
           <Toggle name="approvalRequired" label={t('approvalRequired')} on={false} />
+          {props.ticketsOpen ? (
+            <>
+              <Toggle name="paid" label={t('paid')} on={false} />
+              <p className="type-caption -mt-2 text-foreground-muted">{t('paidHint')}</p>
+            </>
+          ) : null}
         </FormSection>
       ) : (
         <p className="type-caption text-foreground-muted" data-testid="meetup-who-later">

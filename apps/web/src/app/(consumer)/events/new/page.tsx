@@ -223,8 +223,9 @@ export default async function NewEventPage({
       getTimeZone(),
       topics().catch(() => []),
       eventFormRules(),
-      myFlagsOf(['meetup_rsvp']),
+      myFlagsOf(['meetup_rsvp', 'meetup_tickets']),
     ]);
+    const ticketGate = (await gateAll(['event.ticketing']))['event.ticketing'];
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         <div className="flex flex-col gap-2">
@@ -243,6 +244,7 @@ export default async function NewEventPage({
           topics={topicList.map((topic) => ({ id: topic.id, name: topic.name }))}
           maxTopics={rules?.maxTopics ?? 5}
           rsvpOpen={flags.meetup_rsvp}
+          ticketsOpen={flags.meetup_rsvp && flags.meetup_tickets && ticketGate === 'allow'}
         />
       </div>
     );

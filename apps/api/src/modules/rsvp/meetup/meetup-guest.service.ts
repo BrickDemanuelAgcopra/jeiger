@@ -253,6 +253,69 @@ export class MeetupGuestService {
     return row !== undefined && row.status !== 'withdrawn';
   }
 
+  /**
+   * TASK-258c (q1486): a paid Meetup's ticket order settled (or was refunded) —
+   * the buyer's place on the guest list follows the tickets they hold: Going
+   * with one fewer plus-ones than tickets, or declined at none. Runs inside the
+   * order's transaction; the checkout already held the places under the event
+   * lock. Answers `false` for anything but a Meetup, which keeps `rsvps`.
+   */
+  async placeTicketHolder(
+    manager: EntityManager,
+    eventId: string,
+    userId: string,
+    party: number,
+    now: Date,
+  ): Promise<boolean> {
+    const event = await this.events.factsFor(eventId);
+    if (event?.type !== 'meetup') return false;
+    const row = await this.guests.byUser(eventId, userId, manager);
+    if (party === 0) {
+      if (row !== undefined && holdsPlace(row.status)) {
+        await this.guests.update(
+          row.id,
+          { status: 'declined', plusOnes: 0, plusOneNames: [], answeredAt: now },
+          manager,
+        );
+      }
+      return true;
+    }
+    if (row === undefined) {
+      const name = (await this.names.displayNamesOf([userId])).get(userId) ?? 'A JEIGER member';
+      await this.guests.insert(
+        {
+          eventId,
+          userId,
+          name,
+          emailEncrypted: null,
+          emailIndex: null,
+          source: 'in_app',
+          status: 'going',
+          plusOnes: party - 1,
+          plusOneNames: [],
+          answers: [],
+          firstRsvpAt: now,
+          answeredAt: now,
+          approvedBy: null,
+          passHash: null,
+          passExpiresAt: null,
+          invitedBy: null,
+          invitedAt: null,
+          inviteTokenEncrypted: null,
+          lastSentAt: null,
+        },
+        manager,
+      );
+      return true;
+    }
+    await this.guests.update(
+      row.id,
+      { status: 'going', plusOnes: party - 1, answeredAt: now },
+      manager,
+    );
+    return true;
+  }
+
   /* ----------------------------------------------------------------- writes */
 
   /** A signed-in person answers as themself. */
@@ -702,6 +765,7 @@ export class MeetupGuestService {
     const now = new Date();
     // TASK-261 (q1486): a friendly game's drop-out cutoff, read before the lock.
     const cutoffHours = (await this.events.withdrawCutoffHours?.(event.eventId)) ?? null;
+    const paidTickets = event.isPaid && (await this.flags.isOn('meetup_tickets'));
     return this.dataSource.transaction(async (manager) => {
       await this.rsvps.lockEvent(event.eventId, manager);
       const settings = await this.ensureSettings(event, manager);
@@ -729,6 +793,16 @@ export class MeetupGuestService {
       const answers = await this.checkAnswers(settings, write.answers, context);
 
       let row = await who.find(manager);
+      // TASK-258c (q1486): a paid Meetup's Going is a ticket.
+      if (
+        paidTickets &&
+        write.answer === 'going' &&
+        (row === undefined || !holdsPlace(row.status))
+      ) {
+        throw new RsvpRejectedError('ticket_required', 'Buy a ticket to say you are going.', {
+          field: 'answer',
+        });
+      }
       if (
         row !== undefined &&
         holdsPlace(row.status) &&
