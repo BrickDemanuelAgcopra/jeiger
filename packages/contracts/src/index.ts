@@ -275,6 +275,7 @@ export * from './event-create-kinds.js';
 export * from './event-visibility.js';
 export * from './occasion-guest-settings.js';
 export * from './event-game-results.js';
+export * from './event-date-poll.js';
 export * from './invitation-form.js';
 export * from './group-membership.js';
 export * from './dating-visibility.js';

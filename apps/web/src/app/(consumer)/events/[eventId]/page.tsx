@@ -76,6 +76,7 @@ import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-f
 import { OccasionSummary } from '@/components/events/occasion-summary';
 import { EventKindBadge } from '@/components/events/event-kind-badge';
 import { GameResultsPanel } from '@/components/events/game-results-panel';
+import { DatePollPanel } from '@/components/events/date-poll-panel';
 import { eventPreviewMetadata } from '@/lib/event-preview';
 import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
@@ -96,6 +97,7 @@ import {
   eventVenueSetup,
   eventOccasion,
   gameResults,
+  datePoll,
   eventInvitationStyle,
   eventView,
   myCohostInvitations,
@@ -278,6 +280,8 @@ export default async function EventPage({
     event.type === 'meetup' && !signedIn ? null : createKindOf(event.type, occasion?.occasion);
   // TASK-262 · `EVT-24`: a game's scores, for the people who can read them.
   const results = kind === 'game' ? await gameResults(event.id) : null;
+  // TASK-260: a party's date poll, for the people it asks.
+  const poll = kind === 'party' ? await datePoll(event.id) : null;
   const competitive = occasion?.occasion === 'game' && occasion.details.competitive === true;
   const setupType = venueSetup?.venueTypeId === null ? null : (venueSetup?.type ?? null);
   const setupLines =
@@ -763,6 +767,10 @@ export default async function EventPage({
           locale={locale}
           editHref={organizer ? `/events/${encodeURIComponent(event.id)}/occasion` : null}
         />
+      )}
+
+      {poll === null ? null : (
+        <DatePollPanel csrf={csrf} poll={poll} timeZone={event.timezone ?? 'UTC'} />
       )}
 
       {results === null ? null : (

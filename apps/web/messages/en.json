@@ -1202,6 +1202,14 @@
       "playersOf": "Who played for {side}",
       "host": "The host"
     },
+    "datePoll": {
+      "heading": "Which date works?",
+      "hint": "Tick every date you can make. The host picks one.",
+      "votes": "{count, plural, one {# can make it} other {# can make it}}",
+      "save": "Save my dates",
+      "pick": "Pick this date",
+      "picked": "The host picked this date."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Date",
@@ -2720,6 +2728,12 @@
       "mayChange": "This venue prices by demand, so the price may change until you hold it."
     },
     "occasion": {
+      "poll": {
+        "summary": "Not sure of the date? Let guests vote",
+        "hint": "Add up to three more dates. The first one above is the start for now; guests say which they can make and you pick one.",
+        "date": "Date option {index}",
+        "time": "Start time option {index}"
+      },
       "whenHeading": "When and where",
       "venue": "At",
       "date": "Date",

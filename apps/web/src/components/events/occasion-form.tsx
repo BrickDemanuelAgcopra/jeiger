@@ -150,6 +150,27 @@ export function OccasionForm(props: OccasionFormProps): React.JSX.Element {
           <p className="type-caption text-foreground-muted">
             {t('timezoneNote', { zone: props.timezone })}
           </p>
+          {occasion === 'party' ? (
+            <details className="flex flex-col gap-2" data-testid="party-date-poll">
+              <summary className="cursor-pointer text-sm font-medium">{t('poll.summary')}</summary>
+              <p className="type-caption text-foreground-muted">{t('poll.hint')}</p>
+              {[1, 2, 3].map((index) => (
+                <div key={index} className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    label={t('poll.date', { index: index + 1 })}
+                    name={`pollDate${String(index)}`}
+                    type="date"
+                    error={err(`pollDate${String(index)}`)}
+                  />
+                  <Input
+                    label={t('poll.time', { index: index + 1 })}
+                    name={`pollTime${String(index)}`}
+                    type="time"
+                  />
+                </div>
+              ))}
+            </details>
+          ) : null}
           <TextArea label={t('description')} name="description" maxLength={4000} />
         </Section>
       ) : null}

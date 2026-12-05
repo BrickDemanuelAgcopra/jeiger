@@ -56,6 +56,8 @@ import {
   EventVisibilitySchema,
   DEFAULT_VISIBILITY,
   GameResultWriteSchema,
+  DatePollWriteSchema,
+  DATE_POLL_OPTIONS_MAX,
   gameGuestSettings,
   partyGuestSettings,
   type EventOccasionWrite,
@@ -1722,6 +1724,33 @@ export async function createOccasionEvent(
   });
   if (!occasion.success) return occasionFailure(occasion.error, 'Check the highlighted details.');
 
+  // TASK-260 (q1486, Partiful): a party not sure of its date polls its guests.
+  const extraDates: string[] = [];
+  for (let index = 1; index < DATE_POLL_OPTIONS_MAX; index += 1) {
+    const day = field(form, `pollDate${String(index)}`);
+    if (day === undefined) continue;
+    const at = zonedLocalToIso(
+      { date: day, time: field(form, `pollTime${String(index)}`) ?? time ?? '19:00' },
+      timezone ?? 'UTC',
+    );
+    if (at === undefined) {
+      const message = 'Pick a date and a time for each option, or leave it empty.';
+      return failure(message, {
+        fieldErrors: [{ path: `pollDate${String(index)}`, code: 'invalid', message }],
+      });
+    }
+    extraDates.push(at);
+  }
+  const poll =
+    extraDates.length === 0
+      ? null
+      : DatePollWriteSchema.safeParse({ options: [startsAt, ...extraDates] });
+  if (poll !== null && !poll.success) {
+    return failure('Offer each date once.', {
+      fieldErrors: [{ path: 'pollDate1', code: 'invalid', message: 'Offer each date once.' }],
+    });
+  }
+
   let createdId: string;
   try {
     const created = OrganizerEventSchema.parse(
@@ -1756,6 +1785,15 @@ export async function createOccasionEvent(
     const visibility = DEFAULT_VISIBILITY[occasion.data.occasion];
     if (visibility !== 'public') await putVisibility(guarded.token, createdId, visibility);
     await applyOccasionGuestSettings(guarded.token, createdId, occasion.data, startsAt);
+    if (poll !== null && poll.success) {
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'PUT',
+        path: `${eventPath(createdId)}/date-poll`,
+        body: poll.data,
+        accessToken: guarded.token,
+      });
+    }
   } catch (error) {
     // The Meetup exists: say so, and send the organizer to finish it.
     revalidatePath('/events');
@@ -2238,6 +2276,60 @@ export async function confirmGameResult(
     });
   } catch (error) {
     return fromApi(error, 'The result could not be confirmed.');
+  }
+  revalidateEvent(eventId);
+  return success(null);
+}
+
+/* --------------------------------------------------------------- date poll */
+
+/** TASK-260: which of the poll's dates this person can make. */
+export async function voteDatePoll(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const options = fields(form, 'option')
+    .map(Number)
+    .filter((value) => Number.isInteger(value) && value >= 0 && value < DATE_POLL_OPTIONS_MAX);
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/date-poll/vote`,
+      body: { options },
+      accessToken: guarded.token,
+    });
+  } catch (error) {
+    return fromApi(error, 'Your answer could not be saved.');
+  }
+  revalidateEvent(eventId);
+  return success(null);
+}
+
+/** TASK-260: the host picks the date; it becomes the start. */
+export async function pickDatePoll(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  const option = Number(field(form, 'option'));
+  if (eventId === null || !Number.isInteger(option)) return failure('Pick one of the dates.');
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/date-poll/pick`,
+      body: { option },
+      accessToken: guarded.token,
+    });
+  } catch (error) {
+    return fromApi(error, 'The date could not be picked.');
   }
   revalidateEvent(eventId);
   return success(null);

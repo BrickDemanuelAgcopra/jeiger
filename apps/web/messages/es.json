@@ -1202,6 +1202,14 @@
       "playersOf": "Quién jugó en {side}",
       "host": "Quien organiza"
     },
+    "datePoll": {
+      "heading": "¿Qué fecha os viene bien?",
+      "hint": "Marca todas las fechas que puedas. Quien organiza elige una.",
+      "votes": "{count, plural, one {# puede} other {# pueden}}",
+      "save": "Guardar mis fechas",
+      "pick": "Elegir esta fecha",
+      "picked": "Quien organiza eligió esta fecha."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Cita",
@@ -2720,6 +2728,12 @@
       "mayChange": "Este local cobra según la demanda, así que el precio puede cambiar hasta que reserves."
     },
     "occasion": {
+      "poll": {
+        "summary": "¿No tienes clara la fecha? Que voten los invitados",
+        "hint": "Añade hasta tres fechas más. La de arriba es el inicio por ahora; los invitados dicen cuáles pueden y tú eliges una.",
+        "date": "Fecha opción {index}",
+        "time": "Hora de inicio opción {index}"
+      },
       "whenHeading": "Cuándo y dónde",
       "venue": "En",
       "date": "Fecha",

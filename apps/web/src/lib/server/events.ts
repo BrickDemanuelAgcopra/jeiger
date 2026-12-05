@@ -38,6 +38,8 @@ import {
   EventOccasionViewSchema,
   EventVisibilityViewSchema,
   GameResultListSchema,
+  DatePollViewSchema,
+  type DatePollView,
   type GameResultList,
   type EventVisibility,
   VenueHoldOptionsSchema,
@@ -434,6 +436,18 @@ export async function eventOccasion(eventId: string): Promise<EventOccasionWrite
   try {
     const view = await readSignedIn(`${eventPath(eventId)}/occasion`, EventOccasionViewSchema);
     return view?.occasion ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-260: a party's date poll, as this viewer sees it. `null` signed out,
+ * with no poll (404), or unreadable.
+ */
+export async function datePoll(eventId: string): Promise<DatePollView | null> {
+  try {
+    return await readSignedIn(`${eventPath(eventId)}/date-poll`, DatePollViewSchema);
   } catch {
     return null;
   }
