@@ -96,6 +96,7 @@ readonly EARLIER=(
   meetup_rsvp
   meetup_guest_import meetup_reminders meetup_blasts event_share_qr
   meetup_guest_media
+  meetup_tickets
   greeting_cards
   venue_types venue_units venue_shared_space
   venue_instant_book
