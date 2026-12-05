@@ -48,7 +48,7 @@
  * the reason `updateTier` refuses to reprice a tier that has sold.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   eventTypeTakesRsvps,
   quoteTicketOrder,
@@ -85,6 +85,7 @@ import { RESTRICTIONS, type RestrictionsPort } from '../../trust/enforcement/res
 import { RsvpRejectedError, rsvpNotFound } from '../rsvp-errors.js';
 import { RsvpEvents } from '../rsvp.events.js';
 import { RsvpStore } from '../rsvp.store.js';
+import { MeetupGuestService } from '../meetup/meetup-guest.service.js';
 import { configContextOf, type RsvpActor } from '../rsvp.types.js';
 import type { TicketTierRow } from './ticket.entity.js';
 import { toOrderView } from './ticket-views.mapper.js';
@@ -118,6 +119,9 @@ export class TicketCheckoutService {
     private readonly flags: FlagsService,
     private readonly resolver: EntitlementResolver,
     private readonly rsvpEvents: RsvpEvents,
+    // TASK-264: a Meetup that approves guests sells only to approved ones.
+    // Optional so a hand-built checkout (the unit suites) keeps working.
+    @Optional() private readonly meetupGuests?: MeetupGuestService,
   ) {}
 
   /** What an order would cost. Writes nothing and holds nothing. */
@@ -282,6 +286,18 @@ export class TicketCheckoutService {
       (facts.type === 'meetup' && (await this.flags.isOn('meetup_tickets')));
     if (!facts.isPaid || !sells) {
       throw new RsvpRejectedError('event_not_paid', 'This event does not sell tickets.');
+    }
+    // TASK-264 (q1486): when the hosts approve guests, a Meetup ticket is sold
+    // only to a guest they approved.
+    if (
+      facts.type === 'meetup' &&
+      this.meetupGuests !== undefined &&
+      !(await this.meetupGuests.mayBuyTicket(eventId, actor.userId))
+    ) {
+      throw new RsvpRejectedError(
+        'approval_required',
+        'The hosts approve guests first. Say you are going, and buy once approved.',
+      );
     }
 
     const settings = await this.rsvps.settingsFor(eventId);

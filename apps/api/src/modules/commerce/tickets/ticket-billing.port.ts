@@ -37,7 +37,8 @@ export interface TicketRefundRequest {
   /** Minor units. */
   readonly amount: number;
   readonly actorId: string;
-  readonly surface: 'admin' | 'dashboard';
+  /** TASK-264: `event` is a refund the platform made (a guest left, the event was cancelled). */
+  readonly surface: 'admin' | 'dashboard' | 'event';
   /** The `event_ticket_orders` id, carried on the `refund` row. */
   readonly orderId: string;
 }

@@ -284,6 +284,44 @@ describe('a Meetup’s RSVPs (RSVP-6 – RSVP-9)', () => {
     );
   });
 
+  it('asks for approval before a paid Meetup ticket, and refunds a guest who leaves (TASK-264)', async () => {
+    const event = await seedMeetup();
+    const w = world(event);
+    w.paid.value = true;
+    w.flags['meetup_tickets'] = true;
+    await w.setSettings({
+      options: {
+        allowMaybe: true,
+        approvalRequired: true,
+        plusOneNamesRequired: false,
+        shareLinkRsvp: true,
+        hideGuestList: false,
+        hideGuestCount: false,
+      },
+    });
+    const left: string[] = [];
+    w.service.onPaidPlaceLeft(async (_eventId, userId) => {
+      left.push(userId);
+    });
+    const buyer = randomUUID();
+    // With approval on, Going asks the hosts first rather than demanding a ticket.
+    expect((await w.service.answerAsUser(buyer, event.eventId, answer('going'), {})).status).toBe(
+      'pending_approval',
+    );
+    expect(await w.service.mayBuyTicket(event.eventId, buyer)).toBe(false);
+    const row = await w.guests.byUser(event.eventId, buyer);
+    await w.service.decide(event.organizer, event.eventId, row!.id, 'approve');
+    expect(await w.service.mayBuyTicket(event.eventId, buyer)).toBe(true);
+    // The settled order makes them Going; Can't go then refunds them.
+    await dataSource.transaction(async (manager) =>
+      w.service.placeTicketHolder(manager, event.eventId, buyer, 1, new Date()),
+    );
+    await w.service.answerAsUser(buyer, event.eventId, answer('declined'), {});
+    expect(left).toEqual([buyer]);
+    // A stranger who never asked cannot buy.
+    expect(await w.service.mayBuyTicket(event.eventId, randomUUID())).toBe(false);
+  });
+
   it('fills capacity, queues the rest, and promotes FIFO when a place frees', async () => {
     const event = await seedMeetup();
     const w = world(event);

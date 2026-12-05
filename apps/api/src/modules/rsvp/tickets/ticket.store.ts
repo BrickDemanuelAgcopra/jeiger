@@ -389,6 +389,21 @@ export class TicketStore {
     return minorUnits(rows[0]?.total ?? null);
   }
 
+  /**
+   * TASK-264 (q1486): the orders a refund can still reach — paid, with a
+   * charge behind them — on one event, for one buyer or for everybody.
+   */
+  async paidOrdersFor(eventId: string, buyerUserId?: string): Promise<TicketOrderRow[]> {
+    return this.dataSource.getRepository(TicketOrderRow).find({
+      where: {
+        eventId,
+        status: 'paid',
+        ...(buyerUserId === undefined ? {} : { buyerUserId }),
+      },
+      order: { createdAt: 'ASC' },
+    });
+  }
+
   /** Pending orders whose hold has passed. The sweep's batch. */
   async lapsedHolds(now: Date, limit: number): Promise<TicketOrderRow[]> {
     return this.dataSource

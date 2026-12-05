@@ -714,5 +714,7 @@ export const TICKET_ERROR_CODES = [
   'payments_unavailable',
   // TASK-258c: a paid Meetup takes Going only as a ticket.
   'ticket_required',
+  /** TASK-264: the hosts approve guests, and this one has not been approved yet. */
+  'approval_required',
 ] as const;
 export type TicketErrorCode = (typeof TICKET_ERROR_CODES)[number];

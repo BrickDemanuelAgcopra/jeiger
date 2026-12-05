@@ -23,7 +23,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   ADDRESS_STATUSES,
@@ -129,6 +129,8 @@ export function hashPass(pass: string): string {
 
 @Injectable()
 export class MeetupGuestService {
+  private readonly logger = new Logger(MeetupGuestService.name);
+
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly rsvps: RsvpStore,
@@ -251,6 +253,42 @@ export class MeetupGuestService {
   async isOnList(eventId: string, viewer: GuestIdentity): Promise<boolean> {
     const row = await this.find(viewer, eventId);
     return row !== undefined && row.status !== 'withdrawn';
+  }
+
+  /**
+   * TASK-264 (q1486): what refunds a guest who leaves a paid Meetup. The
+   * ticket orders depend on this service, so they register the refund here
+   * rather than this service importing them.
+   */
+  private paidPlaceLeft: ((eventId: string, userId: string) => Promise<void>) | undefined;
+
+  onPaidPlaceLeft(hook: (eventId: string, userId: string) => Promise<void>): void {
+    this.paidPlaceLeft = hook;
+  }
+
+  /** After commit: a guest who held a paid place no longer does. Logged, never thrown. */
+  private async refundLeaver(eventId: string, userId: string | null): Promise<void> {
+    if (userId === null || this.paidPlaceLeft === undefined) return;
+    try {
+      await this.paidPlaceLeft(eventId, userId);
+    } catch (error) {
+      this.logger.warn(
+        `could not refund ${userId}'s tickets for ${eventId}: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
+
+  /**
+   * TASK-264 (q1486): when the hosts approve guests, a paid Meetup sells a
+   * ticket only to a guest they approved (or one already going) — the buyer
+   * asks first, as everyone else does, and pays once approved.
+   */
+  async mayBuyTicket(eventId: string, userId: string): Promise<boolean> {
+    const settings = await this.rsvps.settingsFor(eventId);
+    if (settings === undefined || !settings.approvalRequired) return true;
+    const row = await this.guests.byUser(eventId, userId);
+    return row !== undefined && (row.status === 'approved' || row.status === 'going');
   }
 
   /**
@@ -435,7 +473,9 @@ export class MeetupGuestService {
     if (role !== 'editor') throw notFound();
     const event = await this.factsOf(eventId);
     if (!(await this.open(event))) throw notFound();
-    return this.dataSource.transaction(async (manager) => {
+    // TASK-264: a declined guest who had paid is refunded after commit.
+    let declinedPaid: string | null = null;
+    const view = await this.dataSource.transaction(async (manager) => {
       await this.rsvps.lockEvent(eventId, manager);
       const settings = await this.ensureSettings(event, manager);
       const rows = await this.guests.guestsOf(eventId, manager);
@@ -463,6 +503,14 @@ export class MeetupGuestService {
         manager,
         decision === 'decline' ? null : userId,
       );
+      if (
+        decision === 'decline' &&
+        event.isPaid &&
+        holdsPlace(target.status) &&
+        target.userId !== null
+      ) {
+        declinedPaid = target.userId;
+      }
       await this.audit.record(
         {
           actorId: userId,
@@ -482,6 +530,8 @@ export class MeetupGuestService {
       if (after === undefined) throw notFound();
       return { ...rowView(after), waitlistPosition: null };
     });
+    await this.refundLeaver(eventId, declinedPaid);
+    return view;
   }
 
   /** The hosts' settings, current or the Meetup defaults. Editors only. */
@@ -766,7 +816,9 @@ export class MeetupGuestService {
     // TASK-261 (q1486): a friendly game's drop-out cutoff, read before the lock.
     const cutoffHours = (await this.events.withdrawCutoffHours?.(event.eventId)) ?? null;
     const paidTickets = event.isPaid && (await this.flags.isOn('meetup_tickets'));
-    return this.dataSource.transaction(async (manager) => {
+    // TASK-264: a ticket holder who answers Can't go is refunded after commit.
+    let leftPaid: string | null = null;
+    const view = await this.dataSource.transaction(async (manager) => {
       await this.rsvps.lockEvent(event.eventId, manager);
       const settings = await this.ensureSettings(event, manager);
       if (now > settings.closesAt) {
@@ -793,15 +845,24 @@ export class MeetupGuestService {
       const answers = await this.checkAnswers(settings, write.answers, context);
 
       let row = await who.find(manager);
-      // TASK-258c (q1486): a paid Meetup's Going is a ticket.
+      // TASK-258c (q1486): a paid Meetup's Going is a ticket. TASK-264: with
+      // approval on, the guest asks first and buys once approved.
       if (
         paidTickets &&
         write.answer === 'going' &&
+        !settings.approvalRequired &&
         (row === undefined || !holdsPlace(row.status))
       ) {
-        throw new RsvpRejectedError('ticket_required', 'Buy a ticket to say you are going.', {
-          field: 'answer',
-        });
+        // TASK-264 (q1486): a ticket needs an account (the receipt, the wallet,
+        // the refund), so a guest who came by email is asked to sign in.
+        const account = row?.userId ?? who.create?.userId ?? null;
+        throw new RsvpRejectedError(
+          'ticket_required',
+          account === null
+            ? 'Sign in or join JEIGER to buy a ticket — a ticket needs an account.'
+            : 'Buy a ticket to say you are going.',
+          { field: 'answer', signInRequired: account === null },
+        );
       }
       if (
         row !== undefined &&
@@ -881,8 +942,19 @@ export class MeetupGuestService {
       await this.writeChanges(rows, result.guests, result.changed, manager, null);
       const after = await this.guests.byId(event.eventId, row.id, manager);
       if (after === undefined) throw notFound();
+      const before = rows.find((one) => one.id === row.id);
+      if (
+        event.isPaid &&
+        before !== undefined &&
+        holdsPlace(before.status) &&
+        !holdsPlace(after.status)
+      ) {
+        leftPaid = after.userId;
+      }
       return this.myView(after, await this.guests.guestsOf(event.eventId, manager));
     });
+    await this.refundLeaver(event.eventId, leftPaid);
+    return view;
   }
 
   private async checkAnswers(

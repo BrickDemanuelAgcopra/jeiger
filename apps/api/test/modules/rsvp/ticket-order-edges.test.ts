@@ -86,6 +86,7 @@ function harness(options: Options = {}) {
     openPayout: vi.fn(async () => undefined),
     findPayout: vi.fn(async () => (options.payout === undefined ? null : options.payout)),
     lapsedHolds: vi.fn(async () => options.lapsed ?? []),
+    paidOrdersFor: vi.fn(async () => (order === null ? [] : [order])),
   };
   const rsvps = {
     lockEvent: vi.fn(async () => undefined),
@@ -437,5 +438,37 @@ describe('sweepHolds', () => {
 
     const stuck = harness({ lapsed: [orderRow()], locked: orderRow({ status: 'paid' }) });
     expect(await stuck.service.sweepHolds(NOW, 10)).toBe(0);
+  });
+});
+
+describe('TASK-264: a Meetup refunds by itself', () => {
+  it('refunds a guest who left, as the guest, through the event surface', async () => {
+    const h = harness({ order: orderRow({ status: 'paid' }), tickets: 0 });
+    expect(
+      await h.service.refundBuyer(EVENT, BUYER, { type: 'user', id: BUYER }, 'left', NOW),
+    ).toBe(1);
+    expect(h.store.paidOrdersFor).toHaveBeenCalledWith(EVENT, BUYER);
+    expect(h.billing.refund).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: BUYER, surface: 'event', amount: 5_500 }),
+    );
+    expect(h.transitions[0]?.[3]).toBe('user');
+    expect(h.events.roleOf).not.toHaveBeenCalled();
+  });
+
+  it('refunds every paid order of a cancelled event as the system, and rethrows a failure', async () => {
+    const h = harness({ order: orderRow({ status: 'paid' }), tickets: 0 });
+    expect(await h.service.refundEvent(EVENT, ORGANIZER, NOW)).toBe(1);
+    expect(h.store.paidOrdersFor).toHaveBeenCalledWith(EVENT);
+    expect(h.transitions[0]?.[3]).toBe('system');
+
+    const broken = harness({ order: orderRow({ status: 'paid' }) });
+    broken.billing.refund.mockRejectedValueOnce(new Error('stripe down'));
+    await expect(broken.service.refundEvent(EVENT, ORGANIZER, NOW)).rejects.toThrow(/stripe down/);
+  });
+
+  it('nothing paid is nothing refunded', async () => {
+    const h = harness({ order: null });
+    expect(await h.service.refundEvent(EVENT, ORGANIZER, NOW)).toBe(0);
+    expect(h.billing.refund).not.toHaveBeenCalled();
   });
 });

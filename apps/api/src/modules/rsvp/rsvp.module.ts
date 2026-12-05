@@ -93,6 +93,7 @@ import { TicketCatalogueService } from './tickets/ticket-catalogue.service.js';
 import { TicketCheckoutService } from './tickets/ticket-checkout.service.js';
 import { TicketDataRightsContributor } from './tickets/ticket-data-rights.contributor.js';
 import { TicketOrderService } from './tickets/ticket-order.service.js';
+import { TicketCancelListener } from './tickets/ticket-cancel.listener.js';
 import { TicketPaymentListener } from './tickets/ticket-payment.listener.js';
 import { TicketPayoutService } from './tickets/ticket-payout.service.js';
 import { TicketTimers } from './tickets/ticket-timers.service.js';
@@ -370,6 +371,8 @@ export class RsvpModule {
          * deleting it.
          */
         TicketPaymentListener,
+        // TASK-264: a cancelled paid Meetup refunds its buyers.
+        TicketCancelListener,
         TicketDataRightsContributor,
         // P103a · `RSVP-5`: membership dues. The two listeners consume
         // `dues.payment.updated` and `group.updated`; the contributor detaches.

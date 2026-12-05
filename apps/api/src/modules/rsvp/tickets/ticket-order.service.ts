@@ -41,7 +41,7 @@
  * for (PRD §12 q647).
  */
 
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit, Optional } from '@nestjs/common';
 import {
   canTransitionTicketOrder,
   ticketPartySize,
@@ -75,8 +75,14 @@ interface Settled {
   readonly refundedMinor?: number;
 }
 
+/** Who refunds an order: a host or an administrator by hand, or (TASK-264) the platform. */
+export type TicketRefundActor = {
+  readonly type: 'organizer' | 'admin' | 'user' | 'system';
+  readonly id: string;
+};
+
 @Injectable()
-export class TicketOrderService {
+export class TicketOrderService implements OnModuleInit {
   private readonly logger = new Logger(TicketOrderService.name);
 
   constructor(
@@ -93,6 +99,57 @@ export class TicketOrderService {
     // hand-built order service (the unit suites) keeps the `rsvps` path.
     @Optional() private readonly meetupGuests?: MeetupGuestService,
   ) {}
+
+  onModuleInit(): void {
+    // TASK-264 (q1486): a guest who leaves a paid Meetup gets their money back.
+    this.meetupGuests?.onPaidPlaceLeft(async (eventId, userId) => {
+      await this.refundBuyer(eventId, userId, { type: 'user', id: userId }, 'left the guest list');
+    });
+  }
+
+  /**
+   * TASK-264 (q1486): refund every paid order one buyer holds on one event —
+   * a Meetup guest who answered Can't go or whom the hosts declined. Returns
+   * how many were refunded; an order another writer moved first is skipped.
+   */
+  async refundBuyer(
+    eventId: string,
+    userId: string,
+    actor: TicketRefundActor,
+    reason: string,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const orders = await this.store.paidOrdersFor(eventId, userId);
+    let refunded = 0;
+    for (const order of orders) {
+      // oxlint-disable-next-line no-await-in-loop -- one Stripe refund at a time, in order
+      await this.refundOrder(order, actor, reason, now);
+      refunded += 1;
+    }
+    return refunded;
+  }
+
+  /** TASK-264 (q1486): a cancelled Meetup refunds every paid order on it. */
+  async refundEvent(eventId: string, actorId: string, now: Date = new Date()): Promise<number> {
+    const orders = await this.store.paidOrdersFor(eventId);
+    let refunded = 0;
+    const failures: string[] = [];
+    for (const order of orders) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one Stripe refund at a time, in order
+        await this.refundOrder(order, { type: 'system', id: actorId }, 'event cancelled', now);
+        refunded += 1;
+      } catch (error) {
+        failures.push(`${order.id}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (failures.length > 0) {
+      throw new Error(
+        `could not refund ${failures.length} order(s) of ${eventId}: ${failures.join('; ')}`,
+      );
+    }
+    return refunded;
+  }
 
   /**
    * Bring an order into line with what the ledger says about its charge.
@@ -218,6 +275,17 @@ export class TicketOrderService {
     if (actor.type === 'organizer' && (await this.events.roleOf(actor.id, eventId)) !== 'editor') {
       throw new RsvpRejectedError('order_not_found', 'No such order.');
     }
+    return this.refundOrder(order, actor, reason, now);
+  }
+
+  /** The refund itself, once the caller may make it: Stripe first, then the row. */
+  private async refundOrder(
+    order: TicketOrderRow,
+    actor: TicketRefundActor,
+    reason: string,
+    now: Date,
+  ): Promise<TicketOrderRow> {
+    const orderId = order.id;
     if (!canTransitionTicketOrder(order.status, 'refunded') || order.transactionId === null) {
       throw new RsvpRejectedError('order_not_refundable', 'That order cannot be refunded.', {
         status: order.status,
@@ -242,7 +310,8 @@ export class TicketOrderService {
         transactionId: order.transactionId,
         amount: refundable,
         actorId: actor.id,
-        surface: actor.type === 'admin' ? 'admin' : 'dashboard',
+        surface:
+          actor.type === 'admin' ? 'admin' : actor.type === 'organizer' ? 'dashboard' : 'event',
         orderId: order.id,
       });
     } catch (error) {
@@ -258,18 +327,10 @@ export class TicketOrderService {
       await this.rsvps.lockEvent(order.eventId, manager);
       const locked = await this.store.findOrderForUpdate(manager, orderId);
       if (locked === null || !canTransitionTicketOrder(locked.status, 'refunded')) return null;
-      await this.store.transitionOrder(
-        manager,
-        locked,
-        'refunded',
-        actor.type === 'admin' ? 'admin' : 'organizer',
-        actor.id,
-        reason,
-        {
-          refundedMinor: String(minorUnits(locked.refundedMinor) + refunded.amount),
-          refundTransactionId: refunded.refundTransactionId,
-        },
-      );
+      await this.store.transitionOrder(manager, locked, 'refunded', actor.type, actor.id, reason, {
+        refundedMinor: String(minorUnits(locked.refundedMinor) + refunded.amount),
+        refundTransactionId: refunded.refundTransactionId,
+      });
       await this.syncRsvp(manager, locked, now);
       if (locked.promoCodeId !== null) await this.store.recountPromo(locked.promoCodeId, manager);
       return {
