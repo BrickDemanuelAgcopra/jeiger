@@ -257,3 +257,42 @@ describe('approval × waitlist, as a matrix', () => {
     expect(result.guests[0]?.status).toBe('waitlist');
   });
 });
+
+describe('a party with its waitlist off (TASK-260, q1486)', () => {
+  const off: PolicySettings = { capacity: 2, approvalRequired: false, waitlistEnabled: false };
+
+  it('refuses Going once every place is taken, instead of queueing', () => {
+    let guests: PolicyGuest[] = [newcomer(0), newcomer(1), newcomer(2)];
+    for (const id of ['g00', 'g01']) {
+      const placed = applyAnswer(guests, off, 0, { guestId: id, answer: 'going', plusOnes: 0 });
+      if (typeof placed === 'string') throw new Error(placed);
+      guests = [...placed.guests];
+    }
+    expect(applyAnswer(guests, off, 0, { guestId: 'g02', answer: 'going', plusOnes: 0 })).toBe(
+      'full',
+    );
+  });
+
+  it('still takes Maybe and a Going that fits', () => {
+    const guests = [newcomer(0)];
+    const going = applyAnswer(guests, off, 0, { guestId: 'g00', answer: 'going', plusOnes: 1 });
+    expect(typeof going === 'string' ? going : going.guests[0]?.status).toBe('going');
+    const maybe = applyAnswer(guests, off, 2, { guestId: 'g00', answer: 'maybe', plusOnes: 0 });
+    expect(typeof maybe === 'string' ? maybe : maybe.guests[0]?.status).toBe('maybe');
+  });
+
+  it('queues as before when the waitlist is on or unsaid', () => {
+    const full = [newcomer(0)];
+    for (const settings of [
+      { capacity: 1, approvalRequired: false, waitlistEnabled: true },
+      { capacity: 1, approvalRequired: false },
+    ] satisfies PolicySettings[]) {
+      const queued = applyAnswer(full, settings, 1, {
+        guestId: 'g00',
+        answer: 'going',
+        plusOnes: 0,
+      });
+      expect(typeof queued === 'string' ? queued : queued.guests[0]?.status).toBe('waitlist');
+    }
+  });
+});

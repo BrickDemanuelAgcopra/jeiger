@@ -190,6 +190,13 @@ export class MeetupRsvpSettingsDto {
   @Type(() => RsvpQuestionDto)
   questions?: RsvpQuestionDto[];
 
+  @ApiPropertyOptional({
+    description: 'TASK-260: false refuses Going once full instead of queueing. Absent: unchanged.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  waitlistEnabled?: boolean;
+
   @ApiProperty({ type: MeetupRsvpOptionsDto })
   @ValidateNested()
   @Type(() => MeetupRsvpOptionsDto)

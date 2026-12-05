@@ -256,6 +256,11 @@ export const MeetupRsvpSettingsWriteSchema = z
     closesAt: IsoDateTimeSchema.optional(),
     maxGuests: z.int().min(0),
     questions: z.array(FormFieldSchema).max(100).default([]),
+    /**
+     * TASK-260 (q1486): `false` refuses Going once every place is taken, rather
+     * than queueing (a party's "no waitlist"). Absent keeps what was saved.
+     */
+    waitlistEnabled: z.boolean().optional(),
     options: MeetupRsvpOptionsSchema,
   })
   .strict();
@@ -269,6 +274,8 @@ export const MeetupRsvpSettingsViewSchema = z
     maxGuests: z.int().min(0),
     maxGuestsCeiling: z.int().min(0),
     questions: z.array(FormFieldSchema),
+    /** TASK-260: optional so a client a release behind still parses the view. */
+    waitlistEnabled: z.boolean().optional(),
     options: MeetupRsvpOptionsSchema,
     placesTaken: z.int().min(0),
     /** TASK-174: whether the hosts may invite by email here (`meetup_guest_import`). */

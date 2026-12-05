@@ -46,9 +46,14 @@ export interface PolicySettings {
   /** `null`: no limit. */
   readonly capacity: number | null;
   readonly approvalRequired: boolean;
+  /**
+   * TASK-260 (q1486): `false` refuses an answer that does not fit instead of
+   * queueing it — a party whose host turned the waitlist off. Absent: on.
+   */
+  readonly waitlistEnabled?: boolean;
 }
 
-export type PolicyRefusal = 'no_room_for_plus_ones' | 'not_pending';
+export type PolicyRefusal = 'no_room_for_plus_ones' | 'not_pending' | 'full';
 
 export interface PolicyResult {
   readonly guests: readonly PolicyGuest[];
@@ -148,6 +153,8 @@ export function applyAnswer(
   // Somebody already waiting is ahead of a newcomer: nobody jumps the queue.
   const queueAhead = waitlistOrder(others).some((guest) => guest.firstRsvpAt <= before.firstRsvpAt);
   const fits = freePlaces(others, settings, participantsTaking) >= 1 + change.plusOnes;
+  // TASK-260: with the waitlist off, an answer that would queue is refused.
+  if ((!fits || queueAhead) && settings.waitlistEnabled === false) return 'full';
   guests[index] = {
     ...before,
     plusOnes: change.plusOnes,

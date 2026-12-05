@@ -55,6 +55,9 @@ import {
   EventOccasionWriteSchema,
   EventVisibilitySchema,
   DEFAULT_VISIBILITY,
+  gameGuestSettings,
+  partyGuestSettings,
+  type EventOccasionWrite,
   MeetupRsvpSettingsViewSchema,
   currencyDigits,
   fieldErrorsFromZod,
@@ -1751,6 +1754,7 @@ export async function createOccasionEvent(
     // TASK-258b · q1486: a party starts private (`DEFAULT_VISIBILITY`); a game public.
     const visibility = DEFAULT_VISIBILITY[occasion.data.occasion];
     if (visibility !== 'public') await putVisibility(guarded.token, createdId, visibility);
+    await applyOccasionGuestSettings(guarded.token, createdId, occasion.data, startsAt);
   } catch (error) {
     // The Meetup exists: say so, and send the organizer to finish it.
     revalidatePath('/events');
@@ -1791,11 +1795,45 @@ export async function saveEventOccasion(
       body: occasion.data,
       accessToken: guarded.token,
     });
+    await applyOccasionGuestSettings(guarded.token, eventId, occasion.data, event.startsAt);
   } catch (error) {
     return fromApi(error, 'The details could not be saved.');
   }
   revalidateEvent(eventId);
   redirect(eventHref(eventId));
+}
+
+/**
+ * TASK-260 / TASK-261 (q1486): a party's or a game's answers written into the
+ * Meetup's guest settings, which enforce them under the event's lock. Nothing
+ * while Meetup RSVPs are closed here (`open: false`): there is no guest list to
+ * enforce them on.
+ */
+async function applyOccasionGuestSettings(
+  token: string,
+  eventId: string,
+  occasion: EventOccasionWrite,
+  startsAt: string | null,
+): Promise<void> {
+  const current = MeetupRsvpSettingsViewSchema.parse(
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      path: `${eventPath(eventId)}/guests/settings`,
+      accessToken: token,
+    }),
+  );
+  if (!current.open) return;
+  const body =
+    occasion.occasion === 'party'
+      ? partyGuestSettings(occasion.details, startsAt, current)
+      : gameGuestSettings(occasion.details, current);
+  await apiFetch<unknown>({
+    forward: await forwardedFromHeaders(),
+    method: 'PUT',
+    path: `${eventPath(eventId)}/guests/settings`,
+    body,
+    accessToken: token,
+  });
 }
 
 /* -------------------------------------------------------------- visibility */

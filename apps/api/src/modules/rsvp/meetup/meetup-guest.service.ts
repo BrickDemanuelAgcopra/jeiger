@@ -515,7 +515,8 @@ export class MeetupGuestService {
           closesAt,
           maxGuests: write.maxGuests,
           questions: write.questions,
-          waitlistEnabled: true,
+          // TASK-260 (q1486): a party may turn its waitlist off; absent keeps what was saved.
+          waitlistEnabled: write.waitlistEnabled ?? existing?.waitlistEnabled ?? true,
           updatedBy: actor.userId,
           ...write.options,
         },
@@ -744,10 +745,20 @@ export class MeetupGuestService {
       const rows = await this.guests.guestsOf(event.eventId, manager);
       const result = applyAnswer(
         rows.map(toPolicy),
-        { capacity: settings.capacity, approvalRequired: settings.approvalRequired },
+        {
+          capacity: settings.capacity,
+          approvalRequired: settings.approvalRequired,
+          waitlistEnabled: settings.waitlistEnabled,
+        },
         await this.participantsTaking(event.eventId),
         { guestId: row.id, answer: write.answer, plusOnes },
       );
+      if (result === 'full') {
+        // TASK-260 (q1486): the host turned the waitlist off and every place is taken.
+        throw new RsvpRejectedError('capacity_reached', 'This event is full.', {
+          field: 'answer',
+        });
+      }
       if (typeof result === 'string') {
         throw new RsvpRejectedError('capacity_reached', 'There is no room for that many guests.', {
           field: 'plusOnes',
@@ -850,6 +861,7 @@ function settingsViewOf(
     maxGuests: settings.maxGuests,
     maxGuestsCeiling: ceiling,
     questions: settings.questions,
+    waitlistEnabled: settings.waitlistEnabled,
     options: {
       allowMaybe: settings.allowMaybe,
       approvalRequired: settings.approvalRequired,
