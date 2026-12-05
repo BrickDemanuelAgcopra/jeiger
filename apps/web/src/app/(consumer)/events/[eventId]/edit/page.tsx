@@ -36,6 +36,7 @@ import { getLocale, getTimeZone, getTranslations } from 'next-intl/server';
 import { Badge, Icon } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
+  createKindOf,
   eventTypeTakesRsvps,
   isCostShareEventType,
   isOrganizerEvent,
@@ -47,6 +48,8 @@ import {
 
 import { AiPlanner } from '@/components/events/ai-planner';
 import { CostShareForm } from '@/components/events/cost-share-form';
+import { EventKindBadge } from '@/components/events/event-kind-badge';
+import { OccasionSummary } from '@/components/events/occasion-summary';
 import { DetailsForm } from '@/components/events/details-form';
 import { Section } from '@/components/events/event-fields';
 import { RegistrationFormBuilder } from '@/components/events/registration-form-builder';
@@ -91,6 +94,7 @@ import {
   eventVenueLeague,
   eventCohosts,
   eventInvitationStyle,
+  eventOccasion,
   invitationStyleTemplates,
   inviteeSuggestions,
   rsvpFormRules,
@@ -288,6 +292,9 @@ export default async function EditEventPage({
     event.type === 'meetup'
       ? await eventInvitationStyle(event.id)
       : { open: false, custom: false, style: null };
+  // TASK-263 · `EVT-24`: a party or a game says so at the top of its own form.
+  const occasion = event.type === 'meetup' ? await eventOccasion(event.id) : null;
+  const kind = createKindOf(event.type, occasion?.occasion);
   // TASK-171 · `EVT-14`: closed (and so not drawn) unless a Meetup with co-hosts on.
   const cohosts =
     event.type === 'meetup'
@@ -329,7 +336,11 @@ export default async function EditEventPage({
         </Link>
         <h1 className="type-h1">{event.title ?? t('edit.heading')}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge size="sm">{t(`new.type.${event.type}`)}</Badge>
+          {kind === null ? (
+            <Badge size="sm">{t(`new.type.${event.type}`)}</Badge>
+          ) : (
+            <EventKindBadge kind={kind} label={t(`kind.${kind}`)} />
+          )}
           <Badge size="sm">{t(`page.status.${event.status}`)}</Badge>
           {costShareKind === null ? null : (
             <Badge state={event.state} data-testid="event-state">
@@ -341,6 +352,15 @@ export default async function EditEventPage({
           <output className="block text-sm text-foreground-muted">{t('edit.negotiating')}</output>
         ) : null}
       </div>
+
+      {occasion === null ? null : (
+        <OccasionSummary
+          occasion={occasion}
+          currency={event.currency}
+          locale={locale}
+          editHref={editable ? `/events/${encodeURIComponent(event.id)}/occasion` : null}
+        />
+      )}
 
       {/* Each chip rolls down how to fill its section in (owner, 2026-11-21). */}
       <SectionGuideNav

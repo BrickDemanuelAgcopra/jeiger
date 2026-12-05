@@ -335,6 +335,11 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       await alice.page.getByRole('button', { name: 'Continue' }).click();
       await alice.page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
       const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(alice.page.url())?.[1] ?? '';
+      // TASK-263 · `EVT-24`: the form says it is a Date.
+      await expect(alice.page.getByTestId('event-kind').filter({ visible: true })).toHaveAttribute(
+        'data-kind',
+        'date',
+      );
 
       /* --- §7.1 step 1–2: the product is the Theme (EVT-5) ----------------- */
       // Enter, not the button: the venue picker's "Search" comes first in the DOM.

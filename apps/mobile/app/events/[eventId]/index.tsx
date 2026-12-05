@@ -79,6 +79,7 @@ import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { isRefused, myWaitlistEntry, ticketTiers } from '@/lib/api/attendance';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
+import { eventKindLabel } from '@/lib/create-kind';
 import { myFlagsOf } from '@/lib/api/flags';
 import { myInvitation } from '@/lib/api/invitations';
 import { rpsPayment } from '@/lib/api/rps-payment';
@@ -257,15 +258,7 @@ export default function EventScreen() {
     <Screen scroll insetBottom testID="event-screen">
       <ScreenHeader
         title={event.title ?? 'Untitled event'}
-        subtitle={
-          official
-            ? 'Official event'
-            : event.type === 'date'
-              ? 'Date Event'
-              : event.type === 'meetup'
-                ? 'Meetup'
-                : 'Event'
-        }
+        subtitle={eventKindLabel(event.type, occasion?.occasion, official)}
         right={organizer ? <Badge state={event.state} size="sm" /> : undefined}
       />
 

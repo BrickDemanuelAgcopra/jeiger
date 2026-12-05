@@ -1109,6 +1109,12 @@
       "mode": "This needs Date Mode on.",
       "role": "This isn't available to this account."
     },
+    "kind": {
+      "meetup": "Meetup",
+      "date": "Date",
+      "party": "Party",
+      "game": "Friendly game"
+    },
     "new": {
       "heading": "New event",
       "intro": "Start with the kind of event and a title. The rest of the form opens next and saves as you go.",

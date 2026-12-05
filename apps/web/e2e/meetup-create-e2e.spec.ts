@@ -206,6 +206,11 @@ test.describe('Create Meetup end to end (TASK-170)', () => {
     await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
     const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
     expect(eventId).not.toBe('');
+    // TASK-263 · `EVT-24`: the form says it is a Meetup.
+    await expect(page.getByTestId('event-kind').filter({ visible: true })).toHaveAttribute(
+      'data-kind',
+      'meetup',
+    );
 
     /* --- Details: refused first, every box kept; then saved ------------------ */
     const details = page.getByRole('form', { name: 'Event details' });

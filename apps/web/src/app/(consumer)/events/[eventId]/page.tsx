@@ -37,6 +37,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, CostShareTable, formatMoney, Icon } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
+  createKindOf,
   eventMoneyPagePath,
   isCostShareEventType,
   isOfficialEventType,
@@ -73,6 +74,7 @@ import { ReviewList } from '@/components/reviews/review-list';
 import { eventDoorHref, eventWaitlistHref, myTicketHref } from '@/lib/attendance-view';
 import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-form';
 import { OccasionSummary } from '@/components/events/occasion-summary';
+import { EventKindBadge } from '@/components/events/event-kind-badge';
 import { eventPreviewMetadata } from '@/lib/event-preview';
 import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
@@ -267,6 +269,11 @@ export default async function EventPage({
     // TASK-251: a party's or a game's details; signed in only, and never fatal.
     signedIn && event.type === 'meetup' ? eventOccasion(event.id) : Promise.resolve(null),
   ]);
+  // TASK-263 · `EVT-24`: Meetup, Date, Party or Friendly game. The occasion is a
+  // signed-in read, so a signed-out reader of a Meetup keeps the kind's own label
+  // rather than being told a party is a plain Meetup.
+  const kind =
+    event.type === 'meetup' && !signedIn ? null : createKindOf(event.type, occasion?.occasion);
   const setupType = venueSetup?.venueTypeId === null ? null : (venueSetup?.type ?? null);
   const setupLines =
     setupType === null || venueSetup === null
@@ -390,7 +397,11 @@ export default async function EventPage({
           />
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Badge size="sm">{t(`new.type.${event.type}`)}</Badge>
+          {kind === null ? (
+            <Badge size="sm">{t(`new.type.${event.type}`)}</Badge>
+          ) : (
+            <EventKindBadge kind={kind} label={t(`kind.${kind}`)} />
+          )}
           {state === null ? (
             <Badge size="sm" data-testid="event-status">
               {t(`page.status.${event.status}`)}

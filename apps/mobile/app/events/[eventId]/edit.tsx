@@ -61,6 +61,7 @@ import {
   type VenueType,
   EventParticipantWriteSchema,
   participantFieldErrors,
+  type EventOccasion,
 } from '@jeiger/contracts';
 import { typedPhoneOf } from '@jeiger/contracts/phone';
 import {
@@ -94,6 +95,7 @@ import { myFlagsOf } from '@/lib/api/flags';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { AI_PLAN_COPY } from '@/lib/ai/copy';
 import { gate } from '@/lib/can';
+import { eventKindLabel } from '@/lib/create-kind';
 import { defaultPhoneCountry, phoneCountryOptions } from '@/lib/phone-country';
 import {
   fieldErrorsByField,
@@ -140,6 +142,8 @@ export default function EditEventScreen() {
   const [share, setShare] = useState<CostShareView | null>(null);
   const [schemes, setSchemes] = useState<readonly CostShareSchemeOption[]>([]);
   const [rules, setRules] = useState<EventFormRules | null>(null);
+  // TASK-263: a party or a game names itself in the header.
+  const [occasionKind, setOccasionKind] = useState<EventOccasion | null>(null);
   /**
    * TASK-240 (q1347): the active venue types while the `venue_types` flag is
    * on for this viewer, `null` while it is off — the venue filter and the
@@ -184,7 +188,7 @@ export default function EditEventScreen() {
       });
 
     try {
-      const [next, people, terms, options, limits, flags] = await Promise.all([
+      const [next, people, terms, options, limits, flags, occasionRead] = await Promise.all([
         events.event(eventId),
         soften(events.participants(eventId), [] as readonly EventParticipant[]),
         soften(events.costShare(eventId), null),
@@ -199,11 +203,16 @@ export default function EditEventScreen() {
           'venue_waitlist',
           'venue_session_extensions',
         ]),
+        // Never fatal: no occasion (or no read) is a plain Meetup or Date.
+        Promise.resolve()
+          .then(async () => events.occasion(eventId))
+          .catch(() => null),
       ]);
       const registry = flags.venue_types
         ? await soften(venueTypes(), [] as readonly VenueType[])
         : null;
       setEvent(next);
+      setOccasionKind(next?.type === 'meetup' ? (occasionRead?.occasion ?? null) : null);
       setParticipants(people);
       setShare(terms);
       setSchemes(options);
@@ -279,7 +288,7 @@ export default function EditEventScreen() {
     <Screen scroll insetBottom testID="edit-event-screen">
       <ScreenHeader
         title={event.title ?? 'Untitled event'}
-        subtitle={event.type === 'date' ? 'Date Event' : 'Meetup'}
+        subtitle={eventKindLabel(event.type, occasionKind)}
         right={<Badge state={event.state} size="sm" />}
       />
 

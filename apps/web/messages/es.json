@@ -1109,6 +1109,12 @@
       "mode": "Esto necesita el Modo Cita activado.",
       "role": "Esto no está disponible para esta cuenta."
     },
+    "kind": {
+      "meetup": "Meetup",
+      "date": "Cita",
+      "party": "Fiesta",
+      "game": "Partido amistoso"
+    },
     "new": {
       "heading": "Nuevo evento",
       "intro": "Empieza con el tipo de evento y un título. El resto del formulario se abre después y se guarda sobre la marcha.",
