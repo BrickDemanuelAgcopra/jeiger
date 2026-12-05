@@ -25,6 +25,12 @@ export class EventRsvpsProvider implements EventRsvpsPort, EventMeetupParticipan
     @Optional() private readonly occasions?: EventOccasionService,
   ) {}
 
+  async addressGoingOnly(eventId: string): Promise<boolean> {
+    const view = await this.occasions?.occasionOf(eventId);
+    const occasion = view?.occasion;
+    return occasion?.occasion === 'party' && occasion.details.addressGoingOnly === true;
+  }
+
   async withdrawCutoffHours(eventId: string): Promise<number | null> {
     const view = await this.occasions?.occasionOf(eventId);
     const occasion = view?.occasion;

@@ -297,6 +297,7 @@ export default function OccasionScreen() {
             {flag('allowMaybe', 'Let guests answer Maybe')}
             {choice('guestListVisibility', 'Who sees the guest list', GUEST_LIST_VISIBILITIES)}
             {box('rsvpCloseHours', 'RSVPs close (hours before)', { numeric: true })}
+            {flag('addressGoingOnly', 'Show the address only to guests who said Going')}
             {box('dressCode', 'Dress code (optional)')}
             {box('bringList', 'What to bring (one per line)')}
             {flag('askDietary', 'Ask guests about dietary needs')}

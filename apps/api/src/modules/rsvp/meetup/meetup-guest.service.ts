@@ -236,7 +236,12 @@ export class MeetupGuestService {
       }
     }
     const row = await this.find(viewer, eventId);
-    return row !== undefined && (ADDRESS_STATUSES as readonly string[]).includes(row.status);
+    if (row === undefined) return false;
+    // TASK-260 (q1486): a party may keep its address from a Maybe.
+    if (await this.events.addressGoingOnly?.(eventId)) {
+      return row.status === 'going' || row.status === 'approved';
+    }
+    return (ADDRESS_STATUSES as readonly string[]).includes(row.status);
   }
 
   /**

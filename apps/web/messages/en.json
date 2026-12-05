@@ -2771,6 +2771,7 @@
         },
         "rsvpClose": "RSVPs close (hours before)",
         "rsvpCloseHint": "Leave empty to take RSVPs until it starts.",
+        "addressGoingOnly": "Show the address only to guests who said Going",
         "extrasHeading": "The details",
         "dressCode": "Dress code (optional)",
         "dressCodePlaceholder": "Cocktail, all white, costumes…",

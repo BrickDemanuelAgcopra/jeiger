@@ -144,6 +144,11 @@ export const PartyDetailsSchema = z
     guestListVisibility: GuestListVisibilitySchema,
     /** RSVPs close this many hours before the start; absent = until the start. */
     rsvpCloseHours: z.int().min(1).max(720).optional(),
+    /**
+     * TASK-260 (q1486, Partiful and Luma): the street address is shown only to
+     * guests who said Going (and the hosts), not to a Maybe. Absent: as before.
+     */
+    addressGoingOnly: z.boolean().optional(),
     dressCode: shortText(120).optional(),
     /** "What to bring" — potluck dishes, a gift, a swimsuit. */
     bringList: z.array(shortText(80)).max(BRING_ITEMS_MAX),

@@ -2771,6 +2771,7 @@
         },
         "rsvpClose": "Cierre de respuestas (horas antes)",
         "rsvpCloseHint": "Déjalo vacío para aceptar respuestas hasta el inicio.",
+        "addressGoingOnly": "Mostrar la dirección solo a quienes dijeron que van",
         "extrasHeading": "Los detalles",
         "dressCode": "Código de vestimenta (opcional)",
         "dressCodePlaceholder": "Cóctel, todo blanco, disfraces…",

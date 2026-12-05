@@ -73,6 +73,8 @@ export interface EventRsvpsPort {
    * start, or `null`. Optional, so a fake that never sets one reads as none.
    */
   withdrawCutoffHours?(eventId: string): Promise<number | null>;
+  /** TASK-260 (q1486): a party that shows its address to Going guests only. */
+  addressGoingOnly?(eventId: string): Promise<boolean>;
 }
 
 /**

@@ -269,6 +269,11 @@ function PartyFields({
             error={err('rsvpCloseHours')}
           />
         </div>
+        <Toggle
+          name="addressGoingOnly"
+          label={t('party.addressGoingOnly')}
+          on={initial?.addressGoingOnly ?? false}
+        />
       </Section>
 
       <Section title={t('party.extrasHeading')}>

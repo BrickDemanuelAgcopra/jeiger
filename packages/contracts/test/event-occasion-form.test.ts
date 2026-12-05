@@ -97,3 +97,16 @@ describe('gameDetailsFromForm (TASK-261)', () => {
     expect(EventOccasionWriteSchema.safeParse(old).success).toBe(true);
   });
 });
+
+describe('partyDetailsFromForm (TASK-260)', () => {
+  it('keeps the address from a Maybe only when asked', async () => {
+    const { partyDetailsFromForm } = await import('../src/event-occasion-form.js');
+    const { PartyDetailsSchema } = await import('../src/event-occasions.js');
+    const asked = PartyDetailsSchema.parse(
+      partyDetailsFromForm(from({ partyKind: 'birthday', addressGoingOnly: 'on' })),
+    );
+    expect(asked.addressGoingOnly).toBe(true);
+    const unasked = partyDetailsFromForm(from({ partyKind: 'birthday' }));
+    expect('addressGoingOnly' in unasked).toBe(false);
+  });
+});
