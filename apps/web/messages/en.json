@@ -1153,11 +1153,13 @@
       "payHeading": "Who pays",
       "payer": {
         "split": "Split it evenly",
+        "host": "I'll pay",
         "game": "Let the game decide",
         "later": "Decide on the next step"
       },
       "payerHint": {
         "split": "Each of you pays half.",
+        "host": "You pay for both of you.",
         "game": "A best-of-three Rock-Paper-Scissors game; the loser pays for both.",
         "later": "Set the split, with the exact shares, after you create it."
       },

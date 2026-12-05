@@ -1153,11 +1153,13 @@
       "payHeading": "Quién paga",
       "payer": {
         "split": "A medias",
+        "host": "Pago yo",
         "game": "Que decida el juego",
         "later": "Decidirlo en el siguiente paso"
       },
       "payerHint": {
         "split": "Cada uno paga la mitad.",
+        "host": "Pagas por los dos.",
         "game": "Una partida de piedra, papel o tijera al mejor de tres; quien pierde paga por los dos.",
         "later": "Fija el reparto, con las partes exactas, después de crearla."
       },

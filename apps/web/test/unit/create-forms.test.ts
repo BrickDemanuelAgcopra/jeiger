@@ -330,6 +330,24 @@ describe('createDateEvent', () => {
     expect(calls[3]).toMatchObject({ body: { eventType: 'date', scheme: 'RPS_CHALLENGE' } });
   });
 
+  it("covers both people when the organizer says I'll pay", async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValue(undefined);
+    eventSchemes.mockResolvedValue([scheme('ORGANIZER_ALL'), scheme('FIFTY_FIFTY')]);
+    eventParticipants.mockResolvedValue([{ id: SAM }]);
+    const { topicIds: _topics, ...body } = DATE_START;
+    await expect(createDateEvent(undefined, form({ ...body, payer: 'host' }))).rejects.toThrow(
+      'NEXT_REDIRECT',
+    );
+    const calls = apiFetch.mock.calls.map(
+      (call) => call[0] as { method?: string; path: string; body?: unknown },
+    );
+    expect(calls[2]).toMatchObject({
+      method: 'PUT',
+      path: `/events/${EVENT}/cost-share`,
+      body: { eventType: 'date', scheme: 'ORGANIZER_ALL' },
+    });
+  });
+
   it('sets no scheme the organizer is not offered', async () => {
     apiFetch.mockResolvedValueOnce(organizerEvent('draft')).mockResolvedValue(undefined);
     eventSchemes.mockResolvedValue([scheme('FIFTY_FIFTY')]);

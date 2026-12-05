@@ -6,8 +6,8 @@
  *
  * After Bumble's and Tinder's date plans: the person first (the match the
  * draft names, or a name and an email), then when and where, a note to them,
- * and who pays — split evenly, or let the Rock-Paper-Scissors game decide
- * (the loser pays). There is no capacity and no guest list: a Date is two
+ * and who pays — split evenly, I'll pay, or let the Rock-Paper-Scissors game
+ * decide (the loser pays). There is no capacity and no guest list: a Date is two
  * people, private, never listed. The safety notes say what Share Date does once
  * the date is confirmed. A refusal keeps every box.
  */
@@ -24,7 +24,7 @@ import { CsrfField, errorFor } from '@/components/forms/form-parts';
 import { useKeptForm } from '@/components/forms/kept-form';
 
 const DURATIONS = [60, 90, 120, 180, 240] as const;
-const PAYERS = ['split', 'game', 'later'] as const;
+const PAYERS = ['split', 'host', 'game', 'later'] as const;
 
 export interface DateCreateFormProps {
   readonly csrf: string;

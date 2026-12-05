@@ -2100,7 +2100,7 @@ export async function createMeetupEvent(
 
 /* ------------------------------------------------------------ Date create */
 
-const DATE_PAYERS = ['split', 'game', 'later'] as const;
+const DATE_PAYERS = ['split', 'host', 'game', 'later'] as const;
 
 const DateStartSchema = z
   .object({
@@ -2117,7 +2117,11 @@ const DateInviteeSchema = z
   .strict();
 
 /** The scheme each "who pays" answer asks for; `later` sets none. */
-const DATE_PAYER_SCHEMES = { split: 'FIFTY_FIFTY', game: 'RPS_CHALLENGE' } as const;
+const DATE_PAYER_SCHEMES = {
+  split: 'FIFTY_FIFTY',
+  host: 'ORGANIZER_ALL',
+  game: 'RPS_CHALLENGE',
+} as const;
 
 /**
  * Set Up a Date's own first screen — TASK-259 (`EVT-24`, `EVT-2`, `DATE-6`;
@@ -2125,7 +2129,8 @@ const DATE_PAYER_SCHEMES = { split: 'FIFTY_FIFTY', game: 'RPS_CHALLENGE' } as co
  * match it was suggested for becomes its participant on the API), gives it a
  * start, a length and a note, adds the person it is with when no match was
  * named, and — once there are two people — applies who pays: split evenly
- * (`FIFTY_FIFTY`) or let the game decide (`RPS_CHALLENGE`), each only when
+ * (`FIFTY_FIFTY`), I'll pay (`ORGANIZER_ALL`) or let the game decide
+ * (`RPS_CHALLENGE`), each only when
  * `GET …/cost-share/schemes` offers it to this organizer. Every box is judged
  * before anything is created.
  */

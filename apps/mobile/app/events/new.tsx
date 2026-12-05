@@ -52,6 +52,7 @@ import {
 /** TASK-259: who pays a Date, and the scheme each answer asks for. */
 const DATE_PAYERS = [
   { value: 'split', label: 'Split it evenly', hint: 'Each of you pays half.' },
+  { value: 'host', label: "I'll pay", hint: 'You pay for both of you.' },
   {
     value: 'game',
     label: 'Let the game decide',
@@ -60,7 +61,11 @@ const DATE_PAYERS = [
   { value: 'later', label: 'Decide on the next step', hint: 'Set the exact shares after.' },
 ] as const;
 type DatePayer = (typeof DATE_PAYERS)[number]['value'];
-const PAYER_SCHEMES = { split: 'FIFTY_FIFTY', game: 'RPS_CHALLENGE' } as const;
+const PAYER_SCHEMES = {
+  split: 'FIFTY_FIFTY',
+  host: 'ORGANIZER_ALL',
+  game: 'RPS_CHALLENGE',
+} as const;
 
 /** The phone's own zone, which the Meetup's start is read in. */
 function deviceZone(): string {
