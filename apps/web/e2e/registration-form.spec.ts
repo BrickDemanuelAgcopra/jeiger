@@ -63,6 +63,7 @@ import {
   setConfig,
   userIdByDisplayName,
 } from './support/fixtures';
+import { continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p100jform';
 const TITLE = `${PREFIX} Supper club`;
@@ -198,8 +199,7 @@ test.describe('NET-1 · the registration form builder and answering it (P100j)',
     const choice = organizer.getByRole('radio', { name: 'Event', exact: true });
     if ((await choice.count()) > 0) await choice.check();
     else await expect(shown(organizer, 'event-kind')).toHaveText('Event');
-    await organizer.getByLabel('Title').fill(TITLE);
-    await organizer.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(organizer, TITLE);
     await organizer.waitForURL(/\/events\/[0-9a-f-]+\/edit$/u);
     eventId = await eventIdByTitle(TITLE);
 

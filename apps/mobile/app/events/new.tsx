@@ -27,13 +27,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { EventDraft, EventType } from '@jeiger/contracts';
+import {
+  zonedLocalToIso,
+  type EventDraft,
+  type EventType,
+  type LocalDateTime,
+} from '@jeiger/contracts';
 import { Badge, Button, GlassSurface, Input, Radio, useTheme } from '@jeiger/ui-native';
 
+import { DateTimeField } from '@/components/forms/DateTimeField';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { ApiError } from '@/lib/api/client';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
-import { createEvent, eventDraft, formRules } from '@/lib/api/events';
+import { createEvent, eventDraft, formRules, patchEvent } from '@/lib/api/events';
+
+/** The phone's own zone, which the Meetup's start is read in. */
+function deviceZone(): string {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+}
 
 const KINDS: readonly { value: EventType; label: string; hint: string }[] = [
   { value: 'meetup', label: 'Meetup', hint: 'A group event anybody invited can join' },
@@ -51,6 +66,11 @@ export default function NewEventScreen() {
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // TASK-258 · `EVT-24`: a Meetup from a card asks its start, length and description too.
+  const [when, setWhen] = useState<LocalDateTime | null>(null);
+  const [duration, setDuration] = useState('120');
+  const [description, setDescription] = useState('');
+  const meetupScreen = draft?.type === 'meetup';
 
   useEffect(() => {
     void (async () => {
@@ -75,12 +95,36 @@ export default function NewEventScreen() {
     setBusy(true);
     setFailure(null);
     setFieldErrors({});
+    const zone = deviceZone();
+    let startsAt: string | undefined;
+    const minutes = Number(duration);
+    if (meetupScreen) {
+      startsAt = when === null ? undefined : zonedLocalToIso(when, zone);
+      const problems: Record<string, string> = {};
+      if (startsAt === undefined) problems['startsAt'] = 'Pick a date and a start time.';
+      if (!Number.isInteger(minutes) || minutes < 15) {
+        problems['durationMin'] = 'Give a whole number of minutes, 15 or more.';
+      }
+      if (Object.keys(problems).length > 0) {
+        setFieldErrors(problems);
+        setBusy(false);
+        return;
+      }
+    }
     try {
       const created = await createEvent({
         type,
         title: title.trim(),
         ...(draftId === undefined ? {} : { draftId }),
       });
+      if (meetupScreen && startsAt !== undefined) {
+        await patchEvent(created.id, {
+          startsAt,
+          durationMin: minutes,
+          timezone: zone,
+          ...(description.trim().length === 0 ? {} : { description: description.trim() }),
+        });
+      }
       // Replace rather than push: going "back" to a create screen that has
       // already created something would make a second event.
       router.replace(`/events/${encodeURIComponent(created.id)}/edit`);
@@ -90,13 +134,23 @@ export default function NewEventScreen() {
     } finally {
       setBusy(false);
     }
-  }, [draftId, title, type]);
+  }, [description, draftId, duration, meetupScreen, title, type, when]);
 
   return (
     <Screen scroll insetBottom testID="new-event-screen">
       <ScreenHeader
-        title={draft === null ? 'New event' : 'New event from a product'}
-        subtitle="Name it, and the rest comes next"
+        title={
+          meetupScreen
+            ? 'Create a Meetup'
+            : draft === null
+              ? 'New event'
+              : 'New event from a product'
+        }
+        subtitle={
+          meetupScreen
+            ? 'What it is, when it happens; people and the venue come next'
+            : 'Name it, and the rest comes next'
+        }
       />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
@@ -138,8 +192,8 @@ export default function NewEventScreen() {
         )}
 
         <Input
-          label="Title"
-          placeholder="Dinner at the Anchor"
+          label={meetupScreen ? 'Meetup name' : 'Title'}
+          placeholder={meetupScreen ? 'Saturday morning coffee walk' : 'Dinner at the Anchor'}
           value={title}
           onChangeText={setTitle}
           maxLength={titleMax ?? undefined}
@@ -148,6 +202,36 @@ export default function NewEventScreen() {
           testID="new-event-title"
         />
 
+        {meetupScreen ? (
+          <>
+            <DateTimeField
+              label="Starts"
+              value={when}
+              zone={deviceZone()}
+              onChange={setWhen}
+              error={fieldErrors['startsAt']}
+              testID="new-meetup-when"
+            />
+            <Input
+              label="Runs for (minutes)"
+              value={duration}
+              onChangeText={setDuration}
+              keyboardType="number-pad"
+              error={fieldErrors['durationMin']}
+              testID="new-meetup-duration"
+            />
+            <Input
+              label="What will you do?"
+              value={description}
+              onChangeText={setDescription}
+              multiline
+              maxLength={4000}
+              error={fieldErrors['description']}
+              testID="new-meetup-description"
+            />
+          </>
+        ) : null}
+
         <Button
           fullWidth
           onPress={() => void create()}
@@ -155,7 +239,7 @@ export default function NewEventScreen() {
           disabled={busy || title.trim().length === 0}
           testID="new-event-submit"
         >
-          Continue
+          {meetupScreen ? 'Create the Meetup' : 'Continue'}
         </Button>
       </View>
     </Screen>

@@ -24,7 +24,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { pickCreateEvent } from './support/card-menu';
+import { pickCreateEvent, continueFromDraft } from './support/card-menu';
 import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
 import {
   allowEventCreation,
@@ -126,8 +126,7 @@ test.describe('Meetup RSVPs (TASK-173)', () => {
     await page.goto('/');
     await createMeetupFromCard(page, listing.productName);
     const title = `${PREFIX} supper ${Date.now().toString(36)}`;
-    await page.getByLabel('Title').fill(title);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(page, title);
     await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
     const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
 

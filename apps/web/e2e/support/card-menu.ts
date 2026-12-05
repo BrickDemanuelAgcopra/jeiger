@@ -60,3 +60,24 @@ export async function pickFromCardOnceDecided(
   await expect(child).toBeFocused();
   await page.keyboard.press('Enter');
 }
+
+/**
+ * From `/events/new?draft=`, make the event and land on its edit page —
+ * TASK-258 (`EVT-24`): a Meetup draft opens Create Meetup Event's own screen
+ * (a name, a date and a start), any other draft the title-only step.
+ */
+export async function continueFromDraft(page: Page, title: string): Promise<void> {
+  const meetup = page.getByRole('form', { name: 'Create a Meetup' });
+  const plain = page.getByLabel('Title', { exact: true });
+  await expect(meetup.or(plain).first()).toBeVisible({ timeout: 30_000 });
+  if (await meetup.isVisible()) {
+    const day = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+    await meetup.getByLabel('Meetup name').fill(title);
+    await meetup.getByLabel('Date', { exact: true }).fill(day);
+    await meetup.getByLabel('Start time').fill('18:00');
+    await meetup.getByRole('button', { name: 'Create the Meetup' }).click();
+  } else {
+    await plain.fill(title);
+    await page.getByRole('button', { name: 'Continue' }).click();
+  }
+}

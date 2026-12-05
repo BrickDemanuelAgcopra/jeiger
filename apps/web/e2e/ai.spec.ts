@@ -65,6 +65,7 @@ import {
   userIdByDisplayName,
   type SeededListing,
 } from './support/fixtures';
+import { continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p84ai';
 
@@ -234,8 +235,7 @@ test.describe('the consumer AI surfaces (P84e)', () => {
     await page.goto('/events/new');
     const kind = page.getByLabel('Date Event', { exact: true });
     if ((await kind.count()) > 0) await kind.check();
-    await page.getByLabel('Title').fill(`${PREFIX} skewers`);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(page, `${PREFIX} skewers`);
     await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
 
     const details = page.getByRole('form', { name: 'Event details' });

@@ -57,7 +57,7 @@ import {
   userIdByDisplayName,
   type SeededListing,
 } from './support/fixtures';
-import { pickFromCardOnceDecided } from './support/card-menu';
+import { pickFromCardOnceDecided, continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p52events';
 
@@ -98,8 +98,7 @@ async function createFromCard(
 }
 
 async function continueToForm(page: Page, title: string): Promise<string> {
-  await page.getByLabel('Title').fill(title);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await continueFromDraft(page, title);
   await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
   const match = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url());
   return match?.[1] ?? '';

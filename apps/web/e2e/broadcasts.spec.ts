@@ -53,6 +53,7 @@ import {
   setConfig,
   userIdByDisplayName,
 } from './support/fixtures';
+import { continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p88dcast';
 const TITLE = `${PREFIX} Supper club`;
@@ -154,8 +155,7 @@ test.describe('NOT-1 — organizer broadcasts about an event (P88d)', () => {
     // One kind or several, depending on this deployment's `can()` (P86c's note).
     const choice = organizer.getByRole('radio', { name: 'Event', exact: true });
     if ((await choice.count()) > 0) await choice.check();
-    await organizer.getByLabel('Title').fill(TITLE);
-    await organizer.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(organizer, TITLE);
     await organizer.waitForURL(/\/events\/[0-9a-f-]+\/edit$/u);
     eventId = await eventIdByTitle(TITLE);
 

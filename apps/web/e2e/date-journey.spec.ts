@@ -89,7 +89,7 @@ import {
   type SeededListing,
   untilDecided,
 } from './support/fixtures';
-import { openCreateEvent, pickFromCardOnceDecided } from './support/card-menu';
+import { openCreateEvent, pickFromCardOnceDecided, continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p75journey';
 /**
@@ -331,8 +331,7 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
         .click();
       await alice.page.waitForURL(/\/events\/new\?draft=[0-9a-f-]{36}$/u);
       await expect(shown(alice.page, 'draft-match')).toHaveText(`A date with ${ben.displayName}`);
-      await alice.page.getByLabel('Title').fill(TITLE);
-      await alice.page.getByRole('button', { name: 'Continue' }).click();
+      await continueFromDraft(alice.page, TITLE);
       await alice.page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
       const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(alice.page.url())?.[1] ?? '';
       // TASK-263 · `EVT-24`: the form says it is a Date.
@@ -556,8 +555,7 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
         .click();
       await cara.page.waitForURL(/\/events\/new\?draft=[0-9a-f-]{36}$/u);
       await expect(shown(cara.page, 'draft-match')).toHaveText(`A date with ${dev.displayName}`);
-      await cara.page.getByLabel('Title').fill(title);
-      await cara.page.getByRole('button', { name: 'Continue' }).click();
+      await continueFromDraft(cara.page, title);
       await cara.page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
       const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(cara.page.url())?.[1] ?? '';
 

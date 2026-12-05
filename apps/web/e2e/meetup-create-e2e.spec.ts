@@ -69,7 +69,7 @@ import {
   type SeededListing,
 } from './support/fixtures';
 import { MAILBOX_REQUIRED, invitationPathIn, mailboxIsUp, waitForMail } from './support/mailbox';
-import { pickCreateEvent } from './support/card-menu';
+import { pickCreateEvent, continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p170meetup';
 const EDGE = { 'cf-ipcountry': 'CA' } as const;
@@ -201,8 +201,7 @@ test.describe('Create Meetup end to end (TASK-170)', () => {
     await page.goto('/');
     await createMeetupFromCard(page, listing.productName);
     const title = `${PREFIX} picnic ${Date.now().toString(36)}`;
-    await page.getByLabel('Title').fill(title);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(page, title);
     await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
     const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
     expect(eventId).not.toBe('');

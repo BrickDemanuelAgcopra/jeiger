@@ -54,6 +54,7 @@ import {
   seedProfileRow,
   userIdByDisplayName,
 } from './support/fixtures';
+import { continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p87e';
 const PACKAGE_CODE = `${PREFIX}-boost-7`;
@@ -132,8 +133,7 @@ test.describe('EVT-10 — an organizer boosts their own event (P87e)', () => {
     const choice = organizer.getByRole('radio', { name: 'Event', exact: true });
     if ((await choice.count()) > 0) await choice.check();
 
-    await organizer.getByLabel('Title').fill(TITLE);
-    await organizer.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(organizer, TITLE);
     await organizer.waitForURL(/\/events\/[0-9a-f-]+\/edit$/u);
     eventId = await eventIdByTitle(TITLE);
 

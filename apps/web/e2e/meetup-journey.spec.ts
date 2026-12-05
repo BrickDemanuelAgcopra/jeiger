@@ -76,7 +76,7 @@ import {
   userIdByDisplayName,
   type SeededListing,
 } from './support/fixtures';
-import { pickCreateEvent } from './support/card-menu';
+import { pickCreateEvent, continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p57meetup';
 const SAM = 'Sam';
@@ -165,8 +165,7 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     await pickCreateEvent(organizer, 'Create Meetup Event');
     await organizer.waitForURL(/\/events\/new\?draft=/u);
 
-    await organizer.getByLabel('Title').fill(`${PREFIX} supper club`);
-    await organizer.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(organizer, `${PREFIX} supper club`);
     await organizer.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
     const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(organizer.url())?.[1] ?? '';
     expect(eventId).not.toBe('');
@@ -362,8 +361,7 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     await card.getByRole('button', { name: `More actions for ${listing.productName}` }).click();
     await pickCreateEvent(organizer, 'Create Meetup Event');
     await organizer.waitForURL(/\/events\/new\?draft=/u);
-    await organizer.getByLabel('Title').fill(`${PREFIX} plan first`);
-    await organizer.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(organizer, `${PREFIX} plan first`);
     await organizer.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
     const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(organizer.url())?.[1] ?? '';
 

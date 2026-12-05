@@ -53,6 +53,7 @@ import {
   restoreGlobalConfig,
   setGlobalConfig,
 } from './support/fixtures';
+import { continueFromDraft } from './support/card-menu';
 
 /*
  * TASK-240 (`EVT-21`) refuses Send below `event.min_theme_products` (default 1).
@@ -95,8 +96,7 @@ async function sendChallenge(page: Page, title: string, inviteeUserId: string): 
   const kind = page.getByLabel('Date Event', { exact: true });
   if ((await kind.count()) > 0) await kind.check();
   else await expect(page.getByText('Date Event', { exact: true })).toBeVisible();
-  await page.getByLabel('Title').fill(title);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await continueFromDraft(page, title);
   await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
   const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
 

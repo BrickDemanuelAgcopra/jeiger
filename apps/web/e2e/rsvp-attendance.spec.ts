@@ -67,6 +67,7 @@ import {
   userIdByDisplayName,
   waitlistEntryOf,
 } from './support/fixtures';
+import { continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p86queue';
 const TITLE = `${PREFIX} A night at the hall`;
@@ -166,8 +167,7 @@ test.describe('RSVP-2 and RSVP-3 — the queue and the door (P86c)', () => {
     if ((await choice.count()) > 0) await choice.check();
     else await expect(shown(organizer, 'event-kind')).toHaveText('Event');
 
-    await organizer.getByLabel('Title').fill(TITLE);
-    await organizer.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(organizer, TITLE);
     await organizer.waitForURL(/\/events\/[0-9a-f-]+\/edit$/u);
 
     eventId = await eventIdByTitle(TITLE);

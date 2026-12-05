@@ -33,7 +33,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { configKey } from '@jeiger/contracts';
 
 import { API_REQUIRED, apiIsUp, freshAccount, hydrated, registerThroughForm } from './support/api';
-import { pickCreateEvent } from './support/card-menu';
+import { pickCreateEvent, continueFromDraft } from './support/card-menu';
 import {
   allowEventCreation,
   cleanUp,
@@ -264,8 +264,7 @@ test.describe('Design with Canva (TASK-177)', () => {
 
     await page.goto('/');
     await createMeetupFromCard(page, listing.productName);
-    await page.getByLabel('Title').fill(`${PREFIX} cover ${Date.now().toString(36)}`);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(page, `${PREFIX} cover ${Date.now().toString(36)}`);
     await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
     const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
 

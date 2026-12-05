@@ -55,6 +55,7 @@ import {
   restoreGlobalConfig,
   setGlobalConfig,
 } from './support/fixtures';
+import { continueFromDraft } from './support/card-menu';
 
 /*
  * TASK-240 (`EVT-21`) refuses Send below `event.min_theme_products` (default 1).
@@ -91,8 +92,7 @@ async function signUp(page: Page, options: { organizer: boolean }): Promise<stri
 async function sendDateEvent(page: Page, title: string): Promise<string> {
   await page.goto('/events/new');
   await page.getByLabel('Date Event', { exact: true }).check();
-  await page.getByLabel('Title').fill(title);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await continueFromDraft(page, title);
   await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
   const eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
 

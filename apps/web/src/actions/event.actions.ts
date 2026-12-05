@@ -53,6 +53,7 @@ import {
   EventVenueSetupWriteSchema,
   EventOccasionSchema,
   EventOccasionWriteSchema,
+  MeetupRsvpSettingsViewSchema,
   currencyDigits,
   fieldErrorsFromZod,
   IdSchema,
@@ -1790,4 +1791,157 @@ export async function saveEventOccasion(
   }
   revalidateEvent(eventId);
   redirect(eventHref(eventId));
+}
+
+/* ---------------------------------------------------------- Meetup create */
+
+const MeetupStartSchema = z
+  .object({
+    draftId: IdSchema,
+    title: z.string().trim().min(1).max(500),
+    durationMin: z.coerce.number().int().min(15).max(10_080),
+    description: z.string().max(100_000).optional(),
+    topicIds: z.array(IdSchema).max(100),
+  })
+  .strict();
+
+/** The "who can come" boxes, read only when the page drew them (`rsvp=on`). */
+const MeetupRsvpStartSchema = z
+  .object({
+    capacity: z.int().min(1).max(100_000).nullable(),
+    maxGuests: z.int().min(0).max(20),
+    allowMaybe: z.boolean(),
+    approvalRequired: z.boolean(),
+  })
+  .strict();
+
+function wholeOrText(value: string | undefined): number | string | null {
+  if (value === undefined) return null;
+  return /^\d+$/u.test(value) ? Number(value) : value;
+}
+
+/**
+ * Create Meetup Event's own first screen — TASK-258 (`EVT-24`, `EVT-3`,
+ * `RSVP-1`; PRD §12 q1486). One form makes the Meetup from the card's draft
+ * with its start, length, description and topics, and — where Meetup RSVPs are
+ * open — who can come (a cap, guests per answer, a deadline, Maybe, approval),
+ * then opens the full form. Every box is judged before anything is created,
+ * the `createOccasionEvent` rule; a follow-up write that fails says the Meetup
+ * exists and where to finish it.
+ */
+export async function createMeetupEvent(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const start = MeetupStartSchema.safeParse({
+    draftId: field(form, 'draftId'),
+    title: field(form, 'title') ?? '',
+    durationMin: field(form, 'durationMin'),
+    description: field(form, 'description'),
+    topicIds: fields(form, 'topicIds'),
+  });
+  if (!start.success) return fromZod(start.error, 'Check the highlighted details.');
+
+  const date = field(form, 'date');
+  const time = field(form, 'time');
+  const timezone = field(form, 'timezone');
+  const startsAt =
+    date === undefined || time === undefined || timezone === undefined
+      ? undefined
+      : zonedLocalToIso({ date, time }, timezone);
+  if (startsAt === undefined || timezone === undefined) {
+    return failure('Pick a date and a start time.', {
+      fieldErrors: [{ path: 'date', code: 'invalid', message: 'Pick a date and a start time.' }],
+    });
+  }
+
+  const wantsRsvp = form.get('rsvp') === 'on';
+  const rsvp = wantsRsvp
+    ? MeetupRsvpStartSchema.safeParse({
+        capacity: wholeOrText(field(form, 'capacity')),
+        maxGuests: wholeOrText(field(form, 'maxGuests')) ?? 0,
+        allowMaybe: form.get('allowMaybe') === 'on',
+        approvalRequired: form.get('approvalRequired') === 'on',
+      })
+    : null;
+  if (rsvp !== null && !rsvp.success) return fromZod(rsvp.error, 'Check the highlighted details.');
+
+  const closesDate = field(form, 'closesDate');
+  const closesTime = field(form, 'closesTime') ?? '23:59';
+  const closesAt =
+    !wantsRsvp || closesDate === undefined
+      ? undefined
+      : zonedLocalToIso({ date: closesDate, time: closesTime }, timezone);
+  if (wantsRsvp && closesDate !== undefined) {
+    if (closesAt === undefined || Date.parse(closesAt) > Date.parse(startsAt)) {
+      const message = 'RSVPs close on or before the start.';
+      return failure(message, {
+        fieldErrors: [{ path: 'closesDate', code: 'invalid', message }],
+      });
+    }
+  }
+
+  let createdId: string;
+  try {
+    const created = OrganizerEventSchema.parse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'POST',
+        path: '/events',
+        body: { type: 'meetup', title: start.data.title, draftId: start.data.draftId },
+        accessToken: guarded.token,
+      }),
+    );
+    createdId = created.id;
+  } catch (error) {
+    return fromApi(error, 'The event could not be created.');
+  }
+
+  try {
+    await patchEvent(guarded.token, createdId, {
+      startsAt,
+      durationMin: start.data.durationMin,
+      timezone,
+      topicIds: start.data.topicIds,
+      ...(start.data.description === undefined ? {} : { description: start.data.description }),
+    });
+    if (rsvp !== null && rsvp.success) {
+      // The stored options the boxes do not draw are sent back as they are.
+      const current = MeetupRsvpSettingsViewSchema.parse(
+        await apiFetch<unknown>({
+          forward: await forwardedFromHeaders(),
+          path: `${eventPath(createdId)}/guests/settings`,
+          accessToken: guarded.token,
+        }),
+      );
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        method: 'PUT',
+        path: `${eventPath(createdId)}/guests/settings`,
+        body: {
+          capacity: rsvp.data.capacity,
+          ...(closesAt === undefined ? {} : { closesAt }),
+          maxGuests: Math.min(rsvp.data.maxGuests, current.maxGuestsCeiling),
+          questions: current.questions,
+          options: {
+            ...current.options,
+            allowMaybe: rsvp.data.allowMaybe,
+            approvalRequired: rsvp.data.approvalRequired,
+          },
+        },
+        accessToken: guarded.token,
+      });
+    }
+  } catch (error) {
+    revalidatePath('/events');
+    return fromApi(
+      error,
+      'The event was created, but some details were not saved. Open it from My events to finish.',
+    );
+  }
+  revalidatePath('/events');
+  redirect(eventEditHref(createdId));
 }

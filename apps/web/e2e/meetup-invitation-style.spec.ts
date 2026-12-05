@@ -28,7 +28,7 @@ import { join } from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { pickCreateEvent } from './support/card-menu';
+import { pickCreateEvent, continueFromDraft } from './support/card-menu';
 import { API_REQUIRED, apiIsUp, freshAccount, registerThroughForm } from './support/api';
 import {
   allowEventCreation,
@@ -92,8 +92,7 @@ async function createMeetupFromCard(page: Page, productName: string): Promise<vo
 async function newMeetup(page: Page, label: string): Promise<string> {
   await page.goto('/');
   await createMeetupFromCard(page, listing.productName);
-  await page.getByLabel('Title').fill(`${PREFIX} ${label} ${Date.now().toString(36)}`);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await continueFromDraft(page, `${PREFIX} ${label} ${Date.now().toString(36)}`);
   await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
   return /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
 }

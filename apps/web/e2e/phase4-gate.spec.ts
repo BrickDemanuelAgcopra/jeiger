@@ -72,7 +72,7 @@ import {
   type SeededListing,
 } from './support/fixtures';
 import { PHASE4_ROUTES, type Phase4World } from './support/phase4-routes';
-import { pickFromCardOnceDecided } from './support/card-menu';
+import { pickFromCardOnceDecided, continueFromDraft } from './support/card-menu';
 
 const PREFIX = 'p94jgate';
 /** Daters' homes get their own prefix, or they inherit the listing's centroid-less city. */
@@ -288,8 +288,7 @@ test.describe('the Phase-4 consumer gate (P94j)', () => {
 
     await page.waitForURL(/\/events\/new\?draft=[0-9a-f-]{36}$/u);
     await expect(shown(page, 'draft-match')).toHaveText(`A date with ${bob.displayName}`);
-    await page.getByLabel('Title').fill(`${PREFIX} dinner`);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await continueFromDraft(page, `${PREFIX} dinner`);
     await page.waitForURL(/\/events\/[0-9a-f-]{36}\/edit$/u);
     world.eventId = /\/events\/([0-9a-f-]{36})\/edit$/u.exec(page.url())?.[1] ?? '';
     await expect(

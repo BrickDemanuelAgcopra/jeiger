@@ -53,15 +53,17 @@ import {
   type EventType,
 } from '@jeiger/contracts';
 
+import { MeetupCreateForm } from '@/components/events/meetup-create-form';
 import { NewEventForm } from '@/components/events/new-event-form';
 import { OccasionForm } from '@/components/events/occasion-form';
 import { glassPanel } from '@/components/events/panels';
 import { business } from '@/lib/server/business';
 import { gateAll } from '@/lib/server/can';
 import { csrfToken } from '@/lib/server/csrf';
-import { eventDraft, themeProducts } from '@/lib/server/events';
+import { eventDraft, eventFormRules, themeProducts } from '@/lib/server/events';
+import { myFlagsOf } from '@/lib/server/flags';
 import { hasSessionCookie } from '@/lib/server/session';
-import { productCategories } from '@/lib/server/taxonomy';
+import { productCategories, topics } from '@/lib/server/taxonomy';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('events.new');
@@ -161,6 +163,34 @@ export default async function NewEventPage({
           venueName={draftVenue?.name ?? theme[0]?.name ?? null}
           currency={draft.currency}
           currencyDigits={currencyDigits(draft.currency)}
+        />
+      </div>
+    );
+  }
+
+  // TASK-258 · `EVT-24`: Create Meetup Event opens the Meetup's own first screen.
+  if (draft !== null && draft.type === 'meetup' && kinds.includes('meetup')) {
+    const [tMeetup, timezone, topicList, rules, flags] = await Promise.all([
+      getTranslations('events.meetupCreate'),
+      getTimeZone(),
+      topics().catch(() => []),
+      eventFormRules(),
+      myFlagsOf(['meetup_rsvp']),
+    ]);
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1 className="type-h1 text-pretty">{tMeetup('heading')}</h1>
+          <p className="text-foreground-muted">{tMeetup('intro')}</p>
+        </div>
+        <MeetupCreateForm
+          csrf={csrf}
+          draftId={draft.id}
+          timezone={timezone}
+          venueName={draftVenue?.name ?? theme[0]?.name ?? null}
+          topics={topicList.map((topic) => ({ id: topic.id, name: topic.name }))}
+          maxTopics={rules?.maxTopics ?? 5}
+          rsvpOpen={flags.meetup_rsvp}
         />
       </div>
     );
