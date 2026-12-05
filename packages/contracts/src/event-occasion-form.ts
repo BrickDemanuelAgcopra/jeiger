@@ -55,6 +55,8 @@ export function partyDetailsFromForm(
     guestListVisibility: get('guestListVisibility') ?? 'everyone',
     rsvpCloseHours: int(get('rsvpCloseHours')),
     addressGoingOnly: on(get('addressGoingOnly')) ? true : undefined,
+    guestsCanInvite: on(get('guestsCanInvite')) ? true : undefined,
+    guestInviteMax: on(get('guestsCanInvite')) ? int(get('guestInviteMax')) : undefined,
     dressCode: get('dressCode'),
     bringList: (get('bringList') ?? '')
       .split(/\r?\n/u)

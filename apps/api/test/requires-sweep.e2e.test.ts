@@ -511,6 +511,7 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventVisibilityController', handlers: ['write'], reason: 'universal' },
   { controller: 'EventGameResultsController', handlers: ['enter', 'confirm'], reason: 'universal' },
   { controller: 'EventDatePollController', handlers: ['set', 'vote', 'pick'], reason: 'universal' },
+  { controller: 'MeetupInvitationsController', handlers: ['inviteAsGuest'], reason: 'universal' },
   // TASK-241c · `EVT-22`. Holding the courts of the venue the event already chose.
   { controller: 'EventVenueHoldController', handlers: ['hold', 'release'], reason: 'universal' },
   // TASK-241d · `EVT-22`. Paying the venue the event already chose.

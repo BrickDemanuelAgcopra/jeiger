@@ -291,6 +291,20 @@ function PartyFields({
           />
         </div>
         <Toggle
+          name="guestsCanInvite"
+          label={t('party.guestsCanInvite')}
+          on={initial?.guestsCanInvite ?? false}
+        />
+        <Input
+          label={t('party.guestInviteMax')}
+          name="guestInviteMax"
+          type="number"
+          min={1}
+          max={50}
+          defaultValue={initial?.guestInviteMax ?? 15}
+          error={err('guestInviteMax')}
+        />
+        <Toggle
           name="addressGoingOnly"
           label={t('party.addressGoingOnly')}
           on={initial?.addressGoingOnly ?? false}

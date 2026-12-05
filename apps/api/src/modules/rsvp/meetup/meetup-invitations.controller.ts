@@ -156,6 +156,26 @@ export class MeetupInvitationsController {
     );
   }
 
+  @Post('me/invitations')
+  @HttpCode(HttpStatus.OK)
+  @RequiresIdempotencyKey()
+  @ApiOperation({
+    summary: 'A going guest invites friends by email, when the party allows it (TASK-260).',
+  })
+  @ApiOkResponse({
+    description: 'How many were sent, how many could not be, and why rows were refused.',
+  })
+  async inviteAsGuest(
+    @CurrentUser() principal: Principal,
+    @Param() params: RsvpEventParamDto,
+    @Body() body: MeetupInvitationsDto,
+  ): Promise<MeetupInvitationsResult> {
+    const write = parse(MeetupInvitationsWriteSchema, body);
+    return translateRsvpError(async () =>
+      this.invitations.inviteAsGuest(principal.id, params.eventId, write.rows),
+    );
+  }
+
   @Post(':guestId/resend')
   @HttpCode(HttpStatus.OK)
   @Requires('event.guest_import')

@@ -18147,6 +18147,23 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/guests/me/invitations": {
+    "post": {
+      "operationId": "MeetupInvitationsController_inviteAsGuest_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:MeetupInvitationsDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/guests/me/qr": {
     "post": {
       "operationId": "MeetupGuestsController_qr_v1",

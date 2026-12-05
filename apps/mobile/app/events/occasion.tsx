@@ -298,6 +298,10 @@ export default function OccasionScreen() {
             {choice('guestListVisibility', 'Who sees the guest list', GUEST_LIST_VISIBILITIES)}
             {box('rsvpCloseHours', 'RSVPs close (hours before)', { numeric: true })}
             {flag('addressGoingOnly', 'Show the address only to guests who said Going')}
+            {flag('guestsCanInvite', 'Guests who are going can invite friends')}
+            {values['guestsCanInvite'] === 'on'
+              ? box('guestInviteMax', 'Friends each guest can invite', { numeric: true })
+              : null}
             {box('dressCode', 'Dress code (optional)')}
             {box('bringList', 'What to bring (one per line)')}
             {flag('askDietary', 'Ask guests about dietary needs')}

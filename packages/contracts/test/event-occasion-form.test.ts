@@ -110,3 +110,18 @@ describe('partyDetailsFromForm (TASK-260)', () => {
     expect('addressGoingOnly' in unasked).toBe(false);
   });
 });
+
+describe('guests inviting friends (TASK-260)', () => {
+  it('writes the cap only when guests may invite', async () => {
+    const { partyDetailsFromForm } = await import('../src/event-occasion-form.js');
+    const { PartyDetailsSchema } = await import('../src/event-occasions.js');
+    const on = PartyDetailsSchema.parse(
+      partyDetailsFromForm(
+        from({ partyKind: 'birthday', guestsCanInvite: 'on', guestInviteMax: '5' }),
+      ),
+    );
+    expect(on).toMatchObject({ guestsCanInvite: true, guestInviteMax: 5 });
+    const off = partyDetailsFromForm(from({ partyKind: 'birthday', guestInviteMax: '5' }));
+    expect('guestInviteMax' in off).toBe(false);
+  });
+});

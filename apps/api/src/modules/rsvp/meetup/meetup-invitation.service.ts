@@ -176,6 +176,43 @@ export class MeetupInvitationService {
     input: readonly GuestInviteRow[],
   ): Promise<MeetupInvitationsResult> {
     const event = await this.hostEvent(userId, eventId);
+    return this.sendInvitations(userId, event, input, null);
+  }
+
+  /**
+   * TASK-260 (q1486, Partiful's "guests can invite mutuals"): a guest who is
+   * going invites friends by email, when the party allows it, up to its cap
+   * per guest (`EVENT_RSVPS.guestInviteCap`). The same rules and the same
+   * per-event and daily limits as the hosts' invitations; the rows record the
+   * guest as who invited them.
+   */
+  async inviteAsGuest(
+    userId: string,
+    eventId: string,
+    input: readonly GuestInviteRow[],
+  ): Promise<MeetupInvitationsResult> {
+    const event = await this.events.factsFor(eventId);
+    if (event === undefined || event.type !== 'meetup') throw notFound();
+    const [rsvp, importing] = await Promise.all([
+      this.flags.isOn('meetup_rsvp'),
+      this.flags.isOn('meetup_guest_import'),
+    ]);
+    if (!rsvp || !importing) throw notFound();
+    const cap = (await this.events.guestInviteCap?.(eventId)) ?? 0;
+    const me = await this.guests.byUser(eventId, userId);
+    if (cap <= 0 || me === undefined || (me.status !== 'going' && me.status !== 'approved')) {
+      throw notFound();
+    }
+    return this.sendInvitations(userId, event, input, cap);
+  }
+
+  private async sendInvitations(
+    userId: string,
+    event: EventRsvpFacts,
+    input: readonly GuestInviteRow[],
+    guestCap: number | null,
+  ): Promise<MeetupInvitationsResult> {
+    const eventId = event.eventId;
     if (event.status !== 'published') {
       throw new RsvpRejectedError(
         'invalid',
@@ -197,6 +234,8 @@ export class MeetupInvitationService {
         existing.flatMap((row) => (row.emailIndex === null ? [] : [row.emailIndex])),
       );
       const emailed = existing.filter((row) => row.source === 'email').length;
+      // TASK-260: a guest's own invitations, against the party's cap per guest.
+      const mine = existing.filter((row) => row.invitedBy === userId).length;
       const fresh: { row: (typeof parsed.rows)[number]; index: string; envelope: Buffer }[] = [];
       for (const row of parsed.rows) {
         const sealed = this.vault.seal('event_guests.email', row.email);
@@ -205,6 +244,14 @@ export class MeetupInvitationService {
             line: row.line,
             code: 'already_invited',
             message: `${row.email} is already on the guest list.`,
+          });
+          continue;
+        }
+        if (guestCap !== null && mine + fresh.length >= guestCap) {
+          problems.push({
+            line: row.line,
+            code: 'over_limit',
+            message: `Each guest can invite ${String(guestCap)} people to this party.`,
           });
           continue;
         }

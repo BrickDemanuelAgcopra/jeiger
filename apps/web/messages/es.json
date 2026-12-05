@@ -1210,6 +1210,14 @@
       "pick": "Elegir esta fecha",
       "picked": "Quien organiza eligió esta fecha."
     },
+    "guestInvite": {
+      "heading": "Invita a alguien",
+      "hint": "Quien organiza deja que los invitados traigan amistades: puedes invitar hasta {cap}.",
+      "name": "Su nombre",
+      "email": "Su correo",
+      "send": "Enviar la invitación",
+      "sent": "Invitación enviada."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Cita",
@@ -2786,6 +2794,8 @@
         "rsvpClose": "Cierre de respuestas (horas antes)",
         "rsvpCloseHint": "Déjalo vacío para aceptar respuestas hasta el inicio.",
         "addressGoingOnly": "Mostrar la dirección solo a quienes dijeron que van",
+        "guestsCanInvite": "Quienes van pueden invitar a amistades",
+        "guestInviteMax": "Amistades que puede invitar cada invitado",
         "extrasHeading": "Los detalles",
         "dressCode": "Código de vestimenta (opcional)",
         "dressCodePlaceholder": "Cóctel, todo blanco, disfraces…",

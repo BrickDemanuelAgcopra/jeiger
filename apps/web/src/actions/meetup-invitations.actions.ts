@@ -208,3 +208,37 @@ export async function resendMeetupInvitation(
     return refused(error, 'The invitation could not be sent.');
   }
 }
+
+/**
+ * TASK-260 (q1486, Partiful's "guests can invite mutuals"): a going guest
+ * invites one friend by email, when the party allows it. The API holds the
+ * party's cap per guest and every limit the hosts' invitations have.
+ */
+export async function inviteFriendAsGuest(
+  _previous: ActionResult<MeetupInvitationsResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<MeetupInvitationsResult>> {
+  const guarded = await guard(form);
+  if ('ok' in guarded) return guarded;
+  const { token, eventId } = guarded;
+  const key = KeySchema.safeParse(form.get('idempotencyKey'));
+  const name = typeof form.get('name') === 'string' ? (form.get('name') as string).trim() : '';
+  const email = typeof form.get('email') === 'string' ? (form.get('email') as string).trim() : '';
+  const write = MeetupInvitationsWriteSchema.safeParse({ rows: [{ name, email }] });
+  if (!key.success) return failure('This form has expired. Reload the page.');
+  if (!write.success) return fromZod(write.error, 'Give their name and email address.');
+  try {
+    const payload = await apiFetch<unknown>({
+      method: 'POST',
+      path: `${guestsPath(eventId)}/me/invitations`,
+      body: write.data,
+      accessToken: token,
+      idempotencyKey: key.data,
+      forward: await forwardedFromHeaders(),
+    });
+    const result = MeetupInvitationsResultSchema.safeParse(payload);
+    return result.success ? success(result.data) : failure('The invitation could not be sent.');
+  } catch (error) {
+    return refused(error, 'The invitation could not be sent.');
+  }
+}

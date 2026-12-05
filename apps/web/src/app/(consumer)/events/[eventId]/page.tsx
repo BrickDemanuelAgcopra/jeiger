@@ -37,6 +37,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, CostShareTable, formatMoney, Icon } from '@jeiger/ui';
 import {
   EVENT_STATE_LABELS,
+  GUEST_INVITES_DEFAULT,
   createKindOf,
   eventMoneyPagePath,
   isCostShareEventType,
@@ -77,6 +78,7 @@ import { OccasionSummary } from '@/components/events/occasion-summary';
 import { EventKindBadge } from '@/components/events/event-kind-badge';
 import { GameResultsPanel } from '@/components/events/game-results-panel';
 import { DatePollPanel } from '@/components/events/date-poll-panel';
+import { GuestInviteFriend } from '@/components/events/guest-invite-friend';
 import { eventPreviewMetadata } from '@/lib/event-preview';
 import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
@@ -378,6 +380,13 @@ export default async function EventPage({
   // TASK-174 · `EVT-13`: the share QR, when the API draws one for this viewer.
   const shareQr = published && (await eventShareQr(event.id, 'svg')) !== null;
   const meetupMine = meetupRsvp?.open === true ? await myMeetupGuest(event.id) : null;
+  // TASK-260: a going guest may invite friends when the party allows it.
+  const guestInviteCap =
+    occasion?.occasion === 'party' &&
+    occasion.details.guestsCanInvite === true &&
+    (meetupMine?.status === 'going' || meetupMine?.status === 'approved')
+      ? (occasion.details.guestInviteMax ?? GUEST_INVITES_DEFAULT)
+      : null;
   const meetupMode = signedIn
     ? ('signed_in' as const)
     : meetupMine !== null && (await guestPassFor()) !== undefined
@@ -767,6 +776,10 @@ export default async function EventPage({
           locale={locale}
           editHref={organizer ? `/events/${encodeURIComponent(event.id)}/occasion` : null}
         />
+      )}
+
+      {guestInviteCap === null ? null : (
+        <GuestInviteFriend csrf={csrf} eventId={event.id} cap={guestInviteCap} />
       )}
 
       {poll === null ? null : (

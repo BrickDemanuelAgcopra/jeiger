@@ -4,6 +4,7 @@
  */
 
 import { Injectable, Optional } from '@nestjs/common';
+import { GUEST_INVITES_DEFAULT } from '@jeiger/contracts';
 
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventRow } from '../entities/event.entity.js';
@@ -24,6 +25,13 @@ export class EventRsvpsProvider implements EventRsvpsPort, EventMeetupParticipan
     private readonly access: EventAccess,
     @Optional() private readonly occasions?: EventOccasionService,
   ) {}
+
+  async guestInviteCap(eventId: string): Promise<number> {
+    const view = await this.occasions?.occasionOf(eventId);
+    const occasion = view?.occasion;
+    if (occasion?.occasion !== 'party' || occasion.details.guestsCanInvite !== true) return 0;
+    return occasion.details.guestInviteMax ?? GUEST_INVITES_DEFAULT;
+  }
 
   async addressGoingOnly(eventId: string): Promise<boolean> {
     const view = await this.occasions?.occasionOf(eventId);

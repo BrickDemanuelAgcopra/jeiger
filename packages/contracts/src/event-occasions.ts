@@ -124,6 +124,8 @@ export const PARTY_PAYERS = ['host', 'split', 'chip_in'] as const;
 export const PartyPayerSchema = z.enum(PARTY_PAYERS);
 
 export const OCCASION_TEXT_MAX = 500;
+/** TASK-260: the friends a going guest may invite when the party says nothing (Partiful's 15). */
+export const GUEST_INVITES_DEFAULT = 15;
 export const BRING_ITEMS_MAX = 20;
 
 const shortText = (max: number) => z.string().trim().min(1).max(max);
@@ -149,6 +151,12 @@ export const PartyDetailsSchema = z
      * guests who said Going (and the hosts), not to a Maybe. Absent: as before.
      */
     addressGoingOnly: z.boolean().optional(),
+    /**
+     * TASK-260 (Partiful's "guests can invite mutuals"): a going guest may invite
+     * friends by email, up to `guestInviteMax` each (15 when unsaid).
+     */
+    guestsCanInvite: z.boolean().optional(),
+    guestInviteMax: z.int().min(1).max(50).optional(),
     dressCode: shortText(120).optional(),
     /** "What to bring" — potluck dishes, a gift, a swimsuit. */
     bringList: z.array(shortText(80)).max(BRING_ITEMS_MAX),

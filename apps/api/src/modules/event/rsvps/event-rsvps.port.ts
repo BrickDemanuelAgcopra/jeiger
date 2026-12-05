@@ -75,6 +75,8 @@ export interface EventRsvpsPort {
   withdrawCutoffHours?(eventId: string): Promise<number | null>;
   /** TASK-260 (q1486): a party that shows its address to Going guests only. */
   addressGoingOnly?(eventId: string): Promise<boolean>;
+  /** TASK-260: how many friends each going guest may invite (0: guests may not). */
+  guestInviteCap?(eventId: string): Promise<number>;
 }
 
 /**

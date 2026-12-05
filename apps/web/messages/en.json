@@ -1210,6 +1210,14 @@
       "pick": "Pick this date",
       "picked": "The host picked this date."
     },
+    "guestInvite": {
+      "heading": "Invite a friend",
+      "hint": "The host lets guests bring friends: you can invite up to {cap}.",
+      "name": "Their name",
+      "email": "Their email",
+      "send": "Send the invitation",
+      "sent": "Invitation sent."
+    },
     "kind": {
       "meetup": "Meetup",
       "date": "Date",
@@ -2786,6 +2794,8 @@
         "rsvpClose": "RSVPs close (hours before)",
         "rsvpCloseHint": "Leave empty to take RSVPs until it starts.",
         "addressGoingOnly": "Show the address only to guests who said Going",
+        "guestsCanInvite": "Guests who are going can invite friends",
+        "guestInviteMax": "Friends each guest can invite",
         "extrasHeading": "The details",
         "dressCode": "Dress code (optional)",
         "dressCodePlaceholder": "Cocktail, all white, costumes…",
