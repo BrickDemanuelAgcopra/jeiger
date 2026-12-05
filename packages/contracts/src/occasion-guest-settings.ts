@@ -18,6 +18,20 @@ import type { MeetupRsvpSettingsView, MeetupRsvpSettingsWrite } from './meetup-g
 
 const HOUR_MS = 3_600_000;
 
+/**
+ * TASK-261 (q1486, CourtReserve's "prevent withdrawing within…"): has a game's
+ * drop-out window closed? Only a game that set one, from that many hours
+ * before the start onwards; a game with no start never closes it.
+ */
+export function withdrawClosed(input: {
+  readonly cutoffHours: number | null;
+  readonly startsAt: Date | null;
+  readonly now: Date;
+}): boolean {
+  if (input.cutoffHours === null || input.startsAt === null) return false;
+  return input.now.getTime() >= input.startsAt.getTime() - input.cutoffHours * HOUR_MS;
+}
+
 /** `hours` before `startsAt`, or `undefined` (keep the deadline) when either is missing. */
 function deadline(startsAt: string | null, hours: number | undefined): string | undefined {
   if (startsAt === null || hours === undefined || hours <= 0) return undefined;

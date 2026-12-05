@@ -30,6 +30,7 @@ import {
   checkRegistrationAnswers,
   isRegistrationForm,
   validateRegistrationForm,
+  withdrawClosed,
   PUBLIC_LIST_STATUSES,
   type FormAnswer,
   type MeetupAnswerWrite,
@@ -85,6 +86,7 @@ import { capability } from '../settings/rsvp-settings.service.js';
 import {
   applyAnswer,
   applyDecision,
+  holdsPlace,
   placesTaken,
   settle,
   waitlistOrder,
@@ -687,6 +689,8 @@ export class MeetupGuestService {
     },
   ): Promise<MyMeetupGuest> {
     const now = new Date();
+    // TASK-261 (q1486): a friendly game's drop-out cutoff, read before the lock.
+    const cutoffHours = (await this.events.withdrawCutoffHours?.(event.eventId)) ?? null;
     return this.dataSource.transaction(async (manager) => {
       await this.rsvps.lockEvent(event.eventId, manager);
       const settings = await this.ensureSettings(event, manager);
@@ -714,6 +718,18 @@ export class MeetupGuestService {
       const answers = await this.checkAnswers(settings, write.answers, context);
 
       let row = await who.find(manager);
+      if (
+        row !== undefined &&
+        holdsPlace(row.status) &&
+        write.answer !== 'going' &&
+        withdrawClosed({ cutoffHours, startsAt: event.startsAt, now })
+      ) {
+        throw new RsvpRejectedError(
+          'rsvp_closed',
+          'It is too late to drop out of this game. Tell the host instead.',
+          { field: 'answer' },
+        );
+      }
       if (row === undefined) {
         if (who.create === null) throw notFound();
         row = await this.guests.insert(

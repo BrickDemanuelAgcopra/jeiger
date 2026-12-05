@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { GameDetails, PartyDetails } from '../src/event-occasions.js';
 import type { MeetupRsvpSettingsView } from '../src/meetup-guests.js';
-import { gameGuestSettings, partyGuestSettings } from '../src/occasion-guest-settings.js';
+import {
+  gameGuestSettings,
+  partyGuestSettings,
+  withdrawClosed,
+} from '../src/occasion-guest-settings.js';
 
 /** TASK-260 / TASK-261 (`EVT-24`, q1486): an occasion's answers, enforced by the guest pipeline. */
 
@@ -90,5 +94,21 @@ describe('gameGuestSettings', () => {
     const written = gameGuestSettings(game, current);
     expect(written).toMatchObject({ capacity: 7, maxGuests: 0, waitlistEnabled: true });
     expect(written.options.approvalRequired).toBe(true);
+  });
+});
+
+describe('withdrawClosed (TASK-261)', () => {
+  const startsAt = new Date('2027-03-06T18:00:00.000Z');
+  it('closes from the cutoff onwards', () => {
+    expect(
+      withdrawClosed({ cutoffHours: 12, startsAt, now: new Date('2027-03-06T05:59:59Z') }),
+    ).toBe(false);
+    expect(
+      withdrawClosed({ cutoffHours: 12, startsAt, now: new Date('2027-03-06T06:00:00Z') }),
+    ).toBe(true);
+  });
+  it('never closes without a cutoff or a start', () => {
+    expect(withdrawClosed({ cutoffHours: null, startsAt, now: startsAt })).toBe(false);
+    expect(withdrawClosed({ cutoffHours: 12, startsAt: null, now: startsAt })).toBe(false);
   });
 });

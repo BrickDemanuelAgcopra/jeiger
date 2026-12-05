@@ -2835,7 +2835,9 @@
           "mixed_doubles": "Dobles mixtos",
           "open_play": "Juego libre",
           "round_robin": "Todos contra todos",
-          "americano": "Americano"
+          "americano": "Americano",
+          "mexicano": "Mexicano",
+          "king_of_court": "Rey de la pista"
         },
         "partner": "Parejas",
         "partners": {
@@ -2870,7 +2872,8 @@
           "scramble": "Scramble",
           "best_ball": "Mejor bola",
           "match_play": "Match play",
-          "skins": "Skins"
+          "skins": "Skins",
+          "nassau": "Nassau (ida, vuelta y total)"
         },
         "transport": "Recorrido",
         "transports": {
@@ -2901,7 +2904,38 @@
         "withdraw": "Límite para bajarse (horas antes)",
         "withdrawHint": "Los jugadores pueden salir hasta entonces.",
         "bring": "Qué traer (opcional)",
-        "bringPlaceholder": "Tu paleta, una camiseta clara y una oscura…"
+        "bringPlaceholder": "Tu paleta, una camiseta clara y una oscura…",
+        "competitive": "Partido competitivo",
+        "competitiveHint": "Los resultados confirmados de un partido competitivo cambian la puntuación de cada jugador; los de uno amistoso, nunca.",
+        "scoring": "Puntuación",
+        "scorings": {
+          "rally": "Punto directo",
+          "side_out": "Cambio de saque"
+        },
+        "pairWithStrangers": "Un grupo de menos de cuatro puede emparejarse con otros golfistas",
+        "bowlingHeading": "Cómo vais a jugar",
+        "lanes": "Pistas",
+        "perLane": "Jugadores por pista",
+        "perLaneHint": "Hasta 6.",
+        "bowlingFormat": "Formato",
+        "bowlingFormats": {
+          "standard": "Diez bolos estándar",
+          "no_tap": "9 bolos sin toque",
+          "baker": "Baker (el equipo se turna)"
+        },
+        "length": "Reservado por",
+        "lengths": {
+          "games": "Número de partidas",
+          "hours": "Horas"
+        },
+        "games": "Partidas",
+        "gamesHint": "Si se reserva por partidas.",
+        "hours": "Horas",
+        "hoursHint": "Si se reserva por horas.",
+        "shoes": "Alquiler de calzado para todos",
+        "bowlingHandicap": "Jugar con hándicap (según el promedio de cada jugador)",
+        "handicapBasis": "Base del hándicap",
+        "handicapPct": "Porcentaje del hándicap"
       },
       "summary": {
         "yes": "Sí",

@@ -27,7 +27,11 @@ import {
   GUEST_LIST_VISIBILITIES,
   PARTY_KINDS,
   PARTY_PAYERS,
+  BOWLING_FORMATS,
+  BOWLING_LENGTHS,
+  GOLF_TRANSPORT,
   RACKET_FORMATS,
+  RACKET_SCORING,
   TEAM_COURT_SIZES,
   TEAM_SIDES,
   currencyDigits,
@@ -313,10 +317,25 @@ export default function OccasionScreen() {
             {choice('gender', 'Who can play', GAME_GENDERS)}
             {flag('hostApproval', 'I approve each player')}
             {flag('waitlist', 'When it’s full, start a waitlist')}
+            {flag('competitive', 'A competitive game (confirmed scores move ratings)')}
             {family === 'racket' ? (
               <>
                 {choice('racket.format', 'Format', RACKET_FORMATS)}
+                {choice('racket.scoring', 'Scoring', RACKET_SCORING)}
                 {box('racket.courts', 'Courts', { numeric: true })}
+              </>
+            ) : null}
+            {family === 'bowling' ? (
+              <>
+                {box('bowling.lanes', 'Lanes', { numeric: true })}
+                {box('bowling.perLane', 'Bowlers a lane (up to 6)', { numeric: true })}
+                {choice('bowling.format', 'Format', BOWLING_FORMATS)}
+                {choice('bowling.length', 'Booked by', BOWLING_LENGTHS)}
+                {values['bowling.length'] === 'hours'
+                  ? box('bowling.hours', 'Hours', { numeric: true })
+                  : box('bowling.games', 'Games', { numeric: true })}
+                {flag('bowling.shoes', 'Shoe rental for everyone')}
+                {flag('bowling.useHandicap', 'Play with handicaps (from each average)')}
               </>
             ) : null}
             {family === 'team' ? (
@@ -329,11 +348,10 @@ export default function OccasionScreen() {
               <>
                 {choice('golf.holes', 'Holes', ['9', '18'])}
                 {choice('golf.format', 'Format', GAME_GOLF_FORMATS)}
-                {box('golf.teeTimes', 'Tee times (the first is the start)', { numeric: true })}
+                {choice('golf.transport', 'Cart or walking', GOLF_TRANSPORT)}
                 {box('golf.groupSize', 'Players per group', { numeric: true })}
                 {flag('golf.useHandicaps', 'Use handicaps')}
-                {box('golf.closestToPinHole', 'Closest to the pin (hole)', { numeric: true })}
-                {box('golf.longestDriveHole', 'Longest drive (hole)', { numeric: true })}
+                {flag('golf.pairWithStrangers', 'Short of four? Pair us with other golfers')}
                 {flag('golf.includesGreenFee', 'The fee covers the green fee')}
                 {flag('golf.includesCart', 'The fee covers a cart')}
               </>

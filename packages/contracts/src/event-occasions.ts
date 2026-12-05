@@ -194,12 +194,14 @@ export const GAME_SPORTS = [...RACKET_SPORTS, ...TEAM_SPORTS, 'golf', ...OTHER_S
 export const GameSportSchema = z.enum(GAME_SPORTS);
 export type GameSport = z.infer<typeof GameSportSchema>;
 
-export type SportFamily = 'racket' | 'team' | 'golf' | 'other';
+export type SportFamily = 'racket' | 'team' | 'golf' | 'bowling' | 'other';
 
 export function sportFamilyOf(sport: GameSport): SportFamily {
   if ((RACKET_SPORTS as readonly string[]).includes(sport)) return 'racket';
   if ((TEAM_SPORTS as readonly string[]).includes(sport)) return 'team';
   if (sport === 'golf') return 'golf';
+  // TASK-261 (q1486): bowling has its own branch (lanes, games, shoes, format).
+  if (sport === 'bowling') return 'bowling';
   return 'other';
 }
 
@@ -259,7 +261,12 @@ export const RACKET_FORMATS = [
   'open_play',
   'round_robin',
   'americano',
+  // TASK-261 (q1486, after Reclub and Pickleheads): rotating-partner socials.
+  'mexicano',
+  'king_of_court',
 ] as const;
+/** TASK-261: rally scoring (every rally scores) or side-out (only the server scores). */
+export const RACKET_SCORING = ['rally', 'side_out'] as const;
 export const RACKET_PARTNERS = ['bring_own', 'rotate', 'assigned'] as const;
 
 export const RacketSetupSchema = z
@@ -268,6 +275,7 @@ export const RacketSetupSchema = z
     partner: z.enum(RACKET_PARTNERS),
     courts: z.int().min(1).max(50),
     ballsProvided: z.boolean(),
+    scoring: z.enum(RACKET_SCORING).optional(),
   })
   .strict();
 export type RacketSetup = z.infer<typeof RacketSetupSchema>;
@@ -301,6 +309,8 @@ export const GAME_GOLF_FORMATS = [
   'best_ball',
   'match_play',
   'skins',
+  // TASK-261 (q1486, after 18Birdies and TheGrint): front nine, back nine, overall.
+  'nassau',
 ] as const;
 export const GOLF_TRANSPORT = ['cart', 'walking', 'either'] as const;
 
@@ -315,6 +325,8 @@ export const GolfSetupSchema = z
     useHandicaps: z.boolean(),
     teeBox: shortText(40).optional(),
     transport: z.enum(GOLF_TRANSPORT),
+    /** TASK-261 (GolfNow): a group short of four may be paired with other golfers. */
+    pairWithStrangers: z.boolean().optional(),
     /** Side contests: the hole each is played on (a par 3 for the pin, a long hole for the drive). */
     closestToPinHole: z.int().min(1).max(18).optional(),
     longestDriveHole: z.int().min(1).max(18).optional(),
@@ -338,6 +350,40 @@ export const GolfSetupSchema = z
   });
 export type GolfSetup = z.infer<typeof GolfSetupSchema>;
 
+/**
+ * TASK-261 (q1486, after Bowlero, Round1, AlleyTrak and USBC): lanes, up to six
+ * bowlers a lane, a number of games or an hourly booking, shoe rental, the
+ * format, and an optional handicap — (basis − average) × percentage, the USBC
+ * way (100% of 220 when nobody says otherwise).
+ */
+export const BOWLING_FORMATS = ['standard', 'no_tap', 'baker'] as const;
+export const BOWLING_LENGTHS = ['games', 'hours'] as const;
+
+export const BowlingSetupSchema = z
+  .object({
+    lanes: z.int().min(1).max(50),
+    perLane: z.int().min(1).max(6),
+    length: z.enum(BOWLING_LENGTHS),
+    games: z.int().min(1).max(10).optional(),
+    hours: z.int().min(1).max(6).optional(),
+    shoes: z.boolean(),
+    format: z.enum(BOWLING_FORMATS),
+    handicap: z
+      .object({ basis: z.int().min(150).max(300), pct: z.int().min(0).max(100) })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.length === 'games' && value.games === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['games'], message: 'Say how many games.' });
+    }
+    if (value.length === 'hours' && value.hours === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['hours'], message: 'Say how many hours.' });
+    }
+  });
+export type BowlingSetup = z.infer<typeof BowlingSetupSchema>;
+
 export const GameDetailsSchema = z
   .object({
     sport: GameSportSchema,
@@ -346,6 +392,11 @@ export const GameDetailsSchema = z
     playersMin: z.int().min(2).max(500),
     playersMax: z.int().min(2).max(500),
     skill: GameSkillSchema,
+    /**
+     * TASK-261 (q1486, Playtomic's rule): only a competitive game's confirmed
+     * result moves a rating (TASK-262b). Absent: friendly.
+     */
+    competitive: z.boolean().optional(),
     rating: z
       .object({
         system: RatingSystemSchema,
@@ -371,6 +422,7 @@ export const GameDetailsSchema = z
     racket: RacketSetupSchema.optional(),
     team: TeamSetupSchema.optional(),
     golf: GolfSetupSchema.optional(),
+    bowling: BowlingSetupSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -414,9 +466,15 @@ export const GameDetailsSchema = z
     }
     // The branch the sport takes is present, and no other.
     const family = sportFamilyOf(value.sport);
-    const branches = { racket: value.racket, team: value.team, golf: value.golf } as const;
+    const branches = {
+      racket: value.racket,
+      team: value.team,
+      golf: value.golf,
+      bowling: value.bowling,
+    } as const;
     for (const [branch, setup] of Object.entries(branches)) {
-      if (branch === family && setup === undefined) {
+      // A bowling game saved before TASK-261 has no branch, and still reads.
+      if (branch === family && setup === undefined && branch !== 'bowling') {
         ctx.addIssue({
           code: 'custom',
           path: [branch],

@@ -282,12 +282,12 @@ describe('a party with its waitlist off (TASK-260, q1486)', () => {
   });
 
   it('queues as before when the waitlist is on or unsaid', () => {
-    const full = [newcomer(0)];
+    const oneGuest = [newcomer(0)];
     for (const settings of [
       { capacity: 1, approvalRequired: false, waitlistEnabled: true },
       { capacity: 1, approvalRequired: false },
     ] satisfies PolicySettings[]) {
-      const queued = applyAnswer(full, settings, 1, {
+      const queued = applyAnswer(oneGuest, settings, 1, {
         guestId: 'g00',
         answer: 'going',
         plusOnes: 0,

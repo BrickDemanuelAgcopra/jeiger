@@ -83,6 +83,8 @@ export function gameDetailsFromForm(
     playersMin: int(get('playersMin')),
     playersMax: int(get('playersMax')),
     skill: get('skill') ?? 'any',
+    // TASK-261: a box ticked for a competitive game; friendly is not written.
+    competitive: on(get('competitive')) ? true : undefined,
     rating:
       ratingSystem === undefined
         ? undefined
@@ -108,6 +110,7 @@ export function gameDetailsFromForm(
             partner: get('racket.partner') ?? 'rotate',
             courts: int(get('racket.courts')) ?? 1,
             ballsProvided: on(get('racket.ballsProvided')),
+            scoring: get('racket.scoring'),
           })
         : undefined,
     team:
@@ -130,11 +133,34 @@ export function gameDetailsFromForm(
             useHandicaps: on(get('golf.useHandicaps')),
             teeBox: get('golf.teeBox'),
             transport: get('golf.transport') ?? 'either',
+            pairWithStrangers: on(get('golf.pairWithStrangers')) ? true : undefined,
             closestToPinHole: int(get('golf.closestToPinHole')),
             longestDriveHole: int(get('golf.longestDriveHole')),
             includesGreenFee: on(get('golf.includesGreenFee')),
             includesCart: on(get('golf.includesCart')),
             includesMeal: on(get('golf.includesMeal')),
+          })
+        : undefined,
+    // TASK-261 (q1486): lanes, bowlers a lane, games or hours, shoes, format, handicap.
+    bowling:
+      family === 'bowling'
+        ? defined({
+            lanes: int(get('bowling.lanes')) ?? 1,
+            perLane: int(get('bowling.perLane')) ?? 4,
+            length: get('bowling.length') ?? 'games',
+            games:
+              (get('bowling.length') ?? 'games') === 'games'
+                ? (int(get('bowling.games')) ?? 3)
+                : undefined,
+            hours: get('bowling.length') === 'hours' ? (int(get('bowling.hours')) ?? 2) : undefined,
+            shoes: on(get('bowling.shoes')),
+            format: get('bowling.format') ?? 'standard',
+            handicap: on(get('bowling.useHandicap'))
+              ? defined({
+                  basis: int(get('bowling.handicapBasis')) ?? 220,
+                  pct: int(get('bowling.handicapPct')) ?? 100,
+                })
+              : undefined,
           })
         : undefined,
   });

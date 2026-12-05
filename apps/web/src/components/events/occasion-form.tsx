@@ -25,6 +25,8 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Icon, Input, Select } from '@jeiger/ui';
 import {
+  BOWLING_FORMATS,
+  BOWLING_LENGTHS,
   GAME_GENDERS,
   GAME_GOLF_FORMATS,
   GAME_SKILLS,
@@ -35,6 +37,7 @@ import {
   PARTY_PAYERS,
   RACKET_FORMATS,
   RACKET_PARTNERS,
+  RACKET_SCORING,
   RATING_SYSTEMS,
   TEAM_COURT_SIZES,
   TEAM_PICKS,
@@ -351,6 +354,14 @@ function GameFields({
   const golf = initial?.golf;
   const racket = initial?.racket;
   const team = initial?.team;
+  const bowling = initial?.bowling;
+  // TASK-261 (q1486): an outing's tee times and contests are the tournament
+  // flow's now; a game saved with them still shows them, so a save keeps them.
+  const outing =
+    golf !== undefined &&
+    (golf.teeTimes > 1 ||
+      golf.closestToPinHole !== undefined ||
+      golf.longestDriveHole !== undefined);
   const option = (group: string) => (value: string | number) => ({
     value: String(value),
     label: t(`game.${group}.${String(value)}`),
@@ -465,6 +476,12 @@ function GameFields({
           on={initial?.hostApproval ?? false}
         />
         <Toggle name="waitlist" label={t('game.waitlist')} on={initial?.waitlist ?? true} />
+        <Toggle
+          name="competitive"
+          label={t('game.competitive')}
+          on={initial?.competitive ?? false}
+        />
+        <p className="type-caption -mt-2 text-foreground-muted">{t('game.competitiveHint')}</p>
       </Section>
 
       {family === 'racket' ? (
@@ -490,6 +507,12 @@ function GameFields({
               max={50}
               defaultValue={racket?.courts ?? 1}
               error={err('racket.courts')}
+            />
+            <Select
+              label={t('game.scoring')}
+              name="racket.scoring"
+              defaultValue={racket?.scoring ?? (sport === 'pickleball' ? 'side_out' : 'rally')}
+              options={RACKET_SCORING.map(option('scorings'))}
             />
           </div>
           <Toggle
@@ -559,25 +582,29 @@ function GameFields({
               defaultValue={golf?.transport ?? 'either'}
               options={GOLF_TRANSPORT.map(option('transports'))}
             />
-            <Input
-              label={t('game.teeTimes')}
-              hint={t('game.teeTimesHint')}
-              name="golf.teeTimes"
-              type="number"
-              min={1}
-              max={30}
-              defaultValue={golf?.teeTimes ?? 1}
-              error={err('golf.teeTimes')}
-            />
-            <Input
-              label={t('game.teeInterval')}
-              name="golf.teeIntervalMin"
-              type="number"
-              min={6}
-              max={20}
-              defaultValue={golf?.teeIntervalMin ?? 10}
-              error={err('golf.teeIntervalMin')}
-            />
+            {outing ? (
+              <>
+                <Input
+                  label={t('game.teeTimes')}
+                  hint={t('game.teeTimesHint')}
+                  name="golf.teeTimes"
+                  type="number"
+                  min={1}
+                  max={30}
+                  defaultValue={golf?.teeTimes ?? 1}
+                  error={err('golf.teeTimes')}
+                />
+                <Input
+                  label={t('game.teeInterval')}
+                  name="golf.teeIntervalMin"
+                  type="number"
+                  min={6}
+                  max={20}
+                  defaultValue={golf?.teeIntervalMin ?? 10}
+                  error={err('golf.teeIntervalMin')}
+                />
+              </>
+            ) : null}
             <Input
               label={t('game.groupSize')}
               name="golf.groupSize"
@@ -594,29 +621,38 @@ function GameFields({
               maxLength={40}
               defaultValue={golf?.teeBox}
             />
-            <Input
-              label={t('game.closestToPin')}
-              name="golf.closestToPinHole"
-              type="number"
-              min={1}
-              max={18}
-              defaultValue={golf?.closestToPinHole}
-              error={err('golf.closestToPinHole')}
-            />
-            <Input
-              label={t('game.longestDrive')}
-              name="golf.longestDriveHole"
-              type="number"
-              min={1}
-              max={18}
-              defaultValue={golf?.longestDriveHole}
-              error={err('golf.longestDriveHole')}
-            />
+            {outing ? (
+              <>
+                <Input
+                  label={t('game.closestToPin')}
+                  name="golf.closestToPinHole"
+                  type="number"
+                  min={1}
+                  max={18}
+                  defaultValue={golf?.closestToPinHole}
+                  error={err('golf.closestToPinHole')}
+                />
+                <Input
+                  label={t('game.longestDrive')}
+                  name="golf.longestDriveHole"
+                  type="number"
+                  min={1}
+                  max={18}
+                  defaultValue={golf?.longestDriveHole}
+                  error={err('golf.longestDriveHole')}
+                />
+              </>
+            ) : null}
           </div>
           <Toggle
             name="golf.useHandicaps"
             label={t('game.useHandicaps')}
             on={golf?.useHandicaps ?? true}
+          />
+          <Toggle
+            name="golf.pairWithStrangers"
+            label={t('game.pairWithStrangers')}
+            on={golf?.pairWithStrangers ?? false}
           />
           <fieldset className="flex flex-col gap-2">
             <legend className="type-caption mb-1 text-foreground-muted">
@@ -644,6 +680,90 @@ function GameFields({
               {t('game.tournamentLink')}
             </Link>
           </p>
+        </Section>
+      ) : null}
+
+      {family === 'bowling' ? (
+        <Section title={t('game.bowlingHeading')} testId="game-bowling">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Input
+              label={t('game.lanes')}
+              name="bowling.lanes"
+              type="number"
+              min={1}
+              max={50}
+              defaultValue={bowling?.lanes ?? 1}
+              error={err('bowling.lanes')}
+            />
+            <Input
+              label={t('game.perLane')}
+              hint={t('game.perLaneHint')}
+              name="bowling.perLane"
+              type="number"
+              min={1}
+              max={6}
+              defaultValue={bowling?.perLane ?? 4}
+              error={err('bowling.perLane')}
+            />
+            <Select
+              label={t('game.bowlingFormat')}
+              name="bowling.format"
+              defaultValue={bowling?.format ?? 'standard'}
+              options={BOWLING_FORMATS.map(option('bowlingFormats'))}
+            />
+            <Select
+              label={t('game.length')}
+              name="bowling.length"
+              defaultValue={bowling?.length ?? 'games'}
+              options={BOWLING_LENGTHS.map(option('lengths'))}
+            />
+            <Input
+              label={t('game.games')}
+              hint={t('game.gamesHint')}
+              name="bowling.games"
+              type="number"
+              min={1}
+              max={10}
+              defaultValue={bowling?.games ?? 3}
+              error={err('bowling.games')}
+            />
+            <Input
+              label={t('game.hours')}
+              hint={t('game.hoursHint')}
+              name="bowling.hours"
+              type="number"
+              min={1}
+              max={6}
+              defaultValue={bowling?.hours ?? 2}
+              error={err('bowling.hours')}
+            />
+          </div>
+          <Toggle name="bowling.shoes" label={t('game.shoes')} on={bowling?.shoes ?? true} />
+          <Toggle
+            name="bowling.useHandicap"
+            label={t('game.bowlingHandicap')}
+            on={bowling?.handicap !== undefined}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label={t('game.handicapBasis')}
+              name="bowling.handicapBasis"
+              type="number"
+              min={150}
+              max={300}
+              defaultValue={bowling?.handicap?.basis ?? 220}
+              error={err('bowling.handicap.basis')}
+            />
+            <Input
+              label={t('game.handicapPct')}
+              name="bowling.handicapPct"
+              type="number"
+              min={0}
+              max={100}
+              defaultValue={bowling?.handicap?.pct ?? 100}
+              error={err('bowling.handicap.pct')}
+            />
+          </div>
         </Section>
       ) : null}
 

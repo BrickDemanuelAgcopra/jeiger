@@ -68,6 +68,11 @@ export interface EventRsvpsPort {
   visibleTo(viewerId: string | null, eventId: string): Promise<EventRsvpFacts | undefined>;
   /** What this account is to the event. `none` for an id that names no event. */
   roleOf(userId: string, eventId: string): Promise<EventRsvpRole>;
+  /**
+   * TASK-261 (q1486): a friendly game's drop-out cutoff in hours before the
+   * start, or `null`. Optional, so a fake that never sets one reads as none.
+   */
+  withdrawCutoffHours?(eventId: string): Promise<number | null>;
 }
 
 /**

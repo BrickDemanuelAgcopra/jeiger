@@ -3,11 +3,12 @@
  * why these answers and no others leave the module.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventStore } from '../event.store.js';
+import { EventOccasionService } from '../occasion/event-occasion.service.js';
 import type {
   EventRsvpFacts,
   EventRsvpRole,
@@ -21,7 +22,15 @@ export class EventRsvpsProvider implements EventRsvpsPort, EventMeetupParticipan
   constructor(
     private readonly store: EventStore,
     private readonly access: EventAccess,
+    @Optional() private readonly occasions?: EventOccasionService,
   ) {}
+
+  async withdrawCutoffHours(eventId: string): Promise<number | null> {
+    const view = await this.occasions?.occasionOf(eventId);
+    const occasion = view?.occasion;
+    if (occasion?.occasion !== 'game') return null;
+    return occasion.details.withdrawCutoffHours ?? null;
+  }
 
   async factsFor(eventId: string): Promise<EventRsvpFacts | undefined> {
     const row = await this.store.findById(eventId);

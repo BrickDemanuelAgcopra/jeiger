@@ -83,11 +83,39 @@ export async function OccasionSummary({
     if (d.ageMin !== undefined || d.ageMax !== undefined) {
       add('ages', t('summary.ages'), `${d.ageMin ?? 13} – ${d.ageMax ?? 99}`);
     }
+    // TASK-261: a competitive game says so; friendly is the default and unsaid.
+    if (d.competitive === true) add('competitive', t('game.competitive'), yes(true));
     const family = sportFamilyOf(d.sport);
     if (family === 'racket' && d.racket !== undefined) {
       add('format', t('game.format'), t(`game.racketFormats.${d.racket.format}`));
       add('partner', t('game.partner'), t(`game.partners.${d.racket.partner}`));
       add('courts', t('game.courts'), String(d.racket.courts));
+      add(
+        'scoring',
+        t('game.scoring'),
+        d.racket.scoring === undefined ? undefined : t(`game.scorings.${d.racket.scoring}`),
+      );
+    }
+    if (family === 'bowling' && d.bowling !== undefined) {
+      const b = d.bowling;
+      add('lanes', t('game.lanes'), String(b.lanes));
+      add('perLane', t('game.perLane'), String(b.perLane));
+      add('bowlingFormat', t('game.bowlingFormat'), t(`game.bowlingFormats.${b.format}`));
+      add(
+        'length',
+        t('game.length'),
+        b.length === 'games'
+          ? `${String(b.games ?? '')} ${t('game.games')}`
+          : `${String(b.hours ?? '')} ${t('game.hours')}`,
+      );
+      add('shoes', t('game.shoes'), yes(b.shoes));
+      add(
+        'handicap',
+        t('game.bowlingHandicap'),
+        b.handicap === undefined
+          ? yes(false)
+          : `${String(b.handicap.pct)}% / ${String(b.handicap.basis)}`,
+      );
     }
     if (family === 'team' && d.team !== undefined) {
       add('sides', t('game.sides'), d.team.sides);
@@ -109,6 +137,7 @@ export async function OccasionSummary({
         t('summary.teeTimes', { count: g.teeTimes, interval: g.teeIntervalMin, size: g.groupSize }),
       );
       add('handicaps', t('game.useHandicaps'), yes(g.useHandicaps));
+      if (g.pairWithStrangers === true) add('pairing', t('game.pairWithStrangers'), yes(true));
       add('teeBox', t('game.teeBox'), g.teeBox);
       add('transport', t('game.transport'), t(`game.transports.${g.transport}`));
       add(

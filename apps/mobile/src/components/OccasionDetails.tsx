@@ -70,6 +70,17 @@ export function linesOf(
       add('Format', words(d.racket.format));
       add('Courts', String(d.racket.courts));
     }
+    if (d.competitive === true) add('Game', 'Competitive');
+    if (family === 'bowling' && d.bowling !== undefined) {
+      const b = d.bowling;
+      add('Lanes', `${String(b.lanes)}, ${String(b.perLane)} a lane`);
+      add('Format', words(b.format));
+      add(
+        'Booked',
+        b.length === 'games' ? `${String(b.games ?? '')} games` : `${String(b.hours ?? '')} hours`,
+      );
+      add('Shoes', b.shoes ? 'Included' : 'Bring your own');
+    }
     if (family === 'team' && d.team !== undefined) add('Team size', d.team.sides);
     if (family === 'golf' && d.golf !== undefined) {
       add('Holes', String(d.golf.holes));

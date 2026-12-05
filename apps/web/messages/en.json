@@ -2835,7 +2835,9 @@
           "mixed_doubles": "Mixed doubles",
           "open_play": "Open play",
           "round_robin": "Round robin",
-          "americano": "Americano"
+          "americano": "Americano",
+          "mexicano": "Mexicano",
+          "king_of_court": "King of the Court"
         },
         "partner": "Partners",
         "partners": {
@@ -2870,7 +2872,8 @@
           "scramble": "Scramble",
           "best_ball": "Best ball",
           "match_play": "Match play",
-          "skins": "Skins"
+          "skins": "Skins",
+          "nassau": "Nassau (front, back, overall)"
         },
         "transport": "Getting round",
         "transports": {
@@ -2901,7 +2904,38 @@
         "withdraw": "Drop-out cutoff (hours before)",
         "withdrawHint": "Players can leave until then.",
         "bring": "What to bring (optional)",
-        "bringPlaceholder": "Your own paddle, a light and a dark shirt…"
+        "bringPlaceholder": "Your own paddle, a light and a dark shirt…",
+        "competitive": "A competitive game",
+        "competitiveHint": "Confirmed scores of a competitive game move each player's rating; a friendly game's never do.",
+        "scoring": "Scoring",
+        "scorings": {
+          "rally": "Rally scoring",
+          "side_out": "Side-out scoring"
+        },
+        "pairWithStrangers": "A group short of four may be paired with other golfers",
+        "bowlingHeading": "How you will bowl",
+        "lanes": "Lanes",
+        "perLane": "Bowlers a lane",
+        "perLaneHint": "Up to 6.",
+        "bowlingFormat": "Format",
+        "bowlingFormats": {
+          "standard": "Standard ten-pin",
+          "no_tap": "9-pin no-tap",
+          "baker": "Baker (team takes turns)"
+        },
+        "length": "Booked by",
+        "lengths": {
+          "games": "Number of games",
+          "hours": "The hour"
+        },
+        "games": "Games",
+        "gamesHint": "When booked by games.",
+        "hours": "Hours",
+        "hoursHint": "When booked by the hour.",
+        "shoes": "Shoe rental for everyone",
+        "bowlingHandicap": "Play with handicaps (from each bowler's average)",
+        "handicapBasis": "Handicap basis",
+        "handicapPct": "Handicap percentage"
       },
       "summary": {
         "yes": "Yes",
