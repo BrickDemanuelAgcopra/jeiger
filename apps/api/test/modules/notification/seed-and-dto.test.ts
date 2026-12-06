@@ -279,6 +279,8 @@ describe('the Account copy', () => {
     const copy = BUSINESS_COPY['business.approval'];
     const base = {
       siteName: 'JEIGER',
+      // Supplied by the engine; the shared email frame prints it.
+      subject: 'Subject',
       unsubscribeUrl: '',
       businessName: 'Harbour Hotel',
       isAdd: true,
