@@ -175,9 +175,10 @@ test('claim → add product → mark venue-capable → both are publicly visible
    * caps the pixel count, strips EXIF and re-encodes.
    *
    * A product needs one: the masonry query is `array_length(images, 1) >= 1`,
-   * so a product with no photo is a product the feed never shows. The uploader
-   * pushes the returned id into the form's hidden `images` fields, so saving is
-   * what attaches it.
+   * so a product with no photo is a product the feed never shows. Since
+   * TASK-272 the photo panel saves the list the moment the upload answers —
+   * on prod a photo that waited for the content form's Save was lost to a
+   * Publish pressed first — so no Save is pressed here, on purpose.
    */
   /*
    * A hard navigation before the upload. `createProductAction` redirects with
@@ -193,12 +194,16 @@ test('claim → add product → mark venue-capable → both are publicly visible
     mimeType: 'image/png',
     buffer: ONE_PIXEL_PNG,
   });
-  // The uploader pushes the id into a hidden `images` field once `/api/media`
-  // has answered; that field is what the save posts.
-  await expect(page.locator('input[name="images"]')).toHaveCount(1, { timeout: 30_000 });
-
-  await page.getByRole('button', { name: /^save$/iu }).click();
-  await expect(page.getByText(/^saved\.$/iu)).toBeVisible({ timeout: 30_000 });
+  // The panel draws the photo and says it was saved, without any Save press.
+  await expect(
+    page.getByTestId('product-photos').filter({ visible: true }).locator('li'),
+  ).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByText(/^photos saved\.$/iu)).toBeVisible({ timeout: 30_000 });
+  // And it is on the product, not only on screen: a reload draws it from the row.
+  await page.reload();
+  await expect(
+    page.getByTestId('product-photos').filter({ visible: true }).locator('li'),
+  ).toHaveCount(1, { timeout: 30_000 });
 
   // Publish. `product.review_required` defaults to false, so this lands
   // `active` — and the screen renders whatever the API settled on rather than

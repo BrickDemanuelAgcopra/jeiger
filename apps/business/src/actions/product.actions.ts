@@ -34,7 +34,7 @@ import { apiFailure } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
-import { ProductWriteSchema, parseProductForm } from '@/lib/product-form';
+import { ProductImagesSchema, ProductWriteSchema, parseProductForm } from '@/lib/product-form';
 
 const MANAGE = 'permission.product.manage';
 
@@ -104,6 +104,50 @@ export async function saveProductAction(
   revalidatePath(businessPath(businessId, 'products'));
   revalidatePath(businessPath(businessId, `products/${productId}`));
   return success({ productId });
+}
+
+/**
+ * Save a product's photos, and nothing else, the moment they change.
+ *
+ * The photos used to ride the content form, so an upload was only staged until
+ * somebody pressed Save — and Publish is a different form. On prod a merchant
+ * uploaded a photo, pressed Publish, and the product went live with
+ * `images: []` (2026-12-06). This writes `{ images }` alone (`PATCH` is
+ * partial), so each upload, removal or reorder is stored when it happens and
+ * the content form no longer carries the list at all.
+ */
+export async function saveProductImagesAction(
+  _previous: ActionResult<{ images: string[] }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ images: string[] }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const productId = String(form.get('productId') ?? '');
+  const allowed = await authorise(form, businessId, MANAGE);
+  if (!allowed.ok) return allowed;
+
+  const parsed = ProductImagesSchema.safeParse(
+    form
+      .getAll('images')
+      .map(String)
+      .filter((id) => id.length > 0),
+  );
+  if (!parsed.success) return fromZod(parsed.error, 'Those photos could not be saved.');
+
+  try {
+    await apiFetch({
+      method: 'PATCH',
+      path: `/businesses/${encodeURIComponent(businessId)}/products/${encodeURIComponent(productId)}`,
+      body: { images: parsed.data },
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+
+  revalidatePath(businessPath(businessId, 'products'));
+  revalidatePath(businessPath(businessId, `products/${productId}`));
+  return success({ images: parsed.data });
 }
 
 /**

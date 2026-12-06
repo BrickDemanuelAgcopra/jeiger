@@ -39,8 +39,23 @@ export async function groupGallery(groupId: string, limit = 60): Promise<ReadRes
   return ownerGallery('group', groupId, limit);
 }
 
+/**
+ * A product's own photos, pending ones included for its manager (TASK-272).
+ *
+ * The product row holds only ids; this read is what turns them into
+ * thumbnails and says which are still held for moderation — a photo that is
+ * saved but not yet approved does not show on the home feed, and the panel
+ * has to say so rather than look broken.
+ */
+export async function productGallery(
+  productId: string,
+  limit = 60,
+): Promise<ReadResult<MediaView[]>> {
+  return ownerGallery('product', productId, limit);
+}
+
 async function ownerGallery(
-  ownerType: 'business' | 'group',
+  ownerType: 'business' | 'group' | 'product',
   ownerId: string,
   limit: number,
 ): Promise<ReadResult<MediaView[]>> {

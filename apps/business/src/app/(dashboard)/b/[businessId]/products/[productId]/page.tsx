@@ -12,6 +12,7 @@
  */
 
 import type { Metadata } from 'next';
+import type { MediaView } from '@jeiger/contracts';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button, glassFrames } from '@jeiger/ui';
@@ -25,9 +26,11 @@ import {
   ProductStatusControls,
 } from '@/components/products/product-controls';
 import { ProductEditor } from '@/components/products/product-editor';
+import { ProductPhotos, type ProductPhoto } from '@/components/products/product-photos';
 import { archiveProductAction } from '@/actions/product.actions';
 import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
+import { productGallery, thumbnailUrl } from '@/lib/server/media';
 import { membership } from '@/lib/server/memberships';
 import { product, productStats } from '@/lib/server/products';
 import { productCategories } from '@/lib/server/taxonomy';
@@ -53,10 +56,11 @@ export default async function ProductPage({
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
 
-  const [row, stats, categories] = await Promise.all([
+  const [row, stats, categories, gallery] = await Promise.all([
     product(businessId, productId),
     productStats(businessId, productId),
     productCategories(),
+    productGallery(productId),
   ]);
 
   if (!row.ok) {
@@ -105,6 +109,15 @@ export default async function ProductPage({
         </div>
       </Panel>
 
+      <Panel title={t('images')}>
+        <ProductPhotos
+          businessId={businessId}
+          productId={productId}
+          photos={photosOf(row.data.images, gallery.ok ? gallery.data : [])}
+          csrfField={<CsrfField />}
+        />
+      </Panel>
+
       <Panel title={t('title')}>
         {categories.ok ? (
           <ProductEditor
@@ -145,4 +158,26 @@ export default async function ProductPage({
       </Panel>
     </>
   );
+}
+
+/**
+ * The product's photos in its own order, each with a thumbnail from its
+ * gallery (TASK-272). An id the gallery did not answer (still processing, or
+ * the read failed) is kept with no thumbnail rather than dropped, so the next
+ * save does not quietly remove it.
+ */
+function photosOf(
+  images: readonly string[],
+  gallery: readonly MediaView[],
+): readonly ProductPhoto[] {
+  const byId = new Map(gallery.map((item) => [item.id, item]));
+  return images.map((id) => {
+    const item = byId.get(id);
+    const thumbnail = item === undefined ? undefined : thumbnailUrl(item);
+    return {
+      id,
+      ...(thumbnail === undefined ? {} : { thumbnail }),
+      pending: item?.status === 'pending',
+    };
+  });
 }

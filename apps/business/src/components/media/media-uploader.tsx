@@ -33,6 +33,8 @@ import { csrfHeader } from '@/lib/client/csrf-client';
 export interface UploadedMedia {
   readonly id: string;
   readonly url: string | undefined;
+  /** `pending` while moderation holds it; absent when the API did not say. */
+  readonly status?: string;
 }
 
 export function MediaUploader({
@@ -85,6 +87,7 @@ export function MediaUploader({
               const payload = (await response.json()) as {
                 id?: string;
                 message?: string;
+                status?: string;
                 variants?: Record<string, { url?: string; signedUrl?: string }>;
               };
 
@@ -97,7 +100,11 @@ export function MediaUploader({
               }
 
               const first = Object.values(payload.variants ?? {})[0];
-              onUploaded({ id: payload.id, url: first?.url ?? first?.signedUrl });
+              onUploaded({
+                id: payload.id,
+                url: first?.url ?? first?.signedUrl,
+                ...(payload.status === undefined ? {} : { status: payload.status }),
+              });
             } catch {
               setError(t('generic'));
             } finally {

@@ -43,6 +43,7 @@ export default async function NewProductPage({
     <>
       <PageHeader title={t('new')} description={t('subtitle')} />
       <Panel title={t('new')}>
+        <p className="mb-4 text-sm text-foreground-muted">{t('photosAfterCreate')}</p>
         {categories.ok ? (
           <ProductEditor
             businessId={businessId}

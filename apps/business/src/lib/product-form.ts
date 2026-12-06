@@ -51,6 +51,15 @@ export const ProductWriteSchema = z
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
 
+/**
+ * A product's photos on their own: media ids in card order, no repeats. The
+ * photo panel saves them apart from the content form (TASK-272).
+ */
+export const ProductImagesSchema = z
+  .array(z.uuid())
+  .max(20)
+  .refine((ids) => new Set(ids).size === ids.length, 'A photo is listed twice.');
+
 export function parseProductForm(form: FormData): Record<string, unknown> {
   const write: Record<string, unknown> = {
     name: String(form.get('name') ?? '').trim(),

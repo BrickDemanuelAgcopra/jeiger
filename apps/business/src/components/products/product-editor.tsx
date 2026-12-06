@@ -16,14 +16,12 @@
  * `product-form.ts`, and everything downstream is an integer — CLAUDE.md's
  * prohibition on float money, kept by having exactly one conversion.
  *
- * ## Images are ids collected by the uploader
+ * ## Photos are not this form's
  *
- * Each upload goes through `POST /api/media` first, which validates the magic
- * bytes and strips EXIF; what this form submits is the list of ids, in the
- * order they will appear.
+ * They are `ProductPhotos`, beside it, saved on each upload (TASK-272).
  */
 
-import { useActionState, useState } from 'react';
+import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import { STOCK_STATUSES, type Category } from '@jeiger/contracts';
 import { Button, Input, Select } from '@jeiger/ui';
@@ -31,7 +29,6 @@ import { Button, Input, Select } from '@jeiger/ui';
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { createProductAction, saveProductAction } from '@/actions/product.actions';
 import { FormMessage } from '@/components/form-message';
-import { MediaUploader } from '@/components/media/media-uploader';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 import {
   fromMinorUnits,
@@ -60,8 +57,6 @@ export function ProductEditor({
     ActionResult<{ productId: string }> | undefined,
     FormData
   >(product === undefined ? createProductAction : saveProductAction, IDLE);
-
-  const [images, setImages] = useState<readonly string[]>(product?.images ?? []);
 
   // Each box a refusal names gets its own sentence; the line by the button
   // then says to look at them rather than repeating the API's "Validation
@@ -177,30 +172,11 @@ export function ProductEditor({
       />
 
       {/*
-       * The uploader exists only once the product does.
-       *
-       * A product's media is owned by `(product, id)` — `assertImagesOwned`
-       * refuses anything else — so on the create screen there is no id to own
-       * an image and an uploader would be a control whose every use is refused.
-       * `createProductAction` redirects here, which is where photos are added.
+       * Photos are not part of this form (TASK-272). They are their own panel
+       * (`ProductPhotos`), saved the moment one is added, because a photo that
+       * waited for this Save was lost to a Publish pressed first. With no
+       * `images` field here, `parseProductForm` leaves the list untouched.
        */}
-      {product === undefined ? null : (
-        <div className="space-y-2">
-          <MediaUploader
-            ownerType="product"
-            ownerId={product.id}
-            label={t('images')}
-            onUploaded={(media) => setImages((current) => [...current, media.id])}
-          />
-          {images.map((id) => (
-            <input key={id} type="hidden" name="images" value={id} />
-          ))}
-          {images.length === 0 ? null : (
-            <p className="text-sm text-foreground-muted">{images.length}</p>
-          )}
-          {boxError('images')}
-        </div>
-      )}
 
       <FormMessage state={shown} success={tApp('saved')} />
       <Button type="submit" loading={pending}>
