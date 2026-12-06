@@ -34,6 +34,11 @@ import { Button, Checkbox, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { setAttributeAction, setCategoriesAction } from '@/actions/listing.actions';
+import {
+  CategoryChecklist,
+  categoryPathOf,
+  useCategoryChecklistLabels,
+} from '@/components/category-checklist';
 import { FormMessage } from '@/components/form-message';
 import { EmptyNotice } from '@/components/panel';
 import { useCappedSelection } from '@/lib/capped-selection';
@@ -63,8 +68,8 @@ export function CategoryForm({
     FormData
   >(setCategoriesAction, IDLE);
   const picked = useCappedSelection(maxCategories, selectedIds, primaryId);
-  const nameOf = (id: string): string =>
-    categories.find((category) => category.id === id)?.name ?? id;
+  const nameOf = (id: string): string => categoryPathOf(categories, id);
+  const pickerLabels = useCategoryChecklistLabels();
 
   if (categories.length === 0) {
     return <EmptyNotice>{tApp('none')}</EmptyNotice>;
@@ -79,19 +84,12 @@ export function CategoryForm({
         <p className="type-caption text-foreground-muted">
           {t('categoriesHint', { max: maxCategories })}
         </p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {categories.map((category) => (
-            <Checkbox
-              key={category.id}
-              name="categoryIds"
-              value={category.id}
-              label={category.name}
-              checked={picked.isChecked(category.id)}
-              disabled={picked.isDisabled(category.id)}
-              onCheckedChange={(ticked) => picked.toggle(category.id, ticked === true)}
-            />
-          ))}
-        </div>
+        <CategoryChecklist
+          categories={categories}
+          picked={picked}
+          name="categoryIds"
+          labels={pickerLabels}
+        />
         <output aria-live="polite" className="block text-sm text-foreground-muted">
           {picked.over
             ? t('categoriesOver', { count: picked.selected.length, max: maxCategories })

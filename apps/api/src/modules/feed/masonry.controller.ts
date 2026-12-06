@@ -46,7 +46,7 @@ import type { EntitlementRequest } from '../entitlement/can/entitlement-context.
 import { buildFlagContext } from '../flags/flag-context.js';
 import { buildRequestContext } from '../identity/request-context.js';
 import type { FlagRequestContext } from '../flags/flag-context.js';
-import { MasonryQueryDto, MasonryPageResponse } from './dto/feed.dto.js';
+import { MasonryCategoriesResponse, MasonryQueryDto, MasonryPageResponse } from './dto/feed.dto.js';
 import { FeedDisabledError, MasonryService } from './masonry.service.js';
 
 /**
@@ -68,6 +68,24 @@ type MasonryHttpRequest = EntitlementRequest &
 @Controller({ path: 'feed', version: '1' })
 export class MasonryController {
   constructor(private readonly masonry: MasonryService) {}
+
+  /*
+   * Declared before `masonry` only for reading order: the two paths are both
+   * literal, so neither can shadow the other.
+   */
+  @Get('masonry/categories')
+  @Public()
+  @ApiOperation({
+    summary: 'The product categories that have something in them.',
+    description:
+      'Every product category at least one product the masonry could show is filed under, ' +
+      'with no region applied. The home page, its chips and the header draw only these kinds ' +
+      '(TASK-273: the tree mirrors Yelp’s list).',
+  })
+  @ApiOkResponse({ type: MasonryCategoriesResponse })
+  async masonryCategories(): Promise<MasonryCategoriesResponse> {
+    return { categoryIds: await this.masonry.categoriesInUse() };
+  }
 
   @Get('masonry')
   @Public()

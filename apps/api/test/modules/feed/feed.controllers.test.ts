@@ -64,6 +64,17 @@ describe('MasonryController', () => {
     expect(Reflect.getMetadata(METHOD_METADATA, MasonryController.prototype.masonryFeed)).toBe(0);
   });
 
+  it('answers the categories in use on a public GET /feed/masonry/categories (TASK-273)', async () => {
+    const handler = MasonryController.prototype.masonryCategories;
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe('masonry/categories');
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(0);
+
+    const categoriesInUse = vi.fn().mockResolvedValue(['c1', 'c2']);
+    const controller = new MasonryController({ categoriesInUse } as never);
+    await expect(controller.masonryCategories()).resolves.toEqual({ categoryIds: ['c1', 'c2'] });
+  });
+
   it('translates the flag refusal into a 403 carrying reason `flag`', async () => {
     // Not a 404: a client meets this in normal operation while PDD §19 rolls
     // the feed 10% → 100%, and it has to tell "hidden" from "broken".

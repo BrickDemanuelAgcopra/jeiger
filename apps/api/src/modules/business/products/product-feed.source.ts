@@ -258,6 +258,28 @@ export class ProductFeedSource implements ProductFeedPort {
     }));
   }
 
+  async categoriesInUse(): Promise<string[]> {
+    const rows = await this.dataSource.manager.query<{ category_id: string }[]>(
+      `
+      SELECT DISTINCT p.category_id AS category_id
+        FROM products p
+        JOIN businesses b ON b.id = p.business_id
+       WHERE p.category_id IS NOT NULL
+         AND p.status = ANY($1::text[])
+         AND b.status = ANY($2::text[])
+         AND array_length(p.images, 1) >= 1
+         AND p.stock_status <> ALL($3::text[])
+         AND NOT ${PERMANENTLY_CLOSED}
+      `,
+      [
+        [...PUBLIC_PRODUCT_STATUSES],
+        [...PUBLIC_BUSINESS_STATUSES],
+        [...FEED_HIDDEN_STOCK_STATUSES],
+      ],
+    );
+    return rows.map((row) => row.category_id);
+  }
+
   async cards(productIds: readonly string[]): Promise<Map<string, FeedCardRow>> {
     if (productIds.length === 0) return new Map();
 

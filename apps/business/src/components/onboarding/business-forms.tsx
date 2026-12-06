@@ -40,10 +40,15 @@
 import { useActionState, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import type { BusinessSubmission, Category } from '@jeiger/contracts';
-import { Button, Checkbox, Input, Select } from '@jeiger/ui';
+import { Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { addBusinessAction, claimBusinessAction } from '@/actions/submission.actions';
+import {
+  CategoryChecklist,
+  categoryPathOf,
+  useCategoryChecklistLabels,
+} from '@/components/category-checklist';
 import { FormMessage } from '@/components/form-message';
 import { MediaUploader } from '@/components/media/media-uploader';
 import { controlFor } from '@/lib/add-business-form';
@@ -111,11 +116,8 @@ export function AddBusinessForm({
   };
 
   const picked = useCappedSelection(maxCategories);
-  const nameOf = (id: string): string =>
-    categories.find((category) => category.id === id)?.name ?? id;
-  const roots = categories.filter((category) => category.parentId === null);
-  const childrenOf = (id: string): Category[] =>
-    categories.filter((category) => category.parentId === id);
+  const nameOf = (id: string): string => categoryPathOf(categories, id);
+  const pickerLabels = useCategoryChecklistLabels();
   const categoriesError = errorFor('categoryIds');
   const countryError = errorFor('country');
 
@@ -177,36 +179,12 @@ export function AddBusinessForm({
             ? tAdd('categoryCount.full', { max: maxCategories })
             : tAdd('categoryCount.some', { count: picked.selected.length, max: maxCategories })}
         </output>
-        {roots.map((root) => {
-          const children = childrenOf(root.id);
-          return (
-            <div key={root.id} className="space-y-2" data-slot="category-group">
-              <Checkbox
-                name="categoryIds"
-                value={root.id}
-                checked={picked.isChecked(root.id)}
-                disabled={picked.isDisabled(root.id)}
-                onCheckedChange={(ticked) => picked.toggle(root.id, ticked === true)}
-                label={<span className="font-medium">{root.name}</span>}
-              />
-              {children.length === 0 ? null : (
-                <div className="grid gap-2 ps-6 sm:grid-cols-2">
-                  {children.map((child) => (
-                    <Checkbox
-                      key={child.id}
-                      name="categoryIds"
-                      value={child.id}
-                      checked={picked.isChecked(child.id)}
-                      disabled={picked.isDisabled(child.id)}
-                      onCheckedChange={(ticked) => picked.toggle(child.id, ticked === true)}
-                      label={child.name}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        <CategoryChecklist
+          categories={categories}
+          picked={picked}
+          name="categoryIds"
+          labels={pickerLabels}
+        />
         {categoriesError === undefined ? null : (
           <p role="alert" className="text-sm text-danger">
             {categoriesError}

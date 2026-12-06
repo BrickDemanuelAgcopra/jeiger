@@ -86,6 +86,13 @@ export class FakeProductFeed implements ProductFeedPort {
     return narrowed.slice(0, query.limit);
   }
 
+  /** What `categoriesInUse` answers. Empty until a test sets it. */
+  inUseCategoryIds: string[] = [];
+
+  async categoriesInUse(): Promise<string[]> {
+    return [...this.inUseCategoryIds];
+  }
+
   async cards(productIds: readonly string[]): Promise<Map<string, FeedCardRow>> {
     this.cardCalls.push([...productIds]);
     const found = new Map<string, FeedCardRow>();

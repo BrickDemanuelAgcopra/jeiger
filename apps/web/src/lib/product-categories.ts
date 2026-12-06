@@ -56,6 +56,9 @@ const ROOT_ICONS: Readonly<Record<string, IconName>> = {
   'flowers-gifts': 'flower-2',
   'arts-experiences': 'palette',
   'fashion-accessories': 'shirt',
+  // TASK-273: Yelp's groups; the rest take the grid until the kit has icons for them.
+  restaurants: 'utensils',
+  shopping: 'shopping-bag',
 };
 
 export function categoryIconOf(slug: string): IconName {

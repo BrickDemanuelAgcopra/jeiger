@@ -49,6 +49,7 @@ import {
   EventOccasionSchema,
   currencyDigits,
   featureKeyForEventType,
+  productCategoryTree,
   sportHintOf,
   type EventType,
 } from '@jeiger/contracts';
@@ -64,7 +65,7 @@ import { csrfToken } from '@/lib/server/csrf';
 import { eventDraft, eventFormRules, themeProducts } from '@/lib/server/events';
 import { myFlagsOf } from '@/lib/server/flags';
 import { hasSessionCookie } from '@/lib/server/session';
-import { productCategories, topics } from '@/lib/server/taxonomy';
+import { categories, topics } from '@/lib/server/taxonomy';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('events.new');
@@ -141,7 +142,8 @@ export default async function NewEventPage({
   ) {
     const [tOccasion, tree, timezone] = await Promise.all([
       getTranslations('events.occasion'),
-      productCategories().catch(() => []),
+      // The whole tree (TASK-273): the visitor-facing one leaves out empty kinds.
+      categories('product').then(productCategoryTree),
       getTimeZone(),
     ]);
     // The sport the venue's category suggests, so the game form opens on it.

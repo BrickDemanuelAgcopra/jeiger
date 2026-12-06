@@ -153,10 +153,15 @@ describe('VenueLodgingSportsCategories', () => {
 
     await dataSource.query(`DELETE FROM business_submissions WHERE id = $1`, [submission.id]);
     await run('down');
-    // Only a root a later migration's kind still needs remains: the sports root,
-    // which TASK-243a's golf and bowling categories sit under.
+    // Only a root a later migration's kind still needs remains: all three since
+    // TASK-273, whose Yelp kinds sit under them (and TASK-243a's golf and
+    // bowling categories under the sports root).
     const kept = await rootsStillParenting();
-    expect(kept.map((entry) => entry.split('=')[0])).toEqual(['sports-recreation']);
+    expect(kept.map((entry) => entry.split('=')[0])).toEqual([
+      'events-venues',
+      'hotels-lodging',
+      'sports-recreation',
+    ]);
     expect(await tree()).toEqual(kept);
     const untouched = (await dataSource.query(`SELECT 1 FROM categories WHERE id = $1`, [
       other.id,

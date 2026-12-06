@@ -36,6 +36,8 @@
 
 import { File } from 'expo-file-system';
 import {
+  MasonryCategoriesSchema,
+  productTreeInUse,
   BusinessSchema,
   CategorySchema,
   CertifiedProgramBadgeSchema,
@@ -214,9 +216,21 @@ export async function productCategories(): Promise<readonly CategoryRoot[]> {
       { path: `/taxonomy/categories${query({ kind: 'product' })}` },
       z.array(CategorySchema.loose()),
     );
-    return productCategoryTree(rows);
+    // TASK-273: the tree mirrors Yelp's list; the home screen draws the kinds
+    // that have something in them, and no kinds when that is unreadable.
+    return productTreeInUse(productCategoryTree(rows), await productCategoriesInUse());
   } catch {
     return [];
+  }
+}
+
+/** `GET /feed/masonry/categories` (TASK-273), or `null` when unreadable. */
+async function productCategoriesInUse(): Promise<ReadonlySet<string> | null> {
+  try {
+    const answer = await api({ path: '/feed/masonry/categories' }, MasonryCategoriesSchema);
+    return new Set(answer.categoryIds);
+  } catch {
+    return null;
   }
 }
 

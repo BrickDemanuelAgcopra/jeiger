@@ -178,6 +178,20 @@ export interface ProductFeedPort {
   candidates(query: FeedCandidateQuery): Promise<FeedCandidateRow[]>;
 
   /**
+   * The categories at least one eligible product is filed under (TASK-273 ·
+   * `HOME-1`, `TAX-1`): the pool's own filter with no anchor and no category,
+   * reduced to distinct `category_id`s.
+   *
+   * The product tree mirrors Yelp's list (over a thousand kinds), so the home
+   * page, its chips and the header draw only the kinds that have something in
+   * them; a section per kind of a large root would otherwise be a feed read per
+   * kind. No anchor: the answer is the same for everybody, so it can be cached,
+   * and a kind whose products are all elsewhere is one empty section the page
+   * already drops.
+   */
+  categoriesInUse(): Promise<string[]>;
+
+  /**
    * The card rows for one page of ids.
    *
    * A `Map`, for the reason `findManyByIds` returns one: a product that went

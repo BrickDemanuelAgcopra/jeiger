@@ -247,6 +247,16 @@ export class MasonryService {
     return ids;
   }
 
+  /**
+   * The product categories with something in them (TASK-273 · `HOME-1`,
+   * `TAX-1`), for every surface that draws the tree to a visitor. Not behind
+   * `masonry_home_v2`: the header draws categories with the feed off too, and
+   * which categories have products for sale is what every product page shows.
+   */
+  async categoriesInUse(): Promise<string[]> {
+    return this.products.categoriesInUse();
+  }
+
   async page(request: MasonryRequest): Promise<MasonryPage> {
     // Step 0 — the whole v2 feed is behind one flag (PDD §19 rolls it 10% →
     // 100%). Checked before anything else is resolved, because a build where

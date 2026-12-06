@@ -19911,6 +19911,17 @@
       }
     }
   },
+  "/api/v1/feed/masonry/categories": {
+    "get": {
+      "operationId": "MasonryController_masonryCategories_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MasonryCategoriesResponse"
+      }
+    }
+  },
   "/api/v1/flags/evaluate": {
     "get": {
       "operationId": "FlagsController_evaluate_v1",

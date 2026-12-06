@@ -239,6 +239,9 @@
     "category": "Categoría",
     "categoryHint": "Elige la más específica. El producto también aparece en la categoría superior.",
     "categoryTooBroad": "{name} (elige una más específica)",
+    "categorySearch": "Buscar una categoría",
+    "categorySearchPlaceholder": "Boliche, sushi, yoga…",
+    "categoryMatches": "{count, plural, =0 {Ninguna categoría coincide} one {# categoría coincide} other {# categorías coinciden}}",
     "tags": "Etiquetas",
     "tagsHint": "Separadas por comas.",
     "stock": "Existencias",
@@ -6024,5 +6027,13 @@
     },
     "open": "Abrir panel",
     "openNamed": "Abrir el panel de {name}"
+  },
+  "categoryPicker": {
+    "search": "Buscar una categoría",
+    "searchPlaceholder": "Boliche, sushi, yoga…",
+    "matches": "{count, plural, =0 {Ninguna categoría coincide} one {# categoría coincide} other {# categorías coinciden}}",
+    "more": "{count, plural, one {# más: escribe más para acotar} other {# más: escribe más para acotar}}",
+    "chosen": "Categorías elegidas",
+    "remove": "Quitar {path}"
   }
 }

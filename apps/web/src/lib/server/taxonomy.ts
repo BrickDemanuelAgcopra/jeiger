@@ -16,7 +16,9 @@ import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
 import { connection } from 'next/server';
 import {
+  MasonryCategoriesSchema,
   VenueTypeListSchema,
+  productTreeInUse,
   type Category,
   type CategoryKind,
   type Topic,
@@ -113,5 +115,33 @@ export async function productCategories(): Promise<CategoryRoot[]> {
   // Per request, never at build: the header is in the layout's shell, and a
   // build has no API to ask.
   await connection();
-  return productCategoryTree(await categories('product'));
+  const [rows, inUse] = await Promise.all([categories('product'), productCategoriesInUse()]);
+  // TASK-273: the tree mirrors Yelp's list; a visitor is shown the kinds that
+  // have something in them (`productTreeInUse`).
+  return productTreeInUse(productCategoryTree(rows), inUse);
+}
+
+/**
+ * TASK-273: the product categories with something in them
+ * (`GET /feed/masonry/categories`), or `null` when unreadable — then the tree
+ * keeps its roots and draws no kinds, never a thousand of them.
+ */
+async function productCategoriesInUse(): Promise<ReadonlySet<string> | null> {
+  try {
+    return new Set(await productCategoriesInUseOrThrow());
+  } catch {
+    return null;
+  }
+}
+
+/** Cached for minutes like the product tree; a failure throws, so it is never cached. */
+async function productCategoriesInUseOrThrow(): Promise<readonly string[]> {
+  'use cache';
+  cacheLife('minutes');
+  cacheTag(TAXONOMY_CACHE_TAG);
+
+  const parsed = MasonryCategoriesSchema.parse(
+    await apiFetch<unknown>({ path: '/feed/masonry/categories' }),
+  );
+  return parsed.categoryIds;
 }

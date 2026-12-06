@@ -214,3 +214,36 @@ export function productCategoryOptions(
   }
   return options;
 }
+
+/** Lower case, accents dropped: "Cafés" is found by "cafe". */
+function foldForSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replaceAll(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+}
+
+/**
+ * The options a category search leaves (TASK-273 · `TAX-1`, `BIZ-3`).
+ *
+ * The trees mirror Yelp's list (over a thousand kinds), so the box is a native
+ * `<select>` with a search beside it. Every word typed must appear in the
+ * option's label, which is its path ("Sports & Recreation › Bowling Alleys"),
+ * so a root's name finds all its kinds. The empty choice and `keep` (the value
+ * chosen now) always stay, so narrowing the list never changes what is chosen.
+ */
+export function narrowCategoryOptions<T extends { readonly value: string; readonly label: string }>(
+  options: readonly T[],
+  query: string,
+  keep: string,
+): T[] {
+  const words = foldForSearch(query)
+    .split(/\s+/u)
+    .filter((word) => word !== '');
+  if (words.length === 0) return [...options];
+  return options.filter((option) => {
+    if (option.value === '' || option.value === keep) return true;
+    const label = foldForSearch(option.label);
+    return words.every((word) => label.includes(word));
+  });
+}

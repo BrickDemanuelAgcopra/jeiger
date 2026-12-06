@@ -212,3 +212,11 @@ export class MasonryPageResponse {
   })
   payableBusinessIds?: string[];
 }
+
+/**
+ * `GET /feed/masonry/categories` (TASK-273): the product categories at least
+ * one eligible product is filed under, so a surface draws only those kinds.
+ */
+export class MasonryCategoriesResponse {
+  @ApiProperty({ type: [String], format: 'uuid' }) categoryIds!: string[];
+}

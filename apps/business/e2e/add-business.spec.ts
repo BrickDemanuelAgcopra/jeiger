@@ -23,7 +23,7 @@
  * already, `pending` (hidden) and owned by the person who added it.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { signIn } from './support/dashboard';
 import {
@@ -72,6 +72,29 @@ test.beforeEach(() => {
   test.skip(owner === undefined, STACK_REQUIRED);
 });
 
+/*
+ * TASK-273: the tree mirrors Yelp's list, so the form folds each root and
+ * searches by path ("Hotels & Lodging › Hotels"). Yelp also files Hotels under
+ * Event Planning, so a kind is picked by its path, never its bare name.
+ */
+async function pick(form: Locator, search: string, path: string): Promise<void> {
+  const box = form.getByLabel('Find a category', { exact: true });
+  await expect(async () => {
+    await box.fill(search);
+    await expect(box).toHaveValue(search);
+  }).toPass();
+  await form.getByRole('checkbox', { name: path, exact: true }).click();
+}
+
+/** A root's fold, opened. */
+async function openGroup(form: Locator, root: string): Promise<Locator> {
+  const group = form
+    .locator('details[data-slot="category-group"]')
+    .filter({ has: form.page().locator('summary', { hasText: root }) });
+  await group.locator('summary').click();
+  return group;
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test('a new account lands on a getting-started home, not a list of absences (TASK-269)', async ({
@@ -90,29 +113,42 @@ test('a new account lands on a getting-started home, not a list of absences (TAS
   await page.waitForURL('**/start/add');
 });
 
-test('the new categories are drawn, grouped under their roots', async ({ page }) => {
+test('the new categories are drawn, folded under their roots', async ({ page }) => {
   await signIn(page, owner!);
   await page.goto('/start/add');
 
   const form = page.getByTestId('add-business-form');
-  await Promise.all(
-    [
-      'Hotels & Lodging',
-      'Hotels',
-      'Beach Resorts',
+  const groups: Record<string, readonly string[]> = {
+    'Hotels & Lodging': ['Hotels & Lodging', 'Hotels', 'Beach Resorts'],
+    'Events & Venues': [
       'Events & Venues',
       'Conference Facilities',
       'Event Venues',
       'Banquet Halls',
       'Party Planners',
+    ],
+    'Sports & Recreation': [
       'Sports & Recreation',
       'Sports Clubs',
       'Tennis Courts',
       'Recreation Centers',
       'Pickleball Courts',
       'Basketball Courts',
-    ].map(async (name) => expect(form.getByRole('checkbox', { name, exact: true })).toBeVisible()),
-  );
+      // TASK-273: Yelp's Active Life, under the sports root.
+      'Bowling Alleys',
+      'Escape Games',
+    ],
+  };
+  for (const [root, names] of Object.entries(groups)) {
+    // oxlint-disable-next-line no-await-in-loop -- one fold at a time, as a person opens them
+    const group = await openGroup(form, root);
+    // oxlint-disable-next-line no-await-in-loop -- this fold's boxes, before the next opens
+    await Promise.all(
+      names.map(async (name) =>
+        expect(group.getByRole('checkbox', { name, exact: true })).toBeVisible(),
+      ),
+    );
+  }
 });
 
 test('categories stop at the listing cap, and the primary is one of them (TASK-271)', async ({
@@ -124,20 +160,29 @@ test('categories stop at the listing cap, and the primary is one of them (TASK-2
   const form = page.getByTestId('add-business-form');
   await expect(form.getByText('Pick up to 3', { exact: false })).toBeVisible();
   // In order: the first ticked is the default primary.
-  await form.getByRole('checkbox', { name: 'Hotels', exact: true }).click();
-  await form.getByRole('checkbox', { name: 'Beach Resorts', exact: true }).click();
-  await form.getByRole('checkbox', { name: 'Event Venues', exact: true }).click();
+  await pick(form, 'lodging hotels', 'Hotels & Lodging › Hotels');
+  await pick(form, 'beach resorts', 'Hotels & Lodging › Beach Resorts');
+  await pick(form, 'event venues', 'Events & Venues › Event Venues');
   await expect(form.getByTestId('category-count')).toContainText('3 of 3 chosen');
-  await expect(form.getByRole('checkbox', { name: 'Banquet Halls', exact: true })).toBeDisabled();
+  await form.getByLabel('Find a category', { exact: true }).fill('banquet');
+  const banquet = form.getByRole('checkbox', {
+    name: 'Events & Venues › Banquet Halls',
+    exact: true,
+  });
+  await expect(banquet).toBeDisabled();
 
   const primary = form.getByLabel('Primary category', { exact: true });
-  await expect(primary.locator('option')).toHaveText(['Hotels', 'Beach Resorts', 'Event Venues']);
-  await primary.selectOption({ label: 'Event Venues' });
+  await expect(primary.locator('option')).toHaveText([
+    'Hotels & Lodging › Hotels',
+    'Hotels & Lodging › Beach Resorts',
+    'Events & Venues › Event Venues',
+  ]);
+  await primary.selectOption({ label: 'Events & Venues › Event Venues' });
 
-  await form.getByRole('checkbox', { name: 'Hotels', exact: true }).click();
-  await expect(form.getByRole('checkbox', { name: 'Banquet Halls', exact: true })).toBeEnabled();
+  await form.getByRole('button', { name: 'Remove Hotels & Lodging › Hotels', exact: true }).click();
+  await expect(banquet).toBeEnabled();
   await expect(primary).toHaveValue(/[0-9a-f-]{36}/u);
-  await expect(primary.locator('option:checked')).toHaveText('Event Venues');
+  await expect(primary.locator('option:checked')).toHaveText('Events & Venues › Event Venues');
 });
 
 test('typed the way people type, it is sent and stored in the strict shape', async ({
@@ -153,7 +198,7 @@ test('typed the way people type, it is sent and stored in the strict shape', asy
   const last = testInfo.project.name === 'webkit' ? '0124' : '0123';
   await form.getByLabel('Phone').fill(`(415) 555-${last}`);
   await form.getByLabel('Website').fill('example.com');
-  await form.getByRole('checkbox', { name: 'Hotels', exact: true }).click();
+  await pick(form, 'lodging hotels', 'Hotels & Lodging › Hotels');
   await form.getByLabel('Street address').fill('1 Market Street');
   await form.getByLabel('Town or city').fill('San Francisco');
   await form.getByLabel('Country').selectOption('US');
@@ -195,7 +240,7 @@ test('with no pin and no geocoder, the field says what to do and nothing typed i
   const form = page.getByTestId('add-business-form');
   await form.getByLabel('Business name').fill(name);
   await form.getByLabel('Public email').fill(owner!.email);
-  await form.getByRole('checkbox', { name: 'Tennis Courts', exact: true }).click();
+  await pick(form, 'tennis courts', 'Sports & Recreation › Tennis Courts');
   await form.getByLabel('Street address').fill('200 Court Lane');
   await form.getByLabel('Country').selectOption('US');
   await form.getByRole('button', { name: 'Add a business' }).click();
@@ -203,7 +248,9 @@ test('with no pin and no geocoder, the field says what to do and nothing typed i
   await expect(form.getByText(/We need the map location/u)).toBeVisible({ timeout: 30_000 });
   await expect(form.getByLabel('Business name')).toHaveValue(name);
   await expect(form.getByLabel('Street address')).toHaveValue('200 Court Lane');
-  await expect(form.getByRole('checkbox', { name: 'Tennis Courts', exact: true })).toBeChecked();
+  await expect(
+    form.getByRole('button', { name: 'Remove Sports & Recreation › Tennis Courts', exact: true }),
+  ).toBeVisible();
   expect((await addSubmissionsBy(owner!.userId)).some((row) => row.payload.name === name)).toBe(
     false,
   );

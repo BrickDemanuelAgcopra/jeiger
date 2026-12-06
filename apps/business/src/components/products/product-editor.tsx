@@ -28,6 +28,7 @@ import { Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { createProductAction, saveProductAction } from '@/actions/product.actions';
+import { CategorySearchSelect } from '@/components/category-search-select';
 import { FormMessage } from '@/components/form-message';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 import {
@@ -131,11 +132,15 @@ export function ProductEditor({
         />
       </div>
 
-      <Select
+      <CategorySearchSelect
+        key={product?.categoryId ?? ''}
         name="categoryId"
         label={t('category')}
         defaultValue={product?.categoryId ?? ''}
         hint={t('categoryHint')}
+        searchLabel={t('categorySearch')}
+        searchPlaceholder={t('categorySearchPlaceholder')}
+        matches={(count) => t('categoryMatches', { count })}
         options={productCategoryOptions(categories, product?.categoryId ?? null, (name) =>
           t('categoryTooBroad', { name }),
         )}

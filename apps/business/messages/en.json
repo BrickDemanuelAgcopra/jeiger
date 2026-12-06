@@ -239,6 +239,9 @@
     "category": "Category",
     "categoryHint": "Choose the most specific one. The product also shows under the category above it.",
     "categoryTooBroad": "{name} (choose a more specific one)",
+    "categorySearch": "Find a category",
+    "categorySearchPlaceholder": "Bowling, sushi, yoga…",
+    "categoryMatches": "{count, plural, =0 {No category matches} one {# category matches} other {# categories match}}",
     "tags": "Tags",
     "tagsHint": "Comma separated.",
     "stock": "Stock",
@@ -6024,5 +6027,13 @@
     },
     "open": "Open dashboard",
     "openNamed": "Open the dashboard for {name}"
+  },
+  "categoryPicker": {
+    "search": "Find a category",
+    "searchPlaceholder": "Bowling, sushi, yoga…",
+    "matches": "{count, plural, =0 {No category matches} one {# category matches} other {# categories match}}",
+    "more": "{count, plural, one {# more — type more to narrow it down} other {# more — type more to narrow them down}}",
+    "chosen": "Chosen categories",
+    "remove": "Remove {path}"
   }
 }

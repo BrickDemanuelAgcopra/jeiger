@@ -557,6 +557,18 @@ describe('the masonry feed', () => {
       ).toHaveLength(1);
     });
 
+    // TASK-273: the kinds a visitor is shown are the ones with an eligible product.
+    it('names the categories an eligible product is filed under, and no other', async () => {
+      const shop = await seedBusiness('in-use-shop');
+      const hidden = await seedBusiness('in-use-hidden', { status: 'suspended' });
+      await seedProduct(shop, 'shown-thing', { categoryId: CATEGORY });
+      await seedProduct(shop, 'draft-thing', { categoryId: OTHER_CATEGORY, status: 'draft' });
+      await seedProduct(shop, 'bare-thing', { categoryId: OTHER_CATEGORY, withImage: false });
+      await seedProduct(hidden, 'hidden-thing', { categoryId: OTHER_CATEGORY });
+
+      expect(await feedSource.categoriesInUse()).toEqual([CATEGORY]);
+    });
+
     // TASK-249: a root's subtree, as the masonry service resolves it.
     it('takes every category of a subtree when one is given', async () => {
       const shop = await seedBusiness('tree-shop');

@@ -20,6 +20,8 @@
  * order (position, then name).
  */
 
+import { z } from 'zod';
+
 import type { Category } from './taxonomy.js';
 
 export interface CategoryLeaf {
@@ -68,6 +70,41 @@ export function productCategoryTree(rows: readonly Category[]): CategoryRoot[] {
     children.sort(bySiblingOrder);
     return { id: root.id, slug: root.slug, name: root.name, children: children.map(leafOf) };
   });
+}
+
+/**
+ * `GET /feed/masonry/categories` (TASK-273): the product categories at least
+ * one product the masonry could show is filed under.
+ */
+export const MasonryCategoriesSchema = z.object({ categoryIds: z.array(z.uuid()) }).strict();
+export type MasonryCategories = z.infer<typeof MasonryCategoriesSchema>;
+
+/**
+ * The tree a visitor is shown: only the kinds that have something in them
+ * (TASK-273 · `HOME-1`, `TAX-1`).
+ *
+ * The product tree mirrors Yelp's list since TASK-273, over a thousand kinds,
+ * while a home page draws a section per kind of a chosen root and the header a
+ * link per kind. So a kind stays only when `inUse` holds it, and a root only
+ * when it or one of its remaining kinds is in use — except the featured roots,
+ * which keep their header menus with nothing in them yet, as before.
+ *
+ * `inUse` unreadable (`null`): every root stays and **no kind does**, so a
+ * root's page is the one filtered feed (`categorySectionsOf` answers none for
+ * a root without kinds) rather than a feed read per kind.
+ */
+export function productTreeInUse(
+  tree: readonly CategoryRoot[],
+  inUse: ReadonlySet<string> | null,
+): CategoryRoot[] {
+  if (inUse === null) return tree.map((root) => ({ ...root, children: [] }));
+  const out: CategoryRoot[] = [];
+  for (const root of tree) {
+    const children = root.children.filter((child) => inUse.has(child.id));
+    const featured = featuredRank(root.slug) < FEATURED_CATEGORY_SLUGS.length;
+    if (children.length > 0 || inUse.has(root.id) || featured) out.push({ ...root, children });
+  }
+  return out;
 }
 
 /** The featured roots that exist in this tree, in featured order. */
