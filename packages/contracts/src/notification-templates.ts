@@ -703,10 +703,29 @@ const businessTemplates = [
   define({
     key: 'business.approval',
     category: 'business',
-    description: 'A business claim, listing or submission was approved or rejected.',
-    source: 'Feature map §32 (Business: "approval"); PRD BIZ-2',
+    description:
+      'A business claim, listing or submission was approved or rejected, or JEIGER asked for ' +
+      'more information about it.',
+    source: 'Feature map §32 (Business: "approval"); PRD BIZ-2; PRD §12 q1487 (TASK-267)',
     channels: ['email', 'inbox'],
-    ...pending,
+    /*
+     * TASK-267 (q1487): copy ships with the trigger, which had fired since P19
+     * into an empty, disabled template — so no merchant was ever told. One of
+     * `approved`, `rejected`, `needsInfo` is true; `isAdd` marks a new listing
+     * (approval makes it live); `note` is the reviewer's words or empty;
+     * `dashboardUrl` is the business dashboard (`notification.business_base_url`).
+     */
+    variables: [
+      'businessName',
+      'approved',
+      'rejected',
+      'needsInfo',
+      'isAdd',
+      'note',
+      'dashboardUrl',
+    ],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'business.submission_verify',

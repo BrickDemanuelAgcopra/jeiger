@@ -124,7 +124,9 @@ export async function addBusinessAction(
    * overview says what happens next — instead of staying on a sent form.
    */
   const businessId = result.ok ? result.data.businessId : null;
-  if (businessId !== null) redirect(`/b/${businessId}?added=1` as never);
+  if (typeof businessId === 'string' && /^[0-9a-f-]{36}$/iu.test(businessId)) {
+    redirect(`/b/${businessId}?added=1` as never);
+  }
   return result;
 }
 

@@ -127,18 +127,15 @@ test.describe('register → verify → login → logout', () => {
     /* ------------------------------------------------------------ verify */
 
     /*
-     * Scoped to the resend form rather than `page.getByLabel`.
-     *
-     * The redirect from `/register` is a client-side transition, so the
-     * previous page's email field is briefly still in the DOM and an unscoped
-     * lookup resolves to two elements. Naming the form is both correct and
-     * clearer about which field is meant.
+     * TASK-265: signed in, the resend is one press — no address to type. Scoped
+     * to the visible form: the previous page stays mounted, hidden, after the
+     * client-side redirect from `/register`.
      */
     const resendForm = page
       .locator('form')
-      .filter({ has: page.getByRole('button', { name: /send it again/iu }) });
+      .filter({ has: page.getByRole('button', { name: /send it again/iu }) })
+      .filter({ visible: true });
 
-    await resendForm.getByLabel(/email/iu).fill(account.email);
     await resendForm.getByRole('button', { name: /send it again/iu }).click();
     await expect(page.getByRole('status')).toBeVisible({ timeout: 30_000 });
 

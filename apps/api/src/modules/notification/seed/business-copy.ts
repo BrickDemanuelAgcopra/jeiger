@@ -31,7 +31,45 @@ function emailLayout(inner: string): string {
   );
 }
 
+/*
+ * TASK-267 (PRD §12 q1487): the decision on a submission. Handlebars has no
+ * `eq` helper here, so the trigger passes one flag per outcome. The shell names
+ * the account rather than the listing's public address: this goes to the
+ * person who submitted, at their account's address.
+ */
+function decisionLayout(inner: string): string {
+  return emailFrame(
+    `${inner}`,
+    `You are receiving this because you sent a request about a business on {{siteName}}. {{#if unsubscribeUrl}}<a href="{{unsubscribeUrl}}">Unsubscribe</a>{{/if}}`,
+  );
+}
+
 export const BUSINESS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
+  'business.approval': {
+    email: {
+      subject:
+        '{{#if approved}}{{businessName}} is approved on {{siteName}}{{/if}}{{#if rejected}}Your request for {{businessName}} was not approved{{/if}}{{#if needsInfo}}{{siteName}} needs more information about {{businessName}}{{/if}}',
+      body: decisionLayout(`        {{#if approved}}
+        <mj-text>Good news: your request for <strong>{{businessName}}</strong> was approved.</mj-text>
+        {{#if isAdd}}<mj-text>It's live on {{siteName}} now, so people can find it. Everything you set up while it waited is on show.</mj-text>{{/if}}
+        {{/if}}
+        {{#if rejected}}
+        <mj-text>Your request for <strong>{{businessName}}</strong> was not approved.</mj-text>
+        {{#if isAdd}}<mj-text>The listing stays hidden. Nobody else can see it.</mj-text>{{/if}}
+        {{/if}}
+        {{#if needsInfo}}
+        <mj-text>Before deciding on <strong>{{businessName}}</strong>, {{siteName}} needs something more from you.</mj-text>
+        {{/if}}
+        {{#if note}}<mj-text>Note from the reviewer: {{note}}</mj-text>{{/if}}
+        <mj-button href="{{dashboardUrl}}">Open your business dashboard</mj-button>`),
+    },
+    inbox: {
+      subject:
+        '{{#if approved}}{{businessName}} is approved{{/if}}{{#if rejected}}{{businessName}} was not approved{{/if}}{{#if needsInfo}}More information needed{{/if}}',
+      body: '{{#if approved}}Your request for {{businessName}} was approved.{{#if isAdd}} It is live now.{{/if}}{{/if}}{{#if rejected}}Your request for {{businessName}} was not approved.{{/if}}{{#if needsInfo}}{{siteName}} needs more information about {{businessName}}.{{/if}}{{#if note}} Note: {{note}}{{/if}} Open your business dashboard to see it.',
+    },
+  },
+
   'business.submission_verify': {
     email: {
       subject: 'Confirm the business email for {{businessName}}',

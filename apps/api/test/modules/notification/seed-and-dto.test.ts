@@ -275,6 +275,53 @@ describe('the Account copy', () => {
     }
   });
 
+  it('renders the TASK-267 decision notice for each outcome, through the real renderer', async () => {
+    const copy = BUSINESS_COPY['business.approval'];
+    const base = {
+      siteName: 'JEIGER',
+      unsubscribeUrl: '',
+      businessName: 'Harbour Hotel',
+      isAdd: true,
+      dashboardUrl: 'https://business.jeiger.com/b/abc',
+    };
+    const outcomes = [
+      { approved: true, rejected: false, needsInfo: false, note: '', expect: /was approved/u },
+      {
+        approved: false,
+        rejected: true,
+        needsInfo: false,
+        note: 'Not a real address',
+        expect: /was not approved/u,
+      },
+      { approved: false, rejected: false, needsInfo: true, note: 'Send a lease', expect: /needs/u },
+    ];
+    const cases = outcomes.flatMap(({ expect: words, ...flags }) =>
+      (['email', 'inbox'] as const).map((channel) => ({ words, flags, channel })),
+    );
+    const rendered = await Promise.all(
+      cases.map(async ({ words, flags, channel }) => {
+        const values = { ...base, ...flags };
+        const id = `approval:${channel}:${words.source}`;
+        return {
+          words,
+          flags,
+          channel,
+          body: (await renderBody(id, copy?.[channel]?.body ?? '', values, channel)).body,
+          title: (
+            await renderBody(`${id}:subject`, copy?.[channel]?.subject ?? '', values, 'inbox')
+          ).body,
+        };
+      }),
+    );
+    for (const { words, flags, channel, body, title } of rendered) {
+      expect(body, channel).toMatch(words);
+      expect(body, channel).not.toContain('{{');
+      expect(title.trim().length, `${channel} subject`).toBeGreaterThan(0);
+      if (flags.note !== '') expect(body, channel).toContain(flags.note);
+      if (channel === 'email') expect(body).toContain(base.dashboardUrl);
+    }
+  });
+
   it('compiles the P22 content copy too, and keeps its non-email bodies plain', async () => {
     // The same two properties the Account copy is held to, for the three keys
     // P22 fires. An invalid MJML body would be seeded, enabled, and would fail

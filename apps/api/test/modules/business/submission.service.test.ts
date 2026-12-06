@@ -230,6 +230,25 @@ describe('claim approval — the whole flow', () => {
     );
   });
 
+  it('gives the decision notice every variable its copy uses (TASK-267)', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+    await harness.submissions.decide(submission.id, { status: 'approved', note: 'Welcome' }, ADMIN);
+
+    const notice = harness.notifications.triggers.find(
+      (entry) => entry.templateKey === 'business.approval',
+    ) as unknown as { variables: Record<string, unknown> };
+    expect(notice.variables).toEqual({
+      businessName: "Joe's Bakery",
+      approved: true,
+      rejected: false,
+      needsInfo: false,
+      isAdd: false,
+      note: 'Welcome',
+      dashboardUrl: `https://business.jeiger.com/b/${BUSINESS}`,
+    });
+  });
+
   it('grants nothing and claims nothing on a rejection', async () => {
     const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
     await harness.submissions.verifyEmail(verifyToken as string);
@@ -825,7 +844,8 @@ describe('no second proof, and no wasted approval', () => {
 
     const held = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
     expect(held.status).toBe('pending');
-    expect(held.businessId).toBeNull();
+    // TASK-266: the listing exists from intake, and stays hidden while held.
+    expect(harness.store.businesses.get(held.businessId as string)?.status).toBe('pending');
     // The link the merchant holds still works, so no second email.
     expect(harness.notifications.triggers).toHaveLength(1);
 
@@ -900,6 +920,7 @@ describe('no second proof, and no wasted approval', () => {
     // Opening the link afterwards publishes nothing.
     const after = await harness.submissions.verifyEmail(verifyToken as string);
     expect(after.status).toBe('rejected');
-    expect(after.businessId).toBeNull();
+    // TASK-266: the intake listing is `rejected`, never published.
+    expect(harness.store.businesses.get(after.businessId as string)?.status).toBe('rejected');
   });
 });

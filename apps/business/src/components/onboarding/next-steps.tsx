@@ -8,9 +8,8 @@
  * email, JEIGER's review), and what they can set up while they wait. It is
  * drawn from the submission's own state, so each step says whether it is done.
  *
- * It never promises an email about the decision: the `business.approval`
- * notice has no copy yet (PRD §12 q1487), so the overview is where the answer
- * shows.
+ * The decision is also emailed (`business.approval`, copy since TASK-267,
+ * PRD §12 q1487), and shows here either way.
  */
 
 import Link from 'next/link';
@@ -53,17 +52,19 @@ export async function NextSteps({
 
   if (status === 'rejected') {
     return (
-      <Panel title={t('rejectedTitle')}>
-        <div className="space-y-3 text-sm" data-testid="next-steps">
-          <p>{t('rejectedBody')}</p>
-          {submission?.decisionNote ? (
-            <p className="text-foreground-muted">{submission.decisionNote}</p>
-          ) : null}
-          <Link className="underline" href={ONBOARDING_PATH as Route}>
-            {t('mySubmissions')}
-          </Link>
-        </div>
-      </Panel>
+      <div data-testid="next-steps">
+        <Panel title={t('rejectedTitle')}>
+          <div className="space-y-3 text-sm">
+            <p>{t('rejectedBody')}</p>
+            {submission?.decisionNote ? (
+              <p className="text-foreground-muted">{submission.decisionNote}</p>
+            ) : null}
+            <Link className="underline" href={ONBOARDING_PATH as Route}>
+              {t('mySubmissions')}
+            </Link>
+          </div>
+        </Panel>
+      </div>
     );
   }
 
@@ -72,67 +73,69 @@ export async function NextSteps({
   const base = `/b/${businessId}`;
 
   return (
-    <Panel title={t('title')} description={justAdded ? t('added') : t('waiting')}>
-      <div className="space-y-5 text-sm" data-testid="next-steps">
-        <ol className="space-y-3">
-          <li>
-            <p className="font-medium">
-              1. {t('emailStep')} {emailConfirmed ? `— ${t('done')}` : null}
-            </p>
-            {emailConfirmed ? null : (
-              <div className="mt-1 space-y-2 text-foreground-muted">
-                <p>{t('emailHelp')}</p>
-                {resent === null ? null : (
-                  <output className="block">
-                    {resent === 'sent' ? t('resent') : t('resendFailed')}
-                  </output>
-                )}
-                {submission === undefined ? null : (
-                  <form action={resendSubmissionLinkAction}>
-                    <CsrfField />
-                    <input type="hidden" name="submissionId" value={submission.id} />
-                    <input type="hidden" name="businessId" value={businessId} />
-                    <Button type="submit" size="sm" variant="secondary">
-                      {t('resend')}
-                    </Button>
-                  </form>
-                )}
-              </div>
-            )}
-          </li>
-          <li>
-            <p className="font-medium">2. {t('reviewStep')}</p>
-            <p className="mt-1 text-foreground-muted">
-              {needsInfo ? t('needsInfo') : t('reviewHelp')}
-            </p>
-            {needsInfo && submission?.decisionNote ? (
-              <p className="mt-1">{submission.decisionNote}</p>
-            ) : null}
-          </li>
-          <li>
-            <p className="font-medium">3. {t('liveStep')}</p>
-            <p className="mt-1 text-foreground-muted">{t('liveHelp')}</p>
-          </li>
-        </ol>
+    <div data-testid="next-steps">
+      <Panel title={t('title')} description={justAdded ? t('added') : t('waiting')}>
+        <div className="space-y-5 text-sm">
+          <ol className="space-y-3">
+            <li>
+              <p className="font-medium">
+                1. {t('emailStep')} {emailConfirmed ? `— ${t('done')}` : null}
+              </p>
+              {emailConfirmed ? null : (
+                <div className="mt-1 space-y-2 text-foreground-muted">
+                  <p>{t('emailHelp')}</p>
+                  {resent === null ? null : (
+                    <output className="block">
+                      {resent === 'sent' ? t('resent') : t('resendFailed')}
+                    </output>
+                  )}
+                  {submission === undefined ? null : (
+                    <form action={resendSubmissionLinkAction}>
+                      <CsrfField />
+                      <input type="hidden" name="submissionId" value={submission.id} />
+                      <input type="hidden" name="businessId" value={businessId} />
+                      <Button type="submit" size="sm" variant="secondary">
+                        {t('resend')}
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              )}
+            </li>
+            <li>
+              <p className="font-medium">2. {t('reviewStep')}</p>
+              <p className="mt-1 text-foreground-muted">
+                {needsInfo ? t('needsInfo') : t('reviewHelp')}
+              </p>
+              {needsInfo && submission?.decisionNote ? (
+                <p className="mt-1">{submission.decisionNote}</p>
+              ) : null}
+            </li>
+            <li>
+              <p className="font-medium">3. {t('liveStep')}</p>
+              <p className="mt-1 text-foreground-muted">{t('liveHelp')}</p>
+            </li>
+          </ol>
 
-        <div className="space-y-2">
-          <p className="font-medium">{t('prepareTitle')}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" variant="secondary">
-              <Link href={`${base}/hours` as Route}>{t('prepare.hours')}</Link>
-            </Button>
-            <Button asChild size="sm" variant="secondary">
-              <Link href={`${base}/media` as Route}>{t('prepare.photos')}</Link>
-            </Button>
-            <Button asChild size="sm" variant="secondary">
-              <Link href={`${base}/products` as Route}>{t('prepare.products')}</Link>
-            </Button>
-            <Button asChild size="sm" variant="secondary">
-              <Link href={`${base}/listing` as Route}>{t('prepare.listing')}</Link>
-            </Button>
+          <div className="space-y-2">
+            <p className="font-medium">{t('prepareTitle')}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="secondary">
+                <Link href={`${base}/hours` as Route}>{t('prepare.hours')}</Link>
+              </Button>
+              <Button asChild size="sm" variant="secondary">
+                <Link href={`${base}/media` as Route}>{t('prepare.photos')}</Link>
+              </Button>
+              <Button asChild size="sm" variant="secondary">
+                <Link href={`${base}/products` as Route}>{t('prepare.products')}</Link>
+              </Button>
+              <Button asChild size="sm" variant="secondary">
+                <Link href={`${base}/listing` as Route}>{t('prepare.listing')}</Link>
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
-    </Panel>
+      </Panel>
+    </div>
   );
 }

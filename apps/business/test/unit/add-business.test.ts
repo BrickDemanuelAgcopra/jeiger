@@ -145,6 +145,17 @@ describe('addBusinessAction', () => {
     });
   });
 
+  it('lands on the new listing’s dashboard once the API has made it (TASK-266)', async () => {
+    const id = '0b5f8a0e-6c1d-4b8e-9a3f-2d7c1e4b5a69';
+    apiFetch.mockResolvedValueOnce({ id: 'submission', businessId: id });
+    await expect(
+      addBusinessAction(
+        undefined,
+        formOf({ ...typed, pin: 'https://www.google.com/maps/@37.7941,-122.3951,17z' }),
+      ),
+    ).rejects.toMatchObject({ digest: expect.stringContaining(`/b/${id}?added=1`) });
+  });
+
   it('with no pin, geocodes the address and sends the first answer', async () => {
     apiFetch
       .mockResolvedValueOnce({

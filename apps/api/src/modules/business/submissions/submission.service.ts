@@ -959,6 +959,14 @@ export class SubmissionService {
     }
   }
 
+  /** The listing's name as the submitter knows it: the payload's, else the row's. */
+  private async nameOf(submission: BusinessSubmissionRow): Promise<string> {
+    const payload = submission.payload as { name?: unknown };
+    if (typeof payload.name === 'string' && payload.name.length > 0) return payload.name;
+    if (submission.businessId === null) return 'your business';
+    return (await this.store.findById(submission.businessId))?.name ?? 'your business';
+  }
+
   /** Feature map §8's "email verify". Enqueued, never awaited on a provider. */
   private async sendVerification(
     submission: BusinessSubmissionRow,
@@ -1010,13 +1018,28 @@ export class SubmissionService {
     if (submission.submittedBy === null) return;
 
     try {
+      /*
+       * TASK-267 (PRD §12 q1487): the template had no copy until now, so these
+       * are the variables it declares. One flag per outcome, because the
+       * renderer has no `eq` helper; the button opens the listing's dashboard
+       * when there is one, else "My submissions".
+       */
+      const base = (await this.config.get('notification.business_base_url')).replace(/\/+$/u, '');
+      const dashboardUrl =
+        submission.businessId !== null && decision.status !== 'rejected'
+          ? `${base}/b/${submission.businessId}`
+          : `${base}/start`;
       await this.notifications.trigger({
         templateKey: 'business.approval',
         recipients: [{ userId: submission.submittedBy }],
         variables: {
-          kind: submission.kind,
-          status: decision.status,
+          businessName: await this.nameOf(submission),
+          approved: decision.status === 'approved',
+          rejected: decision.status === 'rejected',
+          needsInfo: decision.status === 'needs_info',
+          isAdd: submission.kind === 'add',
           note: decision.note ?? '',
+          dashboardUrl,
         },
         idempotencyKey: `business.approval:${submission.id}:${decision.status}`,
       });

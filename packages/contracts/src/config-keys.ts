@@ -5693,6 +5693,15 @@ const notificationKeys = [
     description: 'Origin every universal link and unsubscribe link is built on.',
   }),
   define({
+    key: 'notification.business_base_url',
+    schema: z.url(),
+    default: 'https://business.jeiger.com',
+    scope: 'brand',
+    source: 'PRD BIZ-2; PRD §12 q1487 — TASK-267',
+    description:
+      'Origin of the business dashboard, for links in business notices (a decision on a submission).',
+  }),
+  define({
     key: 'notification.ses_event_topic_arns',
     schema: z
       .array(z.string().regex(/^arn:aws(?:-[a-z]+)?:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_-]{1,256}$/u))

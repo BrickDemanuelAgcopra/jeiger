@@ -176,6 +176,8 @@ describe('placeholder and transactional flags', () => {
       'business.waitlist_update',
       // P85d's guest experience survey fires from `modules/restaurant`.
       'business.guest_survey',
+      // TASK-267 (q1487): the decision on a submission, fired since P19.
+      'business.approval',
       'business.submission_verify',
       // P44's venue request and theme notice fire from `modules/restaurant`.
       'business.venue_request',
