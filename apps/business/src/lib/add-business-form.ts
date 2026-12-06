@@ -110,3 +110,13 @@ export function controlFor(path: string): string {
   if (bare.startsWith('address.')) return bare.slice('address.'.length).split('.')[0] ?? bare;
   return bare.split('.')[0] ?? bare;
 }
+
+/**
+ * The chosen primary category moved to the front (TASK-271): an add carries no
+ * `primaryCategoryId`, and the listing it creates makes its first category
+ * the primary. A primary that is not among the ticked ones changes nothing.
+ */
+export function primaryFirst(ids: readonly string[], primary: string | undefined): string[] {
+  if (primary === undefined || !ids.includes(primary)) return [...ids];
+  return [primary, ...ids.filter((id) => id !== primary)];
+}

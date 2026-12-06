@@ -115,6 +115,31 @@ test('the new categories are drawn, grouped under their roots', async ({ page })
   );
 });
 
+test('categories stop at the listing cap, and the primary is one of them (TASK-271)', async ({
+  page,
+}) => {
+  await signIn(page, owner!);
+  await page.goto('/start/add');
+
+  const form = page.getByTestId('add-business-form');
+  await expect(form.getByText('Pick up to 3', { exact: false })).toBeVisible();
+  // In order: the first ticked is the default primary.
+  await form.getByRole('checkbox', { name: 'Hotels', exact: true }).click();
+  await form.getByRole('checkbox', { name: 'Beach Resorts', exact: true }).click();
+  await form.getByRole('checkbox', { name: 'Event Venues', exact: true }).click();
+  await expect(form.getByTestId('category-count')).toContainText('3 of 3 chosen');
+  await expect(form.getByRole('checkbox', { name: 'Banquet Halls', exact: true })).toBeDisabled();
+
+  const primary = form.getByLabel('Primary category', { exact: true });
+  await expect(primary.locator('option')).toHaveText(['Hotels', 'Beach Resorts', 'Event Venues']);
+  await primary.selectOption({ label: 'Event Venues' });
+
+  await form.getByRole('checkbox', { name: 'Hotels', exact: true }).click();
+  await expect(form.getByRole('checkbox', { name: 'Banquet Halls', exact: true })).toBeEnabled();
+  await expect(primary).toHaveValue(/[0-9a-f-]{36}/u);
+  await expect(primary.locator('option:checked')).toHaveText('Event Venues');
+});
+
 test('typed the way people type, it is sent and stored in the strict shape', async ({
   page,
 }, testInfo) => {

@@ -35,7 +35,7 @@ import { can } from '@/lib/membership';
 import { businessDetail, serviceArea } from '@/lib/server/business';
 import { membership } from '@/lib/server/memberships';
 import { gallery, toPhotoOptions } from '@/lib/server/media';
-import { attributeTree, businessCategories } from '@/lib/server/taxonomy';
+import { attributeTree, businessCategories, categoryLimit } from '@/lib/server/taxonomy';
 
 const EDIT = 'permission.business.edit';
 
@@ -59,11 +59,12 @@ export default async function ListingPage({
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
 
-  const [detail, area, categories, photos] = await Promise.all([
+  const [detail, area, categories, photos, maxCategories] = await Promise.all([
     businessDetail(businessId),
     serviceArea(businessId),
     businessCategories(),
     gallery(businessId),
+    categoryLimit(),
   ]);
 
   // The attribute families are narrowed to the listing's primary category
@@ -93,6 +94,7 @@ export default async function ListingPage({
                 categories={categories.data}
                 selectedIds={detail.data.categoryIds}
                 primaryId={detail.data.primaryCategoryId}
+                maxCategories={maxCategories}
                 csrfField={<CsrfField />}
                 readOnly={false}
               />

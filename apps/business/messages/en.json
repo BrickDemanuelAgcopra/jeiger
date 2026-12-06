@@ -156,6 +156,9 @@
     "yearsInBusiness": "Years in business",
     "categories": "Categories",
     "primaryCategory": "Primary category",
+    "categoriesHint": "A listing may be filed under up to {max} categories. The primary one is what search and your page show first.",
+    "categoriesCount": "{count} of {max} chosen.",
+    "categoriesOver": "This listing has {count} categories and the limit is {max}. Untick some to save.",
     "attributes": "Amenities and attributes",
     "highlights": "Highlights",
     "highlightsEmpty": "No highlights are defined on JEIGER yet, so there is nothing to select.",
@@ -5907,13 +5910,19 @@
   "addBusiness": {
     "pin": "Map location",
     "chooseCountry": "Choose a country",
+    "primaryCategory": "Primary category",
+    "categoryCount": {
+      "some": "{count} of {max} chosen.",
+      "full": "{max} of {max} chosen — untick one to pick another."
+    },
     "sent": "Sent for review. We emailed a link to the public email above — open it to confirm the address. Your submission is listed under My submissions.",
     "sentProven": "Sent for review. The public email is the address you signed in with, so there's nothing to confirm — it goes live once it's approved. It's listed under My submissions.",
     "hints": {
       "email": "Where customers can reach you. Use the address you signed in with and there's nothing to confirm; any other gets a link.",
       "phone": "As you would dial it locally, for example (415) 555-0123. We add the country code.",
       "website": "For example example.com — https:// is added for you.",
-      "categories": "Pick at least one (up to 10). Choose the closest group or the specific kind of place.",
+      "categories": "Pick up to {max}, the kind of place it is first. Fewer, accurate categories show you to the right people in search.",
+      "primaryCategory": "What your page and search results show first.",
       "pin": "Press \"Use my current location\" while you are at the business, or paste the coordinates (40.7128, -74.0060) or a Google Maps link. Leave it empty to look the address up."
     },
     "locate": {
@@ -5927,7 +5936,7 @@
       "contactEmail": "Enter an email address like owner@example.com.",
       "phone": "That is not a phone number for the chosen country. Check the digits, or start with + and the country code.",
       "website": "Enter a web address like example.com.",
-      "categoryIds": "Pick at least one category, and no more than 10.",
+      "categoryIds": "Pick at least one category, and no more than {max}.",
       "line1": "Enter the street address.",
       "line2": "Keep this line under 200 characters.",
       "locality": "Keep the town or city under 120 characters.",

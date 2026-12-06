@@ -156,6 +156,9 @@
     "yearsInBusiness": "Años de actividad",
     "categories": "Categorías",
     "primaryCategory": "Categoría principal",
+    "categoriesHint": "Una ficha puede estar en hasta {max} categorías. La principal es la que la búsqueda y tu página muestran primero.",
+    "categoriesCount": "{count} de {max} elegidas.",
+    "categoriesOver": "Esta ficha tiene {count} categorías y el límite es {max}. Desmarca algunas para guardar.",
     "attributes": "Servicios y características",
     "highlights": "Destacados",
     "highlightsEmpty": "Todavía no hay destacados definidos en JEIGER, así que no hay nada que elegir.",
@@ -5907,13 +5910,19 @@
   "addBusiness": {
     "pin": "Ubicación en el mapa",
     "chooseCountry": "Elige un país",
+    "primaryCategory": "Categoría principal",
+    "categoryCount": {
+      "some": "{count} de {max} elegidas.",
+      "full": "{max} de {max} elegidas: desmarca una para elegir otra."
+    },
     "sent": "Enviado para revisión. Enviamos un enlace al correo público de arriba: ábrelo para confirmar la dirección. Tu solicitud aparece en Mis solicitudes.",
     "sentProven": "Enviado para revisión. El correo público es el de tu cuenta, así que no hay nada que confirmar: se publica en cuanto se apruebe. Aparece en Mis solicitudes.",
     "hints": {
       "email": "Donde te pueden contactar los clientes. Con el correo de tu cuenta no hay nada que confirmar; a otro le enviamos un enlace.",
       "phone": "Como lo marcarías localmente, por ejemplo (415) 555-0123. Añadimos el código del país.",
       "website": "Por ejemplo example.com; https:// se añade solo.",
-      "categories": "Elige al menos una (hasta 10). Escoge el grupo más cercano o el tipo concreto de lugar.",
+      "categories": "Elige hasta {max}, primero el tipo de lugar que es. Menos categorías y más precisas te muestran a las personas adecuadas en la búsqueda.",
+      "primaryCategory": "Lo que tu página y los resultados de búsqueda muestran primero.",
       "pin": "Pulsa \"Usar mi ubicación actual\" mientras estás en el negocio, o pega las coordenadas (40.7128, -74.0060) o un enlace de Google Maps. Déjalo vacío para buscar la dirección."
     },
     "locate": {
@@ -5927,7 +5936,7 @@
       "contactEmail": "Escribe un correo como dueno@example.com.",
       "phone": "No es un número de teléfono del país elegido. Revisa los dígitos, o empieza con + y el código del país.",
       "website": "Escribe una dirección web como example.com.",
-      "categoryIds": "Elige al menos una categoría y no más de 10.",
+      "categoryIds": "Elige al menos una categoría y no más de {max}.",
       "line1": "Escribe la dirección.",
       "line2": "Esta línea debe tener menos de 200 caracteres.",
       "locality": "La ciudad debe tener menos de 120 caracteres.",

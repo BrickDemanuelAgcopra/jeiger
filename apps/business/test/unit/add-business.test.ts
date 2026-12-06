@@ -146,6 +146,16 @@ describe('addBusinessAction', () => {
     });
   });
 
+  it('sends the chosen primary category first, which is how the listing picks it (TASK-271)', async () => {
+    const second = '00000000-0000-4000-8000-000000000002';
+    apiFetch.mockResolvedValueOnce({ id: 'submission' });
+    const form = formOf({ ...typed, pin: '37.7941, -122.3951', primaryCategoryId: second });
+    form.append('categoryIds', second);
+    await addBusinessAction(undefined, form);
+    const request = apiFetch.mock.calls[0]?.[0] as { body: { payload: { categoryIds: string[] } } };
+    expect(request.body.payload.categoryIds).toEqual([second, CATEGORY]);
+  });
+
   it('lands on the new listing’s dashboard once the API has made it (TASK-266)', async () => {
     const id = '0b5f8a0e-6c1d-4b8e-9a3f-2d7c1e4b5a69';
     apiFetch.mockResolvedValueOnce({ id: 'submission', businessId: id });

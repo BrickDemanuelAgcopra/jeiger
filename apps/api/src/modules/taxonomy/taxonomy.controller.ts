@@ -15,7 +15,13 @@
  */
 
 import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
-import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiProperty,
+  ApiTags,
+} from '@nestjs/swagger';
 import type {
   VenueTypeList,
   AttributeGroupWithAttributes,
@@ -27,6 +33,7 @@ import type {
 } from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
+import { ConfigStore } from '../config/config-store.service.js';
 import { AttributeService } from './attributes/attribute.service.js';
 import { CatalogService } from './catalogs/catalog.service.js';
 import { CategoryService } from './categories/category.service.js';
@@ -44,6 +51,11 @@ import { TopicService } from './topics/topic.service.js';
 import { VenueTypeService } from './venue-types/venue-type.service.js';
 import { VenueTypeListResponse } from './venue-types/venue-types.dto.js';
 
+/** `GET /taxonomy/category-limit` — what the forms that pick categories cap at. */
+export class CategoryLimitResponse {
+  @ApiProperty({ minimum: 1, example: 3 }) maxPerBusiness!: number;
+}
+
 @ApiTags('taxonomy')
 @Public()
 @Controller({ path: 'taxonomy', version: '1' })
@@ -54,7 +66,21 @@ export class TaxonomyController {
     private readonly attributes: AttributeService,
     private readonly catalogs: CatalogService,
     private readonly venueTypes: VenueTypeService,
+    private readonly config: ConfigStore,
   ) {}
+
+  /**
+   * TASK-271: the add form said "up to 10" while the listing refused a fourth
+   * category. Forms read the cap from here, the same config row
+   * (`catalog.max_categories_per_business`) the write enforces, so the two
+   * cannot disagree again.
+   */
+  @Get('category-limit')
+  @ApiOperation({ summary: 'How many categories one business listing may be filed under.' })
+  @ApiOkResponse({ type: CategoryLimitResponse })
+  async categoryLimit(): Promise<CategoryLimitResponse> {
+    return { maxPerBusiness: await this.config.get('catalog.max_categories_per_business') };
+  }
 
   @Get('venue-types')
   @ApiOperation({

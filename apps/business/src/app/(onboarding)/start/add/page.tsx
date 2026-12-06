@@ -14,7 +14,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { CsrfField } from '@/components/csrf-field';
 import { AddBusinessForm } from '@/components/onboarding/business-forms';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
-import { businessCategories } from '@/lib/server/taxonomy';
+import { businessCategories, categoryLimit } from '@/lib/server/taxonomy';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('picker');
@@ -22,8 +22,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AddBusinessPage(): Promise<React.JSX.Element> {
-  const [categories, t, locale] = await Promise.all([
+  const [categories, maxCategories, t, locale] = await Promise.all([
     businessCategories(),
+    categoryLimit(),
     getTranslations('picker'),
     getLocale(),
   ]);
@@ -35,6 +36,7 @@ export default async function AddBusinessPage(): Promise<React.JSX.Element> {
         {categories.ok ? (
           <AddBusinessForm
             categories={categories.data}
+            maxCategories={maxCategories}
             countries={countryOptions(locale)}
             csrfField={<CsrfField />}
           />

@@ -55,6 +55,7 @@ import {
   normalisePhone,
   normaliseWebsite,
   parsePin,
+  primaryFirst,
   type Pin,
 } from '@/lib/add-business-form';
 import { apiFailure } from '@/lib/server/api-failure';
@@ -100,7 +101,7 @@ export async function addBusinessAction(
     {
       kind: 'add',
       name: field(form, 'name'),
-      categoryIds: list(form, 'categoryIds'),
+      categoryIds: primaryFirst(list(form, 'categoryIds'), field(form, 'primaryCategoryId')),
       address: {
         line1: address.line1 ?? null,
         line2: address.line2 ?? null,

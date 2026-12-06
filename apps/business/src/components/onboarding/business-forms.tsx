@@ -47,13 +47,17 @@ import { addBusinessAction, claimBusinessAction } from '@/actions/submission.act
 import { FormMessage } from '@/components/form-message';
 import { MediaUploader } from '@/components/media/media-uploader';
 import { controlFor } from '@/lib/add-business-form';
+import { useCappedSelection } from '@/lib/capped-selection';
 
 export function AddBusinessForm({
   categories,
   countries,
   csrfField,
+  maxCategories,
 }: {
   readonly categories: readonly Category[];
+  /** `catalog.max_categories_per_business`, read from the API (TASK-271). */
+  readonly maxCategories: number;
   /** ISO 3166-1 alpha-2 codes with their names in the viewer's language, sorted. */
   readonly countries: readonly { readonly code: string; readonly name: string }[];
   readonly csrfField: React.ReactNode;
@@ -74,7 +78,7 @@ export function AddBusinessForm({
   const errorFor = (control: AddBusinessControl): string | undefined => {
     if (state === undefined || state.ok) return undefined;
     const hit = state.fieldErrors.some((error) => controlFor(error.path) === control);
-    return hit ? tAdd(`errors.${control}`) : undefined;
+    return hit ? tAdd(`errors.${control}`, { max: maxCategories }) : undefined;
   };
 
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
@@ -106,6 +110,9 @@ export function AddBusinessForm({
     );
   };
 
+  const picked = useCappedSelection(maxCategories);
+  const nameOf = (id: string): string =>
+    categories.find((category) => category.id === id)?.name ?? id;
   const roots = categories.filter((category) => category.parentId === null);
   const childrenOf = (id: string): Category[] =>
     categories.filter((category) => category.parentId === id);
@@ -159,8 +166,17 @@ export function AddBusinessForm({
       <fieldset className="space-y-3" aria-describedby="add-business-categories-hint">
         <legend className="type-label">{t('categories')}</legend>
         <p id="add-business-categories-hint" className="type-caption text-foreground-muted">
-          {tAdd('hints.categories')}
+          {tAdd('hints.categories', { max: maxCategories })}
         </p>
+        <output
+          aria-live="polite"
+          data-testid="category-count"
+          className={`block text-sm ${picked.atCap ? 'text-foreground' : 'text-foreground-muted'}`}
+        >
+          {picked.atCap
+            ? tAdd('categoryCount.full', { max: maxCategories })
+            : tAdd('categoryCount.some', { count: picked.selected.length, max: maxCategories })}
+        </output>
         {roots.map((root) => {
           const children = childrenOf(root.id);
           return (
@@ -168,6 +184,9 @@ export function AddBusinessForm({
               <Checkbox
                 name="categoryIds"
                 value={root.id}
+                checked={picked.isChecked(root.id)}
+                disabled={picked.isDisabled(root.id)}
+                onCheckedChange={(ticked) => picked.toggle(root.id, ticked === true)}
                 label={<span className="font-medium">{root.name}</span>}
               />
               {children.length === 0 ? null : (
@@ -177,6 +196,9 @@ export function AddBusinessForm({
                       key={child.id}
                       name="categoryIds"
                       value={child.id}
+                      checked={picked.isChecked(child.id)}
+                      disabled={picked.isDisabled(child.id)}
+                      onCheckedChange={(ticked) => picked.toggle(child.id, ticked === true)}
                       label={child.name}
                     />
                   ))}
@@ -189,6 +211,16 @@ export function AddBusinessForm({
           <p role="alert" className="text-sm text-danger">
             {categoriesError}
           </p>
+        )}
+        {picked.selected.length < 2 ? null : (
+          <Select
+            name="primaryCategoryId"
+            label={tAdd('primaryCategory')}
+            hint={tAdd('hints.primaryCategory')}
+            value={picked.primary ?? ''}
+            onChange={(value) => picked.choosePrimary(value)}
+            options={picked.selected.map((id) => ({ value: id, label: nameOf(id) }))}
+          />
         )}
       </fieldset>
 

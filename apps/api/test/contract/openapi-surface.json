@@ -28694,6 +28694,17 @@
       }
     }
   },
+  "/api/v1/taxonomy/category-limit": {
+    "get": {
+      "operationId": "TaxonomyController_categoryLimit_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CategoryLimitResponse"
+      }
+    }
+  },
   "/api/v1/taxonomy/topics": {
     "get": {
       "operationId": "TaxonomyController_topicList_v1",

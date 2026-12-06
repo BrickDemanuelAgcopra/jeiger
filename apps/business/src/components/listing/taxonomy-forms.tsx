@@ -36,6 +36,7 @@ import { IDLE, type ActionResult } from '@/actions/action-result';
 import { setAttributeAction, setCategoriesAction } from '@/actions/listing.actions';
 import { FormMessage } from '@/components/form-message';
 import { EmptyNotice } from '@/components/panel';
+import { useCappedSelection } from '@/lib/capped-selection';
 
 export function CategoryForm({
   businessId,
@@ -44,11 +45,14 @@ export function CategoryForm({
   primaryId,
   csrfField,
   readOnly,
+  maxCategories,
 }: {
   readonly businessId: string;
   readonly categories: readonly Category[];
   readonly selectedIds: readonly string[];
   readonly primaryId: string | null;
+  /** `catalog.max_categories_per_business`, read from the API (TASK-271). */
+  readonly maxCategories: number;
   readonly csrfField: React.ReactNode;
   readonly readOnly: boolean;
 }): React.JSX.Element {
@@ -58,6 +62,9 @@ export function CategoryForm({
     ActionResult<{ saved: true }> | undefined,
     FormData
   >(setCategoriesAction, IDLE);
+  const picked = useCappedSelection(maxCategories, selectedIds, primaryId);
+  const nameOf = (id: string): string =>
+    categories.find((category) => category.id === id)?.name ?? id;
 
   if (categories.length === 0) {
     return <EmptyNotice>{tApp('none')}</EmptyNotice>;
@@ -69,6 +76,9 @@ export function CategoryForm({
       <input type="hidden" name="businessId" value={businessId} />
 
       <fieldset disabled={readOnly} className="space-y-4">
+        <p className="type-caption text-foreground-muted">
+          {t('categoriesHint', { max: maxCategories })}
+        </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {categories.map((category) => (
             <Checkbox
@@ -76,16 +86,25 @@ export function CategoryForm({
               name="categoryIds"
               value={category.id}
               label={category.name}
-              defaultChecked={selectedIds.includes(category.id)}
+              checked={picked.isChecked(category.id)}
+              disabled={picked.isDisabled(category.id)}
+              onCheckedChange={(ticked) => picked.toggle(category.id, ticked === true)}
             />
           ))}
         </div>
+        <output aria-live="polite" className="block text-sm text-foreground-muted">
+          {picked.over
+            ? t('categoriesOver', { count: picked.selected.length, max: maxCategories })
+            : t('categoriesCount', { count: picked.selected.length, max: maxCategories })}
+        </output>
 
+        {/* Only the ticked ones: a primary that is not one of them is refused. */}
         <Select
           name="primaryCategoryId"
           label={t('primaryCategory')}
-          defaultValue={primaryId ?? ''}
-          options={categories.map((category) => ({ value: category.id, label: category.name }))}
+          value={picked.primary ?? ''}
+          onChange={(value) => picked.choosePrimary(value)}
+          options={picked.selected.map((id) => ({ value: id, label: nameOf(id) }))}
         />
       </fieldset>
 

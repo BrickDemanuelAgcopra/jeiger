@@ -16,9 +16,10 @@ import 'server-only';
  * assignment to a since-disabled category still renders.
  */
 
-import type { AttributeGroupWithAttributes, Category } from '@jeiger/contracts';
+import { configKey, type AttributeGroupWithAttributes, type Category } from '@jeiger/contracts';
+import { z } from 'zod';
 
-import { queryString, readApi, type ReadResult } from '@/lib/server/read';
+import { queryString, readApi, readApiOrUndefined, type ReadResult } from '@/lib/server/read';
 
 export async function businessCategories(): Promise<ReadResult<Category[]>> {
   return readApi<Category[]>(
@@ -54,4 +55,22 @@ export async function attributeTree(
   return readApi<AttributeGroupWithAttributes[]>(
     `/taxonomy/attributes${queryString({ categoryId })}`,
   );
+}
+
+/**
+ * How many categories one listing may be filed under (TASK-271).
+ *
+ * Read from the API (`GET /taxonomy/category-limit`, the same config row the
+ * listing write enforces) so the forms cap at what the server accepts. If the
+ * read fails, the catalogue default stands in: the server still has the last
+ * word, and a form that offered no cap at all is what said "up to 10".
+ */
+export async function categoryLimit(): Promise<number> {
+  const read = await readApiOrUndefined<{ maxPerBusiness: number }>(
+    '/taxonomy/category-limit',
+    z.object({ maxPerBusiness: z.int().positive() }),
+  );
+  if (read !== undefined) return read.maxPerBusiness;
+  const fallback = configKey('catalog.max_categories_per_business')?.default;
+  return typeof fallback === 'number' ? fallback : 3;
 }
