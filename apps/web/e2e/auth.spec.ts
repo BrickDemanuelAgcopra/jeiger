@@ -92,7 +92,11 @@ test.describe('register → verify → login → logout', () => {
     // address again — it says to open the email and resends with one press.
     const main = page.getByRole('main').filter({ visible: true });
     await expect(main.getByText(/We've emailed you a link/u)).toBeVisible();
-    await expect(main.getByLabel('Email address', { exact: true })).toHaveCount(0);
+    // Next keeps /register mounted, hidden, after the redirect: count only
+    // what is on screen, or the registration form's own box is found.
+    await expect(
+      main.getByLabel('Email address', { exact: true }).filter({ visible: true }),
+    ).toHaveCount(0);
     await expect(main.getByRole('button', { name: 'Send it again', exact: true })).toBeVisible();
 
     const afterRegister = await context.cookies();
