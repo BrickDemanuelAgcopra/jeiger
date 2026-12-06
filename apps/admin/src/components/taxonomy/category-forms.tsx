@@ -25,7 +25,7 @@
  * otherwise reads as "my category did not save".
  */
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { Button, Input, Select } from '@jeiger/ui';
 import { CATEGORY_KINDS, TAXONOMY_STATUSES, type Category } from '@jeiger/contracts';
 
@@ -68,10 +68,7 @@ export function CreateCategoryForm({
           name="parentId"
           label="Parent"
           defaultValue=""
-          options={[
-            { value: '', label: '— a root category —' },
-            ...parents.map((parent) => ({ value: parent.id, label: parent.name })),
-          ]}
+          options={[{ value: '', label: '— a root category —' }, ...parentOptions(parents)]}
           hint="A child inherits its parent's kind."
         />
         <Select
@@ -115,11 +112,14 @@ export function CreateCategoryForm({
 
 export function CategoryRow({
   category,
+  parentName,
   canEdit,
   publiclyVisible,
   csrfField,
 }: {
   readonly category: Category;
+  /** The parent's name, or `null` for a root (or a parent not in the list). */
+  readonly parentName: string | null;
   readonly canEdit: boolean;
   /** Whether `/taxonomy/categories` — the consumer filter list — offers it. */
   readonly publiclyVisible: boolean;
@@ -129,6 +129,9 @@ export function CategoryRow({
     ActionResult<CategoryWriteResult> | undefined,
     FormData
   >(updateCategoryAction, undefined);
+  // TASK-273: the form mounts only once the fold is opened — a page of a few
+  // thousand rows cannot hold a live form each (TASK-161's rule).
+  const [open, setOpen] = useState(false);
 
   return (
     <article className="space-y-2 border-t border-border py-3">
@@ -138,6 +141,7 @@ export function CategoryRow({
           <p className="font-mono text-xs text-foreground-subtle">
             {category.slug} · {category.kind}
             {category.parentId === null ? ' · root' : ''}
+            {parentName === null ? '' : ` · under ${parentName}`}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -163,58 +167,86 @@ export function CategoryRow({
       </header>
 
       {canEdit ? (
-        <details>
+        <details onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary className="cursor-pointer text-xs text-foreground-muted">Edit</summary>
-          <form action={action} className="grid items-end gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-5">
-            {csrfField}
-            <input type="hidden" name="id" value={category.id} />
-            <Input
-              name="name"
-              label="Name"
-              defaultValue={category.name}
-              error={fieldError(state, 'name')}
-            />
-            <Input
-              name="slug"
-              label="Slug"
-              mono
-              defaultValue={category.slug}
-              error={fieldError(state, 'slug')}
-            />
-            <Input
-              name="icon"
-              label="Icon"
-              mono
-              defaultValue={category.icon ?? ''}
-              error={fieldError(state, 'icon')}
-            />
-            <Input
-              name="synonyms"
-              label="Synonyms"
-              defaultValue={category.synonyms.join(', ')}
-              error={fieldError(state, 'synonyms')}
-            />
-            <Select
-              name="status"
-              label="Status"
-              defaultValue={category.status}
-              options={TAXONOMY_STATUSES.map((value) => ({ value, label: value }))}
-            />
-            <div className="lg:col-span-5">
-              <Button type="submit" loading={pending}>
-                Save
-              </Button>
-              <FormMessage state={state} success="Saved." />
-              <p className="pt-1 text-xs text-foreground-muted">
-                Kind and parent are not editable: re-parenting a category re-files every business
-                under it, so moving one is a delete and a create.
-              </p>
-            </div>
-          </form>
+          {open ? (
+            <form
+              action={action}
+              className="grid items-end gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-5"
+            >
+              {csrfField}
+              <input type="hidden" name="id" value={category.id} />
+              <Input
+                name="name"
+                label="Name"
+                defaultValue={category.name}
+                error={fieldError(state, 'name')}
+              />
+              <Input
+                name="slug"
+                label="Slug"
+                mono
+                defaultValue={category.slug}
+                error={fieldError(state, 'slug')}
+              />
+              <Input
+                name="icon"
+                label="Icon"
+                mono
+                defaultValue={category.icon ?? ''}
+                error={fieldError(state, 'icon')}
+              />
+              <Input
+                name="synonyms"
+                label="Synonyms"
+                defaultValue={category.synonyms.join(', ')}
+                error={fieldError(state, 'synonyms')}
+              />
+              <Select
+                name="status"
+                label="Status"
+                defaultValue={category.status}
+                options={TAXONOMY_STATUSES.map((value) => ({ value, label: value }))}
+              />
+              <div className="lg:col-span-5">
+                <Button type="submit" loading={pending}>
+                  Save
+                </Button>
+                <FormMessage state={state} success="Saved." />
+                <p className="pt-1 text-xs text-foreground-muted">
+                  Kind and parent are not editable: re-parenting a category re-files every business
+                  under it, so moving one is a delete and a create.
+                </p>
+              </div>
+            </form>
+          ) : null}
         </details>
       ) : null}
     </article>
   );
+}
+
+/**
+ * The parent picker's options: the roots first, then each kind labelled by its
+ * root ("Sports & Recreation › Bowling Alleys"), since names repeat across
+ * roots and kinds (TASK-273: Yelp files Hotels under two groups).
+ */
+function parentOptions(parents: readonly Category[]): { value: string; label: string }[] {
+  const byId = new Map(parents.map((row) => [row.id, row]));
+  const labelled = parents.map((row) => {
+    const parent = row.parentId === null ? undefined : byId.get(row.parentId);
+    return {
+      value: row.id,
+      label: `${parent === undefined ? '' : `${parent.name} › `}${row.name} (${row.kind})`,
+      root: row.parentId === null,
+    };
+  });
+  return labelled
+    .toSorted(
+      (left, right) =>
+        Number(right.root) - Number(left.root) || left.label.localeCompare(right.label),
+    )
+    .map(({ value, label }) => ({ value, label }));
 }
 
 function fieldError(state: ActionResult<unknown> | undefined, field: string): string | undefined {

@@ -35,6 +35,7 @@ import {
   SetEligibilityForm,
 } from '@/components/taxonomy/eligibility-forms';
 import { can } from '@/lib/operator';
+import { CONSOLE_ROWS, categoriesShown, consoleQueryOf } from '@/lib/taxonomy-console';
 import { currentSession } from '@/lib/server/roles';
 import {
   listAttributeGroups,
@@ -45,7 +46,14 @@ import {
 
 export const metadata: Metadata = { title: 'Categories/Services/Amenities/Attributes' };
 
-export default async function CategoriesPage(): Promise<React.JSX.Element> {
+const PAGE_PATH = '/businesses/categories-services-amenities-attributes';
+
+export default async function CategoriesPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const query = consoleQueryOf((await searchParams)['q']);
   const [session, categories, publicList, groups, eligibility] = await Promise.all([
     currentSession(),
     listCategories(),
@@ -64,6 +72,8 @@ export default async function CategoriesPage(): Promise<React.JSX.Element> {
   const publicIds = new Set(publicList.ok ? flatten(publicList.data).map((row) => row.id) : []);
   const flat = categories.ok ? categories.data : [];
   const byId = new Map(flat.map((row) => [row.id, row]));
+  // TASK-273: the trees mirror Yelp's list; the console draws at most CONSOLE_ROWS.
+  const { shown, matched } = categoriesShown(flat, query);
 
   return (
     <>
@@ -96,18 +106,51 @@ export default async function CategoriesPage(): Promise<React.JSX.Element> {
               the first root below.
             </EmptyNotice>
           ) : (
-            <div>
-              {flat
-                .toSorted((left, right) => left.name.localeCompare(right.name))
-                .map((category) => (
+            <div className="space-y-3">
+              <form
+                method="get"
+                action={PAGE_PATH}
+                className="flex flex-wrap items-end gap-2"
+                aria-label="Search the categories"
+              >
+                <div className="space-y-1 text-sm">
+                  <label htmlFor="category-search" className="block type-label">
+                    Search
+                  </label>
+                  <input
+                    id="category-search"
+                    type="search"
+                    name="q"
+                    defaultValue={query}
+                    placeholder="Name, slug or synonym"
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                  />
+                </div>
+                <button type="submit" className="rounded-md border border-border px-3 py-2 text-sm">
+                  Search
+                </button>
+              </form>
+              <p className="text-sm text-foreground-muted">
+                {query === ''
+                  ? `The ${Math.min(CONSOLE_ROWS, flat.length)} most recently changed of ${flat.length}. Search to find any other.`
+                  : `${matched} match "${query}"${matched > CONSOLE_ROWS ? `; the first ${CONSOLE_ROWS} are shown` : ''}.`}
+              </p>
+              <div>
+                {shown.map((category) => (
                   <CategoryRow
                     key={category.id}
                     category={category}
+                    parentName={
+                      category.parentId === null
+                        ? null
+                        : (byId.get(category.parentId)?.name ?? null)
+                    }
                     canEdit={canEdit}
                     publiclyVisible={publicIds.has(category.id)}
                     csrfField={<CsrfField />}
                   />
                 ))}
+              </div>
             </div>
           )
         ) : (
@@ -132,15 +175,10 @@ export default async function CategoriesPage(): Promise<React.JSX.Element> {
               consumer filters offer nothing at all in this state.
             </EmptyNotice>
           ) : (
-            <ul className="flex flex-wrap gap-2">
-              {flatten(publicList.data).map((category) => (
-                <li key={category.id}>
-                  <Badge mono size="sm">
-                    {category.slug}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <p className="text-sm">
+              {publicIds.size} categories are offered publicly ({rootsOf(publicList.data)} roots).
+              Each row above says whether it is one of them.
+            </p>
           )
         ) : (
           <ReadNotice reason={publicList.reason} />
@@ -278,4 +316,9 @@ function flatten(rows: readonly (Category | CategoryNode)[]): Category[] {
       ? [row as Category, ...flatten(row.children)]
       : [row as Category],
   );
+}
+
+/** The public list's roots, counted on whichever shape it answered. */
+function rootsOf(rows: readonly (Category | CategoryNode)[]): number {
+  return flatten(rows).filter((row) => row.parentId === null).length;
 }

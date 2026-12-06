@@ -49,10 +49,9 @@ describe('YelpCategoryTree', () => {
     return new Set(rows.map((row) => row.path));
   }
 
-  const NAMED = YELP_CATEGORY_TREE.flatMap((root) => [
-    root.slug,
-    ...root.kinds.map(([slug]) => `${root.slug}/${slug}`),
-  ]);
+  const NAMED = YELP_CATEGORY_TREE.flatMap((root) =>
+    [root.slug].concat(root.kinds.map(([slug]) => `${root.slug}/${slug}`)),
+  );
 
   async function total(): Promise<number> {
     const [row] = (await dataSource.query(`SELECT count(*)::int AS n FROM categories`)) as [
@@ -78,8 +77,8 @@ describe('YelpCategoryTree', () => {
   });
 
   it('files every root and kind in both trees, bowling under sports', async () => {
-    for (const kind of ['product', 'business'] as const) {
-      const found = await paths(kind);
+    const trees = await Promise.all([paths('product'), paths('business')]);
+    for (const found of trees) {
       expect(NAMED.filter((path) => !found.has(path))).toEqual([]);
       expect(found.has('sports-recreation/bowling-alleys')).toBe(true);
     }
@@ -113,8 +112,8 @@ describe('YelpCategoryTree', () => {
 
     await dataSource.query(`DELETE FROM business_submissions WHERE id = $1`, [submission.id]);
     await run('down');
-    for (const kind of ['product', 'business'] as const) {
-      const found = await paths(kind);
+    const after = await Promise.all([paths('product'), paths('business')]);
+    for (const found of after) {
       expect(found.has('sports-recreation/escapegames')).toBe(false);
       expect(found.has('restaurants')).toBe(false);
       expect(found.has('sports-recreation')).toBe(true);
