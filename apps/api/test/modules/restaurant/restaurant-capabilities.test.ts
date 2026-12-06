@@ -134,6 +134,50 @@ describe('`can()` of the business, at the act', () => {
   });
 });
 
+describe('a listing still waiting for review (TASK-268)', () => {
+  const pending = { ...FACTS, published: false, pendingReview: true };
+  const withFacts = (facts: Record<string, unknown>) => {
+    const built = capabilities();
+    built.providers.describe.mockResolvedValue(new Map([[BUSINESS, facts as typeof FACTS]]));
+    return built;
+  };
+
+  it('lets its owner set up the Guest Manager and Menu Vision, on the owner’s plan', async () => {
+    const { service, resolver } = withFacts(pending);
+    await expect(service.assertGuestManager(BUSINESS, { setup: true })).resolves.toBeUndefined();
+    await expect(service.assertMenuVision(BUSINESS)).resolves.toMatchObject({
+      businessId: BUSINESS,
+    });
+    expect(resolver.can).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses what reaches a guest as not live yet, not as a plan', async () => {
+    const { service, resolver } = withFacts(pending);
+    await expect(service.assertGuestManager(BUSINESS)).rejects.toMatchObject({
+      reason: 'not_live',
+    });
+    expect(resolver.can).not.toHaveBeenCalled();
+    expect(mapRestaurantError(new RestaurantRejectedError('not_live', 'x'))).toMatchObject({
+      status: 409,
+    });
+  });
+
+  it('still refuses setup on a listing that is neither live nor waiting (suspended, rejected)', async () => {
+    const { service } = withFacts({ ...FACTS, published: false, pendingReview: false });
+    await expect(service.assertGuestManager(BUSINESS, { setup: true })).rejects.toMatchObject({
+      reason: 'not_eligible',
+    });
+    await expect(service.assertMenuVision(BUSINESS)).rejects.toMatchObject({
+      reason: 'not_eligible',
+    });
+  });
+
+  it('never takes a booking while waiting: `allows` without setup is no', async () => {
+    const { service } = withFacts(pending);
+    await expect(service.allows(pending, 'reservations')).resolves.toBe(false);
+  });
+});
+
 describe('who runs the book', () => {
   it('asks RBAC for the reservation permission at the business', async () => {
     const { service, rbac } = capabilities();

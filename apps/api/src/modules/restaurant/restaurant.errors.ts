@@ -27,6 +27,11 @@ export type RestaurantRejectReason =
   | 'invalid'
   | 'not_accepting'
   | 'not_eligible'
+  /*
+   * TASK-268: an add-on act that reaches guests, on a listing still waiting
+   * for review (`pending`). 409: it is a state that passes, not a plan.
+   */
+  | 'not_live'
   | 'own_business'
   | 'unconfigured'
   | 'no_timezone'

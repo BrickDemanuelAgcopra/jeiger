@@ -20,6 +20,11 @@ export interface ServiceProviderFacts {
   readonly name: string;
   /** Only a published listing may receive a lead or be booked. */
   readonly published: boolean;
+  /**
+   * TASK-266: an add's listing is `pending` from intake, and its owner may set
+   * up add-ons (a floor, a menu) before it is live. Optional for hand-built facts.
+   */
+  readonly pendingReview?: boolean;
   /** Null for an unclaimed listing — nobody could answer a lead. */
   readonly ownerUserId: string | null;
   /** Primary first. */

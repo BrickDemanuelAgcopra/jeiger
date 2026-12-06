@@ -109,7 +109,8 @@ describe('setting up the floor (the add-on)', () => {
       reason: 'not_eligible',
       details: { featureKey: 'guest_manager' },
     });
-    expect(h.capabilities.assertGuestManager).toHaveBeenCalledWith(BUSINESS);
+    // TASK-268: drawing the floor is setup, so a listing waiting for review may.
+    expect(h.capabilities.assertGuestManager).toHaveBeenCalledWith(BUSINESS, { setup: true });
   });
 
   it('keeps archiving, seating and clearing open after the add-on lapses', async () => {

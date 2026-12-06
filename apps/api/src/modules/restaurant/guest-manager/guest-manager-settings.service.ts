@@ -74,7 +74,8 @@ export class GuestManagerSettingsService {
 
   async put(businessId: string, body: unknown, actorId: string): Promise<GuestManagerSettings> {
     const write = parse(GuestManagerSettingsWriteSchema, body);
-    await this.capabilities.assertGuestManager(businessId);
+    // TASK-268: the add-on's settings are setup, allowed while the listing waits for review.
+    await this.capabilities.assertGuestManager(businessId, { setup: true });
     const [grace, available] = await Promise.all([
       this.config.get('reservation.no_show_grace_minutes'),
       this.pos.available(),

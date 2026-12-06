@@ -56,6 +56,9 @@ import {
   toTableSeating,
 } from './guest-manager.views.js';
 
+/** TASK-268: every floor write is setup — allowed while the listing waits for review. */
+const SETUP = { setup: true } as const;
+
 @Injectable()
 export class FloorService {
   constructor(
@@ -92,7 +95,7 @@ export class FloorService {
 
   async createPlan(businessId: string, body: unknown, actorId: string): Promise<FloorPlan> {
     const plan = parse(FloorPlanWriteSchema, body);
-    await this.capabilities.assertGuestManager(businessId);
+    await this.capabilities.assertGuestManager(businessId, SETUP);
     return this.write(businessId, async (manager) => {
       const live = await this.store.countLive('floor_plans', businessId, manager);
       if (live >= FLOOR_PLANS_MAX) throw limit('floor plans', FLOOR_PLANS_MAX);
@@ -107,7 +110,7 @@ export class FloorService {
     actorId: string,
   ): Promise<FloorPlan> {
     const plan = parse(FloorPlanWriteSchema, body);
-    await this.capabilities.assertGuestManager(businessId);
+    await this.capabilities.assertGuestManager(businessId, SETUP);
     return this.write(businessId, async (manager) => {
       const found = await this.store.lockPlan(businessId, planId, manager);
       if (found === null || found.archivedAt !== null) throw notFound();
@@ -140,7 +143,7 @@ export class FloorService {
 
   async createSection(businessId: string, body: unknown): Promise<TableSection> {
     const section = parse(TableSectionWriteSchema, body);
-    await this.capabilities.assertGuestManager(businessId);
+    await this.capabilities.assertGuestManager(businessId, SETUP);
     await this.assertStaff(businessId, section.staffUserId);
     return this.write(businessId, async (manager) => {
       const live = await this.store.countLive('table_sections', businessId, manager);
@@ -151,7 +154,7 @@ export class FloorService {
 
   async updateSection(businessId: string, sectionId: string, body: unknown): Promise<TableSection> {
     const section = parse(TableSectionWriteSchema, body);
-    await this.capabilities.assertGuestManager(businessId);
+    await this.capabilities.assertGuestManager(businessId, SETUP);
     await this.assertStaff(businessId, section.staffUserId);
     return this.write(businessId, async (manager) => {
       const found = await this.store.lockSection(businessId, sectionId, manager);
@@ -173,7 +176,7 @@ export class FloorService {
 
   async createTable(businessId: string, body: unknown): Promise<RestaurantTable> {
     const table = parse(RestaurantTableWriteSchema, body);
-    await this.capabilities.assertGuestManager(businessId);
+    await this.capabilities.assertGuestManager(businessId, SETUP);
     return this.write(businessId, async (manager) => {
       const live = await this.store.countLive('restaurant_tables', businessId, manager);
       if (live >= RESTAURANT_TABLES_MAX) throw limit('tables', RESTAURANT_TABLES_MAX);
@@ -188,7 +191,7 @@ export class FloorService {
    */
   async updateTable(businessId: string, tableId: string, body: unknown): Promise<RestaurantTable> {
     const table = parse(RestaurantTableWriteSchema, body);
-    await this.capabilities.assertGuestManager(businessId);
+    await this.capabilities.assertGuestManager(businessId, SETUP);
     return this.write(businessId, async (manager) => {
       const [found] = await this.store.lockTables(businessId, [tableId], manager);
       if (found === undefined || found.archivedAt !== null) throw notFound();

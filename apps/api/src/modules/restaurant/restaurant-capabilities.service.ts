@@ -94,12 +94,21 @@ export class RestaurantCapabilities {
     return ids.length === 0 ? new Map() : this.providers.describe(ids);
   }
 
-  /** A published, claimed listing whose owner's plan allows the key. */
+  /**
+   * A published, claimed listing whose owner's plan allows the key. With
+   * `setup`, a listing still waiting for review counts too (TASK-268): its
+   * owner may prepare an add-on — a floor, a menu — before it is live, while
+   * nothing that reaches a guest runs until it is.
+   */
   async allows(
     facts: ServiceProviderFacts | undefined,
     key: RestaurantCapability,
+    options: { readonly setup?: boolean } = {},
   ): Promise<boolean> {
-    if (facts === undefined || !facts.published || facts.ownerUserId === null) return false;
+    if (facts === undefined || facts.ownerUserId === null) return false;
+    if (!facts.published && !(options.setup === true && facts.pendingReview === true)) {
+      return false;
+    }
     try {
       const roles = await this.rbac.rolesOf(facts.ownerUserId);
       const decision = await this.resolver.can(
@@ -129,10 +138,14 @@ export class RestaurantCapabilities {
    * route's `@Requires('guest_manager')` reads the caller's own plan, and a
    * host holds none (ADR-130 §2). Before any lock.
    */
-  async assertGuestManager(businessId: string): Promise<void> {
+  async assertGuestManager(
+    businessId: string,
+    options: { readonly setup?: boolean } = {},
+  ): Promise<void> {
     const facts = await this.facts(businessId);
     if (facts === undefined) throw new RestaurantRejectedError('not_found', 'Not found.');
-    if (!(await this.allows(facts, 'guest_manager'))) {
+    assertLiveFor(facts, options.setup === true);
+    if (!(await this.allows(facts, 'guest_manager', options))) {
       throw new RestaurantRejectedError(
         'not_eligible',
         'This restaurant’s plan does not include the Guest Manager.',
@@ -150,7 +163,9 @@ export class RestaurantCapabilities {
   async assertMenuVision(businessId: string): Promise<ServiceProviderFacts> {
     const facts = await this.facts(businessId);
     if (facts === undefined) throw new RestaurantRejectedError('not_found', 'Not found.');
-    if (!(await this.allows(facts, 'menu_vision'))) {
+    // Reading a photographed menu is setup: a listing waiting for review may (TASK-268).
+    assertLiveFor(facts, true);
+    if (!(await this.allows(facts, 'menu_vision', { setup: true }))) {
       throw new RestaurantRejectedError(
         'not_eligible',
         'This restaurant’s plan does not include Menu Vision.',
@@ -189,4 +204,19 @@ export class RestaurantCapabilities {
       return whenUnknown;
     }
   }
+}
+
+/**
+ * TASK-268: a listing waiting for review is refused for what it is — not live
+ * yet — rather than for a plan it may well hold. Setup acts pass it; acts that
+ * reach a guest (texts, to-go, seating) wait for approval. Any other status
+ * that is not live falls through to the plan check, which refuses it as before.
+ */
+function assertLiveFor(facts: ServiceProviderFacts, setup: boolean): void {
+  if (facts.published || setup || facts.pendingReview !== true) return;
+  throw new RestaurantRejectedError(
+    'not_live',
+    'This listing is waiting for review. Guests can be served here once JEIGER approves it; ' +
+      'you can set up the floor and the menu now.',
+  );
 }

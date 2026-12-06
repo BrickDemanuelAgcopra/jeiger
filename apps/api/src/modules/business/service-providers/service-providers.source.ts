@@ -47,6 +47,7 @@ export class ServiceProvidersSource implements ServiceProvidersPort {
           businessId: row.id,
           name: row.name,
           published: row.status === 'published',
+          pendingReview: row.status === 'pending',
           ownerUserId: row.ownerUserId,
           categoryIds: categoryIds.get(row.id) ?? [],
           coordinates,
