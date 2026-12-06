@@ -42,15 +42,32 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('title') };
 }
 
-export default async function PickerPage(): Promise<React.JSX.Element> {
-  const [mine, groups, networks, organizations, submissions, t] = await Promise.all([
+export default async function PickerPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const [mine, groups, networks, organizations, submissions, t, params] = await Promise.all([
     memberships(),
     myGroups(),
     myNetworks(),
     myOrganizations(),
     mySubmissions(),
     getTranslations(),
+    searchParams,
   ]);
+  // What the In progress buttons came back with — a closed list, nothing echoed.
+  const outcome =
+    params['withdrawn'] === '1'
+      ? t('submissionRow.withdrawn')
+      : params['withdrawn'] === '0'
+        ? t('submissionRow.withdrawFailed')
+        : params['resent'] === '1'
+          ? t('submissionRow.resent')
+          : params['resent'] === '0'
+            ? t('submissionRow.resendFailed')
+            : null;
+  const notice = outcome === null ? null : <output className="block text-sm">{outcome}</output>;
 
   // One listing and no group is not a choice. `redirect` throws, so nothing
   // below runs. An organizer who also runs a group has two places to go (P51),
@@ -83,6 +100,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
   if (mine.length === 0) {
     return (
       <main id="main" className="mx-auto w-full max-w-5xl space-y-10 px-4 py-10">
+        {notice}
         <InProgress submissions={pending} />
         <GettingStarted />
         {others}
@@ -115,6 +133,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
         </div>
       </div>
 
+      {notice}
       <InProgress submissions={pending} />
 
       <ul className="grid gap-4 md:grid-cols-2">

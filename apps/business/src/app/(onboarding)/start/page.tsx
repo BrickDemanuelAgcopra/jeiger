@@ -17,7 +17,7 @@ import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { ONBOARDING_PATH } from '@/lib/routes';
 import { mySubmissions } from '@/lib/server/business';
 import { CsrfField } from '@/components/csrf-field';
-import { resendSubmissionLinkAction } from '@/actions/submission.actions';
+import { resendSubmissionLinkAction, withdrawSubmissionAction } from '@/actions/submission.actions';
 import { submissionNameOf } from '@/lib/submission-row';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,6 +40,8 @@ export default async function SubmissionsPage({
   ]);
   // A closed list: anything else in the address bar says nothing.
   const resent = params['resent'] === '1' ? 'sent' : params['resent'] === '0' ? 'failed' : null;
+  const withdrawn =
+    params['withdrawn'] === '1' ? 'done' : params['withdrawn'] === '0' ? 'failed' : null;
 
   return (
     <>
@@ -62,6 +64,11 @@ export default async function SubmissionsPage({
         {resent === null ? null : (
           <output className="mb-3 block text-sm">
             {resent === 'sent' ? tRow('resent') : tRow('resendFailed')}
+          </output>
+        )}
+        {withdrawn === null ? null : (
+          <output className="mb-3 block text-sm">
+            {withdrawn === 'done' ? tRow('withdrawn') : tRow('withdrawFailed')}
           </output>
         )}
         {!page.ok ? (
@@ -106,6 +113,15 @@ export default async function SubmissionsPage({
                       <input type="hidden" name="submissionId" value={submission.id} />
                       <Button type="submit" size="sm" variant="secondary">
                         {tRow('resend')}
+                      </Button>
+                    </form>
+                  ) : null}
+                  {submission.status === 'pending' || submission.status === 'needs_info' ? (
+                    <form action={withdrawSubmissionAction}>
+                      <CsrfField />
+                      <input type="hidden" name="submissionId" value={submission.id} />
+                      <Button type="submit" size="sm" variant="ghost">
+                        {tRow('withdraw')}
                       </Button>
                     </form>
                   ) : null}

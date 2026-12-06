@@ -116,9 +116,24 @@ export function AddBusinessForm({
     <form onSubmit={submit} className="space-y-4" data-testid="add-business-form" noValidate>
       {csrfField}
 
-      <Input name="name" label={t('name')} required error={errorFor('name')} />
+      {/*
+       * `autoComplete="off"`, and every other field names its token: Chrome
+       * read a bare `name` beside an address as the company line of a saved
+       * profile, and picking a saved address overwrote "Captain's Bar" with
+       * the profile's "Web Development" (prod, 2026-12-06).
+       */}
+      <Input
+        name="name"
+        label={t('name')}
+        required
+        autoComplete="off"
+        data-1p-ignore
+        data-lpignore="true"
+        error={errorFor('name')}
+      />
       <Input
         name="contactEmail"
+        autoComplete="email"
         type="email"
         label={t('email')}
         required
@@ -127,6 +142,7 @@ export function AddBusinessForm({
       />
       <Input
         name="phone"
+        autoComplete="tel"
         type="tel"
         label={t('phone')}
         hint={tAdd('hints.phone')}
@@ -134,6 +150,7 @@ export function AddBusinessForm({
       />
       <Input
         name="website"
+        autoComplete="url"
         label={t('website')}
         hint={tAdd('hints.website')}
         error={errorFor('website')}
@@ -176,14 +193,41 @@ export function AddBusinessForm({
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input name="line1" label={t('line1')} required error={errorFor('line1')} />
-        <Input name="line2" label={t('line2')} error={errorFor('line2')} />
-        <Input name="locality" label={t('locality')} error={errorFor('locality')} />
-        <Input name="region" label={t('region')} error={errorFor('region')} />
-        <Input name="postalCode" label={t('postalCode')} error={errorFor('postalCode')} />
+        <Input
+          name="line1"
+          autoComplete="address-line1"
+          label={t('line1')}
+          required
+          error={errorFor('line1')}
+        />
+        <Input
+          name="line2"
+          autoComplete="address-line2"
+          label={t('line2')}
+          error={errorFor('line2')}
+        />
+        <Input
+          name="locality"
+          autoComplete="address-level2"
+          label={t('locality')}
+          error={errorFor('locality')}
+        />
+        <Input
+          name="region"
+          autoComplete="address-level1"
+          label={t('region')}
+          error={errorFor('region')}
+        />
+        <Input
+          name="postalCode"
+          autoComplete="postal-code"
+          label={t('postalCode')}
+          error={errorFor('postalCode')}
+        />
         <div className="space-y-1.5">
           <Select
             name="country"
+            autoComplete="country"
             label={t('country')}
             required
             defaultValue=""

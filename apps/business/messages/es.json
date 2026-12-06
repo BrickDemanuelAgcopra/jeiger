@@ -78,6 +78,10 @@
     "resend": "Enviar el enlace de nuevo",
     "resent": "Enviado. Revisa la bandeja de la dirección del negocio.",
     "resendFailed": "No se pudo enviar el enlace. Inténtalo de nuevo en un minuto.",
+    "withdraw": "Retirar",
+    "withdrawHint": "¿Nombre o datos incorrectos? Retíralo y vuelve a añadir el negocio: no se ha publicado nada.",
+    "withdrawn": "Retirado. Vuelve a añadir el negocio con los datos correctos.",
+    "withdrawFailed": "No se pudo retirar. Inténtalo de nuevo en un minuto.",
     "kind": {
       "add": "Nuevo negocio",
       "claim": "Reclamación",
@@ -5984,6 +5988,7 @@
     },
     "inProgressTitle": "En curso",
     "awaitingEmail": "Confirma el correo público: te enviamos un enlace.",
+    "awaitingEmailTo": "Abre el enlace que enviamos a <strong>{email}</strong> para confirmar el correo del negocio. Es distinto del correo de tu cuenta.",
     "inReview": "JEIGER lo está revisando.",
     "needsInfo": "JEIGER necesita más información antes de aprobarlo.",
     "continueSetup": "Seguir configurando",

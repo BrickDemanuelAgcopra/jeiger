@@ -143,7 +143,11 @@ export async function resendSubmissionLinkAction(form: FormData): Promise<void> 
   // TASK-266: pressed on a pending listing's overview, it lands back there.
   const from = field(form, 'businessId');
   const back =
-    from !== undefined && /^[0-9a-f-]{36}$/iu.test(from) ? `/b/${from}` : ONBOARDING_PATH;
+    from !== undefined && /^[0-9a-f-]{36}$/iu.test(from)
+      ? `/b/${from}`
+      : field(form, 'from') === 'home'
+        ? '/'
+        : ONBOARDING_PATH;
   const allowed = await authoriseAccount(form);
   if (!allowed.ok) redirect(`${back}?resent=0` as never);
   const id = field(form, 'submissionId');
@@ -162,6 +166,38 @@ export async function resendSubmissionLinkAction(form: FormData): Promise<void> 
     }
   }
   redirect(`${back}?resent=${sent ? '1' : '0'}` as never);
+}
+
+/**
+ * Withdraw a submission nobody has decided yet (`DELETE
+ * /businesses/submissions/:id`, the API's own route since BIZ-2).
+ *
+ * Nothing pressed it until 2026-12-06, when a browser's autofill filed
+ * "Captain's Bar" as "Web Development" and its owner had no way to take the
+ * wrong one back. A withdrawn add also hides the pending listing it made
+ * (TASK-266). Lands back where it was pressed with `?withdrawn=1|0`.
+ */
+export async function withdrawSubmissionAction(form: FormData): Promise<void> {
+  const back = field(form, 'from') === 'home' ? '/' : ONBOARDING_PATH;
+  const allowed = await authoriseAccount(form);
+  if (!allowed.ok) redirect(`${back}?withdrawn=0` as never);
+  const id = field(form, 'submissionId');
+  let done = false;
+  if (id !== undefined && /^[0-9a-f-]{36}$/iu.test(id)) {
+    try {
+      await apiFetch({
+        method: 'DELETE',
+        path: `/businesses/submissions/${id}`,
+        accessToken: allowed.token,
+        forward: await forwardedFromHeaders(),
+      });
+      done = true;
+    } catch {
+      done = false;
+    }
+  }
+  revalidatePath('/', 'layout');
+  redirect(`${back}?withdrawn=${done ? '1' : '0'}` as never);
 }
 
 /**

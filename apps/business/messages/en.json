@@ -78,6 +78,10 @@
     "resend": "Send the link again",
     "resent": "Sent. Check the inbox of the address on the listing.",
     "resendFailed": "The link could not be sent. Try again in a minute.",
+    "withdraw": "Withdraw",
+    "withdrawHint": "Wrong name or details? Withdraw it and add the business again — nothing has been published.",
+    "withdrawn": "Withdrawn. Add the business again with the right details.",
+    "withdrawFailed": "It could not be withdrawn. Try again in a minute.",
     "kind": {
       "add": "New listing",
       "claim": "Claim",
@@ -5984,6 +5988,7 @@
     },
     "inProgressTitle": "In progress",
     "awaitingEmail": "Confirm the public email we sent you a link for.",
+    "awaitingEmailTo": "Open the link we sent to <strong>{email}</strong> to confirm the business email. This is separate from your account email.",
     "inReview": "JEIGER is reviewing it.",
     "needsInfo": "JEIGER needs more information before approving it.",
     "continueSetup": "Continue setup",

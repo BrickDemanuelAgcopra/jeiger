@@ -28,7 +28,9 @@ import { NEW_NETWORK_PATH } from '@/lib/network-nav';
 import { NEW_ORGANIZATION_PATH } from '@/lib/organization-nav';
 import { ONBOARDING_PATH } from '@/lib/routes';
 import type { SubmissionView } from '@/lib/server/business';
-import { submissionNameOf } from '@/lib/submission-row';
+import { resendSubmissionLinkAction, withdrawSubmissionAction } from '@/actions/submission.actions';
+import { CsrfField } from '@/components/csrf-field';
+import { submissionEmailOf, submissionNameOf } from '@/lib/submission-row';
 
 /** The hero and the three steps, for an account with no listing yet. */
 export async function GettingStarted(): Promise<React.JSX.Element> {
@@ -98,6 +100,11 @@ export async function GettingStarted(): Promise<React.JSX.Element> {
   );
 }
 
+/** The address inside "Open the link we sent to …". */
+function emphasised(chunks: React.ReactNode): React.JSX.Element {
+  return <strong className="break-all text-foreground">{chunks}</strong>;
+}
+
 /** Adds and claims still being decided, newest first, each a way back in. */
 export async function InProgress({
   submissions,
@@ -123,38 +130,58 @@ export async function InProgress({
       <ul className="space-y-3">
         {open.map((item) => {
           const awaitingEmail = (item.emailVerifiedAt ?? null) === null;
-          const href =
-            item.kind === 'add' && item.businessId !== null
-              ? `/b/${item.businessId}`
-              : ONBOARDING_PATH;
+          const email = submissionEmailOf(item.payload);
+          const hasListing = item.kind === 'add' && item.businessId !== null;
+          const href = hasListing ? `/b/${item.businessId}` : ONBOARDING_PATH;
           return (
             <li key={item.id}>
               <Card variant="glass">
-                <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-                  <div className="min-w-0 space-y-1">
-                    <p className="type-title">
-                      {submissionNameOf(item.payload) ?? tRow('unnamed')}
-                    </p>
-                    <p className="text-sm text-foreground-muted">
-                      {item.status === 'needs_info'
-                        ? t('needsInfo')
-                        : awaitingEmail
-                          ? t('awaitingEmail')
-                          : t('inReview')}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
+                <CardContent className="space-y-4 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <p className="type-title">
+                        {submissionNameOf(item.payload) ?? tRow('unnamed')}
+                      </p>
+                      <p className="text-sm text-foreground-muted">
+                        {item.status === 'needs_info'
+                          ? t('needsInfo')
+                          : awaitingEmail
+                            ? email === undefined
+                              ? t('awaitingEmail')
+                              : t.rich('awaitingEmailTo', { email, strong: emphasised })
+                            : t('inReview')}
+                      </p>
+                    </div>
                     <Badge size="sm" tone={item.status === 'needs_info' ? 'danger' : 'warning'}>
                       {tRow(`status.${item.status}`)}
                     </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button asChild size="sm">
                       <Link href={href as Route}>
-                        {item.kind === 'add' && item.businessId !== null
-                          ? t('continueSetup')
-                          : t('viewSubmission')}
+                        {hasListing ? t('continueSetup') : t('viewSubmission')}
                       </Link>
                     </Button>
+                    {item.status === 'pending' && awaitingEmail ? (
+                      <form action={resendSubmissionLinkAction}>
+                        <CsrfField />
+                        <input type="hidden" name="submissionId" value={item.id} />
+                        <input type="hidden" name="from" value="home" />
+                        <Button type="submit" size="sm" variant="secondary">
+                          {tRow('resend')}
+                        </Button>
+                      </form>
+                    ) : null}
+                    <form action={withdrawSubmissionAction}>
+                      <CsrfField />
+                      <input type="hidden" name="submissionId" value={item.id} />
+                      <input type="hidden" name="from" value="home" />
+                      <Button type="submit" size="sm" variant="ghost">
+                        {tRow('withdraw')}
+                      </Button>
+                    </form>
                   </div>
+                  <p className="text-xs text-foreground-muted">{tRow('withdrawHint')}</p>
                 </CardContent>
               </Card>
             </li>

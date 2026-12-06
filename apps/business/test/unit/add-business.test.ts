@@ -25,7 +25,8 @@ vi.mock('@/lib/server/api-client', async () => {
   return { ...actual, apiFetch };
 });
 
-const { addBusinessAction } = await import('@/actions/submission.actions');
+const { addBusinessAction, withdrawSubmissionAction } =
+  await import('@/actions/submission.actions');
 const { ApiError } = await import('@/lib/server/api-client');
 const { addressQuery, controlFor, normalisePhone, normaliseWebsite, parsePin } =
   await import('@/lib/add-business-form');
@@ -218,6 +219,38 @@ describe('addBusinessAction', () => {
     for (const control of ['name', 'contactEmail', 'phone', 'categoryIds', 'line1', 'country']) {
       expect(controls).toContain(control);
     }
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('withdrawSubmissionAction (prod, 2026-12-06)', () => {
+  const id = '34836353-530a-4c01-a518-a20f707d57a7';
+
+  beforeEach(() => {
+    apiFetch.mockReset();
+  });
+
+  it('deletes the submission and lands back on the home it was pressed on', async () => {
+    apiFetch.mockResolvedValueOnce({ id, status: 'withdrawn' });
+    await expect(
+      withdrawSubmissionAction(formOf({ submissionId: id, from: 'home' })),
+    ).rejects.toMatchObject({ digest: expect.stringContaining('/?withdrawn=1') });
+    expect(apiFetch).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'DELETE', path: `/businesses/submissions/${id}` }),
+    );
+  });
+
+  it('says it failed, on My submissions, when the API refuses', async () => {
+    apiFetch.mockRejectedValueOnce(new Error('decided'));
+    await expect(withdrawSubmissionAction(formOf({ submissionId: id }))).rejects.toMatchObject({
+      digest: expect.stringContaining('/start?withdrawn=0'),
+    });
+  });
+
+  it('sends nothing for an id that is not one', async () => {
+    await expect(withdrawSubmissionAction(formOf({ submissionId: '../me' }))).rejects.toMatchObject(
+      { digest: expect.stringContaining('withdrawn=0') },
+    );
     expect(apiFetch).not.toHaveBeenCalled();
   });
 });
