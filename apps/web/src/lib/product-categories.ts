@@ -48,17 +48,33 @@ export {
 
 /** A root's icon by slug; anything unknown draws the grid. Presentation only. */
 const ROOT_ICONS: Readonly<Record<string, IconName>> = {
-  'events-venues': 'party-popper',
+  // TASK-273b: one per root, the Yelp group each mirrors.
   'sports-recreation': 'trophy',
-  'hotels-lodging': 'bed-double',
-  'food-drink': 'utensils',
+  'arts-experiences': 'drama',
+  automotive: 'car',
+  'beauty-spas': 'sparkles',
+  bicycles: 'bike',
+  education: 'graduation-cap',
+  'events-venues': 'party-popper',
+  'financial-services': 'banknote',
+  'food-drink': 'croissant',
   'coffee-tea': 'coffee',
-  'flowers-gifts': 'flower-2',
-  'arts-experiences': 'palette',
-  'fashion-accessories': 'shirt',
-  // TASK-273: Yelp's groups; the rest take the grid until the kit has icons for them.
+  'health-medical': 'stethoscope',
+  'home-services': 'house',
+  'hotels-lodging': 'bed-double',
+  'local-flavor': 'map-pin',
+  'local-services': 'wrench',
+  'mass-media': 'newspaper',
+  nightlife: 'martini',
+  pets: 'paw-print',
+  'professional-services': 'briefcase',
+  'public-services-government': 'landmark',
+  'real-estate': 'key-round',
+  'religious-organizations': 'church',
   restaurants: 'utensils',
   shopping: 'shopping-bag',
+  'fashion-accessories': 'shirt',
+  'flowers-gifts': 'flower-2',
 };
 
 export function categoryIconOf(slug: string): IconName {

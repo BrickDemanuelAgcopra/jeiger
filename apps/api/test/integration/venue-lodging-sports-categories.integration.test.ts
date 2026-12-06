@@ -16,7 +16,12 @@ import {
   VENUE_LODGING_SPORTS_CATEGORIES,
   VenueLodgingSportsCategories1789012790000,
 } from '../../src/migrations/1789012790000-VenueLodgingSportsCategories.js';
+import { YELP_ROOT_RENAMES } from '../../src/migrations/1789017600000-YelpRootNames.js';
 import { applyFullSchema } from './support/full-schema.js';
+
+/** A root's name after TASK-273b gave the roots Yelp's group names. */
+const rootName = (root: { readonly slug: string; readonly name: string }): string =>
+  YELP_ROOT_RENAMES.find((rename) => rename.slug === root.slug)?.to ?? root.name;
 
 describe('VenueLodgingSportsCategories', () => {
   let dataSource: DataSource;
@@ -82,12 +87,12 @@ describe('VenueLodgingSportsCategories', () => {
     )) as { slug: string }[];
     const slugs = new Set(rows.map((row) => row.slug));
     return VENUE_LODGING_SPORTS_CATEGORIES.filter((root) => slugs.has(root.slug))
-      .map((root) => `${root.slug}=${root.name}`)
+      .map((root) => `${root.slug}=${rootName(root)}`)
       .toSorted();
   }
 
   const EXPECTED = VENUE_LODGING_SPORTS_CATEGORIES.flatMap((root) =>
-    [`${root.slug}=${root.name}`].concat(
+    [`${root.slug}=${rootName(root)}`].concat(
       root.children.map((child) => `${root.slug}/${child.slug}=${child.name}`),
     ),
   ).toSorted();

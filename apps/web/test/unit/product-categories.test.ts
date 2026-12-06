@@ -10,6 +10,7 @@ import type { Category } from '@jeiger/contracts';
 
 import {
   categoryHref,
+  categoryIconOf,
   featuredRoots,
   productCategoryTree,
   sectionGroupsOf,
@@ -149,5 +150,44 @@ describe('the home page sections (TASK-250b)', () => {
       sectionGroupsOf(tree, selectedCategory(tree, 'sports-recreation', 'tennis-courts')),
     ).toEqual([]);
     expect(sectionGroupsOf(tree, selectedCategory(tree, 'events-venues', undefined))).toEqual([]);
+  });
+});
+
+// TASK-273b: every root the Yelp tree makes has its own icon from the kit.
+describe('the root icons', () => {
+  const ROOTS = [
+    'sports-recreation',
+    'arts-experiences',
+    'automotive',
+    'beauty-spas',
+    'bicycles',
+    'education',
+    'events-venues',
+    'financial-services',
+    'food-drink',
+    'coffee-tea',
+    'health-medical',
+    'home-services',
+    'hotels-lodging',
+    'local-flavor',
+    'local-services',
+    'mass-media',
+    'nightlife',
+    'pets',
+    'professional-services',
+    'public-services-government',
+    'real-estate',
+    'religious-organizations',
+    'restaurants',
+    'shopping',
+    'fashion-accessories',
+    'flowers-gifts',
+  ];
+
+  // `IconName` already holds every value to the kit's set at compile time.
+  it('gives every root its own icon, never the grid', () => {
+    for (const slug of ROOTS) expect(categoryIconOf(slug), slug).not.toBe('layout-grid');
+    expect(new Set(ROOTS.map(categoryIconOf)).size).toBe(ROOTS.length);
+    expect(categoryIconOf('not-a-root')).toBe('layout-grid');
   });
 });

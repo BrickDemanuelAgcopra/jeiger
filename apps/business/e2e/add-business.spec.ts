@@ -74,7 +74,7 @@ test.beforeEach(() => {
 
 /*
  * TASK-273: the tree mirrors Yelp's list, so the form folds each root and
- * searches by path ("Hotels & Lodging › Hotels"). Yelp also files Hotels under
+ * searches by path ("Hotels & Travel › Hotels"). Yelp also files Hotels under
  * Event Planning, so a kind is picked by its path, never its bare name.
  */
 async function pick(form: Locator, search: string, path: string): Promise<void> {
@@ -119,16 +119,16 @@ test('the new categories are drawn, folded under their roots', async ({ page }) 
 
   const form = page.getByTestId('add-business-form');
   const groups: Record<string, readonly string[]> = {
-    'Hotels & Lodging': ['Hotels & Lodging', 'Hotels', 'Beach Resorts'],
-    'Events & Venues': [
-      'Events & Venues',
+    'Hotels & Travel': ['Hotels & Travel', 'Hotels', 'Beach Resorts'],
+    'Event Planning & Services': [
+      'Event Planning & Services',
       'Conference Facilities',
       'Event Venues',
       'Banquet Halls',
       'Party Planners',
     ],
-    'Sports & Recreation': [
-      'Sports & Recreation',
+    'Active Life': [
+      'Active Life',
       'Sports Clubs',
       'Tennis Courts',
       'Recreation Centers',
@@ -160,29 +160,31 @@ test('categories stop at the listing cap, and the primary is one of them (TASK-2
   const form = page.getByTestId('add-business-form');
   await expect(form.getByText('Pick up to 3', { exact: false })).toBeVisible();
   // In order: the first ticked is the default primary.
-  await pick(form, 'lodging hotels', 'Hotels & Lodging › Hotels');
-  await pick(form, 'beach resorts', 'Hotels & Lodging › Beach Resorts');
-  await pick(form, 'event venues', 'Events & Venues › Event Venues');
+  await pick(form, 'travel hotels', 'Hotels & Travel › Hotels');
+  await pick(form, 'beach resorts', 'Hotels & Travel › Beach Resorts');
+  await pick(form, 'event venues', 'Event Planning & Services › Event Venues');
   await expect(form.getByTestId('category-count')).toContainText('3 of 3 chosen');
   await form.getByLabel('Find a category', { exact: true }).fill('banquet');
   const banquet = form.getByRole('checkbox', {
-    name: 'Events & Venues › Banquet Halls',
+    name: 'Event Planning & Services › Banquet Halls',
     exact: true,
   });
   await expect(banquet).toBeDisabled();
 
   const primary = form.getByLabel('Primary category', { exact: true });
   await expect(primary.locator('option')).toHaveText([
-    'Hotels & Lodging › Hotels',
-    'Hotels & Lodging › Beach Resorts',
-    'Events & Venues › Event Venues',
+    'Hotels & Travel › Hotels',
+    'Hotels & Travel › Beach Resorts',
+    'Event Planning & Services › Event Venues',
   ]);
-  await primary.selectOption({ label: 'Events & Venues › Event Venues' });
+  await primary.selectOption({ label: 'Event Planning & Services › Event Venues' });
 
-  await form.getByRole('button', { name: 'Remove Hotels & Lodging › Hotels', exact: true }).click();
+  await form.getByRole('button', { name: 'Remove Hotels & Travel › Hotels', exact: true }).click();
   await expect(banquet).toBeEnabled();
   await expect(primary).toHaveValue(/[0-9a-f-]{36}/u);
-  await expect(primary.locator('option:checked')).toHaveText('Events & Venues › Event Venues');
+  await expect(primary.locator('option:checked')).toHaveText(
+    'Event Planning & Services › Event Venues',
+  );
 });
 
 test('typed the way people type, it is sent and stored in the strict shape', async ({
@@ -198,7 +200,7 @@ test('typed the way people type, it is sent and stored in the strict shape', asy
   const last = testInfo.project.name === 'webkit' ? '0124' : '0123';
   await form.getByLabel('Phone').fill(`(415) 555-${last}`);
   await form.getByLabel('Website').fill('example.com');
-  await pick(form, 'lodging hotels', 'Hotels & Lodging › Hotels');
+  await pick(form, 'travel hotels', 'Hotels & Travel › Hotels');
   await form.getByLabel('Street address').fill('1 Market Street');
   await form.getByLabel('Town or city').fill('San Francisco');
   await form.getByLabel('Country').selectOption('US');
@@ -240,7 +242,7 @@ test('with no pin and no geocoder, the field says what to do and nothing typed i
   const form = page.getByTestId('add-business-form');
   await form.getByLabel('Business name').fill(name);
   await form.getByLabel('Public email').fill(owner!.email);
-  await pick(form, 'tennis courts', 'Sports & Recreation › Tennis Courts');
+  await pick(form, 'tennis courts', 'Active Life › Tennis Courts');
   await form.getByLabel('Street address').fill('200 Court Lane');
   await form.getByLabel('Country').selectOption('US');
   await form.getByRole('button', { name: 'Add a business' }).click();
@@ -249,7 +251,7 @@ test('with no pin and no geocoder, the field says what to do and nothing typed i
   await expect(form.getByLabel('Business name')).toHaveValue(name);
   await expect(form.getByLabel('Street address')).toHaveValue('200 Court Lane');
   await expect(
-    form.getByRole('button', { name: 'Remove Sports & Recreation › Tennis Courts', exact: true }),
+    form.getByRole('button', { name: 'Remove Active Life › Tennis Courts', exact: true }),
   ).toBeVisible();
   expect((await addSubmissionsBy(owner!.userId)).some((row) => row.payload.name === name)).toBe(
     false,

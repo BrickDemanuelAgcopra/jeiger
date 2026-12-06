@@ -69,7 +69,7 @@ export interface LaunchMerchant {
 
 export const LAUNCH_CATEGORIES = {
   'food-drink': {
-    name: 'Food & Drink',
+    name: 'Food',
     subcategories: {
       bakeries: 'Bakeries',
       restaurants: 'Restaurants',
@@ -87,7 +87,7 @@ export const LAUNCH_CATEGORIES = {
     subcategories: { florists: 'Florists', 'gift-shops': 'Gift shops' },
   },
   'arts-experiences': {
-    name: 'Arts & Experiences',
+    name: 'Arts & Entertainment',
     subcategories: { 'workshops-classes': 'Workshops & classes', galleries: 'Galleries' },
   },
   'fashion-accessories': {
@@ -100,9 +100,12 @@ export const LAUNCH_CATEGORIES = {
    * business roots `VenueLodgingSportsCategories` made (TASK-195b), so a
    * listing files itself under the root that already exists; the product tree
    * gets roots of the same slugs under the names below.
+   *
+   * TASK-273b: every root that is a Yelp group carries Yelp's name
+   * (`1789017600000-YelpRootNames`).
    */
   'events-venues': {
-    name: 'Venues & Spaces',
+    name: 'Event Planning & Services',
     subcategories: {
       'function-rooms': 'Function rooms',
       'banquet-halls': 'Banquet halls',
@@ -110,7 +113,7 @@ export const LAUNCH_CATEGORIES = {
     },
   },
   'sports-recreation': {
-    name: 'Sports & Courts',
+    name: 'Active Life',
     subcategories: {
       'basketball-courts': 'Basketball courts',
       'tennis-courts': 'Tennis courts',
