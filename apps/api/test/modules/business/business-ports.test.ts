@@ -198,6 +198,8 @@ describe('ServiceProvidersSource', () => {
       businessId: BUSINESS,
       name: "Joe's Bakery",
       published: true,
+      // TASK-268: a listing waiting for review may set up add-ons.
+      pendingReview: false,
       ownerUserId: OWNER,
       categoryIds: ['plumbing', 'heating'],
       coordinates: { latitude: 1, longitude: 2 },
