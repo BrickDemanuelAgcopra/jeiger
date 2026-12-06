@@ -17,6 +17,10 @@
  * 2. **No pin, and no geocoder** (`geo.geocoder_provider = none`, the shipped
  *    value): the Map location field says what to do, everything typed is still
  *    there, nothing is stored; pasting the numbers then sends it.
+ *
+ * TASK-266 (PRD §12 q1482): sending it lands on the new listing's own
+ * dashboard, where "What happens next" says what is left; the listing exists
+ * already, `pending` (hidden) and owned by the person who added it.
  */
 
 import { expect, test } from '@playwright/test';
@@ -119,10 +123,17 @@ test('typed the way people type, it is sent and stored in the strict shape', asy
     );
   await form.getByRole('button', { name: 'Add a business' }).click();
 
-  await expect(form.getByText(/Sent for review/u)).toBeVisible({ timeout: 30_000 });
+  await page.waitForURL(/\/b\/[0-9a-f-]{36}\?added=1$/u, { timeout: 30_000 });
+  const steps = page.getByTestId('next-steps').filter({ visible: true });
+  await expect(steps.getByText(/Your business is added/u)).toBeVisible();
+  await expect(steps.getByText('Confirm the public email', { exact: false })).toBeVisible();
+  await expect(steps.getByRole('link', { name: 'Opening hours' })).toBeVisible();
 
   const stored = (await addSubmissionsBy(owner!.userId)).find((row) => row.payload.name === name);
   expect(stored?.status).toBe('pending');
+  expect(stored?.businessStatus).toBe('pending');
+  expect(stored?.ownerUserId).toBe(owner!.userId);
+  expect(page.url()).toContain(`/b/${stored?.businessId}`);
   expect(stored?.payload.phone).toBe(`+1415555${last}`);
   expect(stored?.payload.website).toBe('https://example.com');
   expect(stored?.payload.categoryIds).toEqual([hotelsId]);
@@ -159,7 +170,7 @@ test('with no pin and no geocoder, the field says what to do and nothing typed i
   const latitude = Number((40.7128 + offset(testInfo.project.name)).toFixed(4));
   await form.getByLabel('Map location').fill(`${latitude}, -74.0060`);
   await form.getByRole('button', { name: 'Add a business' }).click();
-  await expect(form.getByText(/Sent for review/u)).toBeVisible({ timeout: 30_000 });
+  await page.waitForURL(/\/b\/[0-9a-f-]{36}\?added=1$/u, { timeout: 30_000 });
   const stored = (await addSubmissionsBy(owner!.userId)).find((row) => row.payload.name === name);
   expect(stored?.payload.coordinates).toEqual({ latitude, longitude: -74.006 });
 });

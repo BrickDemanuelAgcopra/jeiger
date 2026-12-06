@@ -49,8 +49,10 @@ const METHOD_NAMES = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'ALL', 'OPTIONS',
 const DELIBERATE: Readonly<Record<string, string>> = {
   'GET businesses/:p':
     'The listing itself. The same projection either way, so the public route ' +
-    'winning costs the dashboard nothing.',
-  'GET businesses/:p/hours': 'The schedule. Identical for an owner and a visitor.',
+    'winning costs the dashboard nothing — and it admits an editor of a listing ' +
+    'that is not live yet (TASK-266).',
+  'GET businesses/:p/hours':
+    'The schedule. Identical for an owner and a visitor; an editor reads a pending one (TASK-266).',
   'GET groups/:p/questions': 'The membership questions, which carry no answers — the private half.',
 };
 

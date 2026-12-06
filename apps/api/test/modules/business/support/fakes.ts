@@ -121,7 +121,14 @@ export class FakeBusinessStore {
   readonly closures = new Map<string, BusinessClosureRow>();
   readonly pins = new Map<string, { latitude: number; longitude: number } | null>();
   /** Every listing the duplicate-detection candidate query would return. */
-  duplicateRows: { id: string; name: string; coordinates: unknown; phone: string | null }[] = [];
+  duplicateRows: {
+    id: string;
+    name: string;
+    coordinates: unknown;
+    phone: string | null;
+    /** Defaults to `published`; TASK-266 tests a `pending` one. */
+    status?: string;
+  }[] = [];
   /** Venue-search hits, before eligibility filters them. */
   venueRows: Record<string, unknown>[] = [];
 
@@ -513,9 +520,9 @@ export class FakeBusinessStore {
   /* ------------------------------------------------- duplicates and venues */
 
   async duplicateCandidates(): Promise<
-    { id: string; name: string; coordinates: unknown; phone: string | null }[]
+    { id: string; name: string; coordinates: unknown; phone: string | null; status: string }[]
   > {
-    return this.duplicateRows;
+    return this.duplicateRows.map((row) => ({ ...row, status: row.status ?? 'published' }));
   }
 
   /** Every venue query, so a test can tell the index path from the fallback. */

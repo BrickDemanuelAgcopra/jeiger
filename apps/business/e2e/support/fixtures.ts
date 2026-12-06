@@ -4615,6 +4615,10 @@ export interface StoredAddSubmission {
     readonly coordinates: { readonly latitude: number; readonly longitude: number };
     readonly address: { readonly country: string };
   };
+  /** TASK-266: the listing the add created at intake, and its state. */
+  readonly businessId: string | null;
+  readonly businessStatus: string | null;
+  readonly ownerUserId: string | null;
 }
 
 /** What `POST /businesses/submissions` stored for this account's adds, oldest first. */
@@ -4624,12 +4628,23 @@ export async function addSubmissionsBy(userId: string): Promise<readonly StoredA
     const { rows } = await client.query<{
       status: string;
       payload_json: StoredAddSubmission['payload'];
+      business_id: string | null;
+      business_status: string | null;
+      owner_user_id: string | null;
     }>(
-      `SELECT status, payload_json FROM business_submissions
-        WHERE submitted_by = $1 AND kind = 'add' ORDER BY created_at`,
+      `SELECT s.status, s.payload_json, s.business_id,
+              b.status AS business_status, b.owner_user_id
+         FROM business_submissions s LEFT JOIN businesses b ON b.id = s.business_id
+        WHERE s.submitted_by = $1 AND s.kind = 'add' ORDER BY s.created_at`,
       [userId],
     );
-    return rows.map((row) => ({ status: row.status, payload: row.payload_json }));
+    return rows.map((row) => ({
+      status: row.status,
+      payload: row.payload_json,
+      businessId: row.business_id,
+      businessStatus: row.business_status,
+      ownerUserId: row.owner_user_id,
+    }));
   } finally {
     await client.end();
   }

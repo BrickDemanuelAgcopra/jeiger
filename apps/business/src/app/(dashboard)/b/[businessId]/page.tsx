@@ -24,9 +24,10 @@ import { getTranslations } from 'next-intl/server';
 import { glassFrames } from '@jeiger/ui';
 
 import { glassAs } from '@/components/glass';
+import { addSubmissionOf, NextSteps } from '@/components/onboarding/next-steps';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { can } from '@/lib/membership';
-import { businessDetail } from '@/lib/server/business';
+import { businessDetail, mySubmissions } from '@/lib/server/business';
 import { inbox } from '@/lib/server/inbox';
 import { membership } from '@/lib/server/memberships';
 import { products } from '@/lib/server/products';
@@ -39,22 +40,26 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function OverviewPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ businessId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const { businessId } = await params;
+  const [{ businessId }, query] = await Promise.all([params, searchParams]);
   const [mine, t] = await Promise.all([membership(businessId), getTranslations()]);
   if (mine === undefined) notFound();
 
   const mayManageProducts = can(mine, 'permission.product.manage');
   const mayWorkInbox = can(mine, 'permission.inbox.manage');
 
-  const [detail, productPage, threads, summary] = await Promise.all([
+  const [detail, productPage, threads, summary, submissions] = await Promise.all([
     businessDetail(businessId),
     // Only read what this member may see — see the header.
     mayManageProducts ? products(businessId, { limit: 1 }) : Promise.resolve(undefined),
     mayWorkInbox ? inbox(businessId, { status: 'new', limit: 1 }) : Promise.resolve(undefined),
     reviewSummary(businessId),
+    // The submission that made a not-yet-live listing, for its next steps.
+    mine.status === 'published' ? Promise.resolve(undefined) : mySubmissions(),
   ]);
 
   return (
@@ -68,6 +73,21 @@ export default async function OverviewPage({
           {t('overview.notLive')}
         </output>
       )}
+
+      {/* TASK-266: a listing waiting for review says what happens next. */}
+      {mine.status === 'pending' || mine.status === 'rejected' ? (
+        <NextSteps
+          businessId={businessId}
+          status={mine.status}
+          submission={
+            submissions?.ok === true
+              ? addSubmissionOf(submissions.data.items, businessId)
+              : undefined
+          }
+          justAdded={query['added'] === '1'}
+          resent={query['resent'] === '1' ? 'sent' : query['resent'] === '0' ? 'failed' : null}
+        />
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Panel title={t('overview.hours')}>

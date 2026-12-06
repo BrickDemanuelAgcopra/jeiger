@@ -15,6 +15,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
+  PUBLIC_BUSINESS_STATUSES,
   teeClockMinutes,
   teeClockOf,
   venueBookingModelOf,
@@ -246,7 +247,15 @@ export class TeeSheetsService {
         [businessId, venueTypeId],
       ),
     ]);
-    if (business === undefined || offer.length === 0) return undefined;
+    // TASK-266: a listing that is not live (an add's `pending` row) sells no
+    // tee times, and its public tee-time read answers nothing.
+    if (
+      business === undefined ||
+      offer.length === 0 ||
+      !PUBLIC_BUSINESS_STATUSES.includes(business.status)
+    ) {
+      return undefined;
+    }
     const currency = (business.venuePricing as { currency?: unknown } | null | undefined)?.currency;
     const cutoff = offer[0]?.cancel_cutoff_hours;
     return {

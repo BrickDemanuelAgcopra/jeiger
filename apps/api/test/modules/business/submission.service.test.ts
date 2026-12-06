@@ -413,20 +413,82 @@ describe('add-a-business and the duplicate-detection engine', () => {
     expect(submission.duplicateScore).toBeGreaterThan(0);
   });
 
-  it('creates a published listing on approval and makes the submitter its owner', async () => {
+  it('creates a hidden, pending listing at submission and makes the submitter its owner (TASK-266)', async () => {
+    const harness = build();
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+
+    expect(submission.businessId).not.toBeNull();
+    const created = harness.store.businesses.get(submission.businessId as string);
+    expect(created).toMatchObject({ name: "Joe's Bakery", status: 'pending' });
+    expect(created?.ownerUserId).toBe(CLAIMANT);
+    expect(harness.rbac.grants).toEqual([
+      { userId: CLAIMANT, role: 'business.owner', scopeId: submission.businessId },
+    ]);
+  });
+
+  it('publishes that same listing on approval, with what its owner prepared meanwhile', async () => {
     const harness = build();
     const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
     await harness.submissions.verifyEmail(verifyToken as string);
+    const before = harness.store.businesses.size;
 
     const decided = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
 
-    expect(decided.businessId).not.toBeNull();
+    expect(decided.businessId).toBe(submission.businessId);
+    expect(harness.store.businesses.size).toBe(before);
+    expect(harness.store.businesses.get(submission.businessId as string)?.status).toBe('published');
+    // The owner was granted once, at submission — not again at approval.
+    expect(harness.rbac.grants).toHaveLength(1);
+  });
+
+  it('leaves a rejected add hidden as `rejected`, never published', async () => {
+    const harness = build();
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+
+    await harness.submissions.decide(submission.id, { status: 'rejected', note: 'No' }, ADMIN);
+
+    expect(harness.store.businesses.get(submission.businessId as string)?.status).toBe('rejected');
+  });
+
+  it('leaves a withdrawn add hidden as `rejected`', async () => {
+    const harness = build();
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+
+    await harness.submissions.withdraw(submission.id, CLAIMANT);
+
+    expect(harness.store.businesses.get(submission.businessId as string)?.status).toBe('rejected');
+  });
+
+  it('still creates the listing on approval for a submission made before TASK-266', async () => {
+    const harness = build();
+    const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+    // As a row from before the change: no listing yet.
+    harness.store.businesses.delete(submission.businessId as string);
+    await harness.store.updateSubmission(submission.id, { businessId: null });
+
+    const decided = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
     const created = harness.store.businesses.get(decided.businessId as string);
     expect(created).toMatchObject({ name: "Joe's Bakery", status: 'published' });
     expect(created?.ownerUserId).toBe(CLAIMANT);
-    expect(harness.rbac.grants).toEqual([
-      { userId: CLAIMANT, role: 'business.owner', scopeId: decided.businessId },
-    ]);
+  });
+
+  it('never names another person’s unreviewed listing in a refusal; the reviewer sees the match', async () => {
+    const harness = build();
+    harness.store.duplicateRows = [
+      {
+        id: BUSINESS,
+        name: "Joe's Bakery Ltd.",
+        coordinates: SHOREDITCH,
+        phone: null,
+        status: 'pending',
+      },
+    ];
+
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+    expect(submission.status).toBe('pending');
+    expect(submission.duplicateOfId).toBe(BUSINESS);
   });
 });
 

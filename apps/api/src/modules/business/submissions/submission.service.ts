@@ -185,9 +185,36 @@ export class SubmissionService {
         : undefined;
     const ttlHours = await this.config.get('business.submission_verify_ttl_hours', context);
 
+    /*
+     * TASK-266 (PRD §12 q1482, owner 2026-12-05): an `add` creates its listing
+     * now, `pending` and owned by the submitter, so the merchant goes straight
+     * to its dashboard and prepares hours, products and photos while it waits.
+     * `pending` is outside `PUBLIC_BUSINESS_STATUSES`, so nobody else sees it;
+     * approval publishes this row rather than creating one.
+     */
+    const draft =
+      payload.kind === 'add'
+        ? await this.businesses.create(
+            {
+              name: payload.name,
+              categoryIds: payload.categoryIds,
+              address: payload.address,
+              coordinates: payload.coordinates,
+              locationId: payload.locationId ?? null,
+              phone: payload.phone ?? null,
+              website: payload.website ?? null,
+              email: payload.contactEmail,
+              ownerUserId: submittedBy,
+              status: 'pending',
+            },
+            submittedBy,
+          )
+        : undefined;
+    if (draft !== undefined) await this.grantOwner(draft.id, submittedBy, submittedBy);
+
     const submission = await this.store.insertSubmission({
       kind: payload.kind,
-      businessId,
+      businessId: draft?.id ?? businessId,
       submittedBy,
       status: 'pending',
       payload,
@@ -397,6 +424,12 @@ export class SubmissionService {
           ? await this.applyApproval(submission, decision, actorId, manager)
           : { businessId: submission.businessId, claimedBy: null as string | null };
 
+      // TASK-266: a rejected `add` leaves its pending listing `rejected` —
+      // still hidden, still its owner's to look at, never published.
+      if (decision.status === 'rejected') {
+        await this.closeDraft(submission, manager);
+      }
+
       const patch: Partial<BusinessSubmissionRow> = {
         status: decision.status,
         decisionNote: decision.note ?? null,
@@ -533,6 +566,18 @@ export class SubmissionService {
 
     switch (payload.kind) {
       case 'add': {
+        // TASK-266: the listing was created `pending` at intake. Approval
+        // publishes that row, with whatever its owner prepared meanwhile.
+        if (submission.businessId !== null) {
+          const existing = await this.store.findById(submission.businessId, manager);
+          if (existing === undefined) {
+            throw new SubmissionRejectedError('not_found', 'No such business.');
+          }
+          await this.store.update(submission.businessId, { status: 'published' }, manager);
+          return { businessId: submission.businessId, claimedBy: null };
+        }
+
+        // A submission made before TASK-266 has no listing yet.
         const created = await this.businesses.create(
           {
             name: payload.name,
@@ -776,6 +821,7 @@ export class SubmissionService {
       { name: payload.name, coordinates: payload.coordinates, phone: payload.phone ?? null },
       submission.duplicateOfId,
       context,
+      submission.businessId,
     );
 
     return { items, ...recorded };
@@ -809,6 +855,7 @@ export class SubmissionService {
       throw new SubmissionRejectedError('decided', 'That submission has already been decided.');
     }
 
+    await this.closeDraft(submission);
     const row = await this.store.updateSubmission(id, {
       status: 'withdrawn',
       // The CHECK pairs `decided_at` with `approved` and `rejected` only, so a
@@ -859,6 +906,21 @@ export class SubmissionService {
    * the failure mode it leaves is a claim with no grant, which is visible in
    * the dashboard and fixable from `/businesses/:id/team`.
    */
+  /**
+   * A withdrawn or rejected `add` will never go live, so its listing — made
+   * `pending` at intake (TASK-266) — becomes `rejected`. Only while it is
+   * still `pending`: anything else was decided by somebody else.
+   */
+  private async closeDraft(
+    submission: BusinessSubmissionRow,
+    manager?: EntityManager,
+  ): Promise<void> {
+    if (submission.kind !== 'add' || submission.businessId === null) return;
+    const listing = await this.store.findById(submission.businessId, manager);
+    if (listing?.status !== 'pending') return;
+    await this.store.update(submission.businessId, { status: 'rejected' }, manager);
+  }
+
   private async grantOwner(
     businessId: string,
     userId: string,

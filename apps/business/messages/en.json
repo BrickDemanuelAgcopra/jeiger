@@ -5932,5 +5932,31 @@
       "country": "Choose the country.",
       "pin": "We need the map location. Press \"Use my current location\" while at the business, or paste the coordinates or a Google Maps link."
     }
+  },
+  "nextSteps": {
+    "title": "What happens next",
+    "added": "Your business is added. It stays hidden until JEIGER approves it — set it up now so it's ready the moment it goes live.",
+    "waiting": "This listing is hidden until JEIGER approves it. You can keep setting it up meanwhile.",
+    "emailStep": "Confirm the public email",
+    "done": "done",
+    "emailHelp": "We emailed a link to the public email you gave. Open it to confirm the address — nothing goes live without it.",
+    "resend": "Send the link again",
+    "resent": "Sent. Check that inbox.",
+    "resendFailed": "That could not be sent just now. Try again in a minute.",
+    "reviewStep": "JEIGER reviews your listing",
+    "reviewHelp": "A person checks that the business is real and not already listed. You'll see the decision here.",
+    "needsInfo": "JEIGER needs something more before approving it:",
+    "liveStep": "It goes live",
+    "liveHelp": "Once approved, people can find it in search and on its own page on JEIGER.",
+    "prepareTitle": "Get it ready while you wait",
+    "prepare": {
+      "hours": "Opening hours",
+      "photos": "Photos",
+      "products": "Products",
+      "listing": "Listing details"
+    },
+    "rejectedTitle": "This listing was not approved",
+    "rejectedBody": "It stays hidden. The reason, if one was given, is below; My submissions has the full history.",
+    "mySubmissions": "My submissions"
   }
 }

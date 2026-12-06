@@ -24,6 +24,9 @@ import { describe, expect, it } from 'vitest';
 import { BusinessesController } from '../../../src/modules/business/businesses.controller.js';
 import { BusinessRejectedError } from '../../../src/modules/business/listing/business.service.js';
 
+/** A signed-out request: the public routes read `request.user` (TASK-266). */
+const ANON = {} as never;
+
 const businessRow = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'b1',
   slug: 'cafe-luna',
@@ -71,6 +74,7 @@ const controllerWith = (parts: {
   posts?: Record<string, unknown>;
   portfolio?: Record<string, unknown>;
   digests?: Record<string, unknown>;
+  rbac?: Record<string, unknown>;
 }): BusinessesController =>
   new BusinessesController(
     {
@@ -102,6 +106,7 @@ const controllerWith = (parts: {
     // P84b: `null` is what every listing answers until an operator turns
     // `ai_business_digest` on, so it is what the default fixture says.
     { digestFor: async () => null, ...parts.digests } as never,
+    (parts.rbac ?? undefined) as never,
   );
 
 describe('route ordering', () => {
@@ -128,7 +133,7 @@ describe('the public projection', () => {
         },
       },
     });
-    expect((await bookable.get({ idOrSlug: 'b1' } as never)).venueBookable).toBe(false);
+    expect((await bookable.get(ANON, { idOrSlug: 'b1' } as never)).venueBookable).toBe(false);
     expect(asked).toEqual(['b1']);
 
     // A listing nobody marked venue-capable is not asked about at all.
@@ -140,7 +145,7 @@ describe('the public projection', () => {
         },
       },
     });
-    expect((await plain.get({ idOrSlug: 'b1' } as never)).venueBookable).toBe(false);
+    expect((await plain.get(ANON, { idOrSlug: 'b1' } as never)).venueBookable).toBe(false);
   });
 
   // TASK-106o · q1101: the page shows each program's label and reads its
@@ -154,7 +159,7 @@ describe('the public projection', () => {
         certifiedProgramsOf: async (id: string) => (id === 'b1' ? [program] : []),
       },
     });
-    const response = await controller.get({ idOrSlug: 'b1' } as never);
+    const response = await controller.get(ANON, { idOrSlug: 'b1' } as never);
     expect(response.certifiedPrograms).toEqual([program]);
     expect(response.region).toBe('PT');
   });
@@ -164,7 +169,7 @@ describe('the public projection', () => {
       businesses: { getByIdOrSlug: async () => businessRow() },
     });
 
-    const response = await controller.get({ idOrSlug: 'cafe-luna' } as never);
+    const response = await controller.get(ANON, { idOrSlug: 'cafe-luna' } as never);
 
     expect(response.ownerUserId).toBeNull();
     expect(JSON.stringify(response)).not.toContain('u-secret');
@@ -175,7 +180,7 @@ describe('the public projection', () => {
       businesses: { getByIdOrSlug: async () => businessRow() },
     });
 
-    const response = await controller.get({ idOrSlug: 'b1' } as never);
+    const response = await controller.get(ANON, { idOrSlug: 'b1' } as never);
 
     expect(response.categoryIds).toEqual(['c-secondary', 'c-primary']);
     expect(response.primaryCategoryId).toBe('c-primary');
@@ -193,7 +198,7 @@ describe('the public projection', () => {
       },
     });
 
-    expect((await controller.get({ idOrSlug: 'b1' } as never)).primaryCategoryId).toBeNull();
+    expect((await controller.get(ANON, { idOrSlug: 'b1' } as never)).primaryCategoryId).toBeNull();
   });
 
   it('renders every nullable date as an ISO string or null', async () => {
@@ -208,7 +213,7 @@ describe('the public projection', () => {
       },
     });
 
-    const response = await controller.get({ idOrSlug: 'b1' } as never);
+    const response = await controller.get(ANON, { idOrSlug: 'b1' } as never);
 
     expect(response).toMatchObject({
       claimedAt: null,
@@ -224,7 +229,7 @@ describe('the public projection', () => {
       businesses: { getByIdOrSlug: async () => businessRow() },
     });
 
-    const response = await controller.get({ idOrSlug: 'b1' } as never);
+    const response = await controller.get(ANON, { idOrSlug: 'b1' } as never);
 
     expect(response.badges).toEqual(['verified']);
     expect(response.openState).toEqual({ open: true, until: '17:00' });
@@ -248,7 +253,7 @@ describe('the public projection', () => {
       },
     });
 
-    await controller.get({ idOrSlug: 'b1' } as never);
+    await controller.get(ANON, { idOrSlug: 'b1' } as never);
 
     expect(seen[0]?.[1]).toEqual({ region: 'PT', locationId: 'l1' });
   });
@@ -262,9 +267,10 @@ describe('an unpublished listing', () => {
           businesses: { getByIdOrSlug: async () => businessRow({ status }) },
         });
 
-        await expect(controller.get({ idOrSlug: 'b1' } as never), status).rejects.toBeInstanceOf(
-          NotFoundException,
-        );
+        await expect(
+          controller.get(ANON, { idOrSlug: 'b1' } as never),
+          status,
+        ).rejects.toBeInstanceOf(NotFoundException);
       }),
     );
   });
@@ -278,7 +284,7 @@ describe('an unpublished listing', () => {
       },
     });
 
-    await expect(controller.get({ idOrSlug: 'nope' } as never)).rejects.toBeInstanceOf(
+    await expect(controller.get(ANON, { idOrSlug: 'nope' } as never)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -288,7 +294,44 @@ describe('an unpublished listing', () => {
       businesses: { getByIdOrSlug: async () => businessRow({ status: 'pending' }) },
     });
 
-    await expect(controller.schedule({ idOrSlug: 'b1' } as never)).rejects.toBeInstanceOf(
+    await expect(controller.schedule(ANON, { idOrSlug: 'b1' } as never)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+});
+
+/** TASK-266: only `editor` may edit the listing. */
+const onlyEditor = (userId: string, permission: string): boolean =>
+  userId === 'editor' && permission === 'permission.business.edit';
+
+describe('a pending listing its own editor is working on (TASK-266)', () => {
+  const pending = (can: (userId: string, permission: string, scope: string) => boolean) =>
+    controllerWith({
+      businesses: { getByIdOrSlug: async () => businessRow({ status: 'pending' }) },
+      hours: {
+        scheduleOf: async () => ({
+          schedule: { weekly: [], special: [], holidays: [], closures: [] },
+          timezone: 'Europe/Lisbon',
+        }),
+      },
+      rbac: { can: async (u: string, p: string, sc: string) => can(u, p, sc) },
+    });
+  const editor = { user: { id: 'editor' } } as never;
+  const stranger = { user: { id: 'stranger' } } as never;
+  it('reads for an account that may edit it', async () => {
+    await expect(
+      pending(onlyEditor).get(editor, { idOrSlug: 'b1' } as never),
+    ).resolves.toBeTruthy();
+    await expect(
+      pending(onlyEditor).schedule(editor, { idOrSlug: 'b1' } as never),
+    ).resolves.toBeTruthy();
+  });
+
+  it('is still a 404 for anybody else, signed in or not', async () => {
+    await expect(
+      pending(onlyEditor).get(stranger, { idOrSlug: 'b1' } as never),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(pending(onlyEditor).get(ANON, { idOrSlug: 'b1' } as never)).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
@@ -313,7 +356,7 @@ describe('the schedule', () => {
       },
     });
 
-    expect(await controller.schedule({ idOrSlug: 'b1' } as never)).toEqual({
+    expect(await controller.schedule(ANON, { idOrSlug: 'b1' } as never)).toEqual({
       weekly: [{ day: 1, open: '09:00', close: '17:00' }],
       special: [{ date: '2026-12-25', closed: true }],
       holidays: [{ date: '2026-01-01', label: 'New Year' }],

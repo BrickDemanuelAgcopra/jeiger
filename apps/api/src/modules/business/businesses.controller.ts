@@ -18,11 +18,13 @@
  * different question with a different tolerance.
  */
 
-import { Controller, Get, NotFoundException, Param, Query, Req } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Optional, Param, Query, Req } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PUBLIC_BUSINESS_STATUSES, type ConfigContext } from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
+import { RbacService } from '../config/rbac/rbac.service.js';
+import type { RequestWithPrincipal } from '../identity/current-user.decorator.js';
 import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
 import { BusinessBadgeService } from './badges/business-badge.service.js';
 import {
@@ -66,6 +68,11 @@ export class BusinessesController {
     // for a deployment with AI switched off — the same shape, because neither
     // is something a reader could act on.
     private readonly digests: BusinessDigestService,
+    // TASK-266: an add's listing is `pending` from intake, and the dashboard
+    // reads it through the two routes below (the owner's twins are shadowed,
+    // `route-shadowing.e2e.test.ts`). Optional so hand-built test controllers
+    // stay public-only.
+    @Optional() private readonly rbac?: RbacService,
   ) {}
 
   /**
@@ -114,8 +121,11 @@ export class BusinessesController {
   @ApiOperation({ summary: 'One published listing, by id or slug.' })
   @ApiOkResponse({ type: BusinessResponse })
   @ApiNotFoundResponse({ description: 'No such listing, or it is not published.' })
-  async get(@Param() params: BusinessRefParamDto): Promise<BusinessResponse> {
-    const row = await this.published(params.idOrSlug);
+  async get(
+    @Req() request: RequestWithPrincipal,
+    @Param() params: BusinessRefParamDto,
+  ): Promise<BusinessResponse> {
+    const row = await this.published(params.idOrSlug, request.user?.id ?? null);
     return this.project(row);
   }
 
@@ -128,8 +138,11 @@ export class BusinessesController {
   @Public()
   @ApiOperation({ summary: 'The schedule, and whether the listing is open right now.' })
   @ApiOkResponse({ type: ScheduleResponse })
-  async schedule(@Param() params: BusinessRefParamDto): Promise<ScheduleResponse> {
-    const row = await this.published(params.idOrSlug);
+  async schedule(
+    @Req() request: RequestWithPrincipal,
+    @Param() params: BusinessRefParamDto,
+  ): Promise<ScheduleResponse> {
+    const row = await this.published(params.idOrSlug, request.user?.id ?? null);
     const { schedule, timezone } = await this.hours.scheduleOf(row);
     const openState = await this.hours.openState(row);
 
@@ -205,13 +218,24 @@ export class BusinessesController {
     return { items: albums.map(({ album, items }) => toAlbum(album, items)) };
   }
 
-  /** A listing the public may see, or a 404. */
-  private async published(idOrSlug: string): Promise<BusinessRow> {
+  /**
+   * A listing the public may see, or a 404. With `editorId`, also one that
+   * is not live yet when that account may edit it (TASK-266: the owner of a
+   * `pending` add working on it in the dashboard); everyone else still gets
+   * the 404 an unpublished listing should look like from outside.
+   */
+  private async published(idOrSlug: string, editorId: string | null = null): Promise<BusinessRow> {
     const row = await this.businesses.getByIdOrSlug(idOrSlug).catch(() => undefined);
-    if (row === undefined || !PUBLIC_BUSINESS_STATUSES.includes(row.status)) {
-      throw new NotFoundException('No such business.');
+    if (row === undefined) throw new NotFoundException('No such business.');
+    if (PUBLIC_BUSINESS_STATUSES.includes(row.status)) return row;
+    if (
+      editorId !== null &&
+      this.rbac !== undefined &&
+      (await this.rbac.can(editorId, 'permission.business.edit', row.id).catch(() => false))
+    ) {
+      return row;
     }
-    return row;
+    throw new NotFoundException('No such business.');
   }
 
   /**

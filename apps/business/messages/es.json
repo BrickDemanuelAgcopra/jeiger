@@ -5932,5 +5932,31 @@
       "country": "Elige el país.",
       "pin": "Necesitamos la ubicación en el mapa. Pulsa \"Usar mi ubicación actual\" en el negocio, o pega las coordenadas o un enlace de Google Maps."
     }
+  },
+  "nextSteps": {
+    "title": "Qué pasa ahora",
+    "added": "Tu negocio quedó agregado. Permanece oculto hasta que JEIGER lo apruebe: configúralo ahora para que esté listo en cuanto se publique.",
+    "waiting": "Este anuncio está oculto hasta que JEIGER lo apruebe. Mientras tanto puedes seguir configurándolo.",
+    "emailStep": "Confirma el correo público",
+    "done": "hecho",
+    "emailHelp": "Enviamos un enlace al correo público que indicaste. Ábrelo para confirmar la dirección: nada se publica sin eso.",
+    "resend": "Enviar el enlace de nuevo",
+    "resent": "Enviado. Revisa esa bandeja de entrada.",
+    "resendFailed": "No se pudo enviar ahora. Inténtalo en un minuto.",
+    "reviewStep": "JEIGER revisa tu anuncio",
+    "reviewHelp": "Una persona comprueba que el negocio es real y que no está ya publicado. Verás la decisión aquí.",
+    "needsInfo": "JEIGER necesita algo más antes de aprobarlo:",
+    "liveStep": "Se publica",
+    "liveHelp": "Una vez aprobado, la gente podrá encontrarlo en la búsqueda y en su propia página de JEIGER.",
+    "prepareTitle": "Prepáralo mientras esperas",
+    "prepare": {
+      "hours": "Horario",
+      "photos": "Fotos",
+      "products": "Productos",
+      "listing": "Datos del anuncio"
+    },
+    "rejectedTitle": "Este anuncio no fue aprobado",
+    "rejectedBody": "Sigue oculto. El motivo, si se indicó, aparece abajo; Mis solicitudes tiene el historial completo.",
+    "mySubmissions": "Mis solicitudes"
   }
 }

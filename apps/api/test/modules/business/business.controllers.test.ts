@@ -42,6 +42,9 @@ import {
   fakeDataSource,
 } from './support/fakes.js';
 
+/** A signed-out request: the public routes read `request.user` (TASK-266). */
+const ANON = {} as never;
+
 function build() {
   const store = new FakeBusinessStore();
   const config = fakeConfig();
@@ -110,7 +113,7 @@ describe('the public listing route', () => {
       { businessId: BUSINESS, categoryId: RESTAURANT, isPrimary: true } as never,
     ]);
 
-    const body = await controller.get({ idOrSlug: 'joes-bakery' });
+    const body = await controller.get(ANON, { idOrSlug: 'joes-bakery' });
     expect(body).toMatchObject({ id: BUSINESS, name: "Joe's Bakery" });
     expect(body.categoryIds).toEqual([RESTAURANT]);
     expect(body.primaryCategoryId).toBe(RESTAURANT);
@@ -120,7 +123,7 @@ describe('the public listing route', () => {
     const { controller, store } = build();
     store.put(businessRow({ id: BUSINESS, status: 'published' }));
 
-    expect((await controller.get({ idOrSlug: BUSINESS })).id).toBe(BUSINESS);
+    expect((await controller.get(ANON, { idOrSlug: BUSINESS })).id).toBe(BUSINESS);
   });
 
   it.each(['draft', 'pending', 'rejected', 'suspended', 'removed'] as const)(
@@ -129,7 +132,7 @@ describe('the public listing route', () => {
       const { controller, store } = build();
       store.put(businessRow({ id: BUSINESS, slug: 'joes-bakery', status }));
 
-      await expect(controller.get({ idOrSlug: 'joes-bakery' })).rejects.toMatchObject({
+      await expect(controller.get(ANON, { idOrSlug: 'joes-bakery' })).rejects.toMatchObject({
         status: 404,
       });
     },
@@ -137,14 +140,16 @@ describe('the public listing route', () => {
 
   it('answers 404 for a slug nobody ever had', async () => {
     const { controller } = build();
-    await expect(controller.get({ idOrSlug: 'nobody' })).rejects.toMatchObject({ status: 404 });
+    await expect(controller.get(ANON, { idOrSlug: 'nobody' })).rejects.toMatchObject({
+      status: 404,
+    });
   });
 
   it('never carries ownerUserId', async () => {
     const { controller, store } = build();
     store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, claimedAt: new Date() }));
 
-    const body = await controller.get({ idOrSlug: BUSINESS });
+    const body = await controller.get(ANON, { idOrSlug: BUSINESS });
     expect(body.ownerUserId).toBeNull();
     // The badge derived from the claim is still there — the fact is public, the
     // account id is not.
@@ -161,7 +166,7 @@ describe('the public listing route', () => {
       }),
     );
 
-    const body = await controller.get({ idOrSlug: BUSINESS });
+    const body = await controller.get(ANON, { idOrSlug: BUSINESS });
     expect(body.openState).not.toBeNull();
     expect(body.timezone).toBe('Europe/London');
   });
@@ -176,7 +181,7 @@ describe('the public listing route', () => {
       }),
     );
 
-    const schedule = await controller.schedule({ idOrSlug: BUSINESS });
+    const schedule = await controller.schedule(ANON, { idOrSlug: BUSINESS });
     expect(schedule.weekly).toEqual({ '1': [{ opens: '09:00', closes: '17:00' }] });
     expect(schedule.timezone).toBe('Europe/London');
   });

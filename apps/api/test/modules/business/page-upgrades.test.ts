@@ -23,6 +23,9 @@ import type { BusinessRow } from '../../../src/modules/business/entities/busines
 import type { EntitlementContext } from '../../../src/modules/entitlement/can/entitlement-context.js';
 import { PageUpgradesService } from '../../../src/modules/business/page/page-upgrades.service.js';
 
+/** A signed-out request: the public routes read `request.user` (TASK-266). */
+const ANON = {} as never;
+
 const OWNER = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const BUSINESS = 'bbbbbbbb-0000-4000-8000-00000000000b';
 const LOGO = 'mmmmmmmm-0000-4000-8000-00000000000a';
@@ -191,7 +194,7 @@ describe('the public projection — what `branding` actually toggles', () => {
   const WITHHELD = { ...GRANTED, branding: false };
 
   it('draws the logo, the custom CTA and the slideshow when `branding` is granted', async () => {
-    const page = await controllerWith(GRANTED).get({ idOrSlug: 'joes-bakery' } as never);
+    const page = await controllerWith(GRANTED).get(ANON, { idOrSlug: 'joes-bakery' } as never);
 
     expect(page.upgrades.branding).toBe(true);
     expect(page.logoMediaId).toBe(LOGO);
@@ -200,7 +203,7 @@ describe('the public projection — what `branding` actually toggles', () => {
   });
 
   it('draws none of them when it is not — the acceptance, stated plainly', async () => {
-    const page = await controllerWith(WITHHELD).get({ idOrSlug: 'joes-bakery' } as never);
+    const page = await controllerWith(WITHHELD).get(ANON, { idOrSlug: 'joes-bakery' } as never);
 
     expect(page.upgrades.branding).toBe(false);
     expect(page.logoMediaId).toBeNull();
@@ -210,18 +213,20 @@ describe('the public projection — what `branding` actually toggles', () => {
 
   it('keeps the row, so buying the plan again brings the logo back', async () => {
     const listing = row();
-    await controllerWith(WITHHELD, listing).get({ idOrSlug: 'joes-bakery' } as never);
+    await controllerWith(WITHHELD, listing).get(ANON, { idOrSlug: 'joes-bakery' } as never);
 
     // Nothing was cleared on the way past.
     expect(listing.logoMediaId).toBe(LOGO);
     expect(listing.cta).not.toBeNull();
 
-    const again = await controllerWith(GRANTED, listing).get({ idOrSlug: 'joes-bakery' } as never);
+    const again = await controllerWith(GRANTED, listing).get(ANON, {
+      idOrSlug: 'joes-bakery',
+    } as never);
     expect(again.logoMediaId).toBe(LOGO);
   });
 
   it('never leaks the owner onto a public page, upgrades or not', async () => {
-    const page = await controllerWith(GRANTED).get({ idOrSlug: 'joes-bakery' } as never);
+    const page = await controllerWith(GRANTED).get(ANON, { idOrSlug: 'joes-bakery' } as never);
     expect(page.ownerUserId).toBeNull();
   });
 });

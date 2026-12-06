@@ -24,6 +24,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  PUBLIC_BUSINESS_STATUSES,
   scoreBusinessDuplicate,
   strongestDuplicate,
   type ConfigContext,
@@ -91,7 +92,17 @@ export class DuplicateDetectionService {
     const best = strongestDuplicate(subject, candidates, thresholds);
     if (best === undefined) return undefined;
 
-    return { businessId: best.match.id, businessName: best.match.name, score: best.score };
+    /*
+     * TASK-266: an `add` now creates its listing `pending` at intake. Another
+     * person's unreviewed add is not public, so it is never named in a refusal
+     * ("…is already listed here") — the match goes to the reviewer instead.
+     */
+    const score =
+      best.score.verdict === 'duplicate' && !PUBLIC_BUSINESS_STATUSES.includes(best.match.status)
+        ? { ...best.score, verdict: 'review' as const }
+        : best.score;
+
+    return { businessId: best.match.id, businessName: best.match.name, score };
   }
 
   /**
@@ -121,15 +132,19 @@ export class DuplicateDetectionService {
     subject: DuplicateSubject,
     recordedId: string | null,
     context: ConfigContext = {},
+    /** TASK-266: the submission's own pending listing, which matches itself. */
+    ownId: string | null = null,
   ): Promise<DuplicateSuggestion[]> {
     const thresholds = await this.config.get('business.duplicate_thresholds', context);
 
-    const candidates = await this.store.duplicateCandidates(
-      subject,
-      DUPLICATE_CANDIDATE_RADIUS_M,
-      DUPLICATE_CANDIDATE_LIMIT,
-      undefined,
-    );
+    const candidates = (
+      await this.store.duplicateCandidates(
+        subject,
+        DUPLICATE_CANDIDATE_RADIUS_M,
+        DUPLICATE_CANDIDATE_LIMIT,
+        undefined,
+      )
+    ).filter((candidate) => candidate.id !== ownId);
 
     /*
      * `duplicateCandidates` answers name, phone and pin — enough to score, not

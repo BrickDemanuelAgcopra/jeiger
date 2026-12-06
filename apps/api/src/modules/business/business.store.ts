@@ -123,6 +123,8 @@ export interface DuplicateRow {
   readonly name: string;
   readonly coordinates: Coordinates | null;
   readonly phone: string | null;
+  /** TASK-266: a `pending` listing is somebody's unreviewed add, not a public one. */
+  readonly status: BusinessStatus;
 }
 
 interface PinRow {
@@ -437,10 +439,17 @@ export class BusinessStore {
     manager?: EntityManager,
   ): Promise<DuplicateRow[]> {
     const rows = await this.manager(manager).query<
-      { id: string; name: string; phone: string | null; lat: number | null; lon: number | null }[]
+      {
+        id: string;
+        name: string;
+        phone: string | null;
+        lat: number | null;
+        lon: number | null;
+        status: BusinessStatus;
+      }[]
     >(
       `
-      SELECT id, name, phone_e164 AS phone, ST_Y(geom) AS lat, ST_X(geom) AS lon
+      SELECT id, name, phone_e164 AS phone, ST_Y(geom) AS lat, ST_X(geom) AS lon, status
         FROM businesses
        WHERE status <> 'removed'
          AND (
@@ -473,6 +482,7 @@ export class BusinessStore {
       name: row.name,
       phone: row.phone,
       coordinates: toCoordinates(row),
+      status: row.status,
     }));
   }
 

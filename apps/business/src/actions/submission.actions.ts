@@ -96,7 +96,7 @@ export async function addBusinessAction(
   const pin =
     parsePin(field(form, 'pin')) ?? (await geocoded(addressQuery(address), allowed.token));
 
-  return submit(
+  const result = await submit(
     {
       kind: 'add',
       name: field(form, 'name'),
@@ -117,6 +117,15 @@ export async function addBusinessAction(
     allowed.token,
     'Some details need fixing before this can be sent. They are marked below.',
   );
+
+  /*
+   * TASK-266 (PRD §12 q1482): the listing exists now, `pending` and owned by
+   * this account, so the owner goes straight to its dashboard — where the
+   * overview says what happens next — instead of staying on a sent form.
+   */
+  const businessId = result.ok ? result.data.businessId : null;
+  if (businessId !== null) redirect(`/b/${businessId}?added=1` as never);
+  return result;
 }
 
 /**
@@ -129,8 +138,12 @@ export async function addBusinessAction(
  * page words (`?resent=1`, `?resent=0`).
  */
 export async function resendSubmissionLinkAction(form: FormData): Promise<void> {
+  // TASK-266: pressed on a pending listing's overview, it lands back there.
+  const from = field(form, 'businessId');
+  const back =
+    from !== undefined && /^[0-9a-f-]{36}$/iu.test(from) ? `/b/${from}` : ONBOARDING_PATH;
   const allowed = await authoriseAccount(form);
-  if (!allowed.ok) redirect(`${ONBOARDING_PATH}?resent=0` as never);
+  if (!allowed.ok) redirect(`${back}?resent=0` as never);
   const id = field(form, 'submissionId');
   let sent = false;
   if (id !== undefined && /^[0-9a-f-]{36}$/iu.test(id)) {
@@ -146,7 +159,7 @@ export async function resendSubmissionLinkAction(form: FormData): Promise<void> 
       sent = false;
     }
   }
-  redirect(`${ONBOARDING_PATH}?resent=${sent ? '1' : '0'}` as never);
+  redirect(`${back}?resent=${sent ? '1' : '0'}` as never);
 }
 
 /**
