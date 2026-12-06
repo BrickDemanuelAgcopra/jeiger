@@ -8,8 +8,10 @@
  *   reports the outcome. There is no button to press: making somebody click
  *   "confirm" after they already clicked a link in their inbox is a second step
  *   that proves nothing.
- * - **Without one**, right after registering. It says where the email went and
- *   offers to send it again.
+ * - **Without one**, right after registering. It says the email is on its way
+ *   and offers to send it again — with one press when signed in (registering
+ *   signs you in, so the address is never asked for twice, TASK-265), and with
+ *   an address box only for somebody signed out.
  *
  * ## Verifying during a GET, and why that is acceptable here
  *
@@ -31,6 +33,7 @@ import { Button } from '@jeiger/ui';
 import { verifyEmailAction } from '@/actions/auth.actions';
 import { ResendVerification } from '@/components/auth/resend-verification';
 import { csrfToken } from '@/lib/server/csrf';
+import { hasSessionCookie } from '@/lib/server/session';
 import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -43,10 +46,11 @@ export default async function VerifyEmailPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const [t, params, csrf] = await Promise.all([
+  const [t, params, csrf, signedIn] = await Promise.all([
     getTranslations('auth.verifyEmail'),
     searchParams,
     csrfToken(),
+    hasSessionCookie(),
   ]);
 
   const raw = params['token'];
@@ -81,7 +85,8 @@ export default async function VerifyEmailPage({
   return (
     <div className="flex flex-col gap-5">
       <h1 className="type-h2">{t('title')}</h1>
-      <ResendVerification csrf={csrf} />
+      <p className="text-sm">{signedIn ? t('checkInbox') : t('enterAddress')}</p>
+      <ResendVerification csrf={csrf} signedIn={signedIn} />
       {next === AFTER_SIGN_IN ? null : (
         <Button asChild variant="secondary">
           <Link href={next as Route}>{t('continueToNext')}</Link>

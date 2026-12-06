@@ -55,7 +55,7 @@ import { LoginResultSchema, MfaVerifyRequestSchema } from '@jeiger/contracts';
 import { ApiError, apiFetch, CREDENTIAL_TIMEOUT_MS } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CsrfError } from '@/lib/server/csrf';
-import { clearSession, writeSession, type Viewer } from '@/lib/server/session';
+import { accessToken, clearSession, writeSession, type Viewer } from '@/lib/server/session';
 import { CSRF_FIELD } from '@/lib/server/csrf';
 import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
 import {
@@ -382,6 +382,37 @@ export async function resendVerificationAction(
       method: 'POST',
       path: '/auth/verify-email/resend',
       body: parsed.data,
+    });
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'That could not be sent.');
+  }
+}
+
+/**
+ * Send the verification email again to the signed-in account's own address
+ * (`AUTH-3`, TASK-265). Registering signs the visitor in, so the page right
+ * after it must not ask for the address they have just typed: this resends
+ * through `POST /me/account/email/verification`, which knows it. Always 202.
+ */
+export async function resendMyVerificationAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const blocked = await guard(form);
+  if (blocked !== null) return blocked;
+
+  const token = await accessToken();
+  if (token === undefined) {
+    return failure('Sign in again to get a new link.', { code: 'unauthenticated' });
+  }
+
+  try {
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/me/account/email/verification',
+      accessToken: token,
     });
     return success(null);
   } catch (error) {

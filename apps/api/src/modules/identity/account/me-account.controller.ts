@@ -63,6 +63,9 @@ import {
   EmailChangeStartedDto,
   ErasureRequestedDto,
 } from '../dto/account.dto.js';
+import { RequestFingerprint } from '../crypto/request-fingerprint.js';
+import { AcknowledgementDto } from '../dto/auth.dto.js';
+import { EmailVerificationService } from '../email-verification.service.js';
 import { InvalidCredentialsError, type Principal } from '../identity.types.js';
 import { buildRequestContext, type ContextualRequest } from '../request-context.js';
 import { UserStore } from '../user-store.service.js';
@@ -96,7 +99,34 @@ export class MeAccountController {
     private readonly requests: DataRequestService,
     private readonly emailChange: EmailChangeService,
     private readonly users: UserStore,
+    private readonly verification: EmailVerificationService,
+    private readonly fingerprint: RequestFingerprint,
   ) {}
+
+  /*
+   * The signed-in twin of `POST /auth/verify-email/resend`. Somebody who has
+   * just registered is already signed in, so asking them to type the address
+   * they typed a moment ago is a step that proves nothing; this resends to the
+   * account's own address. It answers 202 whatever happened (already verified,
+   * no address) for the same reason the public route does: the outcome is in
+   * the inbox, and the page says so.
+   */
+  @Post('email/verification')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Send another verification link to this account’s own address (AUTH-3).',
+    description:
+      'Sends nothing when the address is already verified or the account has none. Always 202.',
+  })
+  @ApiAcceptedResponse({ type: AcknowledgementDto })
+  async resendVerification(
+    @Req() request: ContextualRequest,
+    @CurrentUser() principal: Principal,
+  ): Promise<AcknowledgementDto> {
+    const user = await this.require(principal);
+    await this.verification.resendTo(user, this.fingerprint.hashIp(request.ip));
+    return { accepted: true };
+  }
 
   @Post('email')
   @HttpCode(HttpStatus.ACCEPTED)

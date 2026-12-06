@@ -34,10 +34,10 @@ function emailLayout(inner: string): string {
 export const BUSINESS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
   'business.submission_verify': {
     email: {
-      subject: 'Confirm this address for {{businessName}}',
+      subject: 'Confirm the business email for {{businessName}}',
       body: emailLayout(`        <mj-text>Someone gave this address while adding or claiming <strong>{{businessName}}</strong> on {{siteName}}.</mj-text>
         <mj-text>Confirming it is what lets a reviewer look at the request. The link works once and expires in {{expiresInHours}} hours.</mj-text>
-        <mj-button href="{{verifyUrl}}">Confirm this address</mj-button>
+        <mj-button href="{{verifyUrl}}">Confirm business email</mj-button>
         <mj-text font-size="13px" mj-class="muted">If this was not you, ignore this message. Nothing happens to any listing until somebody confirms the address and a reviewer approves the request.</mj-text>`),
     },
   },

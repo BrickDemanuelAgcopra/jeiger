@@ -59,6 +59,20 @@ export class EmailVerificationService {
       this.logger.debug('verification resend for an address with no account; answered 202');
       return;
     }
+    await this.resendTo(user, ipHash);
+  }
+
+  /**
+   * Resend to an account already in hand — the public route above after its
+   * lookup, and `POST /me/account/email/verification` for the signed-in
+   * account itself. Sends nothing to an account with no address, one already
+   * verified, or one that is not active.
+   */
+  async resendTo(user: User, ipHash: string | null): Promise<void> {
+    if (user.emailEncrypted === null) {
+      this.logger.debug(`verification resend for user ${user.id} with no address; nothing sent`);
+      return;
+    }
     if (user.emailVerifiedAt !== null) {
       this.logger.debug(`verification resend for already-verified user ${user.id}; nothing sent`);
       return;

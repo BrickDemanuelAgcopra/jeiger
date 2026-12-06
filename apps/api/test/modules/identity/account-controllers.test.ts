@@ -134,6 +134,7 @@ describe('MeAccountController', () => {
       emailChange: {
         request: vi.fn(async () => ({ expiresAt: '2026-09-12T10:00:00.000Z' })),
       },
+      verification: { resendTo: vi.fn(async () => undefined) },
       ...overrides,
     };
 
@@ -143,10 +144,24 @@ describe('MeAccountController', () => {
         services.requests as never,
         services.emailChange as never,
         services.users as never,
+        services.verification as never,
+        { hashIp: () => 'iphash' } as never,
       ),
       services,
     };
   };
+
+  it('resends the verification link to the caller’s own account, without asking for the address', async () => {
+    const { controller, services } = build();
+    const response = await controller.resendVerification(httpRequest, principal);
+
+    expect(services.users.findById).toHaveBeenCalledWith(USER);
+    expect(services.verification.resendTo).toHaveBeenCalledWith(
+      expect.objectContaining({ id: USER }),
+      'iphash',
+    );
+    expect(response).toEqual({ accepted: true });
+  });
 
   it('deletes the caller’s own account and nothing else', async () => {
     const { controller, services } = build();

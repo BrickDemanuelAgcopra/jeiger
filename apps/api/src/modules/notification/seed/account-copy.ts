@@ -56,10 +56,10 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
 
   'account.verification': {
     email: {
-      subject: 'Verify your email address',
+      subject: 'Confirm your email to finish setting up {{siteName}}',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
-        <mj-text>Confirm this address to finish setting up your {{siteName}} account. The link expires in {{expiresInHours}} hours.</mj-text>
-        <mj-button href="{{verifyUrl}}">Verify email</mj-button>
+        <mj-text>Confirm your email to finish setting up your {{siteName}} account. The link expires in {{expiresInHours}} hours.</mj-text>
+        <mj-button href="{{verifyUrl}}">Confirm my email</mj-button>
         <mj-text font-size="13px" mj-class="muted">If you did not create an account, you can ignore this message.</mj-text>`),
     },
   },
@@ -77,7 +77,7 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
     email: {
       subject: 'Confirm your new {{siteName}} email address',
       body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
-        <mj-text>Confirm this address to make it the one you sign in with. The link works once and expires in {{expiresInHours}} hours.</mj-text>
+        <mj-text>Confirm your new email address to start signing in with it. The link works once and expires in {{expiresInHours}} hours.</mj-text>
         <mj-button href="{{confirmUrl}}">Confirm new address</mj-button>
         <mj-text font-size="13px" mj-class="muted">Until you confirm, nothing has changed. If you were not expecting this, ignore the message — someone probably mistyped their own address.</mj-text>`),
     },

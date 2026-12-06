@@ -248,15 +248,15 @@ describe('the PDD §12 pipeline', () => {
     });
 
     // The subject was rendered from the template's Handlebars source…
-    expect(summary?.Subject).toBe('Verify your email address');
+    expect(summary?.Subject).toBe('Confirm your email to finish setting up JEIGER');
 
     const body = await messageBody(summary?.ID ?? '');
     // …the body went through MJML, so it is a real HTML email…
-    expect(body.HTML).toContain('Verify email');
+    expect(body.HTML).toContain('Confirm my email');
     expect(body.HTML).toContain('https://jeiger.com/verify/abc');
     expect(body.HTML).toMatch(/<!doctype html>/iu);
     // …and it carries the plain-text alternative every message gets.
-    expect(body.Text).toContain('Verify email');
+    expect(body.Text).toContain('Confirm my email');
     expect(body.Text).not.toContain('<mj-');
 
     const log = await until(async () => {

@@ -119,8 +119,9 @@
       "failed": "Este enlace ya no es válido. Quien añadió el negocio puede enviar uno nuevo desde su panel de empresa."
     },
     "verifyEmail": {
-      "title": "Verifica tu correo",
-      "sent": "Enviamos un enlace a {email}. Ábrelo para terminar de configurar tu cuenta.",
+      "title": "Confirma tu correo",
+      "checkInbox": "Te enviamos un enlace por correo. Ábrelo para confirmar tu correo y terminar de configurar tu cuenta; no tienes que escribir nada aquí. ¿No llegó? Revisa la carpeta de spam o envíalo de nuevo.",
+      "enterAddress": "Escribe el correo con el que te registraste y te enviaremos un enlace nuevo.",
       "resend": "Enviarlo de nuevo",
       "resending": "Enviando…",
       "resent": "Enviado. Revisa tu bandeja de entrada.",

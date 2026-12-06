@@ -119,8 +119,9 @@
       "failed": "That link is no longer valid. The person who added the listing can send a new one from their business dashboard."
     },
     "verifyEmail": {
-      "title": "Verify your email",
-      "sent": "We've sent a link to {email}. Open it to finish setting up your account.",
+      "title": "Confirm your email",
+      "checkInbox": "We've emailed you a link. Open it to confirm your email and finish setting up your account — you don't need to type anything here. Nothing arrived? Check your spam folder, or send it again.",
+      "enterAddress": "Enter the email you signed up with and we'll send you a new link.",
       "resend": "Send it again",
       "resending": "Sending…",
       "resent": "Sent. Check your inbox.",

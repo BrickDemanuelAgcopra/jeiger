@@ -22162,6 +22162,21 @@
       }
     }
   },
+  "/api/v1/me/account/email/verification": {
+    "post": {
+      "operationId": "MeAccountController_resendVerification_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "202": "application/json:AcknowledgementDto",
+        "401": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/account/erasure": {
     "post": {
       "operationId": "MeAccountController_eraseNow_v1",

@@ -88,6 +88,13 @@ test.describe('register → verify → login → logout', () => {
     // generous bound is the Argon2id hash, not a slow redirect.
     await expect(page).toHaveURL(/\/verify-email/u, { timeout: 60_000 });
 
+    // TASK-265: signed in by registering, so the page never asks for the
+    // address again — it says to open the email and resends with one press.
+    const main = page.getByRole('main').filter({ visible: true });
+    await expect(main.getByText(/We've emailed you a link/u)).toBeVisible();
+    await expect(main.getByLabel('Email address', { exact: true })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Send it again', exact: true })).toBeVisible();
+
     const afterRegister = await context.cookies();
     const access = afterRegister.find((cookie) => cookie.name === 'jg_at');
     const refresh = afterRegister.find((cookie) => cookie.name === 'jg_rt');
