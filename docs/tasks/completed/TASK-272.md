@@ -9,6 +9,7 @@ said the photo was unsaved. The feed (`product-feed.source.ts`) needs `array_len
 approved first photo, so the product could never show a picture.
 
 **Change**
+
 - `actions/product.actions.ts`: `saveProductImagesAction` — `PATCH …/products/:id` with `{ images }` only
   (`ProductImagesSchema`: uuids, ≤ 20, no repeats, empty allowed).
 - `components/products/product-photos.tsx` (new): its own panel; every upload, Remove and Make main saves the
