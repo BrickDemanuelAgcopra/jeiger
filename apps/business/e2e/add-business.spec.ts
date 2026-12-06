@@ -74,6 +74,22 @@ test.beforeEach(() => {
 
 test.describe.configure({ mode: 'serial' });
 
+test('a new account lands on a getting-started home, not a list of absences (TASK-269)', async ({
+  page,
+}) => {
+  await signIn(page, owner!);
+  await page.goto('/');
+  const main = page.getByRole('main').filter({ visible: true });
+  await expect(
+    main.getByRole('heading', { level: 1, name: 'Get your business found on JEIGER' }),
+  ).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'How it works' })).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Create a group' })).toBeVisible();
+  await expect(main.getByText(/You do not/u)).toHaveCount(0);
+  await main.getByRole('link', { name: 'Add your business' }).click();
+  await page.waitForURL('**/start/add');
+});
+
 test('the new categories are drawn, grouped under their roots', async ({ page }) => {
   await signIn(page, owner!);
   await page.goto('/start/add');

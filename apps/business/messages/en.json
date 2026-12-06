@@ -5958,5 +5958,43 @@
     "rejectedTitle": "This listing was not approved",
     "rejectedBody": "It stays hidden. The reason, if one was given, is below; My submissions has the full history.",
     "mySubmissions": "My submissions"
+  },
+  "home": {
+    "eyebrow": "JEIGER for Business",
+    "heroTitle": "Get your business found on JEIGER",
+    "heroBody": "People on JEIGER look for places to eat, shop and play, buy products, and book venues for meetups and dates. Add your business and put it in front of them.",
+    "add": "Add your business",
+    "claim": "Claim an existing listing",
+    "claimHint": "Already on JEIGER? Claim it instead of adding it again — your reviews and photos stay with it.",
+    "howTitle": "How it works",
+    "stepNumber": "Step {number}",
+    "steps": {
+      "add": {
+        "title": "Add your business",
+        "body": "Name, address, category and a public email — the same details people see on your page."
+      },
+      "setup": {
+        "title": "Set it up right away",
+        "body": "Your dashboard opens at once. Add opening hours, photos and products while it's reviewed."
+      },
+      "live": {
+        "title": "Go live",
+        "body": "After a quick review it appears in search and on its own page. We email you the decision."
+      }
+    },
+    "inProgressTitle": "In progress",
+    "awaitingEmail": "Confirm the public email we sent you a link for.",
+    "inReview": "JEIGER is reviewing it.",
+    "needsInfo": "JEIGER needs more information before approving it.",
+    "continueSetup": "Continue setup",
+    "viewSubmission": "View",
+    "moreTitle": "More ways to use JEIGER for Business",
+    "more": {
+      "group": "Run a community group and host Meetup events for the people who love what you do.",
+      "network": "Bring several groups together under one Pro Network with shared admins and reach.",
+      "organization": "A brand with several locations can run them together from one organization."
+    },
+    "open": "Open dashboard",
+    "openNamed": "Open the dashboard for {name}"
   }
 }

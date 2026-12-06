@@ -5958,5 +5958,43 @@
     "rejectedTitle": "Este anuncio no fue aprobado",
     "rejectedBody": "Sigue oculto. El motivo, si se indicó, aparece abajo; Mis solicitudes tiene el historial completo.",
     "mySubmissions": "Mis solicitudes"
+  },
+  "home": {
+    "eyebrow": "JEIGER para Negocios",
+    "heroTitle": "Haz que encuentren tu negocio en JEIGER",
+    "heroBody": "En JEIGER la gente busca dónde comer, comprar y divertirse, compra productos y reserva lugares para quedadas y citas. Agrega tu negocio y ponlo frente a ellos.",
+    "add": "Agrega tu negocio",
+    "claim": "Reclama un anuncio existente",
+    "claimHint": "¿Ya está en JEIGER? Reclámalo en lugar de agregarlo de nuevo: tus reseñas y fotos se quedan con él.",
+    "howTitle": "Cómo funciona",
+    "stepNumber": "Paso {number}",
+    "steps": {
+      "add": {
+        "title": "Agrega tu negocio",
+        "body": "Nombre, dirección, categoría y un correo público: los mismos datos que la gente ve en tu página."
+      },
+      "setup": {
+        "title": "Configúralo de inmediato",
+        "body": "Tu panel se abre al instante. Agrega horarios, fotos y productos mientras lo revisamos."
+      },
+      "live": {
+        "title": "Publícalo",
+        "body": "Tras una revisión breve aparece en la búsqueda y en su propia página. Te enviamos la decisión por correo."
+      }
+    },
+    "inProgressTitle": "En curso",
+    "awaitingEmail": "Confirma el correo público: te enviamos un enlace.",
+    "inReview": "JEIGER lo está revisando.",
+    "needsInfo": "JEIGER necesita más información antes de aprobarlo.",
+    "continueSetup": "Seguir configurando",
+    "viewSubmission": "Ver",
+    "moreTitle": "Más formas de usar JEIGER para Negocios",
+    "more": {
+      "group": "Dirige un grupo comunitario y organiza eventos Meetup para quienes aman lo que haces.",
+      "network": "Reúne varios grupos en una Red Pro con administradores y alcance compartidos.",
+      "organization": "Una marca con varios locales puede gestionarlos juntos desde una organización."
+    },
+    "open": "Abrir panel",
+    "openNamed": "Abrir el panel de {name}"
   }
 }

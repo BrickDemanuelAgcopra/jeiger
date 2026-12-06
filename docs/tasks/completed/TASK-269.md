@@ -1,0 +1,7 @@
+- [x] TASK-269 · 2026-12-05 · BIZ-2 · PRD §12 q1489 · **A real home for the business dashboard** (owner: "Terribly stale… research on this with other platform… Deploy right away").
+  - **Research.** Shopify: a setup guide on Home, onboarding kept under five steps. Square: a skippable setup checklist on the Home page. Empty-state guidance (NN/g, Smashing, Appcues): explain what the space is for, lead with one action, personalise, never a dead end.
+  - **Built.** `components/home/business-home.tsx`: `GettingStarted` (hero "Get your business found on JEIGER", Add your business + Claim an existing listing, a claim hint, How it works in three icon steps), `InProgress` (pending / needs-information adds and claims with what is waiting and Continue setup into `/b/<id>`), `MoreWays` (group, Pro Network, organization offered as cards only when the account has none; the existing lists show when it has some). `(dashboard)/page.tsx`: the no-listing home uses them; the listing case is a two-column card grid with a status-coloured badge and Open dashboard, Add/Claim in the header. en + es copy (`home.*`).
+  - **Files.** apps/business/src/{app/(dashboard)/page.tsx,components/home/business-home.tsx}, messages/{en,es}.json, e2e/add-business.spec.ts; docs/JEIGER_PRD.md.
+  - **Verification.** Local: `pnpm --filter business typecheck`, oxlint and prettier clean. The new e2e case (getting-started home, no "You do not", Add → /start/add) runs on CI (owner rule); see the run on this commit.
+
+Part: Part I
