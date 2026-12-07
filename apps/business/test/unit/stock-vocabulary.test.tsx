@@ -17,7 +17,13 @@ import type { ProductView } from '@/lib/server/products';
 vi.mock('@/actions/product.actions', () => ({
   createProductAction: vi.fn(),
   saveProductAction: vi.fn(),
+  saveProductImagesAction: vi.fn(),
 }));
+
+// The editor opens the new product after a create with photos (TASK-276); one
+// router object for the file.
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 let next = 0;
 function row(overrides: Partial<Category> & Pick<Category, 'slug' | 'name'>): Category {
