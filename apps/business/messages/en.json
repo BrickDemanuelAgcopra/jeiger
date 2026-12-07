@@ -245,6 +245,8 @@
     "tags": "Tags",
     "tagsHint": "Comma separated.",
     "stock": "Stock",
+    "availability": "Availability",
+    "availabilityHint": "Venues, spaces and courts say whether they are open or booked. Fully booked and closed listings stay on JEIGER but cannot be gifted.",
     "url": "Link",
     "images": "Photos",
     "photosHint": "Each photo is saved as soon as it uploads. The first photo is the one shown on the product's card.",
@@ -283,7 +285,13 @@
       "in_stock": "In stock",
       "out_of_stock": "Out of stock",
       "preorder": "Pre-order",
-      "discontinued": "Discontinued"
+      "discontinued": "Discontinued",
+      "open": "Open",
+      "limited_availability": "Limited availability",
+      "fully_booked": "Fully booked",
+      "temporarily_closed": "Temporarily closed",
+      "opening_soon": "Opening soon",
+      "permanently_closed": "Permanently closed"
     },
     "errors": {
       "summary": "Some details need fixing. Check the messages under the boxes.",

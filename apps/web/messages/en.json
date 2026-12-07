@@ -871,7 +871,13 @@
         "inStock": "In stock",
         "outOfStock": "Out of stock",
         "preorder": "Pre-order",
-        "discontinued": "Discontinued"
+        "discontinued": "Discontinued",
+        "open": "Open",
+        "limitedAvailability": "Limited availability",
+        "fullyBooked": "Fully booked",
+        "temporarilyClosed": "Temporarily closed",
+        "openingSoon": "Opening soon",
+        "permanentlyClosed": "Permanently closed"
       }
     },
     "report": {
@@ -5906,7 +5912,13 @@
       "inStock": "In stock",
       "outOfStock": "Out of stock",
       "preorder": "Pre-order",
-      "discontinued": "No longer sold"
+      "discontinued": "No longer sold",
+      "open": "Open",
+      "limitedAvailability": "Limited availability",
+      "fullyBooked": "Fully booked",
+      "temporarilyClosed": "Temporarily closed",
+      "openingSoon": "Opening soon",
+      "permanentlyClosed": "Permanently closed"
     },
     "ratingLine": "{rating} ★ · {n, plural, one {# review} other {# reviews}}",
     "about": "About this product",

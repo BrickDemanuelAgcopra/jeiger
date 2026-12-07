@@ -21,9 +21,9 @@
  * They are `ProductPhotos`, beside it, saved on each upload (TASK-272).
  */
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { STOCK_STATUSES, type Category } from '@jeiger/contracts';
+import type { Category } from '@jeiger/contracts';
 import { Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
@@ -35,6 +35,8 @@ import {
   fromMinorUnits,
   productCategoryOptions,
   productControlsWithErrors,
+  stockStatusChoices,
+  stockVocabularyForCategory,
   type ProductControl,
 } from '@/lib/product-form';
 import type { ProductView } from '@/lib/server/products';
@@ -53,6 +55,11 @@ export function ProductEditor({
 }): React.JSX.Element {
   const t = useTranslations('products');
   const tApp = useTranslations('app');
+  // The stock box follows the category: a court is Open or Fully booked, a
+  // jar of honey In stock or Out of stock (TASK-275).
+  const [categoryId, setCategoryId] = useState(product?.categoryId ?? '');
+  const vocabulary = stockVocabularyForCategory(categories, categoryId);
+  const stock = stockStatusChoices(vocabulary, product?.stockStatus ?? null);
 
   const [state, action, pending] = useActionState<
     ActionResult<{ productId: string }> | undefined,
@@ -141,6 +148,7 @@ export function ProductEditor({
         searchLabel={t('categorySearch')}
         searchPlaceholder={t('categorySearchPlaceholder')}
         matches={(count) => t('categoryMatches', { count })}
+        onChosen={setCategoryId}
         options={productCategoryOptions(categories, product?.categoryId ?? null, (name) =>
           t('categoryTooBroad', { name }),
         )}
@@ -157,10 +165,14 @@ export function ProductEditor({
       />
 
       <Select
+        // Remounted when the vocabulary changes, so it opens on the carried
+        // status rather than on whatever the previous list had selected.
+        key={vocabulary}
         name="stockStatus"
-        label={t('stock')}
-        defaultValue={product?.stockStatus ?? 'in_stock'}
-        options={STOCK_STATUSES.map((value) => ({
+        label={vocabulary === 'booking' ? t('availability') : t('stock')}
+        {...(vocabulary === 'booking' ? { hint: t('availabilityHint') } : {})}
+        defaultValue={stock.selected}
+        options={stock.options.map((value) => ({
           value,
           label: t(`stockStatuses.${value}`),
         }))}

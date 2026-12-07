@@ -871,7 +871,13 @@
         "inStock": "En stock",
         "outOfStock": "Agotado",
         "preorder": "Reserva",
-        "discontinued": "Descatalogado"
+        "discontinued": "Descatalogado",
+        "open": "Abierto",
+        "limitedAvailability": "Disponibilidad limitada",
+        "fullyBooked": "Completo",
+        "temporarilyClosed": "Cerrado temporalmente",
+        "openingSoon": "Próxima apertura",
+        "permanentlyClosed": "Cerrado permanentemente"
       }
     },
     "report": {
@@ -5906,7 +5912,13 @@
       "inStock": "Disponible",
       "outOfStock": "Agotado",
       "preorder": "Preventa",
-      "discontinued": "Ya no se vende"
+      "discontinued": "Ya no se vende",
+      "open": "Abierto",
+      "limitedAvailability": "Disponibilidad limitada",
+      "fullyBooked": "Completo",
+      "temporarilyClosed": "Cerrado temporalmente",
+      "openingSoon": "Próxima apertura",
+      "permanentlyClosed": "Cerrado permanentemente"
     },
     "ratingLine": "{rating} ★ · {n, plural, one {# reseña} other {# reseñas}}",
     "about": "Sobre este producto",

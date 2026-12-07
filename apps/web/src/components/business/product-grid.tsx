@@ -16,7 +16,8 @@
  *
  * ## Stock is stated, never used to hide a product
  *
- * `StockStatus` is `in_stock | out_of_stock | preorder | discontinued`. A
+ * `StockStatus` is the goods four (`in_stock`, `out_of_stock`, `preorder`,
+ * `discontinued`) and a venue's six (`open` … `permanently_closed`). A
  * product that is out of stock is still the thing somebody searched for, and a
  * catalogue that silently dropped it would send them away thinking the shop
  * does not sell it.
@@ -44,6 +45,14 @@ const STOCK_KEYS = {
   out_of_stock: 'stock.outOfStock',
   preorder: 'stock.preorder',
   discontinued: 'stock.discontinued',
+  // A venue, a space or a court (TASK-275): "Open" is drawn, unlike "In
+  // stock", because whether a room is open is the first thing asked of it.
+  open: 'stock.open',
+  limited_availability: 'stock.limitedAvailability',
+  fully_booked: 'stock.fullyBooked',
+  temporarily_closed: 'stock.temporarilyClosed',
+  opening_soon: 'stock.openingSoon',
+  permanently_closed: 'stock.permanentlyClosed',
 } as const satisfies Record<StockStatus, string>;
 
 function isStockStatus(value: string): value is StockStatus {

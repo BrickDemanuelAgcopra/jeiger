@@ -36,6 +36,7 @@ import {
   PRODUCT_CARD_ACTIONS,
   productCardActionDecision,
   REVIEW_SORTS,
+  stockAvailabilityOf,
   withAdUnit,
   withTrafficSource,
   type Decision,
@@ -212,8 +213,12 @@ export default async function ProductPage({
                   ? t('priceOnRequest')
                   : formatMoney(product.priceMinor, product.currency)}
               </span>
-              <Badge tone={product.stockStatus === 'in_stock' ? 'success' : 'neutral'}>
-                {t(`stock.${stockKey(product.stockStatus)}`)}
+              <Badge
+                tone={
+                  stockAvailabilityOf(product.stockStatus) === 'available' ? 'success' : 'neutral'
+                }
+              >
+                {t(`stock.${STOCK_KEYS[product.stockStatus]}`)}
               </Badge>
               {summary.aggregate.displayed && summary.aggregate.rating !== null ? (
                 <a href="#reviews" className="text-sm underline underline-offset-4">
@@ -386,18 +391,18 @@ async function repliesOf(
 }
 
 /** `STOCK_STATUSES`, each worded. Total, so a new status is a compile error here. */
-function stockKey(status: StockStatus): 'inStock' | 'outOfStock' | 'preorder' | 'discontinued' {
-  switch (status) {
-    case 'in_stock':
-      return 'inStock';
-    case 'out_of_stock':
-      return 'outOfStock';
-    case 'preorder':
-      return 'preorder';
-    case 'discontinued':
-      return 'discontinued';
-  }
-}
+const STOCK_KEYS = {
+  in_stock: 'inStock',
+  out_of_stock: 'outOfStock',
+  preorder: 'preorder',
+  discontinued: 'discontinued',
+  open: 'open',
+  limited_availability: 'limitedAvailability',
+  fully_booked: 'fullyBooked',
+  temporarily_closed: 'temporarilyClosed',
+  opening_soon: 'openingSoon',
+  permanently_closed: 'permanentlyClosed',
+} as const satisfies Record<StockStatus, string>;
 
 /** A hand-edited sort falls back rather than reaching the API to be refused. */
 function toSort(value: string | string[] | undefined): ReviewSort {

@@ -39,6 +39,7 @@ import {
   type FeatureKey,
   DEFAULT_RATING_SCALE_MAX,
   type GateOutcome,
+  type StockStatus,
 } from '@jeiger/contracts';
 import * as Haptics from 'expo-haptics';
 import { Badge, Button, formatMoney, GlassSurface, Icon, useTheme } from '@jeiger/ui-native';
@@ -260,9 +261,7 @@ export default function ProductScreen() {
               </Text>
             )}
             <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
-              <Badge size="sm" mono>
-                {item.stockStatus}
-              </Badge>
+              <Badge size="sm">{STOCK_LABELS[item.stockStatus]}</Badge>
               {item.featured ? (
                 <Badge tone="ember" size="sm">
                   Featured
@@ -537,3 +536,20 @@ function RefusedChild({
     </View>
   );
 }
+
+/**
+ * Each stock status as the web words it (`products.stock.*`), so the phone no
+ * longer shows the raw key. Total: a new status is a compile error here.
+ */
+const STOCK_LABELS = {
+  in_stock: 'In stock',
+  out_of_stock: 'Out of stock',
+  preorder: 'Pre-order',
+  discontinued: 'No longer sold',
+  open: 'Open',
+  limited_availability: 'Limited availability',
+  fully_booked: 'Fully booked',
+  temporarily_closed: 'Temporarily closed',
+  opening_soon: 'Opening soon',
+  permanently_closed: 'Permanently closed',
+} as const satisfies Record<StockStatus, string>;

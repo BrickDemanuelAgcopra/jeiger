@@ -33,6 +33,8 @@ export interface CategorySearchSelectProps extends Pick<
   readonly matches: (count: number) => string;
   readonly options: readonly CategoryOption[];
   readonly defaultValue: string;
+  /** Told the chosen value, so a sibling box can follow it (the stock box). */
+  readonly onChosen?: (value: string) => void;
 }
 
 export function CategorySearchSelect({
@@ -44,6 +46,7 @@ export function CategorySearchSelect({
   matches,
   options,
   defaultValue,
+  onChosen,
   ...describedBy
 }: CategorySearchSelectProps) {
   const statusId = useId();
@@ -80,7 +83,10 @@ export function CategorySearchSelect({
         label={label}
         hint={hint}
         defaultValue={defaultValue}
-        onChange={setChosen}
+        onChange={(value) => {
+          setChosen(value);
+          onChosen?.(value);
+        }}
         options={shown}
         {...describedBy}
       />

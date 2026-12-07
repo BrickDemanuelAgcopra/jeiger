@@ -82,17 +82,124 @@ export const PUBLIC_PRODUCT_STATUSES: readonly ProductStatus[] = ['active'];
  * `discontinued` never will be. A boolean would collapse the last two, and the
  * gift flow (P76) has to tell them apart.
  */
-export const STOCK_STATUSES = ['in_stock', 'out_of_stock', 'preorder', 'discontinued'] as const;
+export const GOODS_STOCK_STATUSES = [
+  'in_stock',
+  'out_of_stock',
+  'preorder',
+  'discontinued',
+] as const;
+
+/**
+ * What a venue, a space or a court says instead of "in stock" — TASK-275
+ * (`BIZ-3`, PRD §12 q1491).
+ *
+ * A room or a court is not stocked; it is open, filling up, fully booked or
+ * closed. The words are the ones the platforms people book on already use:
+ * schema.org's `ItemAvailability` (`LimitedAvailability`, `SoldOut`) is what
+ * search engines read, Eventbrite and Playtomic show "Sold out" / "No slots
+ * available" for a full slot, and Google Business Profile's own statuses are
+ * "Temporarily closed" and "Permanently closed". Each maps to the same
+ * availability class as a goods status ({@link stockAvailabilityOf}), so the
+ * gift quote and the home feed judge both vocabularies by one rule.
+ */
+export const BOOKING_STOCK_STATUSES = [
+  'open',
+  'limited_availability',
+  'fully_booked',
+  'temporarily_closed',
+  'opening_soon',
+  'permanently_closed',
+] as const;
+
+export const STOCK_STATUSES = [...GOODS_STOCK_STATUSES, ...BOOKING_STOCK_STATUSES] as const;
 export const StockStatusSchema = z.enum(STOCK_STATUSES);
 export type StockStatus = z.infer<typeof StockStatusSchema>;
 
 /**
+ * What a stock status means for a buyer, whichever vocabulary it is in:
+ * `available` can be bought now, `upcoming` can be bought ahead (a pre-order, a
+ * venue opening soon), `paused` cannot be bought now but will be again, and
+ * `gone` never will.
+ */
+export type StockAvailability = 'available' | 'upcoming' | 'paused' | 'gone';
+
+const STOCK_AVAILABILITY: Readonly<Record<StockStatus, StockAvailability>> = {
+  in_stock: 'available',
+  preorder: 'upcoming',
+  out_of_stock: 'paused',
+  discontinued: 'gone',
+  open: 'available',
+  limited_availability: 'available',
+  opening_soon: 'upcoming',
+  fully_booked: 'paused',
+  temporarily_closed: 'paused',
+  permanently_closed: 'gone',
+};
+
+export function stockAvailabilityOf(status: StockStatus): StockAvailability {
+  return STOCK_AVAILABILITY[status];
+}
+
+/** A status a gift may be bought for: available now or bookable ahead. */
+export function stockGiftable(status: StockStatus): boolean {
+  const availability = stockAvailabilityOf(status);
+  return availability === 'available' || availability === 'upcoming';
+}
+
+/**
  * The stock statuses the masonry home feed leaves out (`HOME-1`).
  *
- * `discontinued` never comes back, so a card for it is a dead end. An
- * `out_of_stock` product stays: it will be back, and the card says so.
+ * `discontinued` and `permanently_closed` never come back, so a card for them
+ * is a dead end. An `out_of_stock` product or a fully booked court stays: it
+ * will be back, and the card says so.
  */
-export const FEED_HIDDEN_STOCK_STATUSES: readonly StockStatus[] = ['discontinued'];
+export const FEED_HIDDEN_STOCK_STATUSES: readonly StockStatus[] = STOCK_STATUSES.filter(
+  (status) => stockAvailabilityOf(status) === 'gone',
+);
+
+/**
+ * The top-level categories whose products are booked rather than stocked
+ * (TASK-275): Yelp's Active Life (courts, gyms, lanes), Event Planning &
+ * Services (venues, rooms) and Hotels & Travel. A product filed under one is
+ * offered the booking statuses first; any status stays valid everywhere.
+ */
+export const BOOKING_CATEGORY_ROOTS: readonly string[] = [
+  'sports-recreation',
+  'events-venues',
+  'hotels-lodging',
+];
+
+export type StockVocabulary = 'goods' | 'booking';
+
+export const STOCK_VOCABULARIES: Readonly<Record<StockVocabulary, readonly StockStatus[]>> = {
+  goods: GOODS_STOCK_STATUSES,
+  booking: BOOKING_STOCK_STATUSES,
+};
+
+/** The vocabulary a product filed under this root is offered; no root is goods. */
+export function stockVocabularyOfRoot(rootSlug: string | null): StockVocabulary {
+  return rootSlug !== null && BOOKING_CATEGORY_ROOTS.includes(rootSlug) ? 'booking' : 'goods';
+}
+
+/** Which vocabulary a status belongs to. */
+export function stockVocabularyOf(status: StockStatus): StockVocabulary {
+  return (BOOKING_STOCK_STATUSES as readonly StockStatus[]).includes(status) ? 'booking' : 'goods';
+}
+
+/**
+ * The same meaning in the other vocabulary: a court moved under Active Life
+ * that was "In stock" is offered "Open", one "Discontinued" is offered
+ * "Permanently closed". A status already in the vocabulary is kept.
+ */
+export function stockStatusInVocabulary(
+  status: StockStatus,
+  vocabulary: StockVocabulary,
+): StockStatus {
+  const statuses = STOCK_VOCABULARIES[vocabulary];
+  if (statuses.includes(status)) return status;
+  const availability = stockAvailabilityOf(status);
+  return statuses.find((candidate) => stockAvailabilityOf(candidate) === availability) ?? status;
+}
 
 /**
  * `HOME-2`'s two icons and `HOME-3`'s five meatball entries, as one closed set.

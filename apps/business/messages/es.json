@@ -245,6 +245,8 @@
     "tags": "Etiquetas",
     "tagsHint": "Separadas por comas.",
     "stock": "Existencias",
+    "availability": "Disponibilidad",
+    "availabilityHint": "Los espacios, salas y pistas indican si están abiertos o reservados. Los que están completos o cerrados siguen en JEIGER, pero no se pueden regalar.",
     "url": "Enlace",
     "images": "Fotos",
     "photosHint": "Cada foto se guarda en cuanto se sube. La primera foto es la que aparece en la tarjeta del producto.",
@@ -283,7 +285,13 @@
       "in_stock": "En stock",
       "out_of_stock": "Agotado",
       "preorder": "Preventa",
-      "discontinued": "Descatalogado"
+      "discontinued": "Descatalogado",
+      "open": "Abierto",
+      "limited_availability": "Disponibilidad limitada",
+      "fully_booked": "Completo",
+      "temporarily_closed": "Cerrado temporalmente",
+      "opening_soon": "Próxima apertura",
+      "permanently_closed": "Cerrado permanentemente"
     },
     "errors": {
       "summary": "Hay datos que corregir. Revisa los mensajes debajo de cada campo.",

@@ -34,6 +34,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   giftChargeFor,
+  stockGiftable,
   type CommerceSurface,
   type CurrencyCode,
   type GiftCreateRequest,
@@ -281,7 +282,9 @@ export class GiftCheckoutService {
         'That product has no price, so it cannot be gifted.',
       );
     }
-    if (product.stockStatus === 'out_of_stock' || product.stockStatus === 'discontinued') {
+    // Bookable now or ahead, in either vocabulary: a fully booked court or a
+    // closed room is refused like an out-of-stock product (TASK-275).
+    if (!stockGiftable(product.stockStatus)) {
       throw new GiftRejectedError('out_of_stock', 'That product is not available.');
     }
     const business = await this.businesses.get(product.businessId);

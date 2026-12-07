@@ -22,10 +22,15 @@
  */
 
 import {
+  STOCK_VOCABULARIES,
   StockStatusSchema,
   fileableProductCategories,
+  stockStatusInVocabulary,
+  stockVocabularyOfRoot,
   type Category,
   type FieldError,
+  type StockStatus,
+  type StockVocabulary,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -246,4 +251,46 @@ export function narrowCategoryOptions<T extends { readonly value: string; readon
     const label = foldForSearch(option.label);
     return words.every((word) => label.includes(word));
   });
+}
+
+/**
+ * The stock vocabulary a category is offered (TASK-275 · `BIZ-3`, q1491): a
+ * product under Active Life, Event Planning & Services or Hotels & Travel is
+ * booked — Open, Fully booked, Temporarily closed — and anything else is
+ * stocked. Read from the category's root, walked up through `parentId`.
+ */
+export function stockVocabularyForCategory(
+  categories: readonly Category[],
+  categoryId: string | null,
+): StockVocabulary {
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  let current = categoryId === null || categoryId === '' ? undefined : byId.get(categoryId);
+  // Bounded by the tree's size: a cycle in hand-edited data cannot hang the form.
+  for (
+    let step = 0;
+    current !== undefined && current.parentId !== null && step < categories.length;
+    step += 1
+  ) {
+    current = byId.get(current.parentId);
+  }
+  return stockVocabularyOfRoot(
+    current !== undefined && current.parentId === null ? current.slug : null,
+  );
+}
+
+/**
+ * The stock box's options and the value it opens on: the category's
+ * vocabulary, with the saved status carried across to its meaning there ("In
+ * stock" on a court opens as "Open"), so saving writes the court's own word.
+ */
+export function stockStatusChoices(
+  vocabulary: StockVocabulary,
+  saved: StockStatus | null,
+): { readonly options: readonly StockStatus[]; readonly selected: StockStatus } {
+  const options = STOCK_VOCABULARIES[vocabulary];
+  const fallback = options[0] ?? 'in_stock';
+  return {
+    options,
+    selected: saved === null ? fallback : stockStatusInVocabulary(saved, vocabulary),
+  };
 }

@@ -1058,7 +1058,18 @@
           },
           "stockStatus": {
             "type": "string",
-            "enum": ["in_stock", "out_of_stock", "preorder", "discontinued"]
+            "enum": [
+              "in_stock",
+              "out_of_stock",
+              "preorder",
+              "discontinued",
+              "open",
+              "limited_availability",
+              "fully_booked",
+              "temporarily_closed",
+              "opening_soon",
+              "permanently_closed"
+            ]
           },
           "url": {
             "nullable": true,
