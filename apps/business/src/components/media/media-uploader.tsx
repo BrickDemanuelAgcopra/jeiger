@@ -28,36 +28,15 @@
 import { useId, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { csrfHeader } from '@/lib/client/csrf-client';
+import { uploadMedia, type MediaOwnerKind } from '@/lib/client/upload-media';
+
+export { uploadPayloadOf } from '@/lib/client/upload-media';
 
 export interface UploadedMedia {
   readonly id: string;
   readonly url: string | undefined;
   /** `pending` while moderation holds it; absent when the API did not say. */
   readonly status?: string;
-}
-
-interface UploadPayload {
-  readonly id?: string;
-  readonly message?: string;
-  readonly status?: string;
-  readonly variants?: Record<string, { url?: string; signedUrl?: string }>;
-}
-
-/**
- * The upload's answer, or `{}` when it is not JSON.
- *
- * Something in front of the app (NGINX's 413, a gateway's 502) answers with
- * HTML; `response.json()` would throw and the person would read "Something
- * went wrong" for a file that was simply too large.
- */
-export async function uploadPayloadOf(response: Response): Promise<UploadPayload> {
-  try {
-    const parsed: unknown = JSON.parse(await response.text());
-    return typeof parsed === 'object' && parsed !== null ? (parsed as UploadPayload) : {};
-  } catch {
-    return {};
-  }
 }
 
 export function MediaUploader({
@@ -67,7 +46,7 @@ export function MediaUploader({
   onUploaded,
   accept = 'image/*',
 }: {
-  readonly ownerType: 'business' | 'product' | 'conversation' | 'group' | 'network';
+  readonly ownerType: MediaOwnerKind;
   readonly ownerId: string;
   readonly label: string;
   readonly onUploaded: (media: UploadedMedia) => void;
@@ -94,47 +73,29 @@ export function MediaUploader({
           if (file === undefined) return;
           setError(undefined);
 
-          const body = new FormData();
-          body.set('file', file, file.name);
-          body.set('ownerType', ownerType);
-          body.set('ownerId', ownerId);
-
           startTransition(async () => {
-            try {
-              const response = await fetch('/api/media', {
-                method: 'POST',
-                body,
-                headers: csrfHeader(),
-                credentials: 'same-origin',
-              });
-              const payload = await uploadPayloadOf(response);
-
-              if (!response.ok || payload.id === undefined) {
-                // The API's own message: it names the actual reason — the
-                // wrong bytes, too many pixels, over the size cap — which a
-                // generic "upload failed" would throw away. A 413 with no
-                // envelope is the ingress refusing the body before the API
-                // saw it (its answer is an HTML page), and still means "too
-                // large".
-                setError(
-                  payload.message ?? (response.status === 413 ? t('fileTooLarge') : t('generic')),
-                );
-                return;
-              }
-
-              const first = Object.values(payload.variants ?? {})[0];
-              onUploaded({
-                id: payload.id,
-                url: first?.url ?? first?.signedUrl,
-                ...(payload.status === undefined ? {} : { status: payload.status }),
-              });
-            } catch {
-              setError(t('generic'));
-            } finally {
-              // So the same file can be chosen again after a failure; without
-              // this the input keeps its value and `onChange` never fires.
-              event.target.value = '';
+            const outcome = await uploadMedia(file, ownerType, ownerId);
+            // So the same file can be chosen again after a failure; without
+            // this the input keeps its value and `onChange` never fires.
+            event.target.value = '';
+            if (!outcome.ok) {
+              // The API's own message: it names the actual reason — the wrong
+              // bytes, too many pixels, over the size cap — which a generic
+              // "upload failed" would throw away. A 413 with no envelope is the
+              // ingress refusing the body before the API saw it (its answer is
+              // an HTML page), and still means "too large".
+              setError(
+                outcome.message ?? (outcome.status === 413 ? t('fileTooLarge') : t('generic')),
+              );
+              return;
             }
+            const { payload } = outcome;
+            const first = Object.values(payload.variants ?? {})[0];
+            onUploaded({
+              id: payload.id,
+              url: first?.url ?? first?.signedUrl,
+              ...(payload.status === undefined ? {} : { status: payload.status }),
+            });
           });
         }}
       />

@@ -262,7 +262,6 @@
     "photoProcessing": "Procesando…",
     "photosFull": "Este producto tiene {max} fotos, el máximo permitido. Quita una para añadir otra.",
     "photosSaved": "Fotos guardadas.",
-    "photosAfterCreate": "Podrás añadir fotos en la siguiente pantalla, una vez creado el producto.",
     "status": "Estado",
     "publish": "Publicar",
     "unpublish": "Devolver a borrador",
@@ -304,7 +303,12 @@
       "stockStatus": "Elige un estado de existencias de la lista.",
       "url": "Escribe una dirección web completa que empiece por https://.",
       "images": "No se pudo adjuntar una foto. Recarga la página y vuelve a subirla."
-    }
+    },
+    "stagedPhotos": "Fotos",
+    "stagedPhotosHint": "Elige hasta 20 fotos. Se suben en cuanto se crea el producto; la primera es la que aparece en su tarjeta.",
+    "removeStagedPhoto": "Quitar {name}",
+    "stagedPhotosUploading": "Subiendo foto {done} de {total}…",
+    "stagedPhotosFailed": "El producto se creó, pero algunas de las fotos que elegiste no se pudieron subir. Vuelve a añadirlas aquí."
   },
   "venue": {
     "title": "Espacio",

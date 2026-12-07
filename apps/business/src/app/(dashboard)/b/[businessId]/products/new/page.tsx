@@ -1,11 +1,10 @@
 /**
  * Adding a product (`BIZ-3`).
  *
- * The editor with no product. It carries no image uploader, because a product's
- * media is owned by `(product, id)` and there is no id to own it until the row
- * exists — the API says so in `ProductService.create`, which sets images after
- * the insert for the same reason. Photos are added on the screen this redirects
- * to.
+ * The editor with no product. A product's media is owned by `(product, id)`
+ * and there is no id to own it until the row exists, so the photos chosen here
+ * wait in the browser (`StagedPhotos`) and are uploaded against the new product
+ * the moment it is created (TASK-276).
  */
 
 import type { Metadata } from 'next';
@@ -43,7 +42,6 @@ export default async function NewProductPage({
     <>
       <PageHeader title={t('new')} description={t('subtitle')} />
       <Panel title={t('new')}>
-        <p className="mb-4 text-sm text-foreground-muted">{t('photosAfterCreate')}</p>
         {categories.ok ? (
           <ProductEditor
             businessId={businessId}

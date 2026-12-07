@@ -66,9 +66,15 @@ export async function createProductAction(
   revalidatePath(businessPath(businessId, 'products'));
 
   /*
+   * Photos chosen on the create screen (TASK-276) are held in the browser
+   * until there is a product to own them: the editor needs the new id back to
+   * upload them, then goes to the product itself.
+   */
+  if (form.get('photosStaged') === '1') return success({ productId });
+
+  /*
    * Straight to the product, because a product's media is owned by
-   * `(product, id)` and there is no id to own an image until the row exists —
-   * so the create screen has no uploader and this is where photos are added.
+   * `(product, id)` and there is no id to own an image until the row exists.
    *
    * Outside the `try`: `redirect` throws a signal Next catches, and a `catch`
    * around it would swallow the navigation and report a failure for a product

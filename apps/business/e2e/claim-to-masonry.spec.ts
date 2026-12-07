@@ -218,6 +218,26 @@ test('claim → add product → mark venue-capable → both are publicly visible
    */
   await expect(page.getByText(/^live$/iu).first()).toBeVisible({ timeout: 30_000 });
 
+  /*
+   * A photo chosen on the create screen (TASK-276): held in the browser until
+   * the product exists, uploaded against it, saved as its photo, and the
+   * product opens with it — no second screen needed to add it.
+   */
+  await page.goto(`/b/${seeded.businessId}/products/new`);
+  await page.getByLabel(/^name$/iu).fill(`${productName} with a photo`);
+  await page.getByTestId('staged-photos').locator('input[type="file"]').setInputFiles({
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: ONE_PIXEL_PNG,
+  });
+  await expect(page.getByTestId('staged-photos').locator('li')).toHaveCount(1);
+  await page.getByRole('button', { name: /add a product/iu }).click();
+  await expect(page).toHaveURL(/\/products\/[0-9a-f-]{36}$/u, { timeout: 30_000 });
+  await page.reload();
+  await expect(
+    page.getByTestId('product-photos').filter({ visible: true }).locator('li'),
+  ).toHaveCount(1, { timeout: 30_000 });
+
   /* ------------------------------------------------------------------ venue */
 
   await page.goto(`/b/${seeded.businessId}/venue`);

@@ -44,10 +44,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ProductPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ businessId: string; productId: string }>;
+  readonly searchParams: Promise<{ photos?: string | string[] }>;
 }): Promise<React.JSX.Element> {
   const { businessId, productId } = await params;
+  // Set by the create screen when a photo chosen there did not upload (TASK-276).
+  const photosFailed = (await searchParams).photos === 'failed';
   const [mine, t, tApp] = await Promise.all([
     membership(businessId),
     getTranslations('products'),
@@ -110,6 +114,11 @@ export default async function ProductPage({
       </Panel>
 
       <Panel title={t('images')}>
+        {photosFailed ? (
+          <p role="alert" className="mb-3 text-sm text-danger" data-testid="photos-failed">
+            {t('stagedPhotosFailed')}
+          </p>
+        ) : null}
         <ProductPhotos
           businessId={businessId}
           productId={productId}

@@ -262,7 +262,6 @@
     "photoProcessing": "Processing…",
     "photosFull": "This product has {max} photos, the most it can have. Remove one to add another.",
     "photosSaved": "Photos saved.",
-    "photosAfterCreate": "You can add photos on the next screen, once the product is created.",
     "status": "Status",
     "publish": "Publish",
     "unpublish": "Move back to draft",
@@ -304,7 +303,12 @@
       "stockStatus": "Choose a stock status from the list.",
       "url": "Enter a full web address that starts with https://.",
       "images": "A photo could not be attached. Reload the page and upload it again."
-    }
+    },
+    "stagedPhotos": "Photos",
+    "stagedPhotosHint": "Choose up to 20 photos. They upload as soon as the product is created; the first is the one shown on its card.",
+    "removeStagedPhoto": "Remove {name}",
+    "stagedPhotosUploading": "Uploading photo {done} of {total}…",
+    "stagedPhotosFailed": "The product was created, but some of the photos you chose could not be uploaded. Add them again here."
   },
   "venue": {
     "title": "Venue",

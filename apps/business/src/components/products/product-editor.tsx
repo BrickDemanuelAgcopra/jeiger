@@ -21,16 +21,25 @@
  * They are `ProductPhotos`, beside it, saved on each upload (TASK-272).
  */
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, useTransition } from 'react';
+import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { Category } from '@jeiger/contracts';
 import { Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
-import { createProductAction, saveProductAction } from '@/actions/product.actions';
+import {
+  createProductAction,
+  saveProductAction,
+  saveProductImagesAction,
+} from '@/actions/product.actions';
 import { CategorySearchSelect } from '@/components/category-search-select';
 import { FormMessage } from '@/components/form-message';
+import { StagedPhotos, type StagedPhoto } from '@/components/products/staged-photos';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
+import { uploadMedia } from '@/lib/client/upload-media';
+import { businessPath } from '@/lib/routes';
 import {
   fromMinorUnits,
   productCategoryOptions,
@@ -61,10 +70,56 @@ export function ProductEditor({
   const vocabulary = stockVocabularyForCategory(categories, categoryId);
   const stock = stockStatusChoices(vocabulary, product?.stockStatus ?? null);
 
-  const [state, action, pending] = useActionState<
+  const [actionState, action, actionPending] = useActionState<
     ActionResult<{ productId: string }> | undefined,
     FormData
   >(product === undefined ? createProductAction : saveProductAction, IDLE);
+
+  // Photos chosen before the product exists (TASK-276): created first, then
+  // uploaded against the new id, then saved as its photos, then opened.
+  const router = useRouter();
+  const [staged, setStaged] = useState<StagedPhoto[]>([]);
+  const [stagedResult, setStagedResult] = useState<ActionResult<{ productId: string }> | undefined>(
+    undefined,
+  );
+  const [uploading, setUploading] = useState<{ done: number; total: number } | undefined>(
+    undefined,
+  );
+  const [stagedPending, startStaged] = useTransition();
+  const pending = actionPending || stagedPending;
+  const state = stagedResult ?? actionState;
+
+  const createWithPhotos = (data: FormData): void => {
+    data.set('photosStaged', '1');
+    const photos = staged;
+    startStaged(async () => {
+      const created = await createProductAction(undefined, data);
+      if (!created.ok) {
+        setStagedResult(created);
+        return;
+      }
+      const { productId } = created.data;
+      setUploading({ done: 0, total: photos.length });
+      const ids: string[] = [];
+      for (const [index, photo] of photos.entries()) {
+        // oxlint-disable-next-line no-await-in-loop -- one at a time, in the order chosen: the first is the card's photo.
+        const outcome = await uploadMedia(photo.file, 'product', productId);
+        if (outcome.ok) ids.push(outcome.payload.id);
+        setUploading({ done: index + 1, total: photos.length });
+      }
+      let saved = 0;
+      if (ids.length > 0) {
+        const images = new FormData();
+        for (const [key, value] of data) images.append(key, value);
+        images.set('productId', productId);
+        for (const id of ids) images.append('images', id);
+        const result = await saveProductImagesAction(undefined, images);
+        if (result.ok) saved = ids.length;
+      }
+      const target = businessPath(businessId, `products/${productId}`);
+      router.push((saved < photos.length ? `${target}?photos=failed` : target) as Route);
+    });
+  };
 
   // Each box a refusal names gets its own sentence; the line by the button
   // then says to look at them rather than repeating the API's "Validation
@@ -95,7 +150,19 @@ export function ProductEditor({
     // `onSubmit` rather than `action` alone: React 19 resets a `<form action>`
     // once the action settles, a refusal included, which emptied every box the
     // merchant had typed (prod, 2026-12-04). `action` stays for no script.
-    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-4">
+    <form
+      action={action}
+      onSubmit={(event) => {
+        setStagedResult(undefined);
+        if (product === undefined && staged.length > 0) {
+          event.preventDefault();
+          createWithPhotos(new FormData(event.currentTarget));
+          return;
+        }
+        submitWithoutReset(action)(event);
+      }}
+      className="space-y-4"
+    >
       {csrfField}
       <input type="hidden" name="businessId" value={businessId} />
       {product === undefined ? null : <input type="hidden" name="productId" value={product.id} />}
@@ -194,6 +261,16 @@ export function ProductEditor({
        * waited for this Save was lost to a Publish pressed first. With no
        * `images` field here, `parseProductForm` leaves the list untouched.
        */}
+
+      {product === undefined ? (
+        <StagedPhotos photos={staged} onChange={setStaged} disabled={pending} />
+      ) : null}
+
+      {uploading === undefined ? null : (
+        <output aria-live="polite" className="block text-sm text-foreground-muted">
+          {t('stagedPhotosUploading', { done: uploading.done, total: uploading.total })}
+        </output>
+      )}
 
       <FormMessage state={shown} success={tApp('saved')} />
       <Button type="submit" loading={pending}>
