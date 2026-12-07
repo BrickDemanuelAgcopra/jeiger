@@ -1131,7 +1131,12 @@ deployables:
       enabled: true
       host: consumer
       websocket: false
-      clientMaxBodySize: ''
+      # Photos are uploaded through this app's `POST /api/media` BFF, so this
+      # ingress sees the whole file. NGINX's own default is 1 MiB, which refused
+      # every phone photo with an HTML 413 before the API's
+      # `upload.max_image_bytes` (10 MiB) was asked (TASK-274). 16m is that cap
+      # plus the multipart envelope; the API still decides the real limit.
+      clientMaxBodySize: 16m
       annotations: {}
     pdb:
       enabled: true
@@ -1197,7 +1202,12 @@ deployables:
       enabled: true
       host: business
       websocket: false
-      clientMaxBodySize: ''
+      # Photos are uploaded through this app's `POST /api/media` BFF, so this
+      # ingress sees the whole file. NGINX's own default is 1 MiB, which refused
+      # every phone photo with an HTML 413 before the API's
+      # `upload.max_image_bytes` (10 MiB) was asked (TASK-274). 16m is that cap
+      # plus the multipart envelope; the API still decides the real limit.
+      clientMaxBodySize: 16m
       annotations: {}
     pdb:
       enabled: false
@@ -1247,7 +1257,12 @@ deployables:
       enabled: true
       host: admin
       websocket: false
-      clientMaxBodySize: ''
+      # Photos are uploaded through this app's `POST /api/media` BFF, so this
+      # ingress sees the whole file. NGINX's own default is 1 MiB, which refused
+      # every phone photo with an HTML 413 before the API's
+      # `upload.max_image_bytes` (10 MiB) was asked (TASK-274). 16m is that cap
+      # plus the multipart envelope; the API still decides the real limit.
+      clientMaxBodySize: 16m
       annotations: {}
     pdb:
       enabled: false

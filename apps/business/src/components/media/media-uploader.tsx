@@ -37,6 +37,29 @@ export interface UploadedMedia {
   readonly status?: string;
 }
 
+interface UploadPayload {
+  readonly id?: string;
+  readonly message?: string;
+  readonly status?: string;
+  readonly variants?: Record<string, { url?: string; signedUrl?: string }>;
+}
+
+/**
+ * The upload's answer, or `{}` when it is not JSON.
+ *
+ * Something in front of the app (NGINX's 413, a gateway's 502) answers with
+ * HTML; `response.json()` would throw and the person would read "Something
+ * went wrong" for a file that was simply too large.
+ */
+export async function uploadPayloadOf(response: Response): Promise<UploadPayload> {
+  try {
+    const parsed: unknown = JSON.parse(await response.text());
+    return typeof parsed === 'object' && parsed !== null ? (parsed as UploadPayload) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function MediaUploader({
   ownerType,
   ownerId,
@@ -84,18 +107,18 @@ export function MediaUploader({
                 headers: csrfHeader(),
                 credentials: 'same-origin',
               });
-              const payload = (await response.json()) as {
-                id?: string;
-                message?: string;
-                status?: string;
-                variants?: Record<string, { url?: string; signedUrl?: string }>;
-              };
+              const payload = await uploadPayloadOf(response);
 
               if (!response.ok || payload.id === undefined) {
                 // The API's own message: it names the actual reason — the
                 // wrong bytes, too many pixels, over the size cap — which a
-                // generic "upload failed" would throw away.
-                setError(payload.message ?? t('generic'));
+                // generic "upload failed" would throw away. A 413 with no
+                // envelope is the ingress refusing the body before the API
+                // saw it (its answer is an HTML page), and still means "too
+                // large".
+                setError(
+                  payload.message ?? (response.status === 413 ? t('fileTooLarge') : t('generic')),
+                );
                 return;
               }
 

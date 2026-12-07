@@ -2443,6 +2443,7 @@ metadata:
     # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
     # value is `proxy_set_header Name "";`, which NGINX does not send on.
     nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
+    nginx.org/client-max-body-size: "16m"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what
@@ -2499,6 +2500,7 @@ metadata:
     # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
     # value is `proxy_set_header Name "";`, which NGINX does not send on.
     nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
+    nginx.org/client-max-body-size: "16m"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what
@@ -2555,6 +2557,7 @@ metadata:
     # (TASK-169c, values.yaml `global.edgeHeadersCleared`). `Name:` with no
     # value is `proxy_set_header Name "";`, which NGINX does not send on.
     nginx.org/proxy-set-headers: "CF-IPCountry:,CF-Region-Code:,CF-IPCity:,CF-IPLatitude:,CF-IPLongitude:,X-Jeiger-Country:"
+    nginx.org/client-max-body-size: "16m"
 spec:
   # Named on every Ingress. P36 creates the class and deliberately does not mark
   # it default, so an Ingress with no class is not ours to serve — which is what

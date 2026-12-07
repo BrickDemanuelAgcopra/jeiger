@@ -664,6 +664,7 @@
     "forbidden": "You do not hold {permission}, which this section needs.",
     "notAMember": "You do not work at that business.",
     "unauthenticated": "Your session has ended. Sign in again.",
+    "fileTooLarge": "That file is too large to upload. Choose a photo under 10 MB.",
     "generic": "Something went wrong. Please try again."
   },
   "groups": {

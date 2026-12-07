@@ -664,6 +664,7 @@
     "forbidden": "No tienes {permission}, que es lo que esta sección necesita.",
     "notAMember": "No trabajas en ese negocio.",
     "unauthenticated": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+    "fileTooLarge": "Ese archivo es demasiado grande. Elige una foto de menos de 10 MB.",
     "generic": "Algo ha salido mal. Inténtalo de nuevo."
   },
   "groups": {
