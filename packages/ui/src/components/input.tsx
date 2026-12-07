@@ -49,6 +49,18 @@ export interface InputProps
  * or the error. Here the hint and error are wired through `aria-describedby`,
  * the error is `role="alert"`, and `aria-invalid` is set — which is what makes
  * the field usable when validation fails (WCAG 3.3.1, 3.3.3).
+ *
+ * ## Browser autocomplete is opt-in
+ *
+ * `autoComplete` defaults to `"off"`. Without it, Chrome keeps every value
+ * typed into a field of a given `name` and offers it again in any later form
+ * with that name — a product called `name`, a group called `name` — so one
+ * mistyped entry comes back as a suggestion, and picking it (Enter, Tab or a
+ * tap) replaces what somebody meant to type. A field that should be filled
+ * from the browser says what it is with its WHATWG token (`email`,
+ * `current-password`, `tel`, `address-line1`…), which is what every sign-in,
+ * address and phone field here already does (TASK-277; MDN "How to turn off
+ * form autocompletion").
  */
 export function Input({
   className,
@@ -61,6 +73,7 @@ export function Input({
   trailing,
   mono,
   id,
+  autoComplete = 'off',
   ...props
 }: InputProps) {
   const generatedId = useId();
@@ -90,6 +103,7 @@ export function Input({
           data-slot="input"
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
+          autoComplete={autoComplete}
           className={cn(
             'min-w-0 flex-1 bg-transparent text-foreground outline-none',
             'placeholder:text-foreground-subtle',

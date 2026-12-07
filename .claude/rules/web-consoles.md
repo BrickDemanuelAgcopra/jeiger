@@ -1389,3 +1389,9 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   `hosts.business` in `jeiger.envSources`, listed in the deployable's `configKeys`, snapshots updated) and
   Playwright's `webServer.env` sets it for the serve. Unset, the page leaves the link out rather than pointing
   at a guessed host. The phone needs no copy of it: it opens the consumer page, which links on.
+- **Browser autocomplete is opt-in (`packages/ui` `Input`, TASK-277).** The kit's `Input` renders
+  `autocomplete="off"` unless the caller names a WHATWG token. Chrome keeps every value typed into a field of a given
+  `name` and offers it in any later form with that name, so a mistyped product name came back as a suggestion and
+  replaced what the owner meant to type (owner, 2026-12-07: "this happened already before"). A field the browser
+  should fill names its token (`email`, `current-password`, `new-password`, `one-time-code`, `tel`, `address-line1`,
+  `postal-code`…); never pass `autoComplete="on"` to a field holding a business's own content.

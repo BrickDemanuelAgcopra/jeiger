@@ -18,6 +18,7 @@ exports[`Core/Forms > Fields > renders the markup it is committed to 1`] = `
       class="flex items-center gap-2.5 rounded-input border bg-surface-sunken px-3.5 transition-[border-color,box-shadow] duration-(--dur-fast) inset-shadow-edge has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-uv-soft motion-reduce:transition-none h-12 border-border has-[input:focus-visible]:border-ring"
     >
       <input
+        autocomplete="off"
         class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-body-sm"
         data-slot="input"
         id="_r_0_"
@@ -43,6 +44,7 @@ exports[`Core/Forms > Fields > renders the markup it is committed to 1`] = `
       >
         <input
           aria-describedby="_r_1_-hint"
+          autocomplete="off"
           class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-body-sm"
           data-slot="input"
           id="_r_1_"
@@ -135,6 +137,7 @@ exports[`Core/Forms > Fields > renders the markup it is committed to 1`] = `
           </svg>
         </span>
         <input
+          autocomplete="off"
           class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-body-sm"
           data-slot="input"
           id="_r_2_"
@@ -186,6 +189,7 @@ exports[`Core/Forms > Fields > renders the markup it is committed to 1`] = `
         </svg>
       </span>
       <input
+        autocomplete="off"
         class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-mono"
         data-slot="input"
         id="_r_3_"
@@ -209,6 +213,7 @@ exports[`Core/Forms > Fields > renders the markup it is committed to 1`] = `
       <input
         aria-describedby="_r_4_-error"
         aria-invalid="true"
+        autocomplete="off"
         class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-mono"
         data-slot="input"
         id="_r_4_"
@@ -15831,6 +15836,7 @@ exports[`Feed/Discovery > SearchAndFilters > renders the markup it is committed 
           </span>
           <input
             aria-label="Search"
+            autocomplete="off"
             class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-body-sm"
             data-slot="input"
             id="_r_3a_"
@@ -31732,6 +31738,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
             </span>
             <input
               aria-label="Search"
+              autocomplete="off"
               class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-foreground-subtle type-body-sm"
               data-slot="input"
               id="_r_6i_"
