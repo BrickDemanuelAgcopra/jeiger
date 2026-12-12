@@ -1,0 +1,5 @@
+- [ ] TASK-279 · BIZ-11, TAX-5 · **Court details and the cancellation policy** (owner, 2026-12-12: research OpenCourt.ph and The Halo Hub Cebu for "what details to capture … when merchants owning courts signup"; default cancellation for courts "OpenCourt's 'final, with resale'"). PRD §12 q1497, PDD §8.5d.
+- **Scope:** a data migration appending `surface`, `court_rules` and `max_players_per_court` facility fields to the seeded court types where the key is absent; `business_venue_types.cancellation_policy` (`cutoff` | `final_resale`, default `cutoff`); the offer write/read and `VenueOfferSchema`; `venueFacilityRefundable` honours the policy; the business Venue page's per-type Cancellation policy select (a new sport offer proposes final, with resale); the organizer's payment panel states the policy.
+- **Acceptance:** a pickleball offer saved as final, with resale reads back so; an organizer's withdrawal of a paid booking on it is not refunded while a venue decline is (unit test); the court types show the three new fields. CI run id green.
+
+Part: Part G

@@ -1012,6 +1012,48 @@ new record path in the tournament module (`tournament_rating_matches.game_result
   Reviews carry `criteria` while the flag is on; the export carries them; erasure cascades. Organizer (event/group) reviews
   never take criteria. Flag `reviews_sport_criteria` (off: a write with criteria is refused, reads omit the field).
 
+### 8.5d Availability calendar and the manual QR rail (`EVT-25`, `EVT-26`, `BIZ-11`; TASK-279–TASK-283)
+- **Court details (279).** A data migration appends facility fields to the seeded court types where an
+  administrator has not already added the key: `surface`, `court_rules` (note) and `max_players_per_court`.
+  `business_venue_types.cancellation_policy` (`VENUE_CANCELLATION_POLICIES`: `cutoff` | `final_resale`,
+  default `cutoff` for every existing row; the Venue page proposes `final_resale` for a new sport offer).
+  `venueFacilityRefundable` takes the policy: `final_resale` refunds an organizer's withdrawal never, a
+  venue-side decline always.
+- **Availability (280).** `GET /businesses/:businessId/venue-availability?venueTypeId&from&days&durationMin&units`
+  (`@Public()`, like the tee times; 404 for a type not offered, a `places` type or a listing with no zone).
+  One pure contracts rule, `venueAvailabilityDays`, over the venue's schedule (its `BIZ-4` availability with
+  blackout dates as closed days, else its opening hours), the type's active units, the live cell holds of the
+  whole window read once (`VenueBookingStore.cellHolds`), the turnaround (`venueHoldSlot`), the units needed
+  (`venueUnitsNeeded`), notice, the booking window and `now`: candidate starts every
+  `venue.calendar_slot_minutes` from each opening window while start + duration fits; a start is free when
+  `freeVenueUnits` leaves at least the units needed. A day is `closed` (no window), `unavailable` (every start
+  past, inside the notice or beyond the window), `full`, `limited` (fewer than half its bookable starts free)
+  or `open`. `days` ≤ `venue.calendar_max_days` (42); slots are returned with each day only when `days` ≤ 7.
+- **Calendar (281).** The Game form's When section (`occasion-form.tsx`) reads the venue's offer of the
+  game's venue type and draws the month and a chosen day's grid; a free cell writes date, time, duration and
+  the chosen unit ids into the form, and the edit page's hold takes those units. Without the flag, an offer
+  or a zone, the plain date and time inputs remain.
+- **Manual QR rail (282).** `venue_payment_profiles` (business_id PK, `qr_media_id`, `account_name`,
+  `wallet` ∈ `VENUE_PAYMENT_WALLETS`, `instructions`, `active`). `venue_booking_payments` gains `rail`
+  (`VENUE_PAYMENT_RAILS`: `card` | `manual_qr`, default `card`), `proof_reference` (unique, case-folded, among
+  manual rows), `proof_amount_minor`, `proof_media_id`, `proof_submitted_at`, `confirm_by`,
+  `proof_decided_at`, `proof_decided_by`, `proof_outcome` (`received` | `not_received`). `openFor` picks the
+  rail: `manual_qr` when `venue_manual_payment` is on, the listing's country is in
+  `venue.manual_payment_countries` and its profile is active — then the fee is 0 and the hold (booking and cell
+  holds) is stretched to `venue.manual_payment_minutes`. `POST /events/:id/venue-payment/proof` (organizer,
+  idempotency key) records the proof under the payment's row lock, stretches the hold and the due instant to
+  `confirm_by` = min(now + `venue.manual_confirm_hours`, slot start), and triggers `business.venue_payment_proof`
+  to the venue's team. `POST /businesses/:id/venue-bookings/:bookingId/payment/{received,not-received}`
+  (`permission.reservation.manage`) decides once: received → `paid` and `confirmHold`; not received → the
+  booking is cancelled (`void`). The organizer is told (`events.venue_payment_decision`). The sweep's overdue
+  pass already voids an unanswered manual payment with its hold; the lapse notifies both. A receipt is media
+  owner type `venue_payment` (private: the payer, the venue's team, admins); the retention sweep deletes it
+  `venue.manual_receipt_retention_days` after the slot. Nothing on this rail touches the ledger, Stripe or a
+  payout.
+- **Gateway (283, blocked).** PayMongo Platforms child merchants, a dynamic QR Ph per payment whose expiry is
+  the hold, `payment.paid` → `settle`. Starts when the owner holds a PayMongo account and PH counsel has read
+  the split arrangement against BSP Circular 1049/1198.
+
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live
   states; `open` → `expired` after `services.lead_rules.projectOpenDays`, settled by whichever read or write
