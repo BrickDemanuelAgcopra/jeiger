@@ -1030,9 +1030,11 @@ new record path in the tournament module (`tournament_rating_matches.game_result
   past, inside the notice or beyond the window), `full`, `limited` (fewer than half its bookable starts free)
   or `open`. `days` ≤ `venue.calendar_max_days` (42); slots are returned with each day only when `days` ≤ 7.
 - **Calendar (281).** The Game form's When section (`occasion-form.tsx`) reads the venue's offer of the
-  game's venue type and draws the month and a chosen day's grid; a free cell writes date, time, duration and
-  the chosen unit ids into the form, and the edit page's hold takes those units. Without the flag, an offer
-  or a zone, the plain date and time inputs remain.
+  game's venue type by key (`venueTypeKeyOfSport`, the route's `venueTypeKey`) through the BFF
+  `/api/venues/:businessId/availability`, and draws six weeks of day states and a chosen day's units × start
+  times; a free cell writes the date and time (in the form's zone) into the boxes, and the edit page's hold
+  then takes the venue's first free units for that start (the chosen unit is not carried yet). Without the
+  flag, an offer, a zone or stated hours, the plain date and time inputs remain.
 - **Manual QR rail (282).** `venue_payment_profiles` (business_id PK, `qr_media_id`, `account_name`,
   `wallet` ∈ `VENUE_PAYMENT_WALLETS`, `instructions`, `active`). `venue_booking_payments` gains `rail`
   (`VENUE_PAYMENT_RAILS`: `card` | `manual_qr`, default `card`), `proof_reference` (unique, case-folded, among
@@ -1043,13 +1045,16 @@ new record path in the tournament module (`tournament_rating_matches.game_result
   holds) is stretched to `venue.manual_payment_minutes`. `POST /events/:id/venue-payment/proof` (organizer,
   idempotency key) records the proof under the payment's row lock, stretches the hold and the due instant to
   `confirm_by` = min(now + `venue.manual_confirm_hours`, slot start), and triggers `business.venue_payment_proof`
-  to the venue's team. `POST /businesses/:id/venue-bookings/:bookingId/payment/{received,not-received}`
-  (`permission.reservation.manage`) decides once: received → `paid` and `confirmHold`; not received → the
-  booking is cancelled (`void`). The organizer is told (`events.venue_payment_decision`). The sweep's overdue
-  pass already voids an unanswered manual payment with its hold; the lapse notifies both. A receipt is media
-  owner type `venue_payment` (private: the payer, the venue's team, admins); the retention sweep deletes it
-  `venue.manual_receipt_retention_days` after the slot. Nothing on this rail touches the ledger, Stripe or a
-  payout.
+  to the venue's team. `GET|POST /businesses/:id/venue-bookings/:bookingId/payment` (`{ outcome }`,
+  `permission.reservation.manage`) reads and decides once: received → `paid` and `confirmHold`; not received
+  → the booking is cancelled (`void`). The organizer is told (`events.venue_payment_decision`). The sweep's
+  overdue pass voids an unanswered manual payment with its hold and tells the organizer it lapsed; the payout
+  pass takes `rail = 'card'` only. A receipt and the venue's QR are media owner type `venue_payment`
+  (`VenuePaymentMediaOwnerContributor`: a payment id → its payer attaches while due, the payer and the
+  venue's team look; a business id → its editors attach, any signed-in person looks), never public; views
+  carry short-lived signed URLs (`MEDIA_EVIDENCE.reviewUrls`). Deleting receipts
+  `venue.manual_receipt_retention_days` after the slot is TASK-282b. Nothing on this rail touches the ledger,
+  Stripe or a payout.
 - **Gateway (283, blocked).** PayMongo Platforms child merchants, a dynamic QR Ph per payment whose expiry is
   the hold, `payment.paid` → `settle`. Starts when the owner holds a PayMongo account and PH counsel has read
   the split arrangement against BSP Circular 1049/1198.

@@ -3036,7 +3036,7 @@
         "withdraw": "Límite para bajarse"
       },
       "calendar": {
-        "heading": "Cuándo están libres",
+        "heading": "Cuándo están libres (cada {noun})",
         "month": "Días de las próximas seis semanas",
         "state": {
           "open": "Disponible",

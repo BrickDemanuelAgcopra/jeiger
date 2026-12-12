@@ -101,7 +101,7 @@ import {
   EventVenuePaymentProofController,
   VenueBookingPaymentDecisionController,
   VenuePaymentProfileController,
-} from './venue-manual-payment.controllers.js';
+} from './venue-manual-payment.controller.js';
 import { VenueManualPaymentService } from './venue-manual-payment.service.js';
 import { VenuePaymentMediaOwnerContributor } from './venue-payment-media-owner.contributor.js';
 import { VenueTeeService } from './venue-tee.service.js';

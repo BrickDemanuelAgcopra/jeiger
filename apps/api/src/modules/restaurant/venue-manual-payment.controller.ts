@@ -9,6 +9,10 @@
  * - `GET|POST /businesses/:businessId/venue-bookings/:bookingId/payment` — the
  *   venue's view of the payment and its one answer, received or not
  *   (`permission.reservation.manage`).
+ *
+ * The proof route carries no `@Requires()`: it finishes a payment the hold or
+ * the accepted request already opened (the `universal` waiver, as the card
+ * step beside it), and gating it would strand an organizer who has paid.
  */
 
 import {
@@ -26,6 +30,7 @@ import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiHeader,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProperty,
@@ -180,6 +185,7 @@ export class EventVenuePaymentProofController {
   @ApiOperation({
     summary: 'Send the proof of a QR payment to the venue: reference, amount and receipt.',
   })
+  @ApiNoContentResponse({ description: 'Sent; the venue is told.' })
   @ApiConflictResponse({ description: '`not_due`, `not_manual` or `proof_sent` in `reason`.' })
   async send(
     @CurrentUser() principal: Principal,

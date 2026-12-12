@@ -51,6 +51,7 @@ import { COHOST_COPY } from '../../../src/modules/notification/seed/cohost-copy.
 import { MEETUP_INVITATION_COPY } from '../../../src/modules/notification/seed/meetup-invitation-copy.js';
 import { TOURNAMENT_COPY } from '../../../src/modules/notification/seed/tournament-copy.js';
 import { TOURNAMENT_HOLD_COPY } from '../../../src/modules/notification/seed/tournament-hold-copy.js';
+import { VENUE_MANUAL_PAYMENT_COPY } from '../../../src/modules/notification/seed/venue-manual-payment-copy.js';
 import { VENUE_WAITLIST_COPY } from '../../../src/modules/notification/seed/venue-waitlist-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
@@ -214,6 +215,8 @@ describe('the Account copy', () => {
       ...TOURNAMENT_HOLD_COPY,
       // TASK-243n · lanes held for the head of a venue waitlist.
       ...VENUE_WAITLIST_COPY,
+      // TASK-282 · the QR payment's proof and the venue's answer.
+      ...VENUE_MANUAL_PAYMENT_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
