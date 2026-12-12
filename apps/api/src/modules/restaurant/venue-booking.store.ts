@@ -142,6 +142,33 @@ export class VenueBookingStore {
     return rows.length;
   }
 
+  /**
+   * TASK-282 (`EVT-26`): give a standing hold until `expiresAt` — the booking,
+   * its cells and its tee-time places together, so the exclusion constraint and
+   * every reader see one deadline. A hold already lapsed or confirmed is left.
+   */
+  async extendHold(bookingId: string, expiresAt: Date, manager?: EntityManager): Promise<boolean> {
+    const run = this.manager(manager);
+    const moved = await run.query<{ id: string }[]>(
+      `WITH moved AS (
+         UPDATE venue_bookings SET hold_expires_at = $2, updated_at = now()
+          WHERE id = $1 AND status = 'held' AND hold_expires_at > now()
+          RETURNING id)
+       SELECT id FROM moved`,
+      [bookingId, expiresAt],
+    );
+    if (moved.length === 0) return false;
+    await run.query(
+      `UPDATE venue_cell_holds SET expires_at = $2 WHERE booking_id = $1 AND expires_at IS NOT NULL`,
+      [bookingId, expiresAt],
+    );
+    await run.query(
+      `UPDATE venue_tee_places SET expires_at = $2 WHERE booking_id = $1 AND expires_at IS NOT NULL`,
+      [bookingId, expiresAt],
+    );
+    return true;
+  }
+
   /** Make a hold's cells (and tee-time places, TASK-243c) permanent: an accepted booking's do not lapse. */
   async keepCells(bookingId: string, manager: EntityManager): Promise<void> {
     await manager.query(`UPDATE venue_cell_holds SET expires_at = NULL WHERE booking_id = $1`, [

@@ -18,12 +18,13 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { startTransition, useActionState, useRef, useState, useTransition } from 'react';
 import { Button, formatMoney } from '@jeiger/ui';
-import type { VenueFacilityPayment } from '@jeiger/contracts';
+import { currencyDigits, type VenueFacilityPayment } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { payEventVenue } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { EventFormError } from '@/components/events/event-form-error';
+import { VenueQrPayment } from '@/components/events/venue-qr-payment';
 import { stripeFor } from '@/lib/client/stripe';
 
 export interface VenuePaymentPanelProps {
@@ -56,6 +57,18 @@ export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Elem
       <p className="text-sm" data-testid="venue-payment-paid">
         {t('paid', { amount: money(payment.amountMinor) })}
       </p>
+    );
+  }
+  // TASK-282 (`EVT-26`): a venue paid by scanning its QR, confirmed by the venue.
+  if (payment.rail === 'manual_qr') {
+    return (
+      <VenueQrPayment
+        csrf={csrf}
+        eventId={eventId}
+        payment={payment}
+        locale={locale}
+        currencyDigits={currencyDigits(payment.currency)}
+      />
     );
   }
   if (payment.status !== 'due') return null;

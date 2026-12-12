@@ -90,6 +90,14 @@ export const MEDIA_OWNER_TYPES = [
    * Claimed by `NetworkMediaOwnerContributor` (`permission.network.manage`).
    */
   'network',
+  /*
+   * TASK-282 · `EVT-26`, `BIZ-11`. Paying a venue by QR: the owner id is either
+   * a business (its QR Ph code, which the venue's team attaches) or a venue
+   * booking payment (the organizer's receipt, attached by its payer while it is
+   * due). Never public: organizers who owe the venue see the QR, the payer and
+   * the venue's team see a receipt — always through a short-lived signed URL.
+   */
+  'venue_payment',
 ] as const;
 
 export const MediaOwnerTypeSchema = z.enum(MEDIA_OWNER_TYPES);

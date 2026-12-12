@@ -15445,6 +15445,42 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-bookings/{bookingId}/payment": {
+    "get": {
+      "operationId": "VenueBookingPaymentDecisionController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "VenueBookingPaymentDecisionController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenuePaymentDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-bookings/{bookingId}/propose-time": {
     "post": {
       "operationId": "VenueBookingsController_proposeTime_v1",
@@ -15636,6 +15672,39 @@
         "path:businessId!:string"
       ],
       "requestBody": "application/json:SetVenueModeDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-payment-profile": {
+    "get": {
+      "operationId": "VenuePaymentProfileController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "VenuePaymentProfileController_put_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenuePaymentProfileDto!",
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
@@ -19470,6 +19539,25 @@
         "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/venue-payment/proof": {
+    "post": {
+      "operationId": "EventVenuePaymentProofController_send_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:VenuePaymentProofDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
       }
     }

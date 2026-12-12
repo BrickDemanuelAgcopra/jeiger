@@ -786,6 +786,30 @@ const businessTemplates = [
     placeholder: false,
   }),
   /*
+   * TASK-282 (`EVT-26`; PRD §12 q1494): an organizer sent proof of a QR payment
+   * to the venue; the team checks its own wallet or bank history and answers.
+   * Copy ships with it (`venue-manual-payment-copy.ts`).
+   */
+  define({
+    key: 'business.venue_payment_proof',
+    category: 'business',
+    description: 'An organizer paid the venue by QR and sent the proof; confirm it was received.',
+    source: 'PRD EVT-26; PRD §12 q1494',
+    channels: ['email', 'push', 'inbox'],
+    variables: [
+      'businessId',
+      'bookingId',
+      'businessName',
+      'eventTitle',
+      'slotStart',
+      'amount',
+      'reference',
+      'confirmBy',
+    ],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
    * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1417): a tournament asked the venue to
    * keep a round's tee times or lanes (a Tournament request thread), fired by
    * `modules/restaurant`; copy ships with it (`tournament-hold-copy.ts`).
@@ -1508,6 +1532,21 @@ const eventTemplates = [
    * organizer at the head of a venue waitlist for a short claim window; told
    * once per offer. Fired by `modules/restaurant`; copy in `venue-waitlist-copy.ts`.
    */
+  /*
+   * TASK-282 (`EVT-26`): the venue answered the organizer's proof (received or
+   * not), or nobody answered before the deadline (`lapsed`).
+   */
+  define({
+    key: 'events.venue_payment_decision',
+    category: 'events',
+    description:
+      'The venue confirmed your QR payment, said it was not received, or did not answer in time.',
+    source: 'PRD EVT-26; PRD §12 q1494',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'venueName', 'received', 'lapsed', 'reference', 'amount'],
+    transactional: false,
+    placeholder: false,
+  }),
   define({
     key: 'events.venue_waitlist_offer',
     category: 'events',

@@ -515,6 +515,30 @@
         "other": "Other",
         "shotgun": "Shotgun outing"
       }
+    },
+    "payment": {
+      "title": "Payment by QR",
+      "explainer": "Organizers booking here pay your QR code from GCash, Maya or a bank app, then send the reference number and a receipt photo. You check the payment in your own account and confirm it on the booking. JEIGER never holds the money and charges no fee for it.",
+      "inUse": "Bookings at this venue are paid by QR now.",
+      "notInUse": "Bookings at this venue are not paid by QR yet. Add your QR code, your account name and tick the box below.",
+      "qr": "Your QR code",
+      "qrHint": "A screenshot of the QR Ph code from your GCash, Maya or bank app.",
+      "qrAlt": "Your payment QR code",
+      "uploading": "Uploading the QR code…",
+      "uploadFailed": "The QR code could not be uploaded. Try again with a clear image.",
+      "accountName": "Account name",
+      "accountNameHint": "The name organizers see in their app when they scan, so they know they are paying you.",
+      "wallet": "Where the money goes",
+      "walletOption": {
+        "gcash": "GCash",
+        "maya": "Maya",
+        "bank": "Bank account",
+        "qrph": "Any QR Ph wallet or bank"
+      },
+      "instructions": "Instructions for organizers (optional)",
+      "instructionsHint": "For example: pay the exact amount, and write your event name in the note.",
+      "active": "Take payment by QR",
+      "activeHint": "Organizers will be shown this QR code when a booking here is due."
     }
   },
   "team": {
@@ -1460,6 +1484,30 @@
           "unit_taken": "Something inside this window is already booked or closed on your sheet, so it cannot be kept for the tournament.",
           "not_bookable": "This listing cannot take this booking at the moment. Check the Venue section."
         }
+      }
+    },
+    "qrPayment": {
+      "title": "Payment",
+      "explainer": "Paid by QR straight to you. Check your own GCash, Maya or bank history before you answer: a receipt picture can be edited.",
+      "owed": "Owed for this booking: {amount}.",
+      "noProof": "The organizer has not sent a payment proof yet. The courts are held until {until}.",
+      "lapsed": "No payment proof arrived in time.",
+      "reference": "Reference",
+      "amount": "Amount paid",
+      "sent": "Sent",
+      "receipt": "Receipt",
+      "receiptMissing": "Not available",
+      "receiptOpen": "Open the receipt photo",
+      "check": "Did this payment arrive in your account? Answer before {until}, or the booking lapses.",
+      "markReceived": "Received",
+      "markNotReceived": "Not received",
+      "received": "You confirmed the payment was received. The booking is confirmed.",
+      "notReceived": "You said the payment was not received. The booking was released and the organizer told.",
+      "card": {
+        "due": "{amount} is owed by card.",
+        "paid": "{amount} was paid by card.",
+        "refunded": "{amount} was refunded.",
+        "void": "Nothing is owed any more."
       }
     }
   },

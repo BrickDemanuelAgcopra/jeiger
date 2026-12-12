@@ -69,6 +69,8 @@ describe('the closed sets', () => {
       'review',
       // P80: a Request-a-Quote project's photos — private, like a selfie.
       'service_project',
+      // TASK-282: a venue's QR and an organizer's receipt — private.
+      'venue_payment',
       'verification',
     ]);
   });

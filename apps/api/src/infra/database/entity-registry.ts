@@ -106,6 +106,7 @@ import {
   VenueThemeNoticeRow,
 } from '../../modules/restaurant/entities/venue-booking.entity.js';
 import { VenueBookingPaymentRow } from '../../modules/restaurant/entities/venue-booking-payment.entity.js';
+import { VenuePaymentProfileRow } from '../../modules/restaurant/entities/venue-payment-profile.entity.js';
 import {
   EventChatRow,
   EventCommentLikeRow,
@@ -411,6 +412,7 @@ export const ENTITIES = [
   IntegrationConnectionRow,
   CalendarSyncItemRow,
   VenueBookingPaymentRow,
+  VenuePaymentProfileRow,
   VenueBookingRow,
   VenueThemeNoticeRow,
   CostShareSchemeRow,

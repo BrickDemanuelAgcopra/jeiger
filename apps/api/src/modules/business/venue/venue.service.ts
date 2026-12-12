@@ -370,6 +370,19 @@ export class VenueService {
   }
 
   /**
+   * TASK-282 (`EVT-26`; PRD §12 q1496): the listing's own country (ISO alpha-2,
+   * upper case) — the rail a venue is paid on follows the venue, never the
+   * organizer's IP. `null` when the listing states none.
+   */
+  async countryOf(businessId: string): Promise<string | null> {
+    const business = await this.store.findById(businessId);
+    const country = business?.address?.country;
+    return typeof country === 'string' && /^[A-Za-z]{2}$/u.test(country)
+      ? country.toUpperCase()
+      : null;
+  }
+
+  /**
    * TASK-280 (`EVT-25`; PRD §12 q1493): what a venue's availability calendar
    * reads of the listing — its zone, the schedule its courts are offered in (its
    * own `BIZ-4` availability with blackout dates closed, else its opening

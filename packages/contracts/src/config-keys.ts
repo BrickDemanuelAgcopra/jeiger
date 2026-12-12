@@ -441,6 +441,42 @@ const eventKeys = [
    * defaults; both grant rather than decide against anybody.
    */
   define({
+    key: 'venue.manual_payment_countries',
+    schema: z.array(z.string().regex(/^[A-Z]{2}$/u)).max(50),
+    default: ['PH'],
+    scope: 'global',
+    source: 'PRD EVT-26, §12 q1494, q1496 — owner 2026-12-12 (the Philippines first)',
+    description:
+      'Countries (ISO 3166-1 alpha-2, the venue’s own) whose venues are paid by QR and confirmed by the venue, when they keep a payment profile.',
+  }),
+  define({
+    key: 'venue.manual_payment_minutes',
+    schema: z.int().min(5).max(240),
+    default: 30,
+    scope: 'global',
+    source: 'PRD EVT-26, §12 q1494 — working default',
+    description:
+      'How long the courts stay held while the organizer pays the venue’s QR and sends the proof.',
+  }),
+  define({
+    key: 'venue.manual_confirm_hours',
+    schema: z.int().min(1).max(168),
+    default: 12,
+    scope: 'global',
+    source: 'PRD EVT-26, §12 q1494 — working default',
+    description:
+      'How long the venue has to answer a proof of payment (never past the slot’s start) before the hold lapses.',
+  }),
+  define({
+    key: 'venue.manual_receipt_retention_days',
+    schema: z.int().min(1).max(3_650),
+    default: 90,
+    scope: 'global',
+    source:
+      'PRD EVT-26, §12 q1494 — working default (Data Privacy Act: kept no longer than needed)',
+    description: 'Days after the slot a receipt photo is kept before it is deleted.',
+  }),
+  define({
     key: 'venue.calendar_slot_minutes',
     schema: z.int().min(5).max(240),
     // OpenCourt.ph's courts start on the hour.

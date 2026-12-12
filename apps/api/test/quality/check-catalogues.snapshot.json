@@ -341,7 +341,8 @@
     "verification",
     "service_project",
     "cms",
-    "network"
+    "network",
+    "venue_payment"
   ],
   "MEDIA_STATUSES": ["pending", "approved", "rejected"],
   "MEETUP_GUEST_STATUSES": [
@@ -650,6 +651,9 @@
   "VENUE_BOOKING_MODELS": ["exclusive", "places"],
   "VENUE_BOOKING_PAYMENT_STATUSES": ["due", "paid", "refunded", "void"],
   "VENUE_CANCELLATION_POLICIES": ["cutoff", "final_resale"],
+  "VENUE_PAYMENT_RAILS": ["card", "manual_qr"],
+  "VENUE_PAYMENT_WALLETS": ["gcash", "maya", "bank", "qrph"],
+  "VENUE_PROOF_OUTCOMES": ["received", "not_received"],
   "VENUE_EXTENSION_PARTIES": ["organizer", "venue"],
   "VENUE_EXTENSION_PAYMENTS": ["added", "owed", "none"],
   "VENUE_EXTRA_CHARGES": ["per_item", "per_person"],

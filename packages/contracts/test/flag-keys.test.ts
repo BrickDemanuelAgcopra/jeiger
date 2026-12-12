@@ -210,6 +210,8 @@ const TASK243_FLAG_KEYS = [
   'venue_external_booking',
   'reviews_sport_criteria',
 ];
+/** TASK-280/282 · `EVT-25`, `EVT-26`: the availability calendar and paying a venue by QR (q1493, q1494). */
+const TASK280_FLAG_KEYS = ['venue_availability_calendar', 'venue_manual_payment'];
 /** TASK-244b · `TRN-1`: tournaments, and one flag per sport (q1355, q1361). */
 const TASK244_FLAG_KEYS = [
   'tournaments',
@@ -316,6 +318,7 @@ describe('FLAG_KEYS', () => {
         ...TASK243_FLAG_KEYS,
         ...TASK244_FLAG_KEYS,
         ...TASK258C_FLAG_KEYS,
+        ...TASK280_FLAG_KEYS,
       ].toSorted(),
     );
   });

@@ -39,6 +39,7 @@ import { VenueBookingExtensions1789015600000 } from '../../src/migrations/178901
 import { VenueDynamicPricing1789016300000 } from '../../src/migrations/1789016300000-VenueDynamicPricing.js';
 import { VenueWaitlist1789016200000 } from '../../src/migrations/1789016200000-VenueWaitlist.js';
 import { VenuePaymentPolicy1789017900000 } from '../../src/migrations/1789017900000-VenuePaymentPolicy.js';
+import { VenueManualPayments1789017920000 } from '../../src/migrations/1789017920000-VenueManualPayments.js';
 import type { VenuePricingTerms } from '../../src/modules/business/venue/venue-pricing.service.js';
 import { VenueBookingPriceService } from '../../src/modules/restaurant/venue-booking-price.service.js';
 import { VenueHoldService } from '../../src/modules/restaurant/venue-hold.service.js';
@@ -136,6 +137,8 @@ describe('venue bookings', () => {
       await new VenueWaitlist1789016200000().up(runner);
       // TASK-279: a court payment copies the offer's cancellation policy.
       await new VenuePaymentPolicy1789017900000().up(runner);
+      // TASK-282: the QR rail and its proof on court payments.
+      await new VenueManualPayments1789017920000().up(runner);
     } finally {
       await runner.release();
     }
@@ -1716,6 +1719,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenueManualPayments1789017920000().down(runner);
         await new VenuePaymentPolicy1789017900000().down(runner);
         await new VenueWaitlist1789016200000().down(runner);
         await new VenueDynamicPricing1789016300000().down(runner);
@@ -1754,6 +1758,7 @@ describe('venue bookings', () => {
         await new VenueDynamicPricing1789016300000().up(runner);
         await new VenueWaitlist1789016200000().up(runner);
         await new VenuePaymentPolicy1789017900000().up(runner);
+        await new VenueManualPayments1789017920000().up(runner);
       } finally {
         await runner.release();
       }

@@ -97,6 +97,13 @@ import { EventVenueHoldController } from './event-venue-hold.controller.js';
 import { VenueTeeTimesController } from './venue-tee-times.controller.js';
 import { VenueAvailabilityController } from './venue-availability.controller.js';
 import { VenueAvailabilityService } from './venue-availability.service.js';
+import {
+  EventVenuePaymentProofController,
+  VenueBookingPaymentDecisionController,
+  VenuePaymentProfileController,
+} from './venue-manual-payment.controllers.js';
+import { VenueManualPaymentService } from './venue-manual-payment.service.js';
+import { VenuePaymentMediaOwnerContributor } from './venue-payment-media-owner.contributor.js';
 import { VenueTeeService } from './venue-tee.service.js';
 import { VenueTeeStore } from './venue-tee.store.js';
 import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
@@ -131,6 +138,7 @@ import { VenueWaitlistStore } from './venue-waitlist.store.js';
 import { VenueLeagueService } from './venue-league.service.js';
 import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueBookingPaymentRow } from './entities/venue-booking-payment.entity.js';
+import { VenuePaymentProfileRow } from './entities/venue-payment-profile.entity.js';
 import { VenueBookingPaymentListener } from './venue-booking-payment.listener.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { VenueReviewVerificationSource } from './venue-review-verification.source.js';
@@ -189,6 +197,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
       VenueBookingRow,
       VenueThemeNoticeRow,
       VenueBookingPaymentRow,
+      VenuePaymentProfileRow,
       ...RESTAURANT_SUITE_ENTITIES,
     ]),
   ],
@@ -207,6 +216,9 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     // TASK-243c · `RST-7`: a golf course's tee times, public.
     VenueTeeTimesController,
     VenueAvailabilityController,
+    VenuePaymentProfileController,
+    EventVenuePaymentProofController,
+    VenueBookingPaymentDecisionController,
     // TASK-247b · `TRN-6`, `RST-7`: a course answers a tournament's request for its tee sheet.
     VenueTournamentHoldsController,
     BusinessVenueQuoteController,
@@ -303,6 +315,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueTeeStore,
     VenueTeeService,
     VenueAvailabilityService,
+    VenueManualPaymentService,
+    VenuePaymentMediaOwnerContributor,
     VenueBookingExtrasStore,
     VenueBookingExtrasService,
     VenueQuoteStore,

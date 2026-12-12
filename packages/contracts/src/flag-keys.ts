@@ -670,6 +670,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_manual_payment',
+    description:
+      'Pay the venue by QR (TASK-282): in a country of venue.manual_payment_countries, a venue with an ' +
+      'active payment profile is paid by scanning its QR Ph code; the organizer sends the reference, the ' +
+      'amount and a receipt photo and the venue confirms. Off: court payments are by card, as before.',
+    source:
+      'PRD EVT-26; PRD §12 q1494–q1496; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_availability_calendar',
     description:
       'Availability calendar (TASK-280/281): a venue offer’s days and start times, free or taken, ' +

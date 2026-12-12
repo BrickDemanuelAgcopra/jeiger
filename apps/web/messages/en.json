@@ -2740,7 +2740,32 @@
       "linePerPerson": "{quantity, plural, one {# person} other {# people}} × {name} at {price}: {amount}",
       "owedQuote": "{amount} now: the deposit on the venue's quote of {total}.",
       "owedPlayers": "{amount} for the round: {units, plural, one {# player} other {# players}} × {price} each.",
-      "owedDynamic": "{amount} for the courts: {units, plural, one {# court} other {# courts}} × {hours} h, priced for this time of day and demand when you held them."
+      "owedDynamic": "{amount} for the courts: {units, plural, one {# court} other {# courts}} × {hours} h, priced for this time of day and demand when you held them.",
+      "qr": {
+        "heading": "Pay the venue by QR",
+        "owed": "Pay {amount} by scanning this code with {wallet}, or any bank app that reads QR Ph.",
+        "wallet": {
+          "gcash": "GCash",
+          "maya": "Maya",
+          "bank": "your bank app",
+          "qrph": "GCash, Maya"
+        },
+        "qrAlt": "The QR code to pay {name}",
+        "noQr": "The venue's QR code could not be shown. Ask the venue how to pay.",
+        "accountName": "Paid to",
+        "steps": "After paying, type the reference number from your receipt, the amount you paid, and attach a photo of the receipt. The venue checks the payment in its own account, then confirms.",
+        "reference": "Reference number",
+        "referenceHint": "As it appears on your receipt (for example 9012 345 678).",
+        "amount": "Amount paid ({currency})",
+        "receipt": "Photo of the receipt",
+        "receiptHint": "A screenshot of the confirmation screen is fine.",
+        "receiptMissing": "Attach a photo of the receipt.",
+        "uploadFailed": "The receipt photo could not be uploaded. Try again, or use a smaller image.",
+        "send": "Send to the venue",
+        "waiting": "Sent: reference {reference}, {amount}. Waiting for the venue to confirm it received the payment, until {until}.",
+        "waitingHint": "Your courts are held until then. You will be told when the venue answers. If it does not answer in time, the booking lapses; contact the venue about the money.",
+        "notReceived": "The venue said it did not receive this payment, so the booking was released. If the money left your account, contact the venue."
+      }
     },
     "venuePrice": {
       "quote": "{amount} for {units, plural, one {# unit} other {# units}} × {hours} h at this time.",

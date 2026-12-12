@@ -8,7 +8,8 @@
 
 import { csrfHeader } from '@/lib/client/csrf-client';
 
-export type MediaOwnerKind = 'business' | 'product' | 'conversation' | 'group' | 'network';
+export type MediaOwnerKind =
+  'business' | 'product' | 'conversation' | 'group' | 'network' | 'venue_payment';
 
 export interface UploadPayload {
   readonly id?: string;

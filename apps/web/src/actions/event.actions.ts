@@ -40,7 +40,7 @@
  * party — under the table.
  */
 
-import { revalidatePath } from 'next/cache';
+import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
@@ -626,6 +626,67 @@ export async function payEventVenue(
     }
     return fromApi(error, 'The payment could not be started. Nothing was charged.');
   }
+}
+
+/**
+ * TASK-282 (`EVT-26`): send the venue the proof of a QR payment — the reference
+ * on the receipt, the amount and the receipt photo already uploaded against the
+ * payment (`venue_payment` media). The amount box is read in the payment's own
+ * currency exponent, re-read from the API rather than taken from the form.
+ */
+export async function sendVenuePaymentProof(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+  const idempotencyKey = field(form, 'idempotencyKey');
+  if (idempotencyKey === undefined) return failure('Reload the page and try again.');
+  const reference = field(form, 'reference') ?? '';
+  const receiptMediaId = field(form, 'receiptMediaId') ?? '';
+  const amountText = (field(form, 'amount') ?? '').replaceAll(',', '').trim();
+  let digits = 2;
+  try {
+    const raw = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      path: `${eventPath(eventId)}/venue-payment`,
+      accessToken: guarded.token,
+    });
+    const owed = VenueFacilityPaymentSchema.safeParse(raw);
+    if (!owed.success) return failure('The payment could not be read. Please try again.');
+    digits = currencyDigits(owed.data.currency);
+  } catch (error) {
+    return fromApi(error, 'The payment could not be read. Please try again.');
+  }
+  const amountMinor = parseMajorToMinor(amountText, digits);
+  if (amountMinor === undefined || amountMinor < 1) {
+    return failure('Type the amount you paid.', {
+      fieldErrors: [{ path: 'amountMinor', code: 'invalid', message: 'Type the amount you paid.' }],
+    });
+  }
+  if (receiptMediaId === '') {
+    return failure('Attach a photo of the receipt.', {
+      fieldErrors: [
+        { path: 'receiptMediaId', code: 'required', message: 'Attach a photo of the receipt.' },
+      ],
+    });
+  }
+  try {
+    await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: `${eventPath(eventId)}/venue-payment/proof`,
+      accessToken: guarded.token,
+      idempotencyKey,
+      body: { reference, amountMinor, receiptMediaId },
+    });
+  } catch (error) {
+    return fromApi(error, 'The proof could not be sent. Please try again.');
+  }
+  refresh();
+  return success(null);
 }
 
 /**

@@ -181,6 +181,8 @@ describe('placeholder and transactional flags', () => {
       'business.submission_verify',
       // P44's venue request and theme notice fire from `modules/restaurant`.
       'business.venue_request',
+      // TASK-282 · `EVT-26`: a QR payment's proof for the venue to confirm.
+      'business.venue_payment_proof',
       // TASK-247c · `TRN-6`: a tournament's venue-hold request fires from `modules/restaurant`.
       'business.tournament_hold_request',
       'business.theme_product_used',
@@ -253,6 +255,8 @@ describe('placeholder and transactional flags', () => {
       'events.organizer_broadcast',
       // P49's saved-event notice fires from `modules/event`.
       'events.saved_event_updated',
+      // TASK-282 · `EVT-26`: the venue's answer to a QR payment's proof.
+      'events.venue_payment_decision',
       // TASK-243n · `RST-6`: lanes held for the head of a venue waitlist.
       'events.venue_waitlist_offer',
       'events.venue_booking_decision',

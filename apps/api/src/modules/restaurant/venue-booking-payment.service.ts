@@ -81,6 +81,7 @@ import { VenueLeagueStore } from './venue-league.store.js';
 import { VenueQuoteStore } from './venue-quote.store.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
+import { VenueManualPaymentService } from './venue-manual-payment.service.js';
 import { VenueTeeService } from './venue-tee.service.js';
 
 const MS_PER_HOUR = 3_600_000;
@@ -89,7 +90,7 @@ const MS_PER_MINUTE = 60_000;
 /** The organizer's card step failed for a reason the form words. */
 export class VenuePaymentRejectedError extends Error {
   constructor(
-    readonly reason: 'not_due' | 'payments_frozen' | 'not_configured',
+    readonly reason: 'not_due' | 'payments_frozen' | 'not_configured' | 'manual_rail',
     message: string,
   ) {
     super(message);
@@ -129,6 +130,11 @@ export class VenueBookingPaymentService implements OnModuleInit {
      * now by the same rule. Absent in hand-built services: units × hours × price.
      */
     @Optional() private readonly prices?: VenueBookingPriceService,
+    /**
+     * TASK-282 (`EVT-26`): a venue paid by QR and confirmed by the venue. Absent
+     * in hand-built services: every payment is by card.
+     */
+    @Optional() private readonly manual?: VenueManualPaymentService,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -361,7 +367,12 @@ export class VenueBookingPaymentService implements OnModuleInit {
   ): Promise<VenueBookingPaymentRow | null> {
     const { amount } = priced;
     if (amount <= 0 || booking.eventId === null) return null;
-    const fee = await this.feeOf(amount, priced.currency);
+    // TASK-282 (q1495, q1496): the venue's rail; a QR payment carries no fee.
+    const rail = (await this.manual?.railFor(booking.businessId)) ?? 'card';
+    const fee =
+      rail === 'manual_qr'
+        ? { amount: 0, scheduleId: null }
+        : await this.feeOf(amount, priced.currency);
 
     const repository = this.dataSource.getRepository(VenueBookingPaymentRow);
     await repository
@@ -385,10 +396,16 @@ export class VenueBookingPaymentService implements OnModuleInit {
         slotStart: booking.slotStart,
         slotEnd: booking.slotEnd,
         dueAt,
+        rail,
       })
       .orIgnore()
       .execute();
-    return repository.findOne({ where: { bookingId: booking.id } });
+    const row = await repository.findOne({ where: { bookingId: booking.id } });
+    // TASK-282: the hold lasts long enough to pay the venue's QR and send the proof.
+    if (row?.rail === 'manual_qr' && row.status === 'due' && row.proofSubmittedAt === null) {
+      await this.manual?.stretchForPaying(booking, row, new Date());
+    }
+    return row;
   }
 
   /**
@@ -479,14 +496,26 @@ export class VenueBookingPaymentService implements OnModuleInit {
       row.status === 'due' && row.transactionId !== null
         ? await this.settle(row.transactionId)
         : row;
-    return view(
+    return this.withManual(
       settled ?? row,
-      null,
-      await this.perPlayer(row.bookingId),
-      await this.linesOf(row.bookingId),
-      await this.quoteTotalOf(row.bookingId),
-      await this.dynamicOf(row.bookingId),
+      view(
+        settled ?? row,
+        null,
+        await this.perPlayer(row.bookingId),
+        await this.linesOf(row.bookingId),
+        await this.quoteTotalOf(row.bookingId),
+        await this.dynamicOf(row.bookingId),
+      ),
     );
+  }
+
+  /** TASK-282: a QR payment's view carries the venue's QR and the proof sent. */
+  private async withManual(
+    row: VenueBookingPaymentRow,
+    payment: VenueFacilityPayment,
+  ): Promise<VenueFacilityPayment> {
+    if (row.rail !== 'manual_qr' || this.manual === undefined) return payment;
+    return { ...payment, manual: await this.manual.organizerView(row) };
   }
 
   /** TASK-243e: what the accepted quote comes to, when the payment is one's deposit. */
@@ -516,6 +545,13 @@ export class VenueBookingPaymentService implements OnModuleInit {
       throw new VenuePaymentRejectedError(
         'not_due',
         'Nothing is owed to the venue for this event.',
+      );
+    }
+    // TASK-282: a venue paid by QR takes no card; the organizer sends the proof instead.
+    if (row.rail === 'manual_qr') {
+      throw new VenuePaymentRejectedError(
+        'manual_rail',
+        'This venue is paid by scanning its QR code, then sending the proof.',
       );
     }
     try {
@@ -711,13 +747,18 @@ export class VenueBookingPaymentService implements OnModuleInit {
         await this.bookings.cancelForEvent(booking.eventId, 'the courts were not paid for', null);
       }
       // oxlint-disable-next-line no-await-in-loop -- as above
-      await repository.update({ id: row.id, status: 'due' }, { status: 'void' });
+      const voided = await repository.update({ id: row.id, status: 'due' }, { status: 'void' });
+      // TASK-282: a QR proof the venue never answered lapsed with it; the organizer is told.
+      // oxlint-disable-next-line no-await-in-loop -- one notice per lapsed proof
+      if ((voided.affected ?? 0) > 0) await this.manual?.lapsed(row);
       moved += 1;
     }
 
     const payable = await repository
       .createQueryBuilder('p')
       .where(`p.status = 'paid' AND p.paid_out_at IS NULL AND p.slot_end <= :now`, { now })
+      // TASK-282: a QR payment went to the venue directly; JEIGER pays nothing out.
+      .andWhere(`p.rail = 'card'`)
       .limit(limit)
       .getMany();
     for (const row of payable) {
@@ -958,5 +999,6 @@ function view(
     clientSecret,
     cancellationPolicy: row.cancellationPolicy ?? 'cutoff',
     cancelCutoffHours: row.cancelCutoffHours,
+    rail: row.rail ?? 'card',
   };
 }

@@ -2740,7 +2740,32 @@
       "linePerPerson": "{quantity, plural, one {# persona} other {# personas}} × {name} a {price}: {amount}",
       "owedQuote": "{amount} ahora: el depósito del presupuesto de {total} del lugar.",
       "owedPlayers": "{amount} por el recorrido: {units, plural, one {# jugador} other {# jugadores}} × {price} cada uno.",
-      "owedDynamic": "{amount} por las pistas: {units, plural, one {# pista} other {# pistas}} × {hours} h, con el precio de esta franja y de la demanda cuando las reservaste."
+      "owedDynamic": "{amount} por las pistas: {units, plural, one {# pista} other {# pistas}} × {hours} h, con el precio de esta franja y de la demanda cuando las reservaste.",
+      "qr": {
+        "heading": "Paga al lugar con QR",
+        "owed": "Paga {amount} escaneando este código con {wallet}, o cualquier app bancaria que lea QR Ph.",
+        "wallet": {
+          "gcash": "GCash",
+          "maya": "Maya",
+          "bank": "la app de tu banco",
+          "qrph": "GCash, Maya"
+        },
+        "qrAlt": "El código QR para pagar a {name}",
+        "noQr": "No se pudo mostrar el código QR del lugar. Pregunta al lugar cómo pagar.",
+        "accountName": "Se paga a",
+        "steps": "Después de pagar, escribe el número de referencia de tu comprobante y el monto pagado, y adjunta una foto del comprobante. El lugar revisa el pago en su propia cuenta y luego lo confirma.",
+        "reference": "Número de referencia",
+        "referenceHint": "Tal como aparece en tu comprobante (por ejemplo 9012 345 678).",
+        "amount": "Monto pagado ({currency})",
+        "receipt": "Foto del comprobante",
+        "receiptHint": "Basta una captura de la pantalla de confirmación.",
+        "receiptMissing": "Adjunta una foto del comprobante.",
+        "uploadFailed": "No se pudo subir la foto del comprobante. Inténtalo de nuevo o usa una imagen más pequeña.",
+        "send": "Enviar al lugar",
+        "waiting": "Enviado: referencia {reference}, {amount}. Esperando que el lugar confirme que recibió el pago, hasta {until}.",
+        "waitingHint": "Tus canchas quedan reservadas hasta entonces. Te avisaremos cuando el lugar responda. Si no responde a tiempo, la reserva vence; contacta al lugar por el dinero.",
+        "notReceived": "El lugar dijo que no recibió este pago, así que la reserva se liberó. Si el dinero salió de tu cuenta, contacta al lugar."
+      }
     },
     "venuePrice": {
       "quote": "{amount} por {units, plural, one {# unidad} other {# unidades}} × {hours} h en esta franja.",

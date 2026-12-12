@@ -9,6 +9,7 @@ import {
   venueHoldSlot,
   venueTypeKeyOfSport,
   VENUE_TYPE_SEED,
+  VENUE_TYPE_SEED_GOLF_BOWLING,
   type BusinessSchedule,
   type VenueCalendarInput,
   type VenueCellHold,
@@ -172,7 +173,7 @@ describe('venueTypeKeyOfSport (TASK-281)', () => {
       const key = venueTypeKeyOfSport(sport);
       if (key !== null)
         expect(
-          VENUE_TYPE_SEED.map((type) => type.key),
+          [...VENUE_TYPE_SEED, ...VENUE_TYPE_SEED_GOLF_BOWLING].map((type) => type.key),
           sport,
         ).toContain(key);
     }

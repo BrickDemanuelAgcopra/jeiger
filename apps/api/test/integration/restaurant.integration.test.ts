@@ -29,6 +29,7 @@ import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-
 import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
 import { VenuePaymentPolicy1789017900000 } from '../../src/migrations/1789017900000-VenuePaymentPolicy.js';
+import { VenueManualPayments1789017920000 } from '../../src/migrations/1789017920000-VenueManualPayments.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueTeePlacesRoute1789013190000 } from '../../src/migrations/1789013190000-VenueTeePlacesRoute.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
@@ -444,6 +445,8 @@ beforeAll(async () => {
     VenueTournamentLanes1789015210000,
     // TASK-279: a court payment copies the offer's cancellation policy.
     VenuePaymentPolicy1789017900000,
+    // TASK-282: the QR rail and its proof on court payments.
+    VenueManualPayments1789017920000,
   ]) {
     await new Migration().up(runner);
   }

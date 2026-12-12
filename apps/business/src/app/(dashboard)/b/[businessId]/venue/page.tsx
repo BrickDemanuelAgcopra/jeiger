@@ -39,6 +39,7 @@ import { PermissionRequired } from '@/components/section';
 import { VenueForm, VenueTypesForm } from '@/components/venue/venue-form';
 import { VenueLayoutForm } from '@/components/venue/venue-layout-form';
 import { VenueModeForm } from '@/components/venue/venue-mode-form';
+import { VenuePaymentProfileForm } from '@/components/venue/venue-payment-profile-form';
 import { can } from '@/lib/membership';
 import { TeeSheetForm } from '@/components/venue/tee-sheet-form';
 import { VenueExtrasForm } from '@/components/venue/venue-extras-form';
@@ -51,6 +52,7 @@ import {
   venueLayout,
   venueMode,
   venueOffers,
+  venuePaymentProfile,
 } from '@/lib/server/business';
 import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
@@ -91,6 +93,7 @@ export default async function VenuePage({
       'venue_extras',
       'venue_external_booking',
       'venue_dynamic_pricing',
+      'venue_manual_payment',
     ]),
   ]);
   /*
@@ -102,6 +105,9 @@ export default async function VenuePage({
   const offers = flags.venue_types && capable ? await venueOffers(businessId) : undefined;
   // TASK-241a/b: the courts the offers became, and (shared spaces on) their layout.
   const layout = flags.venue_units && capable ? await venueLayout(businessId) : undefined;
+  // TASK-282 (`EVT-26`): how organizers pay by QR, where bookings are paid that way.
+  const paymentProfile =
+    flags.venue_manual_payment && capable ? await venuePaymentProfile(businessId) : undefined;
   // TASK-241f: bookable venue or location-only place.
   const mode = flags.venue_location_only && capable ? await venueMode(businessId) : undefined;
   const offeredTypes =
@@ -202,6 +208,19 @@ export default async function VenuePage({
           )}
         </Panel>
       ) : null}
+      {paymentProfile === undefined ? null : (
+        <Panel title={t('payment.title')} description={t('payment.explainer')}>
+          {paymentProfile.ok ? (
+            <VenuePaymentProfileForm
+              businessId={businessId}
+              profile={paymentProfile.data}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={paymentProfile.reason} />
+          )}
+        </Panel>
+      )}
       {mode === undefined ? null : (
         <Panel title={t('mode.title')} description={t('mode.explainer')}>
           {mode.ok ? (

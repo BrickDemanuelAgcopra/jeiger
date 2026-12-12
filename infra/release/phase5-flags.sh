@@ -120,6 +120,8 @@ readonly HELD=(
   venue_dynamic_pricing
   venue_waitlist
   venue_external_booking
+  venue_availability_calendar
+  venue_manual_payment
   reviews_verified_booking
   reviews_sport_criteria
   dashboard_category_sections

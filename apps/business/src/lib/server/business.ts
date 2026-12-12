@@ -32,6 +32,10 @@ import {
   type VenueExtrasView,
   type VenueOfferPricing,
   type VenueTeeSheetView,
+  VenueBookingPaymentForVenueSchema,
+  VenuePaymentProfileSchema,
+  type VenueBookingPaymentForVenue,
+  type VenuePaymentProfile,
 } from '@jeiger/contracts';
 
 import { z } from 'zod';
@@ -219,5 +223,31 @@ export async function venueExtras(
   return readApi(
     `/businesses/${encodeURIComponent(businessId)}/venue-extras/${encodeURIComponent(venueTypeId)}`,
     VenueExtrasViewSchema,
+  );
+}
+
+/** TASK-282 (`EVT-26`): how organizers pay this venue by QR. */
+export async function venuePaymentProfile(
+  businessId: string,
+): Promise<ReadResult<VenuePaymentProfile>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-payment-profile`,
+    VenuePaymentProfileSchema,
+  );
+}
+
+/**
+ * TASK-282: a booking's payment as the venue sees it, with any QR proof; `null`
+ * when it owes nothing (the API answers an empty body).
+ */
+export async function venueBookingPayment(
+  businessId: string,
+  bookingId: string,
+): Promise<ReadResult<VenueBookingPaymentForVenue | null>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-bookings/${encodeURIComponent(bookingId)}/payment`,
+    z
+      .union([VenueBookingPaymentForVenueSchema, z.null(), z.undefined(), z.literal('')])
+      .transform((value) => (value === undefined || value === null || value === '' ? null : value)),
   );
 }

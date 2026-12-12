@@ -516,6 +516,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventVenueHoldController', handlers: ['hold', 'release'], reason: 'universal' },
   // TASK-241d · `EVT-22`. Paying the venue the event already chose.
   { controller: 'EventVenuePaymentController', handlers: ['pay'], reason: 'universal' },
+  // TASK-282: sending a QR payment's proof is the organizer finishing the same payment.
+  { controller: 'EventVenuePaymentProofController', handlers: ['send'], reason: 'universal' },
   // TASK-243m · `RST-6`. Booking and paying, week by week, the venue the series already chose.
   {
     controller: 'EventVenueLeagueController',

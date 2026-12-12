@@ -19,12 +19,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 
 import { BookingActions } from '@/components/bookings/booking-actions';
 import { BookingCard } from '@/components/bookings/booking-card';
 import { CsrfField } from '@/components/csrf-field';
 import { VenueExtensionsPanel } from '@/components/bookings/venue-extensions';
+import { VenuePaymentProof } from '@/components/bookings/venue-payment-proof';
 import { VenueQuotePanel } from '@/components/bookings/venue-quote-form';
 import { VenueRainChecksPanel } from '@/components/bookings/venue-rain-checks';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
@@ -32,7 +33,7 @@ import { PermissionRequired } from '@/components/section';
 import { bookingActionCopy } from '@/lib/booking-copy';
 import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
-import { businessDetail } from '@/lib/server/business';
+import { businessDetail, venueBookingPayment } from '@/lib/server/business';
 import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
 import {
@@ -91,7 +92,16 @@ export default async function BookingPage({
   });
   const page = overlapping.ok ? overlapping.data.items : [booking];
   // TASK-243e: an outing or a party is answered with a quote.
-  const flags = await myFlagsOf(['venue_quotes', 'venue_rain_checks', 'venue_session_extensions']);
+  const flags = await myFlagsOf([
+    'venue_quotes',
+    'venue_rain_checks',
+    'venue_session_extensions',
+    'venue_manual_payment',
+  ]);
+  // TASK-282 (`EVT-26`): the organizer's QR payment and its proof, to confirm.
+  const payment = flags.venue_manual_payment
+    ? await venueBookingPayment(businessId, booking.id)
+    : undefined;
   const quote = flags.venue_quotes ? await venueQuote(businessId, booking.id) : undefined;
   // TASK-243f: rain checks and lost time, issued for this booking or spent on it.
   const rainChecks = flags.venue_rain_checks
@@ -130,6 +140,22 @@ export default async function BookingPage({
         />
       </Panel>
 
+      {payment === undefined || (payment.ok && payment.data === null) ? null : (
+        <Panel title={t('qrPayment.title')} description={t('qrPayment.explainer')}>
+          {payment.ok && payment.data !== null ? (
+            <VenuePaymentProof
+              businessId={businessId}
+              bookingId={booking.id}
+              payment={payment.data}
+              locale={await getLocale()}
+              timezone={timezone ?? 'UTC'}
+              csrfField={<CsrfField />}
+            />
+          ) : payment.ok ? null : (
+            <ReadNotice reason={payment.reason} />
+          )}
+        </Panel>
+      )}
       {quote === undefined ? null : (
         <Panel title={t('quote.title')} description={t('quote.explainer')}>
           {quote.ok ? (

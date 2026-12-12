@@ -41,6 +41,7 @@ import {
   VenueTeeHolesSchema,
   VenueTeeNineSchema,
 } from './venue-tee-sheets.js';
+import { VenueManualPaymentViewSchema, VenuePaymentRailSchema } from './venue-manual-payment.js';
 import { VenueSlotQuoteSchema } from './venue-pricing.js';
 import { VenueBookingUrlSchema, VenueCancellationPolicySchema } from './venue-types.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
@@ -729,6 +730,13 @@ export const VenueFacilityPaymentSchema = z
      */
     cancellationPolicy: VenueCancellationPolicySchema.optional(),
     cancelCutoffHours: z.int().min(0).nullable().optional(),
+    /**
+     * TASK-282 (`EVT-26`): how it is paid — `card` (Stripe, as before) or
+     * `manual_qr` (the venue's QR, confirmed by the venue; `manual` says how).
+     * Absent from a release before it: `card`.
+     */
+    rail: VenuePaymentRailSchema.optional(),
+    manual: VenueManualPaymentViewSchema.optional(),
   })
   .strict();
 export type VenueFacilityPayment = z.infer<typeof VenueFacilityPaymentSchema>;

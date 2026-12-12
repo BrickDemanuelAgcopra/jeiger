@@ -10,7 +10,12 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { VenueBookingPaymentStatus, VenueCancellationPolicy } from '@jeiger/contracts';
+import type {
+  VenueBookingPaymentStatus,
+  VenueCancellationPolicy,
+  VenuePaymentRail,
+  VenueProofOutcome,
+} from '@jeiger/contracts';
 
 @Entity({ name: 'venue_booking_payments' })
 export class VenueBookingPaymentRow {
@@ -85,6 +90,46 @@ export class VenueBookingPaymentRow {
 
   @Column({ name: 'paid_out_at', type: 'timestamptz', nullable: true })
   paidOutAt!: Date | null;
+
+  /** TASK-282 (`EVT-26`): `card` (Stripe) or `manual_qr` (the venue's QR, confirmed by the venue). */
+  @Column({ type: 'text', default: 'card' })
+  rail!: VenuePaymentRail;
+
+  @Column({ name: 'proof_reference', type: 'text', nullable: true })
+  proofReference!: string | null;
+
+  /** The reference as compared — unique across JEIGER. */
+  @Column({ name: 'proof_reference_key', type: 'text', nullable: true })
+  proofReferenceKey!: string | null;
+
+  @Column({
+    name: 'proof_amount_minor',
+    type: 'bigint',
+    nullable: true,
+    transformer: {
+      to: (value: number | null | undefined) => value,
+      from: (value: string | null) => (value === null ? null : Number(value)),
+    },
+  })
+  proofAmountMinor!: number | null;
+
+  @Column({ name: 'proof_media_id', type: 'uuid', nullable: true })
+  proofMediaId!: string | null;
+
+  @Column({ name: 'proof_submitted_at', type: 'timestamptz', nullable: true })
+  proofSubmittedAt!: Date | null;
+
+  @Column({ name: 'confirm_by', type: 'timestamptz', nullable: true })
+  confirmBy!: Date | null;
+
+  @Column({ name: 'proof_outcome', type: 'text', nullable: true })
+  proofOutcome!: VenueProofOutcome | null;
+
+  @Column({ name: 'proof_decided_at', type: 'timestamptz', nullable: true })
+  proofDecidedAt!: Date | null;
+
+  @Column({ name: 'proof_decided_by', type: 'uuid', nullable: true })
+  proofDecidedBy!: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

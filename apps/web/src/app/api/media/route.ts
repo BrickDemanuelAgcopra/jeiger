@@ -58,6 +58,9 @@ const ALLOWED_OWNER_TYPES: ReadonlySet<MediaOwnerType> = new Set<MediaOwnerType>
   // registry lets only the project's consumer attach, and only while it is a
   // draft or open (`ServiceProjectMediaOwnerContributor`).
   'service_project',
+  // TASK-282: an organizer's receipt for a QR payment to a venue; the API's owner
+  // registry lets only the payment's payer attach, while it is due.
+  'venue_payment',
 ]);
 
 /** Upload purposes a consumer surface names (P71: `voice` picks the audio allow-list). */

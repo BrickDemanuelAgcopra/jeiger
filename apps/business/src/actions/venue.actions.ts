@@ -45,6 +45,8 @@ import {
   VenueTeeSheetViewSchema,
   type FieldError,
   type VenueOffersView,
+  VenuePaymentDecisionWriteSchema,
+  VenuePaymentProfileWriteSchema,
 } from '@jeiger/contracts';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
@@ -470,4 +472,71 @@ export async function setVenuePricingAction(
   }
   revalidatePath(businessPath(businessId, 'venue'));
   redirect(`${businessPath(businessId, 'venue')}?done=pricing` as Route);
+}
+
+/*
+ * ------------------------------------------- payment by QR (TASK-282, EVT-26)
+ */
+
+const RESERVATIONS = 'permission.reservation.manage';
+
+/** Save how organizers pay this venue by QR: the QR, the account name, the wallet, instructions. */
+export async function setVenuePaymentProfileAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  const qr = String(form.get('qrMediaId') ?? '').trim();
+  const instructions = String(form.get('instructions') ?? '').trim();
+  const body = VenuePaymentProfileWriteSchema.safeParse({
+    active: form.get('active') === 'on',
+    qrMediaId: qr === '' ? null : qr,
+    accountName: String(form.get('accountName') ?? ''),
+    wallet: String(form.get('wallet') ?? ''),
+    instructions: instructions === '' ? null : instructions,
+  });
+  if (!body.success) return fromZod(body.error, 'Check the payment details.');
+  try {
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-payment-profile`,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    revalidatePath(businessPath(businessId, 'venue'));
+    return success(null);
+  } catch (error) {
+    return apiFailure(error);
+  }
+}
+
+/** The venue's one answer to an organizer's QR payment proof. */
+export async function decideVenuePaymentAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const bookingId = String(form.get('bookingId') ?? '');
+  const allowed = await authorise(form, businessId, RESERVATIONS);
+  if (!allowed.ok) return allowed;
+  const body = VenuePaymentDecisionWriteSchema.safeParse({ outcome: form.get('outcome') });
+  if (!body.success || !/^[0-9a-f-]{36}$/iu.test(bookingId)) {
+    return failure('Choose received or not received.');
+  }
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-bookings/${encodeURIComponent(bookingId)}/payment`,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(`/b/${businessId}/bookings/${bookingId}`);
+  redirect(`/b/${businessId}/bookings/${bookingId}?done=payment` as Route);
 }

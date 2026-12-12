@@ -71,6 +71,7 @@ import { ORGANIZATION_COPY } from './organization-copy.js';
 import { CO_BRAND_COPY } from './co-brand-copy.js';
 import { TOURNAMENT_COPY } from './tournament-copy.js';
 import { TOURNAMENT_HOLD_COPY } from './tournament-hold-copy.js';
+import { VENUE_MANUAL_PAYMENT_COPY } from './venue-manual-payment-copy.js';
 import { VENUE_WAITLIST_COPY } from './venue-waitlist-copy.js';
 
 /**
@@ -147,6 +148,8 @@ const SEEDED_COPY = {
   ...TOURNAMENT_HOLD_COPY,
   // TASK-243n · `RST-6`: lanes held for the head of a venue waitlist.
   ...VENUE_WAITLIST_COPY,
+  // TASK-282 · `EVT-26`: a QR payment's proof to the venue and the venue's answer.
+  ...VENUE_MANUAL_PAYMENT_COPY,
 };
 
 /**

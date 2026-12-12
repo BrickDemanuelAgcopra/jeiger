@@ -515,6 +515,30 @@
         "other": "Otro",
         "shotgun": "Salida simultánea"
       }
+    },
+    "payment": {
+      "title": "Pago con QR",
+      "explainer": "Quienes reservan aquí pagan tu código QR desde GCash, Maya o una app bancaria y luego envían el número de referencia y una foto del comprobante. Revisas el pago en tu propia cuenta y lo confirmas en la reserva. JEIGER nunca retiene el dinero ni cobra comisión por ello.",
+      "inUse": "Las reservas en este lugar ya se pagan con QR.",
+      "notInUse": "Las reservas en este lugar aún no se pagan con QR. Añade tu código QR, el nombre de la cuenta y marca la casilla de abajo.",
+      "qr": "Tu código QR",
+      "qrHint": "Una captura del código QR Ph de tu app de GCash, Maya o del banco.",
+      "qrAlt": "Tu código QR de pago",
+      "uploading": "Subiendo el código QR…",
+      "uploadFailed": "No se pudo subir el código QR. Inténtalo de nuevo con una imagen nítida.",
+      "accountName": "Nombre de la cuenta",
+      "accountNameHint": "El nombre que se ve en la app al escanear, para que sepan que te pagan a ti.",
+      "wallet": "A dónde va el dinero",
+      "walletOption": {
+        "gcash": "GCash",
+        "maya": "Maya",
+        "bank": "Cuenta bancaria",
+        "qrph": "Cualquier billetera o banco QR Ph"
+      },
+      "instructions": "Instrucciones para quien organiza (opcional)",
+      "instructionsHint": "Por ejemplo: paga el monto exacto y escribe el nombre del evento en la nota.",
+      "active": "Cobrar con QR",
+      "activeHint": "Se mostrará este código QR cuando una reserva aquí esté pendiente de pago."
     }
   },
   "team": {
@@ -1460,6 +1484,30 @@
           "unit_taken": "Algo dentro de esta franja ya está reservado o cerrado en tu hoja, así que no se puede reservar para el torneo.",
           "not_bookable": "Este negocio no puede aceptar esta reserva ahora. Revisa la sección Espacio."
         }
+      }
+    },
+    "qrPayment": {
+      "title": "Pago",
+      "explainer": "Pagado con QR directamente a ti. Revisa tu historial de GCash, Maya o del banco antes de responder: una foto de comprobante se puede editar.",
+      "owed": "Importe de esta reserva: {amount}.",
+      "noProof": "Quien organiza aún no envió el comprobante. Las canchas quedan reservadas hasta {until}.",
+      "lapsed": "No llegó el comprobante a tiempo.",
+      "reference": "Referencia",
+      "amount": "Monto pagado",
+      "sent": "Enviado",
+      "receipt": "Comprobante",
+      "receiptMissing": "No disponible",
+      "receiptOpen": "Abrir la foto del comprobante",
+      "check": "¿Llegó este pago a tu cuenta? Responde antes de {until}, o la reserva vence.",
+      "markReceived": "Recibido",
+      "markNotReceived": "No recibido",
+      "received": "Confirmaste que recibiste el pago. La reserva está confirmada.",
+      "notReceived": "Dijiste que no recibiste el pago. La reserva se liberó y se avisó a quien organiza.",
+      "card": {
+        "due": "Se deben {amount} con tarjeta.",
+        "paid": "Se pagaron {amount} con tarjeta.",
+        "refunded": "Se reembolsaron {amount}.",
+        "void": "Ya no se debe nada."
       }
     }
   },
