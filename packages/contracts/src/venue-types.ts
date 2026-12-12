@@ -275,6 +275,20 @@ export const VenueBookingUrlSchema = z
   });
 
 /** The longest turnaround an offer may state, and the most people per unit. */
+/**
+ * TASK-279 (`BIZ-11`; PRD §12 q1497): what an organizer's withdrawal refunds.
+ * `final_resale` is the owner's default for a new sport offer (after
+ * OpenCourt.ph: bookings are final, the slot is released for others to book).
+ */
+export const VENUE_CANCELLATION_POLICIES = ['cutoff', 'final_resale'] as const;
+export const VenueCancellationPolicySchema = z.enum(VENUE_CANCELLATION_POLICIES);
+export type VenueCancellationPolicy = z.infer<typeof VenueCancellationPolicySchema>;
+
+/** The policy a new offer of this kind proposes (q1497): courts are final, with resale. */
+export function defaultVenueCancellationPolicy(kind: VenueTypeKind): VenueCancellationPolicy {
+  return kind === 'sport' ? 'final_resale' : 'cutoff';
+}
+
 export const VENUE_TURNAROUND_MAX = 240;
 export const VENUE_MAX_PER_UNIT_MAX = 100;
 
@@ -328,6 +342,12 @@ export const VenueOfferSchema = z
      * instant booking back as it was. Absent: false.
      */
     integrationUnavailable: z.boolean().optional(),
+    /**
+     * TASK-279 (`BIZ-11`; PRD §12 q1497): `final_resale` — an organizer's
+     * withdrawal is never refunded and the units go back on sale; `cutoff` —
+     * refunded before `cancelCutoffHours`, as before. Absent: `cutoff`.
+     */
+    cancellationPolicy: VenueCancellationPolicySchema.optional(),
   })
   .strict();
 export type VenueOffer = z.infer<typeof VenueOfferSchema>;
@@ -635,6 +655,44 @@ const SETTING = [
   ['covered', 'Covered'],
 ] as const;
 const SPORT_SITES = ['sports-clubs', 'recreation-centers'] as const;
+
+const COURT_RULES = (): VenueFieldDef =>
+  note('court_rules', 'Court rules (shoes, arrival, extra players…)', VENUE_TEXT_MAX);
+
+/**
+ * TASK-279 (`BIZ-11`; PRD §12 q1497): the facility fields court owners list
+ * on OpenCourt.ph (2026-12-12) that the launch registry lacked — the surface,
+ * the house rules and how many may play on one court. A migration appends
+ * each to the seeded type where no field of that key exists yet.
+ */
+export const VENUE_COURT_DETAIL_FIELDS: Readonly<Record<string, readonly VenueFieldDef[]>> = {
+  'pickleball-court': [
+    choice('surface', 'Surface', [
+      ['acrylic', 'Acrylic hard court'],
+      ['concrete', 'Concrete'],
+      ['cushioned', 'Cushioned'],
+      ['sport_tiles', 'Sport tiles'],
+      ['wood', 'Wood'],
+    ]),
+    count('max_players_per_court', 'Most players per court', 1, 8, false, 'players'),
+    COURT_RULES(),
+  ],
+  'basketball-court': [
+    choice('surface', 'Surface', [
+      ['wood', 'Wood'],
+      ['concrete', 'Concrete'],
+      ['sport_tiles', 'Sport tiles'],
+      ['rubber', 'Rubber'],
+    ]),
+    COURT_RULES(),
+  ],
+  'tennis-court': [
+    count('max_players_per_court', 'Most players per court', 1, 6, false, 'players'),
+    COURT_RULES(),
+  ],
+  'volleyball-court': [COURT_RULES()],
+  'table-tennis': [COURT_RULES()],
+};
 
 /**
  * The launch registry (q1347): the facilities the owner named — volleyball,

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   compactVenueDetails,
+  defaultVenueCancellationPolicy,
   sendReadiness,
+  VENUE_COURT_DETAIL_FIELDS,
   VENUE_TYPE_SEED,
   venueDetailLabel,
   venueDetailsFromForm,
@@ -210,5 +212,40 @@ describe('sendReadiness and the Theme minimum', () => {
     expect(sendReadiness({ ...event, themeProductIds: [] }, [{ id: 'p' }], costShare, 0)).toEqual(
       [],
     );
+  });
+});
+
+describe('court details and the cancellation policy (TASK-279, q1497)', () => {
+  it('adds only valid fields to seeded types, never a key the type already has', () => {
+    for (const [key, fields] of Object.entries(VENUE_COURT_DETAIL_FIELDS)) {
+      const seeded = VENUE_TYPE_SEED.find((type) => type.key === key);
+      expect(seeded, key).toBeDefined();
+      const merged = [
+        ...(seeded?.facilityFields ?? []),
+        ...fields.filter(
+          (field) => !(seeded?.facilityFields ?? []).some((own) => own.key === field.key),
+        ),
+      ];
+      expect(VenueFieldListSchema.safeParse(merged).success, key).toBe(true);
+      for (const field of fields) expect(VenueFieldDefSchema.parse(field)).toEqual(field);
+    }
+  });
+
+  it('proposes final, with resale for courts and the cut-off elsewhere', () => {
+    expect(defaultVenueCancellationPolicy('sport')).toBe('final_resale');
+    expect(defaultVenueCancellationPolicy('hospitality')).toBe('cutoff');
+  });
+
+  it('accepts the policy on an offer and refuses an unknown one', () => {
+    const offer = { venueTypeId: '00000000-0000-4000-8000-000000000001', units: 2, details: {} };
+    expect(
+      VenueOffersWriteSchema.safeParse({
+        items: [{ ...offer, cancellationPolicy: 'final_resale' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      VenueOffersWriteSchema.safeParse({ items: [{ ...offer, cancellationPolicy: 'never' }] })
+        .success,
+    ).toBe(false);
   });
 });

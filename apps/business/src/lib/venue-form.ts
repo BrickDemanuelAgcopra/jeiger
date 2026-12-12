@@ -189,6 +189,7 @@ export function venueTypeControl(
     | 'adjacency'
     | 'external'
     | 'integrationDown'
+    | 'policy'
     | `detail.${string}`,
 ): string {
   return rest === undefined ? `type.${typeId}` : `type.${typeId}.${rest}`;
@@ -205,6 +206,7 @@ export interface VenueOffersForm {
       readonly minNoticeHours?: unknown;
       readonly unitPriceMinor?: unknown;
       readonly cancelCutoffHours?: unknown;
+      readonly cancellationPolicy?: unknown;
       readonly turnaroundMinutes?: unknown;
       readonly maxPerUnit?: unknown;
       readonly adjacency?: unknown;
@@ -323,6 +325,10 @@ export function parseVenueOffersForm(
             unitPriceMinor,
             cancelCutoffHours:
               rawCutoff === '' ? null : /^\d+$/u.test(rawCutoff) ? Number(rawCutoff) : rawCutoff,
+            // TASK-279 (q1497): absent from a form drawn before the select existed.
+            ...(form.has(venueTypeControl(type.id, 'policy'))
+              ? { cancellationPolicy: String(form.get(venueTypeControl(type.id, 'policy'))) }
+              : {}),
           }
         : {}),
     });
@@ -353,6 +359,7 @@ export function venueOfferControlOf(path: string, order: readonly string[]): str
   if (rest === 'minNoticeHours') return venueTypeControl(typeId, 'notice');
   if (rest === 'unitPriceMinor') return venueTypeControl(typeId, 'price');
   if (rest === 'cancelCutoffHours') return venueTypeControl(typeId, 'cutoff');
+  if (rest === 'cancellationPolicy') return venueTypeControl(typeId, 'policy');
   if (rest === 'turnaroundMinutes') return venueTypeControl(typeId, 'turnaround');
   if (rest === 'maxPerUnit') return venueTypeControl(typeId, 'perUnit');
   if (rest === 'adjacency') return venueTypeControl(typeId, 'adjacency');

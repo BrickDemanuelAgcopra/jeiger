@@ -239,6 +239,14 @@ describe('the facility payment (TASK-241d)', () => {
     );
     expect(venueFacilityRefundable(24, start, at(17))).toBe(false);
   });
+
+  it('never refunds an organizer under final, with resale (TASK-279, q1497)', () => {
+    const start = at(18);
+    const weekBefore = new Date(start.getTime() - 7 * 24 * 3_600_000);
+    expect(venueFacilityRefundable(null, start, weekBefore, 'final_resale')).toBe(false);
+    expect(venueFacilityRefundable(24, start, weekBefore, 'final_resale')).toBe(false);
+    expect(venueFacilityRefundable(24, start, weekBefore, 'cutoff')).toBe(true);
+  });
 });
 
 describe('verification tiers (TASK-241e)', () => {

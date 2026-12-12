@@ -38,6 +38,7 @@ import { VenueTournamentLanes1789015210000 } from '../../src/migrations/17890152
 import { VenueBookingExtensions1789015600000 } from '../../src/migrations/1789015600000-VenueBookingExtensions.js';
 import { VenueDynamicPricing1789016300000 } from '../../src/migrations/1789016300000-VenueDynamicPricing.js';
 import { VenueWaitlist1789016200000 } from '../../src/migrations/1789016200000-VenueWaitlist.js';
+import { VenuePaymentPolicy1789017900000 } from '../../src/migrations/1789017900000-VenuePaymentPolicy.js';
 import type { VenuePricingTerms } from '../../src/modules/business/venue/venue-pricing.service.js';
 import { VenueBookingPriceService } from '../../src/modules/restaurant/venue-booking-price.service.js';
 import { VenueHoldService } from '../../src/modules/restaurant/venue-hold.service.js';
@@ -133,6 +134,8 @@ describe('venue bookings', () => {
       await new VenueDynamicPricing1789016300000().up(runner);
       // TASK-243n: the lane waitlist.
       await new VenueWaitlist1789016200000().up(runner);
+      // TASK-279: a court payment copies the offer's cancellation policy.
+      await new VenuePaymentPolicy1789017900000().up(runner);
     } finally {
       await runner.release();
     }
@@ -1713,6 +1716,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenuePaymentPolicy1789017900000().down(runner);
         await new VenueWaitlist1789016200000().down(runner);
         await new VenueDynamicPricing1789016300000().down(runner);
         await new VenueBookingExtensions1789015600000().down(runner);
@@ -1749,6 +1753,7 @@ describe('venue bookings', () => {
         await new VenueBookingExtensions1789015600000().up(runner);
         await new VenueDynamicPricing1789016300000().up(runner);
         await new VenueWaitlist1789016200000().up(runner);
+        await new VenuePaymentPolicy1789017900000().up(runner);
       } finally {
         await runner.release();
       }

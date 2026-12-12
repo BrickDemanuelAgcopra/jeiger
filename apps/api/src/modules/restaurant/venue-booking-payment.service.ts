@@ -42,6 +42,7 @@ import {
   venueQuoteRefundPercent,
   type CurrencyCode,
   type VenueBookingPaymentStatus,
+  type VenueCancellationPolicy,
   type VenueExtensionPayment,
   type VenueFacilityPayment,
   type VenuePaymentLine,
@@ -222,6 +223,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     readonly amount: number;
     readonly currency: string;
     readonly cancelCutoffHours: number | null;
+    /** TASK-279 (q1497): copied onto the payment with the cut-off. */
+    readonly cancellationPolicy?: VenueCancellationPolicy;
   } | null> {
     // TASK-243c: places at a tee time cost places × the round's price per player.
     const tee = await this.tee?.priceFor(booking, typeId);
@@ -261,7 +264,11 @@ export class VenueBookingPaymentService implements OnModuleInit {
     // TASK-243p: the booking's copied price is what it costs — never priced again.
     const dynamic = await this.dynamicPrice(booking, typeId, units);
     if (dynamic !== undefined) {
-      return { ...dynamic, cancelCutoffHours: price.cancelCutoffHours };
+      return {
+        ...dynamic,
+        cancelCutoffHours: price.cancelCutoffHours,
+        cancellationPolicy: price.cancellationPolicy,
+      };
     }
     const amount = venueFacilityAmount({
       unitPriceMinor: price.unitPriceMinor,
@@ -275,6 +282,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
       amount,
       currency: price.currency,
       cancelCutoffHours: price.cancelCutoffHours,
+      cancellationPolicy: price.cancellationPolicy,
     };
   }
 
@@ -348,6 +356,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
       readonly amount: number;
       readonly currency: string;
       readonly cancelCutoffHours: number | null;
+      readonly cancellationPolicy?: VenueCancellationPolicy;
     },
   ): Promise<VenueBookingPaymentRow | null> {
     const { amount } = priced;
@@ -372,6 +381,7 @@ export class VenueBookingPaymentService implements OnModuleInit {
         feeScheduleId: fee.scheduleId,
         currency: priced.currency,
         cancelCutoffHours: priced.cancelCutoffHours,
+        cancellationPolicy: priced.cancellationPolicy ?? 'cutoff',
         slotStart: booking.slotStart,
         slotEnd: booking.slotEnd,
         dueAt,
@@ -634,7 +644,15 @@ export class VenueBookingPaymentService implements OnModuleInit {
       }
       return;
     }
-    if (venueSide || venueFacilityRefundable(row.cancelCutoffHours, row.slotStart, now)) {
+    if (
+      venueSide ||
+      venueFacilityRefundable(
+        row.cancelCutoffHours,
+        row.slotStart,
+        now,
+        row.cancellationPolicy ?? 'cutoff',
+      )
+    ) {
       await this.refund(
         row,
         venueSide ? 'the venue could not host it' : 'withdrawn before the cut-off',
@@ -938,5 +956,7 @@ function view(
     dueAt: row.dueAt.toISOString(),
     paidAt: row.paidAt?.toISOString() ?? null,
     clientSecret,
+    cancellationPolicy: row.cancellationPolicy ?? 'cutoff',
+    cancelCutoffHours: row.cancelCutoffHours,
   };
 }

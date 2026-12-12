@@ -350,6 +350,12 @@
       "priceHint": "Set, organizers pay for the courts up front before inviting players. Leave empty for no price.",
       "cutoff": "Refund cut-off (hours before the start)",
       "cutoffHint": "An organizer who cancels later than this is not refunded. Leave empty to always refund.",
+      "policy": "Cancellation policy",
+      "policyHint": "What an organizer who cancels gets back. Courts usually sell final bookings: the slot goes back on sale for others to book.",
+      "policyOption": {
+        "cutoff": "Refund before the cut-off",
+        "final_resale": "Final, with resale (no refund; the slot is released for others)"
+      },
       "turnaround": "Turnaround after each booking (minutes)",
       "turnaroundHint": "The {noun} stays unavailable this long after a booking ends, for resetting and cleaning.",
       "perUnit": "Most people per {noun}",

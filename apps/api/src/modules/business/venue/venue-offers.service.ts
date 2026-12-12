@@ -25,6 +25,7 @@ import {
   type VenueTier,
   VenueOffersWriteSchema,
   type FieldError,
+  type VenueCancellationPolicy,
   type VenueOffer,
   type VenueOffersView,
   type VenueOffersWrite,
@@ -87,6 +88,7 @@ export class VenueOffersService {
       minNoticeHours: row.minNoticeHours,
       unitPriceMinor: row.unitPriceMinor,
       cancelCutoffHours: row.cancelCutoffHours,
+      cancellationPolicy: row.cancellationPolicy,
       turnaroundMinutes: row.turnaroundMinutes,
       maxPerUnit: row.maxPerUnit,
       adjacency: row.adjacency,
@@ -122,6 +124,7 @@ export class VenueOffersService {
         readonly unitPriceMinor: number;
         readonly currency: string;
         readonly cancelCutoffHours: number | null;
+        readonly cancellationPolicy?: VenueCancellationPolicy;
       }
     | undefined
   > {
@@ -138,6 +141,7 @@ export class VenueOffersService {
       unitPriceMinor: row.unitPriceMinor,
       currency,
       cancelCutoffHours: row.cancelCutoffHours,
+      cancellationPolicy: row.cancellationPolicy,
     };
   }
 
@@ -282,6 +286,7 @@ export class VenueOffersService {
         minNoticeHours: item.minNoticeHours ?? DEFAULT_MIN_NOTICE_HOURS,
         unitPriceMinor: item.unitPriceMinor ?? null,
         cancelCutoffHours: item.cancelCutoffHours ?? null,
+        cancellationPolicy: item.cancellationPolicy ?? ('cutoff' as const),
         turnaroundMinutes: item.turnaroundMinutes ?? 0,
         maxPerUnit: item.maxPerUnit ?? null,
         adjacency: item.adjacency ?? ('none' as const),
@@ -392,6 +397,7 @@ export class VenueOffersService {
             minNoticeHours: item.minNoticeHours,
             unitPriceMinor: item.unitPriceMinor,
             cancelCutoffHours: item.cancelCutoffHours,
+            cancellationPolicy: item.cancellationPolicy,
             turnaroundMinutes: item.turnaroundMinutes,
             maxPerUnit: item.maxPerUnit,
             adjacency: item.adjacency,

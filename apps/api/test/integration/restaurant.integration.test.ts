@@ -28,6 +28,7 @@ import { CreateVenueBookings1789002600000 } from '../../src/migrations/178900260
 import { VenueCellHolds1789013010000 } from '../../src/migrations/1789013010000-VenueCellHolds.js';
 import { VenueBookingHolds1789013030000 } from '../../src/migrations/1789013030000-VenueBookingHolds.js';
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
+import { VenuePaymentPolicy1789017900000 } from '../../src/migrations/1789017900000-VenuePaymentPolicy.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueTeePlacesRoute1789013190000 } from '../../src/migrations/1789013190000-VenueTeePlacesRoute.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
@@ -441,6 +442,8 @@ beforeAll(async () => {
     VenueTournamentBookings1789015110000,
     // TASK-247c: erasure forgets who asked for a tournament's hold.
     VenueTournamentLanes1789015210000,
+    // TASK-279: a court payment copies the offer's cancellation policy.
+    VenuePaymentPolicy1789017900000,
   ]) {
     await new Migration().up(runner);
   }

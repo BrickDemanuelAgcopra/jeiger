@@ -42,7 +42,7 @@ import {
   VenueTeeNineSchema,
 } from './venue-tee-sheets.js';
 import { VenueSlotQuoteSchema } from './venue-pricing.js';
-import { VenueBookingUrlSchema } from './venue-types.js';
+import { VenueBookingUrlSchema, VenueCancellationPolicySchema } from './venue-types.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
 /** A unit is retired, never deleted: bookings that held it still name it. */
@@ -669,12 +669,18 @@ export function venuePricedUnits(
   return total;
 }
 
-/** May an organizer who cancels at `now` be refunded, for a slot starting at `startsAt`? */
+/**
+ * May an organizer who cancels at `now` be refunded, for a slot starting at
+ * `startsAt`? TASK-279 (q1497): under `final_resale` never — the slot is
+ * released for others instead.
+ */
 export function venueFacilityRefundable(
   cancelCutoffHours: number | null,
   startsAt: Date,
   now: Date,
+  policy: 'cutoff' | 'final_resale' = 'cutoff',
 ): boolean {
+  if (policy === 'final_resale') return false;
   if (cancelCutoffHours === null) return true;
   return startsAt.getTime() - now.getTime() >= cancelCutoffHours * 3_600_000;
 }
@@ -717,6 +723,12 @@ export const VenueFacilityPaymentSchema = z
      * beside the courts or places; absent when none were.
      */
     lines: z.array(VenuePaymentLineSchema).optional(),
+    /**
+     * TASK-279 (q1497): the terms copied when the payment opened — what the
+     * organizer's withdrawal refunds. Absent from a release before them: `cutoff`.
+     */
+    cancellationPolicy: VenueCancellationPolicySchema.optional(),
+    cancelCutoffHours: z.int().min(0).nullable().optional(),
   })
   .strict();
 export type VenueFacilityPayment = z.infer<typeof VenueFacilityPaymentSchema>;

@@ -10,7 +10,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { VenueBookingPaymentStatus } from '@jeiger/contracts';
+import type { VenueBookingPaymentStatus, VenueCancellationPolicy } from '@jeiger/contracts';
 
 @Entity({ name: 'venue_booking_payments' })
 export class VenueBookingPaymentRow {
@@ -57,6 +57,10 @@ export class VenueBookingPaymentRow {
 
   @Column({ name: 'cancel_cutoff_hours', type: 'smallint', nullable: true })
   cancelCutoffHours!: number | null;
+
+  /** TASK-279 (q1497): the offer's policy, copied when the payment opened. */
+  @Column({ name: 'cancellation_policy', type: 'text', default: 'cutoff' })
+  cancellationPolicy!: VenueCancellationPolicy;
 
   @Column({ name: 'slot_start', type: 'timestamptz' })
   slotStart!: Date;

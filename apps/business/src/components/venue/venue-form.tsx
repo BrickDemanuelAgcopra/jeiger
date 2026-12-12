@@ -28,6 +28,8 @@ import {
   VENUE_TURNAROUND_MAX,
   VENUE_TYPE_KINDS,
   VENUE_UNIT_ADJACENCIES,
+  VENUE_CANCELLATION_POLICIES,
+  defaultVenueCancellationPolicy,
   VENUE_UNITS_MAX,
   venueBookingModelOf,
   type VenueDetailValue,
@@ -421,6 +423,21 @@ export function VenueTypesForm({
                               hint={t('cutoffHint')}
                               defaultValue={offer?.cancelCutoffHours ?? ''}
                               error={errorOf(venueTypeControl(type.id, 'cutoff'))}
+                            />
+                            <Select
+                              name={venueTypeControl(type.id, 'policy')}
+                              label={t('policy')}
+                              hint={t('policyHint')}
+                              defaultValue={
+                                offer?.cancellationPolicy ??
+                                (offer === undefined
+                                  ? defaultVenueCancellationPolicy(type.kind)
+                                  : 'cutoff')
+                              }
+                              options={VENUE_CANCELLATION_POLICIES.map((value) => ({
+                                value,
+                                label: t(`policyOption.${value}`),
+                              }))}
                             />
                           </>
                         ) : null}

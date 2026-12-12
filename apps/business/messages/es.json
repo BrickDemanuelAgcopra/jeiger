@@ -350,6 +350,12 @@
       "priceHint": "Si lo indicas, los organizadores pagan las pistas por adelantado antes de invitar. Déjalo vacío si no tiene precio.",
       "cutoff": "Límite de reembolso (horas antes del inicio)",
       "cutoffHint": "Quien cancele más tarde no recibe reembolso. Déjalo vacío para reembolsar siempre.",
+      "policy": "Política de cancelación",
+      "policyHint": "Lo que recupera quien cancela. Las canchas suelen vender reservas definitivas: el horario vuelve a la venta para otros.",
+      "policyOption": {
+        "cutoff": "Reembolso antes del límite",
+        "final_resale": "Definitiva, con reventa (sin reembolso; el horario se libera para otros)"
+      },
       "turnaround": "Tiempo de preparación tras cada reserva (minutos)",
       "turnaroundHint": "El {noun} no está disponible durante este tiempo después de una reserva, para prepararlo y limpiarlo.",
       "perUnit": "Máximo de personas por {noun}",

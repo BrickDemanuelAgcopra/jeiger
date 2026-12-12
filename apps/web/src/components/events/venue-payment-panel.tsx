@@ -107,6 +107,13 @@ export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Elem
         </ul>
       )}
       <p className="text-xs text-foreground-muted">{t('why')}</p>
+      <p className="text-xs text-foreground-muted" data-testid="venue-payment-policy">
+        {payment.cancellationPolicy === 'final_resale'
+          ? t('policyFinal')
+          : payment.cancelCutoffHours === null || payment.cancelCutoffHours === undefined
+            ? t('policyAlways')
+            : t('policyCutoff', { hours: payment.cancelCutoffHours })}
+      </p>
       {secret !== null && publishableKey !== undefined ? (
         <Elements stripe={stripeFor(publishableKey)} options={{ clientSecret: secret }}>
           <ConfirmCourts total={money(payment.amountMinor)} />
