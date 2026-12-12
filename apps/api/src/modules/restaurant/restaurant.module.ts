@@ -95,6 +95,8 @@ import { VenueBookingRow, VenueThemeNoticeRow } from './entities/venue-booking.e
 import { EventVenueBookingController } from './event-venue-booking.controller.js';
 import { EventVenueHoldController } from './event-venue-hold.controller.js';
 import { VenueTeeTimesController } from './venue-tee-times.controller.js';
+import { VenueAvailabilityController } from './venue-availability.controller.js';
+import { VenueAvailabilityService } from './venue-availability.service.js';
 import { VenueTeeService } from './venue-tee.service.js';
 import { VenueTeeStore } from './venue-tee.store.js';
 import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
@@ -204,6 +206,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     EventVenueWaitlistController,
     // TASK-243c · `RST-7`: a golf course's tee times, public.
     VenueTeeTimesController,
+    VenueAvailabilityController,
     // TASK-247b · `TRN-6`, `RST-7`: a course answers a tournament's request for its tee sheet.
     VenueTournamentHoldsController,
     BusinessVenueQuoteController,
@@ -299,6 +302,7 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     // TASK-243c · `RST-7`: places at a golf tee time.
     VenueTeeStore,
     VenueTeeService,
+    VenueAvailabilityService,
     VenueBookingExtrasStore,
     VenueBookingExtrasService,
     VenueQuoteStore,

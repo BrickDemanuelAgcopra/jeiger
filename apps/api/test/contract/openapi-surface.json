@@ -15306,6 +15306,25 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-availability": {
+    "get": {
+      "operationId": "VenueAvailabilityController_calendar_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string",
+        "query:days?:number",
+        "query:durationMin?:number",
+        "query:from!:string",
+        "query:partySize?:number",
+        "query:units?:number",
+        "query:venueTypeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-bookings": {
     "get": {
       "operationId": "VenueBookingsController_list_v1",

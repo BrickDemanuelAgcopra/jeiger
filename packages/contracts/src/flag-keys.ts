@@ -670,6 +670,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_availability_calendar',
+    description:
+      'Availability calendar (TASK-280/281): a venue offer’s days and start times, free or taken, ' +
+      'shown before an organizer picks a time (`GET /businesses/:id/venue-availability`, the Game ' +
+      'form’s When section). Off: the read is a 404 and the form keeps its date and time boxes.',
+    source:
+      'PRD EVT-25; PRD §12 q1493; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_units',
     description:
       'Courts and per-court calendars (TASK-241a): a venue’s offer of N units becomes N named units, an ' +

@@ -441,6 +441,24 @@ const eventKeys = [
    * defaults; both grant rather than decide against anybody.
    */
   define({
+    key: 'venue.calendar_slot_minutes',
+    schema: z.int().min(5).max(240),
+    // OpenCourt.ph's courts start on the hour.
+    default: 60,
+    scope: 'global',
+    source: 'PRD EVT-25, §12 q1493 — working default (OpenCourt.ph, 2026-12-12)',
+    description:
+      'How far apart the start times of a venue availability calendar are, in minutes, from each opening window.',
+  }),
+  define({
+    key: 'venue.calendar_max_days',
+    schema: z.int().min(1).max(62),
+    default: 42,
+    scope: 'global',
+    source: 'PRD EVT-25, §12 q1493 — working default (six weeks: a month view and its edges)',
+    description: 'The most days one venue availability calendar read may cover.',
+  }),
+  define({
     key: 'venue.hold_minutes',
     schema: z.int().min(1).max(120),
     default: 10,

@@ -76,6 +76,8 @@ import {
   venueTier,
   type VenueMode,
   type VenueTier,
+  venueCalendarSchedule,
+  type BusinessSchedule,
 } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
@@ -365,6 +367,40 @@ export class VenueService {
         }),
       ),
     );
+  }
+
+  /**
+   * TASK-280 (`EVT-25`; PRD §12 q1493): what a venue's availability calendar
+   * reads of the listing — its zone, the schedule its courts are offered in (its
+   * own `BIZ-4` availability with blackout dates closed, else its opening
+   * hours), its notice and booking window. `undefined` for an unknown listing
+   * or one with no zone (a calendar cannot be drawn without one).
+   */
+  async calendarTerms(businessId: string): Promise<
+    | {
+        readonly timezone: string;
+        readonly schedule: BusinessSchedule;
+        readonly hoursStated: boolean;
+        readonly minNoticeHours: number | null;
+        readonly maxAdvanceDays: number | null;
+      }
+    | undefined
+  > {
+    const business = await this.store.findById(businessId);
+    if (business === undefined) return undefined;
+    const resolved = await this.hours.scheduleOf(business);
+    if (resolved.timezone === null) return undefined;
+    const availability = business.venueAvailability ?? null;
+    const schedule = venueCalendarSchedule(availability, resolved.schedule);
+    return {
+      timezone: resolved.timezone,
+      schedule,
+      hoursStated: Object.values(schedule.weekly).some(
+        (intervals) => Array.isArray(intervals) && intervals.length > 0,
+      ),
+      minNoticeHours: availability?.minNoticeHours ?? null,
+      maxAdvanceDays: availability?.maxAdvanceDays ?? null,
+    };
   }
 
   /**
