@@ -44,6 +44,7 @@ import { VenueBlocks1789017950000 } from '../../src/migrations/1789017950000-Ven
 import { VenueUnitDetails1789017960000 } from '../../src/migrations/1789017960000-VenueUnitDetails.js';
 import { VenueRuleConsents1789017970000 } from '../../src/migrations/1789017970000-VenueRuleConsents.js';
 import { VenuePromoCodes1789017980000 } from '../../src/migrations/1789017980000-VenuePromoCodes.js';
+import { WidenVenueLeagueRefusals1789017990000 } from '../../src/migrations/1789017990000-WidenVenueLeagueRefusals.js';
 import type { VenuePricingTerms } from '../../src/modules/business/venue/venue-pricing.service.js';
 import { VenueBookingPriceService } from '../../src/modules/restaurant/venue-booking-price.service.js';
 import { VenueHoldService } from '../../src/modules/restaurant/venue-hold.service.js';
@@ -151,6 +152,7 @@ describe('venue bookings', () => {
       await new VenueRuleConsents1789017970000().up(runner);
       // TASK-287: promo codes and the discount a booking took.
       await new VenuePromoCodes1789017980000().up(runner);
+      await new WidenVenueLeagueRefusals1789017990000().up(runner);
     } finally {
       await runner.release();
     }
@@ -1731,6 +1733,7 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new WidenVenueLeagueRefusals1789017990000().down(runner);
         await new VenuePromoCodes1789017980000().down(runner);
         await new VenueRuleConsents1789017970000().down(runner);
         await new VenueUnitDetails1789017960000().down(runner);
@@ -1779,6 +1782,7 @@ describe('venue bookings', () => {
         await new VenueUnitDetails1789017960000().up(runner);
         await new VenueRuleConsents1789017970000().up(runner);
         await new VenuePromoCodes1789017980000().up(runner);
+        await new WidenVenueLeagueRefusals1789017990000().up(runner);
       } finally {
         await runner.release();
       }

@@ -34,6 +34,7 @@ import { VenueBlocks1789017950000 } from '../../src/migrations/1789017950000-Ven
 import { VenueUnitDetails1789017960000 } from '../../src/migrations/1789017960000-VenueUnitDetails.js';
 import { VenueRuleConsents1789017970000 } from '../../src/migrations/1789017970000-VenueRuleConsents.js';
 import { VenuePromoCodes1789017980000 } from '../../src/migrations/1789017980000-VenuePromoCodes.js';
+import { WidenVenueLeagueRefusals1789017990000 } from '../../src/migrations/1789017990000-WidenVenueLeagueRefusals.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueTeePlacesRoute1789013190000 } from '../../src/migrations/1789013190000-VenueTeePlacesRoute.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
@@ -459,6 +460,8 @@ beforeAll(async () => {
     VenueRuleConsents1789017970000,
     // TASK-287: promo codes and the discount a booking took.
     VenuePromoCodes1789017980000,
+    // TASK-286/287: a league week may record the hold's two new refusals.
+    WidenVenueLeagueRefusals1789017990000,
   ]) {
     await new Migration().up(runner);
   }

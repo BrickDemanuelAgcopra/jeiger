@@ -675,6 +675,8 @@
     "extra_unavailable",
     "outing",
     "external",
+    "rules",
+    "promo",
     "other"
   ],
   "VENUE_LEAGUE_STATUSES": ["active", "cancelled", "ended"],
