@@ -110,7 +110,7 @@ describe('the section', () => {
     await draw();
     await fireEvent.press(await screen.findByTestId(`venue-hold-unit-${COURT_2}`));
     await fireEvent.press(screen.getByTestId('venue-hold-submit'));
-    expect(mockEvents.holdVenue).toHaveBeenCalledWith(EVENT, [COURT_2]);
+    expect(mockEvents.holdVenue).toHaveBeenCalledWith(EVENT, [COURT_2], {});
   });
 
   it('says why when it cannot', async () => {

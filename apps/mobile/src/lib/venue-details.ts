@@ -15,6 +15,7 @@ import type {
   VenueDetailValue,
   VenueFieldDef,
   VenueHoldRefusal,
+  VenuePromoRefusal,
   VenueResult,
   VenueSlotQuote,
   VenueTier,
@@ -157,10 +158,27 @@ export const VENUE_HOLD_REFUSAL_TEXT = {
     'More golfers than one tee time takes is an outing: send the invitations and the course is asked by request, then answers with a quote.',
   external:
     'This venue takes bookings on its own site, not through JEIGER: nothing is held or charged here, and the event keeps the venue as its place. Book there, then send your invitations.',
-  // TASK-286/287: the phone sends neither consent nor a code yet, so these send the organizer to the web.
+  // TASK-290: the hold section draws these two beside the switch and the code box instead.
   rules: 'Agree to the court rules first.',
   promo: 'That promo code does not apply.',
 } as const satisfies Record<VenueHoldRefusal, string>;
+
+/** Why a promo code did not apply (`events.venueHold.promo.refusals`), word for word. */
+export const VENUE_PROMO_REFUSAL_TEXT = {
+  unknown: 'This venue has no such promo code.',
+  inactive: 'That promo code is not in use.',
+  not_started: 'That promo code is not valid yet.',
+  ended: 'That promo code has ended.',
+  other_offer: 'That promo code is for another of the venue’s offers.',
+  used_up: 'That promo code has been used up.',
+} as const satisfies Record<VenuePromoRefusal, string>;
+
+/** The sentence for a 409's `details.promoRefusal`; anything unreadable reads as "no such code", as on the web. */
+export function venuePromoRefusalText(refusal: unknown): string {
+  return typeof refusal === 'string' && refusal in VENUE_PROMO_REFUSAL_TEXT
+    ? VENUE_PROMO_REFUSAL_TEXT[refusal as VenuePromoRefusal]
+    : VENUE_PROMO_REFUSAL_TEXT.unknown;
+}
 
 /** "7:05" left of a hold, from the clock captured when the screen read it. */
 export function holdTimeLeft(expiresAt: string, now: number): string {

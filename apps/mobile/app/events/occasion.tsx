@@ -38,6 +38,7 @@ import {
   occasionDetailsFromForm,
   occasionFieldPath,
   sportFamilyOf,
+  venueTypeKeyOfSport,
   type EventDraft,
   type EventOccasion,
   type GameSport,
@@ -47,7 +48,17 @@ import { Button, Input, Select, Switch, useTheme } from '@jeiger/ui-native';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { ApiError } from '@/lib/api/client';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
-import { createEvent, eventDraft, setOccasion } from '@/lib/api/events';
+import { createEvent, eventDraft, patchEvent, setOccasion } from '@/lib/api/events';
+import { VenueCalendar } from '@/components/events/VenueCalendar';
+import { CALENDAR_DURATIONS, type VenueCalendarPick } from '@/lib/venue-calendar';
+
+/** A calendar pick, tagged with what it was made for, so a changed sport or length drops it. */
+interface TaggedPick {
+  readonly pick: VenueCalendarPick;
+  readonly timezone: string;
+  readonly venueTypeKey: string;
+  readonly durationMin: number;
+}
 
 /** Readable words for the closed lists; the web's copy, in English. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -155,6 +166,9 @@ export default function OccasionScreen() {
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // TASK-290: the court calendar's pick and the game's length (the web form's own pair).
+  const [durationMin, setDurationMin] = useState(120);
+  const [tagged, setTagged] = useState<TaggedPick | null>(null);
 
   useEffect(() => {
     if (params.draftId === undefined) return;
@@ -196,6 +210,15 @@ export default function OccasionScreen() {
     />
   );
 
+  const venueTypeKey =
+    occasion === 'game' && draft?.venueBusinessId != null
+      ? venueTypeKeyOfSport(gameSportOf(values['sport']))
+      : null;
+  const picked =
+    tagged !== null && tagged.venueTypeKey === venueTypeKey && tagged.durationMin === durationMin
+      ? tagged
+      : null;
+
   const create = useCallback(async (): Promise<void> => {
     if (draft === null) return;
     setBusy(true);
@@ -230,22 +253,38 @@ export default function OccasionScreen() {
         title: title.trim(),
         draftId: draft.id,
       });
+      // TASK-290: the courts picked ride to the hold section, which ticks them.
+      const edit = {
+        pathname: '/events/[eventId]/edit' as const,
+        params: {
+          eventId: created.id,
+          ...(picked === null ? {} : { units: picked.pick.unitIds.join(',') }),
+        },
+      };
       try {
+        // TASK-290: the calendar's start, the length and the venue's zone, as the web's create sets them.
+        if (picked !== null) {
+          await patchEvent(created.id, {
+            startsAt: picked.pick.start,
+            durationMin: picked.durationMin,
+            timezone: picked.timezone,
+          });
+        }
         await setOccasion(created.id, write.data);
       } catch {
         // The Meetup exists: open it, and say the details are still to save.
-        router.replace(`/events/${encodeURIComponent(created.id)}/edit`);
+        router.replace(edit);
         return;
       }
       // Replace: going back to a create screen that already created would make another.
-      router.replace(`/events/${encodeURIComponent(created.id)}/edit`);
+      router.replace(edit);
     } catch (caught) {
       if (caught instanceof ApiError) setErrors(fieldErrorsOf(caught));
       setFailure(describeError(caught));
     } finally {
       setBusy(false);
     }
-  }, [draft, occasion, title, values]);
+  }, [draft, occasion, picked, title, values]);
 
   const sport = gameSportOf(values['sport']);
   const family = sport === null ? null : sportFamilyOf(sport);
@@ -315,6 +354,36 @@ export default function OccasionScreen() {
         ) : (
           <>
             {choice('sport', 'Sport', GAME_SPORTS)}
+            {venueTypeKey === null || draft?.venueBusinessId == null ? null : (
+              <>
+                <Select
+                  label="How long"
+                  options={CALENDAR_DURATIONS.map((minutes) => ({
+                    value: String(minutes),
+                    label: `${String(minutes / 60)} h`,
+                  }))}
+                  value={String(durationMin)}
+                  onChange={(value) => setDurationMin(Number(value))}
+                  testID="occasion-durationMin"
+                />
+                <VenueCalendar
+                  businessId={draft.venueBusinessId}
+                  venueTypeKey={venueTypeKey}
+                  durationMin={durationMin}
+                  selected={picked?.pick ?? null}
+                  onPick={(pick, timezone) => {
+                    setTagged(pick === null ? null : { pick, timezone, venueTypeKey, durationMin });
+                    // TASK-284's rule: the game's court count follows the courts picked.
+                    if (pick !== null && family === 'racket') {
+                      setValues((current) => ({
+                        ...current,
+                        'racket.courts': String(pick.unitIds.length),
+                      }));
+                    }
+                  }}
+                />
+              </>
+            )}
             {values['sport'] === 'other' ? box('sportName', 'Which sport?') : null}
             {box('playersMin', 'Fewest players', { numeric: true })}
             {box('playersMax', 'Most players', { numeric: true })}

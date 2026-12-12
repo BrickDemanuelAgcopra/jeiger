@@ -135,7 +135,9 @@ function readinessText(item: ReadinessItem, minThemeProducts: number): string {
 
 export default function EditEventScreen() {
   const theme = useTheme();
-  const { eventId } = useLocalSearchParams<{ eventId: string }>();
+  const { eventId, units } = useLocalSearchParams<{ eventId: string; units?: string }>();
+  // TASK-290: the courts the Game screen's calendar picked, ticked in the hold section.
+  const picked = (units ?? '').split(',').filter((id) => id.length > 0);
 
   const [event, setEvent] = useState<EventView | null>(null);
   const [participants, setParticipants] = useState<readonly EventParticipant[]>([]);
@@ -345,6 +347,7 @@ export default function EditEventScreen() {
             instantOn={courtFlags.instant}
             paymentsOn={courtFlags.payments}
             locked={event.status !== 'draft' && event.status !== 'published'}
+            picked={picked}
           />
         )}
         {event.venueBusinessId === null || !courtFlags.waitlist ? null : (

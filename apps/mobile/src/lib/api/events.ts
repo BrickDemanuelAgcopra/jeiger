@@ -195,10 +195,15 @@ export async function venueHold(eventId: string): Promise<VenueHoldOptions | nul
 export async function holdVenue(
   eventId: string,
   unitIds?: readonly string[],
+  desk: { readonly acceptRules?: boolean; readonly promoCode?: string } = {},
 ): Promise<VenueHoldOptions> {
-  const body = VenueHoldWriteSchema.parse(
-    unitIds === undefined || unitIds.length === 0 ? {} : { unitIds: [...unitIds] },
-  );
+  // TASK-290: the court rules agreed to and a promo code ride with the hold (TASK-286/287).
+  const promoCode = desk.promoCode?.trim() ?? '';
+  const body = VenueHoldWriteSchema.parse({
+    ...(unitIds === undefined || unitIds.length === 0 ? {} : { unitIds: [...unitIds] }),
+    ...(desk.acceptRules === true ? { acceptRules: true } : {}),
+    ...(promoCode.length === 0 ? {} : { promoCode }),
+  });
   return api(
     { method: 'POST', path: `${eventPath(eventId)}/venue-hold`, body },
     VenueHoldOptionsSchema,

@@ -10,6 +10,11 @@
  *   card is taken on the web page (`WebBrowser`), as every card on this app is
  *   (q474, q656, q688, q1045): it carries no Stripe SDK. Returning re-reads.
  * - Where it cannot, the web's sentence for the reason, word for word.
+ * - TASK-290 (q1498): the venue's court rules are listed with one switch to
+ *   agree before holding (a venue stating rules refuses a hold without it), a
+ *   promo code box while the venue takes codes, and the booking reference and
+ *   the code applied once held; the courts the Game screen's calendar picked
+ *   start ticked.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -17,13 +22,18 @@ import { Text, View, type TextStyle } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { useFocusEffect } from 'expo-router';
 import type { VenueFacilityPayment, VenueHoldOptions, VenueSlotQuote } from '@jeiger/contracts';
-import { Button, formatMoney, Tag, useTheme } from '@jeiger/ui-native';
+import { Button, formatMoney, Input, Switch, Tag, useTheme } from '@jeiger/ui-native';
 
 import { ApiError } from '@/lib/api/client';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
 import { siteBaseUrl } from '@/lib/env';
-import { holdTimeLeft, VENUE_HOLD_REFUSAL_TEXT, venueSlotPriceLines } from '@/lib/venue-details';
+import {
+  holdTimeLeft,
+  VENUE_HOLD_REFUSAL_TEXT,
+  venuePromoRefusalText,
+  venueSlotPriceLines,
+} from '@/lib/venue-details';
 
 interface Read {
   readonly hold: VenueHoldOptions | null;
@@ -56,21 +66,33 @@ export function venuePaymentUrl(eventId: string): string {
   return `${siteBaseUrl().replace(/\/+$/u, '')}/events/${encodeURIComponent(eventId)}/edit`;
 }
 
+/** No courts picked by the calendar (a stable default). */
+const NO_PICK: readonly string[] = [];
+
 export function VenueHoldSection({
   eventId,
   instantOn,
   paymentsOn,
   locked,
+  picked = NO_PICK,
 }: {
   readonly eventId: string;
   readonly instantOn: boolean;
   readonly paymentsOn: boolean;
   readonly locked: boolean;
+  /** TASK-290: courts the calendar picked; ticked where they are still free. */
+  readonly picked?: readonly string[];
 }): React.JSX.Element | null {
   const theme = useTheme();
   const [read, setRead] = useState<Read | null>(null);
-  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const [chosen, setChosen] = useState<readonly string[]>(picked);
   const [failure, setFailure] = useState<string | null>(null);
+  const [acceptRules, setAcceptRules] = useState(false);
+  const [promoCode, setPromoCode] = useState('');
+  /** A `rules` or `promo` refusal is drawn beside its control, not as the section's failure. */
+  const [inline, setInline] = useState<{ readonly rules?: true; readonly promo?: string } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async (): Promise<Read> => {
@@ -119,15 +141,27 @@ export function VenueHoldSection({
   const act = async (run: () => Promise<unknown>): Promise<void> => {
     setBusy(true);
     setFailure(null);
+    setInline(null);
     try {
       await run();
       setRead(await load());
       setChosen([]);
+      setPromoCode('');
+      setAcceptRules(false);
     } catch (caught) {
-      const reason =
+      const details =
         caught instanceof ApiError
-          ? (caught.envelope.details as { reason?: unknown } | undefined)?.reason
+          ? (caught.envelope.details as { reason?: unknown; promoRefusal?: unknown } | undefined)
           : undefined;
+      const reason = details?.reason;
+      if (reason === 'rules') {
+        setInline({ rules: true });
+        return;
+      }
+      if (reason === 'promo') {
+        setInline({ promo: venuePromoRefusalText(details?.promoRefusal) });
+        return;
+      }
       setFailure(
         typeof reason === 'string' && reason in VENUE_HOLD_REFUSAL_TEXT
           ? VENUE_HOLD_REFUSAL_TEXT[reason as keyof typeof VENUE_HOLD_REFUSAL_TEXT]
@@ -148,6 +182,11 @@ export function VenueHoldSection({
   const live =
     hold?.hold !== null && hold?.hold !== undefined && Date.parse(hold.hold.expiresAt) > at;
   const labelOf = new Map((hold?.freeUnits ?? []).map((unit) => [unit.id, unit.label]));
+  const rules = hold?.rules ?? [];
+  const promoBox = hold?.promoCodes === true;
+  const free = new Set((hold?.freeUnits ?? []).map((unit) => unit.id));
+  // A picked court taken since the calendar was read is simply not sent.
+  const sending = chosen.filter((id) => free.has(id));
 
   return (
     <View style={{ gap: theme.space[3] }} testID="venue-hold-section">
@@ -172,6 +211,19 @@ export function VenueHoldSection({
                 }. ${holdTimeLeft(hold.hold.expiresAt, at)} left when you opened this.`}
               </Text>
               {hold.price === undefined ? null : <SlotPrice price={hold.price} style={muted} />}
+              {hold.reference === undefined ? null : (
+                <Text
+                  style={{ ...theme.type.bodySm, color: theme.colors.foreground }}
+                  testID="venue-hold-reference"
+                >
+                  {`Booking reference: ${hold.reference}. Quote it at the desk.`}
+                </Text>
+              )}
+              {hold.promo === undefined ? null : (
+                <Text style={muted} testID="venue-hold-promo">
+                  {`Promo code ${hold.promo.code} applied.`}
+                </Text>
+              )}
               <Text style={muted}>
                 Send the invitations before the hold runs out to confirm it. If it runs out, the
                 venue is asked as usual.
@@ -199,7 +251,7 @@ export function VenueHoldSection({
                   <Tag
                     key={unit.id}
                     size="sm"
-                    selected={chosen.includes(unit.id)}
+                    selected={sending.includes(unit.id)}
                     onToggle={(on) =>
                       setChosen((previous) =>
                         on ? [...previous, unit.id] : previous.filter((id) => id !== unit.id),
@@ -214,10 +266,60 @@ export function VenueHoldSection({
               </View>
               {hold.price === undefined ? null : <SlotPrice price={hold.price} style={muted} />}
               <Text style={muted}>Tick none to take the first free ones.</Text>
+              {rules.length === 0 ? null : (
+                <View style={{ gap: theme.space[1] }} testID="venue-hold-rules">
+                  <Text style={{ ...theme.type.label, color: theme.colors.foreground }}>
+                    Court rules
+                  </Text>
+                  {rules.map((rule, index) => (
+                    <Text
+                      key={rule}
+                      style={{ ...theme.type.bodySm, color: theme.colors.foreground }}
+                    >
+                      {`${String(index + 1)}. ${rule}`}
+                    </Text>
+                  ))}
+                  <Switch
+                    label="I agree to these court rules"
+                    checked={acceptRules}
+                    onChange={setAcceptRules}
+                    disabled={locked}
+                    testID="venue-hold-accept-rules"
+                  />
+                  {inline?.rules === true ? (
+                    <Text
+                      accessibilityRole="alert"
+                      style={{ ...theme.type.caption, color: theme.colors.danger }}
+                      testID="venue-hold-rules-required"
+                    >
+                      Tick the box to agree to the court rules before holding.
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+              {promoBox ? (
+                <Input
+                  label="Promo code (optional)"
+                  value={promoCode}
+                  onChangeText={setPromoCode}
+                  maxLength={24}
+                  autoCapitalize="characters"
+                  editable={!locked}
+                  error={inline?.promo}
+                  testID="venue-hold-promo-code"
+                />
+              ) : null}
               {locked ? null : (
                 <Button
-                  disabled={busy}
-                  onPress={() => void act(async () => events.holdVenue(eventId, chosen))}
+                  disabled={busy || (rules.length > 0 && !acceptRules)}
+                  onPress={() =>
+                    void act(async () =>
+                      events.holdVenue(eventId, sending, {
+                        ...(rules.length > 0 ? { acceptRules } : {}),
+                        ...(promoBox ? { promoCode } : {}),
+                      }),
+                    )
+                  }
                   testID="venue-hold-submit"
                 >
                   {hold.unitsRequested === 1 ? 'Hold the court' : 'Hold the courts'}
@@ -276,6 +378,16 @@ export function VenueHoldSection({
                       ? `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h, priced for this time of day and demand when you held them.`
                       : `${formatMoney(payment.amountMinor, payment.currency)} for the courts: ${String(payment.units)} × ${String(payment.durationMin / 60)} h × ${formatMoney(payment.unitPriceMinor, payment.currency)} an hour.`}
               </Text>
+              {payment.promo === undefined ? null : (
+                <Text style={muted} testID="venue-payment-promo">
+                  {`Promo code ${payment.promo.code}: ${formatMoney(payment.promo.discountMinor, payment.currency)} off the courts.`}
+                </Text>
+              )}
+              {payment.reference === undefined ? null : (
+                <Text style={muted} testID="venue-payment-reference">
+                  {`Booking reference ${payment.reference}`}
+                </Text>
+              )}
               {(payment.lines ?? []).map((line) => (
                 <Text key={line.name} style={muted} testID="venue-payment-line">
                   {`${String(line.quantity)}${line.charge === 'per_person' ? (line.quantity === 1 ? ' person' : ' people') : ''} × ${line.name} at ${formatMoney(line.unitPriceMinor, payment.currency)}: ${formatMoney(line.amountMinor, payment.currency)}`}

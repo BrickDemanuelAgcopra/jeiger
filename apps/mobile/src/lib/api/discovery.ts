@@ -47,6 +47,7 @@ import {
   ProductSummarySchema,
   SearchFilterPanelSchema,
   SearchResponseSchema,
+  VenueCalendarAvailabilitySchema,
   VenueResultSchema,
   VenueTypeSchema,
   VoiceSearchResultSchema,
@@ -59,13 +60,14 @@ import {
   type SearchFilterPanel,
   type SearchQuery,
   type SearchResponse,
+  type VenueCalendarAvailability,
   type VenueType,
   type VoiceSearchResult,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
 import { clientPlatform } from '../platform';
-import { api, query } from './client';
+import { api, ApiError, query } from './client';
 import { listOf } from './shapes';
 
 /* ------------------------------------------------------------------ search */
@@ -422,6 +424,35 @@ export async function venues(input: {
 export async function venueTypes(): Promise<readonly VenueType[]> {
   const page = await api({ path: '/taxonomy/venue-types' }, listOf(VenueTypeSchema.loose()));
   return page.items;
+}
+
+/**
+ * TASK-290 (`EVT-25`): `GET /businesses/:businessId/venue-availability` — the
+ * Game screen's court calendar, the web's `VenueAvailabilityCalendar` read.
+ * Public on the API. `null` for any 404 (the flag off, the offer not here), so
+ * the screen simply draws no calendar.
+ */
+export async function venueAvailability(
+  businessId: string,
+  input: {
+    readonly venueTypeKey: string;
+    readonly from: string;
+    readonly days: number;
+    readonly durationMin: number;
+    readonly units: number;
+  },
+): Promise<VenueCalendarAvailability | null> {
+  try {
+    return await api(
+      {
+        path: `/businesses/${encodeURIComponent(businessId)}/venue-availability${query({ ...input })}`,
+      },
+      VenueCalendarAvailabilitySchema,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 /* ---------------------------------------------------------------- catalogs */
