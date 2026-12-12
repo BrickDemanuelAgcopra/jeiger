@@ -66,7 +66,9 @@ export type VenueCalendarSlotState = z.infer<typeof VenueCalendarSlotStateSchema
 /** `GET /businesses/:businessId/venue-availability`. */
 export const VenueCalendarAvailabilityQuerySchema = z
   .object({
-    venueTypeId: IdSchema,
+    /** The offer, by id or (TASK-281, from a game's sport) by its type's key. */
+    venueTypeId: IdSchema.optional(),
+    venueTypeKey: z.string().min(1).max(60).optional(),
     /** The first local date, in the venue's zone. */
     from: CalendarDateSchema,
     days: z.coerce.number().int().min(1).max(VENUE_CALENDAR_DAYS_MAX).default(1),
@@ -75,7 +77,11 @@ export const VenueCalendarAvailabilityQuerySchema = z
     units: z.coerce.number().int().min(1).max(50).default(1),
     partySize: z.coerce.number().int().min(1).max(10_000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((query) => (query.venueTypeId === undefined) !== (query.venueTypeKey === undefined), {
+    message: 'Name the venue type by its id or its key, not both',
+    path: ['venueTypeId'],
+  });
 export type VenueCalendarAvailabilityQuery = z.infer<typeof VenueCalendarAvailabilityQuerySchema>;
 
 export const VenueCalendarSlotSchema = z
@@ -105,6 +111,8 @@ export type VenueCalendarDay = z.infer<typeof VenueCalendarDaySchema>;
 export const VenueCalendarAvailabilitySchema = z
   .object({
     venueTypeId: IdSchema,
+    /** What one unit is called (court, lane, table, room). */
+    unitNoun: z.string(),
     timezone: z.string().min(1),
     slotMinutes: z.int().min(5),
     durationMin: z.int().min(15),

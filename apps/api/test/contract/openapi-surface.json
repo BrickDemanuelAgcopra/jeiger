@@ -15317,7 +15317,8 @@
         "query:from!:string",
         "query:partySize?:number",
         "query:units?:number",
-        "query:venueTypeId!:string"
+        "query:venueTypeId?:string",
+        "query:venueTypeKey?:string"
       ],
       "requestBody": null,
       "responses": {

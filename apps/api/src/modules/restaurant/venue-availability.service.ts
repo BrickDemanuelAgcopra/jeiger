@@ -32,7 +32,9 @@ import { VenueBookingStore } from './venue-booking.store.js';
 const MS_PER_DAY = 86_400_000;
 
 export interface VenueCalendarRequest {
-  readonly venueTypeId: string;
+  /** The offer by id, or (TASK-281) by its type's key — exactly one. */
+  readonly venueTypeId?: string;
+  readonly venueTypeKey?: string;
   readonly from: CalendarDate;
   readonly days: number;
   readonly durationMin: number;
@@ -57,11 +59,14 @@ export class VenueAvailabilityService {
     now: Date = new Date(),
   ): Promise<VenueCalendarAvailability | undefined> {
     if (!(await this.flags.isOn('venue_availability_calendar'))) return undefined;
-    const typeId = request.venueTypeId;
-    const offered = (await this.offers.offersOf(businessId)).some(
-      (offer) => offer.venueTypeId === typeId,
+    const summaries = (await this.offers.summariesFor([businessId])).get(businessId) ?? [];
+    const summary = summaries.find((candidate) =>
+      request.venueTypeId === undefined
+        ? candidate.key === request.venueTypeKey
+        : candidate.id === request.venueTypeId,
     );
-    if (!offered) return undefined;
+    if (summary === undefined) return undefined;
+    const typeId = summary.id;
     if ((await this.offers.externalBookingUrl(businessId, typeId)) !== null) return undefined;
     const rules = await this.units.laneRules(businessId, typeId);
     if (rules.bookingModel !== 'exclusive') return undefined;
@@ -91,6 +96,7 @@ export class VenueAvailabilityService {
     );
     return {
       venueTypeId: typeId,
+      unitNoun: summary.unitNoun,
       timezone: terms.timezone,
       slotMinutes,
       durationMin: request.durationMin,

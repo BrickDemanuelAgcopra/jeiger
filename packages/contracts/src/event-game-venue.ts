@@ -7,7 +7,7 @@
  * own bounds, so the result always passes `venueDetailsProblems` for a count.
  * Saved answers always win: this is the default for an unanswered form only.
  */
-import type { GameDetails } from './event-occasions.js';
+import type { GameDetails, GameSport } from './event-occasions.js';
 import type { VenueDetails, VenueFieldDef } from './venue-types.js';
 
 /** Golf groups go out four to a tee time. */
@@ -63,4 +63,26 @@ export function gameVenueDefaults(
     }
   }
   return out;
+}
+
+/**
+ * TASK-281 (`EVT-25`): the seeded venue type a game of this sport is played on,
+ * so the Game form can draw that offer's availability calendar. `null` for a
+ * sport no seeded type hosts (padel, badminton, squash, other).
+ */
+export const GAME_SPORT_VENUE_TYPE_KEYS: Readonly<Partial<Record<GameSport, string>>> = {
+  pickleball: 'pickleball-court',
+  tennis: 'tennis-court',
+  table_tennis: 'table-tennis',
+  basketball: 'basketball-court',
+  volleyball: 'volleyball-court',
+  soccer: 'soccer-field',
+  futsal: 'futsal-court',
+  billiards: 'billiards-table',
+  bowling: 'bowling-center',
+  golf: 'golf-course',
+};
+
+export function venueTypeKeyOfSport(sport: GameSport | null | undefined): string | null {
+  return sport == null ? null : (GAME_SPORT_VENUE_TYPE_KEYS[sport] ?? null);
 }

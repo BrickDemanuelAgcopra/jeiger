@@ -21,7 +21,7 @@
  */
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Icon, Input, Select } from '@jeiger/ui';
 import {
@@ -44,6 +44,7 @@ import {
   TEAM_SIDES,
   minorToMajorString,
   sportFamilyOf,
+  venueTypeKeyOfSport,
   type EventOccasion,
   type GameDetails,
   type GameSport,
@@ -56,6 +57,10 @@ import { FormSection as Section, TextArea, Toggle } from '@/components/events/fo
 import { glassPanel } from '@/components/events/panels';
 import { CsrfField, errorFor } from '@/components/forms/form-parts';
 import { useKeptForm, type KeptFormAction } from '@/components/forms/kept-form';
+import {
+  VenueAvailabilityCalendar,
+  type VenueCalendarPick,
+} from '@/components/events/venue-availability-calendar';
 
 type Common = {
   readonly csrf: string;
@@ -72,6 +77,9 @@ export type OccasionFormProps = Common &
         readonly timezone: string;
         readonly sportHint: GameSport | null;
         readonly venueName: string | null;
+        /** TASK-281: the draft's venue, whose availability calendar a game shows. */
+        readonly venueBusinessId?: string | null;
+        readonly locale?: string;
       }
     | {
         readonly mode: 'edit';
@@ -83,6 +91,86 @@ export type OccasionFormProps = Common &
   );
 
 const DURATIONS = [60, 90, 120, 180, 240, 300, 360, 480] as const;
+
+/**
+ * The date, time and length boxes — TASK-281 (`EVT-25`): a game at a venue
+ * whose offer has an availability calendar draws it above them, and a free
+ * cell fills them. Held in state so a pick can set them; React keeps them
+ * across a refusal because the form dispatches from `onSubmit` (`useKeptForm`).
+ */
+function WhenFields(props: {
+  readonly occasion: EventOccasion;
+  readonly timezone: string;
+  readonly dateError: string | undefined;
+  readonly venueBusinessId: string | null;
+  readonly venueTypeKey: string | null;
+  readonly locale: string;
+}): React.JSX.Element {
+  const t = useTranslations('events.occasion');
+  // Uncontrolled, as every other box here: a pick writes the value through a ref.
+  const dateRef = useRef<HTMLInputElement>(null);
+  const timeRef = useRef<HTMLInputElement>(null);
+  const initialDuration = props.occasion === 'game' ? '120' : '180';
+  const [duration, setDuration] = useState(initialDuration);
+  const [pick, setPick] = useState<VenueCalendarPick | null>(null);
+  const chosen = (next: VenueCalendarPick): void => {
+    if (dateRef.current !== null) dateRef.current.value = next.date;
+    if (timeRef.current !== null) timeRef.current.value = next.time;
+    setPick(next);
+  };
+  return (
+    <>
+      {props.venueBusinessId === null || props.venueTypeKey === null ? null : (
+        <VenueAvailabilityCalendar
+          businessId={props.venueBusinessId}
+          venueTypeKey={props.venueTypeKey}
+          durationMin={Number(duration)}
+          formTimezone={props.timezone}
+          locale={props.locale}
+          selected={pick}
+          onPick={chosen}
+        />
+      )}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Input
+          ref={dateRef}
+          label={t('date')}
+          name="date"
+          type="date"
+          required
+          onChange={() => setPick(null)}
+          error={props.dateError}
+        />
+        <Input
+          ref={timeRef}
+          label={t('time')}
+          name="time"
+          type="time"
+          required
+          onChange={() => setPick(null)}
+        />
+        <Select
+          label={t('duration')}
+          name="durationMin"
+          defaultValue={initialDuration}
+          onChange={(value) => {
+            setDuration(value);
+            setPick(null);
+          }}
+          options={DURATIONS.map((minutes) => ({
+            value: String(minutes),
+            label: t('hours', { hours: minutes / 60 }),
+          }))}
+        />
+      </div>
+      {pick === null ? null : (
+        <output className="block type-caption text-success" data-testid="venue-calendar-picked">
+          {t('calendar.picked')}
+        </output>
+      )}
+    </>
+  );
+}
 
 export function OccasionForm(props: OccasionFormProps): React.JSX.Element {
   const t = useTranslations('events.occasion');
@@ -134,19 +222,14 @@ export function OccasionForm(props: OccasionFormProps): React.JSX.Element {
             maxLength={500}
             error={err('title')}
           />
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Input label={t('date')} name="date" type="date" required error={err('date')} />
-            <Input label={t('time')} name="time" type="time" required />
-            <Select
-              label={t('duration')}
-              name="durationMin"
-              defaultValue={occasion === 'game' ? '120' : '180'}
-              options={DURATIONS.map((minutes) => ({
-                value: String(minutes),
-                label: t('hours', { hours: minutes / 60 }),
-              }))}
-            />
-          </div>
+          <WhenFields
+            occasion={occasion}
+            timezone={props.timezone}
+            dateError={err('date')}
+            venueBusinessId={props.venueBusinessId ?? null}
+            venueTypeKey={occasion === 'game' ? venueTypeKeyOfSport(props.sportHint) : null}
+            locale={props.locale ?? 'en'}
+          />
           <p className="type-caption text-foreground-muted">
             {t('timezoneNote', { zone: props.timezone })}
           </p>

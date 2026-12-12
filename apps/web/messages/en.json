@@ -3009,6 +3009,29 @@
         "cost": "Cost per player",
         "autoCancel": "Called off if short",
         "withdraw": "Drop-out cutoff"
+      },
+      "calendar": {
+        "heading": "When the {noun}s are free",
+        "month": "Days in the next six weeks",
+        "state": {
+          "open": "Open",
+          "limited": "Limited",
+          "full": "Fully booked",
+          "closed": "Closed",
+          "unavailable": "Not bookable"
+        },
+        "dayLabel": "{day}: {state}, {free, plural, one {# start time free} other {# start times free}}",
+        "pickDay": "Pick a day to see each court's start times.",
+        "loading": "Reading the day…",
+        "noStarts": "No start times that day.",
+        "zone": "times at the venue ({zone})",
+        "start": "Start",
+        "free": "Free",
+        "taken": "Booked",
+        "cellFree": "{unit} at {time}: free — choose it",
+        "cellTaken": "{unit} at {time}: booked",
+        "noHours": "This venue has not set its hours yet, so pick a date and time below and the venue will confirm.",
+        "picked": "Date and time set from the calendar. On the next step a free court is held for it."
       }
     }
   },

@@ -164,6 +164,8 @@ export default async function NewEventPage({
           timezone={timezone}
           sportHint={sportHintOf(slugs)}
           venueName={draftVenue?.name ?? theme[0]?.name ?? null}
+          venueBusinessId={draft.venueBusinessId ?? null}
+          locale={await getLocale()}
           currency={draft.currency}
           currencyDigits={currencyDigits(draft.currency)}
         />

@@ -3009,6 +3009,29 @@
         "cost": "Costo por jugador",
         "autoCancel": "Se cancela si faltan",
         "withdraw": "Límite para bajarse"
+      },
+      "calendar": {
+        "heading": "Cuándo están libres",
+        "month": "Días de las próximas seis semanas",
+        "state": {
+          "open": "Disponible",
+          "limited": "Pocas horas",
+          "full": "Completo",
+          "closed": "Cerrado",
+          "unavailable": "No reservable"
+        },
+        "dayLabel": "{day}: {state}, {free, plural, one {# hora de inicio libre} other {# horas de inicio libres}}",
+        "pickDay": "Elige un día para ver las horas de cada cancha.",
+        "loading": "Leyendo el día…",
+        "noStarts": "No hay horas de inicio ese día.",
+        "zone": "horas del lugar ({zone})",
+        "start": "Inicio",
+        "free": "Libre",
+        "taken": "Reservado",
+        "cellFree": "{unit} a las {time}: libre — elígela",
+        "cellTaken": "{unit} a las {time}: reservado",
+        "noHours": "Este lugar aún no ha indicado su horario: elige fecha y hora abajo y el lugar lo confirmará.",
+        "picked": "Fecha y hora tomadas del calendario. En el siguiente paso se reserva una cancha libre."
       }
     }
   },

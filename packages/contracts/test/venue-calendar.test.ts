@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   EMPTY_SCHEDULE,
+  GAME_SPORTS,
   pickVenueUnits,
   venueCalendarDays,
   venueCalendarSchedule,
   venueHoldSlot,
+  venueTypeKeyOfSport,
+  VENUE_TYPE_SEED,
   type BusinessSchedule,
   type VenueCalendarInput,
   type VenueCellHold,
@@ -160,5 +163,21 @@ describe('venueCalendarDays (TASK-280, EVT-25)', () => {
         }
       }
     }
+  });
+});
+
+describe('venueTypeKeyOfSport (TASK-281)', () => {
+  it('names only seeded venue types', () => {
+    for (const sport of GAME_SPORTS) {
+      const key = venueTypeKeyOfSport(sport);
+      if (key !== null)
+        expect(
+          VENUE_TYPE_SEED.map((type) => type.key),
+          sport,
+        ).toContain(key);
+    }
+    expect(venueTypeKeyOfSport('pickleball')).toBe('pickleball-court');
+    expect(venueTypeKeyOfSport('padel')).toBeNull();
+    expect(venueTypeKeyOfSport(null)).toBeNull();
   });
 });

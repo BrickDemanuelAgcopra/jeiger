@@ -17,7 +17,16 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 import { VENUE_CALENDAR_DAYS_MAX, type VenueCalendarAvailability } from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
@@ -25,9 +34,22 @@ import { BusinessParamDto } from '../business/dto/business.dto.js';
 import { VenueAvailabilityService } from './venue-availability.service.js';
 
 export class VenueAvailabilityQueryDto {
-  @ApiProperty({ format: 'uuid', description: 'The venue type the venue offers.' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The venue type the venue offers (or name it by `venueTypeKey`).',
+  })
+  @ValidateIf((query: VenueAvailabilityQueryDto) => query.venueTypeKey === undefined)
   @IsUUID()
-  venueTypeId!: string;
+  venueTypeId?: string;
+
+  @ApiPropertyOptional({
+    example: 'pickleball-court',
+    description: 'The venue type by its key, for a form that knows the sport only.',
+  })
+  @IsOptional()
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  @MaxLength(60)
+  venueTypeKey?: string;
 
   @ApiProperty({
     example: '2026-12-14',
@@ -85,7 +107,9 @@ export class VenueAvailabilityController {
     @Query() query: VenueAvailabilityQueryDto,
   ): Promise<VenueCalendarAvailability> {
     const calendar = await this.availability.calendar(params.businessId, {
-      venueTypeId: query.venueTypeId,
+      ...(query.venueTypeId === undefined
+        ? { venueTypeKey: query.venueTypeKey ?? '' }
+        : { venueTypeId: query.venueTypeId }),
       from: query.from,
       days: query.days ?? 1,
       durationMin: query.durationMin ?? 60,
