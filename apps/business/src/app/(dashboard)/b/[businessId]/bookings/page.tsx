@@ -44,6 +44,7 @@ import { RoutingPanel } from '@/components/bookings/routing-panel';
 import { UnitCalendar } from '@/components/bookings/unit-calendar';
 import { VenueRainCheckClosureForm } from '@/components/bookings/venue-rain-checks';
 import { CsrfField } from '@/components/csrf-field';
+import { BookingLookup } from '@/components/bookings/booking-lookup';
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { layOutWeek, weekFromParam, windowOfWeek } from '@/lib/booking-calendar';
@@ -120,6 +121,8 @@ export default async function BookingsPage({
           {t('tournaments.link')}
         </Link>
       </p>
+
+      <BookingLookup businessId={businessId} csrfField={<CsrfField />} />
 
       <Panel title={t('queue', { count: waiting.length })} description={t('queueHint')}>
         {!page.ok ? (

@@ -18,6 +18,7 @@ import {
   IsUUID,
   Length,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -121,6 +122,14 @@ export class VenueCalendarQueryDto {
   @ApiProperty({ format: 'date-time' })
   @IsISO8601({ strict: true })
   to!: string;
+}
+
+/** TASK-288: `GET …/venue-bookings/lookup?reference=JB-1A2B3C4D`. */
+export class VenueBookingLookupQueryDto {
+  @ApiProperty({ example: 'JB-1A2B3C4D' })
+  @IsString()
+  @MaxLength(20)
+  reference!: string;
 }
 
 export class BookingSlotDto {

@@ -44,6 +44,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
+  venueBookingReferencePrefix,
   BUSINESS_THREAD_SUBJECT_TYPES,
   VENUE_BOOKING_DECISION_STATUS,
   VenueBookingProposeTimeSchema,
@@ -1020,6 +1021,15 @@ export class VenueBookingService {
       eventTitle: row.eventId === null ? null : (titles.get(row.eventId) ?? null),
       unitIds: units.get(row.id) ?? [],
     }));
+  }
+
+  /**
+   * TASK-288 (q1498 (9)): the venue's bookings a reference names
+   * (`venueBookingReference`), or none when it is not one.
+   */
+  async lookupByReference(businessId: string, reference: string): Promise<string[]> {
+    const prefix = venueBookingReferencePrefix(reference);
+    return prefix === null ? [] : this.store.idsByPrefix(businessId, prefix);
   }
 
   /**

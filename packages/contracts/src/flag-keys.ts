@@ -690,6 +690,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'venue_promo_codes',
+    description:
+      'Venue promo codes (TASK-287): a venue makes codes worth a percentage or an amount off its courts; ' +
+      'an organizer types one when holding courts and the discount is copied onto the booking. Off: no ' +
+      'code box is drawn, a typed code is refused and the venue’s list is read-only.',
+    source:
+      'PRD BIZ-11; PRD §12 q1498; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'venue_units',
     description:
       'Courts and per-court calendars (TASK-241a): a venue’s offer of N units becomes N named units, an ' +

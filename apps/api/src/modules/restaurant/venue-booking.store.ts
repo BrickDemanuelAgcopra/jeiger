@@ -26,6 +26,7 @@ import {
   ACTIVE_VENUE_BOOKING_STATUSES,
   type ReservationHolding,
   VENUE_CELL_KEY_STRIDE,
+  type VenueBlockKind,
   type VenueCellHold,
   type VenueBookingStatus,
   type VenuePreorderItem,
@@ -299,22 +300,40 @@ export class VenueBookingStore {
     now: Date,
     manager?: EntityManager,
   ): Promise<VenueCellHold[]> {
+    // TASK-284: the venue's own blocks take cells exactly as bookings do, so
+    // every reader that offers or takes units sees them; each says its kind.
     const rows = await this.manager(manager).query<
-      { space_id: string; cell: number; slot_start: Date; slot_end: Date }[]
+      {
+        space_id: string;
+        cell: number;
+        slot_start: Date;
+        slot_end: Date;
+        block_kind: VenueBlockKind | null;
+      }[]
     >(
-      `SELECT space_id, cell, lower(slot) AS slot_start, upper(slot) AS slot_end
+      `SELECT space_id, cell, lower(slot) AS slot_start, upper(slot) AS slot_end,
+              NULL::text AS block_kind
          FROM venue_cell_holds
         WHERE business_id = $1
           AND slot && tstzrange($2, $3, '[)')
-          AND (expires_at IS NULL OR expires_at > $4)`,
+          AND (expires_at IS NULL OR expires_at > $4)
+       UNION ALL
+       SELECT c.space_id, c.cell, lower(c.slot), upper(c.slot), b.kind
+         FROM venue_block_cells c
+         JOIN venue_blocks b ON b.id = c.block_id
+        WHERE c.business_id = $1
+          AND c.slot && tstzrange($2, $3, '[)')`,
       [businessId, from, to, now],
     );
-    return rows.map((row) => ({
-      spaceId: row.space_id,
-      cell: Number(row.cell),
-      start: new Date(row.slot_start),
-      end: new Date(row.slot_end),
-    }));
+    return rows.map((row): VenueCellHold => {
+      const hold = {
+        spaceId: row.space_id,
+        cell: Number(row.cell),
+        start: new Date(row.slot_start),
+        end: new Date(row.slot_end),
+      };
+      return row.block_kind === null ? hold : Object.assign(hold, { blockKind: row.block_kind });
+    });
   }
 
   /**
@@ -429,6 +448,17 @@ export class VenueBookingStore {
       [bookingId],
     );
     return Number(rows[0]?.minutes ?? 0);
+  }
+
+  /** TASK-288: this venue's bookings whose id starts with `prefix` (eight hex digits), newest first. */
+  async idsByPrefix(businessId: string, prefix: string): Promise<string[]> {
+    const rows = await this.manager().query<{ id: string }[]>(
+      `SELECT id FROM venue_bookings
+        WHERE business_id = $1 AND id::text LIKE $2 || '%'
+        ORDER BY created_at DESC LIMIT 10`,
+      [businessId, prefix],
+    );
+    return rows.map((row) => row.id);
   }
 
   /** Serialise every acceptance for one venue for the rest of this transaction. */

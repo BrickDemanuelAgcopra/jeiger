@@ -142,6 +142,7 @@ function setup(options: Options = {}) {
     {
       instantOffer: async () => ({ instantBook: true, minNoticeHours: 24, tier: 'verified' }),
       externalBookingUrl: async () => null,
+      courtRules: async () => [],
     } as never,
     {
       unitsOf: async () => [],

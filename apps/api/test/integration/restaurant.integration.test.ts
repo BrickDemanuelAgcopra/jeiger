@@ -30,6 +30,10 @@ import { VenueBookingHolds1789013030000 } from '../../src/migrations/17890130300
 import { VenueBookingPayments1789013050000 } from '../../src/migrations/1789013050000-VenueBookingPayments.js';
 import { VenuePaymentPolicy1789017900000 } from '../../src/migrations/1789017900000-VenuePaymentPolicy.js';
 import { VenueManualPayments1789017920000 } from '../../src/migrations/1789017920000-VenueManualPayments.js';
+import { VenueBlocks1789017950000 } from '../../src/migrations/1789017950000-VenueBlocks.js';
+import { VenueUnitDetails1789017960000 } from '../../src/migrations/1789017960000-VenueUnitDetails.js';
+import { VenueRuleConsents1789017970000 } from '../../src/migrations/1789017970000-VenueRuleConsents.js';
+import { VenuePromoCodes1789017980000 } from '../../src/migrations/1789017980000-VenuePromoCodes.js';
 import { VenueTeePlaces1789013110000 } from '../../src/migrations/1789013110000-VenueTeePlaces.js';
 import { VenueTeePlacesRoute1789013190000 } from '../../src/migrations/1789013190000-VenueTeePlacesRoute.js';
 import { VenueBookingExtras1789013130000 } from '../../src/migrations/1789013130000-VenueBookingExtras.js';
@@ -447,6 +451,14 @@ beforeAll(async () => {
     VenuePaymentPolicy1789017900000,
     // TASK-282: the QR rail and its proof on court payments.
     VenueManualPayments1789017920000,
+    // TASK-284: the venue's own hours (blocks) take cells as bookings do.
+    VenueBlocks1789017950000,
+    // TASK-285: what each court says about itself.
+    VenueUnitDetails1789017960000,
+    // TASK-286: the court rules an organizer agreed to.
+    VenueRuleConsents1789017970000,
+    // TASK-287: promo codes and the discount a booking took.
+    VenuePromoCodes1789017980000,
   ]) {
     await new Migration().up(runner);
   }

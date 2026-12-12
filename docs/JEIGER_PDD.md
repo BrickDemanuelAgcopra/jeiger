@@ -1059,6 +1059,16 @@ new record path in the tournament module (`tournament_rating_matches.game_result
   the hold, `payment.paid` → `settle`. Starts when the owner holds a PayMongo account and PH counsel has read
   the split arrangement against BSP Circular 1049/1198.
 
+**The venue's desk (TASK-284–TASK-289; PRD §12 q1498, owner 2026-12-12: "do all 9").** After The Halo Hub's and OpenCourt's grids, read 2026-12-12.
+
+- **Blocks** (`venue_blocks`, `venue_block_cells`): hours a venue keeps on its units (blocked, coaching, open play, tournament). Cells are keyed as a booking's and folded into `VenueBookingStore.cellHolds`, so every path that offers or takes units sees them; written under the venue lock after `freeVenueUnits`; triggers on both cell tables raise 23P01 when a block and a booking would share a cell (the backstop for in-place extensions). Off with `venue_availability_calendar`. The calendar names a block's kind on the court it takes, never a booking's holder.
+- **The calendar** carries each free unit's price for the slot (`venueSlotPrice` while `venue_dynamic_pricing` prices the offer, else the single price × hours — a quote, the hold copies what it charges), each unit's described details, and the venue's booking window (`maxAdvanceDays`), where the month view stops. Starts past midnight sit under the evening's date below a "Next day" row. Several courts at one start make one pick; the Game form sends them to the edit page (`?units=`), where the hold panel has them ticked.
+- **Court details** (`venue_unit_details`, `PUT …/venue-units/:unitId/details`): sports, indoor, VIP or regular, surface. Labels only.
+- **Court rules** (`court_rules`, one per line, at most 8): a hold of an offer stating any is refused (`rules`) until the organizer agrees; the rules as agreed are copied to `venue_booking_rule_consents`.
+- **Promo codes** (`venue_promo_codes`, flag `venue_promo_codes`): a percentage or an amount off the courts, per offer or all, a window and a number of uses. Applied in the hold's transaction (the code row locked, uses counted as bookings still standing), its terms copied to `venue_booking_promos`; the discount comes off the courts' amount when the payment opens (`venuePromoDiscount`), never the extras. Tee times take no code.
+- **References** (`venueBookingReference`: `JB-` + the id's first eight hex digits): shown to both sides; the venue looks one up (`GET …/venue-bookings/lookup`). Not a credential.
+- **Desk screen** (`/biz/:slug/board?type=`): public, no sign-in, today's units from the running hour on, refreshed each minute, with a QR to the listing; it reads only the public calendar.
+
 ### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
 - **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live
   states; `open` → `expired` after `services.lead_rules.projectOpenDays`, settled by whichever read or write

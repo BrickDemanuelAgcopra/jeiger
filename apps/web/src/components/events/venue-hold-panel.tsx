@@ -49,6 +49,8 @@ export interface VenueHoldPanelProps {
   /** The server's clock when the page was drawn. */
   readonly now: string;
   readonly locked: boolean;
+  /** TASK-284: the courts the Game form's calendar picked, ticked to start with. */
+  readonly picked?: readonly string[];
 }
 
 /** Whole minutes and seconds left, never negative. */
@@ -67,7 +69,7 @@ export function teeClock(at: string, locale: string, timezone: string | undefine
 }
 
 export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | null {
-  const { csrf, eventId, options, now, locked, timezone } = props;
+  const { csrf, eventId, options, now, locked, timezone, picked = [] } = props;
   const t = useTranslations('events.venueHold');
   const locale = useLocale();
   const router = useRouter();
@@ -88,7 +90,14 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
   if (options.refusal === 'off' || options.refusal === 'no_venue') return null;
 
   const refusedBy = refusalCode(hold.result);
-  const reason: VenueHoldRefusal | null = refusedBy ?? (options.available ? null : options.refusal);
+  // TASK-286/287: rules not agreed and a code that does not apply are fixed on the form.
+  const inline = refusedBy === 'rules' || refusedBy === 'promo' ? refusedBy : null;
+  const reason: VenueHoldRefusal | null =
+    (inline === null ? refusedBy : null) ?? (options.available ? null : options.refusal);
+  const promoRefusal =
+    hold.result !== undefined && !hold.result.ok
+      ? (hold.result.details?.['promoRefusal'] ?? null)
+      : null;
   const live = options.hold !== null && Date.parse(options.hold.expiresAt) > clock;
   const labelOf = new Map(options.freeUnits.map((unit) => [unit.id, unit.label]));
   const tee = options.tee;
@@ -125,6 +134,16 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
               seconds: String(remainingOf(options.hold.expiresAt, clock).seconds).padStart(2, '0'),
             })}
           </p>
+          {options.reference === undefined ? null : (
+            <p className="text-sm" data-testid="venue-hold-reference">
+              {t('reference', { reference: options.reference })}
+            </p>
+          )}
+          {options.promo === undefined ? null : (
+            <p className="text-sm" data-testid="venue-hold-promo">
+              {t('promo.held', { code: options.promo.code })}
+            </p>
+          )}
           {tee?.held == null ? null : <TeeHeldRoute held={tee.held} timeOf={timeOf} />}
           {options.price === undefined ? null : (
             <VenueSlotPrice price={options.price} timezone={timezone} />
@@ -211,14 +230,32 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
           <fieldset className="flex flex-wrap gap-3" disabled={locked}>
             <legend className="sr-only">{t('choose', { count: options.unitsRequested })}</legend>
             {options.freeUnits.map((unit) => (
-              <Checkbox key={unit.id} name="unitId" value={unit.id} label={unit.label} />
+              <Checkbox
+                key={unit.id}
+                name="unitId"
+                value={unit.id}
+                label={unit.label}
+                defaultChecked={picked.includes(unit.id)}
+              />
             ))}
           </fieldset>
-          <p className="text-xs text-foreground-muted">{t('chooseHint')}</p>
+          <p className="text-xs text-foreground-muted">
+            {picked.length > 0 &&
+            picked.every((id) => options.freeUnits.some((unit) => unit.id === id))
+              ? t('pickedHint')
+              : t('chooseHint')}
+          </p>
           {options.extras === undefined ? null : (
             <ExtrasFields extras={options.extras} locked={locked} />
           )}
-          <EventFormError result={hold.result} />
+          <DeskFields
+            rules={options.rules ?? []}
+            promoCodes={options.promoCodes === true}
+            locked={locked}
+            inline={inline}
+            promoRefusal={promoRefusal}
+          />
+          {inline === null ? <EventFormError result={hold.result} /> : null}
           {locked ? null : (
             <Button type="submit" loading={hold.pending} className="self-start">
               {t('hold', { count: options.unitsRequested })}
@@ -386,6 +423,56 @@ function TeeTimesOfDay(props: {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * TASK-286/287 (PRD §12 q1498 (8), (9)): the venue's court rules, agreed to
+ * with one box before anything is held, and a promo code box while the venue
+ * takes codes. A refusal of either is said here and the form stays.
+ */
+function DeskFields(props: {
+  readonly rules: readonly string[];
+  readonly promoCodes: boolean;
+  readonly locked: boolean;
+  readonly inline: 'rules' | 'promo' | null;
+  readonly promoRefusal: string | null;
+}): React.JSX.Element | null {
+  const t = useTranslations('events.venueHold');
+  const { rules, promoCodes, locked, inline, promoRefusal } = props;
+  if (rules.length === 0 && !promoCodes) return null;
+  const promoSentence =
+    promoRefusal !== null && t.has(`promo.refusals.${promoRefusal}`)
+      ? t(`promo.refusals.${promoRefusal}`)
+      : t('promo.refusals.unknown');
+  return (
+    <div className="flex flex-col gap-3">
+      {rules.length === 0 ? null : (
+        <fieldset className="flex flex-col gap-2" disabled={locked} data-testid="venue-hold-rules">
+          <legend className="text-sm font-medium">{t('rules.heading')}</legend>
+          <ol className="list-decimal pl-5 text-sm">
+            {rules.map((rule) => (
+              <li key={rule}>{rule}</li>
+            ))}
+          </ol>
+          <Checkbox name="acceptRules" required label={t('rules.accept')} />
+          {inline === 'rules' ? (
+            <p className="text-sm text-danger" role="alert">
+              {t('rules.required')}
+            </p>
+          ) : null}
+        </fieldset>
+      )}
+      {promoCodes ? (
+        <Input
+          name="promoCode"
+          label={t('promo.label')}
+          maxLength={24}
+          disabled={locked}
+          error={inline === 'promo' ? promoSentence : undefined}
+        />
+      ) : null}
     </div>
   );
 }

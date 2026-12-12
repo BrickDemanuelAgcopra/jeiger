@@ -43,6 +43,8 @@ import {
 } from './venue-tee-sheets.js';
 import { VenueManualPaymentViewSchema, VenuePaymentRailSchema } from './venue-manual-payment.js';
 import { VenueSlotQuoteSchema } from './venue-pricing.js';
+import type { VenueBlockKind } from './venue-blocks.js';
+import { VenuePromoCodeSchema } from './venue-promos.js';
 import { VenueBookingUrlSchema, VenueCancellationPolicySchema } from './venue-types.js';
 import type { VenueDetailValue, VenueFieldDef, VenueUnitAdjacency } from './venue-types.js';
 
@@ -73,6 +75,32 @@ export const VenueSpaceSchema = z
   .strict();
 export type VenueSpace = z.infer<typeof VenueSpaceSchema>;
 
+/**
+ * TASK-285 (`BIZ-11`; PRD §12 q1498 (6)): what one court says about itself —
+ * OpenCourt lists each court's sports, indoor or not and VIP or regular, and
+ * one venue mixes pickleball courts with a table-tennis table (read
+ * 2026-12-12). Labels only: a VIP court's price is the offer's rates' job.
+ */
+export const VENUE_UNIT_TIERS = ['regular', 'vip'] as const;
+export const VenueUnitTierSchema = z.enum(VENUE_UNIT_TIERS);
+export type VenueUnitTier = z.infer<typeof VenueUnitTierSchema>;
+
+export const VenueUnitDetailsSchema = z
+  .object({
+    /** Sports played on it, as `GAME_SPORTS` keys or the venue's own words. */
+    sports: z.array(z.string().trim().min(1).max(40)).max(10),
+    /** `null`: not said. */
+    indoor: z.boolean().nullable(),
+    tier: VenueUnitTierSchema,
+    surface: z.string().trim().max(40).nullable(),
+  })
+  .strict();
+export type VenueUnitDetails = z.infer<typeof VenueUnitDetailsSchema>;
+
+/** `PUT /businesses/:businessId/venue-units/:unitId/details`. */
+export const VenueUnitDetailsWriteSchema = VenueUnitDetailsSchema;
+export type VenueUnitDetailsWrite = VenueUnitDetails;
+
 export const VenueUnitSchema = z
   .object({
     id: IdSchema,
@@ -83,6 +111,8 @@ export const VenueUnitSchema = z
     cells: z.array(z.int().min(1).max(VENUE_SPACE_CELLS_MAX)).min(1),
     status: VenueUnitStatusSchema,
     position: z.int(),
+    /** TASK-285: absent or `null` until the venue describes the unit. */
+    details: VenueUnitDetailsSchema.nullable().optional(),
   })
   .strict();
 export type VenueUnit = z.infer<typeof VenueUnitSchema>;
@@ -211,6 +241,8 @@ export interface VenueCellHold {
   readonly cell: number;
   readonly start: Date;
   readonly end: Date;
+  /** TASK-284: present when the venue's own block takes the cell, not a booking. */
+  readonly blockKind?: VenueBlockKind;
 }
 
 /** The part of a unit the arithmetic needs. */
@@ -550,6 +582,13 @@ export const VenueHoldWriteSchema = z
     nine: VenueTeeNineSchema.optional(),
     /** TASK-243d: priced extras taken with the hold (carts, shoes, rental clubs). */
     extras: VenueExtraAsksSchema.optional(),
+    /**
+     * TASK-286 (q1498 (8)): the organizer agrees to the venue's court rules —
+     * required where the offer states any, as OpenCourt asks before paying.
+     */
+    acceptRules: z.literal(true).optional(),
+    /** TASK-287: a venue promo code, money off the courts. */
+    promoCode: VenuePromoCodeSchema.optional(),
   })
   .strict();
 export type VenueHoldWrite = z.infer<typeof VenueHoldWriteSchema>;
@@ -574,6 +613,10 @@ export const VENUE_HOLD_REFUSALS = [
   'outing',
   // TASK-243g: the venue takes this booking on its own site (`externalBookingUrl`).
   'external',
+  // TASK-286: the venue states court rules and the organizer has not agreed to them.
+  'rules',
+  // TASK-287: the promo code typed does not apply (`promoRefusal` on the error says why).
+  'promo',
 ] as const;
 export const VenueHoldRefusalSchema = z.enum(VENUE_HOLD_REFUSALS);
 export type VenueHoldRefusal = z.infer<typeof VenueHoldRefusalSchema>;
@@ -613,6 +656,17 @@ export const VenueHoldOptionsSchema = z
      * and the offer is priced.
      */
     price: VenueSlotQuoteSchema.optional(),
+    /** TASK-286: the offer's court rules, one per line, agreed to before holding. */
+    rules: z.array(z.string()).optional(),
+    /** TASK-287: present while `venue_promo_codes` is on: a code box is drawn. */
+    promoCodes: z.boolean().optional(),
+    /** TASK-287: the code the live hold carries, and what it takes off the courts. */
+    promo: z
+      .object({ code: z.string(), discountMinor: z.int().min(0) })
+      .strict()
+      .optional(),
+    /** TASK-288: the live hold's reference (`venueBookingReference`). */
+    reference: z.string().optional(),
   })
   .strict();
 export type VenueHoldOptions = z.infer<typeof VenueHoldOptionsSchema>;
@@ -737,6 +791,13 @@ export const VenueFacilityPaymentSchema = z
      */
     rail: VenuePaymentRailSchema.optional(),
     manual: VenueManualPaymentViewSchema.optional(),
+    /** TASK-287: a promo code took `discountMinor` off the courts (already out of `amountMinor`). */
+    promo: z
+      .object({ code: z.string(), discountMinor: z.int().min(0) })
+      .strict()
+      .optional(),
+    /** TASK-288: the booking's reference, as the venue sees it. */
+    reference: z.string().optional(),
   })
   .strict();
 export type VenueFacilityPayment = z.infer<typeof VenueFacilityPaymentSchema>;

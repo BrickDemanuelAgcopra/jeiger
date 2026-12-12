@@ -2682,7 +2682,9 @@
         "tee_full": "No quedan suficientes plazas en esta salida. Cambia la hora, o se consultará al campo cuando envíes.",
         "extra_unavailable": "No quedan suficientes unidades de un extra que pediste para esta hora. Pide menos, o se consultará al lugar cuando envíes.",
         "outing": "Más jugadores de los que caben en una salida es un torneo de grupo: envía las invitaciones y se consultará al campo, que responderá con un presupuesto.",
-        "external": "Este lugar recibe reservas en su propio sitio, no a través de JEIGER: aquí no se retiene ni se cobra nada, y el evento conserva el lugar. Reserva allí y luego envía tus invitaciones."
+        "external": "Este lugar recibe reservas en su propio sitio, no a través de JEIGER: aquí no se retiene ni se cobra nada, y el evento conserva el lugar. Reserva allí y luego envía tus invitaciones.",
+        "rules": "Acepta primero las reglas de la cancha.",
+        "promo": "Ese código promocional no aplica."
       },
       "extras": {
         "legend": "Extras, tomados con la reserva y pagados con ella. Deja 0 si no quieres ninguno.",
@@ -2721,7 +2723,26 @@
         "heldBackTurn": "Su vuelta empieza en el hoyo 10 y pasa al hoyo 1 a las {time}; sus plazas también quedan reservadas allí.",
         "heldTurn": "Sus 18 hoyos llegan al hoyo 10 a las {time}; sus plazas también quedan reservadas allí."
       },
-      "external": "Reservar en el sitio del lugar"
+      "external": "Reservar en el sitio del lugar",
+      "pickedHint": "Las canchas que elegiste en el calendario están marcadas.",
+      "reference": "Referencia de la reserva: {reference}. Dila en el mostrador.",
+      "rules": {
+        "heading": "Reglas de la cancha",
+        "accept": "Acepto estas reglas de la cancha",
+        "required": "Marca la casilla para aceptar las reglas antes de reservar."
+      },
+      "promo": {
+        "label": "Código promocional (opcional)",
+        "held": "Código promocional {code} aplicado.",
+        "refusals": {
+          "unknown": "Este lugar no tiene ese código promocional.",
+          "inactive": "Ese código promocional no está en uso.",
+          "not_started": "Ese código promocional aún no es válido.",
+          "ended": "Ese código promocional ya terminó.",
+          "other_offer": "Ese código promocional es para otra oferta del lugar.",
+          "used_up": "Ese código promocional ya se agotó."
+        }
+      }
     },
     "venuePayment": {
       "heading": "Pagar al local",
@@ -2765,7 +2786,9 @@
         "waiting": "Enviado: referencia {reference}, {amount}. Esperando que el lugar confirme que recibió el pago, hasta {until}.",
         "waitingHint": "Tus canchas quedan reservadas hasta entonces. Te avisaremos cuando el lugar responda. Si no responde a tiempo, la reserva vence; contacta al lugar por el dinero.",
         "notReceived": "El lugar dijo que no recibió este pago, así que la reserva se liberó. Si el dinero salió de tu cuenta, contacta al lugar."
-      }
+      },
+      "promo": "Código promocional {code}: {discount} menos en las canchas.",
+      "reference": "Referencia de la reserva {reference}"
     },
     "venuePrice": {
       "quote": "{amount} por {units, plural, one {# unidad} other {# unidades}} × {hours} h en esta franja.",
@@ -3053,11 +3076,36 @@
         "start": "Inicio",
         "free": "Libre",
         "taken": "Reservado",
-        "cellFree": "{unit} a las {time}: libre — elígela",
-        "cellTaken": "{unit} a las {time}: reservado",
+        "cellFree": "{unit} a las {time}: libre {price}, elígela",
+        "cellTaken": "{unit} a las {time}: {why}",
         "noHours": "Este lugar aún no ha indicado su horario: elige fecha y hora abajo y el lugar lo confirmará.",
-        "picked": "Fecha y hora tomadas del calendario. En el siguiente paso se reserva una cancha libre."
+        "picked": "Fecha y hora fijadas desde el calendario, con {count, plural, one {# cancha} other {# canchas}}. El siguiente paso reserva exactamente esas.",
+        "earlier": "← Semanas anteriores",
+        "later": "Semanas siguientes →",
+        "window": "Este lugar acepta reservas hasta {days, plural, one {# día} other {# días}} antes.",
+        "several": "Toca más canchas a la misma hora para reservarlas juntas.",
+        "indoor": "Techada",
+        "outdoor": "Al aire libre",
+        "vip": "VIP",
+        "nextDay": "Día siguiente · {date}",
+        "block": {
+          "blocked": "Bloqueada",
+          "coaching": "Clases",
+          "open_play": "Juego abierto",
+          "tournament": "Torneo"
+        }
       }
+    },
+    "deskBoard": {
+      "title": "Pantalla del mostrador",
+      "noType": "Abre esta pantalla desde el panel del lugar, que indica qué canchas mostrar.",
+      "subtitle": "{noun}s de hoy, desde ahora",
+      "stale": "No se pudo actualizar ahora; se muestra la última actualización.",
+      "qrLabel": "Código QR para reservar en este lugar",
+      "scan": "Escanea para reservar en JEIGER",
+      "unavailable": "Esta pantalla no está disponible para este lugar.",
+      "nothingLeft": "No queda nada por reservar hoy.",
+      "now": "Ahora"
     }
   },
   "messages": {

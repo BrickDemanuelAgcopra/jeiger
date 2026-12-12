@@ -122,6 +122,7 @@ readonly HELD=(
   venue_external_booking
   venue_availability_calendar
   venue_manual_payment
+  venue_promo_codes
   reviews_verified_booking
   reviews_sport_criteria
   dashboard_category_sections

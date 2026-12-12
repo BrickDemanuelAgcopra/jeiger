@@ -15326,6 +15326,58 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-blocks": {
+    "get": {
+      "operationId": "VenueBlocksController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "VenueBlocksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenueBlockDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-blocks/{blockId}": {
+    "delete": {
+      "operationId": "VenueBlocksController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:blockId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-bookings": {
     "get": {
       "operationId": "VenueBookingsController_list_v1",
@@ -15595,6 +15647,24 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-bookings/lookup": {
+    "get": {
+      "operationId": "VenueBookingsController_lookup_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:reference!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-bookings/routing": {
     "get": {
       "operationId": "VenueBookingsController_routing_v1",
@@ -15748,6 +15818,60 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-promos": {
+    "get": {
+      "operationId": "VenuePromosController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "VenuePromosController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenuePromoDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-promos/{promoId}/status": {
+    "put": {
+      "operationId": "VenuePromosController_status_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:promoId!:string"
+      ],
+      "requestBody": "application/json:VenuePromoStatusDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/venue-rain-checks": {
     "get": {
       "operationId": "BusinessVenueRainChecksController_list_v1",
@@ -15864,6 +15988,25 @@
         "path:businessId!:string"
       ],
       "requestBody": "application/json:SetVenueTypesDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-units/{unitId}/details": {
+    "put": {
+      "operationId": "BusinessListingController_setVenueUnitDetails_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:unitId!:string"
+      ],
+      "requestBody": "application/json:VenueUnitDetailsDto!",
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",

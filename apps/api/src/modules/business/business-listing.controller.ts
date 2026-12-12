@@ -52,8 +52,10 @@ import {
   fieldErrorsFromZod,
   VenueOffersWriteSchema,
   VenueLayoutWriteSchema,
+  VenueUnitDetailsWriteSchema,
   type VenueLayout,
   type VenueOffersView,
+  type VenueUnitDetails,
 } from '@jeiger/contracts';
 
 import { asSubmitted } from '../../common/dto/as-submitted.js';
@@ -89,6 +91,7 @@ import {
 import { HoursRejectedError, HoursService } from './hours/hours.service.js';
 import { BusinessRejectedError, BusinessService } from './listing/business.service.js';
 import { VenueOfferProblemsError, VenueOffersService } from './venue/venue-offers.service.js';
+import { VenueUnitDetailsDto, VenueUnitParamDto } from './venue/venue-unit-details.dto.js';
 import { VenueLayoutProblemsError, VenueUnitsService } from './venue/venue-units.service.js';
 import { VenueRejectedError, VenueService } from './venue/venue.service.js';
 
@@ -541,6 +544,35 @@ export class BusinessListingController {
         throw error;
       }
     });
+  }
+
+  /**
+   * TASK-285 (`BIZ-11`; PRD §12 q1498 (6)): describe one court — its sports,
+   * indoor or not, VIP or regular, its surface. Labels the calendar shows;
+   * not behind `venue_shared_space`, because a court of a plain offer has them.
+   */
+  @Put('venue-units/:unitId/details')
+  @RequiresPermission(EDIT, { scopeParam: 'businessId' })
+  @Requires('venue.book')
+  @ApiOperation({
+    summary: 'Describe one unit (court, lane, table): sports, indoor, VIP, surface.',
+  })
+  @ApiOkResponse({ description: '`VenueUnitDetails`, as saved.' })
+  async setVenueUnitDetails(
+    @CurrentUser() principal: Principal,
+    @Param() params: VenueUnitParamDto,
+    @Body() body: VenueUnitDetailsDto,
+  ): Promise<VenueUnitDetails> {
+    const parsed = VenueUnitDetailsWriteSchema.safeParse(asSubmitted(body));
+    if (!parsed.success) throw new ValidationFailedException(fieldErrorsFromZod(parsed.error));
+    const saved = await this.venueUnits.setDetails(
+      params.businessId,
+      params.unitId,
+      parsed.data,
+      principal.id,
+    );
+    if (saved === undefined) throw new NotFoundException('No such unit at this venue.');
+    return saved;
   }
 }
 

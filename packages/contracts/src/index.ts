@@ -80,6 +80,8 @@ export * from './business-actions.js';
 export * from './business-page.js';
 export * from './venue-booking.js';
 export * from './venue-calendar.js';
+export * from './venue-blocks.js';
+export * from './venue-promos.js';
 export * from './venue-manual-payment.js';
 export * from './venue-extensions.js';
 export * from './venue-waitlist.js';

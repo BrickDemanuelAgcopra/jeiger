@@ -30,10 +30,12 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import {
   freeVenueUnits,
   pickVenueUnits,
+  venueBookingReference,
   venueHoldSlot,
   venueTierAtLeast,
   venueUnitsNeeded,
   type VenueCellHold,
+  type VenuePromoRefusal,
   type VenueHoldOptions,
   type VenueHoldRefusal,
   type VenueHoldWrite,
@@ -64,6 +66,7 @@ import { VenueBookingEvents } from './venue-booking.events.js';
 import { VenueBookingPaymentService } from './venue-booking-payment.service.js';
 import { VenueBookingPriceService } from './venue-booking-price.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
+import { VenuePromoRefusedError, VenuePromosService } from './venue-promos.service.js';
 import { VenueTeeService, type VenueTeePlan } from './venue-tee.service.js';
 
 const MS_PER_MINUTE = 60_000;
@@ -73,7 +76,11 @@ const EXCLUSION_VIOLATION = '23P01';
 
 /** A hold refused for a reason the form words and then falls back on a request. */
 export class VenueHoldRefusedError extends Error {
-  constructor(readonly refusal: VenueHoldRefusal) {
+  constructor(
+    readonly refusal: VenueHoldRefusal,
+    /** TASK-287: with `promo`, why the code did not apply. */
+    readonly promoRefusal?: VenuePromoRefusal,
+  ) {
     super(`The venue cannot be held: ${refusal}.`);
     this.name = 'VenueHoldRefusedError';
   }
@@ -115,6 +122,8 @@ export class VenueHoldService {
      * copied onto the hold. Absent in hand-built services: priced as before.
      */
     @Optional() private readonly prices?: VenueBookingPriceService,
+    /** TASK-287: promo codes. Absent in hand-built services: a typed code is refused. */
+    @Optional() private readonly promos?: VenuePromosService,
   ) {}
 
   /** May this event hold its venue now, what is free for its slot, and the hold it has. */
@@ -124,7 +133,7 @@ export class VenueHoldService {
     now: Date = new Date(),
   ): Promise<VenueHoldOptions> {
     const facts = await this.organizerFacts(userId, eventId);
-    const options = await this.optionsFor(eventId, facts, now);
+    const options = await this.withDesk(await this.optionsFor(eventId, facts, now), facts);
     // TASK-243d: the offer's extras, with what is free over the event's slot.
     const typeId = facts.venueSetupTypeId ?? null;
     const venueId = facts.venueBusinessId;
@@ -293,6 +302,19 @@ export class VenueHoldService {
     const holdMinutes = await this.config.get('venue.hold_minutes');
     const planned = await this.plan(facts, holdMinutes, now);
     if (typeof planned === 'string') throw new VenueHoldRefusedError(planned);
+    // TASK-286 (q1498 (8)): the venue's court rules are agreed to before anything is held.
+    const rules =
+      facts.venueSetupTypeId == null
+        ? []
+        : await this.offers.courtRules(planned.venueId, facts.venueSetupTypeId);
+    if (rules.length > 0 && input.acceptRules !== true) throw new VenueHoldRefusedError('rules');
+    // TASK-287: a code needs the capability, and a court offer to take money off.
+    if (
+      input.promoCode !== undefined &&
+      (this.promos === undefined || planned.tee !== null || !(await this.promos.isOn()))
+    ) {
+      throw new VenueHoldRefusedError('promo', 'inactive');
+    }
     if (planned.tee !== null) {
       return this.holdTee(userId, eventId, facts, planned, planned.tee, input, now);
     }
@@ -364,11 +386,18 @@ export class VenueHoldService {
         }
         await this.store.holdUnits(row, chosen, planned.cellSlot, expiresAt, manager);
         await this.takeExtras(row, facts, input, now, manager);
+        if (rules.length > 0) await this.recordConsent(row.id, rules, userId, manager);
+        if (input.promoCode !== undefined && this.promos !== undefined && typeId !== null) {
+          await this.promos.applyIn(manager, row, typeId, input.promoCode, now);
+        }
         return row;
       });
     } catch (error) {
       if (error instanceof VenueExtraUnavailableError) {
         throw new VenueHoldRefusedError('extra_unavailable');
+      }
+      if (error instanceof VenuePromoRefusedError) {
+        throw new VenueHoldRefusedError('promo', error.reason);
       }
       const code = (error as { code?: string }).code;
       if (code === EXCLUSION_VIOLATION) throw new VenueHoldRefusedError('unit_taken');
@@ -380,6 +409,53 @@ export class VenueHoldService {
     // TASK-241d: priced, the hold is paid for before it lapses (or it lapses).
     await this.payments?.openFor(held, facts, expiresAt);
     return this.options(userId, eventId, now);
+  }
+
+  /**
+   * TASK-286/287/288: what the panel draws beside the courts — the rules to
+   * agree to, whether a code box is offered, and the live hold's code and
+   * reference.
+   */
+  private async withDesk(
+    options: VenueHoldOptions,
+    facts: EventBookingFacts,
+  ): Promise<VenueHoldOptions> {
+    if (options.refusal === 'off' || options.refusal === 'no_venue') return options;
+    const venueId = facts.venueBusinessId;
+    const typeId = facts.venueSetupTypeId ?? null;
+    const rules =
+      venueId === null || typeId === null ? [] : await this.offers.courtRules(venueId, typeId);
+    const promoCodes =
+      this.promos !== undefined && options.tee === undefined && (await this.promos.isOn());
+    const held = options.hold;
+    const promo =
+      held === null || this.promos === undefined
+        ? null
+        : await this.promos.forBooking(held.bookingId);
+    return {
+      ...options,
+      ...(rules.length === 0 ? {} : { rules }),
+      ...(promoCodes ? { promoCodes: true } : {}),
+      ...(promo === null
+        ? {}
+        : { promo: { code: promo.code, discountMinor: promo.discountMinor ?? 0 } }),
+      ...(held === null ? {} : { reference: venueBookingReference(held.bookingId) }),
+    };
+  }
+
+  /** TASK-286: the rules as the organizer agreed to them, copied onto the hold. */
+  private async recordConsent(
+    bookingId: string,
+    rules: readonly string[],
+    userId: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.query(
+      `INSERT INTO venue_booking_rule_consents (booking_id, rules, accepted_by)
+       VALUES ($1, $2::text[], $3)
+       ON CONFLICT (booking_id) DO NOTHING`,
+      [bookingId, [...rules], userId],
+    );
   }
 
   /** Give the hold back before it lapses. Nothing to give back is not an error. */

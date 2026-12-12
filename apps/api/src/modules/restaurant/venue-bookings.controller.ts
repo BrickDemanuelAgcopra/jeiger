@@ -52,6 +52,7 @@ import {
   venueBookingStatusAt,
   VenueCalendarQuerySchema,
   type VenueBookingDecision,
+  type VenueBookingLookup,
   type VenueCalendar,
   type VenueUnitChoices,
 } from '@jeiger/contracts';
@@ -64,6 +65,7 @@ import type { Principal } from '../identity/identity.types.js';
 import {
   VenueBookingAcceptDto,
   VenueBookingListQueryDto,
+  VenueBookingLookupQueryDto,
   VenueBookingListResponse,
   VenueBookingNoteDto,
   VenueBookingParamDto,
@@ -155,6 +157,24 @@ export class VenueBookingsController {
       new Date(parsed.data.from),
       new Date(parsed.data.to),
     );
+  }
+
+  /**
+   * TASK-288 (q1498 (9)): the bookings a reference the organizer reads out
+   * names (`JB-` and eight hex digits). Declared before `:bookingId` for the
+   * reason `routing` is; a read, so no `@Requires()`.
+   */
+  @Get('lookup')
+  @RequiresPermission(MANAGE, { scopeParam: 'businessId' })
+  @ApiOperation({ summary: 'Find this venue’s bookings by the reference the organizer quotes.' })
+  @ApiOkResponse({ description: '`VenueBookingLookup`: the matching booking ids, newest first.' })
+  async lookup(
+    @Param() params: VenueBookingsParamDto,
+    @Query() query: VenueBookingLookupQueryDto,
+  ): Promise<VenueBookingLookup> {
+    return {
+      bookingIds: await this.bookings.lookupByReference(params.businessId, query.reference),
+    };
   }
 
   /**

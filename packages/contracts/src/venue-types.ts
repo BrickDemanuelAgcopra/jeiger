@@ -656,6 +656,23 @@ const SETTING = [
 ] as const;
 const SPORT_SITES = ['sports-clubs', 'recreation-centers'] as const;
 
+/** TASK-286: the most court rules an organizer is shown and agrees to (OpenCourt allows 8). */
+export const VENUE_COURT_RULES_MAX = 8;
+
+/**
+ * TASK-286 (`BIZ-11`; PRD §12 q1498 (8)): a venue's `court_rules` note as the
+ * rules an organizer agrees to — one per non-empty line, a leading bullet or
+ * number dropped, at most `VENUE_COURT_RULES_MAX`. Anything but text is none.
+ */
+export function venueCourtRulesOf(text: unknown): string[] {
+  if (typeof text !== 'string') return [];
+  return text
+    .split(/\r?\n/u)
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/u, '').trim())
+    .filter((line) => line.length > 0)
+    .slice(0, VENUE_COURT_RULES_MAX);
+}
+
 const COURT_RULES = (): VenueFieldDef =>
   note('court_rules', 'Court rules (shoes, arrival, extra players…)', VENUE_TEXT_MAX);
 

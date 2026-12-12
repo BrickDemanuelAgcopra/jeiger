@@ -34,6 +34,10 @@ import {
   type VenueTeeSheetView,
   VenueBookingPaymentForVenueSchema,
   VenuePaymentProfileSchema,
+  VenueBlockListSchema,
+  VenuePromoListSchema,
+  type VenueBlockList,
+  type VenuePromoList,
   type VenueBookingPaymentForVenue,
   type VenuePaymentProfile,
 } from '@jeiger/contracts';
@@ -233,6 +237,22 @@ export async function venuePaymentProfile(
   return readApi(
     `/businesses/${encodeURIComponent(businessId)}/venue-payment-profile`,
     VenuePaymentProfileSchema,
+  );
+}
+
+/** TASK-284: the hours the venue keeps on its courts, not over yet. */
+export async function venueBlocks(businessId: string): Promise<ReadResult<VenueBlockList>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-blocks`,
+    VenueBlockListSchema,
+  );
+}
+
+/** TASK-287: the venue's promo codes and the bookings standing on each. */
+export async function venuePromos(businessId: string): Promise<ReadResult<VenuePromoList>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/venue-promos`,
+    VenuePromoListSchema,
   );
 }
 

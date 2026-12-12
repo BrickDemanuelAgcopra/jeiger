@@ -43,8 +43,10 @@ import {
   IsIn,
   IsInt,
   IsOptional,
+  IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -56,6 +58,7 @@ import {
   VENUE_TEE_HOLES,
   VENUE_TEE_NINES,
   VenueExtraAsksSchema,
+  VenuePromoCodeSchema,
   type VenueHoldOptions,
   type VenueHoldWrite,
   type VenueTeeNine,
@@ -133,6 +136,20 @@ export class VenueHoldDto {
   @ValidateNested({ each: true })
   @Type(() => VenueExtraAskDto)
   extras?: VenueExtraAskDto[];
+
+  @ApiPropertyOptional({
+    description:
+      'TASK-286: the organizer agrees to the venue’s court rules; required where the offer states any.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  acceptRules?: boolean;
+
+  @ApiPropertyOptional({ description: 'TASK-287: a venue promo code, money off the courts.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(24)
+  promoCode?: string;
 }
 
 /** The fields that were sent, and only those (a DTO carries every field, `undefined`). */
@@ -144,7 +161,22 @@ function holdWriteOf(body: VenueHoldDto): VenueHoldWrite {
     ...(body.holes === undefined ? {} : { holes: body.holes }),
     ...(body.nine === undefined ? {} : { nine: body.nine }),
     ...(body.extras === undefined ? {} : { extras: extrasOf(body.extras) }),
+    ...(body.acceptRules === true ? { acceptRules: true as const } : {}),
+    ...(body.promoCode === undefined || body.promoCode.trim() === ''
+      ? {}
+      : { promoCode: promoCodeOf(body.promoCode) }),
   };
+}
+
+/** TASK-287: a typed code in its one shape, or a 400 on `promoCode`. */
+function promoCodeOf(code: string): string {
+  const parsed = VenuePromoCodeSchema.safeParse(code);
+  if (!parsed.success) {
+    throw new ValidationFailedException([
+      { path: 'promoCode', code: 'invalid', message: 'Letters, digits and dashes, 3 to 24.' },
+    ]);
+  }
+  return parsed.data;
 }
 
 /** The asked extras as plain values, each extra once (a duplicate is a 400 on `extras`). */
@@ -170,7 +202,12 @@ async function translateHold<T>(run: () => Promise<T>): Promise<T> {
     return await translateVenueBookingError(run);
   } catch (error) {
     if (error instanceof VenueHoldRefusedError) {
-      throw new ConflictException({ message: error.message, reason: error.refusal });
+      throw new ConflictException({
+        message: error.message,
+        reason: error.refusal,
+        // TASK-287: why a typed code did not apply.
+        ...(error.promoRefusal === undefined ? {} : { promoRefusal: error.promoRefusal }),
+      });
     }
     throw error;
   }

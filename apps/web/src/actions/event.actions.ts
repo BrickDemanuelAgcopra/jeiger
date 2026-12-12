@@ -542,6 +542,7 @@ export async function holdEventVenue(
   // TASK-243c: a golf course's places, a whole tee time and the round.
   const places = field(form, 'places');
   const holes = field(form, 'holes');
+  const promoCode = field(form, 'promoCode');
   // TASK-243d: each extra's box (`extra.<id>`) carries how many; an empty or zero box asks none.
   const extras = [...form.entries()].flatMap(([name, value]) => {
     if (!name.startsWith('extra.') || typeof value !== 'string' || value.trim() === '') return [];
@@ -556,10 +557,26 @@ export async function holdEventVenue(
     // TASK-243j: a 9-hole round from the 10th tee, where the course has a turn.
     ...(form.get('backNine') === 'on' ? { nine: 'back' } : {}),
     ...(extras.length === 0 ? {} : { extras }),
+    // TASK-286: the venue's court rules, agreed to with the hold.
+    ...(form.get('acceptRules') === 'on' ? { acceptRules: true } : {}),
+    // TASK-287: a promo code, as typed (an empty box is none).
+    ...(promoCode === undefined || promoCode.trim() === '' ? {} : { promoCode }),
   });
   if (!parsed.success) {
     if (parsed.error.issues.some((issue) => issue.path[0] === 'extras')) {
       return failure('Write how many of each extra as a whole number, from 0 to 99.');
+    }
+    if (parsed.error.issues.some((issue) => issue.path[0] === 'promoCode')) {
+      return failure('A promo code is 3 to 24 letters, digits and dashes.', {
+        code: 'hold:promo',
+        fieldErrors: [
+          {
+            path: 'promoCode',
+            code: 'invalid',
+            message: 'A promo code is 3 to 24 letters, digits and dashes.',
+          },
+        ],
+      });
     }
     return failure(
       places === undefined
@@ -582,7 +599,12 @@ export async function holdEventVenue(
     if (error instanceof ApiError && error.status === 409) {
       const reason = VenueHoldRefusalSchema.safeParse(error.envelope.details?.['reason']);
       if (reason.success) {
-        return failure(error.envelope.message, { code: `hold:${reason.data}` });
+        // TASK-287: why a code did not apply rides beside the reason, for the panel to word.
+        const promo = error.envelope.details?.['promoRefusal'];
+        return failure(error.envelope.message, {
+          code: `hold:${reason.data}`,
+          ...(typeof promo === 'string' ? { details: { promoRefusal: promo } } : {}),
+        });
       }
     }
     return fromApi(
@@ -1865,9 +1887,22 @@ export async function createOccasionEvent(
   }
   revalidatePath('/events');
   // TASK-262 (q1486): a game's next step is booking its court, lane or tee time.
+  // TASK-284 (q1498 (5)): the courts picked on the calendar ride there, ticked.
+  const picked = venueUnitIdsOf(form);
   redirect(
-    start.data.occasion === 'game' ? `${eventEditHref(createdId)}#venue` : eventEditHref(createdId),
+    start.data.occasion === 'game'
+      ? `${eventEditHref(createdId)}${picked.length === 0 ? '' : `?units=${picked.join(',')}`}#venue`
+      : eventEditHref(createdId),
   );
+}
+
+/** TASK-284: the courts the calendar picked, as ids (anything else is dropped), at most 50. */
+function venueUnitIdsOf(form: FormData): string[] {
+  const ids = form
+    .getAll('venueUnitId')
+    .filter((value): value is string => typeof value === 'string')
+    .filter((value) => IdSchema.safeParse(value).success);
+  return [...new Set(ids)].slice(0, 50);
 }
 
 /** TASK-251 · the occasion's details changed from its own page. */

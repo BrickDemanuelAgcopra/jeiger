@@ -90,6 +90,7 @@ function setup(options: Options = {}) {
         tier: options.tier ?? 'verified',
       }),
       externalBookingUrl: async () => options.external ?? null,
+      courtRules: async () => [],
     } as never,
     {
       unitsOf: async () => UNITS,

@@ -103,6 +103,9 @@ import {
   VenuePaymentProfileController,
 } from './venue-manual-payment.controller.js';
 import { VenueManualPaymentService } from './venue-manual-payment.service.js';
+import { VenueBlocksController, VenuePromosController } from './venue-desk.controller.js';
+import { VenueBlocksService } from './venue-blocks.service.js';
+import { VenuePromosService } from './venue-promos.service.js';
 import { VenuePaymentMediaOwnerContributor } from './venue-payment-media-owner.contributor.js';
 import { VenueTeeService } from './venue-tee.service.js';
 import { VenueTeeStore } from './venue-tee.store.js';
@@ -217,6 +220,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueTeeTimesController,
     VenueAvailabilityController,
     VenuePaymentProfileController,
+    VenueBlocksController,
+    VenuePromosController,
     EventVenuePaymentProofController,
     VenueBookingPaymentDecisionController,
     // TASK-247b · `TRN-6`, `RST-7`: a course answers a tournament's request for its tee sheet.
@@ -316,6 +321,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     VenueTeeService,
     VenueAvailabilityService,
     VenueManualPaymentService,
+    VenueBlocksService,
+    VenuePromosService,
     VenuePaymentMediaOwnerContributor,
     VenueBookingExtrasStore,
     VenueBookingExtrasService,

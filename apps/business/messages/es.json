@@ -539,6 +539,83 @@
       "instructionsHint": "Por ejemplo: paga el monto exacto y escribe el nombre del evento en la nota.",
       "active": "Cobrar con QR",
       "activeHint": "Se mostrará este código QR cuando una reserva aquí esté pendiente de pago."
+    },
+    "desk": {
+      "units": {
+        "title": "Detalles de las canchas",
+        "explainer": "Qué es cada cancha; los organizadores lo ven sobre su columna en el calendario de reservas.",
+        "sports": "Deportes",
+        "sportsHint": "Separados por comas, como pickleball, tenis de mesa.",
+        "indoor": "Techada o al aire libre",
+        "indoorUnsaid": "Sin indicar",
+        "indoorYes": "Techada",
+        "indoorNo": "Al aire libre",
+        "tier": "Tipo",
+        "tierRegular": "Normal",
+        "tierVip": "VIP",
+        "surface": "Superficie",
+        "save": "Guardar cancha"
+      },
+      "blocks": {
+        "title": "Tus propias horas",
+        "explainer": "Horas que reservas en las canchas para ti: mantenimiento, clases, juego abierto o un torneo. Los organizadores las ven como no reservables; no se pueden bloquear horas ya reservadas.",
+        "none": "No hay bloqueos próximos.",
+        "aCourt": "una cancha",
+        "remove": "Liberar",
+        "add": "Bloquear horas",
+        "type": "Oferta",
+        "kindLabel": "Para qué",
+        "kind": {
+          "blocked": "Bloqueada",
+          "coaching": "Clases",
+          "open_play": "Juego abierto",
+          "tournament": "Torneo"
+        },
+        "courts": "Canchas",
+        "date": "Día",
+        "from": "Desde",
+        "endDate": "Hasta el día",
+        "endDateHint": "Déjalo vacío para el mismo día.",
+        "until": "Hasta",
+        "note": "Nota (solo la ve tu equipo)",
+        "zone": "Las horas son las del lugar ({zone}).",
+        "submit": "Bloquear estas horas",
+        "saved": "Las horas están bloqueadas.",
+        "removed": "Las horas vuelven a estar libres."
+      },
+      "promos": {
+        "title": "Códigos promocionales",
+        "explainer": "Códigos que los organizadores escriben al reservar canchas: un porcentaje o un monto menos en las canchas (nunca en los extras). Detener un código conserva lo que ya tomaron las reservas.",
+        "none": "Aún no hay códigos promocionales.",
+        "percentOff": "{percent}% menos",
+        "amountOff": "{amount} menos",
+        "used": "{used} de {max} usados",
+        "usedOpen": "{used} usados",
+        "active": "en uso",
+        "stopped": "detenido",
+        "stop": "Detener",
+        "restart": "Reanudar",
+        "add": "Crear un código",
+        "code": "Código",
+        "kind": "Tipo",
+        "kindPercent": "Porcentaje menos",
+        "kindAmount": "Monto menos",
+        "offer": "Para",
+        "everyOffer": "Todas las ofertas",
+        "percent": "Porcentaje menos",
+        "amount": "Monto menos ({currency})",
+        "maxUses": "Usos máximos (opcional)",
+        "startsOn": "Desde el día (opcional)",
+        "endsOn": "Último día (opcional)",
+        "hint": "Letras, dígitos y guiones. Un uso cuenta mientras su reserva sigue en pie; una reserva vencida lo devuelve.",
+        "submit": "Crear el código",
+        "closed": "Los códigos promocionales aún no están abiertos.",
+        "saved": "Códigos promocionales actualizados."
+      },
+      "board": {
+        "title": "Pantalla del mostrador",
+        "explainer": "Abre esta dirección del sitio de JEIGER en una TV o tableta en tu mostrador: las canchas de hoy, libres o reservadas, con un código QR que los clientes escanean para reservar. No hace falta iniciar sesión; se actualiza sola."
+      }
     }
   },
   "team": {
@@ -1509,6 +1586,11 @@
         "refunded": "Se reembolsaron {amount}.",
         "void": "Ya no se debe nada."
       }
+    },
+    "reference": "Referencia de la reserva: {reference}",
+    "lookup": {
+      "label": "Buscar por referencia de reserva",
+      "submit": "Buscar"
     }
   },
   "gifts": {

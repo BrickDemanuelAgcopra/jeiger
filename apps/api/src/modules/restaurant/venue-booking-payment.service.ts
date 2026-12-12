@@ -37,6 +37,8 @@ import {
   venueFacilityAmount,
   venuePricedUnits,
   venueFacilityRefundable,
+  venueBookingReference,
+  venuePromoDiscount,
   venueQuoteDue,
   venueQuoteRefundAmount,
   venueQuoteRefundPercent,
@@ -78,6 +80,7 @@ import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingExtrasService } from './venue-booking-extras.service.js';
 import { VenueBookingPriceService, venuePriceIsDynamic } from './venue-booking-price.service.js';
 import { VenueLeagueStore } from './venue-league.store.js';
+import { VenuePromosService } from './venue-promos.service.js';
 import { VenueQuoteStore } from './venue-quote.store.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
@@ -135,6 +138,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
      * in hand-built services: every payment is by card.
      */
     @Optional() private readonly manual?: VenueManualPaymentService,
+    /** TASK-287: promo codes. Absent in hand-built services: nothing is discounted. */
+    @Optional() private readonly promos?: VenuePromosService,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -211,9 +216,16 @@ export class VenueBookingPaymentService implements OnModuleInit {
         cancelCutoffHours: null,
       });
     }
+    // TASK-287: a code copied onto the booking takes money off the courts (never the extras).
+    const promo = (await this.promos?.forBooking(booking.id)) ?? null;
+    const discount =
+      promo === null ? 0 : (promo.discountMinor ?? venuePromoDiscount(base.amount, promo));
+    if (promo !== null && promo.discountMinor === null) {
+      await this.promos?.recordDiscount(booking.id, discount);
+    }
     return this.insertDue(booking, facts.organizerUserId, dueAt, {
       ...base,
-      amount: base.amount + extrasAmount,
+      amount: Math.max(0, base.amount - discount) + extrasAmount,
     });
   }
 
@@ -514,8 +526,17 @@ export class VenueBookingPaymentService implements OnModuleInit {
     row: VenueBookingPaymentRow,
     payment: VenueFacilityPayment,
   ): Promise<VenueFacilityPayment> {
-    if (row.rail !== 'manual_qr' || this.manual === undefined) return payment;
-    return { ...payment, manual: await this.manual.organizerView(row) };
+    // TASK-287/288: the code that took money off, and the reference both sides quote.
+    const promo = (await this.promos?.forBooking(row.bookingId)) ?? null;
+    const desk: VenueFacilityPayment = {
+      ...payment,
+      reference: venueBookingReference(row.bookingId),
+      ...(promo === null
+        ? {}
+        : { promo: { code: promo.code, discountMinor: promo.discountMinor ?? 0 } }),
+    };
+    if (row.rail !== 'manual_qr' || this.manual === undefined) return desk;
+    return { ...desk, manual: await this.manual.organizerView(row) };
   }
 
   /** TASK-243e: what the accepted quote comes to, when the payment is one's deposit. */

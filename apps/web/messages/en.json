@@ -2682,7 +2682,9 @@
         "tee_full": "Not enough places are free at this tee time. Change the time, or the course is asked when you send.",
         "extra_unavailable": "Not enough of an extra you asked for are free for this time. Ask for fewer, or the venue is asked when you send.",
         "outing": "More golfers than one tee time takes is an outing: send the invitations and the course is asked by request, then answers with a quote.",
-        "external": "This venue takes bookings on its own site, not through JEIGER: nothing is held or charged here, and the event keeps the venue as its place. Book there, then send your invitations."
+        "external": "This venue takes bookings on its own site, not through JEIGER: nothing is held or charged here, and the event keeps the venue as its place. Book there, then send your invitations.",
+        "rules": "Agree to the court rules first.",
+        "promo": "That promo code does not apply."
       },
       "extras": {
         "legend": "Extras, taken with the hold and paid with it. Leave 0 for none.",
@@ -2721,7 +2723,26 @@
         "heldBackTurn": "Your round starts on the 10th tee and crosses to the 1st tee at {time}; your places are held there too.",
         "heldTurn": "Your 18 holes reach the 10th tee at {time}; your places are held there too."
       },
-      "external": "Book on the venue’s site"
+      "external": "Book on the venue’s site",
+      "pickedHint": "The courts you picked on the calendar are ticked.",
+      "reference": "Booking reference: {reference}. Quote it at the desk.",
+      "rules": {
+        "heading": "Court rules",
+        "accept": "I agree to these court rules",
+        "required": "Tick the box to agree to the court rules before holding."
+      },
+      "promo": {
+        "label": "Promo code (optional)",
+        "held": "Promo code {code} applied.",
+        "refusals": {
+          "unknown": "This venue has no such promo code.",
+          "inactive": "That promo code is not in use.",
+          "not_started": "That promo code is not valid yet.",
+          "ended": "That promo code has ended.",
+          "other_offer": "That promo code is for another of the venue’s offers.",
+          "used_up": "That promo code has been used up."
+        }
+      }
     },
     "venuePayment": {
       "heading": "Pay the venue",
@@ -2765,7 +2786,9 @@
         "waiting": "Sent: reference {reference}, {amount}. Waiting for the venue to confirm it received the payment, until {until}.",
         "waitingHint": "Your courts are held until then. You will be told when the venue answers. If it does not answer in time, the booking lapses; contact the venue about the money.",
         "notReceived": "The venue said it did not receive this payment, so the booking was released. If the money left your account, contact the venue."
-      }
+      },
+      "promo": "Promo code {code}: {discount} off the courts.",
+      "reference": "Booking reference {reference}"
     },
     "venuePrice": {
       "quote": "{amount} for {units, plural, one {# unit} other {# units}} × {hours} h at this time.",
@@ -3053,11 +3076,36 @@
         "start": "Start",
         "free": "Free",
         "taken": "Booked",
-        "cellFree": "{unit} at {time}: free — choose it",
-        "cellTaken": "{unit} at {time}: booked",
+        "cellFree": "{unit} at {time}: free {price} — choose it",
+        "cellTaken": "{unit} at {time}: {why}",
         "noHours": "This venue has not set its hours yet, so pick a date and time below and the venue will confirm.",
-        "picked": "Date and time set from the calendar. On the next step a free court is held for it."
+        "picked": "Date and time set from the calendar, with {count, plural, one {# court} other {# courts}}. The next step holds exactly those.",
+        "earlier": "← Earlier weeks",
+        "later": "Later weeks →",
+        "window": "This venue takes bookings up to {days, plural, one {# day} other {# days}} ahead.",
+        "several": "Tap more courts at the same time to book them together.",
+        "indoor": "Indoor",
+        "outdoor": "Outdoor",
+        "vip": "VIP",
+        "nextDay": "Next day · {date}",
+        "block": {
+          "blocked": "Blocked",
+          "coaching": "Coaching",
+          "open_play": "Open play",
+          "tournament": "Tournament"
+        }
       }
+    },
+    "deskBoard": {
+      "title": "Desk screen",
+      "noType": "Open this screen from the venue dashboard, which adds which courts to show.",
+      "subtitle": "Today’s {noun}s, from now on",
+      "stale": "Could not refresh just now; showing the last update.",
+      "qrLabel": "QR code to book at this venue",
+      "scan": "Scan to book on JEIGER",
+      "unavailable": "This screen is not available for this venue.",
+      "nothingLeft": "Nothing left to book today.",
+      "now": "Now"
     }
   },
   "messages": {

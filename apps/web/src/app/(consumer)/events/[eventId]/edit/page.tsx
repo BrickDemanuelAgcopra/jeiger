@@ -129,6 +129,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('heading'), robots: { index: false, follow: false } };
 }
 
+/** TASK-284: `?units=a,b` as uuids only (anything else dropped), at most 50. */
+function venueUnitsParamOf(value: string | string[] | undefined): string[] {
+  const text = Array.isArray(value) ? value.join(',') : (value ?? '');
+  return text
+    .split(',')
+    .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(id))
+    .slice(0, 50);
+}
+
 export default async function EditEventPage({
   params,
   searchParams,
@@ -139,6 +148,8 @@ export default async function EditEventPage({
   const { eventId } = await params;
   // How a Canva connection ended, from the callback's landing (TASK-234).
   const canvaOutcome = canvaOutcomeOf((await searchParams)['canva']);
+  // TASK-284: the courts the Game form's calendar picked, to tick on the hold.
+  const pickedUnits = venueUnitsParamOf((await searchParams)['units']);
   if (!(await hasSessionCookie())) {
     redirect(`/login?next=${encodeURIComponent(`/events/${eventId}/edit`)}`);
   }
@@ -491,6 +502,7 @@ export default async function EditEventPage({
             timezone={event.timezone ?? defaultTimeZone}
             now={new Date().toISOString()}
             locked={negotiating || !editable}
+            picked={pickedUnits}
           />
         )}
         {venueWaitlist === null ? null : (

@@ -20,6 +20,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { venueBookingReference } from '@jeiger/contracts';
 
 import { BookingActions } from '@/components/bookings/booking-actions';
 import { BookingCard } from '@/components/bookings/booking-card';
@@ -118,6 +119,10 @@ export default async function BookingPage({
   return (
     <>
       <PageHeader title={booking.eventTitle ?? t('untitledEvent')} description={t('oneHint')} />
+      {/* TASK-288: the reference the organizer quotes at the desk. */}
+      <p className="mb-3 text-sm" data-testid="booking-reference">
+        {t('reference', { reference: venueBookingReference(booking.id) })}
+      </p>
 
       <Panel title={t('request')}>
         <BookingCard

@@ -47,6 +47,14 @@ import {
   type VenueOffersView,
   VenuePaymentDecisionWriteSchema,
   VenuePaymentProfileWriteSchema,
+  instantOfZoned,
+  parsePrintedPrice,
+  venueBookingReferencePrefix,
+  VenueBlockWriteSchema,
+  VenueBookingLookupSchema,
+  VenuePromoListSchema,
+  VenuePromoWriteSchema,
+  VenueUnitDetailsWriteSchema,
 } from '@jeiger/contracts';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
@@ -539,4 +547,325 @@ export async function decideVenuePaymentAction(
   }
   revalidatePath(`/b/${businessId}/bookings/${bookingId}`);
   redirect(`/b/${businessId}/bookings/${bookingId}?done=payment` as Route);
+}
+
+/* ---------------------------------------------- the venue's desk (TASK-284–289) */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** `YYYY-MM-DD` and `HH:mm` in the venue's own zone as an instant, or `null`. */
+function zonedInstant(timezone: string, date: string, time: string): string | null {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(date);
+  const clock = /^(\d{2}):(\d{2})$/u.exec(time);
+  if (day === null || clock === null) return null;
+  return instantOfZoned(timezone, {
+    year: Number(day[1]),
+    month: Number(day[2]),
+    day: Number(day[3]),
+    hour: Number(clock[1]),
+    minute: Number(clock[2]),
+  }).toISOString();
+}
+
+/** The listing's own zone, re-read from the API (never a zone the form sent). */
+async function zoneOf(businessId: string, token: string): Promise<string | null> {
+  try {
+    const detail = await apiFetch<{ timezone?: unknown }>({
+      method: 'GET',
+      path: `/businesses/${encodeURIComponent(businessId)}`,
+      accessToken: token,
+      forward: await forwardedFromHeaders(),
+    });
+    return typeof detail.timezone === 'string' ? detail.timezone : null;
+  } catch {
+    return null;
+  }
+}
+
+/** TASK-285: describe one court — its sports, indoor or not, VIP or regular, its surface. */
+export async function setVenueUnitDetailsAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const unitId = String(form.get('unitId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  if (!UUID.test(unitId)) return failure('Choose a court.');
+  const indoor = String(form.get('indoor') ?? '');
+  const surface = String(form.get('surface') ?? '').trim();
+  const body = VenueUnitDetailsWriteSchema.safeParse({
+    sports: String(form.get('sports') ?? '')
+      .split(',')
+      .map((sport) => sport.trim())
+      .filter((sport) => sport !== ''),
+    indoor: indoor === 'yes' ? true : indoor === 'no' ? false : null,
+    tier: form.get('tier') === 'vip' ? 'vip' : 'regular',
+    surface: surface === '' ? null : surface,
+  });
+  if (!body.success) return fromZod(body.error, 'Check the court’s details.');
+  try {
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-units/${encodeURIComponent(unitId)}/details`,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+    revalidatePath(businessPath(businessId, 'venue'));
+    return success(null);
+  } catch (error) {
+    return apiFailure(error);
+  }
+}
+
+/** TASK-284: keep hours on courts for the venue (blocked, coaching, open play, tournament). */
+export async function createVenueBlockAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, RESERVATIONS);
+  if (!allowed.ok) return allowed;
+  const timezone = await zoneOf(businessId, allowed.auth.token);
+  if (timezone === null) return failure('Set the venue’s time zone on the Hours page first.');
+  const date = String(form.get('date') ?? '');
+  const start = zonedInstant(timezone, date, String(form.get('startTime') ?? ''));
+  const end = zonedInstant(
+    timezone,
+    String(form.get('endDate') ?? '') || date,
+    String(form.get('endTime') ?? ''),
+  );
+  if (start === null || end === null) {
+    return failure('Choose the day and the start and end times.', {
+      fieldErrors: [{ path: 'date', code: 'invalid', message: 'Choose the day and the times.' }],
+    });
+  }
+  const note = String(form.get('note') ?? '').trim();
+  const body = VenueBlockWriteSchema.safeParse({
+    venueTypeId: String(form.get('venueTypeId') ?? ''),
+    unitIds: form.getAll('unitId').filter((value): value is string => typeof value === 'string'),
+    start,
+    end,
+    kind: String(form.get('kind') ?? ''),
+    note: note === '' ? null : note,
+  });
+  if (!body.success) {
+    const fields = fieldErrorsFromZod(body.error);
+    return failure(
+      fields.some((field) => field.path.startsWith('unitIds'))
+        ? 'Tick at least one court.'
+        : fields.some((field) => field.path === 'end')
+          ? (fields.find((field) => field.path === 'end')?.message ?? 'End after the start.')
+          : 'Check the block.',
+      { fieldErrors: fields, code: 'validation_failed' },
+    );
+  }
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-blocks`,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      const reason = error.envelope.details?.['reason'];
+      return failure(
+        reason === 'unit_taken'
+          ? 'A booking or another block already takes one of those courts then.'
+          : reason === 'too_many'
+            ? 'The venue keeps as many blocks as it can; remove some first.'
+            : 'Those courts are not this offer’s.',
+        { code: `block:${String(reason)}` },
+      );
+    }
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=block` as Route);
+}
+
+/** TASK-284: give the hours back. */
+export async function deleteVenueBlockAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const blockId = String(form.get('blockId') ?? '');
+  const allowed = await authorise(form, businessId, RESERVATIONS);
+  if (!allowed.ok) return allowed;
+  if (!UUID.test(blockId)) return failure('That block could not be found.');
+  try {
+    await apiFetch<unknown>({
+      method: 'DELETE',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-blocks/${encodeURIComponent(blockId)}`,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=unblock` as Route);
+}
+
+/** TASK-287: make a promo code — a percentage or an amount off the courts. */
+export async function createVenuePromoAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  const kind = form.get('kind') === 'amount' ? 'amount' : 'percent';
+  const percentText = String(form.get('percent') ?? '').trim();
+  const amountText = String(form.get('amount') ?? '').trim();
+  const usesText = String(form.get('maxUses') ?? '').trim();
+  const typeId = String(form.get('venueTypeId') ?? '');
+  let amountMinor: number | null = null;
+  if (kind === 'amount') {
+    // The venue's currency, re-read: an amount is in it, never in one the form sent.
+    const list = await readVenuePromos(businessId, allowed.auth.token);
+    const currency = list?.currency ?? null;
+    if (currency === null) return failure('Set the venue’s pricing currency first.');
+    amountMinor = parsePrintedPrice(amountText, currency);
+    if (amountMinor === null || amountMinor <= 0) {
+      return failure('Write the amount off as a price.', {
+        fieldErrors: [{ path: 'amount', code: 'invalid', message: 'Write it as a price.' }],
+      });
+    }
+  }
+  const percent = Number(percentText);
+  let startsAt: string | null = null;
+  let endsAt: string | null = null;
+  const from = String(form.get('startsOn') ?? '');
+  const until = String(form.get('endsOn') ?? '');
+  if (from !== '' || until !== '') {
+    const timezone = await zoneOf(businessId, allowed.auth.token);
+    if (timezone === null) return failure('Set the venue’s time zone on the Hours page first.');
+    startsAt = from === '' ? null : zonedInstant(timezone, from, '00:00');
+    // A code runs through its last day: it ends at the next midnight.
+    const last = /^\d{4}-\d{2}-\d{2}$/u.test(until)
+      ? new Date(Date.parse(`${until}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+      : '';
+    endsAt = until === '' ? null : zonedInstant(timezone, last, '00:00');
+  }
+  const body = VenuePromoWriteSchema.safeParse({
+    code: String(form.get('code') ?? ''),
+    kind,
+    percentBp:
+      kind === 'percent' && percentText !== '' && Number.isFinite(percent)
+        ? Math.round(percent * 100)
+        : null,
+    amountMinor,
+    venueTypeId: UUID.test(typeId) ? typeId : null,
+    startsAt,
+    endsAt,
+    maxUses: usesText === '' ? null : Number(usesText),
+  });
+  if (!body.success) return fromZod(body.error, 'Check the promo code.');
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-promos`,
+      body: body.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      const reason = error.envelope.details?.['reason'];
+      if (reason === 'code_taken') {
+        return failure('This venue already has that code.', {
+          fieldErrors: [{ path: 'code', code: 'taken', message: 'Already in use here.' }],
+        });
+      }
+    }
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=promo` as Route);
+}
+
+/** TASK-287: stop or restart a code; bookings that took it keep their discount. */
+export async function setVenuePromoStatusAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const promoId = String(form.get('promoId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  if (!UUID.test(promoId)) return failure('That code could not be found.');
+  try {
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/venue-promos/${encodeURIComponent(promoId)}/status`,
+      body: { active: form.get('active') === 'true' },
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'venue'));
+  redirect(`${businessPath(businessId, 'venue')}?done=promoStatus` as Route);
+}
+
+async function readVenuePromos(
+  businessId: string,
+  token: string,
+): Promise<{ currency: string | null } | null> {
+  try {
+    const list = VenuePromoListSchema.safeParse(
+      await apiFetch<unknown>({
+        method: 'GET',
+        path: `/businesses/${encodeURIComponent(businessId)}/venue-promos`,
+        accessToken: token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    return list.success ? { currency: list.data.currency } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** TASK-288: find a booking by the reference the organizer reads out, and open it. */
+export async function lookupVenueBookingAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, RESERVATIONS);
+  if (!allowed.ok) return allowed;
+  const reference = String(form.get('reference') ?? '').trim();
+  if (venueBookingReferencePrefix(reference) === null) {
+    return failure('A reference reads JB- and eight letters or digits.', {
+      fieldErrors: [{ path: 'reference', code: 'invalid', message: 'Like JB-1A2B3C4D.' }],
+    });
+  }
+  let ids: readonly string[] = [];
+  try {
+    const found = VenueBookingLookupSchema.safeParse(
+      await apiFetch<unknown>({
+        method: 'GET',
+        path: `/businesses/${encodeURIComponent(businessId)}/venue-bookings/lookup?reference=${encodeURIComponent(reference)}`,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    ids = found.success ? found.data.bookingIds : [];
+  } catch (error) {
+    return apiFailure(error);
+  }
+  const first = ids[0];
+  if (first === undefined) {
+    return failure('No booking here has that reference.', {
+      fieldErrors: [{ path: 'reference', code: 'not_found', message: 'No booking has it.' }],
+    });
+  }
+  redirect(`/b/${businessId}/bookings/${first}` as Route);
 }

@@ -17,6 +17,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  venueCourtRulesOf,
   compactVenueDetails,
   venueBookingModelOf,
   venueDetailsProblems,
@@ -109,6 +110,20 @@ export class VenueOffersService {
       .findOne({ where: { businessId, venueTypeId } });
     if (row?.externalBookingUrl == null) return null;
     return (await this.flags.isOn('venue_external_booking')) ? row.externalBookingUrl : null;
+  }
+
+  /**
+   * TASK-286 (`BIZ-11`; PRD §12 q1498 (8)): the offer's court rules
+   * (`court_rules`, TASK-279), one per non-empty line, at most
+   * `VENUE_COURT_RULES_MAX` — what an organizer agrees to before holding.
+   * Empty when the type is not offered or states none.
+   */
+  async courtRules(businessId: string, venueTypeId: string): Promise<string[]> {
+    const row = await this.dataSource
+      .getRepository(BusinessVenueTypeRow)
+      .findOne({ where: { businessId, venueTypeId } });
+    const text = (row?.details as Record<string, unknown> | undefined)?.['court_rules'];
+    return venueCourtRulesOf(text);
   }
 
   /**

@@ -539,6 +539,83 @@
       "instructionsHint": "For example: pay the exact amount, and write your event name in the note.",
       "active": "Take payment by QR",
       "activeHint": "Organizers will be shown this QR code when a booking here is due."
+    },
+    "desk": {
+      "units": {
+        "title": "Court details",
+        "explainer": "What each court is, shown to organizers above its column on the booking calendar.",
+        "sports": "Sports played",
+        "sportsHint": "Comma-separated, like pickleball, table tennis.",
+        "indoor": "Indoor or outdoor",
+        "indoorUnsaid": "Not said",
+        "indoorYes": "Indoor",
+        "indoorNo": "Outdoor",
+        "tier": "Kind",
+        "tierRegular": "Regular",
+        "tierVip": "VIP",
+        "surface": "Surface",
+        "save": "Save court"
+      },
+      "blocks": {
+        "title": "Your own hours",
+        "explainer": "Hours you keep on courts for yourself: maintenance, coaching, open play or a tournament. Organizers see them as not bookable; hours already booked cannot be blocked.",
+        "none": "No upcoming blocks.",
+        "aCourt": "a court",
+        "remove": "Give back",
+        "add": "Block hours",
+        "type": "Offer",
+        "kindLabel": "What for",
+        "kind": {
+          "blocked": "Blocked",
+          "coaching": "Coaching",
+          "open_play": "Open play",
+          "tournament": "Tournament"
+        },
+        "courts": "Courts",
+        "date": "Day",
+        "from": "From",
+        "endDate": "Until day",
+        "endDateHint": "Leave empty for the same day.",
+        "until": "Until",
+        "note": "Note (only your team sees it)",
+        "zone": "Times are the venue’s ({zone}).",
+        "submit": "Block these hours",
+        "saved": "The hours are blocked.",
+        "removed": "The hours are open again."
+      },
+      "promos": {
+        "title": "Promo codes",
+        "explainer": "Codes organizers type when holding courts: a percentage or an amount off the courts (never the extras). Stopping a code keeps what bookings already took.",
+        "none": "No promo codes yet.",
+        "percentOff": "{percent}% off",
+        "amountOff": "{amount} off",
+        "used": "{used} of {max} used",
+        "usedOpen": "{used} used",
+        "active": "in use",
+        "stopped": "stopped",
+        "stop": "Stop",
+        "restart": "Restart",
+        "add": "Make a code",
+        "code": "Code",
+        "kind": "Kind",
+        "kindPercent": "Percentage off",
+        "kindAmount": "Amount off",
+        "offer": "For",
+        "everyOffer": "Every offer",
+        "percent": "Percent off",
+        "amount": "Amount off ({currency})",
+        "maxUses": "Most uses (optional)",
+        "startsOn": "From day (optional)",
+        "endsOn": "Last day (optional)",
+        "hint": "Letters, digits and dashes. A use counts while its booking stands; a lapsed hold gives it back.",
+        "submit": "Make the code",
+        "closed": "Promo codes are not open yet.",
+        "saved": "Promo codes updated."
+      },
+      "board": {
+        "title": "Desk screen",
+        "explainer": "Open this address on the JEIGER site on a TV or tablet at your desk: today’s courts, free or booked, with a QR code walk-ins scan to book. No sign-in needed; it refreshes itself."
+      }
     }
   },
   "team": {
@@ -1509,6 +1586,11 @@
         "refunded": "{amount} was refunded.",
         "void": "Nothing is owed any more."
       }
+    },
+    "reference": "Booking reference: {reference}",
+    "lookup": {
+      "label": "Find by booking reference",
+      "submit": "Find"
     }
   },
   "gifts": {

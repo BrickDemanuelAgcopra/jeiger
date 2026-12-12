@@ -113,9 +113,14 @@ function WhenFields(props: {
   const initialDuration = props.occasion === 'game' ? '120' : '180';
   const [duration, setDuration] = useState(initialDuration);
   const [pick, setPick] = useState<VenueCalendarPick | null>(null);
-  const chosen = (next: VenueCalendarPick): void => {
-    if (dateRef.current !== null) dateRef.current.value = next.date;
-    if (timeRef.current !== null) timeRef.current.value = next.time;
+  const chosen = (next: VenueCalendarPick | null): void => {
+    if (next !== null) {
+      if (dateRef.current !== null) dateRef.current.value = next.date;
+      if (timeRef.current !== null) timeRef.current.value = next.time;
+      // TASK-284: the game's court count follows the courts picked.
+      const courts = dateRef.current?.form?.elements.namedItem('racket.courts');
+      if (courts instanceof HTMLInputElement) courts.value = String(next.unitIds.length);
+    }
     setPick(next);
   };
   return (
@@ -165,9 +170,13 @@ function WhenFields(props: {
       </div>
       {pick === null ? null : (
         <output className="block type-caption text-success" data-testid="venue-calendar-picked">
-          {t('calendar.picked')}
+          {t('calendar.picked', { count: pick.unitIds.length })}
         </output>
       )}
+      {/* TASK-284: the courts picked ride to the next step, which holds exactly those. */}
+      {(pick?.unitIds ?? []).map((unitId) => (
+        <input key={unitId} type="hidden" name="venueUnitId" value={unitId} />
+      ))}
     </>
   );
 }

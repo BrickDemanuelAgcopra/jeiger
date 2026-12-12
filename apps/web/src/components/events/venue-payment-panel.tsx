@@ -56,6 +56,11 @@ export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Elem
     return (
       <p className="text-sm" data-testid="venue-payment-paid">
         {t('paid', { amount: money(payment.amountMinor) })}
+        {payment.reference === undefined ? null : (
+          <span className="block type-caption text-foreground-muted">
+            {t('reference', { reference: payment.reference })}
+          </span>
+        )}
       </p>
     );
   }
@@ -118,6 +123,19 @@ export function VenuePaymentPanel(props: VenuePaymentPanelProps): React.JSX.Elem
             </li>
           ))}
         </ul>
+      )}
+      {payment.promo === undefined ? null : (
+        <p className="text-sm" data-testid="venue-payment-promo">
+          {t('promo', {
+            code: payment.promo.code,
+            discount: money(payment.promo.discountMinor),
+          })}
+        </p>
+      )}
+      {payment.reference === undefined ? null : (
+        <p className="text-xs text-foreground-muted" data-testid="venue-payment-reference">
+          {t('reference', { reference: payment.reference })}
+        </p>
       )}
       <p className="text-xs text-foreground-muted">{t('why')}</p>
       <p className="text-xs text-foreground-muted" data-testid="venue-payment-policy">

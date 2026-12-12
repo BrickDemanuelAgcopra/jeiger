@@ -37,6 +37,7 @@ import {
   type FieldError,
   type VenueLayout,
   type VenueLayoutWrite,
+  type VenueUnitDetails,
   type VenueUnitStatus,
 } from '@jeiger/contracts';
 import { DataSource, In, type EntityManager } from 'typeorm';
@@ -111,6 +112,71 @@ export class VenueUnitsService {
   async layout(businessId: string): Promise<VenueLayout> {
     await this.ensure(businessId);
     return this.read(businessId);
+  }
+
+  /** TASK-285: what each described unit says about itself, by unit id. */
+  async detailsOf(businessId: string): Promise<Map<string, VenueUnitDetails>> {
+    const rows = await this.dataSource.query<
+      {
+        unit_id: string;
+        sports: string[];
+        indoor: boolean | null;
+        tier: VenueUnitDetails['tier'];
+        surface: string | null;
+      }[]
+    >(
+      `SELECT unit_id, sports, indoor, tier, surface FROM venue_unit_details WHERE business_id = $1`,
+      [businessId],
+    );
+    return new Map(
+      rows.map((row) => [
+        row.unit_id,
+        { sports: [...row.sports], indoor: row.indoor, tier: row.tier, surface: row.surface },
+      ]),
+    );
+  }
+
+  /**
+   * TASK-285: describe one active unit — its sports, indoor or not, VIP or
+   * regular, its surface. `undefined` when the unit is not the venue's.
+   */
+  async setDetails(
+    businessId: string,
+    unitId: string,
+    details: VenueUnitDetails,
+    actorId: string | null,
+  ): Promise<VenueUnitDetails | undefined> {
+    const owned = await this.dataSource.query<{ id: string }[]>(
+      `SELECT id FROM venue_units WHERE id = $1 AND business_id = $2 AND status = 'active'`,
+      [unitId, businessId],
+    );
+    if (owned.length === 0) return undefined;
+    const sports = [...new Set(details.sports.map((sport) => sport.trim()).filter(Boolean))];
+    const surface =
+      details.surface === null || details.surface.trim() === '' ? null : details.surface.trim();
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        `INSERT INTO venue_unit_details (unit_id, business_id, sports, indoor, tier, surface, updated_at)
+         VALUES ($1, $2, $3::text[], $4, $5, $6, now())
+         ON CONFLICT (unit_id) DO UPDATE
+           SET sports = EXCLUDED.sports, indoor = EXCLUDED.indoor, tier = EXCLUDED.tier,
+               surface = EXCLUDED.surface, updated_at = now()`,
+        [unitId, businessId, sports, details.indoor, details.tier, surface],
+      );
+      await this.audit.record(
+        {
+          actorId,
+          action: BUSINESS_AUDIT_ACTIONS.venueLayoutSet,
+          entityType: BUSINESS_ENTITY_TYPES.business,
+          entityId: businessId,
+          before: null,
+          after: { unitId, sports, indoor: details.indoor, tier: details.tier, surface },
+        },
+        manager,
+      );
+    });
+    await this.events.updated({ businessId, change: 'venue', actorId });
+    return { sports, indoor: details.indoor, tier: details.tier, surface };
   }
 
   /** Every unit of the venue (optionally of one type), active first, with its space's key. */
@@ -366,13 +432,14 @@ export class VenueUnitsService {
    */
 
   private async read(businessId: string): Promise<VenueLayout> {
-    const [spaces, units] = await Promise.all([
+    const [spaces, units, details] = await Promise.all([
       this.dataSource
         .getRepository(VenueSpaceRow)
         .find({ where: { businessId }, order: { position: 'ASC', createdAt: 'ASC' } }),
       this.dataSource
         .getRepository(VenueUnitRow)
         .find({ where: { businessId }, order: { position: 'ASC', createdAt: 'ASC' } }),
+      this.detailsOf(businessId),
     ]);
     return {
       spaces: spaces.map((space) => ({
@@ -381,15 +448,20 @@ export class VenueUnitsService {
         cells: space.cells,
         position: space.position,
       })),
-      units: sortUnits(units).map((unit) => ({
-        id: unit.id,
-        venueTypeId: unit.venueTypeId,
-        spaceId: unit.spaceId,
-        label: unit.label,
-        cells: [...unit.cells],
-        status: unit.status,
-        position: unit.position,
-      })),
+      units: sortUnits(units).map((unit) => {
+        const view = {
+          id: unit.id,
+          venueTypeId: unit.venueTypeId,
+          spaceId: unit.spaceId,
+          label: unit.label,
+          cells: [...unit.cells],
+          status: unit.status,
+          position: unit.position,
+        };
+        // TASK-285: only a described unit carries it, so older readers see the old shape.
+        const described = details.get(unit.id);
+        return described === undefined ? view : Object.assign(view, { details: described });
+      }),
     };
   }
 

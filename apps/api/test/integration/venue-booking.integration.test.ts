@@ -40,6 +40,10 @@ import { VenueDynamicPricing1789016300000 } from '../../src/migrations/178901630
 import { VenueWaitlist1789016200000 } from '../../src/migrations/1789016200000-VenueWaitlist.js';
 import { VenuePaymentPolicy1789017900000 } from '../../src/migrations/1789017900000-VenuePaymentPolicy.js';
 import { VenueManualPayments1789017920000 } from '../../src/migrations/1789017920000-VenueManualPayments.js';
+import { VenueBlocks1789017950000 } from '../../src/migrations/1789017950000-VenueBlocks.js';
+import { VenueUnitDetails1789017960000 } from '../../src/migrations/1789017960000-VenueUnitDetails.js';
+import { VenueRuleConsents1789017970000 } from '../../src/migrations/1789017970000-VenueRuleConsents.js';
+import { VenuePromoCodes1789017980000 } from '../../src/migrations/1789017980000-VenuePromoCodes.js';
 import type { VenuePricingTerms } from '../../src/modules/business/venue/venue-pricing.service.js';
 import { VenueBookingPriceService } from '../../src/modules/restaurant/venue-booking-price.service.js';
 import { VenueHoldService } from '../../src/modules/restaurant/venue-hold.service.js';
@@ -139,6 +143,14 @@ describe('venue bookings', () => {
       await new VenuePaymentPolicy1789017900000().up(runner);
       // TASK-282: the QR rail and its proof on court payments.
       await new VenueManualPayments1789017920000().up(runner);
+      // TASK-284: the venue's own hours (blocks) take cells as bookings do.
+      await new VenueBlocks1789017950000().up(runner);
+      // TASK-285: what each court says about itself.
+      await new VenueUnitDetails1789017960000().up(runner);
+      // TASK-286: the court rules an organizer agreed to.
+      await new VenueRuleConsents1789017970000().up(runner);
+      // TASK-287: promo codes and the discount a booking took.
+      await new VenuePromoCodes1789017980000().up(runner);
     } finally {
       await runner.release();
     }
@@ -1719,6 +1731,10 @@ describe('venue bookings', () => {
     it('goes back down', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new VenuePromoCodes1789017980000().down(runner);
+        await new VenueRuleConsents1789017970000().down(runner);
+        await new VenueUnitDetails1789017960000().down(runner);
+        await new VenueBlocks1789017950000().down(runner);
         await new VenueManualPayments1789017920000().down(runner);
         await new VenuePaymentPolicy1789017900000().down(runner);
         await new VenueWaitlist1789016200000().down(runner);
@@ -1759,6 +1775,10 @@ describe('venue bookings', () => {
         await new VenueWaitlist1789016200000().up(runner);
         await new VenuePaymentPolicy1789017900000().up(runner);
         await new VenueManualPayments1789017920000().up(runner);
+        await new VenueBlocks1789017950000().up(runner);
+        await new VenueUnitDetails1789017960000().up(runner);
+        await new VenueRuleConsents1789017970000().up(runner);
+        await new VenuePromoCodes1789017980000().up(runner);
       } finally {
         await runner.release();
       }

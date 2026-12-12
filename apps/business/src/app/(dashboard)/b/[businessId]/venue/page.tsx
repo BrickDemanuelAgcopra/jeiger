@@ -40,6 +40,11 @@ import { VenueForm, VenueTypesForm } from '@/components/venue/venue-form';
 import { VenueLayoutForm } from '@/components/venue/venue-layout-form';
 import { VenueModeForm } from '@/components/venue/venue-mode-form';
 import { VenuePaymentProfileForm } from '@/components/venue/venue-payment-profile-form';
+import {
+  VenueBlocksPanel,
+  VenuePromosPanel,
+  VenueUnitDetailsForm,
+} from '@/components/venue/venue-desk';
 import { can } from '@/lib/membership';
 import { TeeSheetForm } from '@/components/venue/tee-sheet-form';
 import { VenueExtrasForm } from '@/components/venue/venue-extras-form';
@@ -53,6 +58,8 @@ import {
   venueMode,
   venueOffers,
   venuePaymentProfile,
+  venueBlocks,
+  venuePromos,
 } from '@/lib/server/business';
 import { myFlagsOf } from '@/lib/server/flags';
 import { membership } from '@/lib/server/memberships';
@@ -94,6 +101,8 @@ export default async function VenuePage({
       'venue_external_booking',
       'venue_dynamic_pricing',
       'venue_manual_payment',
+      'venue_availability_calendar',
+      'venue_promo_codes',
     ]),
   ]);
   /*
@@ -137,6 +146,14 @@ export default async function VenuePage({
           .map(async (type) => ({ type, read: await venuePricing(businessId, type.id) })),
       )
     : [];
+  // TASK-284/287/289 (q1498): the venue's own hours, its codes and its desk screen.
+  const hourly = offeredTypes.filter((type) => venueBookingModelOf(type) === 'exclusive');
+  const blocks =
+    flags.venue_availability_calendar && layout?.ok === true && hourly.length > 0
+      ? await venueBlocks(businessId)
+      : undefined;
+  const promos = flags.venue_promo_codes && capable ? await venuePromos(businessId) : undefined;
+  const slug = detail.ok ? detail.data.slug : null;
   const currency =
     detail.ok &&
     typeof (detail.data.venuePricing as { currency?: unknown } | null)?.currency === 'string'
@@ -303,6 +320,79 @@ export default async function VenuePage({
           )}
         </Panel>
       ))}
+      {layout?.ok === true && layout.data.units.some((unit) => unit.status === 'active') ? (
+        <Panel title={t('desk.units.title')} description={t('desk.units.explainer')}>
+          <div className="flex flex-col gap-3">
+            {layout.data.units
+              .filter((unit) => unit.status === 'active')
+              .map((unit) => (
+                <VenueUnitDetailsForm
+                  key={`${unit.id}:${JSON.stringify(unit.details ?? null)}`}
+                  businessId={businessId}
+                  unit={unit}
+                  csrfField={<CsrfField />}
+                />
+              ))}
+          </div>
+        </Panel>
+      ) : null}
+      {blocks === undefined || layout?.ok !== true ? null : (
+        <Panel title={t('desk.blocks.title')} description={t('desk.blocks.explainer')}>
+          {query['done'] === 'block' || query['done'] === 'unblock' ? (
+            <output className="mb-3 block text-sm" data-testid="venue-block-saved">
+              {t(query['done'] === 'block' ? 'desk.blocks.saved' : 'desk.blocks.removed')}
+            </output>
+          ) : null}
+          {blocks.ok ? (
+            <VenueBlocksPanel
+              key={blocks.data.blocks.map((block) => block.id).join(',')}
+              businessId={businessId}
+              blocks={blocks.data.blocks}
+              types={hourly.map((type) => ({ id: type.id, name: type.name }))}
+              units={layout.data.units}
+              timezone={detail.ok ? (detail.data.timezone ?? 'UTC') : 'UTC'}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={blocks.reason} />
+          )}
+        </Panel>
+      )}
+      {promos === undefined ? null : (
+        <Panel title={t('desk.promos.title')} description={t('desk.promos.explainer')}>
+          {query['done'] === 'promo' || query['done'] === 'promoStatus' ? (
+            <output className="mb-3 block text-sm" data-testid="venue-promo-saved">
+              {t('desk.promos.saved')}
+            </output>
+          ) : null}
+          {promos.ok ? (
+            <VenuePromosPanel
+              key={promos.data.promos
+                .map((promo) => `${promo.id}:${String(promo.active)}`)
+                .join(',')}
+              businessId={businessId}
+              promos={promos.data.promos}
+              currency={promos.data.currency}
+              types={offeredTypes.map((type) => ({ id: type.id, name: type.name }))}
+              open={flags.venue_promo_codes}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={promos.reason} />
+          )}
+        </Panel>
+      )}
+      {flags.venue_availability_calendar && slug !== null && hourly.length > 0 ? (
+        <Panel title={t('desk.board.title')} description={t('desk.board.explainer')}>
+          <ul className="flex flex-col gap-1 text-sm" data-testid="venue-desk-board">
+            {hourly.map((type) => (
+              <li key={type.id}>
+                {type.name}: <code>{`/biz/${slug}/board?type=${type.key}`}</code>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
       {layout === undefined ? null : (
         <Panel title={t('units.title')} description={t('units.explainer')}>
           {layoutSaved ? (

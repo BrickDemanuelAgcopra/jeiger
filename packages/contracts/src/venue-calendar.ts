@@ -18,7 +18,11 @@
  *   booked, `full` when none is free, `limited` when fewer than half its
  *   bookable starts are free, else `open`.
  *
- * It says free or taken only — never who holds a court.
+ * It says free or taken only — never who holds a court. TASK-284 (q1498):
+ * a court the venue blocked for itself says the block's kind (blocked,
+ * coaching, open play, tournament), and each court's price for the slot
+ * rides beside it when the offer is priced; the response names the venue's
+ * booking window so a month view stops where the venue does.
  */
 
 import { z } from 'zod';
@@ -31,10 +35,13 @@ import {
   type CalendarDate,
 } from './business-hours.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+import { VenueBlockKindSchema } from './venue-blocks.js';
 import {
   freeVenueUnits,
   pickVenueUnits,
+  VenueUnitDetailsSchema,
   venueHoldSlot,
+  venueUnitsConflict,
   type VenueCellHold,
   type VenueUnitCells,
 } from './venue-units.js';
@@ -91,6 +98,10 @@ export const VenueCalendarSlotSchema = z
     state: VenueCalendarSlotStateSchema,
     /** The units free for the whole slot, in the venue's order (empty unless `free` or `taken`). */
     freeUnitIds: z.array(IdSchema),
+    /** TASK-284: units the venue's own block takes, and for what. */
+    blocks: z.array(z.object({ unitId: IdSchema, kind: VenueBlockKindSchema }).strict()).optional(),
+    /** TASK-284: one unit's price for this slot, by unit id, in `currency` (priced offers only). */
+    unitPrices: z.record(IdSchema, z.int().min(0)).optional(),
   })
   .strict();
 export type VenueCalendarSlot = z.infer<typeof VenueCalendarSlotSchema>;
@@ -119,8 +130,21 @@ export const VenueCalendarAvailabilitySchema = z
     unitsNeeded: z.int().min(1),
     /** False when the venue states neither availability nor opening hours: every day reads closed. */
     hoursStated: z.boolean(),
-    units: z.array(z.object({ id: IdSchema, label: z.string() }).strict()),
+    units: z.array(
+      z
+        .object({
+          id: IdSchema,
+          label: z.string(),
+          /** TASK-285: what the court says about itself, when the venue said. */
+          details: VenueUnitDetailsSchema.optional(),
+        })
+        .strict(),
+    ),
     days: z.array(VenueCalendarDaySchema),
+    /** TASK-284: the currency `unitPrices` are in; absent for an unpriced offer. */
+    currency: z.string().length(3).optional(),
+    /** TASK-284: how many days ahead the venue takes bookings (`null`: no limit it states). */
+    maxAdvanceDays: z.int().min(1).nullable().optional(),
   })
   .strict();
 export type VenueCalendarAvailability = z.infer<typeof VenueCalendarAvailabilitySchema>;
@@ -187,8 +211,10 @@ export function venueCalendarDays(input: VenueCalendarInput): VenueCalendarDay[]
           pickVenueUnits(active, input.holds, cellSlot, needed, undefined, {
             adjacency: input.adjacency,
           }) !== null;
-        const free = freeVenueUnits(active, input.holds, cellSlot).map((unit) => unit.id);
-        slots.push(view(slot, fits ? 'free' : 'taken', free));
+        const freeUnits = freeVenueUnits(active, input.holds, cellSlot);
+        const free = freeUnits.map((unit) => unit.id);
+        const blocks = blockedUnits(active, freeUnits, input.holds, cellSlot);
+        slots.push(view(slot, fits ? 'free' : 'taken', free, blocks));
       }
     }
     slots.sort((left, right) => Date.parse(left.start) - Date.parse(right.start));
@@ -213,13 +239,42 @@ function view(
   slot: { readonly start: Date; readonly end: Date },
   state: VenueCalendarSlotState,
   freeUnitIds: readonly string[],
+  blocks: readonly { unitId: string; kind: z.infer<typeof VenueBlockKindSchema> }[] = [],
 ): VenueCalendarSlot {
   return {
     start: slot.start.toISOString(),
     end: slot.end.toISOString(),
     state,
     freeUnitIds: [...freeUnitIds],
+    ...(blocks.length === 0 ? {} : { blocks: [...blocks] }),
   };
+}
+
+/**
+ * TASK-284: the taken units a venue block takes over `slot`, each with the
+ * block's kind — the first block found on its cells; a unit a booking takes
+ * is not listed, so the calendar never says more than "taken" about it.
+ */
+export function blockedUnits(
+  units: readonly VenueUnitCells[],
+  free: readonly VenueUnitCells[],
+  holds: readonly VenueCellHold[],
+  slot: { readonly start: Date; readonly end: Date },
+): { unitId: string; kind: z.infer<typeof VenueBlockKindSchema> }[] {
+  const out: { unitId: string; kind: z.infer<typeof VenueBlockKindSchema> }[] = [];
+  const freeIds = new Set(free.map((unit) => unit.id));
+  for (const unit of units) {
+    if (freeIds.has(unit.id)) continue;
+    const block = holds.find(
+      (hold) =>
+        hold.blockKind !== undefined &&
+        hold.start.getTime() < slot.end.getTime() &&
+        hold.end.getTime() > slot.start.getTime() &&
+        venueUnitsConflict(unit, { id: '', spaceId: hold.spaceId, cells: [hold.cell] }),
+    );
+    if (block?.blockKind !== undefined) out.push({ unitId: unit.id, kind: block.blockKind });
+  }
+  return out;
 }
 
 function day(
